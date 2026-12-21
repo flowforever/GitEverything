@@ -31,11 +31,13 @@ export function DiffColumns({
   children,
   searchable = false,
   focusIdentity,
+  unchanged = false,
 }: {
   mode: "split" | "unified";
   children: ReactNode;
   searchable?: boolean;
   focusIdentity?: string;
+  unchanged?: boolean;
 }) {
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -58,6 +60,7 @@ export function DiffColumns({
       ref={measureRef}
       id={id}
       className="gd-diff-columns"
+      data-unchanged-split={unchanged && mode === "split" ? "" : undefined}
       style={
         {
           "--gd-diff-old-width": `${percent}%`,
@@ -80,7 +83,7 @@ export function DiffColumns({
           {children}
         </DiffSearchScope>
       </div>
-      {mode === "split" && max > min && (
+      {mode === "split" && !unchanged && max > min && (
         <ResizeSeparator
           label="Resize old and new diff panes"
           controls={id}

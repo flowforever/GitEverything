@@ -1,0 +1,1 @@
+- Hide the center divider in Split Full file when both versions have identical text. Changed files keep their split divider.
