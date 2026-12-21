@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
 import {
@@ -448,6 +449,102 @@ describe("go to definition in a Review tab", () => {
     },
   );
 });
+
+it.each(["tracked", "missing", "duplicate"] as const)(
+  "keeps a known workspace package (%s) in the same snapshot without a source picker",
+  async (kind) => {
+    const packagePath = "packages/sdk/package.json";
+    const target = "packages/sdk/src/index.ts";
+    const manifest = '{"name":"@team/sdk","exports":"./src/index.ts"}';
+    const files: Record<string, string> = {
+      [path]: 'import { total } from "@team/sdk";\n' + displayed,
+      [packagePath]: manifest,
+      "package-lock.json":
+        '{"packages":{"node_modules/@team/sdk":{"version":"git+https://git.test/team/sdk.git#cccccccccccccccccccccccccccccccccccccccc"}}}',
+    };
+    for (let i = 0; i < 55; i++)
+      files[`packages/extra-${i}/package.json`] = JSON.stringify({
+        name: `@team/extra-${i}`,
+      });
+    if (kind !== "missing")
+      files[target] = "export function total() { return 42; }";
+    if (kind === "duplicate") {
+      files["packages/duplicate/package.json"] = manifest;
+      files["packages/duplicate/src/index.ts"] =
+        "export function total() { return 99; }";
+    }
+    settingsMock.repos = [{ path: "/package", name: "sdk" }];
+    vi.stubGlobal("Worker", TestWorker);
+    const info = vi.spyOn(toast, "info").mockImplementation(() => "");
+    const invoke = vi.fn(
+      async (command: string, args?: Record<string, unknown>) => {
+        if (args?.repoPath !== "/repo")
+          throw new Error("unexpected repository");
+        if (command === "git_code_snapshot_listing")
+          return {
+            revision: HEAD,
+            paths: Object.keys(files).map((path) => ({
+              path,
+              undecodable: false,
+            })),
+          };
+        if (command === "git_code_snapshot_file") {
+          const text = files[String(args.filePath)];
+          if (text === undefined) throw new Error("unexpected snapshot path");
+          return { size: text.length, base64: btoa(text), tooLarge: false };
+        }
+        throw new Error(command);
+      },
+    );
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        invoke(cmd, args) as Promise<T>,
+    });
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture local={{ new: HEAD }} />
+        </QueryClientProvider>,
+      );
+      const code = screen.getByTestId("new-code");
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      if (kind === "tracked") {
+        const preview = await screen.findByRole("region", {
+          name: "Definition",
+        });
+        expect(preview).toHaveTextContent(`${target}:1`);
+        expect(preview).toHaveTextContent("return 42");
+      } else {
+        await waitFor(() =>
+          expect(info).toHaveBeenCalledWith(
+            "No definition found for this workspace package in the selected revision.",
+          ),
+        );
+      }
+      expect(
+        screen.queryByText("Choose source revision"),
+      ).not.toBeInTheDocument();
+      expect(
+        invoke.mock.calls.every(([, args]) => args?.repoPath === "/repo"),
+      ).toBe(true);
+      expect(
+        invoke.mock.calls.some(
+          ([, args]) => args?.filePath === "package-lock.json",
+        ),
+      ).toBe(false);
+    } finally {
+      info.mockRestore();
+    }
+  },
+);
 
 it.each(["commit", "version-tag"] as const)(
   "uses %s to open the exact external definition without replacing the diff",

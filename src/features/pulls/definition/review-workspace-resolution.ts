@@ -1,5 +1,7 @@
 import ts from "typescript";
 
+export const MAX_DEFINITION_WORKSPACE_MANIFESTS = 192;
+
 export const isWorkspaceManifest = (path: string) =>
   /(?:^|\/)package\.json$/.test(path) && !/(?:^|\/)node_modules\//.test(path);
 

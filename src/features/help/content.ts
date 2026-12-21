@@ -1944,9 +1944,11 @@ source from already-added repositories without scanning other folders or
 reading an external clone’s working copy. The same reference pane is available
 in Commit Changes and Repo Changes; its header identifies the selected side.
 
-**Go to definition** opens another repository’s source at the exact file and
-line in its own read-only Repo tab. If GitEverything cannot verify the source,
-choose an added repository and try **Use matching version tag**, or select
+**Go to definition** opens workspace package definitions in Peek from the
+current revision. Missing internal source never opens a repository or branch
+picker. External definitions open at the exact file and line in a read-only
+Repo tab. If GitEverything cannot verify the external source, choose an added
+repository and try **Use matching version tag**, or select
 **Branch**, **Tag**, or **Commit**. The tab is pinned to the resulting commit.
 Tag matches and manual choices help you read source; they are not evidence for
 verified references.

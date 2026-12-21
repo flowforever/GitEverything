@@ -17,7 +17,7 @@ For supported text diffs, click **Full file** to reveal all unchanged lines arou
 
 Right-click a TS/JS code symbol in the diff and choose **Find References**. The right pane labels the source as **HEAD**, **Index**, or **Working copy**, depending on which side you clicked. Choose a reference to read it in Peek without leaving Changes. The analysis is read-only and can report partial results.
 
-Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. The [Review guide](review.md) explains how to choose the source and version.
+Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
 In Split mode, text selection and copying stay in the column where you start, in both Diff and Full file.
 

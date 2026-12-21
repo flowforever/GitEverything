@@ -8,6 +8,7 @@ import {
 import {
   bareWorkspacePackage,
   isWorkspaceManifest,
+  MAX_DEFINITION_WORKSPACE_MANIFESTS,
   resolveWorkspaceModule,
 } from "./review-workspace-resolution";
 
@@ -170,30 +171,34 @@ export function resolveReviewDefinition(
     readFile: load,
     useCaseSensitiveFileNames: () => true,
   };
-  let workspacePackages: Map<string, string[]> | undefined;
-  function packageRoots() {
-    if (workspacePackages) return workspacePackages;
-    workspacePackages = new Map();
+  let packageCatalog:
+    | { roots: Map<string, string[]>; complete: boolean }
+    | undefined;
+  function workspaceCatalog() {
+    if (packageCatalog) return packageCatalog;
+    const roots = new Map<string, string[]>();
     const manifests = input.paths.filter(isWorkspaceManifest);
-    // Do not choose a supposedly unique package from a truncated catalog.
-    if (manifests.length > 32) return workspacePackages;
-    const loaded = manifests.map(
-      (path) => [path, load(absolute(path))] as const,
-    );
-    if (loaded.some(([, body]) => body === undefined)) return workspacePackages;
-    for (const [path, body] of loaded) {
-      if (body === undefined) continue;
-      try {
-        const name = JSON.parse(body)?.name;
-        if (typeof name !== "string") continue;
-        const roots = workspacePackages.get(name) ?? [];
-        roots.push(absolute(path.slice(0, path.lastIndexOf("/") + 1)));
-        workspacePackages.set(name, roots);
-      } catch {
-        // A malformed package.json cannot resolve exports in this snapshot.
+    let complete = manifests.length <= MAX_DEFINITION_WORKSPACE_MANIFESTS;
+    if (complete) {
+      for (const path of manifests) {
+        const body = load(absolute(path));
+        if (body === undefined) {
+          complete = false;
+          continue;
+        }
+        try {
+          const name = JSON.parse(body)?.name;
+          if (typeof name !== "string") continue;
+          const locations = roots.get(name) ?? [];
+          locations.push(absolute(path.slice(0, path.lastIndexOf("/") + 1)));
+          roots.set(name, locations);
+        } catch {
+          complete = false;
+        }
       }
     }
-    return workspacePackages;
+    packageCatalog = { roots, complete };
+    return packageCatalog;
   }
   const service = ts.createLanguageService({
     ...host,
@@ -228,18 +233,25 @@ export function resolveReviewDefinition(
             !direct.resolvedModule.resolvedFileName.includes("/node_modules/"))
         )
           return direct;
+        const catalog = workspaceCatalog();
+        const locations = catalog.roots.get(pkg);
+        // An internal package with missing source (or an incomplete inventory)
+        // must not fall back to an identically named, unrelated checkout.
+        if (!catalog.complete) return { resolvedModule: undefined };
+        if (!locations) return direct;
         const workspace = resolveWorkspaceModule(
           name,
           root,
-          packageRoots().get(pkg) ?? [],
+          locations,
           opts,
           host,
           mode,
         );
-        return workspace?.resolvedModule ? workspace : direct;
+        return workspace ?? { resolvedModule: undefined };
       }),
   });
   let unresolvedPackageImport: ReviewDefinitionResult["unresolvedPackageImport"];
+  let workspacePackageUnavailable: ReviewDefinitionResult["workspacePackageUnavailable"];
   try {
     const definitions =
       service.getDefinitionAtPosition(
@@ -263,12 +275,20 @@ export function resolveReviewDefinition(
         name: def.name,
       });
     }
-    if (!targets.length && !read.size)
-      unresolvedPackageImport = packageImportAt(
+    if (!targets.length && !read.size) {
+      const imported = packageImportAt(
         service.getProgram(),
         absolute(input.path),
         start + input.column,
       );
+      if (imported) {
+        const catalog = workspaceCatalog();
+        if (catalog.roots.has(imported.packageName))
+          workspacePackageUnavailable = "internal";
+        else if (!catalog.complete) workspacePackageUnavailable = "incomplete";
+        else unresolvedPackageImport = imported;
+      }
+    }
   } finally {
     service.dispose();
   }
@@ -276,6 +296,7 @@ export function resolveReviewDefinition(
   return {
     read: [...read],
     targets: read.size ? [] : targets,
+    ...(workspacePackageUnavailable ? { workspacePackageUnavailable } : {}),
     ...(unresolvedPackageImport ? { unresolvedPackageImport } : {}),
   };
 }

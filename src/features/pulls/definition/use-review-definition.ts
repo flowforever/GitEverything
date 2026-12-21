@@ -34,6 +34,10 @@ import {
   type PackageSourceOrigin,
   readRegisteredGitPackageSources,
 } from "./review-external-sources";
+import {
+  isWorkspaceManifest,
+  MAX_DEFINITION_WORKSPACE_MANIFESTS,
+} from "./review-workspace-resolution";
 import type { SourceRevisionChoice } from "./SourceRevisionPicker";
 
 export type DefinitionScope = {
@@ -307,16 +311,21 @@ export function useReviewDefinition(scope: DefinitionScope) {
       let lockfile: string | null = null;
       let chars = 0;
       let readCount = 0;
+      let manifestReadCount = 0;
       async function read(names: readonly string[]) {
         const take = names.filter(
           (name) => known.has(name) && !Object.hasOwn(files, name),
         );
+        const manifests = mode ? 0 : take.filter(isWorkspaceManifest).length;
+        const sources = take.length - manifests;
         if (
           take.length === 0 ||
-          readCount + take.length > (mode ? REFERENCE_MAX_FILES : MAX_FILES)
+          readCount + sources > (mode ? REFERENCE_MAX_FILES : MAX_FILES) ||
+          manifestReadCount + manifests > MAX_DEFINITION_WORKSPACE_MANIFESTS
         )
           return false;
-        readCount += take.length;
+        readCount += sources;
+        manifestReadCount += manifests;
         for (let i = 0; i < take.length; i += 6) {
           if (!current()) return false;
           const loaded = await Promise.all(
@@ -358,12 +367,15 @@ export function useReviewDefinition(scope: DefinitionScope) {
           ),
         )
         .sort((a, b) => b.length - a.length)[0];
-      if (lock) {
+      let triedLockedSources = false;
+      async function loadLockedSources() {
+        if (!lock || triedLockedSources || picked || !current()) return false;
+        triedLockedSources = true;
         try {
           await read([lock]);
           const text = files[lock];
           lockfile = text ?? null;
-          if (text && current() && !picked) {
+          if (text && current()) {
             const { recentRepos } = await loadSettings();
             const external = await readRegisteredGitPackageSources({
               lockfile: text,
@@ -372,6 +384,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
               current,
               origins,
             });
+            let added = false;
             for (const [name, body] of Object.entries(external)) {
               if (known.has(name)) {
                 origins.delete(name);
@@ -380,13 +393,18 @@ export function useReviewDefinition(scope: DefinitionScope) {
               known.add(name);
               paths.push(name);
               files[name] = body;
+              added = true;
             }
+            return added;
           }
         } catch {
           // Local matches remain useful without an available dependency source.
         }
+        return false;
       }
       if (mode === "references") {
+        await loadLockedSources();
+        if (!current()) return;
         const configs = paths.filter((name) => REFERENCE_CONTEXT.test(name));
         const sources = paths.filter(
           (name) => DEFINITION_FILE_RE.test(name) && name !== path,
@@ -492,7 +510,15 @@ export function useReviewDefinition(scope: DefinitionScope) {
                 ? "No references found in the files analyzed. Coverage is partial."
                 : "No references found in this MR revision.",
           );
+        else if (output.workspacePackageUnavailable)
+          toast.info(
+            output.workspacePackageUnavailable === "internal"
+              ? "No definition found for this workspace package in the selected revision."
+              : "Could not verify this workspace package in the selected revision.",
+          );
         else if (!selectedSource && output.unresolvedPackageImport) {
+          if (await loadLockedSources()) continue;
+          if (!current()) return;
           const { recentRepos } = await loadSettings();
           if (!current()) return;
           const { packageName } = output.unresolvedPackageImport;

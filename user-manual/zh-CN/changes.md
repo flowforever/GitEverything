@@ -27,7 +27,7 @@ Markdown 的 **Preview** 支持常见 Mermaid `flowchart` 和 `graph` 代码块�
 
 右键点击 Diff 中的 TS/JS 符号，选择 **Find References**。右侧会标明当前查的是 **HEAD**、**Index** 还是 **Working copy**。点一条引用可在 Peek 查看，不离开 Changes，也不会暂存或修改任何文件。
 
-同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。选择源码和版本的方式见 [Review 指南](review.md)。
+同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
 ## 隐藏列表中的文件
 
