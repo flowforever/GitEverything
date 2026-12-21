@@ -43,6 +43,8 @@ Use [MR AI Chat](ai-chat.md) for review prompts, attachments and saved conversat
 
 In a TypeScript, JavaScript, TSX or JSX file, **Cmd-click** (macOS), **Ctrl-click** (Windows or Linux), or use **Go to definition** from the code context menu. Same-repository definitions open to their line in Peek. A definition in another repository opens in a separate read-only Repo tab at the exact file and commit. Neither path changes your checkout. **Back to review** restores the original diff. The selected side supplies the revision; old-side jumps require a verified GitLab comparison. Files or dependencies missing from that revision cannot be resolved.
 
+Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the verified MR head.
+
 Right-click a TS/JS symbol and choose **Find References**. Results appear in Peek, grouped into changed and unchanged files. Analysis runs on demand using the selected MR side; the old side requires a verified GitLab comparison. References can cross workspace packages when their tracked source and configuration resolve. A partial results notice means some files or dependencies could not be analyzed. For a dependency locked to a full Git commit in an npm package-lock, GitEverything can look for the matching remote among Repositories already added on this device. It reads only the pinned commit; an unverified registry version, ambiguous origin or missing commit is not substituted with a clone’s working copy. There is no separate setup page.
 
 Drag the left edge of the **Find References** drawer to resize it. You can also focus that edge and use **Left / Right**. Your chosen width is remembered.

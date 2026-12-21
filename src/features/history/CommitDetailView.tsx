@@ -954,6 +954,7 @@ export function CommitDetailView({
                 key={sourceScope + sourcePath}
                 repoPath={repoPath}
                 revision={hash}
+                symbolChangedPaths={files.data?.map((file) => file.path) ?? []}
                 path={sourcePath}
                 embedded
               />

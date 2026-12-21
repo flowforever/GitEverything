@@ -15,6 +15,8 @@
 
 同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。选择源码和版本的方式见 [Review 指南](review.md)。
 
+从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析当前 Commit中的源码。
+
 ## 从提交采取操作
 
 - **Revert** 创建一条撤销提交，常用于已分享的分支。

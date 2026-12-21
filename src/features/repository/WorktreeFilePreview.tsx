@@ -9,6 +9,8 @@ import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedCode } from "@/features/diff/HighlightedCode";
 import { MarkdownSourcePreview } from "@/features/diff/MarkdownSourcePreview";
 import { isMarkdownPath } from "@/features/diff/markdown-preview";
+import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
+import { DEFINITION_FILE_RE } from "@/features/pulls/definition/review-definition-types";
 import type { FileBytes } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries/workingtree";
 import { useT } from "@/lib/i18n/runtime";
@@ -84,11 +86,13 @@ export function WorktreeFilePreview({
   path,
   embedded = false,
   revision = null,
+  symbolChangedPaths,
 }: {
   repoPath: string;
   path: string;
   embedded?: boolean;
   revision?: string | null;
+  symbolChangedPaths?: readonly string[];
 }) {
   const t = useT();
   const file = useFileAtRev(repoPath, revision, path, true);
@@ -100,6 +104,8 @@ export function WorktreeFilePreview({
   const source = preview?.kind === "text" ? preview.text : preview?.source;
   const contentRef = useRef<HTMLDivElement>(null);
   const find = useRef<DiffFindHandle>(null);
+  const symbolSource =
+    symbolChangedPaths !== undefined && DEFINITION_FILE_RE.test(path);
   const searchable = !image && Boolean(source?.length);
   const firstRead = file.isPending && file.errorUpdateCount === 0;
   const readFailed = file.errorUpdateCount > 0 || file.isError;
@@ -161,8 +167,27 @@ export function WorktreeFilePreview({
           contentRef={contentRef}
         />
       )}
+      {symbolSource && (
+        <ReviewDefinitionNavigation
+          contentRef={contentRef}
+          changedPaths={symbolChangedPaths}
+          scope={{
+            repoPath,
+            number: 0,
+            headSha: JSON.stringify([revision, file.dataUpdatedAt, path]),
+            lens: "origin",
+            path,
+            enabled:
+              file.isSuccess && !file.isPlaceholderData && !!source && !image,
+            comparisonSupported: false,
+            local: { new: revision ?? "worktree" },
+          }}
+        />
+      )}
       <div
         ref={contentRef}
+        data-diff-file-path={symbolSource ? path : undefined}
+        data-diff-content-side={symbolSource ? "new" : undefined}
         className={embedded ? "min-w-0" : "min-h-0 flex-1 overflow-auto"}
       >
         {image ? (

@@ -311,6 +311,7 @@ export function PrCommitDetail({
                           key={sourceScope + sourcePath}
                           repoPath={repoPath}
                           revision={commit.oid}
+                          symbolChangedPaths={files.map((file) => file.path)}
                           path={sourcePath}
                           embedded
                         />

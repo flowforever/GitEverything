@@ -1249,7 +1249,13 @@ export function PrFilesPane({
             headSha: blameRev ?? "",
             lens: lens ?? "origin",
             path: shownPath,
-            enabled: !importDisabled && !composerOpen,
+            // Unchanged source panes settle through their own immutable marker,
+            // rather than waiting on the selected changed file's patch.
+            enabled:
+              interactionEnabled &&
+              snapshotReady &&
+              (shownSource || fileReadReady) &&
+              !composerOpen,
             comparisonSupported,
           }}
         />
