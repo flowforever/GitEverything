@@ -1,0 +1,1 @@
+- MR AI Chat can use the active Review section, selected commit, or verified Diff position when you ask about what is on screen, without automatically attaching code.

@@ -1270,6 +1270,34 @@ describe("automatic MR file metadata", () => {
     return `<div data-diff-file-path="${path}" data-diff-head-sha="${HEAD}" data-diff-before-path="${before}" data-diff-before-revision="${beforeRevision}" data-diff-after-path="${after}" data-diff-after-revision="${HEAD}"><pre class="gd-code">private source contents</pre></div>`;
   }
 
+  it("sends active view and focused old-side line without code, then drops file context on Conversation", async () => {
+    const user = userEvent.setup();
+    const sidebar = mountSidebar({ ...context, view: { section: "files" } });
+    act(() => {
+      sidebar.host.innerHTML = `<section data-review-full-file-comparison>${marker(
+        "src/current.ts",
+        "src/previous.ts",
+        "src/current.ts",
+      ).replace(
+        '<pre class="gd-code">private source contents</pre>',
+        '<table><tbody><tr class="diff-line"><td class="diff-line-old-num" data-side="old" data-gd-focus-kind="line"><span data-line-num="42">42</span></td><td data-side="old">private source contents</td></tr></tbody></table>',
+      )}</section>`;
+    });
+    const first = await send(user, "Explain this line", 1);
+    expect(first).toContain("Section: Changes");
+    expect(first).toContain("File view: full-file");
+    expect(first).toContain("Code focus: old side, line 42");
+    expect(first).toContain(`Before: ${base}:src/previous.ts`);
+    expect(first).not.toContain("private source contents");
+    expect(external.snapshot).not.toHaveBeenCalled();
+
+    sidebar.rerenderContext({ ...context, view: { section: "conversation" } });
+    const second = await send(user, "What do the reviewers think?", 2);
+    expect(second).toContain("Section: Conversation");
+    expect(second).not.toContain("src/current.ts");
+    expect(second).not.toContain("Code focus:");
+  });
+
   it.each([
     { name: "unchanged", after: "README.md", row: `After: ${HEAD}:README.md` },
     { name: "absent", after: "", row: `After: ${HEAD} (file absent)` },

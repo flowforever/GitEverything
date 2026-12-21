@@ -6481,9 +6481,20 @@ export function RemotePrView({
                 headSha: fileHeadSha,
                 files: pr.files,
                 lens,
+                view: {
+                  section,
+                  commit:
+                    section === "commits" &&
+                    pr.commits.some(
+                      (commit) => commit.oid === selectedCommitOid,
+                    )
+                      ? (selectedCommitOid ?? undefined)
+                      : undefined,
+                },
               }}
               lens={lens}
               codeHostRef={chatCodeHostRef}
+              activeFilePath={section === "files" ? effectivePath : null}
               onCollapse={onCollapse}
               selectionRequest={chatSelection.request}
               onSelectionConsumed={chatSelection.consume}

@@ -85,6 +85,7 @@ export interface QueuedMrMessage {
   headSha: MrChatContext["headSha"];
   attachments: MrChatAttachment[];
   file: MrChatFileContext | null;
+  view?: MrChatContext["view"];
   uploads?: readonly MrChatUpload[];
 }
 
@@ -905,7 +906,7 @@ export const useMrChatStore = create<MrChatState>((set, get) => {
       if (get().takeQueued(id, context))
         get().send(
           id,
-          context,
+          { ...context, view: message.view },
           message.prompt,
           message.attachments,
           message.file,

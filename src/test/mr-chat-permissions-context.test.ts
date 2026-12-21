@@ -67,6 +67,38 @@ describe("MR chat permission instructions", () => {
   });
 });
 
+describe("MR Chat view metadata", () => {
+  it("includes an exact commit only in the Commits section", () => {
+    const commit = "c".repeat(40);
+    const prompt = buildMrChatPrompt(
+      { ...context, view: { section: "commits", commit } },
+      "Explain this commit",
+      [],
+    );
+    expect(prompt).toContain(`Section: Commits\nSelected commit: ${commit}`);
+    expect(prompt).not.toContain("<current-file>");
+  });
+
+  it("omits focus and file mode if the verified file was excluded", () => {
+    const prompt = buildMrChatPrompt(
+      {
+        ...context,
+        view: {
+          section: "files",
+          fileView: "diff",
+          location: { side: "new", line: 7 },
+        },
+      },
+      "Explain",
+      [],
+      { file: null },
+    );
+    expect(prompt).toContain("Section: Changes");
+    expect(prompt).not.toContain("Code focus:");
+    expect(prompt).not.toContain("File view:");
+  });
+});
+
 describe("MR chat compact context", () => {
   it("sends only the MR link and the opened file's two snapshots on a new session", () => {
     const prompt = buildMrChatPrompt(context, "Explain this change", [], {
