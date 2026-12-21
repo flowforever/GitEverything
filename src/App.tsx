@@ -27,6 +27,7 @@ import {
 } from "@/features/mywork/WorkDocumentBar";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { RepoNotificationsDialogHost } from "@/features/notifications/RepoNotificationsDialog";
+import { useRegisteredPackageCatalog } from "@/features/pulls/definition/registered-package-catalog";
 import { useRepoWindows } from "@/features/repo-windows/useRepoWindows";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { TabPanel } from "@/features/repository/TabPanel";
@@ -138,6 +139,9 @@ function App() {
   const gitInstalled = useGitInstalled();
   const queryClient = useQueryClient();
   const settings = useSettings();
+  useRegisteredPackageCatalog(
+    isTauri() ? settings.data?.recentRepos : undefined,
+  );
   const saveSettings = useSaveSettings();
   const applyTheme = useApplyTheme();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);

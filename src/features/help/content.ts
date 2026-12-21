@@ -1946,8 +1946,10 @@ in Commit Changes and Repo Changes; its header identifies the selected side.
 
 **Go to definition** opens workspace package definitions in Peek from the
 current revision. Missing internal source never opens a repository or branch
-picker. External definitions open at the exact file and line in a read-only
-Repo tab. If GitEverything cannot verify the external source, choose an added
+picker. Added repositories are indexed for npm packages in the background.
+For a dependency locked to the public npm registry, GitEverything can match
+registry metadata and a local version tag before opening the exact file and
+line in a read-only Repo tab. If it cannot verify the external source, choose an added
 repository and try **Use matching version tag**, or select
 **Branch**, **Tag**, or **Commit**. The tab is pinned to the resulting commit.
 Tag matches and manual choices help you read source; they are not evidence for
