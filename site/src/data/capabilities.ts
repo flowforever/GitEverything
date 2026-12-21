@@ -805,6 +805,10 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Repository & workspace",
+    label: "One-click flat list or folder tree in Changes, History and Review",
+  },
+  {
+    group: "Repository & workspace",
     label: "Themes — System, Light, Dark & a softer Slate",
   },
   {

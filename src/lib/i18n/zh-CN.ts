@@ -466,6 +466,8 @@ export const zhCN = {
   Flat: "平铺",
   Tree: "树形",
   "File list layout": "文件列表布局",
+  "Switch to flat list": "切换为平铺列表",
+  "Switch to folder tree": "切换为目录树",
   "Copy file path": "复制文件路径",
   "Path copied": "路径已复制",
   "Flat list": "平铺列表",

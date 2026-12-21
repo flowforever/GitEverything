@@ -189,7 +189,9 @@ describe("pull request file tree", () => {
         screen.getByRole("treeitem", { name: "assets", expanded: false }),
       ).toBeVisible();
 
-      await userEvent.click(screen.getByRole("button", { name: "Flat" }));
+      await userEvent.click(
+        screen.getByRole("button", { name: "Switch to flat list" }),
+      );
       scroll.mockClear();
       await userEvent.click(
         screen.getByRole("button", { name: "Reveal current file" }),

@@ -6,9 +6,7 @@ import {
   EyeSlashIcon,
   FilesIcon,
   FunnelIcon,
-  ListBulletsIcon,
   StackIcon,
-  TreeStructureIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,6 +30,7 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
 import { usePanelPortalContainer } from "@/components/panel-portal";
 import { PathText } from "@/components/path-text";
@@ -3191,43 +3190,11 @@ export function ChangesPanel({
           <span className="mr-auto pl-1 text-xs font-semibold">
             Working changes
           </span>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant={!treeMode ? "secondary" : "ghost"}
-                  aria-label={t("Flat")}
-                  aria-pressed={!treeMode}
-                  onClick={() => {
-                    if (treeMode) toggleViewMode();
-                  }}
-                >
-                  <ListBulletsIcon aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("Flat")}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  ref={viewToggleRef}
-                  size="icon-xs"
-                  variant={treeMode ? "secondary" : "ghost"}
-                  aria-label={t("Directory tree view")}
-                  aria-pressed={treeMode}
-                  onClick={() => {
-                    if (!treeMode) toggleViewMode();
-                  }}
-                >
-                  <TreeStructureIcon aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("Tree")}</TooltipContent>
-          </Tooltip>
+          <FileListLayoutToggle
+            ref={viewToggleRef}
+            tree={treeMode}
+            onToggle={toggleViewMode}
+          />
           <Tooltip>
             <TooltipTrigger
               render={
