@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { DiffFindSeed } from "@/features/diff/DiffTextSearch";
+import { selectedSearchText } from "@/features/diff/selected-search-text";
 import { literalSearchPattern } from "@/features/diff/text-search";
 import {
   LAYOUT_COMPOSER_HELD,
@@ -80,6 +81,7 @@ export function PrDiffSearch({
   showTrigger = true,
   onReturnToPage,
   returnFocusRef,
+  selectionHostRef,
 }: {
   sections: ReadonlyMap<string, string>;
   enabled: boolean;
@@ -92,6 +94,7 @@ export function PrDiffSearch({
   ref?: Ref<PrDiffSearchHandle>;
   showTrigger?: boolean;
   onReturnToPage?: (seed: DiffFindSeed) => void;
+  selectionHostRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useT();
@@ -176,7 +179,14 @@ export function PrDiffSearch({
   }
 
   useImperativeHandle(ref, () => ({ show }));
-  useHotkeyAction("search-pr-changes", () => show(), available);
+  useHotkeyAction(
+    "search-pr-changes",
+    () => {
+      const selected = selectedSearchText(selectionHostRef?.current);
+      return show(selected ? { query: selected, matchCase } : undefined);
+    },
+    available,
+  );
   const navigation = listKeyboardNav({
     items: results.matches,
     activeIndex: index,

@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrDiffSearch } from "@/features/pulls/PrDiffSearch";
 import { isMac } from "@/lib/hotkeys/binding";
@@ -39,18 +40,24 @@ function Host({
   failed = false,
   incomplete = false,
 } = {}) {
+  const host = useRef<HTMLDivElement>(null);
   useHotkeysListener();
   useHotkeyAction("show-in-explorer", finder);
   return (
-    <PrDiffSearch
-      sections={sections}
-      enabled={enabled}
-      pending={pending}
-      failed={failed}
-      incomplete={incomplete}
-      onSelect={onSelect}
-      onRetry={() => undefined}
-    />
+    <>
+      <div ref={host}>new needle</div>
+      <div>other pane text</div>
+      <PrDiffSearch
+        selectionHostRef={host}
+        sections={sections}
+        enabled={enabled}
+        pending={pending}
+        failed={failed}
+        incomplete={incomplete}
+        onSelect={onSelect}
+        onRetry={() => undefined}
+      />
+    </>
   );
 }
 function show(props = {}) {
@@ -85,6 +92,22 @@ afterEach(() => {
 });
 
 describe("search all MR changes", () => {
+  it.each([
+    ["new needle", "new needle"],
+    ["other pane text", ""],
+  ])("seeds only a selection inside Review (%s)", async (text, expected) => {
+    show();
+    const selected = screen.getByText(text);
+    const range = document.createRange();
+    range.selectNodeContents(selected);
+    document.getSelection()?.addRange(range);
+    try {
+      await open();
+      expect(await screen.findByRole("searchbox")).toHaveValue(expected);
+    } finally {
+      document.getSelection()?.removeAllRanges();
+    }
+  });
   it("stays closed until requested", () => {
     show();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

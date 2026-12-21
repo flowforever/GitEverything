@@ -24,6 +24,7 @@ import { useT } from "@/lib/i18n/runtime";
 import { useSettings } from "@/lib/settings/queries";
 import { useSeedOnOpen } from "@/lib/use-seed-on-open";
 import { useDiffPaneHold } from "./diff-pane-hold";
+import { selectedSearchText } from "./selected-search-text";
 import {
   type DiffFindScope,
   type DiffTextMatch,
@@ -119,7 +120,14 @@ export function DiffTextSearch({
       previousFocus.current.focus({ preventScroll: true });
   }
   useImperativeHandle(ref, () => ({ show }));
-  useHotkeyAction("find-in-diff", () => show(), enabled);
+  useHotkeyAction(
+    "find-in-diff",
+    () => {
+      const selected = selectedSearchText(contentRef.current);
+      show(selected ? { query: selected, matchCase } : undefined);
+    },
+    enabled,
+  );
   useSeedOnOpen(open && enabled, () => {
     inputRef.current?.focus();
     inputRef.current?.select();

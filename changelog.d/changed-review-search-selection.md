@@ -1,0 +1,1 @@
+- Start current-page or MR-wide Review search with selected text when using the keyboard shortcuts.
