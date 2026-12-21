@@ -270,6 +270,10 @@ describe("go to definition in a Review tab", () => {
       const previous = localStorage.getItem("gd-find-references-width");
       fireEvent.keyDown(handle, { key: "ArrowLeft" });
       expect(view.style.width).toBe("min(100%, 392px)");
+      expect(
+        fireEvent.keyDown(handle, { key: "ArrowLeft", altKey: true }),
+      ).toBe(true);
+      expect(view.style.width).toBe("min(100%, 392px)");
       fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 420 });
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 380 });
       fireEvent.pointerUp(handle, { pointerId: 1 });

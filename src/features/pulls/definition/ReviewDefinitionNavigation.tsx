@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
-import { isModClick } from "@/lib/hotkeys/binding";
+import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
 import {
@@ -261,6 +261,7 @@ function DefinitionPreview({
             drag.current = null;
           }}
           onKeyDown={(event) => {
+            if (hasChordModifier(event)) return;
             const delta =
               event.key === "ArrowLeft"
                 ? 24
