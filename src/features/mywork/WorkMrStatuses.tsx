@@ -11,9 +11,11 @@ import {
   ShieldWarningIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
+import { RelativeTime } from "@/components/relative-time";
 import { Badge } from "@/components/ui/badge";
 import type { WorkMergeRequestStatus } from "@/lib/git/types/gitlab-work";
 import { useT } from "@/lib/i18n/runtime";
+import { parseableDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const pending = ["Pending", ClockIcon, "text-warning", true] as const;
@@ -102,17 +104,34 @@ export function WorkMyReview({
   );
 }
 
-export function WorkTargetBranch({ branch }: { branch?: string | null }) {
+export function WorkUpdated({
+  updatedAt,
+  targetBranch,
+}: {
+  updatedAt?: string | null;
+  targetBranch?: string | null;
+}) {
   const t = useT();
-  const label = t("Target branch");
   return (
     <span
-      className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"
-      title={`${label}: ${branch || t("Not available")}`}
+      data-slot="work-updated"
+      className="flex min-w-0 flex-col gap-1 text-[11px] text-muted-foreground"
     >
-      <GitBranchIcon className="size-3 shrink-0" aria-hidden />
-      <span className="shrink-0">{label}:</span>
-      <span className="truncate font-mono">{branch || "—"}</span>
+      {updatedAt && parseableDate(updatedAt) && (
+        <span className="truncate">
+          <RelativeTime date={updatedAt} />
+        </span>
+      )}
+      {targetBranch && (
+        <span
+          className="inline-flex min-w-0 items-center gap-1"
+          title={`${t("Target branch")}: ${targetBranch}`}
+        >
+          <GitBranchIcon aria-hidden className="size-3 shrink-0" />
+          <span className="sr-only">{t("Target branch")}: </span>
+          <span className="truncate font-mono">{targetBranch}</span>
+        </span>
+      )}
     </span>
   );
 }

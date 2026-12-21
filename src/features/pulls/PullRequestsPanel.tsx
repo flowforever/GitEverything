@@ -53,7 +53,7 @@ import {
   WorkMrState,
   WorkMrStatus,
   WorkMyReview,
-  WorkTargetBranch,
+  WorkUpdated,
 } from "@/features/mywork/WorkMrStatuses";
 import { clipTitleFromText } from "@/lib/clip-title";
 import { presentError } from "@/lib/error-summary";
@@ -1149,7 +1149,6 @@ export function PullRequestsPanel({
       <ConversationListPanel
         repoPath={repoPath}
         fullWidth={listOnly}
-        fullWidthStatusColumns={isGitLab}
         feature={remoteNoun}
         remoteLabel={remoteLabel}
         stateFilter={stateFilter}
@@ -1421,11 +1420,9 @@ export function PullRequestsPanel({
                     className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
                   />
                 </span>
-                <WorkTargetBranch branch={pr.baseRefName} />
                 {isGitLab ? (
                   <span className="repo-pr-compact-status flex flex-wrap gap-x-3 gap-y-1">
                     <WorkMrStatus kind="pipeline" status={status} />
-                    <WorkMrStatus kind="approval" status={status} />
                   </span>
                 ) : (
                   <span className="repo-pr-compact-status text-muted-foreground">
@@ -1452,24 +1449,18 @@ export function PullRequestsPanel({
                 merged={pr.state === "MERGED"}
               />
               {isGitLab ? (
-                <>
-                  <span className="repo-pr-wide-status min-w-0">
-                    <WorkMrStatus kind="pipeline" status={status} />
-                  </span>
-                  <span className="repo-pr-wide-status min-w-0">
-                    <WorkMrStatus kind="approval" status={status} />
-                  </span>
-                </>
+                <span className="repo-pr-wide-status min-w-0">
+                  <WorkMrStatus kind="pipeline" status={status} />
+                </span>
               ) : (
                 <span className="repo-pr-wide-status min-w-0 truncate text-muted-foreground">
                   {ciMap?.get(pr.number) ?? "—"}
                 </span>
               )}
-              <span className="truncate text-[11px] text-muted-foreground">
-                {pr.updatedAt && parseableDate(pr.updatedAt) && (
-                  <RelativeTime date={pr.updatedAt} />
-                )}
-              </span>
+              <WorkUpdated
+                updatedAt={pr.updatedAt}
+                targetBranch={pr.baseRefName}
+              />
             </div>
           ) : (
             <>
