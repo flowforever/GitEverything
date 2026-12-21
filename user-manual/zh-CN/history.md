@@ -1,5 +1,7 @@
 # History、Blame 与 Stash
 
+在目录树视图中，点击树状图标旁的**收起全部目录**或**展开全部目录**，不会切换当前打开的文件。
+
 ![History 中选中提交，右侧显示详情和变更文件](../assets/screenshots/core-history.webp)
 
 仓库子页面直接在标签栏下显示内容，不再重复显示标题说明。点击 **History（历史）** 即可查看提交列表。

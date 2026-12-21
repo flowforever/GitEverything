@@ -1,0 +1,1 @@
+- Collapse or expand every directory in the Review and Commit Changes file trees without switching the open file.

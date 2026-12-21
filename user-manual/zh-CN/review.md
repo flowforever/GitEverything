@@ -1,5 +1,7 @@
 # Review Page 与 AI Chat
 
+在目录树视图中，点击树状图标旁的**收起全部目录**或**展开全部目录**，不会切换当前打开的文件。
+
 Review 工具栏的 **Open locally** 菜单分为 **Main Worktree** 和 **MR Worktree** 两组，分别显示路径，两组都可用 **Open in GitEverything** 或 **Open in VS Code**。悬停可查看截断的完整路径。如果还没有 MR Worktree，选择应用后需确认目标路径，才会创建并打开。
 
 按 **⌘R / Ctrl+R** 刷新当前 MR。加载新数据时保留当前 Review 界面。

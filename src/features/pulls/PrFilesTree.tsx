@@ -1,4 +1,6 @@
 import {
+  CaretDoubleDownIcon,
+  CaretDoubleUpIcon,
   CaretDownIcon,
   CaretRightIcon,
   FolderIcon,
@@ -17,6 +19,7 @@ import {
 } from "react";
 import { DetailRail } from "@/components/detail-rail";
 import { DiffStatSlot } from "@/components/diff-stat";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
@@ -109,7 +112,7 @@ export function PrFilesTree({
   className?: string;
   repoPath?: string;
   blameRev?: string;
-  header?: ReactNode;
+  header?: ReactNode | ((directoryToggle: ReactNode) => ReactNode);
   notice?: ReactNode;
   allFiles?: boolean;
   layout?: PrFileListLayout;
@@ -493,13 +496,49 @@ export function PrFilesTree({
     </FileRowActions>
   );
 
+  const t = useT();
+  const hasFolders = allRows.some((row) => row.kind === "folder");
+  const canCollapse = rows.some(
+    (row) => row.kind === "folder" && folderExpanded(folders, row.path),
+  );
+  const toggleLabel = t(
+    canCollapse ? "Collapse all directories" : "Expand all directories",
+  );
+  const DirectoryIcon = canCollapse ? CaretDoubleUpIcon : CaretDoubleDownIcon;
+  const directoryToggle = layout === "tree" && hasFolders && (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={toggleLabel}
+            onClick={() => {
+              pendingReveal.current = null;
+              pendingFocus.current = null;
+              setFolders({
+                allFiles,
+                defaultCollapsed: canCollapse,
+                expanded: new Map(),
+              });
+            }}
+          >
+            <DirectoryIcon aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>{toggleLabel}</TooltipContent>
+    </Tooltip>
+  );
+
   return (
     <DetailRail
       ariaLabel={allFiles ? "All files" : "Changed files"}
       role="tree"
       className={cn("min-w-0", className)}
       defaultWidth={defaultWidth}
-      header={header}
+      header={typeof header === "function" ? header(directoryToggle) : header}
       headerClassName="flex-1 pl-0"
     >
       {notice}

@@ -1050,7 +1050,7 @@ export function PrFilesPane({
         allFiles={scope.allFiles}
         layout={fileListLayout}
         sourceLabel={sourceLabel}
-        header={
+        header={(directoryToggle) => (
           <div className="review-workbench-files-toolbar flex min-w-0 flex-1 items-center gap-1">
             <DisabledReasonButton
               variant={scope.allFiles ? "secondary" : "outline"}
@@ -1136,6 +1136,7 @@ export function PrFilesPane({
                 <TooltipContent>{t("Tree")}</TooltipContent>
               </Tooltip>
             </span>
+            {directoryToggle}
             <span className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1">
               <span
                 role="group"
@@ -1188,7 +1189,7 @@ export function PrFilesPane({
               />
             </span>
           </div>
-        }
+        )}
         notice={
           scope.allFiles && snapshot.data === undefined ? (
             <div

@@ -1,5 +1,7 @@
 # History, blame and stash
 
+In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file.
+
 ![Selected commit, metadata, and changed paths in History](../assets/screenshots/core-history.webp)
 
 Repository tabs open directly into their content without a separate descriptive banner. Choose **History** for the commit list.

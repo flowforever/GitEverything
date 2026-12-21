@@ -1,5 +1,7 @@
 # Review Page
 
+In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file.
+
 In the Review toolbar, **Open locally** separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.
 
 Press **Cmd+R / Ctrl+R** to refresh the open MR. The current review stays on screen while fresh data loads.
