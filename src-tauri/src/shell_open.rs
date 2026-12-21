@@ -34,7 +34,7 @@ fn open_folder(app: &AppHandle, path: String) {
 }
 
 #[tauri::command]
-pub fn take_shell_open_folder(window: tauri::WebviewWindow) -> Option<String> {
+pub async fn take_shell_open_folder(window: tauri::WebviewWindow) -> Option<String> {
     if window.label() != "main" {
         return None;
     }
