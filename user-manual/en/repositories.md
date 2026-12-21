@@ -35,6 +35,8 @@ Check the path in **Repositories**, especially when several checkouts have the s
 
 Click **Auto Scan** at the top of **Repositories** and pick a local folder. GitEverything searches that folder and its subfolders for main worktrees with their own `.git` directory. Results show each new checkout’s name and path. Linked worktrees, Git metadata pointers, bare repositories, and already registered checkouts are omitted. Separate clones still appear as separate rows. Choose **Add all** to register all results, or select specific rows and choose **Add selected**. To see linked checkouts, open the repository’s **Worktrees** page. Adding does not open any repository tabs. If a checkout cannot be added, it remains selected for retry. When the list is almost full, choose a smaller batch so existing repositories are not removed.
 
+The results dialog opens at its final size. Scroll inside it to view longer lists.
+
 Scanning is local and read-only. It skips symbolic links and Git's internal storage. If paths cannot be read or the scan reaches a limit, results are marked as incomplete. Choose a smaller folder to continue.
 
 ## Explore

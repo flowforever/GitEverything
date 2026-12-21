@@ -84,13 +84,13 @@ test("the pinned class carries no width or padding of its own", () => {
 test("merged over the vendored base, the centring on y is gone", {
   skip,
 }, () => {
-  // The base is the first string literal inside DialogContent's `cn(` call.
+  // Palettes use the default positioning branch, not the opt-in static one.
   const dialog = read("src/components/ui/dialog.tsx");
   const m = dialog.match(
-    /data-slot="dialog-content"[\s\S]*?className=\{cn\(\s*"([^"]+)"/,
+    /data-slot="dialog-content"[\s\S]*?className=\{cn\(\s*"([^"]+)",\s*staticPosition\s*\?\s*"([^"]+)"\s*:\s*"([^"]+)"/,
   );
-  assert.ok(m, "could not find DialogContent's base classes in dialog.tsx");
-  const base = m[1];
+  assert.ok(m, "could not find DialogContent's base and positioning classes");
+  const base = `${m[1]} ${m[3]}`;
   assert.ok(
     tokens(base).includes("top-1/2"),
     "base no longer centres; re-check",

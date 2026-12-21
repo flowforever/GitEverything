@@ -73,12 +73,15 @@ function DialogOverlay({
 function DialogContent({
   className,
   overlayClassName,
+  staticPosition = false,
   children,
   showCloseButton = true,
   ref,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  /** Center without transforms or zoom animation for text-heavy panels. */
+  staticPosition?: boolean;
   /** Reaches the backdrop this popup renders, which callers cannot otherwise
    *  address — a dialog that swaps roots mid-open needs to subdue its fade. */
   overlayClassName?: string;
@@ -127,7 +130,10 @@ function DialogContent({
         // content, and `wrap-break-word` makes an unbreakable identifier wrap —
         // together they stop long branch names from overflowing any dialog.
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] *:min-w-0 -translate-x-1/2 -translate-y-1/2 gap-4 rounded-none bg-popover p-4 text-xs/relaxed wrap-break-word text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed z-50 grid w-full max-w-[calc(100%-2rem)] *:min-w-0 gap-4 rounded-none bg-popover p-4 text-xs/relaxed wrap-break-word text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md",
+          staticPosition
+            ? "inset-0 m-auto h-fit"
+            : "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}
