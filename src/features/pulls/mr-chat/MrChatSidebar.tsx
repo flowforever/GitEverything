@@ -122,6 +122,7 @@ interface MrChatSidebarProps {
   context: MrChatContext;
   lens: RemoteLens;
   codeHostRef: RefObject<HTMLElement | null>;
+  activeFilePath?: string | null;
   enabled: boolean;
   onCollapse?: () => void;
   selectionRequest?: MrChatSelectionRequest | null;
@@ -171,6 +172,7 @@ function ScopedMrChat({
   context,
   lens,
   codeHostRef,
+  activeFilePath,
   enabled: interactive,
   onCollapse,
   selectionRequest,
@@ -430,6 +432,8 @@ function ScopedMrChat({
   const live = useRef(true);
   const currentEnabled = useLatestRef(enabled);
   const currentHead = useLatestRef(context.headSha);
+  const currentView = useLatestRef(context.view);
+  const currentFilePath = useLatestRef(activeFilePath);
   const attachmentIdentity = JSON.stringify([context.headSha, comparisonKey]);
   const attachmentScope = useRef(attachmentIdentity);
   const fileRead = useRef(0);
@@ -441,7 +445,12 @@ function ScopedMrChat({
     (option) => option.value === permissionMode,
   );
   const permissionsHint = `${permissionOption?.label ?? "Permissions"}: ${permissionOption?.description ?? ""} Working checkout: ${context.repoPath}`;
-  const code = useMrChatCodeContext(codeHostRef, context.headSha, enabled);
+  const code = useMrChatCodeContext(
+    codeHostRef,
+    context.headSha,
+    enabled,
+    activeFilePath,
+  );
   const activeAttachments =
     attachmentScope.current === attachmentIdentity
       ? attachments.filter(
@@ -872,13 +881,36 @@ function ScopedMrChat({
     }
     const steerRequested = session?.running === true && canSteer;
     const queueRequested = session?.running === true && !steerRequested;
-    const file = code.readFile();
-    if (!file && code.hasPaintedFile()) {
+    const view = context.view;
+    const useFile = !view || view.section === "files";
+    const file = useFile ? code.readFile() : null;
+    if (!file && useFile && code.hasPaintedFile()) {
       setAttachmentError(
         "The viewed file is still updating. Wait for it to finish before sending.",
       );
       return;
     }
+    const selection = file ? code.readSelection() : null;
+    const selectionMatches =
+      selection?.lookupPath === file?.lookupPath &&
+      selection?.headSha?.toLowerCase() === file?.headSha.toLowerCase();
+    const sendContext: MrChatContext = !view
+      ? context
+      : {
+          ...context,
+          view: {
+            ...view,
+            fileView: file?.fileView,
+            location:
+              selectionMatches && selection?.startLine
+                ? {
+                    side: selection.side,
+                    line: selection.startLine,
+                    endLine: selection.endLine,
+                  }
+                : file?.location,
+          },
+        };
     const captured = currentForm.current;
     const token = ++fileRead.current;
     setAttachmentError(null);
@@ -898,6 +930,8 @@ function ScopedMrChat({
           currentHead.current?.toLowerCase() !== file.headSha.toLowerCase() ||
           painted.lookupPath !== file.lookupPath ||
           painted.view !== file.view ||
+          painted.fileView !== file.fileView ||
+          currentFilePath.current !== activeFilePath ||
           painted.headSha.toLowerCase() !== file.headSha.toLowerCase())
       )
         throw new Error(
@@ -909,6 +943,8 @@ function ScopedMrChat({
           live.current &&
           currentEnabled.current &&
           currentHead.current === context.headSha &&
+          currentView.current?.section === view?.section &&
+          currentView.current?.commit === view?.commit &&
           fileRead.current === token &&
           Object.keys(captured).every(
             (key) =>
@@ -929,7 +965,7 @@ function ScopedMrChat({
         if (steerRequested) {
           await store.steer(
             session.id,
-            context,
+            sendContext,
             message,
             activeAttachments,
             metadata,
@@ -940,11 +976,12 @@ function ScopedMrChat({
           if (!matchingDraft()) return;
         } else if (queueRequested) {
           if (
-            !store.queue(session.id, context, {
+            !store.queue(session.id, sendContext, {
               prompt: message,
               headSha: context.headSha,
               attachments: activeAttachments,
               file: metadata,
+              view: sendContext.view,
               uploads,
             })
           )
@@ -963,7 +1000,7 @@ function ScopedMrChat({
             );
           store.send(
             session.id,
-            context,
+            sendContext,
             message,
             activeAttachments,
             metadata,
@@ -972,7 +1009,7 @@ function ScopedMrChat({
         }
       } else {
         const id = store.start(
-          context,
+          sendContext,
           message,
           agent,
           model,

@@ -8,6 +8,8 @@ Use **/** at the start of the composer to choose commands for the selected harne
 
 Use the copy icon beside a sent message or an AI reply to copy just its text. Copying a reply does not include tool activity or status labels.
 
+When you send a message, AI Chat includes the active Review section, a selected commit when applicable, and verified file and Diff position in Changes. It does not take a screenshot or attach code automatically. AI exclusions still apply; use the attachment controls if you want to send code.
+
 ## Sending follow-ups and attaching files
 
 The Codex composer has one action slot: **Stop** for an empty draft during a run, **Send** once there is a draft. To stop without losing a draft, open **Chat actions → Stop response**. You can keep writing a draft while a response is streaming. In Codex **Auto** or **Read-only**, use **Send** as soon as the active turn accepts follow-ups. The follow-up is sent into the running turn, not queued locally; if Codex rejects it, your draft stays in the box. **Queue** still sends after the current turn for other harnesses and Codex **Full Access**. In supported Codex sessions, paste an image or add a file with the picker. Review attachments and confirm that you may send them to the selected AI service.

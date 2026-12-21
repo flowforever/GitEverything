@@ -4,8 +4,10 @@ import {
   type MrChatAttachment,
   type MrChatFileContext,
   type MrChatFileVersion,
+  type MrChatViewContext,
   paintedMrFile,
   readMrCodeSelection,
+  readMrFocusedLine,
 } from "./context";
 
 export interface PaintedMrFile {
@@ -16,6 +18,8 @@ export interface PaintedMrFile {
   headSha: string;
   metadata: MrChatFileContext;
   relatedPaths: string[];
+  fileView: NonNullable<MrChatViewContext["fileView"]>;
+  location?: MrChatViewContext["location"];
 }
 
 function versionOf(
@@ -40,11 +44,13 @@ function readFile(
   host: HTMLElement,
   headSha?: string | null,
   preferred?: string,
+  exactPath?: string | null,
 ): PaintedMrFile | null {
-  const marker = paintedMrFile(host, preferred);
+  const marker = paintedMrFile(host, exactPath ?? preferred);
   const paintedHead = marker?.dataset.diffHeadSha ?? headSha;
   if (
     !marker ||
+    (exactPath && marker.dataset.diffFilePath !== exactPath) ||
     marker.dataset.diffContextPending === "true" ||
     !paintedHead ||
     !FULL_OID_RE.test(paintedHead) ||
@@ -60,11 +66,18 @@ function readFile(
   if (!path || !lookupPath) return null;
   const before = versionOf(marker, "before");
   const after = versionOf(marker, "after");
+  const source = marker.hasAttribute("data-diff-content-side");
   return {
     path,
     lookupPath,
     side,
-    view: marker.hasAttribute("data-diff-content-side") ? "source" : "diff",
+    view: source ? "source" : "diff",
+    fileView: marker.closest("[data-review-full-file-comparison]")
+      ? "full-file"
+      : source
+        ? "source"
+        : "diff",
+    location: readMrFocusedLine(marker),
     headSha: paintedHead,
     metadata: { path: lookupPath, before, after },
     relatedPaths: [
@@ -86,6 +99,7 @@ export function useMrChatCodeContext(
   hostRef: RefObject<HTMLElement | null>,
   headSha: string | null | undefined,
   enabled: boolean,
+  exactPath?: string | null,
 ) {
   const [file, setFile] = useState<PaintedMrFile | null>(null);
   const [selection, setSelection] = useState<MrChatAttachment | null>(null);
@@ -95,7 +109,7 @@ export function useMrChatCodeContext(
     const host = hostRef.current;
     if (!host || !enabled) return;
     const refresh = () => {
-      const next = readFile(host, headSha, activePath.current);
+      const next = readFile(host, headSha, activePath.current, exactPath);
       setFile((previous) =>
         previous?.path === next?.path &&
         previous?.lookupPath === next?.lookupPath &&
@@ -182,7 +196,7 @@ export function useMrChatCodeContext(
       host.removeEventListener("mousedown", activate);
       host.removeEventListener("focusin", activate);
     };
-  }, [hostRef, headSha, enabled]);
+  }, [hostRef, headSha, enabled, exactPath]);
   return {
     file:
       enabled && file?.headSha.toLowerCase() === headSha?.toLowerCase()
@@ -194,9 +208,17 @@ export function useMrChatCodeContext(
         : null,
     readFile: () =>
       enabled && hostRef.current
-        ? readFile(hostRef.current, headSha, activePath.current)
+        ? readFile(hostRef.current, headSha, activePath.current, exactPath)
         : null,
+    readSelection: () =>
+      enabled && hostRef.current ? readMrCodeSelection(hostRef.current) : null,
     hasPaintedFile: () =>
-      Boolean(hostRef.current?.querySelector("[data-diff-file-path]")),
+      Array.from(
+        hostRef.current?.querySelectorAll<HTMLElement>(
+          "[data-diff-file-path]",
+        ) ?? [],
+      ).some(
+        (marker) => !exactPath || marker.dataset.diffFilePath === exactPath,
+      ),
   };
 }
