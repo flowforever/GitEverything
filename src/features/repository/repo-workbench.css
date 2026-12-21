@@ -55,13 +55,46 @@
 .repo-pr-list [data-slot="scroll-area-viewport"] {
   padding: 0.375rem 0.75rem;
 }
+.repo-pr-list {
+  container-type: inline-size;
+  container-name: repo-pr-list;
+}
 .repo-pr-columns {
   display: grid;
-  grid-template-columns:
-    minmax(9rem, 2.4fr) minmax(4rem, 0.9fr)
-    minmax(6rem, 1.3fr) minmax(3rem, 0.75fr) minmax(3rem, 0.75fr)
-    minmax(3rem, 0.75fr);
-  gap: 0.65rem;
+  grid-template-columns: minmax(0, 1fr) minmax(3.5rem, 13%) minmax(4rem, 14%);
+  gap: 0.5rem;
+}
+.repo-pr-author,
+.repo-pr-wide-status {
+  display: none;
+}
+@container repo-pr-list (min-width: 40rem) {
+  .repo-pr-columns {
+    grid-template-columns:
+      minmax(0, 1fr) minmax(5rem, 16%)
+      minmax(4.25rem, 12%) minmax(5rem, 15%);
+  }
+  .repo-pr-author {
+    display: inline-flex;
+  }
+}
+@container repo-pr-list (min-width: 50rem) {
+  .repo-pr-columns {
+    grid-template-columns:
+      minmax(0, 1fr) minmax(5rem, 16%)
+      minmax(4.25rem, 12%) 5.5rem minmax(5rem, 15%);
+  }
+  .repo-mr-list .repo-pr-columns {
+    grid-template-columns:
+      minmax(0, 1fr) minmax(5rem, 13%)
+      minmax(4.25rem, 9%) 5.5rem 8rem minmax(4rem, 10%);
+  }
+  .repo-pr-wide-status {
+    display: inline;
+  }
+  .repo-pr-compact-status {
+    display: none;
+  }
 }
 .repo-pr-heading {
   padding: 0.5rem 0.75rem;

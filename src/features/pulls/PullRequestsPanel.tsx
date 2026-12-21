@@ -45,6 +45,16 @@ import {
   useRemoteListFilter,
 } from "@/features/conversations/useRemoteListFilter";
 import { useScopeProbeReason } from "@/features/conversations/useScopeProbeReason";
+import {
+  WorkItemAuthor,
+  WorkItemLabels,
+} from "@/features/mywork/WorkItemMetadata";
+import {
+  WorkMrState,
+  WorkMrStatus,
+  WorkMyReview,
+  WorkTargetBranch,
+} from "@/features/mywork/WorkMrStatuses";
 import { clipTitleFromText } from "@/lib/clip-title";
 import { presentError } from "@/lib/error-summary";
 import type { PrStateFilter } from "@/lib/git/api";
@@ -66,6 +76,10 @@ import {
   usePrListPage,
   usePrReviewState,
 } from "@/lib/git/queries";
+import {
+  GITLAB_WORK_MR_STATUSES_KEY,
+  useGitLabWorkMrStatuses,
+} from "@/lib/git/queries/gitlab-work";
 import {
   type ForgeProvider,
   listPageRows,
@@ -453,6 +467,17 @@ export function PullRequestsPanel({
     optionSourcePrefix: [...repoKeys.prList(repoPath), lens, stateFilter],
   });
 
+  const statusRows =
+    listOnly && isGitLab && ghReady && !prList.isPlaceholderData
+      ? visibleRemote.map(({ url }) => ({
+          url,
+          isPullRequest: true,
+          provider: "gitlab" as const,
+        }))
+      : [];
+  const statusUrls = new Set(statusRows.map(({ url }) => url));
+  const workMrStatuses = useGitLabWorkMrStatuses(statusRows, statusUrls);
+
   // Creating a remote PR/MR follows its per-action write flag — ready GitHub AND
   // GitLab repos both get the create dialog (provider-aware copy; the head branch
   // is pushed first either way). The dialog picks the head/base branches itself.
@@ -507,6 +532,14 @@ export function PullRequestsPanel({
           // settle as a rejection, which would otherwise surface as an
           // unhandled rejection rather than a stale list.
         });
+    if (statusUrls.size > 0)
+      void queryClient.invalidateQueries({
+        queryKey: GITLAB_WORK_MR_STATUSES_KEY,
+        predicate: ({ queryKey }) => {
+          const urls = queryKey[GITLAB_WORK_MR_STATUSES_KEY.length];
+          return Array.isArray(urls) && urls.some((url) => statusUrls.has(url));
+        },
+      });
     // The local records ride along — the control speaks for the whole list —
     // but reload FIRST: the MCP writes that store file from another process and
     // tauri-plugin-store serves its in-memory copy, so a bare invalidate
@@ -1116,6 +1149,7 @@ export function PullRequestsPanel({
       <ConversationListPanel
         repoPath={repoPath}
         fullWidth={listOnly}
+        fullWidthStatusColumns={isGitLab}
         feature={remoteNoun}
         remoteLabel={remoteLabel}
         stateFilter={stateFilter}
@@ -1365,55 +1399,77 @@ export function PullRequestsPanel({
         isRemoteActive={(pr) => isRemoteSelected(pr.number)}
         onSelectRemote={activateRemote}
         onRemoteHover={(pr) => hoverPrefetch(() => prefetchPr(pr.number))}
-        renderRemoteRow={(pr) =>
-          listOnly ? (
+        renderRemoteRow={(pr) => {
+          const status = workMrStatuses.get(pr.url);
+          return listOnly ? (
             <div className="repo-pr-columns items-center py-1.5 text-xs">
-              <div className="min-w-0">
-                <p
-                  className="truncate font-semibold text-foreground"
-                  title={pr.title}
+              <div className="flex min-w-0 flex-col gap-1">
+                <span
+                  className="truncate text-sm font-bold"
+                  onMouseEnter={clipTitleFromText}
                 >
                   {pr.title}
-                </p>
-                <p className="truncate text-2xs text-muted-foreground">
-                  {isGitLab ? "!" : "#"}
-                  {pr.number}
-                  {pr.isDraft ? " · Draft" : ""}
-                  {mergeMap?.get(pr.number) === "conflicting"
-                    ? " · Conflicts"
-                    : ""}
-                  {pr.stack
-                    ? ` · Stack ${pr.stack.position}/${pr.stack.size}`
-                    : ""}
-                </p>
-              </div>
-              <div className="min-w-0 truncate">
-                {pr.author ? displayLogin(pr.author.login) : "—"}
-              </div>
-              <div
-                className="min-w-0 truncate font-mono text-muted-foreground"
-                title={`${pr.headRefName} → ${pr.baseRefName}`}
-              >
-                {pr.headRefName} → {pr.baseRefName}
-              </div>
-              <div
-                className="min-w-0 truncate text-muted-foreground"
-                title={pr.labels?.map(({ name }) => name).join(", ")}
-              >
-                {pr.labels?.slice(0, 2).map(({ name }) => (
-                  <Badge key={name} variant="secondary" className="mr-1">
-                    {name}
-                  </Badge>
-                ))}
-              </div>
-              <div className="min-w-0 truncate text-muted-foreground">
-                {ciMap?.get(pr.number) ?? "—"}
-              </div>
-              <div className="min-w-0 truncate text-muted-foreground">
-                {parseableDate(pr.createdAt) && (
-                  <RelativeTime date={pr.createdAt} />
+                </span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {isGitLab ? "!" : "#"}
+                    {pr.number}
+                  </span>
+                  {isGitLab && <WorkMyReview review={status?.myReview} />}
+                  <WorkItemLabels
+                    item={{ labels: pr.labels?.map(({ name }) => name) }}
+                    className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
+                  />
+                </span>
+                <WorkTargetBranch branch={pr.baseRefName} />
+                {isGitLab ? (
+                  <span className="repo-pr-compact-status flex flex-wrap gap-x-3 gap-y-1">
+                    <WorkMrStatus kind="pipeline" status={status} />
+                    <WorkMrStatus kind="approval" status={status} />
+                  </span>
+                ) : (
+                  <span className="repo-pr-compact-status text-muted-foreground">
+                    {ciMap?.get(pr.number)}
+                  </span>
+                )}
+                {(mergeMap?.get(pr.number) === "conflicting" || pr.stack) && (
+                  <span className="truncate text-2xs text-muted-foreground">
+                    {mergeMap?.get(pr.number) === "conflicting"
+                      ? "Conflicts "
+                      : ""}
+                    {pr.stack
+                      ? `Stack ${pr.stack.position}/${pr.stack.size}`
+                      : ""}
+                  </span>
                 )}
               </div>
+              <span className="repo-pr-author min-w-0">
+                <WorkItemAuthor login={pr.author?.login} />
+              </span>
+              <WorkMrState
+                closed={pr.state === "CLOSED"}
+                draft={pr.isDraft}
+                merged={pr.state === "MERGED"}
+              />
+              {isGitLab ? (
+                <>
+                  <span className="repo-pr-wide-status min-w-0">
+                    <WorkMrStatus kind="pipeline" status={status} />
+                  </span>
+                  <span className="repo-pr-wide-status min-w-0">
+                    <WorkMrStatus kind="approval" status={status} />
+                  </span>
+                </>
+              ) : (
+                <span className="repo-pr-wide-status min-w-0 truncate text-muted-foreground">
+                  {ciMap?.get(pr.number) ?? "—"}
+                </span>
+              )}
+              <span className="truncate text-[11px] text-muted-foreground">
+                {pr.updatedAt && parseableDate(pr.updatedAt) && (
+                  <RelativeTime date={pr.updatedAt} />
+                )}
+              </span>
             </div>
           ) : (
             <>
@@ -1522,8 +1578,8 @@ export function PullRequestsPanel({
                 {pr.headRefName} → {pr.baseRefName}
               </p>
             </>
-          )
-        }
+          );
+        }}
         remoteSkeletonRows={2}
         skeletonRowLines={3}
         localNoun="pull requests"

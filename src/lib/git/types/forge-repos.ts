@@ -112,6 +112,7 @@ export interface MyWorkItem {
   host: string;
   url: string;
   updatedAt: string;
+  targetBranch?: string | null;
   /** True creation time if available; never inferred from updatedAt. */
   createdAt?: string | null;
   authorLogin?: string | null;

@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ForgeNotReady } from "@/features/repository/ForgeNotReady";
+import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 import { ListCapNote, LoadMoreRow } from "./LoadMoreRow";
 import {
@@ -262,6 +263,7 @@ export function ConversationListPanel<
 >(props: {
   repoPath: string;
   fullWidth?: boolean;
+  fullWidthStatusColumns?: boolean;
   /** ForgeNotReady's `feature` (e.g. "pull requests"). */
   feature: string;
   // toolbar
@@ -498,6 +500,7 @@ export function ConversationListPanel<
     listPending,
     repoPath,
     fullWidth = false,
+    fullWidthStatusColumns = false,
     feature,
     stateRemote,
     visibleRemote,
@@ -531,6 +534,7 @@ export function ConversationListPanel<
     remoteCapped,
     children,
   } = props;
+  const t = useT();
 
   const remoteRow = (item: R) => (
     <button
@@ -903,6 +907,7 @@ export function ConversationListPanel<
         className={cn(
           "min-h-0 flex-1 overflow-hidden",
           fullWidth && "repo-pr-list",
+          fullWidthStatusColumns && "repo-mr-list",
         )}
       >
         <div
@@ -1008,11 +1013,15 @@ export function ConversationListPanel<
           {fullWidth && !remoteCollapsed && visibleRemote.length > 0 && (
             <div className="repo-pr-columns repo-pr-heading" aria-hidden>
               <span>{feature}</span>
-              <span>Author</span>
-              <span>Source → target</span>
-              <span>Labels</span>
-              <span>Pipeline</span>
-              <span>Opened</span>
+              <span className="repo-pr-author">{t("Author")}</span>
+              <span>{t("Status")}</span>
+              <span className="repo-pr-wide-status">{t("Pipeline")}</span>
+              {fullWidthStatusColumns && (
+                <span className="repo-pr-wide-status">
+                  {t("Approval requirements")}
+                </span>
+              )}
+              <span>{t("Updated")}</span>
             </div>
           )}
           {!remoteCollapsed && remoteContent}

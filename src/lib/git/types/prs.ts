@@ -210,6 +210,7 @@ export interface PrInfo {
   /** ISO-8601 timestamp of when the PR was opened; "" when the source didn't
    *  supply it. Populated by all three providers — drives the list row's age. */
   createdAt: string;
+  updatedAt?: string;
   /** The PR head commit's SHA, filled by all three providers' unfiltered list
    *  reads (Bitbucket's `source.commit.hash` may be a 12-char short hash); ""
    *  when a read didn't supply one, as GitHub's filtered search doesn't.

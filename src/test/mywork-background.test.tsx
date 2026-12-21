@@ -71,6 +71,7 @@ const item = (section: string): MyWorkItem => ({
   labels: ["Team Blue", "needs review"],
   labelColors: { "Team Blue": "#428bca", "needs review": "not-a-color" },
   updatedAt: "2026-11-18T01:00:00Z",
+  targetBranch: section === "issues" ? undefined : "release/next",
   url: `https://git.test/team/repo/-/${section === "issues" ? "issues" : "merge_requests"}/${section === "issues" ? 8 : 7}`,
 });
 
@@ -577,6 +578,7 @@ describe("My works background lists", () => {
     show({ background: false });
     const row = await screen.findByRole("option", { name: /mine work item/ });
     expect(within(row).getByText("@alice")).toBeVisible();
+    expect(within(row).getByTitle("Target branch: release/next")).toBeVisible();
     expect(within(row).getByText("Team Blue")).toBeVisible();
     expect(within(row).getByText("needs review")).toBeVisible();
     expect(

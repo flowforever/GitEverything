@@ -3,6 +3,7 @@ import {
   CheckCircleIcon,
   CircleNotchIcon,
   ClockIcon,
+  GitBranchIcon,
   HandPalmIcon,
   MinusCircleIcon,
   ProhibitIcon,
@@ -10,6 +11,7 @@ import {
   ShieldWarningIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
+import { Badge } from "@/components/ui/badge";
 import type { WorkMergeRequestStatus } from "@/lib/git/types/gitlab-work";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
@@ -97,5 +99,54 @@ export function WorkMyReview({
       <CheckCircleIcon aria-hidden className="size-3.5" />
       {label}
     </span>
+  );
+}
+
+export function WorkTargetBranch({ branch }: { branch?: string | null }) {
+  const t = useT();
+  const label = t("Target branch");
+  return (
+    <span
+      className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"
+      title={`${label}: ${branch || t("Not available")}`}
+    >
+      <GitBranchIcon className="size-3 shrink-0" aria-hidden />
+      <span className="shrink-0">{label}:</span>
+      <span className="truncate font-mono">{branch || "—"}</span>
+    </span>
+  );
+}
+
+export function WorkMrState({
+  closed,
+  draft,
+  merged,
+}: {
+  closed: boolean;
+  draft: boolean;
+  merged: boolean;
+}) {
+  const t = useT();
+  return (
+    <Badge
+      variant={draft ? "secondary" : "outline"}
+      className={cn(
+        "h-5 max-w-full gap-1 rounded-[4px] border-0 font-semibold",
+        closed
+          ? "bg-destructive/15 text-destructive"
+          : draft || merged
+            ? "bg-merged/15 text-merged"
+            : "bg-success/15 text-success",
+      )}
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      {closed
+        ? t("Closed")
+        : draft
+          ? t("Draft")
+          : merged
+            ? t("Merged")
+            : t("Open")}
+    </Badge>
   );
 }

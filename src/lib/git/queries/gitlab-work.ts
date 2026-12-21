@@ -250,7 +250,7 @@ export function useGitLabWorkMrStatus(url: string | undefined) {
 }
 
 export function useGitLabWorkMrStatuses(
-  items: readonly MyWorkItem[],
+  items: readonly Pick<MyWorkItem, "isPullRequest" | "provider" | "url">[],
   visibleUrls: ReadonlySet<string>,
 ) {
   const urls = [

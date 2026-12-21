@@ -57,6 +57,8 @@ pub struct MyWorkItem {
     /// [`normalize_updated_at`] — the merge sorts on this as a STRING, so every
     /// arm must normalize or mixed spellings mis-order silently.
     pub updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_branch: Option<String>,
     /// True provider creation time when the inbox row includes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
@@ -215,6 +217,7 @@ mod tests {
             host: "gitlab.com".into(),
             url: url.into(),
             updated_at: updated.into(),
+            target_branch: None,
             created_at: None,
             author_login: Some("someone".into()),
             labels: Vec::new(),

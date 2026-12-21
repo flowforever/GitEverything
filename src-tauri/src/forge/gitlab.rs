@@ -364,6 +364,11 @@ pub(super) fn my_work_item_from_value(raw: &serde_json::Value, is_pull_request: 
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default(),
         ),
+        target_branch: raw
+            .get("target_branch")
+            .and_then(serde_json::Value::as_str)
+            .filter(|branch| is_pull_request && !branch.is_empty())
+            .map(str::to_owned),
         created_at: raw
             .get("created_at")
             .and_then(serde_json::Value::as_str)
@@ -862,6 +867,8 @@ struct GlabMr {
     labels: Vec<String>,
     #[serde(default)]
     created_at: String,
+    #[serde(default, deserialize_with = "null_to_default")]
+    updated_at: String,
     /// The head/target projects, read through `mr_cross_repository`: differing ids,
     /// or a nulled source beside a target, mean a fork MR.
     #[serde(default)]
@@ -889,6 +896,7 @@ fn from_glab_mr(m: GlabMr) -> PrInfo {
             .map(|name| PrListLabel { name })
             .collect(),
         created_at: m.created_at,
+        updated_at: m.updated_at,
         // Branch cleanup's merged-MR head hint; CI still queries by MR iid, never this.
         head_sha: m.sha,
         // GitLab has no stack object; chains are inferred over a whole open list
@@ -13089,6 +13097,7 @@ mod my_work_tests {
                 host: "gitlab.com".into(),
                 url: url.into(),
                 updated_at: "2026-09-05T00:00:00.000Z".into(),
+                target_branch: None,
                 created_at: None,
                 author_login: None,
                 labels: Vec::new(),
@@ -13311,6 +13320,7 @@ mod my_work_tests {
             "labels": ["bug", "priority::high"],
             "draft": true,
             "source_branch": "feat/x",
+            "target_branch": "release/next",
             "references": {"full": "group/sub/proj!42"}
         });
         let item = my_work_item_from_value(&raw, true).expect("maps");
@@ -13331,6 +13341,7 @@ mod my_work_tests {
         assert_eq!(wire["authorLogin"], "octo-cat");
         assert_eq!(wire["isPullRequest"], true);
         assert_eq!(wire["isDraft"], true);
+        assert_eq!(wire["targetBranch"], "release/next");
 
         // The host comes from the item's own URL — a self-managed row keeps its
         // own instance, and its port drops the way every other host spelling does.
@@ -14807,6 +14818,7 @@ mod tests {
             author: None,
             labels: Vec::new(),
             created_at: String::new(),
+            updated_at: String::new(),
             head_sha: String::new(),
             stack: stack.map(|(id, position, size)| PrStackInfo {
                 id: id.to_string(),

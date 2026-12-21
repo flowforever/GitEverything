@@ -207,7 +207,7 @@ pub(crate) fn search_query(
 // BARE login (`dependabot`) where `gh pr list --json author` returns the `app/`-prefixed
 // form (`app/dependabot`) that gh's export layer adds for Bot actors. `__typename` is
 // what lets the mapping restore that prefix — see [`RawSearchAuthor::into_author`].
-const PR_SEARCH_QUERY: &str = "query($q:String!,$first:Int!,$after:String){ search(query:$q, type: ISSUE_ADVANCED, first:$first, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest { number url title baseRefName headRefName isDraft state author{ login __typename } labels(first:100){ nodes{ name } } createdAt isCrossRepository } } } }";
+const PR_SEARCH_QUERY: &str = "query($q:String!,$first:Int!,$after:String){ search(query:$q, type: ISSUE_ADVANCED, first:$first, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ ... on PullRequest { number url title baseRefName headRefName isDraft state author{ login __typename } labels(first:100){ nodes{ name } } createdAt updatedAt isCrossRepository } } } }";
 
 const ISSUE_SEARCH_QUERY: &str = "query($q:String!,$first:Int!,$after:String){ search(query:$q, type: ISSUE_ADVANCED, first:$first, after:$after){ pageInfo{ hasNextPage endCursor } nodes{ ... on Issue { number url title state author{ login __typename } labels(first:100){ nodes{ name } } createdAt updatedAt } } } }";
 
@@ -505,6 +505,8 @@ struct RawPrSearchNode {
     #[serde(default)]
     created_at: String,
     #[serde(default)]
+    updated_at: String,
+    #[serde(default)]
     is_cross_repository: bool,
 }
 
@@ -604,6 +606,7 @@ pub(crate) async fn filtered_pr_list(
                 author: n.author.map(RawSearchAuthor::into_author),
                 labels: n.labels.into_list(),
                 created_at: n.created_at,
+                updated_at: n.updated_at,
                 head_sha: String::new(),
                 stack: None,
                 stack_unknown: false,
