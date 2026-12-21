@@ -17,6 +17,8 @@ import {
 } from "@/features/pulls/definition/review-definition-engine";
 import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
 import { resolveReviewReferences } from "@/features/pulls/definition/review-reference-engine";
+import { PrSourceFile } from "@/features/pulls/PrSourceFile";
+import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { isMac } from "@/lib/hotkeys/binding";
 import { useUiStore } from "@/lib/stores/ui";
 import { focusedRepositorySource } from "@/lib/stores/work-documents";
@@ -637,5 +639,105 @@ it.each(["commit", "version-tag"] as const)(
     expect(screen.getByLabelText("Unsent review draft")).toHaveValue(
       "Keep this draft",
     );
+  },
+);
+
+function UnchangedMrSource() {
+  const contentRef = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <ReviewDefinitionNavigation
+        contentRef={contentRef}
+        scope={{
+          repoPath: "/repo",
+          number: 7,
+          headSha: HEAD,
+          lens: "origin",
+          path,
+          enabled: true,
+          comparisonSupported: false,
+        }}
+      />
+      <div ref={contentRef}>
+        <PrSourceFile
+          repoPath="/repo"
+          headSha={HEAD}
+          path={path}
+          reportRead={() => undefined}
+        />
+      </div>
+    </>
+  );
+}
+
+it.each([
+  ["worktree", "Go to definition", "Definition"],
+  ["commit", "Find References", "Find References"],
+  ["mr", "Go to definition", "Definition"],
+] as const)(
+  "opens the %s unchanged source with %s",
+  async (kind, action, region) => {
+    vi.stubGlobal("Worker", TestWorker);
+    const revision = kind === "worktree" ? "worktree" : HEAD;
+    const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      const paths = track.map((path) => ({ path, undecodable: false }));
+      if (cmd === "git_code_snapshot_listing" && kind !== "mr") {
+        expect(args?.revision).toBe(revision);
+        return { revision, paths };
+      }
+      if (cmd === "git_pr_snapshot_files" && kind === "mr") return paths;
+      if (cmd === "git_pr_snapshot_file" && kind === "mr")
+        expect(args?.headSha).toBe(HEAD);
+      else if (cmd === "git_code_snapshot_file" && kind !== "mr")
+        expect(args?.revision).toBe(revision);
+      else if (cmd === "git_file_base64" && kind !== "mr")
+        expect(args?.rev).toBe(kind === "worktree" ? null : HEAD);
+      else throw new Error(cmd);
+      const text = headFiles[String(args?.filePath) as keyof typeof headFiles];
+      return {
+        base64: btoa(text),
+        size: text.length,
+        tooLarge: false,
+        mime: null,
+      };
+    });
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        run(cmd, args) as Promise<T>,
+    });
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        {kind === "mr" ? (
+          <UnchangedMrSource />
+        ) : (
+          <WorktreeFilePreview
+            repoPath="/repo"
+            path={path}
+            revision={kind === "worktree" ? null : HEAD}
+            symbolChangedPaths={[targetPath]}
+            embedded
+          />
+        )}
+      </QueryClientProvider>,
+    );
+    const code = await waitFor(() => {
+      const pre = view.container.querySelector("pre");
+      if (!pre) throw new Error("Source is not rendered");
+      return pre;
+    });
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    let match: { offsetNode: Node; offset: number } | undefined;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const offset = node.textContent?.lastIndexOf("total") ?? -1;
+      if (offset >= 0) match = { offsetNode: node, offset };
+    }
+    expect(match).toBeDefined();
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => match,
+    });
+    fireEvent.contextMenu(code);
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    expect(await screen.findByRole("region", { name: region })).toBeVisible();
   },
 );

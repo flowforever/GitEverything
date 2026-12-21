@@ -572,6 +572,11 @@ function RepoChangesViewport({
               <WorktreeFilePreview
                 repoPath={repoPath}
                 path={previewPath}
+                symbolChangedPaths={
+                  row.path === active
+                    ? entries.map((entry) => entry.path)
+                    : undefined
+                }
                 embedded
               />
             );

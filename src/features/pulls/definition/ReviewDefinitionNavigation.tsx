@@ -539,7 +539,13 @@ export function ReviewDefinitionNavigation({
       host,
       scope.local ? scope.headSha : undefined,
     );
-    if (!position || !DEFINITION_FILE_RE.test(position.path)) return;
+    if (
+      !position ||
+      position.shownPath !== scope.path ||
+      position.paintedHead !== scope.headSha ||
+      !DEFINITION_FILE_RE.test(position.path)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     origin.current = event.target.closest<HTMLElement>("[data-diff-file-path]");

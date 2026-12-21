@@ -15,6 +15,8 @@ Right-click a TS/JS symbol in a commit’s code diff and choose **Find Reference
 
 Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
+Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the selected commit.
+
 ## Acting on commits
 
 - **Revert** creates a new inverse commit. It is usually the better fit for shared history.

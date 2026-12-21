@@ -1,0 +1,1 @@
+- Use Go to Definition and Find References in unchanged TypeScript and JavaScript files opened from All Files in MR Review, commit changes, and the working copy.

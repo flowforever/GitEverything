@@ -29,6 +29,8 @@ Markdown 的 **Preview** 支持常见 Mermaid `flowchart` 和 `graph` 代码块�
 
 同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
+从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析Working copy中的源码。
+
 ## 隐藏列表中的文件
 
 在 **Working changes** 里右键文件或目录，选择 **在改动列表中隐藏文件／目录**。工具栏用图标切换 **平铺／树形**、**全部文件** 和 **显示已隐藏项**。打开 **显示已隐藏项** 后，带划线眼睛图标的项可以右键取消隐藏。隐藏目录会包含其子项；同一个 Repo 的主目录和关联 worktree 共用规则，其他独立 clone 不受影响。

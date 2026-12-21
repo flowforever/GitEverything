@@ -19,6 +19,8 @@ Right-click a TS/JS code symbol in the diff and choose **Find References**. The 
 
 Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
+Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the working copy.
+
 In Split mode, text selection and copying stay in the column where you start, in both Diff and Full file.
 
 A file can have both staged and unstaged changes. Select the right side. With **All files** on, select an unchanged file to open a read-only worktree preview. Use **Source / Preview** to switch between highlighted Markdown source and the rendered document. Code has syntax highlighting; PNG, JPEG, GIF, WebP, and SVG display as images. Unknown text formats are still readable; unsupported binary files and oversized files show a message. Changed files still open their diff. To inspect a past commit without switching branches, use [History](history.md).
