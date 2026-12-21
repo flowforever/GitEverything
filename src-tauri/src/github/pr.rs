@@ -965,6 +965,9 @@ pub struct PrInfo {
     /// `created_at`, Bitbucket `created_on`) so the list row can show its age.
     #[serde(default)]
     pub created_at: String,
+    /// Provider update time; missing is not equivalent to creation time.
+    #[serde(default)]
+    pub updated_at: String,
     /// The PR head commit's SHA; "" when the source didn't supply it. The full list
     /// arms fill it (GitHub from gh's `headRefOid`, hence the alias; GitLab `sha`;
     /// Bitbucket a short `source.commit.hash`, which also feeds its per-commit CI
@@ -5003,7 +5006,7 @@ pub async fn gh_stack_dissolve(
 pub(crate) const STACKS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 const PR_LIST_FIELDS: &str = "number,url,title,baseRefName,headRefName,isDraft,state,author,\
-     labels,createdAt,isCrossRepository,headRefOid";
+     labels,createdAt,updatedAt,isCrossRepository,headRefOid";
 
 /// PRs for the Pull Requests list. `state` is "open", "closed" (everything not
 /// open, merged included, matching GitHub's own Closed tab), "merged", or
@@ -9781,6 +9784,7 @@ fn rest_pull_to_pr_info(p: GhPrRestPull) -> PrInfo {
         author: None,
         labels: Vec::new(),
         created_at: String::new(),
+        updated_at: String::new(),
         head_sha: String::new(),
         // The duplicate probe only needs identity — stack membership is the PR
         // list's and the detail view's job, so none of these are probed here.
@@ -11128,6 +11132,7 @@ mod tests {
             author: None,
             labels: Vec::new(),
             created_at: String::new(),
+            updated_at: String::new(),
             head_sha: String::new(),
             stack: None,
             stack_unknown: false,

@@ -32,7 +32,6 @@ import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RelativeTime } from "@/components/relative-time";
 import { SelectClipText } from "@/components/select-clip-text";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -132,7 +131,12 @@ import { TeamLabelsDialog } from "./TeamLabelsDialog";
 import { WatchMrDialog } from "./WatchMrDialog";
 import type { WorkQueueFlyoutHost } from "./WorkDocumentBar";
 import { WorkItemAuthor, WorkItemLabels } from "./WorkItemMetadata";
-import { WorkMrStatus, WorkMyReview } from "./WorkMrStatuses";
+import {
+  WorkMrState,
+  WorkMrStatus,
+  WorkMyReview,
+  WorkTargetBranch,
+} from "./WorkMrStatuses";
 import { WorkTodosList } from "./WorkTodosList";
 import { NO_CUSTOM_WORK_FILTERS, workQueueItems } from "./work-categories";
 import {
@@ -2069,7 +2073,6 @@ function MyWorkRow({
       item.isPullRequest &&
       Boolean(state.labels[detachedReviewKey(documentId(item))]),
   );
-  const t = useT();
   const supportsMrStatuses = item.isPullRequest && item.provider === "gitlab";
   const isClosed = item.isPullRequest && mrStatus === "closed";
   const Icon = item.isPullRequest ? GitPullRequestIcon : CircleDashedIcon;
@@ -2140,6 +2143,9 @@ function MyWorkRow({
               className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
             />
           </span>
+          {item.isPullRequest && (
+            <WorkTargetBranch branch={item.targetBranch} />
+          )}
           {supportsMrStatuses && (
             <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 @min-[50rem]/work-list:hidden">
               <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
@@ -2155,26 +2161,11 @@ function MyWorkRow({
         <WorkItemAuthor login={item.authorLogin} />
       </span>
       <span>
-        <Badge
-          variant={item.isDraft ? "secondary" : "outline"}
-          className={cn(
-            "h-5 max-w-full gap-1 rounded-[4px] border-0 font-semibold",
-            isClosed
-              ? "bg-destructive/15 text-destructive"
-              : item.isDraft || (item.isPullRequest && mrStatus === "merged")
-                ? "bg-merged/15 text-merged"
-                : "bg-success/15 text-success",
-          )}
-        >
-          <span aria-hidden className="size-1.5 rounded-full bg-current" />
-          {isClosed
-            ? t("Closed")
-            : item.isDraft
-              ? "Draft"
-              : item.isPullRequest && mrStatus === "merged"
-                ? "Merged"
-                : "Open"}
-        </Badge>
+        <WorkMrState
+          closed={isClosed}
+          draft={item.isDraft}
+          merged={item.isPullRequest && mrStatus === "merged"}
+        />
       </span>
       {showMrStatuses && (
         <>

@@ -743,6 +743,11 @@ fn my_work_item_from_value(raw: &serde_json::Value) -> Option<MyWorkItem> {
                 .and_then(Value::as_str)
                 .unwrap_or_default(),
         ),
+        target_branch: raw
+            .pointer("/destination/branch/name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
         created_at: None,
         // `nickname` is the display handle present on other users' objects too —
         // `username` is self-only (privacy).
@@ -1058,6 +1063,8 @@ struct BbPr {
     /// ISO-8601 open time (`created_on`); "" when absent.
     #[serde(default)]
     created_on: String,
+    #[serde(default, deserialize_with = "null_to_default")]
+    updated_on: String,
 }
 
 fn view_head_sha(pr: &BbPr) -> &str {
@@ -1321,6 +1328,7 @@ fn from_bb_pr(p: BbPr) -> PrInfo {
         // Bitbucket PRs have no labels.
         labels: Vec::<PrListLabel>::new(),
         created_at: p.created_on,
+        updated_at: p.updated_on,
         // The source (head) commit's hash, for the per-commit CI-status probe.
         head_sha: p
             .source

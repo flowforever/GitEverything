@@ -19,6 +19,8 @@ Before the search box, choose **Open**, **Merged**, or **Closed** to filter an M
 
 **Repo → Merge Requests** is scoped to the selected project. Filter by state, title/number, author, label, or available remote/local scope. The current **Open**, **Merged**, or **Closed** filter is highlighted and marked with a check. **Mine** here means assigned to you or requesting your review, not authored by you. GitHub-only review filters and genuine-fork controls appear only where supported.
 
+**My Works** and **Repo → Merge Requests** show the actual **Target branch** under each MR title when available. Both GitLab lists show **Pipeline**, **Approval requirements**, **Reviewed by me**, and **Updated**; the repository list still shows only the selected project. Missing target branches are not inferred from the repository default.
+
 **Local** appears only when the repository has local pull requests. Otherwise, the provider list stays open under a plain label. Use **New → Local pull request…** even when the Local section is hidden.
 
 ## Open from a row or a link

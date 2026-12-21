@@ -17,6 +17,7 @@ import {
   forgeStatus,
   type PrStateFilter,
 } from "@/lib/git/api";
+import { gitlabWorkMrStatuses } from "@/lib/git/api/gitlab-work";
 import type { ForgeImplemented, ForgeStatus } from "@/lib/git/types";
 import { type LocalPr, listLocalPrs } from "@/lib/pulls/local";
 import { loadSettings } from "@/lib/settings/api";
@@ -31,6 +32,10 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
   forgeStatus: vi.fn(() => new Promise(() => undefined)),
   forgePrListPage: vi.fn(),
+}));
+vi.mock("@/lib/git/api/gitlab-work", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/git/api/gitlab-work")>()),
+  gitlabWorkMrStatuses: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/lib/pulls/local", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/pulls/local")>()),
@@ -351,13 +356,13 @@ function localPr(id: string, title: string, status: LocalPr["status"]) {
   } satisfies LocalPr;
 }
 
-function renderPanel() {
+function renderPanel(listOnly = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <PullRequestsPanel repoPath="C:/repo" />
+      <PullRequestsPanel repoPath="C:/repo" listOnly={listOnly} />
     </QueryClientProvider>,
   );
 }
@@ -367,6 +372,49 @@ describe("PullRequestsPanel (real panel)", () => {
     vi.mocked(forgeStatus).mockImplementation(
       () => new Promise(() => undefined),
     );
+  });
+
+  it("shows target branch and My Works status semantics in Repo Detail", async () => {
+    const url = "https://git.test/group/repo/-/merge_requests/42";
+    vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+    vi.mocked(forgeStatus).mockResolvedValue({
+      ...READY_GITHUB,
+      provider: "gitlab",
+      host: "git.test",
+    });
+    vi.mocked(listLocalPrs).mockResolvedValue([]);
+    vi.mocked(forgePrListPage).mockResolvedValue({
+      capped: false,
+      rows: [
+        {
+          number: 42,
+          url,
+          title: "MR example",
+          baseRefName: "release/next",
+          headRefName: "feature/source",
+          isDraft: false,
+          state: "OPEN",
+          author: { login: "alice" },
+          labels: [{ name: "frontend" }],
+          createdAt: "",
+          updatedAt: "2026-12-21T00:00:00Z",
+          headSha: "",
+        },
+      ],
+    });
+    vi.mocked(gitlabWorkMrStatuses).mockResolvedValue([
+      { url, pipelineStatus: "success", approved: false, myReview: "lgtm" },
+    ]);
+    renderPanel(true);
+    expect(
+      await screen.findByTitle("Target branch: release/next"),
+    ).toBeVisible();
+    expect(screen.queryByText("feature/source")).not.toBeInTheDocument();
+    expect(await screen.findByText("Reviewed by me")).toBeVisible();
+    expect(
+      screen.getAllByTitle("Approval requirements: Not met").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("Pipeline: Passed").length).toBeGreaterThan(0);
   });
 
   it("keeps the sole provider list open despite a saved fold, with New Local still available", async () => {
