@@ -141,6 +141,95 @@ const folderRow = (name: string) =>
   screen.getByRole("treeitem", { name, expanded: true });
 
 describe("pull request file tree", () => {
+  it("collapses and expands all directories from the Review toolbar without switching files", async () => {
+    await mount();
+    expect(screen.getByLabelText("Selected file")).toHaveTextContent(LONG_PATH);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse all directories" }),
+    );
+    expect(
+      screen.queryByRole("treeitem", { name: new RegExp(LONG_NAME) }),
+    ).toBeNull();
+    expect(fileRow("README.md")).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Expand all directories" }),
+    );
+    expect(fileRow(LONG_NAME)).toBeVisible();
+    const names = screen.getAllByRole("treeitem");
+    expect(names[0]).toHaveTextContent("assets");
+    expect(names[1]).toHaveTextContent("logo.bin");
+    expect(names[2]).toHaveTextContent("src/features");
+    expect(names.at(-1)).toHaveTextContent("README.md");
+    expect(screen.getByLabelText("Selected file")).toHaveTextContent(LONG_PATH);
+  });
+
+  it("reveals only the open file's folders without changing the diff or stealing focus", async () => {
+    await mount();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse all directories" }),
+    );
+    expect(
+      screen.queryByRole("treeitem", { name: new RegExp(LONG_NAME) }),
+    ).not.toBeInTheDocument();
+
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      const reveal = screen.getByRole("button", {
+        name: "Reveal current file",
+      });
+      await userEvent.click(reveal);
+      const row = fileRow(LONG_NAME);
+      expect(row).toHaveAttribute("aria-selected", "true");
+      expect(scroll.mock.contexts).toContain(row);
+      expect(reveal).toHaveFocus();
+      expect(screen.getByLabelText("Selected file")).toHaveTextContent(
+        LONG_PATH,
+      );
+      expect(
+        screen.getByRole("treeitem", { name: "assets", expanded: false }),
+      ).toBeVisible();
+
+      await userEvent.click(screen.getByRole("button", { name: "Flat" }));
+      scroll.mockClear();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Reveal current file" }),
+      );
+      expect(scroll.mock.contexts).toContain(fileRow(LONG_NAME));
+      expect(screen.getByLabelText("Selected file")).toHaveTextContent(
+        LONG_PATH,
+      );
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it("sorts directories before naturally sorted files at each tree level", () => {
+    mountScopedTree(
+      [
+        "src/x10.ts",
+        "src/Z-dir/file.ts",
+        "src/x2.ts",
+        "src/a-dir/file.ts",
+        "src/AA.ts",
+        "A.txt",
+      ].map((path) => ({ path, additions: 1, deletions: 0 })),
+      false,
+    );
+    expect(
+      screen.getAllByRole("treeitem").map((row) => row.textContent),
+    ).toEqual([
+      expect.stringContaining("src"),
+      expect.stringContaining("a-dir"),
+      expect.stringContaining("file.ts"),
+      expect.stringContaining("Z-dir"),
+      expect.stringContaining("file.ts"),
+      expect.stringContaining("AA.ts"),
+      expect.stringContaining("x2.ts"),
+      expect.stringContaining("x10.ts"),
+      expect.stringContaining("A.txt"),
+    ]);
+  });
+
   it("gives each approved file kind its own icon, independently of Git status", async () => {
     const names = [
       "app.ts",
