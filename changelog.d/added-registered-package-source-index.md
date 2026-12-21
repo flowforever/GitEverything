@@ -1,0 +1,1 @@
+- Index packages in added repositories in the background and open matching external npm source directly when its locked version and local tag can be verified.

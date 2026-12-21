@@ -26,6 +26,10 @@ import { installTransport } from "@/lib/transport";
 
 const settingsMock = vi.hoisted(() => ({
   repos: [] as { path: string; name: string }[],
+  registryFetch: vi.fn(),
+}));
+vi.mock("@tauri-apps/plugin-http", () => ({
+  fetch: settingsMock.registryFetch,
 }));
 vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
@@ -548,16 +552,30 @@ it.each(["tracked", "missing", "duplicate"] as const)(
   },
 );
 
-it.each(["commit", "version-tag"] as const)(
+it.each(["commit", "version-tag", "automatic"] as const)(
   "uses %s to open the exact external definition without replacing the diff",
   async (kind) => {
     const commit = "c".repeat(40);
     const target = "packages/sdk/src/index.ts";
     const manifest = "packages/sdk/package.json";
     settingsMock.repos = [{ path: "/package", name: "sdk" }];
+    const repoUrl = "https://github.com/team/sdk";
+    const tarball = "https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz";
+    if (kind === "automatic") {
+      settingsMock.registryFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          name: "@team/sdk",
+          version: "2.4.1",
+          dist: { tarball, integrity: "fixture" },
+          repository: { url: repoUrl },
+        }),
+      });
+    }
     vi.stubGlobal("Worker", TestWorker);
     const invoke = vi.fn(
       async (command: string, args?: Record<string, unknown>) => {
+        if (command === "git_remote_url") return repoUrl;
         if (command === "git_code_source_commit") {
           if (
             kind === "version-tag" &&
@@ -585,10 +603,20 @@ it.each(["commit", "version-tag"] as const)(
           const text =
             args?.repoPath === "/repo"
               ? args?.filePath === "package-lock.json"
-                ? '{"packages":{"node_modules/@team/sdk":{"version":"2.4.1","resolved":"https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz"}}}'
+                ? JSON.stringify({
+                    packages: {
+                      "node_modules/@team/sdk": {
+                        version: "2.4.1",
+                        resolved: tarball,
+                        integrity: kind === "automatic" ? "fixture" : undefined,
+                      },
+                    },
+                  })
                 : 'import { total } from "@team/sdk";\n' + displayed
               : args?.filePath === manifest
-                ? '{"name":"@team/sdk","version":"2.4.1","exports":"./src/index.ts"}'
+                ? kind === "automatic"
+                  ? '{"name":"@team/sdk","version":"2.4.1","types":"./dist/index.d.ts","source":"./src/index.ts"}'
+                  : '{"name":"@team/sdk","version":"2.4.1","exports":"./src/index.ts"}'
                 : "\nexport function total() { return 91; }";
           return { size: text.length, base64: btoa(text), tooLarge: false };
         }
@@ -614,21 +642,23 @@ it.each(["commit", "version-tag"] as const)(
     });
     fireEvent.contextMenu(code);
     fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
-    await screen.findByText("Choose source revision");
-    if (kind === "commit")
-      fireEvent.click(screen.getByRole("button", { name: "Commit" }));
-    fireEvent.change(screen.getByLabelText("Repository"), {
-      target: { value: "/package" },
-    });
-    if (kind === "commit") {
-      fireEvent.change(screen.getByLabelText("Full commit ID"), {
-        target: { value: commit },
+    if (kind !== "automatic") {
+      await screen.findByText("Choose source revision");
+      if (kind === "commit")
+        fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+      fireEvent.change(screen.getByLabelText("Repository"), {
+        target: { value: "/package" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Open source" }));
-    } else {
-      fireEvent.click(
-        screen.getByRole("button", { name: "Use matching version tag" }),
-      );
+      if (kind === "commit") {
+        fireEvent.change(screen.getByLabelText("Full commit ID"), {
+          target: { value: commit },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Open source" }));
+      } else {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Use matching version tag" }),
+        );
+      }
     }
     await waitFor(() =>
       expect(focusedRepositorySource(useUiStore.getState())).toMatchObject({
@@ -636,6 +666,15 @@ it.each(["commit", "version-tag"] as const)(
         sourceSnapshot: { commit, path: target, line: 2 },
       }),
     );
+    if (kind === "automatic") {
+      expect(
+        screen.queryByText("Choose source revision"),
+      ).not.toBeInTheDocument();
+      expect(settingsMock.registryFetch).toHaveBeenCalledWith(
+        "https://registry.npmjs.org/%40team%2Fsdk/2.4.1",
+        expect.anything(),
+      );
+    }
     expect(screen.getByLabelText("Unsent review draft")).toHaveValue(
       "Keep this draft",
     );

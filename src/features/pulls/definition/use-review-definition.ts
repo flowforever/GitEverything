@@ -17,9 +17,12 @@ import type { RemoteLens } from "@/lib/git/types";
 import { loadSettings } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { loadPackageSource } from "./load-package-source";
+import { prioritizePackageRepos } from "./registered-package-catalog";
+import { verifiedRegistryOrigin } from "./registry-package-origin";
 import { lockedRegistryVersion } from "./registry-source-tags";
 import {
   type ExternalRevision,
+  matchRegistryTag,
   pickExternalRevision,
   suggestVersionTag,
 } from "./resolve-external-revision";
@@ -291,7 +294,9 @@ export function useReviewDefinition(scope: DefinitionScope) {
       const known = new Set(paths);
       const files: Record<string, string | null> = Object.create(null);
       const origins = new Map<string, PackageSourceOrigin>();
-      const picked =
+      let resolvedSource = selectedSource?.revision;
+      let triedRegistry = false;
+      let picked =
         selectedSource &&
         (await loadPackageSource(
           selectedSource.revision,
@@ -300,14 +305,17 @@ export function useReviewDefinition(scope: DefinitionScope) {
           decode,
         ));
       if (selectedSource && (!picked || !current())) return;
-      if (picked) {
-        for (const [name, origin] of picked.origins) {
+      function registerPicked(
+        source: NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>,
+      ) {
+        for (const [name, origin] of source.origins) {
           if (known.has(name)) continue;
           known.add(name);
           paths.push(name);
           origins.set(name, origin);
         }
       }
+      if (picked) registerPicked(picked);
       let lockfile: string | null = null;
       let chars = 0;
       let readCount = 0;
@@ -475,10 +483,10 @@ export function useReviewDefinition(scope: DefinitionScope) {
                 path: origin.path,
                 line: target.line,
                 column: target.column,
-                label: selectedSource
-                  ? selectedSource.revision.basis === "tag"
-                    ? `Matched by version tag · ${selectedSource.revision.ref}`
-                    : `Manually specified · ${selectedSource.revision.ref}`
+                label: resolvedSource
+                  ? resolvedSource.basis === "tag"
+                    ? `Matched by version tag · ${resolvedSource.ref}`
+                    : `Manually specified · ${resolvedSource.ref}`
                   : "Pinned by lockfile",
               },
             });
@@ -522,7 +530,39 @@ export function useReviewDefinition(scope: DefinitionScope) {
           const { recentRepos } = await loadSettings();
           if (!current()) return;
           const { packageName } = output.unresolvedPackageImport;
-          if (recentRepos.length) {
+          const repos = prioritizePackageRepos(recentRepos, packageName);
+          if (repos.length && lockfile && !picked && !triedRegistry) {
+            triedRegistry = true;
+            const origin = await verifiedRegistryOrigin(
+              lockfile,
+              packageName,
+              task.signal,
+            );
+            if (!current()) return;
+            if (origin) {
+              const candidate = await matchRegistryTag(
+                { repos, packageName, current, decode },
+                lockfile,
+                origin,
+              );
+              if (candidate && current()) {
+                const source = await loadPackageSource(
+                  candidate,
+                  packageName,
+                  current,
+                  decode,
+                ).catch(() => null);
+                if (source && current()) {
+                  picked = source;
+                  resolvedSource = candidate;
+                  registerPicked(source);
+                  continue;
+                }
+              }
+            }
+          }
+          if (!current()) return;
+          if (repos.length) {
             setSourcePicker({
               key,
               epoch,
@@ -532,7 +572,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
               version: lockfile
                 ? lockedRegistryVersion(lockfile, packageName)
                 : null,
-              repos: recentRepos,
+              repos,
             });
           } else
             toast.info("No added repository is available as a package source.");

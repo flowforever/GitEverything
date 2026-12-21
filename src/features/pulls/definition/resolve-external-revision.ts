@@ -7,6 +7,10 @@ import {
 import { gitRemoteUrl } from "@/lib/git/api/remotes";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import {
+  exactPackageManifests,
+  isPackageManifest,
+} from "./registered-package-catalog";
+import {
   lockedRegistryVersion,
   registryVersionTagNames,
 } from "./registry-source-tags";
@@ -37,14 +41,16 @@ async function packageDirectory(
   version?: string,
 ): Promise<string | null> {
   if (!scope.current() || !FULL_OID_RE.test(commit)) return null;
-  const tree = await gitCodeSnapshotListing(repoPath, commit);
-  if (tree.revision !== commit || !scope.current()) return null;
-  const manifests = tree.paths
-    .filter(
-      ({ undecodable, path }) =>
-        !undecodable && /(?:^|\/)package\.json$/.test(path),
-    )
-    .map(({ path }) => path);
+  let manifests = exactPackageManifests(repoPath, commit, scope.packageName);
+  if (manifests === null) {
+    const tree = await gitCodeSnapshotListing(repoPath, commit);
+    if (tree.revision !== commit || !scope.current()) return null;
+    manifests = tree.paths
+      .filter(
+        ({ undecodable, path }) => !undecodable && isPackageManifest(path),
+      )
+      .map(({ path }) => path);
+  }
   // If the repo is too large to check candidates for uniqueness, decline to guess.
   if (manifests.length > 80) return null;
   let directory: string | null = null;

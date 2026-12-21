@@ -61,7 +61,31 @@ export async function loadPackageSource(
         origin.commit,
         origin.path,
       );
-      return current() ? decode(file) : null;
+      if (!current()) return null;
+      const text = decode(file);
+      if (text === null || name !== prefix + "package.json") return text;
+      try {
+        const data = JSON.parse(text);
+        const source =
+          typeof data.source === "string"
+            ? data.source.replace(/^\.\//, "")
+            : null;
+        // An explicit source entry can replace a missing build output at the
+        // pinned revision. Do not guess exports or map arbitrary dist paths.
+        const built = data.types ?? data.typings ?? data.main;
+        if (
+          source &&
+          DEFINITION_FILE_RE.test(source) &&
+          origins.has(prefix + source) &&
+          !data.exports &&
+          typeof built === "string" &&
+          !origins.has(prefix + built.replace(/^\.\//, ""))
+        )
+          return JSON.stringify({ ...data, types: "./" + source });
+      } catch {
+        // TypeScript can still handle the original manifest.
+      }
+      return text;
     },
   };
 }
