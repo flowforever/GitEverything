@@ -19,6 +19,7 @@ export interface ReviewDefinitionResult {
   read: string[];
   partial?: boolean;
   resolved?: boolean;
+  workspacePackageUnavailable?: "internal" | "incomplete";
   unresolvedPackageImport?: { packageName: string; specifier: string };
   targets: ReviewDefinitionTarget[];
 }

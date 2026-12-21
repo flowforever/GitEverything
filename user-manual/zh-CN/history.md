@@ -13,7 +13,7 @@
 
 在提交的代码 Diff 中右键点击 TS/JS 符号，选择 **Find References**。右侧按选定的 commit 或 parent 查找，不用当前工作目录替代。点结果可在 Peek 查看。
 
-同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。选择源码和版本的方式见 [Review 指南](review.md)。
+同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
 ## 从提交采取操作
 
