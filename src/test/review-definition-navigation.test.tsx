@@ -264,6 +264,16 @@ describe("go to definition in a Review tab", () => {
         within(group).getByRole("button", { name: /retry.ts:2/ }),
       );
       expect(view).toHaveTextContent("export const retry = total();");
+      const handle = within(view).getByRole("button", {
+        name: "Resize Find References",
+      });
+      const previous = localStorage.getItem("gd-find-references-width");
+      fireEvent.keyDown(handle, { key: "ArrowLeft" });
+      expect(view.style.width).toBe("min(100%, 392px)");
+      fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 420 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 380 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      expect(view.style.width).toBe("min(100%, 432px)");
       fireEvent.click(
         within(view).getByRole("button", { name: "Back to review" }),
       );
@@ -271,6 +281,15 @@ describe("go to definition in a Review tab", () => {
         screen.getByRole("textbox", { name: "Unsent review draft" }),
       ).toHaveValue("Keep this draft");
       expect(scroller.scrollTop).toBe(120);
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Find References" }));
+      const reopened = await screen.findByRole("region", {
+        name: "Find References",
+      });
+      expect(reopened.style.width).toBe("min(100%, 432px)");
+      if (previous === null)
+        localStorage.removeItem("gd-find-references-width");
+      else localStorage.setItem("gd-find-references-width", previous);
     },
   );
 
