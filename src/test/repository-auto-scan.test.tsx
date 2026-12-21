@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RepositoryAutoScan } from "@/features/welcome/RepositoryAutoScan";
@@ -68,6 +74,19 @@ describe("Repositories Auto Scan", () => {
     }));
   });
   afterEach(cleanup);
+
+  it("opens scan results without a transform or zoom animation on the popup", async () => {
+    render(<RepositoryAutoScan />);
+    const user = userEvent.setup();
+    const dialog = await begin(user);
+    const popup = screen.getByRole("dialog", { name: "Auto Scan results" });
+    expect(popup).toHaveClass("inset-0", "m-auto", "h-fit");
+    expect(popup).not.toHaveClass("-translate-x-1/2");
+    expect(popup).not.toHaveClass("-translate-y-1/2");
+    expect(popup).not.toHaveClass("data-open:zoom-in-95");
+    await user.click(dialog.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(popup).not.toBeInTheDocument());
+  });
 
   it("hides existing checkouts and adds only the selected checkout, not its same-name sibling", async () => {
     render(<RepositoryAutoScan />);
