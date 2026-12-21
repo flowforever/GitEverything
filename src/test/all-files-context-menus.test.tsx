@@ -158,7 +158,9 @@ describe("All files context actions", () => {
     const expand = screen.queryByRole("button", { name: "Expand file list" });
     if (expand) await userEvent.click(expand);
     await userEvent.click(screen.getByRole("button", { name: "All files" }));
-    await userEvent.click(screen.getByRole("button", { name: "Flat list" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Switch to flat list" }),
+    );
     const row = await screen.findByRole("treeitem", {
       name: /00-unchanged\.ts/,
     });

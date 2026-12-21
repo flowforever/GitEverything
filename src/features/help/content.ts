@@ -99,7 +99,8 @@ Unchanged files in **All files** also have a right-click menu for applicable fil
 actions. Commit details use the same Flat and Tree layouts and can browse the
 exact commit with **All files** when the commit is local.
 
-In **Changes**, use **Flat** or **Tree** independently of **All files**.
+In **Changes**, click the layout icon to switch between Flat and Tree.
+It shows the current layout; **All files** changes the scope separately.
 Use **Source / Preview** to switch between source and rendered Markdown when
 you open an unchanged Markdown file in Repo or MR Changes.
 Turn All files on to browse tracked and unignored untracked files alongside
@@ -107,7 +108,6 @@ the current Git status. Select unchanged files for read-only syntax-highlighted
 code and Markdown source, plain text, or a PNG, JPEG, GIF, WebP, or SVG
 preview. Changed files open their diff.
 
-The **Flat**, **Tree**, and **All files** controls use toolbar icons.
 Right-click a file or folder to hide it from the list, and use the eye icon to
 reveal and unhide hidden paths. Linked worktrees share these display rules.
 **Stage all** skips hidden files even while they are shown. Hiding does not
@@ -1753,8 +1753,8 @@ host use their default Review clone; without a matching clone, the link opens
 in your browser. The selected Review tab widens and scrolls into the visible rail.
 The **MR Link** toolbar button opens the current MR in your browser. Use its adjacent copy icon for the MR URL. To share a specific posted comment, choose **Copy link** from its **⋯** menu in Conversation or an expanded inline discussion.
 
-In **Changes**, choose the **Flat** or **Tree** icon to list paths or group
-them by folder. The leftmost icon switches between changed files and **All
+In **Changes**, click the layout icon to switch between a flat path list
+and folders. The icon shows the current layout. The leftmost icon switches between changed files and **All
 files** without changing the layout; hover it to see the current scope.
 Right-click a file to copy its repository-relative path. Up/down arrows move
 between changed files, skipping unchanged source files.

@@ -33,7 +33,7 @@ The grouped tabs are always at the top of the Review Page. **Changes** (previous
 
 In Conversation, open **Labels** and type in **Search labels** to filter by name. Scroll the results to reach more labels. Filtering preserves your selections; changes apply when you close the picker.
 
-In **Changes**, use the **Flat** and **Tree** icons to switch between full paths and folders. The **All files** icon changes the file scope independently. Changing the layout keeps the selected file and diff. Right-click a file and choose **Copy file path** to copy its path relative to the repository. The file list uses the same icon for each file type in both scopes. Folders use a neutral outline. Hover or focus a row to see its full path. Unchanged files open a read-only source preview and have no added/deleted line totals.
+In **Changes**, click the layout icon to switch between full paths and folders. The icon shows the current layout. The **All files** icon changes the file scope independently. Changing the layout keeps the selected file and diff. Right-click a file and choose **Copy file path** to copy its path relative to the repository. The file list uses the same icon for each file type in both scopes. Folders use a neutral outline. Hover or focus a row to see its full path. Unchanged files open a read-only source preview and have no added/deleted line totals.
 
 ![File types and aligned change counts in the Review file list](../assets/screenshots/review-file-type-icons.webp)
 

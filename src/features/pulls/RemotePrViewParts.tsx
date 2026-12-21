@@ -4,8 +4,6 @@ import {
   ClockIcon,
   FilesIcon,
   FolderOpenIcon,
-  ListBulletsIcon,
-  TreeStructureIcon,
 } from "@phosphor-icons/react";
 import {
   type ComponentProps,
@@ -21,6 +19,7 @@ import {
 } from "react";
 import { DetailRailRow } from "@/components/detail-rail";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -39,11 +38,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   DegradedListNotice,
   useRetryFocusRescue,
@@ -1094,48 +1088,14 @@ export function PrFilesPane({
             >
               <FolderOpenIcon aria-hidden />
             </Button>
-            <span
-              role="group"
-              aria-label={t("File list layout")}
-              className="inline-flex shrink-0 items-center gap-1"
-            >
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant={
-                        fileListLayout === "flat" ? "secondary" : "ghost"
-                      }
-                      aria-label={t("Flat")}
-                      aria-pressed={fileListLayout === "flat"}
-                      onClick={() => changeFileListLayout("flat")}
-                    >
-                      <ListBulletsIcon aria-hidden />
-                    </Button>
-                  }
-                />
-                <TooltipContent>{t("Flat")}</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant={
-                        fileListLayout === "tree" ? "secondary" : "ghost"
-                      }
-                      aria-label={t("Tree")}
-                      aria-pressed={fileListLayout === "tree"}
-                      onClick={() => changeFileListLayout("tree")}
-                    >
-                      <TreeStructureIcon aria-hidden />
-                    </Button>
-                  }
-                />
-                <TooltipContent>{t("Tree")}</TooltipContent>
-              </Tooltip>
-            </span>
+            <FileListLayoutToggle
+              tree={fileListLayout === "tree"}
+              onToggle={() =>
+                changeFileListLayout(
+                  fileListLayout === "tree" ? "flat" : "tree",
+                )
+              }
+            />
             {treeActions}
             <span className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1">
               <span

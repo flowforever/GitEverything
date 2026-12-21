@@ -1,6 +1,7 @@
-import { FilesIcon, ListIcon, TreeStructureIcon } from "@phosphor-icons/react";
+import { FilesIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -96,8 +97,6 @@ export function CommitFilesRail({
     [files],
   );
   const allFilesLabel = t("All files");
-  const flatLabel = t("Flat list");
-  const treeLabel = t("Folder tree");
   return (
     <PrFilesTree
       key={scope}
@@ -143,40 +142,12 @@ export function CommitFilesRail({
                 : t("All files requires a local copy of this commit")}
             </TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant={layout === "flat" ? "secondary" : "ghost"}
-                  aria-label={flatLabel}
-                  aria-pressed={layout === "flat"}
-                  onClick={() => setLayout("flat")}
-                >
-                  <ListIcon />
-                </Button>
-              }
-            />
-            <TooltipContent>{flatLabel}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant={layout === "tree" ? "secondary" : "ghost"}
-                  aria-label={treeLabel}
-                  aria-pressed={layout === "tree"}
-                  onClick={() => setLayout("tree")}
-                >
-                  <TreeStructureIcon />
-                </Button>
-              }
-            />
-            <TooltipContent>{treeLabel}</TooltipContent>
-          </Tooltip>
+          <FileListLayoutToggle
+            tree={layout === "tree"}
+            onToggle={() =>
+              setLayout((current) => (current === "tree" ? "flat" : "tree"))
+            }
+          />
           {treeActions}
         </div>
       )}
