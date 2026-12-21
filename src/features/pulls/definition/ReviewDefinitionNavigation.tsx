@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
-import { isModClick } from "@/lib/hotkeys/binding";
+import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
 import {
@@ -56,6 +56,20 @@ type ViewState = {
   scrollTop: number;
   scrollLeft: number;
 };
+
+const REFERENCES_WIDTH_KEY = "gd-find-references-width";
+const MIN_REFERENCE_WIDTH = 260;
+const DEFAULT_REFERENCE_WIDTH = 368;
+
+function savedReferencesWidth() {
+  try {
+    const width = Number(localStorage.getItem(REFERENCES_WIDTH_KEY));
+    if (Number.isFinite(width) && width >= MIN_REFERENCE_WIDTH) return width;
+  } catch {
+    // Storage may be disabled in a restricted webview.
+  }
+  return DEFAULT_REFERENCE_WIDTH;
+}
 
 function DefinitionPreview({
   result,
@@ -183,12 +197,31 @@ function DefinitionPreview({
   useLayoutEffect(() => {
     back.current?.focus({ preventScroll: true });
   }, []);
+  const drawer = useRef<HTMLElement>(null);
+  const drag = useRef<{ pointer: number; x: number; width: number } | null>(
+    null,
+  );
+  const [width, setWidth] = useState(savedReferencesWidth);
+  function resize(next: number) {
+    // Width is still capped in CSS even while the surrounding pane is resized.
+    const limit = drawer.current?.parentElement?.clientWidth || Infinity;
+    if (limit < MIN_REFERENCE_WIDTH) return;
+    const nextWidth = Math.max(MIN_REFERENCE_WIDTH, Math.min(limit, next));
+    setWidth(nextWidth);
+    try {
+      localStorage.setItem(REFERENCES_WIDTH_KEY, String(nextWidth));
+    } catch {
+      // Resizing still works for the current preview.
+    }
+  }
   return (
     <section
+      ref={drawer}
+      style={result.references ? { width: `min(100%, ${width}px)` } : undefined}
       aria-label={result.references ? "Find References" : "Definition"}
       className={cn(
         "ph-no-capture absolute inset-y-0 right-0 z-20 flex min-h-0 flex-col bg-background",
-        result.references ? "w-[min(100%,23rem)] border-l shadow-lg" : "left-0",
+        result.references ? "border-l shadow-lg" : "left-0",
       )}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -198,6 +231,52 @@ function DefinitionPreview({
         }
       }}
     >
+      {result.references && (
+        <button
+          type="button"
+          aria-label="Resize Find References"
+          title="Drag to resize Find References"
+          className="absolute inset-y-0 left-0 z-10 w-2 touch-none cursor-col-resize bg-transparent after:absolute after:top-1/2 after:left-0 after:h-8 after:w-0.5 after:-translate-y-1/2 after:rounded-full after:bg-muted-foreground/50 hover:bg-ring/30 focus-visible:bg-ring/30"
+          onPointerDown={(event) => {
+            if (event.button !== 0 || drag.current) return;
+            drag.current = {
+              pointer: event.pointerId,
+              x: event.clientX,
+              width: drawer.current?.getBoundingClientRect().width || width,
+            };
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const state = drag.current;
+            if (state?.pointer === event.pointerId)
+              resize(state.width + state.x - event.clientX);
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onKeyDown={(event) => {
+            if (hasChordModifier(event)) return;
+            const delta =
+              event.key === "ArrowLeft"
+                ? 24
+                : event.key === "ArrowRight"
+                  ? -24
+                  : 0;
+            if (!delta) return;
+            event.preventDefault();
+            event.stopPropagation();
+            resize(
+              (drawer.current?.getBoundingClientRect().width || width) + delta,
+            );
+          }}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
         <Button ref={back} variant="outline" size="xs" onClick={close}>
           <span aria-hidden>←</span> Back to review

@@ -1,0 +1,1 @@
+- Resize the Find References drawer by dragging its left edge or using the arrow keys on its resize handle. The drawer remembers your preferred width.
