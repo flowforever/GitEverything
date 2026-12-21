@@ -111,6 +111,21 @@ afterEach(() => {
 });
 
 describe("find in the shared diff", () => {
+  it("prefills find from a selected line in the active diff", async () => {
+    render(wrap(<Code text="pick this token" />));
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText("pick this token"));
+    document.getSelection()?.addRange(range);
+    try {
+      await find();
+      expect(await screen.findByRole("searchbox")).toHaveValue(
+        "pick this token",
+      );
+    } finally {
+      document.getSelection()?.removeAllRanges();
+    }
+  });
+
   it("searches the current file without opening or counting a nested suggestion diff", async () => {
     render(
       wrap(

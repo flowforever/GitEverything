@@ -4788,6 +4788,7 @@ export function RemotePrView({
         {/* MR-wide search is independent of the current Review section. */}
         <PrDiffSearch
           ref={allFind}
+          selectionHostRef={reviewSearchRef}
           showTrigger={false}
           returnFocusRef={reviewFindTrigger}
           onReturnToPage={(seed) => pageFind.current?.show(seed)}
