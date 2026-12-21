@@ -163,6 +163,46 @@ describe("pull request file tree", () => {
     expect(screen.getByLabelText("Selected file")).toHaveTextContent(LONG_PATH);
   });
 
+  it("reveals only the open file's folders without changing the diff or stealing focus", async () => {
+    await mount();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse all directories" }),
+    );
+    expect(
+      screen.queryByRole("treeitem", { name: new RegExp(LONG_NAME) }),
+    ).not.toBeInTheDocument();
+
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      const reveal = screen.getByRole("button", {
+        name: "Reveal current file",
+      });
+      await userEvent.click(reveal);
+      const row = fileRow(LONG_NAME);
+      expect(row).toHaveAttribute("aria-selected", "true");
+      expect(scroll.mock.contexts).toContain(row);
+      expect(reveal).toHaveFocus();
+      expect(screen.getByLabelText("Selected file")).toHaveTextContent(
+        LONG_PATH,
+      );
+      expect(
+        screen.getByRole("treeitem", { name: "assets", expanded: false }),
+      ).toBeVisible();
+
+      await userEvent.click(screen.getByRole("button", { name: "Flat" }));
+      scroll.mockClear();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Reveal current file" }),
+      );
+      expect(scroll.mock.contexts).toContain(fileRow(LONG_NAME));
+      expect(screen.getByLabelText("Selected file")).toHaveTextContent(
+        LONG_PATH,
+      );
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it("sorts directories before naturally sorted files at each tree level", () => {
     mountScopedTree(
       [

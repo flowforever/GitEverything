@@ -470,6 +470,7 @@ export const zhCN = {
   "Path copied": "路径已复制",
   "Flat list": "平铺列表",
   "Collapse all directories": "收起全部目录",
+  "Reveal current file": "定位当前文件",
   "Expand all directories": "展开全部目录",
   "Folder tree": "目录树",
   "All files requires a local copy of this commit":

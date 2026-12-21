@@ -3,6 +3,7 @@ import {
   CaretDoubleUpIcon,
   CaretDownIcon,
   CaretRightIcon,
+  CrosshairSimpleIcon,
   FolderIcon,
 } from "@phosphor-icons/react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -112,7 +113,7 @@ export function PrFilesTree({
   className?: string;
   repoPath?: string;
   blameRev?: string;
-  header?: ReactNode | ((directoryToggle: ReactNode) => ReactNode);
+  header?: ReactNode | ((treeActions: ReactNode) => ReactNode);
   notice?: ReactNode;
   allFiles?: boolean;
   layout?: PrFileListLayout;
@@ -180,33 +181,47 @@ export function PrFilesTree({
   const focusIndex = activeIndex === -1 ? 0 : activeIndex;
   const virtual = rows.length > 200;
 
+  const findRevealTarget = useCallback(
+    (path: string) =>
+      allRows.find(
+        (row) =>
+          row.kind === "leaf" &&
+          row.item.path === path &&
+          !(row.item.sourceOnly && row.item.undecodable),
+      ),
+    [allRows],
+  );
+  const revealPath = useCallback(
+    (path: string) => {
+      pendingReveal.current = null;
+      pendingFocus.current = null;
+      const target = findRevealTarget(path);
+      if (!target) return;
+      if (layout === "tree") {
+        setFolders((previous) => {
+          const expanded = new Map(previous.expanded);
+          for (
+            let separator = path.indexOf("/");
+            separator !== -1;
+            separator = path.indexOf("/", separator + 1)
+          )
+            expanded.set(path.slice(0, separator), true);
+          return { ...previous, expanded };
+        });
+      }
+      const key = rowKey(target);
+      pendingReveal.current = { key, allFiles };
+      setCursor({ selectedPath: effectivePath, key });
+    },
+    [allFiles, effectivePath, findRevealTarget, layout],
+  );
+
   useLayoutEffect(() => {
     if (!revealRequest || Object.is(lastRevealId.current, revealRequest.id))
       return;
     lastRevealId.current = revealRequest.id;
-    pendingReveal.current = null;
-    pendingFocus.current = null;
-    const target = allRows.find(
-      (row) =>
-        row.kind === "leaf" &&
-        row.item.path === revealRequest.path &&
-        !(row.item.sourceOnly && row.item.undecodable),
-    );
-    if (!target) return;
-    setFolders((previous) => {
-      const expanded = new Map(previous.expanded);
-      for (
-        let separator = revealRequest.path.indexOf("/");
-        separator !== -1;
-        separator = revealRequest.path.indexOf("/", separator + 1)
-      )
-        expanded.set(revealRequest.path.slice(0, separator), true);
-      return { ...previous, expanded };
-    });
-    const key = rowKey(target);
-    pendingReveal.current = { key, allFiles };
-    setCursor({ selectedPath: effectivePath, key });
-  }, [allFiles, allRows, effectivePath, revealRequest]);
+    revealPath(revealRequest.path);
+  }, [revealPath, revealRequest]);
 
   function rememberCursor(row: FileTreeRow) {
     setCursor({ selectedPath: effectivePath, key: rowKey(row) });
@@ -532,13 +547,45 @@ export function PrFilesTree({
     </Tooltip>
   );
 
+  const revealLabel = t("Reveal current file");
+  const revealButton = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={revealLabel}
+            disabled={!effectivePath || !findRevealTarget(effectivePath)}
+            onClick={() => {
+              if (effectivePath) revealPath(effectivePath);
+            }}
+          >
+            <CrosshairSimpleIcon aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>{revealLabel}</TooltipContent>
+    </Tooltip>
+  );
+
   return (
     <DetailRail
       ariaLabel={allFiles ? "All files" : "Changed files"}
       role="tree"
       className={cn("min-w-0", className)}
       defaultWidth={defaultWidth}
-      header={typeof header === "function" ? header(directoryToggle) : header}
+      header={
+        typeof header === "function"
+          ? header(
+              <>
+                {directoryToggle}
+                {revealButton}
+              </>,
+            )
+          : header
+      }
       headerClassName="flex-1 pl-0"
     >
       {notice}

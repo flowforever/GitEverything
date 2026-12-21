@@ -116,7 +116,7 @@ export function CommitFilesRail({
           onDiff(path);
         } else if (showingAll) onSource(path);
       }}
-      header={(directoryToggle) => (
+      header={(treeActions) => (
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <Tooltip>
             <TooltipTrigger
@@ -177,7 +177,7 @@ export function CommitFilesRail({
             />
             <TooltipContent>{treeLabel}</TooltipContent>
           </Tooltip>
-          {directoryToggle}
+          {treeActions}
         </div>
       )}
       notice={
