@@ -90,7 +90,10 @@ export function configFor(version, pubkey, slotName) {
     bundle: {
       createUpdaterArtifacts: !macOS,
       resources: { "../LICENSE": "LICENSE", "../NOTICE": "NOTICE" },
-      ...(macOS ? { macOS: { bundleVersion: version, signingIdentity: "-" } } : {}),
+      ...(macOS ? {
+        macOS: { bundleVersion: version, signingIdentity: "-", infoPlist: "native/FinderInfo.plist" },
+      } : {}),
+      ...(slotName === "windows" ? { windows: { nsis: { installerHooks: "windows/folder-menu.nsh" } } } : {}),
     },
     plugins: {
       updater: { endpoints: [endpoint], pubkey: checkedPubkey(pubkey), requireSignedVersion: true },

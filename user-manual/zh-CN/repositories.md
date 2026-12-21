@@ -47,3 +47,8 @@
 
 **⌘/Ctrl+F** 聚焦仓库筛选框，**↑ / ↓** 选中一行后按 **Enter** 打开；按 **Shift+Enter** 打开主工作区。列表选中后会显示这两种打开方式的提示。
 
+## 从系统右键菜单打开文件夹
+
+在 macOS Finder 中右键点击一个文件夹，选择 **服务 → Open in GitEverything**。如果看不到，可以在 **系统设置 → 键盘 → 键盘快捷键 → 服务** 中启用。在 Windows 资源管理器中右键点击文件夹，选择 **Open in GitEverything**；Windows 11 可在 **显示更多选项** 中找到它。
+
+选中 Repo 或 Worktree 内的子目录时，会打开该目录所在的 checkout。不会切换分支、初始化 Repo 或扫描子目录。普通文件夹不在 Git checkout 内时，应用会提示。
