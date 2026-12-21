@@ -34,7 +34,9 @@ describe("opening a folder from the system", () => {
     });
     expect(bridge.invoke).not.toHaveBeenCalled();
     view.rerender({ ready: true });
-    await waitFor(() => expect(bridge.open).toHaveBeenCalledWith(path, "picker"));
+    await waitFor(() =>
+      expect(bridge.open).toHaveBeenCalledWith(path, "picker"),
+    );
     expect(bridge.listen.mock.invocationCallOrder[0]).toBeLessThan(
       bridge.invoke.mock.invocationCallOrder[0],
     );

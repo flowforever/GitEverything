@@ -26,5 +26,5 @@ export function useShellOpenFolder(enabled: boolean) {
       cancelled = true;
       void subscription.then((off) => off()).catch(() => undefined);
     };
-  }, [enabled, openRef]);
+  }, [enabled]);
 }
