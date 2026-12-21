@@ -149,3 +149,15 @@
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Identical content has no comparison boundary; keep cell widths stable. */
+.gd-diff-columns[data-unchanged-split] .diff-split-line {
+  background-color: transparent !important;
+}
+
+.gd-diff-columns[data-unchanged-split] .split-diff-view-wrap .diff-line-new-num,
+.gd-diff-columns[data-unchanged-split]
+  .split-diff-view-wrap
+  .diff-line-new-placeholder {
+  border-inline-start-color: transparent !important;
+}

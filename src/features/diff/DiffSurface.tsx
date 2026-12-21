@@ -1425,6 +1425,9 @@ function RenderedDiff({
       headSha:
         deferredFileContent === undefined ? undefined : paintedContext.headSha,
       versions: deferredFileContent?.versions,
+      unchanged:
+        typeof deferredFileContent?.old === "string" &&
+        deferredFileContent.old === deferredFileContent.new,
     }),
     [
       builtDiffFile,
@@ -1860,6 +1863,7 @@ function RenderedDiff({
       {inSlot && <span ref={rowsProbeRef} hidden />}
       <DiffColumns
         mode={viewMode}
+        unchanged={paintedModel.unchanged}
         focusIdentity={JSON.stringify([
           paintedModel.path,
           paintedModel.headSha,
