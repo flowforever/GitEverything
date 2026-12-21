@@ -8,18 +8,17 @@ The repository tab opens directly to the search and filter toolbar.
 
 **My Works** is the cross-project GitLab inbox. It groups your MRs, team-label matches, mentions, To-dos, and issues. Use **Author** or **Label** on the loaded list. **Watch MR** explicitly adds an MR link from a configured host to your watch list.
 
-The GitLab MR list in **My Works** shows **Pipeline** and **Approval requirements**. Each status uses an icon and short text. In a narrow window both appear under the MR title. A dash means GitLab did not provide that status or the MR has no head pipeline; it does not mean failed or unmet.
+The GitLab MR list in **My Works** shows **Pipeline** using an icon and short text. In a narrow window it appears under the MR title. A dash means GitLab did not provide a status or the MR has no head pipeline.
 
 **Reviewed by me** appears beside the MR number if your GitLab account
-approved the MR or left a recent comment with an LGTM line. The separate
-**Approval requirements** column shows whether the MR meets GitLab's formal
-requirements. A comment never changes that status.
+approved the MR or left a recent comment with an LGTM line. Formal approval requirements are shown
+in the MR detail. An LGTM comment does not count toward them.
 
 Before the search box, choose **Open**, **Merged**, or **Closed** to filter an MR queue. **Closed** lists MRs closed without merging, including watched MRs in your personal queue. It does not change the Issues or To-dos queues.
 
 **Repo → Merge Requests** is scoped to the selected project. Filter by state, title/number, author, label, or available remote/local scope. The current **Open**, **Merged**, or **Closed** filter is highlighted and marked with a check. **Mine** here means assigned to you or requesting your review, not authored by you. GitHub-only review filters and genuine-fork controls appear only where supported.
 
-**My Works** and **Repo → Merge Requests** show the actual **Target branch** under each MR title when available. Both GitLab lists show **Pipeline**, **Approval requirements**, **Reviewed by me**, and **Updated**; the repository list still shows only the selected project. Missing target branches are not inferred from the repository default.
+**My Works** and **Repo → Merge Requests** show the target branch below the timestamp in **Updated**, when the branch is available. The repository list still shows only the selected project.
 
 **Local** appears only when the repository has local pull requests. Otherwise, the provider list stays open under a plain label. Use **New → Local pull request…** even when the Local section is hidden.
 

@@ -412,10 +412,10 @@ use for that remote. **Review default** marks that row; without a choice, the
 first matching checkout in recent-open order is used.
 
 **Reviewed by me** marks your approval or recent comment with an LGTM line
-in My Works and GitLab MR Detail. **Approval requirements** shows the MR's
-formal status separately. The GitLab MR list also shows **Pipeline**. In a
-narrow window the icon-and-text statuses move under the title. A dash means the status
-is unavailable, not failed or unapproved.
+in My Works and GitLab MR Detail. Formal **Approval requirements** remain in
+MR Detail. My Works and Repo Merge Requests show the target branch below the
+timestamp in **Updated**. In a narrow window, **Pipeline** moves under the MR
+title. A dash means the pipeline status is unavailable.
 
 On macOS, work tabs share the title bar with the window controls. My Works and
 Repositories stay fixed while the page scrolls; the selected MR widens and

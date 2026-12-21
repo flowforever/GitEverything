@@ -1,0 +1,1 @@
+- In My Works and Repo Merge Requests, see the target branch below the timestamp in Updated. Formal approval requirements remain in MR Detail and no longer take up a list column.

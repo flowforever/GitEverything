@@ -30,7 +30,6 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { ProviderIcon } from "@/components/provider-icon";
-import { RelativeTime } from "@/components/relative-time";
 import { SelectClipText } from "@/components/select-clip-text";
 import { Button } from "@/components/ui/button";
 import {
@@ -114,7 +113,6 @@ import { useErrorDialog } from "@/lib/stores/error-dialog";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId } from "@/lib/stores/work-documents";
 import { isAppError } from "@/lib/tauri/invoke";
-import { parseableDate } from "@/lib/time";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ConnectWorkRepoDialog } from "./ConnectWorkRepoDialog";
@@ -135,7 +133,7 @@ import {
   WorkMrState,
   WorkMrStatus,
   WorkMyReview,
-  WorkTargetBranch,
+  WorkUpdated,
 } from "./WorkMrStatuses";
 import { WorkTodosList } from "./WorkTodosList";
 import { NO_CUSTOM_WORK_FILTERS, workQueueItems } from "./work-categories";
@@ -162,7 +160,7 @@ const WORK_ROW_COLUMNS =
   "grid grid-cols-[minmax(0,1fr)_minmax(3.5rem,13%)_minmax(4rem,14%)_1rem] @min-[40rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,16%)_minmax(4.25rem,12%)_minmax(5rem,15%)_1rem]";
 
 const WORK_MR_ROW_COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_minmax(3.5rem,13%)_minmax(4rem,14%)_1rem] @min-[40rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,16%)_minmax(4.25rem,12%)_minmax(5rem,15%)_1rem] @min-[50rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,13%)_minmax(4.25rem,9%)_5.5rem_8rem_minmax(4rem,10%)_1rem]";
+  "grid grid-cols-[minmax(0,1fr)_minmax(3.5rem,13%)_minmax(4rem,14%)_1rem] @min-[40rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,16%)_minmax(4.25rem,12%)_minmax(5rem,15%)_1rem] @min-[50rem]/work-list:grid-cols-[minmax(0,1fr)_minmax(5rem,13%)_minmax(4.25rem,9%)_5.5rem_minmax(5rem,15%)_1rem]";
 
 // Per-provider copy as Records rather than ternary chains, so adding a forge is
 // one entry per surface and no sentence can silently keep another's wording.
@@ -1745,14 +1743,9 @@ function MyWorkList({
         </span>
         <span>Status</span>
         {showMrStatuses && (
-          <>
-            <span className="hidden @min-[50rem]/work-list:inline">
-              {t("Pipeline")}
-            </span>
-            <span className="hidden @min-[50rem]/work-list:inline">
-              {t("Approval requirements")}
-            </span>
-          </>
+          <span className="hidden @min-[50rem]/work-list:inline">
+            {t("Pipeline")}
+          </span>
         )}
         <span>Updated</span>
       </div>
@@ -2143,13 +2136,9 @@ function MyWorkRow({
               className="flex-nowrap overflow-hidden [&_[data-slot=badge]]:rounded-[4px]"
             />
           </span>
-          {item.isPullRequest && (
-            <WorkTargetBranch branch={item.targetBranch} />
-          )}
           {supportsMrStatuses && (
             <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 @min-[50rem]/work-list:hidden">
               <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
-              <WorkMrStatus kind="approval" status={mrStatusInfo} />
             </span>
           )}
           <span className="sr-only">
@@ -2168,24 +2157,16 @@ function MyWorkRow({
         />
       </span>
       {showMrStatuses && (
-        <>
-          <span className="hidden min-w-0 @min-[50rem]/work-list:inline">
-            {supportsMrStatuses && (
-              <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
-            )}
-          </span>
-          <span className="hidden min-w-0 @min-[50rem]/work-list:inline">
-            {supportsMrStatuses && (
-              <WorkMrStatus kind="approval" status={mrStatusInfo} />
-            )}
-          </span>
-        </>
+        <span className="hidden min-w-0 @min-[50rem]/work-list:inline">
+          {supportsMrStatuses && (
+            <WorkMrStatus kind="pipeline" status={mrStatusInfo} />
+          )}
+        </span>
       )}
-      <span className="truncate text-[11px] text-muted-foreground">
-        {parseableDate(item.updatedAt) && (
-          <RelativeTime date={item.updatedAt} />
-        )}
-      </span>
+      <WorkUpdated
+        updatedAt={item.updatedAt}
+        targetBranch={item.isPullRequest ? item.targetBranch : undefined}
+      />
       <span className="text-muted-foreground">
         {pending ? (
           <CircleNotchIcon className="size-3.5 animate-spin" aria-hidden />

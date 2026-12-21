@@ -263,7 +263,6 @@ export function ConversationListPanel<
 >(props: {
   repoPath: string;
   fullWidth?: boolean;
-  fullWidthStatusColumns?: boolean;
   /** ForgeNotReady's `feature` (e.g. "pull requests"). */
   feature: string;
   // toolbar
@@ -500,7 +499,6 @@ export function ConversationListPanel<
     listPending,
     repoPath,
     fullWidth = false,
-    fullWidthStatusColumns = false,
     feature,
     stateRemote,
     visibleRemote,
@@ -907,7 +905,6 @@ export function ConversationListPanel<
         className={cn(
           "min-h-0 flex-1 overflow-hidden",
           fullWidth && "repo-pr-list",
-          fullWidthStatusColumns && "repo-mr-list",
         )}
       >
         <div
@@ -1016,11 +1013,6 @@ export function ConversationListPanel<
               <span className="repo-pr-author">{t("Author")}</span>
               <span>{t("Status")}</span>
               <span className="repo-pr-wide-status">{t("Pipeline")}</span>
-              {fullWidthStatusColumns && (
-                <span className="repo-pr-wide-status">
-                  {t("Approval requirements")}
-                </span>
-              )}
               <span>{t("Updated")}</span>
             </div>
           )}

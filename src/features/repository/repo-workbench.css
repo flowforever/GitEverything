@@ -84,11 +84,6 @@
       minmax(0, 1fr) minmax(5rem, 16%)
       minmax(4.25rem, 12%) 5.5rem minmax(5rem, 15%);
   }
-  .repo-mr-list .repo-pr-columns {
-    grid-template-columns:
-      minmax(0, 1fr) minmax(5rem, 13%)
-      minmax(4.25rem, 9%) 5.5rem 8rem minmax(4rem, 10%);
-  }
   .repo-pr-wide-status {
     display: inline;
   }
