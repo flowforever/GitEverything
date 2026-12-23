@@ -1,0 +1,1 @@
+- Keep Review and Diff search highlights during manual scrolling without jumping back to the active match when content loads or refreshes.

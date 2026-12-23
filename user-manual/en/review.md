@@ -74,6 +74,8 @@ In Split, drag to select and copy code from one column at a time in both Diff an
 
 The Review toolbar search icon and **Cmd+F / Ctrl+F** find loaded text in the current section; in Changes they search the visible diff. **Option/Alt+↑ / ↓** moves to the previous/next loaded change in the selected file. **Cmd/Ctrl+Shift+L** toggles the file list. Focus **MR chat** and **Comment box** actions can be found in the command palette and assigned keys. These commands do not submit comments or change review state.
 
+Search highlights stay visible during manual scrolling. Enter / Shift+Enter or the next/previous match buttons move to a result; loading more content does not jump back to it.
+
 Choose the **Search entire MR** link in the find box to open the existing MR-wide search dialog with the same query. **Back to current page search** returns to the original search scope. **Cmd+Shift+F** on Mac (**Ctrl+Shift+F** on Windows/Linux by default) still opens the MR-wide search directly.
 
 Select a single line of text in the current Review pane before using either shortcut to start with that text in the search field. Without a selection, the search keeps its existing query.
