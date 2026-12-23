@@ -76,11 +76,14 @@ export function DiffTextSearch({
   const deferredQuery = useDeferredValue(query);
   const [matchCase, setMatchCase] = useState(false);
   const [cursor, setCursor] = useState(0);
+  const [navigation, setNavigation] = useState(0);
+  const revealedNavigation = useRef(-1);
   const [found, setFound] = useState<{
     query: string;
+    matchCase: boolean;
     matches: DiffTextMatch[];
     capped: boolean;
-  }>({ query: "", matches: [], capped: false });
+  }>({ query: "", matchCase: false, matches: [], capped: false });
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const owner = useId();
@@ -104,18 +107,19 @@ export function DiffTextSearch({
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
+    if (!open || seed) requestNavigation();
     if (seed) {
       setQuery(seed.query);
       setMatchCase(seed.matchCase);
       setCursor(0);
     }
     setOpen(true);
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
   }
   function close() {
     setOpen(false);
-    setFound({ query: "", matches: [], capped: false });
+    setFound({ query: "", matchCase: false, matches: [], capped: false });
     if (previousFocus.current?.isConnected)
       previousFocus.current.focus({ preventScroll: true });
   }
@@ -129,7 +133,7 @@ export function DiffTextSearch({
     enabled,
   );
   useSeedOnOpen(open && enabled, () => {
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
   });
   useEffect(() => {
@@ -138,6 +142,7 @@ export function DiffTextSearch({
     const read = () =>
       setFound({
         query: deferredQuery,
+        matchCase,
         ...findDiffText(host, deferredQuery, matchCase, scope),
       });
     read();
@@ -169,25 +174,36 @@ export function DiffTextSearch({
     });
     return () => observer.disconnect();
   }, [contentRef, open, enabled, deferredQuery, matchCase, scope]);
-  const matches = found.query === deferredQuery ? found.matches : [];
+  const searching =
+    query !== deferredQuery ||
+    found.query !== query ||
+    found.matchCase !== matchCase;
+  const matches = searching ? [] : found.matches;
   const active = Math.min(cursor, Math.max(0, matches.length - 1));
-  const highlighting =
-    open && enabled && query !== "" && query === deferredQuery;
+  const highlighting = open && enabled && query !== "" && !searching;
   useEffect(() => {
     if (!highlighting) return;
     const clear = highlightDiffMatches(owner, matches, active);
-    const clearReveal = revealDiffMatch(matches[active]);
+    // DOM changes can refresh matches while the user scrolls. Only a new
+    // search or explicit navigation may move the viewport.
+    const shouldScroll = revealedNavigation.current !== navigation;
+    revealedNavigation.current = navigation;
+    const clearReveal = revealDiffMatch(matches[active], shouldScroll);
     return () => {
       clearReveal?.();
       clear();
     };
-  }, [highlighting, owner, matches, active]);
+  }, [highlighting, owner, matches, active, navigation]);
+  function requestNavigation() {
+    setNavigation((value) => value + 1);
+  }
   function step(direction: number) {
-    if (matches.length)
+    if (!searching && matches.length) {
       setCursor((active + direction + matches.length) % matches.length);
+      requestNavigation();
+    }
   }
   if (!open || !enabled) return null;
-  const searching = query !== deferredQuery || found.query !== query;
   return (
     <div className="pointer-events-none sticky top-0 z-30 flex h-0 items-start justify-end">
       <div
@@ -217,6 +233,7 @@ export function DiffTextSearch({
           onChange={(event) => {
             setQuery(event.target.value);
             setCursor(0);
+            requestNavigation();
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
@@ -248,6 +265,7 @@ export function DiffTextSearch({
           onClick={() => {
             setMatchCase((value) => !value);
             setCursor(0);
+            requestNavigation();
           }}
         >
           Aa
@@ -281,7 +299,12 @@ export function DiffTextSearch({
             onClick={() => {
               if (!onGlobalSearch({ query, matchCase })) return;
               setOpen(false);
-              setFound({ query: "", matches: [], capped: false });
+              setFound({
+                query: "",
+                matchCase: false,
+                matches: [],
+                capped: false,
+              });
             }}
           >
             {t("Search entire MR")}

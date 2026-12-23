@@ -74,7 +74,7 @@ export default function PrSourceEditor({
     // CodeMirror normalizes line endings; match against its actual offsets.
     return registerFindSource(editor.dom, {
       text: text.replace(/\r\n?/g, "\n"),
-      reveal(from, to) {
+      reveal(from, to, scroll) {
         if (!editor.dom.isConnected || to > editor.state.doc.length) return;
         editor.dispatch({
           effects: [
@@ -86,7 +86,9 @@ export default function PrSourceEditor({
                 ),
               ]),
             ),
-            EditorView.scrollIntoView(from, { y: "center", x: "nearest" }),
+            ...(scroll
+              ? [EditorView.scrollIntoView(from, { y: "center", x: "nearest" })]
+              : []),
           ],
         });
         return () => {

@@ -14,7 +14,7 @@ export function literalSearchPattern(
 export interface DiffTextMatch {
   range?: Range;
   cell: HTMLElement;
-  reveal?: () => void | (() => void);
+  reveal?: (scroll: boolean) => void | (() => void);
 }
 
 const BLOCKED =
@@ -23,7 +23,7 @@ const MAX_MATCHES = 10_000;
 
 type SourceEditor = {
   text: string;
-  reveal: (from: number, to: number) => void | (() => void);
+  reveal: (from: number, to: number, scroll: boolean) => void | (() => void);
 };
 
 const sourceEditors = new WeakMap<HTMLElement, SourceEditor>();
@@ -41,9 +41,13 @@ export function registerFindSource(element: HTMLElement, editor: SourceEditor) {
 const SOURCE_SELECTOR = "[data-find-source], [data-find-source-editor]";
 export type DiffFindScope = "diff" | "review" | "source";
 
-export function revealDiffMatch(match: DiffTextMatch | undefined) {
+export function revealDiffMatch(
+  match: DiffTextMatch | undefined,
+  scroll: boolean,
+) {
   if (!match) return;
-  if (match.reveal) return match.reveal();
+  if (match.reveal) return match.reveal(scroll);
+  if (!scroll) return;
   if (
     !match.range?.getBoundingClientRect ||
     !match.cell.closest(SOURCE_SELECTOR)
@@ -131,7 +135,10 @@ export function findDiffText(
         if (matches.length === MAX_MATCHES) return { matches, capped: true };
         const from = match.index;
         const to = from + match[0].length;
-        matches.push({ cell: code, reveal: () => editor.reveal(from, to) });
+        matches.push({
+          cell: code,
+          reveal: (scroll) => editor.reveal(from, to, scroll),
+        });
       }
       continue;
     }

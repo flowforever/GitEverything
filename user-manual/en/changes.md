@@ -31,6 +31,8 @@ The diff opens with a marker on the first change. Use the change arrows or Space
 
 
 For an unchanged text file opened from **All files**, use the preview’s **Find in file** button or **Cmd/Ctrl+F**. Enter moves to the next match and Shift+Enter moves to the previous one. In Markdown, search looks at the selected **Source** or **Preview** view.
+Search highlights remain during manual scrolling; only a new search or explicit match navigation moves the viewport.
+
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
 

@@ -1814,7 +1814,8 @@ and change navigation are also available from the command palette.
 **Find in diff** uses {{kbd:focus-filter}} while a text diff is visible. Search
 the displayed code on both sides, check the match count, and use {{key:enter}} /
 {{key:shift+enter}} or the up/down buttons to step through matches. **Aa** matches
-case; {{key:escape}} closes the find bar. Expand nearby context or switch to
+case; {{key:escape}} closes the find bar. Highlights remain while you scroll;
+loading more content does not jump back to a match. Expand nearby context or switch to
 **Full file** to search code beyond the partial patch.
 
 The Review toolbar search opens the current page find box. Choose **Search entire MR**
