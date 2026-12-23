@@ -110,24 +110,238 @@ export function resolveReviewReferences(
     target: ts.ScriptTarget.Latest,
     allowJs: true,
   };
-  function serviceFor(config: string, roots: string[]) {
+  // Keep TypeScript's inclusion rules, including inherited include/exclude,
+  // without asking its filesystem host to read the actual machine. The pinned
+  // compiler exports the matcher used by its own sys.readDirectory. If that
+  // helper changes or disappears, declaration mapping fails closed.
+  type DirectoryEntries = { files: string[]; directories: string[] };
+  type MatchFiles = (
+    path: string,
+    extensions: readonly string[] | undefined,
+    excludes: readonly string[] | undefined,
+    includes: readonly string[] | undefined,
+    caseSensitive: boolean,
+    currentDirectory: string,
+    depth: number | undefined,
+    entries: (path: string) => DirectoryEntries,
+    realpath: (path: string) => string,
+  ) => string[];
+  const matchFiles = (ts as typeof ts & { matchFiles?: MatchFiles }).matchFiles;
+  const directoryEntries = new Map<string, DirectoryEntries>();
+  const entriesAt = (dir: string) => {
+    const key = dir.replace(/\/$/, "") || "/";
+    let entries = directoryEntries.get(key);
+    if (!entries) {
+      entries = { files: [], directories: [] };
+      directoryEntries.set(key, entries);
+    }
+    return entries;
+  };
+  for (const path of snapshot.keys()) {
+    entriesAt(parent(path)).files.push(path.slice(parent(path).length));
+    for (let dir = parent(path); dir !== "/"; dir = parent(dir.slice(0, -1))) {
+      const base = dir.slice(0, -1);
+      const containing = parent(base);
+      const entries = entriesAt(containing);
+      const name = base.slice(containing.length);
+      if (!entries.directories.includes(name)) entries.directories.push(name);
+    }
+  }
+  const readProjectDirectory: ts.ParseConfigHost["readDirectory"] = (
+    path,
+    extensions,
+    excludes,
+    includes,
+    depth,
+  ) =>
+    matchFiles?.(
+      path,
+      extensions,
+      excludes,
+      includes,
+      true,
+      ROOT,
+      depth,
+      (dir) => entriesAt(dir),
+      (file) => file,
+    ) ?? [];
+  const projectInputs = new Map<string, string[]>();
+  const projectOptions = new Map<string, ts.CompilerOptions>();
+  const invalidConfigs = new Set<string>();
+  for (const config of groups.keys()) {
     let compilerOptions = defaults;
     if (config) {
       const parsed = ts.readConfigFile(config, host.readFile);
-      if (parsed.error) partial = true;
-      else {
+      if (parsed.error) {
+        partial = true;
+        invalidConfigs.add(config);
+      } else {
         const settings = ts.parseJsonConfigFileContent(
           parsed.config,
-          { ...host, useCaseSensitiveFileNames: true, readDirectory: () => [] },
+          {
+            ...host,
+            useCaseSensitiveFileNames: true,
+            readDirectory: readProjectDirectory,
+          },
           parent(config),
           defaults,
           config,
         );
-        if (settings.errors.some((error) => error.code !== 18003))
+        projectInputs.set(config, settings.fileNames);
+        if (settings.errors.some((error) => error.code !== 18003)) {
           partial = true;
+          invalidConfigs.add(config);
+        }
         compilerOptions = settings.options;
       }
     }
+    projectOptions.set(config, compilerOptions);
+  }
+  // A project's explicit declaration output layout can identify the source
+  // without relying on similarly named symbols or files elsewhere.
+  const declarations = new Map<string, string | null>();
+  const outputCandidates = new Set<string>();
+  const known = new Set(input.paths.map((path) => ROOT + path));
+  const isDeclaration = (path: string) => /\.d\.[cm]?ts$/i.test(path);
+  for (const config of groups.keys()) {
+    const options = projectOptions.get(config) ?? defaults;
+    const outputDir = options.declarationDir ?? options.outDir;
+    if (
+      !matchFiles ||
+      invalidConfigs.has(config) ||
+      !options.rootDir ||
+      !outputDir ||
+      !(options.declaration || options.composite) ||
+      options.outFile ||
+      options.noEmit
+    )
+      continue;
+    const sourceDir = options.rootDir.replace(/\/$/, "") + "/";
+    const destinationDir = outputDir.replace(/\/$/, "") + "/";
+    if (
+      !sourceDir.startsWith(ROOT) ||
+      !destinationDir.startsWith(ROOT) ||
+      sourceDir === destinationDir
+    )
+      continue;
+    const rootNames = projectInputs.get(config) ?? [];
+    if (!rootNames.length) continue;
+    // A source may be a compiler root or reached through an included root's
+    // import graph (including files excluded only as roots). A directory
+    // alone is not proof that this project would emit its declaration.
+    const project = ts.createProgram({
+      rootNames,
+      options: {
+        ...options,
+        noEmit: true,
+        noLib: true,
+        types: [],
+        plugins: [],
+      },
+      host: {
+        ...host,
+        getCurrentDirectory: () => ROOT,
+        getCanonicalFileName: (name) => name,
+        getNewLine: () => "\n",
+        getDefaultLibFileName: () => "/lib.d.ts",
+        writeFile: () => undefined,
+        getDirectories: (path) => entriesAt(path).directories,
+        getSourceFile: (path, languageVersion) => {
+          const code = snapshot.get(path);
+          return code === undefined
+            ? undefined
+            : ts.createSourceFile(path, code, languageVersion);
+        },
+      },
+    });
+    for (const { fileName: path } of project.getSourceFiles()) {
+      if (
+        !path.startsWith(sourceDir) ||
+        path.includes("/node_modules/") ||
+        !/\.[cm]?tsx?$/i.test(path) ||
+        isDeclaration(path)
+      )
+        continue;
+      const target =
+        destinationDir +
+        path.slice(sourceDir.length).replace(/\.([cm]?)tsx?$/i, ".d.$1ts");
+      if (outputCandidates.has(target)) {
+        declarations.set(target, null);
+        partial = true;
+        continue;
+      }
+      outputCandidates.add(target);
+      if (known.has(target) && !snapshot.has(target)) continue;
+      const emitted = snapshot.get(target);
+      if (emitted !== undefined) {
+        // A checked-in declaration may be stale or generated by a different
+        // build. Redirect only if the isolated declaration emit agrees.
+        const code = snapshot.get(path);
+        if (code === undefined) continue;
+        const result = ts.transpileDeclaration(code, {
+          fileName: path,
+          compilerOptions: {
+            ...options,
+            allowJs: false,
+            declarationMap: false,
+            removeComments: true,
+          },
+          reportDiagnostics: true,
+        });
+        const normalize = (body: string) =>
+          ts
+            .createPrinter({ removeComments: true })
+            .printFile(
+              ts.createSourceFile(target, body, ts.ScriptTarget.Latest),
+            );
+        if (
+          result.diagnostics?.some(
+            (d) => d.category === ts.DiagnosticCategory.Error,
+          ) ||
+          normalize(result.outputText) !== normalize(emitted)
+        ) {
+          partial = true;
+          continue;
+        }
+      }
+      declarations.set(target, path);
+    }
+  }
+  const declarationDirs = new Set<string>();
+  for (const [path, source] of declarations) {
+    if (!source) continue;
+    for (let dir = parent(path); dir !== "/"; dir = parent(dir.slice(0, -1)))
+      declarationDirs.add(dir.slice(0, -1));
+  }
+  const resolutionHost = {
+    ...host,
+    fileExists: (path: string) =>
+      host.fileExists(path) || !!declarations.get(path),
+    directoryExists: (path: string) =>
+      host.directoryExists(path) ||
+      declarationDirs.has(path.replace(/\/$/, "")),
+  };
+  function redirect(result: ts.ResolvedModuleWithFailedLookupLocations) {
+    const module = result.resolvedModule;
+    const source = module && declarations.get(module.resolvedFileName);
+    if (!module || !source) return result;
+    return {
+      ...result,
+      resolvedModule: {
+        ...module,
+        resolvedFileName: source,
+        extension: source.endsWith(".mts")
+          ? ts.Extension.Mts
+          : source.endsWith(".cts")
+            ? ts.Extension.Cts
+            : source.endsWith(".tsx")
+              ? ts.Extension.Tsx
+              : ts.Extension.Ts,
+      },
+    } as ts.ResolvedModuleWithFailedLookupLocations;
+  }
+  function serviceFor(config: string, roots: string[]) {
+    const compilerOptions = projectOptions.get(config) ?? defaults;
     // The analysis has no filesystem fallback and never runs project plugins,
     // scripts or code. Only immutable blobs explicitly supplied by the caller.
     const options = {
@@ -165,7 +379,7 @@ export function resolveReviewReferences(
             name,
             containing,
             opts,
-            host,
+            resolutionHost,
             undefined,
             undefined,
             mode,
@@ -179,23 +393,35 @@ export function resolveReviewReferences(
               ))
           ) {
             if (!direct.resolvedModule) partial = true;
-            return direct;
+            if (
+              direct.resolvedModule &&
+              isDeclaration(direct.resolvedModule.resolvedFileName) &&
+              !declarations.get(direct.resolvedModule.resolvedFileName)
+            )
+              partial = true;
+            return redirect(direct);
           }
           const workspace = resolveWorkspaceModule(
             name,
             ROOT,
             packages.get(pkg) ?? [],
             opts,
-            host,
+            resolutionHost,
             mode,
           );
           if (
             workspace?.resolvedModule &&
-            snapshot.has(workspace.resolvedModule.resolvedFileName)
-          )
-            return workspace;
+            resolutionHost.fileExists(workspace.resolvedModule.resolvedFileName)
+          ) {
+            if (
+              isDeclaration(workspace.resolvedModule.resolvedFileName) &&
+              !declarations.get(workspace.resolvedModule.resolvedFileName)
+            )
+              partial = true;
+            return redirect(workspace);
+          }
           if (!direct.resolvedModule) partial = true;
-          return direct;
+          return redirect(direct);
         }),
     });
   }
