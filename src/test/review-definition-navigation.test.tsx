@@ -157,6 +157,63 @@ afterEach(() => {
 });
 
 describe("go to definition in a Review tab", () => {
+  it.each(["old", "new"] as const)(
+    "opens a provable %s-side same-file definition despite a full dependency budget",
+    async (side) => {
+      vi.stubGlobal("Worker", TestWorker);
+      const sha = side === "old" ? BASE : HEAD;
+      const value = side === "old" ? 37 : 90;
+      const imports = Array.from({ length: 60 }, (_, i) => i);
+      const source =
+        imports.map((i) => `import "./dep${i}";`).join(" ") +
+        ` function total() { return ${value}; }\n` +
+        displayed;
+      const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_pr_snapshot_comparison")
+          return { baseSha: BASE, headSha: HEAD, oldPath: path };
+        if (cmd === "git_pr_snapshot_files")
+          return [path, ...imports.map((i) => `src/dep${i}.ts`)].map(
+            (entry) => ({
+              path: entry,
+              undecodable: false,
+            }),
+          );
+        if (cmd === "git_pr_snapshot_file") {
+          expect(args?.headSha).toBe(sha);
+          expect(args?.filePath).toBe(path);
+          return { base64: btoa(source), size: source.length, tooLarge: false };
+        }
+        throw new Error(`Unexpected command: ${cmd}`);
+      });
+      installTransport({
+        invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+          run(cmd, args) as Promise<T>,
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture />
+        </QueryClientProvider>,
+      );
+      const code = screen.getByTestId(`${side}-code`);
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      const view = await screen.findByRole("region", { name: "Definition" });
+      expect(view).toHaveTextContent(`${path}:1`);
+      expect(view).toHaveTextContent(sha.slice(0, 8));
+      expect(view).toHaveTextContent(`return ${value}`);
+      expect(
+        run.mock.calls.filter(([cmd]) => cmd === "git_pr_snapshot_file"),
+      ).toHaveLength(1);
+    },
+  );
+
   it.each([
     ["old", "HEAD", HEAD, "HEAD"],
     ["new", "index", "index", "Index"],

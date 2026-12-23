@@ -75,6 +75,79 @@ function packageImportAt(
   return { packageName, specifier };
 }
 
+/**
+ * The checker can establish a lexical binding or an explicitly declared
+ * this-member without resolving unrelated imports. Only accept a unique
+ * declaration in this exact file that agrees with the language-service target.
+ */
+function provenLocalTarget(
+  program: ts.Program | undefined,
+  filePath: string,
+  offset: number,
+  targets: ReviewDefinitionResult["targets"],
+) {
+  const file = program?.getSourceFile(filePath);
+  if (!program || !file || targets.length !== 1) return false;
+  function identifierAt(node: ts.Node): ts.Identifier | undefined {
+    if (offset < node.getStart(file) || offset >= node.getEnd())
+      return undefined;
+    return ts.isIdentifier(node) ? node : node.forEachChild(identifierAt);
+  }
+  const identifier = identifierAt(file);
+  if (!identifier) return false;
+  const symbol = program.getTypeChecker().getSymbolAtLocation(identifier);
+  const declarations = symbol?.declarations;
+  if (!declarations || declarations.length !== 1) return false;
+  const declaration = declarations[0];
+  if (declaration.getSourceFile() !== file) return false;
+  const name = (declaration as ts.NamedDeclaration).name;
+  if (!name || !ts.isIdentifier(name)) return false;
+  const target = targets[0];
+  const pos = file.getLineAndCharacterOfPosition(name.getStart(file));
+  if (
+    target.path !== relative(filePath) ||
+    target.line !== pos.line + 1 ||
+    target.column !== pos.character
+  )
+    return false;
+
+  if (
+    ts.isPropertyAccessExpression(identifier.parent) &&
+    identifier.parent.name === identifier
+  ) {
+    // A property reached through an inferred/imported object is provisional.
+    // Only a direct member of the enclosing class on this is independent of
+    // unresolved heritage; inherited members still take the complete path.
+    if (identifier.parent.expression.kind !== ts.SyntaxKind.ThisKeyword)
+      return false;
+    if (
+      !ts.isPropertyDeclaration(declaration) &&
+      !ts.isMethodDeclaration(declaration)
+    )
+      return false;
+    let scope: ts.Node | undefined = identifier.parent;
+    while (scope && !ts.isClassLike(scope)) scope = scope.parent;
+    return !!scope && declaration.parent === scope;
+  }
+
+  if (
+    !ts.isVariableDeclaration(declaration) &&
+    !ts.isParameter(declaration) &&
+    !ts.isBindingElement(declaration) &&
+    !ts.isFunctionDeclaration(declaration)
+  )
+    return false;
+  if (ts.isQualifiedName(identifier.parent)) return false;
+  // File-level declarations in scripts can merge with other scripts. Limit
+  // the shortcut to function scopes and external modules.
+  let scope: ts.Node | undefined = declaration.parent;
+  while (scope && scope !== file) {
+    if (ts.isFunctionLike(scope)) return true;
+    scope = scope.parent;
+  }
+  return ts.isExternalModule(file);
+}
+
 export function resolveReviewDefinition(
   input: ReviewDefinitionInput,
 ): ReviewDefinitionResult {
@@ -275,6 +348,16 @@ export function resolveReviewDefinition(
         name: def.name,
       });
     }
+    if (
+      read.size &&
+      provenLocalTarget(
+        service.getProgram(),
+        absolute(input.path),
+        start + input.column,
+        targets,
+      )
+    )
+      return { read: [], targets };
     if (!targets.length && !read.size) {
       const imported = packageImportAt(
         service.getProgram(),
