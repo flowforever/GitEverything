@@ -163,3 +163,58 @@ describe("static package import provenance", () => {
     ).toBeUndefined();
   });
 });
+
+describe("local definitions under snapshot dependency pressure", () => {
+  const path = "src/main.ts";
+  const dependency = "src/dep.ts";
+  function firstPass(text: string, symbol: string, lineText?: string) {
+    const lines = text.split("\n");
+    const last = lines[lines.length - 1];
+    return resolveReviewDefinition({
+      path,
+      paths: [path, dependency],
+      files: { [path]: text },
+      line: lines.length,
+      lineText: lineText ?? last,
+      column: last.lastIndexOf(symbol),
+    });
+  }
+
+  it("resolves a shadowed lexical variable immediately at either revision", () => {
+    const text =
+      'import { dep } from "./dep";\nconst total = dep;\nfunction check() {\n  const total = 2;\n  return total; }';
+    expect(firstPass(text, "total")).toEqual({
+      read: [],
+      targets: [{ path, line: 4, column: 8, name: "total" }],
+    });
+    expect(firstPass("\n" + text, "total").targets[0]?.line).toBe(5);
+    expect(firstPass(text, "total", "  return other; }")).toEqual({
+      read: [],
+      targets: [],
+    });
+  });
+
+  it("resolves a member explicitly declared in the same class", () => {
+    const text =
+      'import { Base } from "./dep";\nclass Example extends Base {\n  count = 2;\n  read() { return this.count; } }';
+    expect(firstPass(text, "count")).toEqual({
+      read: [],
+      targets: [{ path, line: 3, column: 2, name: "count" }],
+    });
+  });
+
+  it("still requests dependencies for imported and inherited definitions", () => {
+    for (const [text, symbol] of [
+      ['import { dep } from "./dep";\ndep();', "dep"],
+      [
+        'import { Base } from "./dep";\nclass Example extends Base {\n  read() { return this.count; } }',
+        "count",
+      ],
+    ]) {
+      expect(firstPass(text, symbol)).toEqual({
+        read: [dependency],
+        targets: [],
+      });
+    }
+  });
+});

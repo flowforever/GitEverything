@@ -43,7 +43,7 @@ Click a GitLab MR link in Conversation or elsewhere in the app to open its Revie
 
 Use [MR AI Chat](ai-chat.md) for review prompts, attachments and saved conversation history.
 
-In a TypeScript, JavaScript, TSX or JSX file, **Cmd-click** (macOS), **Ctrl-click** (Windows or Linux), or use **Go to definition** from the code context menu. Same-repository definitions open to their line in Peek. A definition in another repository opens in a separate read-only Repo tab at the exact file and commit. Neither path changes your checkout. **Back to review** restores the original diff. The selected side supplies the revision; old-side jumps require a verified GitLab comparison. Files or dependencies missing from that revision cannot be resolved.
+In a TypeScript, JavaScript, TSX or JSX file, **Cmd-click** (macOS), **Ctrl-click** (Windows or Linux), or use **Go to definition** from the code context menu. Same-repository definitions open to their line in Peek. A definition in another repository opens in a separate read-only Repo tab at the exact file and commit. Neither path changes your checkout. **Back to review** restores the original diff. The selected side supplies the revision; old-side jumps require a verified GitLab comparison. Files or dependencies missing from that revision cannot be resolved. Confirmed same-file variables and explicitly declared class members do not require unrelated dependencies to finish loading.
 
 Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the verified MR head.
 

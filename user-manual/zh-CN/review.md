@@ -51,7 +51,7 @@ Review Page 顶部的分组标签可直接切换。**Changes（更改）**原名
 
 要配置评审 prompt、粘贴附件或从原 checkout 继续会话，见 [MR AI Chat](ai-chat.md)。
 
-在 TypeScript、JavaScript、TSX 或 JSX 文件中，按住 **⌘**（macOS）或 **Ctrl**（Windows / Linux）点击符号，也可以右键选择 **Go to definition**。同一 Repo 的定义在 Peek 中按对应版本打开并定位到行；跨 Repo 的定义在单独的只读 Repo Tab 中打开。两者都不切换本地分支。点 **Back to review** 返回原来的 diff。旧侧只在 GitLab 对比版本已验证时支持，缺少的依赖不会用当前工作区猜测。
+在 TypeScript、JavaScript、TSX 或 JSX 文件中，按住 **⌘**（macOS）或 **Ctrl**（Windows / Linux）点击符号，也可以右键选择 **Go to definition**。同一 Repo 的定义在 Peek 中按对应版本打开并定位到行；跨 Repo 的定义在单独的只读 Repo Tab 中打开。两者都不切换本地分支。点 **Back to review** 返回原来的 diff。旧侧只在 GitLab 对比版本已验证时支持，缺少的依赖不会用当前工作区猜测。已确认的同文件变量和显式声明的 class 成员无需等待无关依赖加载。
 
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析已验证的 MR head中的源码。
 
