@@ -62,3 +62,90 @@ describe("review snapshot references", () => {
     expect(result.targets.some(({ path }) => path === consumer)).toBe(false);
   });
 });
+
+describe("workspace declaration outputs", () => {
+  const declaration = "packages/sdk/dist/index.d.ts";
+  const implementation =
+    "export function validateOrder(order: string): string { return order; }";
+  const config = JSON.stringify({
+    compilerOptions: {
+      rootDir: "src",
+      outDir: "dist",
+      declaration: true,
+    },
+  });
+  const fixture = {
+    ...files,
+    [file]: implementation,
+    "packages/sdk/tsconfig.json": config,
+    "packages/sdk/package.json":
+      '{"name":"@demo/sdk","types":"./dist/index.d.ts"}',
+  };
+  for (const [name, declarationText] of [
+    ["unbuilt", undefined],
+    [
+      "tracked verified",
+      "export declare function validateOrder(order: string): string;",
+    ],
+    [
+      "tracked stale",
+      "export declare function validateOrder(order: number): number;",
+    ],
+  ] as const) {
+    it(`resolves only verified ${name} output identity`, () => {
+      const snapshot = {
+        ...fixture,
+        ...(declarationText === undefined
+          ? {}
+          : { [declaration]: declarationText }),
+      };
+      const result = resolveReviewReferences({
+        ...request,
+        lineText: implementation,
+        files: snapshot,
+        paths: Object.keys(snapshot),
+      });
+      const adminReference = result.targets.some(
+        (target) => target.path === admin && target.line === 2,
+      );
+      expect(adminReference).toBe(name !== "tracked stale");
+      expect(result.targets.some((target) => target.path === unrelated)).toBe(
+        false,
+      );
+      if (name === "tracked stale") expect(result.partial).toBe(true);
+      if (name !== "tracked stale") {
+        const callerText = 'validateOrder("admin");';
+        const callerResult = resolveReviewReferences({
+          ...request,
+          path: admin,
+          line: 2,
+          column: 0,
+          lineText: callerText,
+          files: snapshot,
+          paths: Object.keys(snapshot),
+        });
+        expect(
+          callerResult.targets.some(
+            (target) => target.path === consumer && target.line === 2,
+          ),
+        ).toBe(true);
+      }
+    });
+  }
+  it("reports incomplete coverage rather than guessing a declaration without output configuration", () => {
+    const snapshot = {
+      ...fixture,
+      "packages/sdk/tsconfig.json": "{}",
+      [declaration]:
+        "export declare function validateOrder(order: string): string;",
+    };
+    const result = resolveReviewReferences({
+      ...request,
+      lineText: implementation,
+      files: snapshot,
+      paths: Object.keys(snapshot),
+    });
+    expect(result.partial).toBe(true);
+    expect(result.targets.some((target) => target.path === admin)).toBe(false);
+  });
+});

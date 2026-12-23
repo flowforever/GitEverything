@@ -17,6 +17,7 @@ import type { RemoteLens } from "@/lib/git/types";
 import { loadSettings } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { loadPackageSource } from "./load-package-source";
+import { prioritizeReferenceSources } from "./prioritize-reference-sources";
 import { prioritizePackageRepos } from "./registered-package-catalog";
 import { verifiedRegistryOrigin } from "./registry-package-origin";
 import { lockedRegistryVersion } from "./registry-source-tags";
@@ -418,7 +419,13 @@ export function useReviewDefinition(scope: DefinitionScope) {
           (name) => DEFINITION_FILE_RE.test(name) && name !== path,
         );
         await read(
-          [...configs, ...sources]
+          configs
+            .filter((name) => !Object.hasOwn(files, name))
+            .slice(0, REFERENCE_MAX_FILES - readCount),
+        );
+        if (!current()) return;
+        await read(
+          prioritizeReferenceSources(path, sources, files)
             .filter((name) => !Object.hasOwn(files, name))
             .slice(0, REFERENCE_MAX_FILES - readCount),
         );
