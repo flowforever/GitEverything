@@ -55,7 +55,7 @@ Review Page 顶部的分组标签可直接切换。**Changes（更改）**原名
 
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析已验证的 MR head中的源码。
 
-在 TS/JS 符号上右键选择 **Find References**，可在 Peek 中查看按改动和未改动文件分组的语义引用。分析按需启动，只读取选定的 MR 快照；旧侧需要已验证的 GitLab 对比。同一 Repo 内的 workspace package 在源码和配置可解析时支持跨项目引用。明确配置的 TypeScript 声明输出目录也可映射到已跟踪源码；无法验证映射时提示部分结果。部分结果表示有文件或依赖未纳入分析，如果 npm 锁文件明确记录依赖的完整 Git commit，GitEverything 会从本机已添加的 Repositories 寻找匹配的远端和 commit。版本不明、匹配不唯一或本地缺少 commit 时，不用其他 clone 的工作目录代替。无需额外设置。
+在 TS/JS 符号上右键选择 **Find References**，可在 Peek 中查看按改动和未改动文件分组的语义引用。分析按需启动，只读取选定的 MR 快照；旧侧需要已验证的 GitLab 对比。同一 Repo 内的 workspace package 在源码和配置可解析时支持跨项目引用。明确配置的 TypeScript 声明输出目录也可映射到实际纳入生成项目的已跟踪源码；无法验证映射时提示部分结果。部分结果表示有文件或依赖未纳入分析，如果 npm 锁文件明确记录依赖的完整 Git commit，GitEverything 会从本机已添加的 Repositories 寻找匹配的远端和 commit。版本不明、匹配不唯一或本地缺少 commit 时，不用其他 clone 的工作目录代替。无需额外设置。
 
 拖动 **Find References** 抽屉的左边缘即可调整宽度；聚焦左边缘后也可按 **← / →**。下次打开时会记住宽度。
 

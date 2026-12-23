@@ -149,3 +149,102 @@ describe("workspace declaration outputs", () => {
     expect(result.targets.some((target) => target.path === admin)).toBe(false);
   });
 });
+
+describe("declaration project membership", () => {
+  const publicPath = "packages/sdk/src/public.ts";
+  const fixturePath = "packages/sdk/src/fixture.ts";
+  const fixtureText =
+    "export function fixtureCase(): string { return 'fixture'; }";
+  const consumerPath = "apps/admin/src/fixture.ts";
+  const consumerLine = "fixtureCase();";
+  const config = {
+    compilerOptions: { rootDir: "src", outDir: "dist", declaration: true },
+    files: ["src/public.ts"],
+  };
+  function resolve(
+    configText: object,
+    publicText: string,
+    extra: Record<string, string> = {},
+  ) {
+    const snapshot = {
+      ...extra,
+      [publicPath]: publicText,
+      [fixturePath]: fixtureText,
+      [consumerPath]:
+        'import { fixtureCase } from "@demo/sdk/fixture";\n' + consumerLine,
+      "packages/sdk/tsconfig.json": JSON.stringify(configText),
+      "packages/sdk/package.json": JSON.stringify({
+        name: "@demo/sdk",
+        exports: { "./fixture": { types: "./dist/fixture.d.ts" } },
+      }),
+      "apps/admin/tsconfig.json": "{}",
+    };
+    return resolveReviewReferences({
+      path: fixturePath,
+      line: 1,
+      column: fixtureText.indexOf("fixtureCase"),
+      lineText: fixtureText,
+      paths: Object.keys(snapshot),
+      files: snapshot,
+    });
+  }
+  it("does not invent declarations for source excluded by explicit project files", () => {
+    const result = resolve(config, "export const publicValue = 1;");
+    expect(result.targets.some((target) => target.path === consumerPath)).toBe(
+      false,
+    );
+    expect(result.partial).toBe(true);
+  });
+  it("links a source explicitly included by the project", () => {
+    const result = resolve(
+      { ...config, files: ["src/public.ts", "src/fixture.ts"] },
+      "export const publicValue = 1;",
+    );
+    expect(
+      result.targets.some(
+        (target) => target.path === consumerPath && target.line === 2,
+      ),
+    ).toBe(true);
+  });
+  it("links source transitively imported by an included file", () => {
+    const result = resolve(config, 'export { fixtureCase } from "./fixture";');
+    expect(
+      result.targets.some(
+        (target) => target.path === consumerPath && target.line === 2,
+      ),
+    ).toBe(true);
+  });
+  it("honors include and exclude globs", () => {
+    const result = resolve(
+      {
+        compilerOptions: config.compilerOptions,
+        include: ["src/**/*.ts"],
+        exclude: ["src/fixture.ts"],
+      },
+      "export const publicValue = 1;",
+    );
+    expect(result.targets.some((target) => target.path === consumerPath)).toBe(
+      false,
+    );
+    expect(result.partial).toBe(true);
+  });
+  it("honors an inherited exclusion from a tracked configuration", () => {
+    const result = resolve(
+      {
+        extends: "./tsconfig.base.json",
+        compilerOptions: config.compilerOptions,
+      },
+      "export const publicValue = 1;",
+      {
+        "packages/sdk/tsconfig.base.json": JSON.stringify({
+          include: ["src/**/*.ts"],
+          exclude: ["src/fixture.ts"],
+        }),
+      },
+    );
+    expect(result.targets.some((target) => target.path === consumerPath)).toBe(
+      false,
+    );
+    expect(result.partial).toBe(true);
+  });
+});
