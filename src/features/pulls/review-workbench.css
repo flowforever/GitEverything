@@ -598,52 +598,47 @@
 }
 
 /* Keep the height control beside the file-view switch in the sticky header. */
-.review-workbench-follow {
+.review-workbench-height-modes {
+  display: inline-flex;
   flex: none;
-  gap: 0.275rem;
-  color: var(--muted-foreground);
-}
-.review-workbench-follow-track {
-  position: relative;
-  inline-size: 1.25rem;
-  block-size: 0.75rem;
-  border-radius: 1rem;
-  background: var(--muted);
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--muted);
 }
-.review-workbench-follow-track::after {
-  position: absolute;
-  content: "";
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  inset-block-start: 1px;
-  inset-inline-start: 1px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
+.review-workbench-height-modes .review-workbench-height-mode {
+  inline-size: 29px;
+  block-size: 24px;
+  border-radius: 3px;
+  color: var(--muted-foreground);
+  background: transparent;
 }
-.review-workbench-follow[aria-checked="true"] {
+.review-workbench-height-modes
+  .review-workbench-height-mode[aria-checked="true"] {
   color: var(--primary);
-  background: var(--accent);
+  background: color-mix(in oklch, var(--primary) 13%, var(--background));
+  border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
 }
-.review-workbench-follow[aria-checked="true"] .review-workbench-follow-track {
-  background: var(--primary);
-  border-color: var(--primary);
+.review-workbench-height-modes
+  .review-workbench-height-mode:hover:not([aria-disabled="true"]) {
+  color: var(--foreground);
 }
-.review-workbench-follow[aria-checked="true"]
-  .review-workbench-follow-track::after {
-  inset-inline-start: auto;
-  inset-inline-end: 1px;
-  background: var(--primary-foreground);
+.review-workbench-height-modes
+  .review-workbench-height-mode[aria-checked="true"]:hover:not(
+    [aria-disabled="true"]
+  ) {
+  color: var(--primary);
 }
-@container review-diff (max-width: 660px) {
-  .review-workbench-follow-label {
-    display: none;
-  }
+.review-workbench-height-modes .review-workbench-height-mode:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
 }
-@container review-diff (max-width: 410px) {
-  .review-workbench-follow {
-    padding-inline: 0.25rem;
-  }
+.review-workbench-height-modes[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.review-workbench-height-modes [aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .review-continuous-flow {

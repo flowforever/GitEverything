@@ -23,6 +23,10 @@ static STORE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticEvent {
+    FileHeightSingleStarted,
+    FileHeightContinuousStarted,
+    FileHeightSaved,
+    FileHeightStorageFailed,
     AppStarted,
     UpdateAvailable,
     UpdateNotAvailable,
@@ -71,6 +75,10 @@ pub enum DiagnosticEvent {
 impl DiagnosticEvent {
     fn code(self) -> &'static str {
         match self {
+            Self::FileHeightSingleStarted => "file_height.single_started",
+            Self::FileHeightContinuousStarted => "file_height.continuous_started",
+            Self::FileHeightSaved => "file_height.saved",
+            Self::FileHeightStorageFailed => "file_height.storage_failed",
             Self::AppStarted => "app.started",
             Self::UpdateAvailable => "updater.update_available",
             Self::UpdateNotAvailable => "updater.no_update",
@@ -535,6 +543,24 @@ mod tests {
         assert!(serde_json::from_str::<Record>(
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
+    }
+
+    #[test]
+    fn file_height_events_report_only_mode_and_storage_outcome() {
+        let codes = [
+            ("file_height_single_started", "file_height.single_started"),
+            ("file_height_continuous_started", "file_height.continuous_started"),
+            ("file_height_saved", "file_height.saved"),
+            ("file_height_storage_failed", "file_height.storage_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.67", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
     }
 
     #[test]

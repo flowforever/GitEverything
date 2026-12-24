@@ -3,6 +3,10 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 // Only allowlisted event codes and bounded telemetry cross this boundary;
 // never an error message, file path, source code or API payload.
 type DiagnosticEvent =
+  | "file_height_single_started"
+  | "file_height_continuous_started"
+  | "file_height_saved"
+  | "file_height_storage_failed"
   | "update_available"
   | "update_not_available"
   | "update_check_failed"

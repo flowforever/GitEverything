@@ -739,8 +739,10 @@ the last list up, with a line above it saying it couldn't refresh.
 
 ## The diff viewer
 
-**Fit file height** is shared with MR Changes. On gives continuous scrolling
-with sticky file headers; off gives the current file its own code scroll area.
+The two **Fit file height** icons are shared with MR Changes. Choose
+**Continuous files** for continuous scrolling with sticky file headers, or
+**Single file** for a code scroll area within the current file. Hover over an
+icon or focus it with the keyboard for its description.
 Keep scrolling at an edge to change files. If trackpad momentum takes you to
 the edge, pause and swipe again. Stop or reverse before switching to spring back. **Diff** / **Full file** is remembered per staged or unstaged
 file while browsing; staging controls still apply to their original side.
@@ -1852,8 +1854,8 @@ X. Minimized queries highlight visible MR text without moving the viewport.
 **Find in diff** and **Search MR changes** also appear in the command
 palette, and can have separate bindings under **Settings → Keyboard**.
 
-In **Changes**, turn **Fit file height** on for continuous scrolling with sticky
-headings and gaps between files. With it off, the file toolbar stays fixed
+In **Changes**, choose the **Continuous files** icon for continuous scrolling
+with sticky headings and gaps between files. Choose **Single file** to keep the file toolbar fixed
 above the code scrollbar. In both **Diff** and **Full file**, keep scrolling
 at the top or bottom of the code to go to the adjacent file.
 A continued push at the edge shifts the code and file toolbar slightly before
