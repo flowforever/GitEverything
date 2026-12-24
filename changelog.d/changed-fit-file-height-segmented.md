@@ -1,0 +1,1 @@
+- Choose single-file or continuous-file scrolling with compact, theme-aware icons and mode-specific tooltips in the shared Changes file toolbar.

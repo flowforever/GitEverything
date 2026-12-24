@@ -1,6 +1,7 @@
 import { XIcon } from "@phosphor-icons/react";
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -23,6 +24,7 @@ import {
 import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { isModWheel } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import type { ChangeFileNavigation } from "./PrChangesNav";
@@ -64,11 +66,16 @@ export function usePrFollowFileContent() {
   return [
     value,
     () => {
+      recordDiagnostic(
+        value ? "file_height_single_started" : "file_height_continuous_started",
+      );
       try {
         window.localStorage.setItem(HEIGHT_KEY, String(!value));
         window.dispatchEvent(new Event(HEIGHT_EVENT));
+        recordDiagnostic("file_height_saved");
       } catch {
         setTemporary(!value);
+        recordDiagnostic("file_height_storage_failed");
       }
     },
   ] as const;
@@ -140,38 +147,106 @@ export function FitFileHeightButton({
   onToggle: (hadFocus: boolean) => void;
 }) {
   const t = useT();
+  const select = (mode: boolean, hadFocus: boolean) => {
+    if (enabled && follow !== mode) onToggle(hadFocus);
+  };
+  const handleKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (
+      !enabled ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    let mode: boolean;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowUp":
+      case "ArrowRight":
+      case "ArrowDown":
+        mode = !follow;
+        break;
+      case "Home":
+        mode = false;
+        break;
+      case "End":
+        mode = true;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    select(mode, true);
+  };
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            role="switch"
-            aria-checked={follow}
-            aria-label={t("Fit file height")}
-            aria-disabled={!enabled || undefined}
-            onClick={(event) => {
-              if (enabled)
-                onToggle(document.activeElement === event.currentTarget);
-            }}
-            data-review-height-switch
-            className="review-workbench-follow"
-          />
-        }
-      >
-        <span aria-hidden className="review-workbench-follow-track" />
-        <span className="review-workbench-follow-label">
-          {t("Fit file height")}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" align="end">
-        {t(
-          "On: scroll all files continuously. Off: scroll one file at a time and keep scrolling past an edge to switch.",
-        )}
-      </TooltipContent>
-    </Tooltip>
+    <div
+      role="radiogroup"
+      aria-label={t("Fit file height")}
+      aria-disabled={!enabled || undefined}
+      className="review-workbench-height-modes"
+    >
+      {[false, true].map((mode) => (
+        <Tooltip key={String(mode)}>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                role="radio"
+                aria-checked={follow === mode}
+                aria-label={mode ? t("Continuous files") : t("Single file")}
+                aria-disabled={!enabled || undefined}
+                tabIndex={follow === mode ? 0 : -1}
+                onClick={(event) =>
+                  select(mode, document.activeElement === event.currentTarget)
+                }
+                onKeyDown={handleKey}
+                data-review-height-switch={follow === mode ? "" : undefined}
+                className="review-workbench-height-mode"
+              />
+            }
+          >
+            <svg
+              aria-hidden
+              focusable="false"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-4"
+            >
+              {mode ? (
+                <>
+                  <rect x="3" y="2" width="14" height="7" rx="1.25" />
+                  <path d="M6 5.5h8" />
+                  <rect x="3" y="11" width="14" height="7" rx="1.25" />
+                  <path d="M6 14.5h8" />
+                </>
+              ) : (
+                <>
+                  <rect x="3" y="2" width="14" height="16" rx="1.25" />
+                  <path d="M13 2v16M15 6v4M6 6h4M6 10h4M6 14h3" />
+                </>
+              )}
+            </svg>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="end">
+            {mode
+              ? t(
+                  "Continuous files — Scroll all files continuously, each file fits its content.",
+                )
+              : t(
+                  "Single file — Scroll within this file. Continue at an edge to switch files.",
+                )}
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </div>
   );
 }
 

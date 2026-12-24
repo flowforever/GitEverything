@@ -80,8 +80,12 @@ export const zhCN = {
     "再按一次 Shift + 空格键查看上一个文件",
   "Continuous file changes": "连续文件改动",
   "Fit file height": "按内容调整高度",
-  "On: scroll all files continuously. Off: scroll one file at a time and keep scrolling past an edge to switch.":
-    "开启：连续滚动所有文件。关闭：逐个滚动文件，在边缘继续滚动可切换。",
+  "Single file": "单文件",
+  "Continuous files": "连续文件",
+  "Single file — Scroll within this file. Continue at an edge to switch files.":
+    "单文件：在当前文件内滚动，在边缘继续滚动可切换文件。",
+  "Continuous files — Scroll all files continuously, each file fits its content.":
+    "连续文件：连续滚动所有文件，每个文件按内容调整高度。",
   "Temporary preview": "临时预览",
   "Close preview": "关闭预览",
   "Interface language": "界面语言",

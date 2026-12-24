@@ -37,6 +37,10 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
+    FileHeightSingleStarted,
+    FileHeightContinuousStarted,
+    FileHeightSaved,
+    FileHeightStorageFailed,
     GitlabAttachmentApiLoaded,
     GitlabAttachmentApiFailed,
     GitlabAttachmentApiRefused,
@@ -63,6 +67,10 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
+            Self::FileHeightSingleStarted => "file_height.single_started",
+            Self::FileHeightContinuousStarted => "file_height.continuous_started",
+            Self::FileHeightSaved => "file_height.saved",
+            Self::FileHeightStorageFailed => "file_height.storage_failed",
             Self::GitlabAttachmentApiLoaded => "gitlab_attachment.api_loaded",
             Self::GitlabAttachmentApiFailed => "gitlab_attachment.api_failed",
             Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
@@ -483,6 +491,24 @@ mod tests {
         assert!(serde_json::from_str::<Record>(
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
+    }
+
+    #[test]
+    fn file_height_events_report_only_mode_and_storage_outcome() {
+        let codes = [
+            ("file_height_single_started", "file_height.single_started"),
+            ("file_height_continuous_started", "file_height.continuous_started"),
+            ("file_height_saved", "file_height.saved"),
+            ("file_height_storage_failed", "file_height.storage_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.67", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
     }
 
     #[test]

@@ -426,10 +426,10 @@ it.each(
       expect(screen.getByText("Updated same revision")).toBeVisible();
 
       fireEvent.click(button("Changes (1)"));
-      const heightSwitch = await screen.findByRole("switch", {
-        name: "Fit file height",
+      const heightSwitch = await screen.findByRole("radio", {
+        name: fitHeight ? "Continuous files" : "Single file",
       });
-      if ((heightSwitch.getAttribute("aria-checked") === "true") !== fitHeight)
+      if (heightSwitch.getAttribute("aria-checked") !== "true")
         fireEvent.click(heightSwitch);
       const paneName = fitHeight ? "Continuous file changes" : "File changes";
       const changedPane = await screen.findByRole("region", {
