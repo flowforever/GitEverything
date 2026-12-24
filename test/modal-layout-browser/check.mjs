@@ -210,14 +210,35 @@ try {
     assert.ok(box.hit, "popup must be pointer reachable");
   }
   async function click(label) {
-    const pos = await evaluate(`(() => {
-      const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(label)});
-      if (!button) return null;
-      const r = button.getBoundingClientRect();
-      const x = r.x + r.width / 2, y = r.y + r.height / 2;
-      return { x, y, hit: button.contains(document.elementFromPoint(x, y)) };
-    })()`);
-    assert.ok(pos?.hit, `Button ${label} is not pointer reachable`);
+    // A popup can be data-open before its enter animation/positioning settles.
+    // Dispatch a real pointer event only after hit testing succeeds; a closed
+    // overlay that permanently intercepts the pointer still fails the gate.
+    let observed;
+    const pos = await until(async () => {
+      observed = await evaluate(`(() => {
+        const button = [...document.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(label)});
+        if (!button) return null;
+        const r = button.getBoundingClientRect();
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const target = document.elementFromPoint(x, y);
+        return {
+          x, y, hit: button.contains(target),
+          blocker: target?.closest('[data-slot]')?.getAttribute('data-slot'),
+          dialogs: [...document.querySelectorAll('[data-slot="dialog-content"], [data-slot="dialog-overlay"]')].map(el => ({
+            slot: el.getAttribute('data-slot'),
+            open: el.hasAttribute('data-open'),
+            closed: el.hasAttribute('data-closed'),
+            pointerEvents: getComputedStyle(el).pointerEvents,
+            animation: getComputedStyle(el).animationName,
+          })),
+        };
+      })()`);
+      return observed?.hit && observed;
+    }, `pointer-reachable button ${label}`).catch((error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(observed)}`, {
+        cause: error,
+      });
+    });
     await send("Input.dispatchMouseEvent", {
       type: "mousePressed",
       x: pos.x,
@@ -300,6 +321,10 @@ try {
   }
 
   await render("panel", 1000, 640);
+  await until(
+    () => evaluate(`!!document.querySelector('[data-panel-portal] ${slot}')`),
+    "dialog hosted by panel portal",
+  );
   const original = await bounds();
   await click("Picker");
   await until(
@@ -326,9 +351,7 @@ try {
   });
   await until(
     () =>
-      evaluate(
-        "!document.querySelector('[data-slot=\"popover-content\"][data-open]')",
-      ),
+      evaluate("!document.querySelector('[data-slot=\"popover-content\"]')"),
     "picker dismissed",
   );
   await click("Nested");
@@ -344,9 +367,11 @@ try {
   await until(
     () =>
       evaluate(
-        `document.querySelectorAll(${JSON.stringify(slot)}).length === 1`,
+        `document.querySelectorAll('[data-slot="dialog-content"]').length === 1 &&
+         document.querySelectorAll('[data-slot="dialog-overlay"]').length === 1 &&
+         document.querySelectorAll('[data-slot="dialog-portal"]').length === 1`,
       ),
-    "nested dismissed",
+    "nested dialog and its closing backdrop/portal removed",
   );
   await click("Close test");
   await until(
