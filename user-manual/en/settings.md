@@ -60,6 +60,30 @@ In **Settings → Agent integrations**, choose **Connect** for Codex or Claude C
 
 Under **Tracked repositories**, turn on **Automatically track added repositories** to see edits in your GitEverything repositories and their linked worktrees, including repositories added later. Removing a repository excludes it unless another checkout from that same Git worktree group is still listed. The switch is off by default; turning it off restores your previous manual selections. An edit event never adds a repository.
 
+## Browser Integration
+
+On macOS and Windows, choose **Settings → Browser Integration → Install** for
+Chrome or Edge. GitEverything prepares the local extension directory, registers
+the native host, copies its path and attempts to open the browser's extension
+page. Enable **Developer mode**, choose **Load unpacked**, and select that
+folder. No browser store account is needed; a managed browser may block
+unpacked extensions. GitEverything does not change browser security policies.
+
+Select the connected GitLab hosts you want to allow, then visit an MR on each
+host and open the extension popup. Choose **Enable automatic sync for this site**
+to grant that specific origin access, or use **Open MR in GitEverything** for
+manual handoff. **Automatically open GitLab MRs** and **Open in background**
+control automatic navigation. MR URLs are canonicalized, transported locally,
+and constrained to the selected hosts. The browser integration does not collect
+tokens, cookies, source files, page text or unrelated browsing history.
+Non-default service ports are not supported by the existing GitLab CLI resolver.
+
+Open the extension popup and click **Refresh** in Settings to check the last
+native host contact. Use **Update extension** when available and reload the
+extension in the browser. **Disconnect** revokes GitEverything's native host
+authorization; remove the extension separately in the browser. The extension
+cannot silently install itself or bypass enterprise policies.
+
 ## Jira connections
 
 Under **Settings → Jira connections**, select **Add Jira connection** and choose Jira Cloud (site, email and API token) or Jira Data Center (HTTPS base URL such as `https://jira.example.com/jira` and a personal access token). **Test and save** verifies the account and encrypts Jira credentials locally. They remain available after restart. If you previously saved your token in Keychain, open **Edit**, enter the existing token once (and your account email for Jira Cloud), and select **Test and save**. GitEverything does not read or remove old Keychain entries. The encrypted record and its key are stored separately from your settings. Someone with access to both the encrypted record and its separate local key could still read it. Projects are loaded through the API and cached on this device. GitEverything refreshes them every six hours while running and catches up after reopening or waking. **Set as default** breaks ties when more than one connected instance has the same project key. **Disconnect Jira** deletes the saved credential and clears the current account’s issue views. **Remove from list** leaves explicit repository links and their stored credentials intact. Data Center requires direct network or VPN access and trusted TLS; redirects are not followed.

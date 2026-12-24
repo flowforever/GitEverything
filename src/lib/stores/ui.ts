@@ -135,6 +135,7 @@ export type SettingsPanel =
   | "keyboard"
   | "accounts"
   | "jira"
+  | "browser-integration"
   | "git"
   | "editor"
   | "terminal"
@@ -343,6 +344,7 @@ export interface UiState {
     target: string | MrDocument,
     closeDocumentId?: string,
   ) => Promise<void>;
+  addBackgroundWorkDocument: (document: MrDocument) => void;
   closeWorkDocument: (id: string) => void;
   updateWorkDocument: (
     id: string,
@@ -1022,6 +1024,21 @@ export const useUiStore = create<UiState>()((set, get) => {
         return {
           interactionEpoch: epoch,
           repositorySourceFocus: { id, epoch },
+          workDocuments: { ...next, activeId: state.workDocuments.activeId },
+        };
+      });
+    },
+    addBackgroundWorkDocument: (document) => {
+      const id = documentId(document);
+      set((state) => {
+        if (
+          state.workDocuments.documents.some(
+            (entry) => documentId(entry) === id,
+          )
+        )
+          return state;
+        const next = openDocument(state.workDocuments, document);
+        return {
           workDocuments: { ...next, activeId: state.workDocuments.activeId },
         };
       });

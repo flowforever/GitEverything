@@ -1,0 +1,1 @@
+- Open authorized GitLab merge requests from a local Chrome or Edge extension on macOS and Windows. Settings guides unpacked installation and lets automatic handoffs open review tabs in the background without a browser store account.

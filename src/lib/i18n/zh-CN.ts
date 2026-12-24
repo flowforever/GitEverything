@@ -1,5 +1,45 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Browser Integration": "浏览器集成",
+  Browsers: "浏览器",
+  "Browser integration is available on macOS and Windows.":
+    "浏览器集成支持 macOS 和 Windows。",
+  "Could not load browser integration.": "无法加载浏览器集成。",
+  "Open GitLab merge requests from your browser. The local extension needs no store account; the browser must allow Load unpacked.":
+    "从浏览器打开 GitLab MR。本地插件无需商店账号，但浏览器必须允许加载解压缩扩展。",
+  "Could not prepare browser integration. Check the application permissions.":
+    "无法准备浏览器集成，请检查应用权限。",
+  "Native host disconnected. Remove the extension from your browser separately.":
+    "已断开本地通信服务，请在浏览器中单独移除插件。",
+  "Could not remove the browser integration registration.":
+    "无法移除浏览器注册。",
+  "Could not save browser integration settings.": "无法保存浏览器集成设置。",
+  "Update extension": "更新插件",
+  "Setup instructions": "安装说明",
+  "Native host contacted": "本地通信已连接",
+  "Awaiting browser setup": "等待浏览器安装",
+  "Open the extension popup to verify the connection, then refresh here.":
+    "打开浏览器插件弹窗验证连接，然后在这里刷新。",
+  "Complete browser setup": "完成浏览器安装",
+  "In the browser extension page, enable Developer mode and select Load unpacked.":
+    "在浏览器扩展页面开启 Developer mode，点击 Load unpacked。",
+  "Open the browser extension page below, enable Developer mode and select Load unpacked.":
+    "打开下方浏览器扩展页面，开启 Developer mode，点击 Load unpacked。",
+  "Select this folder. On each GitLab site, open the extension popup and grant automatic sync only if you want it. After an update, reload the extension in the browser.":
+    "选择此目录。访问 GitLab 后打开插件弹窗，按需授予站点自动同步权限。更新插件后，在浏览器重新加载。",
+  "GitLab hosts": "GitLab 主机",
+  "Allow only configured GitLab hosts. The extension also requires permission for each site in the browser.":
+    "仅允许已配置的 GitLab 主机，浏览器插件也需要逐个站点授权。",
+  "Could not load GitLab hosts.": "无法加载 GitLab 主机。",
+  "Connect GitLab in Settings → Accounts first.":
+    "请先在设置 → 账号连接 GitLab。",
+  "MR sync": "MR 同步",
+  "Automatically open GitLab MRs": "自动打开 GitLab MR",
+  "Open a matching MR tab when visiting an authorized GitLab site.":
+    "访问已授权 GitLab 站点的 MR 时打开对应 Tab。",
+  "Open in background": "在后台打开",
+  "Keep your active GitEverything tab and browser focus unchanged for automatic sync.":
+    "自动同步时保持 GitEverything 当前 Tab 和浏览器焦点不变。",
   "Choose source revision": "选择源码版本",
   "Select an added repository": "选择已添加的 Repo",
   "Use matching version tag": "使用匹配版本的 Tag",

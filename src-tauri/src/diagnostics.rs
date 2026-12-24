@@ -37,6 +37,28 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
+    BrowserHostsApiLoaded,
+    BrowserHostsApiFailed,
+    BrowserMrApiLoaded,
+    BrowserMrApiFailed,
+    BrowserHandoffCancelled,
+    BrowserInstallStarted,
+    BrowserInstallSucceeded,
+    BrowserInstallFailed,
+    BrowserRemoveStarted,
+    BrowserRemoveSucceeded,
+    BrowserRemoveFailed,
+    BrowserSettingsStarted,
+    BrowserSettingsSucceeded,
+    BrowserSettingsFailed,
+    BrowserHandoffStarted,
+    BrowserHandoffSucceeded,
+    BrowserHandoffFailed,
+    BrowserStatusLoaded,
+    BrowserStatusFailed,
+    BrowserCopyStarted,
+    BrowserCopySucceeded,
+    BrowserCopyFailed,
     GitlabAttachmentApiLoaded,
     GitlabAttachmentApiFailed,
     GitlabAttachmentApiRefused,
@@ -63,6 +85,28 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
+            Self::BrowserHostsApiLoaded => "browser.hosts_api_loaded",
+            Self::BrowserHostsApiFailed => "browser.hosts_api_failed",
+            Self::BrowserMrApiLoaded => "browser.mr_api_loaded",
+            Self::BrowserMrApiFailed => "browser.mr_api_failed",
+            Self::BrowserHandoffCancelled => "browser.handoff_cancelled",
+            Self::BrowserInstallStarted => "browser.install_started",
+            Self::BrowserInstallSucceeded => "browser.install_succeeded",
+            Self::BrowserInstallFailed => "browser.install_failed",
+            Self::BrowserRemoveStarted => "browser.remove_started",
+            Self::BrowserRemoveSucceeded => "browser.remove_succeeded",
+            Self::BrowserRemoveFailed => "browser.remove_failed",
+            Self::BrowserSettingsStarted => "browser.settings_started",
+            Self::BrowserSettingsSucceeded => "browser.settings_succeeded",
+            Self::BrowserSettingsFailed => "browser.settings_failed",
+            Self::BrowserHandoffStarted => "browser.handoff_started",
+            Self::BrowserHandoffSucceeded => "browser.handoff_succeeded",
+            Self::BrowserHandoffFailed => "browser.handoff_failed",
+            Self::BrowserStatusLoaded => "browser.status_loaded",
+            Self::BrowserStatusFailed => "browser.status_failed",
+            Self::BrowserCopyStarted => "browser.copy_started",
+            Self::BrowserCopySucceeded => "browser.copy_succeeded",
+            Self::BrowserCopyFailed => "browser.copy_failed",
             Self::GitlabAttachmentApiLoaded => "gitlab_attachment.api_loaded",
             Self::GitlabAttachmentApiFailed => "gitlab_attachment.api_failed",
             Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
@@ -475,6 +519,14 @@ mod tests {
         assert!(!report.lines().any(|line| line.starts_with(&format_timestamp(NOW - 4))));
         assert!(render_report(&[], "0.15.67", NOW, NOW - 1, NOW).is_err());
         assert!(render_report(&[], "0.15.67", NOW - RETENTION_MS - 2, NOW - RETENTION_MS - 1, NOW).is_err());
+    }
+
+    #[test]
+    fn browser_handoff_report_has_only_allowlisted_codes() {
+        let event = serde_json::from_str::<DiagnosticEvent>(r#""browser_handoff_failed""#).unwrap();
+        let report = render_report(&[Record { at: NOW, event }], "0.15.103", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("browser.handoff_failed"));
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"browser_handoff_failed":{"url":"private"}})).is_err());
     }
 
     #[test]

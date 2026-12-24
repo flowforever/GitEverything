@@ -15,6 +15,7 @@ import { AutomationResultDialog } from "@/features/automations/AutomationResultD
 import { ExploreScreen } from "@/features/explore/ExploreScreen";
 import { HelpScreen } from "@/features/help/HelpScreen";
 import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
+import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import {
   closeDocumentTab,
@@ -160,6 +161,11 @@ function App() {
     !dialogOpen &&
       moving !== closeableTab &&
       repoWindows.moving !== closeableTab,
+  );
+  useBrowserMrHandoff(
+    gitInstalled.isSuccess && settings.isSuccess,
+    dialogOpen || shortcutsOpen || paletteOpen || documentConnection !== null,
+    settings.data?.recentRepos,
   );
   useClipboardMergeRequest(
     gitInstalled.isSuccess &&

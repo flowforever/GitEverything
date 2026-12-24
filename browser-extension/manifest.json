@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "GitEverything Browser Integration",
+  "version": "1.0.0",
+  "description": "Open authorized GitLab merge requests in GitEverything.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9dQ5pw6nPJDBc7MNUz/eR4m8XbmJxnPm9cXqhkHqgTzKd/Y1jtfSVB7zZINSQOXIY64K3srevR5qvvJ0dQXObVgXzst6tYhNgpBG/kS2gcZurrSgjO6DCZS5iEY9aET3E3N7yJerPTlEEJLBvieJc/7ciN5GVLXr3zn8xZ3Zg8fw2gKgv4vDxM++cGv7fa62zganfA6nbV7c8xeEDWCm0dQ3K3OgOZB5//N/k9DH5Vkm0kPlQORImQtgD0g7rusPDXIQzVPgeam+JJXYKa3r+CvArjIUKDoaIJpMsN74Q8wnFC0w3rqDs+ZTNuPmTGyUfywTBubCqD5dO5GMzd2AwIDAQAB",
+  "permissions": [
+    "activeTab",
+    "nativeMessaging"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Open in GitEverything"
+  }
+}

@@ -2,6 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // Chromium starts its native host with the calling extension origin.
+    if let Some(origin) = std::env::args()
+        .nth(1)
+        .filter(|arg| arg.starts_with("chrome-extension://"))
+    {
+        gitdesktop_lib::run_native_host(&origin);
+        return;
+    }
     // `GitDesktop(.exe) mcp [--repo <path>]` runs the read-only Tier-3 MCP server
     // over stdio instead of launching the GUI (no window). This is what the in-app
     // "Use GitDesktop as an MCP server" config snippet points external clients at,
