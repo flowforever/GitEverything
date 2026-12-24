@@ -192,8 +192,10 @@ describe("rendered Markdown comparison", () => {
     const png =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2nwAAAAASUVORK5CYII=";
     vi.mocked(gitFileBase64).mockClear();
-    vi.mocked(gitFileBase64).mockImplementation(async () => ({
-      base64: png,
+    const nextPng =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
+    vi.mocked(gitFileBase64).mockImplementation(async (_repo, rev) => ({
+      base64: rev === revs.oldRev ? png : nextPng,
       mime: "image/png",
       tooLarge: false,
       size: 68,
@@ -222,8 +224,8 @@ describe("rendered Markdown comparison", () => {
         true,
       );
     });
-    expect(gitFileBase64.mock.calls.every((call) => call[1] !== null)).toBe(
-      true,
-    );
+    expect(
+      vi.mocked(gitFileBase64).mock.calls.every((call) => call[1] !== null),
+    ).toBe(true);
   });
 });
