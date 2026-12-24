@@ -359,9 +359,7 @@ it("keeps a clean All files preview read-only through both viewport modes", asyn
   expect(
     await screen.findByRole("region", { name: "Continuous file changes" }),
   ).toBeVisible();
-  await userEvent.click(
-    screen.getByRole("radio", { name: "Single file" }),
-  );
+  await userEvent.click(screen.getByRole("radio", { name: "Single file" }));
   expect(
     await screen.findByRole("region", { name: "File changes" }),
   ).toBeVisible();

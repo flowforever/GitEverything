@@ -34,7 +34,8 @@ function Harness({ enabled = true }: { enabled?: boolean }) {
   );
 }
 const single = () => screen.getByRole("radio", { name: "Single file" });
-const continuous = () => screen.getByRole("radio", { name: "Continuous files" });
+const continuous = () =>
+  screen.getByRole("radio", { name: "Continuous files" });
 
 afterEach(() => {
   localStorage.removeItem(key);
