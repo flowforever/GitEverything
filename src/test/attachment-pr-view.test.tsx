@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { LinkedIssuesField } from "@/features/pulls/LinkedIssuesField";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
@@ -269,13 +270,17 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function mount(options: { windowTitleSuffix?: string } = {}) {
+function mount(
+  options: { windowTitleSuffix?: string; withConfirmHost?: boolean } = {},
+) {
+  const { withConfirmHost, ...viewOptions } = options;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <RemotePrView repoPath={REPO} number={7} {...options} />
+      <RemotePrView repoPath={REPO} number={7} {...viewOptions} />
+      {withConfirmHost && <ConfirmDialogHost />}
     </QueryClientProvider>,
   );
   return client;
@@ -2920,6 +2925,35 @@ const expectHeld = (el: HTMLElement) => {
   expect(el).toHaveAttribute("aria-disabled", "true");
   expect(el).toHaveAccessibleDescription(ATTACHING);
 };
+
+it("opens the MR Close confirmation in a bounded static centered dialog", async () => {
+  mount({ withConfirmHost: true });
+  await screen.findByText("Merge request seven", undefined, { timeout: 3000 });
+  await userEvent.click(button("Close"));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Close merge request #7?",
+  });
+  expect(dialog).toHaveClass("inset-0", "m-auto", "h-fit");
+  expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+  for (const offset of [
+    "top-1/2",
+    "left-1/2",
+    "-translate-x-1/2",
+    "-translate-y-1/2",
+    "data-open:zoom-in-95",
+  ]) {
+    expect(dialog).not.toHaveClass(offset);
+  }
+  expect(
+    within(dialog).getByText(/Everyone watching is notified/),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("button", { name: "Close merge request" }),
+  ).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(useConfirm.getState().request).toBeNull());
+  expect(closePr).not.toHaveBeenCalled();
+});
 
 describe("a stage in flight holds every post of the pull request draft", () => {
   it("with no stage in flight, the riding Close is not held and opens its confirmation", async () => {

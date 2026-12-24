@@ -1,0 +1,1 @@
+- Keep the Close merge request confirmation and other shared confirmations centered with visible titles, descriptions and actions, including in short windows, without zoom or translation animations.

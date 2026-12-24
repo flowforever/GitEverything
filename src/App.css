@@ -307,6 +307,10 @@
 }
 
 [data-slot="dialog-content"] {
+  /* Neutralize the underlying Tailwind offsets too. A retained percentage
+     translation must not move the now layout-centered popup off screen. */
+  --tw-translate-x: 0px;
+  --tw-translate-y: 0px;
   animation: none;
   transform: none;
   translate: none;
@@ -316,13 +320,15 @@
 [data-slot="dialog-content"][class~="left-1/2"] {
   left: 0;
   right: 0;
-  margin-inline: auto;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 [data-slot="dialog-content"][class~="top-1/2"] {
   top: 0;
   bottom: 0;
-  margin-block: auto;
+  margin-top: auto;
+  margin-bottom: auto;
 }
 
 /* Application action chrome. Scope to component slots rather than button/input

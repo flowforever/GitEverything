@@ -54,7 +54,10 @@ export function ConfirmDialog({
         if (!o) onCancel();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        staticPosition
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle className="pr-8">{title}</DialogTitle>
           <DialogDescription>{body}</DialogDescription>

@@ -33,6 +33,8 @@ The Review toolbar puts the author, source branch, and target branch beside the 
 - **Commits**: inspect changes commit by commit. **Changes**: use the file list and diff, switch changed/all files, and open relevant file context without checking out a different branch. Added and deleted text files open in **Unified** (inline); selecting **Split** in **Diff options** for one of these files does not change your saved layout.
 - **LGTM** adds a line to a nonempty comment draft, or posts a comment directly if the draft is empty. It is not GitLab **Approve**.
 
+In Conversation, selecting **Close** opens a centered confirmation with the MR number and an explanation. Select **Cancel** to leave the MR open, or **Close merge request** to close it. The prompt can scroll in a short window.
+
 In Conversation, open **Labels** and type in **Search labels** to filter by name. Scroll the results to reach more labels. Filtering preserves your selections; changes apply when you close the picker.
 
 In **Changes**, click the layout icon to switch between full paths and folders. The icon shows the current layout. The **All files** icon changes the file scope independently. Changing the layout keeps the selected file and diff. Right-click a file and choose **Copy file path** to copy its path relative to the repository. The file list uses the same icon for each file type in both scopes. Folders use a neutral outline. Hover or focus a row to see its full path. Unchanged files open a read-only source preview and have no added/deleted line totals.
