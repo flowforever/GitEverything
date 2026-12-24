@@ -8,6 +8,7 @@ import {
 import {
   type Ref,
   type RefObject,
+  useContext,
   useDeferredValue,
   useEffect,
   useId,
@@ -24,6 +25,7 @@ import { useT } from "@/lib/i18n/runtime";
 import { useSettings } from "@/lib/settings/queries";
 import { useSeedOnOpen } from "@/lib/use-seed-on-open";
 import { useDiffPaneHold } from "./diff-pane-hold";
+import { RepoGlobalFindContext } from "./repo-global-find-context";
 import { selectedSearchText } from "./selected-search-text";
 import {
   type DiffFindScope,
@@ -58,6 +60,8 @@ export function DiffTextSearch({
   activePane?: boolean;
 }) {
   const t = useT();
+  const repoGlobalSearch = useContext(RepoGlobalFindContext);
+  const globalSearch = onGlobalSearch ?? repoGlobalSearch;
   const searchLabel =
     scope === "review"
       ? t("Find in review section")
@@ -292,14 +296,14 @@ export function DiffTextSearch({
         >
           <ArrowDownIcon aria-hidden />
         </Button>
-        {onGlobalSearch && (
+        {globalSearch && (
           <Button
             variant="link"
             size="xs"
             aria-haspopup="dialog"
             className="shrink-0"
             onClick={() => {
-              if (!onGlobalSearch({ query, matchCase })) return;
+              if (!globalSearch({ query, matchCase })) return;
               setOpen(false);
               setFound({
                 query: "",
@@ -309,7 +313,7 @@ export function DiffTextSearch({
               });
             }}
           >
-            {t("Search entire MR")}
+            {t(onGlobalSearch ? "Search entire MR" : "Search repository")}
             <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
           </Button>
         )}

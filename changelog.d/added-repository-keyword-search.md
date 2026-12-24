@@ -1,0 +1,1 @@
+- Search keyword matches across Repo working changes and commit changes, with optional unchanged tracked files, independent minimized search sessions and passive highlights. Working-copy results are checked before navigating to their matching line.

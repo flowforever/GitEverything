@@ -2614,6 +2614,15 @@ releases work too (see their sections below).
 
 In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search covers changes by default.
 
+In Repo **Changes**, use **Search working changes** or the global-search
+shortcut {{kbd:show-in-explorer}} to search staged and unstaged patches.
+In **History**, **Search commit changes** uses the selected commit. Enable
+**Include unchanged files** to include unchanged tracked text files. Large
+searches are scanned in batches, and incomplete coverage is reported. Open a
+result at its matching line; the mutable working copy is checked again before
+navigation. Minimized searches retain their options and results, and highlight
+visible code. Switching checkout or commit retires its former searches.
+
 The repository’s **Merge Requests** list highlights the current status filter
 (**Open**, **Merged**, or **Closed**) and marks it with a check.
 

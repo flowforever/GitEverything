@@ -30,3 +30,10 @@ Use **Stash** to inspect and reapply saved changes. Confirm the current branch a
 Open a commit to use the same single layout toggle as MR Changes. **All files** lists the selected commit, not your current checkout. Open an unchanged file for read-only preview, or right-click to copy its repository-relative path or inspect history and blame. Blame is pinned to the selected commit. The All files view requires that the commit be available locally.
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
+
+The selected commit's **Search commit changes** control or **Cmd/Ctrl+Shift+F**
+searches its changed files. **Include unchanged files** extends the search to
+the exact selected commit, without reading the current checkout. Results open
+their file and matching line. Minimized searches keep their results and
+highlight visible code; selecting a different commit retires that commit's
+search sessions.
