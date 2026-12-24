@@ -1,7 +1,17 @@
-import { EyeSlashIcon, FileIcon, FolderIcon } from "@phosphor-icons/react";
+import { EyeSlashIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import { DiffStatSlot } from "@/components/diff-stat";
+import {
+  FileTreeDirectoryActions,
+  FileTreeFileGlyph,
+  FileTreeFolderGlyph,
+  FileTreeGuides,
+  FileTreeName,
+  fileTreeRowClass,
+  fileTreeRowStyle,
+} from "@/components/file-tree-row";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -24,10 +34,11 @@ import {
 import { gitListTracked, gitListUntracked } from "@/lib/git/api/workingtree";
 import { repoKeys } from "@/lib/git/queries";
 import { pathHasReservedComponent } from "@/lib/git/reserved-device-name";
-import type { FileEntry } from "@/lib/git/types";
+import type { DiffStatEntry, FileEntry } from "@/lib/git/types";
 import { isWindows } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
+import { flattenPathTree, pathBasename } from "@/lib/path-tree";
 import { useSettings } from "@/lib/settings/queries";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -87,39 +98,48 @@ type TreeRow = {
   dir?: string;
   file?: WorkingFile;
 };
-function treeRows(files: WorkingFile[], folded: Set<string>): TreeRow[] {
-  const seen = new Set<string>();
-  const result: TreeRow[] = [];
-  for (const file of files) {
-    const parts = file.path.replace(/\/$/, "").split("/");
-    let hidden = false;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const dir = parts.slice(0, i + 1).join("/");
-      if (!seen.has(dir)) {
-        seen.add(dir);
-        result.push({ id: `dir:${dir}`, dir, label: parts[i], depth: i });
-      }
-      if (folded.has(dir)) {
-        hidden = true;
-        break;
-      }
-    }
-    if (!hidden)
-      result.push({
-        id: `file:${file.path}`,
-        file,
-        label: parts.at(-1) ?? file.path,
-        depth: parts.length - 1,
-      });
-  }
-  return result;
+function treeRows(
+  files: WorkingFile[],
+  folded: Set<string>,
+  tree: boolean,
+): TreeRow[] {
+  const rows = flattenPathTree(
+    files,
+    (file) => file.path.replace(/\/$/, ""),
+    tree ? folded : new Set(),
+  );
+  return rows.flatMap((row): TreeRow[] => {
+    if (row.kind === "folder")
+      return tree
+        ? [
+            {
+              id: `dir:${row.path}`,
+              dir: row.path,
+              label: row.label,
+              depth: row.depth,
+            },
+          ]
+        : [];
+    return [
+      {
+        id: `file:${row.item.path}`,
+        file: row.item,
+        label: tree
+          ? pathBasename(row.item.path.replace(/\/$/, ""))
+          : row.item.path,
+        depth: tree ? row.depth : 0,
+      },
+    ];
+  });
 }
 export function AllWorkingFiles({
   repoPath,
+  header,
   entries,
   tree,
   mayStage,
   activityMarks,
+  statFor,
   visibility,
   chosenPath,
   onPreview,
@@ -129,10 +149,12 @@ export function AllWorkingFiles({
   onBlame,
 }: {
   repoPath: string;
+  header?: (actions: ReactNode) => ReactNode;
   entries: FileEntry[];
   tree: boolean;
   mayStage: boolean;
   activityMarks?: ReadonlyMap<string, FileActivityMark>;
+  statFor?: (entry: FileEntry, staged: boolean) => DiffStatEntry | undefined;
   visibility?: WorkingPathVisibility;
   chosenPath: string | null;
   onPreview: (path: string) => void;
@@ -168,27 +190,24 @@ export function AllWorkingFiles({
     (settings.data?.externalEditorName ?? "").trim() || "editor";
   const obscured = visibility?.obscured;
   const scroll = useRef<HTMLDivElement>(null);
-  const rows = useMemo(() => {
-    const matches = mergeWorktreeFiles(data ?? [], entries).filter(
-      (file) =>
-        !obscured?.(file.path) &&
-        file.path.toLowerCase().includes(q.trim().toLowerCase()),
-    );
-    return tree
-      ? treeRows(matches, folded)
-      : matches.map(
-          (file): TreeRow => ({
-            id: `file:${file.path}`,
-            label: file.path,
-            depth: 0,
-            file,
-          }),
-        );
-  }, [data, entries, q, tree, folded, obscured]);
+  const matches = useMemo(
+    () =>
+      mergeWorktreeFiles(data ?? [], entries).filter(
+        (file) =>
+          !obscured?.(file.path) &&
+          file.path.toLowerCase().includes(q.trim().toLowerCase()),
+      ),
+    [data, entries, q, obscured],
+  );
+  const rows = useMemo(
+    () => treeRows(matches, folded, tree),
+    [matches, folded, tree],
+  );
+  const allRows = useMemo(() => treeRows(matches, new Set(), true), [matches]);
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroll.current,
-    estimateSize: () => 33,
+    estimateSize: () => 28,
     overscan: 10,
   });
   const nav = listKeyboardNav({
@@ -237,9 +256,43 @@ export function AllWorkingFiles({
       else onPreview(path);
     }
   }
+  const actions = (
+    <FileTreeDirectoryActions
+      tree={tree}
+      hasFolders={allRows.some((row) => !!row.dir)}
+      canCollapse={rows.some((row) => !!row.dir && !folded.has(row.dir))}
+      onToggle={() => {
+        setFolded(
+          rows.some((row) => !!row.dir && !folded.has(row.dir))
+            ? new Set(allRows.flatMap((row) => (row.dir ? [row.dir] : [])))
+            : new Set(),
+        );
+      }}
+      canReveal={
+        !!chosenPath && matches.some((file) => file.path === chosenPath)
+      }
+      onReveal={() => {
+        if (!chosenPath) return;
+        const next = new Set(
+          [...folded].filter((dir) => !chosenPath.startsWith(`${dir}/`)),
+        );
+        setFolded(next);
+        const index = treeRows(matches, next, tree).findIndex(
+          (row) => row.file?.path === chosenPath,
+        );
+        if (index < 0) return;
+        setActive(index);
+        requestAnimationFrame(() =>
+          list.scrollToIndex(index, { align: "auto" }),
+        );
+      }}
+    />
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {header?.(actions)}
       <div className="flex items-center gap-1 border-b px-2 py-1">
+        {!header && actions}
         <Input
           aria-label="Filter repository files"
           className="h-7 rounded-md"
@@ -270,7 +323,7 @@ export function AllWorkingFiles({
             <div
               ref={scroll}
               onKeyDown={nav}
-              className="min-h-0 flex-1 overflow-auto"
+              className="@container/review-file-tree min-h-0 flex-1 overflow-auto"
               onContextMenuCapture={(event) => {
                 const target =
                   event.target instanceof Element
@@ -310,17 +363,19 @@ export function AllWorkingFiles({
                   data-inventory-tracked={row.file?.tracked === true}
                   data-inventory-unreadable={row.file?.undecodable === true}
                   className={cn(
-                    "absolute inset-x-0 top-0 flex h-[33px] items-center gap-1 pr-1",
-                    row.file?.path === chosenPath && "bg-primary/10",
+                    fileTreeRowClass(row.file?.path === chosenPath),
+                    "absolute inset-x-0 top-0",
+                    "group",
                   )}
                   style={{
                     transform: `translateY(${virtual.start}px)`,
-                    paddingInlineStart: 5 + row.depth * 12,
+                    ...fileTreeRowStyle(row.depth),
                   }}
                 >
+                  <FileTreeGuides depth={row.depth} />
                   <button
                     type="button"
-                    className="flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md px-1 py-1 text-left text-xs hover:bg-muted"
+                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     data-inventory-row={row.id}
                     title={row.file?.path ?? row.dir}
                     disabled={row.file?.undecodable}
@@ -329,11 +384,30 @@ export function AllWorkingFiles({
                     onClick={() => activate(row)}
                   >
                     {row.dir ? (
-                      <FolderIcon className="size-4 shrink-0" aria-hidden />
+                      <>
+                        <FileTreeFolderGlyph expanded={!folded.has(row.dir)} />
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {row.label}
+                        </span>
+                      </>
                     ) : (
-                      <FileIcon className="size-4 shrink-0" aria-hidden />
+                      <>
+                        <FileTreeFileGlyph path={path} />
+                        <span className="sr-only">{path}</span>
+                        <FileTreeName label={row.label} />
+                        <DiffStatSlot
+                          stat={
+                            entry
+                              ? statFor?.(
+                                  entry,
+                                  !!entry.staged && !entry.unstaged,
+                                )
+                              : undefined
+                          }
+                          className="text-[11px]"
+                        />
+                      </>
                     )}
-                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
                     {hidden && (
                       <EyeSlashIcon
                         className="size-3 shrink-0 text-muted-foreground"
@@ -359,15 +433,19 @@ export function AllWorkingFiles({
                     )}
                   {entry && !row.file?.undecodable && (
                     <Button
-                      size="xs"
-                      variant="outline"
+                      size="icon-xs"
+                      variant="ghost"
                       disabled={!mayStage}
                       onClick={() =>
                         onToggle(entry, !entry.unstaged && !!entry.staged)
                       }
                       aria-label={`${!entry.unstaged && entry.staged ? "Unstage" : "Stage"} ${entry.path}`}
                     >
-                      {!entry.unstaged && entry.staged ? "−" : "+"}
+                      {!entry.unstaged && entry.staged ? (
+                        <MinusIcon />
+                      ) : (
+                        <PlusIcon />
+                      )}
                     </Button>
                   )}
                 </div>

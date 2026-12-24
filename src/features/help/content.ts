@@ -592,6 +592,8 @@ menu item appears only when you have it, greyed out while your access is being c
     label: "Changes, diffs & commits",
     body: `# Changes, diffs & commits
 
+New Repo details open **Changes**. Clean checkouts initially show **All files**, while dirty checkouts show changes; refreshes keep the selected scope. Repository file lists share the Review tree’s file icons, compact directories, sorting, directory controls, and reveal-current-file action.
+
 The **Changes** tab ({{kbd:tab-changes}}) lists your modified files, split into
 **Staged** (included in the next commit) and **Changes** (not yet staged).
 

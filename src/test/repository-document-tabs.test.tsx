@@ -79,6 +79,18 @@ describe("repository document tabs", () => {
     expect(store().repoPath).toBe("/repos/alpha");
   });
 
+  it("opens a new Repo on Changes, respects explicit destinations and restores an existing tab", async () => {
+    store().openRepo(ALPHA);
+    expect(store().repoTab).toBe("changes");
+    store().setRepoTab("history");
+    store().openRepo(BRAVO, { tab: "worktrees" });
+    expect(store().repoTab).toBe("worktrees");
+    await store().activateWorkDocument(
+      JSON.stringify(["repository", ALPHA.root]),
+    );
+    expect(store().repoTab).toBe("history");
+  });
+
   it("lands a deliberate Worktree switch in Changes even when the destination last showed History", () => {
     store().openRepo(BRAVO);
     store().setRepoTab("history");

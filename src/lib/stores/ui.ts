@@ -1243,6 +1243,8 @@ export const useUiStore = create<UiState>()((set, get) => {
               (entry) => repositoryDocumentId(entry) === id,
             );
           const savedLocation = saved?.viewState;
+          // New Repo details open Changes; an explicit deep link takes
+          // precedence and switching back to an open tab restores its location.
           const repoTab = opts?.tab ?? savedLocation?.repoTab ?? "changes";
           const location = savedLocation && {
             ...savedLocation,
