@@ -295,6 +295,36 @@
   }
 }
 
+/* Centered modal content must stay on the normal text rasterization path.
+   The vendored DialogContent uses 50% translations and a zoom animation,
+   which can leave text on a resampled compositing layer in WKWebView.
+   Use layout centering instead; the backdrop retains its own animation.
+   Keep top-pinned search palettes and explicit height utilities intact. */
+@layer components {
+  [data-slot="dialog-content"][class~="top-1/2"] {
+    height: fit-content;
+  }
+}
+
+[data-slot="dialog-content"] {
+  animation: none;
+  transform: none;
+  translate: none;
+  scale: none;
+}
+
+[data-slot="dialog-content"][class~="left-1/2"] {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+
+[data-slot="dialog-content"][class~="top-1/2"] {
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+}
+
 /* Application action chrome. Scope to component slots rather than button/input
    elements: tab rails, grid cells, code controls and custom shapes keep their
    own styling. Vendored primitives retain their upstream classes. */
