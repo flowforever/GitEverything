@@ -157,6 +157,52 @@ type Entry = {
   binding: string | null;
 } & ({ tab: RepoTab; run?: never } | { tab?: never; run: () => void });
 
+/** Use the ribbon-shaped VS Code glyph for known Code installations, including
+ * custom executable paths that Settings labels "code" or "Code.exe". Other
+ * editors keep the neutral pencil; no editor keeps the folder reveal icon. */
+function isVSCodeEditor(path: string | undefined, name: string): boolean {
+  if (!path) return false;
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/\.(exe|cmd|bat|app)$/, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const knownNames = new Set([
+    "visual studio code",
+    "visual studio code insiders",
+    "vs code",
+    "vs code insiders",
+    "vscode",
+    "vscode insiders",
+    "code",
+    "code insiders",
+  ]);
+  const executable =
+    path.replaceAll("\\", "/").replace(/\/$/, "").split("/").pop() ?? "";
+  return (
+    knownNames.has(normalize(name)) || knownNames.has(normalize(executable))
+  );
+}
+
+function VSCodeIcon() {
+  return (
+    <svg
+      aria-hidden
+      focusable="false"
+      data-editor-icon="vscode"
+      viewBox="0 0 24 24"
+      className="size-4 fill-current"
+    >
+      <path
+        fillRule="evenodd"
+        d="M17.5 1.5 9.8 8.6 4.2 4.5 1.5 7.1 7 12l-5.5 4.9 2.7 2.6 5.6-4.1 7.7 7.1 5-2.3V3.8l-5-2.3ZM17.5 7.6 12.7 12l4.8 4.4V7.6Z"
+      />
+    </svg>
+  );
+}
+
 export function RepoWorkbenchTabs({
   repoPath,
   tab,
@@ -520,18 +566,36 @@ export function RepoWorkbenchTabs({
             ))}
           </TabsList>
         </Tabs>
-        {pinnedActions.map(({ key, label, icon: Icon, run }) => (
-          <Button
-            key={key}
-            variant="ghost"
-            size="sm"
-            className="shrink-0 rounded-md bg-muted/40"
-            onClick={run}
-          >
-            {Icon && <Icon data-icon="inline-start" aria-hidden />}
-            {label}
-          </Button>
-        ))}
+        {pinnedActions.map(({ key, label, icon: Icon, run }) =>
+          key === "open-editor" ? (
+            <Button
+              key={key}
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 rounded-md bg-muted/40"
+              aria-label={label}
+              title={label}
+              onClick={run}
+            >
+              {isVSCodeEditor(editorPath, editorName) ? (
+                <VSCodeIcon />
+              ) : (
+                Icon && <Icon aria-hidden />
+              )}
+            </Button>
+          ) : (
+            <Button
+              key={key}
+              variant="ghost"
+              size="sm"
+              className="shrink-0 rounded-md bg-muted/40"
+              onClick={run}
+            >
+              {Icon && <Icon data-icon="inline-start" aria-hidden />}
+              {label}
+            </Button>
+          ),
+        )}
       </div>
       <BranchCiBadge repoPath={repoPath} />
     </>
