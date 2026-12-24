@@ -581,6 +581,8 @@ export const zhCN = {
   "Request changes": "请求修改",
   Merge: "合并",
   "Close merge request": "关闭合并请求",
+  "Reference analysis timed out.": "查找引用超时。",
+  "Definition lookup timed out.": "查找定义超时。",
   "Show AI Chat": "打开 AI 聊天",
   "Hide AI Chat": "隐藏 AI 聊天",
   Queue: "排队发送",

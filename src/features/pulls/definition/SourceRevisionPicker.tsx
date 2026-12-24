@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import {
   type CodeSourceRefKind,
   gitCodeSourceRefs,
@@ -36,13 +37,28 @@ export function SourceRevisionPicker({
   useEffect(() => {
     let canceled = false;
     if (path && kind !== "commit") {
+      const start = Date.now();
       void gitCodeSourceRefs(path, kind).then(
         (values) => {
+          recordNavigationDiagnostic({
+            mode: "definition",
+            stage: "api_package_source",
+            outcome: canceled ? "cancelled" : "success",
+            elapsedMs: Date.now() - start,
+            targets: values.length,
+          });
           if (canceled) return;
           setRefs(values);
           setLoading(false);
         },
         () => {
+          recordNavigationDiagnostic({
+            mode: "definition",
+            stage: "api_package_source",
+            outcome: canceled ? "cancelled" : "failed",
+            reason: "external_source_unavailable",
+            elapsedMs: Date.now() - start,
+          });
           if (canceled) return;
           setFailed(true);
           setLoading(false);

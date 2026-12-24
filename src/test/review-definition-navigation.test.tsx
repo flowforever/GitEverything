@@ -28,6 +28,12 @@ import { useUiStore } from "@/lib/stores/ui";
 import { focusedRepositorySource } from "@/lib/stores/work-documents";
 import { installTransport } from "@/lib/transport";
 
+const navigationDiagnostic = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/diagnostics", async (original) => ({
+  ...(await original<typeof import("@/lib/diagnostics")>()),
+  recordNavigationDiagnostic: navigationDiagnostic,
+}));
+
 const settingsMock = vi.hoisted(() => ({
   repos: [] as { path: string; name: string }[],
   registryFetch: vi.fn(),
@@ -160,12 +166,158 @@ const originalCaret = Object.getOwnPropertyDescriptor(
   "caretPositionFromPoint",
 );
 afterEach(() => {
+  navigationDiagnostic.mockClear();
   vi.unstubAllGlobals();
   settingsMock.repos = [];
   useUiStore.setState(useUiStore.getInitialState(), true);
   if (originalCaret)
     Object.defineProperty(document, "caretPositionFromPoint", originalCaret);
   else Reflect.deleteProperty(document, "caretPositionFromPoint");
+});
+
+describe("snapshot budget and navigation diagnostics", () => {
+  it("records the reference snapshot API failure without its private error payload", async () => {
+    vi.stubGlobal("Worker", TestWorker);
+    const run = vi.fn(async (_cmd: string, _args?: Record<string, unknown>) => {
+      throw new Error("SENSITIVE_TEST_REPOSITORY_PATH_OR_TOKEN");
+    });
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        run(cmd, args) as Promise<T>,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Fixture />
+      </QueryClientProvider>,
+    );
+    const code = screen.getByTestId("new-code");
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => ({
+        offsetNode: code.firstChild,
+        offset: displayed.indexOf("total"),
+      }),
+    });
+    fireEvent.contextMenu(code);
+    fireEvent.click(screen.getByRole("button", { name: "Find References" }));
+    await waitFor(() =>
+      expect(navigationDiagnostic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "references",
+          stage: "result",
+          outcome: "failed",
+          reason: "snapshot_unavailable",
+        }),
+      ),
+    );
+    expect(navigationDiagnostic).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "references",
+        stage: "api_listing",
+        outcome: "failed",
+        reason: "snapshot_unavailable",
+      }),
+    );
+    expect(JSON.stringify(navigationDiagnostic.mock.calls)).not.toContain(
+      "SENSITIVE_TEST_REPOSITORY_PATH_OR_TOKEN",
+    );
+  });
+
+  it.each([70, 170])(
+    "reads %i actual dependencies incrementally and logs the exact terminal result",
+    async (count) => {
+      vi.stubGlobal("Worker", TestWorker);
+      const dependencies = Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          "src/dep" + i + ".ts",
+          "export const v" + i + " = " + i + ";",
+        ]),
+      );
+      const targetText =
+        Object.keys(dependencies)
+          .map((_, i) => 'import "./dep' + i + '";')
+          .join("\n") + "\nexport function total() { return 91; }";
+      const snapshots: Record<string, string> = {
+        [path]: source,
+        [targetPath]: targetText,
+        ...dependencies,
+      };
+      const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_pr_snapshot_files")
+          return Object.keys(snapshots).map((entry) => ({
+            path: entry,
+            undecodable: false,
+          }));
+        if (cmd === "git_pr_snapshot_file") {
+          expect(args?.headSha).toBe(HEAD);
+          const text = snapshots[String(args?.filePath)];
+          if (text === undefined) throw new Error("Unexpected fixture");
+          return { base64: btoa(text), size: text.length, tooLarge: false };
+        }
+        throw new Error("Unexpected command");
+      });
+      installTransport({
+        invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+          run(cmd, args) as Promise<T>,
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture />
+        </QueryClientProvider>,
+      );
+      const code = screen.getByTestId("new-code");
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      const result = () =>
+        navigationDiagnostic.mock.calls
+          .map(([event]) => event)
+          .findLast((event) => event.stage === "result");
+      if (count === 70) {
+        const view = await screen.findByRole(
+          "region",
+          { name: "Definition" },
+          { timeout: 10000 },
+        );
+        expect(view).toHaveTextContent("return 91");
+        expect(result()).toMatchObject({
+          mode: "definition",
+          stage: "result",
+          outcome: "success",
+          reads: 72,
+        });
+      } else {
+        await waitFor(
+          () =>
+            expect(result()).toMatchObject({
+              mode: "definition",
+              stage: "result",
+              outcome: "failed",
+              reason: "file_limit",
+              reads: 160,
+            }),
+          { timeout: 10000 },
+        );
+        expect(screen.queryByRole("region", { name: "Definition" })).toBeNull();
+      }
+      expect(navigationDiagnostic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "definition",
+          stage: "api_file",
+        }),
+      );
+      expect(JSON.stringify(navigationDiagnostic.mock.calls)).not.toContain(
+        targetPath,
+      );
+    },
+    20000,
+  );
 });
 
 describe("go to definition in a Review tab", () => {

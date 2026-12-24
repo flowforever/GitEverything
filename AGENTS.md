@@ -25,6 +25,23 @@ Run `node user-manual/build.mjs` to validate the manual and its links. Internal
 refactors without a user-visible change need no artificial docs diff. This rule
 is in addition to README, in-app help, and changelog obligations in CLAUDE.md.
 
+## Required diagnostics for UI operations and API calls
+
+Every new or modified UI operation and API call must include appropriate
+local diagnostic logging in the same change. Record the allowlisted operation
+type, meaningful stage, outcome or error category, and elapsed time or bounded
+counts when useful to diagnose failures. Capture starts and terminal outcomes
+for user actions, and request outcomes for APIs; aggregate repeated calls and
+avoid per-file, keystroke, render, or polling noise.
+
+Use the typed diagnostics boundary in `src/lib/diagnostics.ts` and the
+allowlisted native schema in `src-tauri/src/diagnostics.rs`; extend the schema
+with reviewed codes as needed. Never log raw errors, request/response bodies,
+URLs, repository or filesystem paths, source code, identifiers, credentials,
+tokens, chat content, or other user data. Diagnostic storage and exports must
+stay bounded and local; never upload them automatically. Cover successful and
+failed outcomes and verify new records in the diagnostic report tests.
+
 ## Automatic merge eligibility
 
 Auto-merge only pull/merge requests opened by the repository owner, opened by

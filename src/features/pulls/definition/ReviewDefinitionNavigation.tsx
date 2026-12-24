@@ -14,6 +14,7 @@ import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
 import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
@@ -125,6 +126,12 @@ function DefinitionPreview({
       !DEFINITION_FILE_RE.test(target.path)
     )
       return;
+    const start = Date.now();
+    recordNavigationDiagnostic({
+      mode: "peek",
+      stage: "worker",
+      outcome: "started",
+    });
     let worker: Worker;
     try {
       worker = new Worker(
@@ -133,16 +140,47 @@ function DefinitionPreview({
       );
     } catch {
       setSymbolError(true);
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "worker",
+        outcome: "failed",
+        reason: "worker_failed",
+        elapsedMs: Date.now() - start,
+      });
       return;
     }
     worker.onmessage = ({ data }) => {
-      if (data.error) setSymbolError(true);
-      else {
+      if (data.error) {
+        setSymbolError(true);
+        recordNavigationDiagnostic({
+          mode: "peek",
+          stage: "worker",
+          outcome: "failed",
+          reason: "worker_failed",
+          elapsedMs: Date.now() - start,
+        });
+      } else {
         setSymbols(data.symbols);
         setScannedPath(target.path);
+        recordNavigationDiagnostic({
+          mode: "peek",
+          stage: "worker",
+          outcome: "success",
+          elapsedMs: Date.now() - start,
+          targets: data.symbols.length,
+        });
       }
     };
-    worker.onerror = () => setSymbolError(true);
+    worker.onerror = () => {
+      setSymbolError(true);
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "worker",
+        outcome: "failed",
+        reason: "worker_failed",
+        elapsedMs: Date.now() - start,
+      });
+    };
     worker.postMessage({
       kind: "symbols",
       path: target.path,
@@ -563,8 +601,18 @@ export function ReviewDefinitionNavigation({
       position.shownPath !== scope.path ||
       position.paintedHead !== scope.headSha ||
       !DEFINITION_FILE_RE.test(position.path)
-    )
+    ) {
+      // Only an explicit modifier-click is a navigation attempt; ordinary
+      // context menus and pointer activity should not generate diagnostics.
+      if (!contextMenu)
+        recordNavigationDiagnostic({
+          mode: "definition",
+          stage: "result",
+          outcome: "cancelled",
+          reason: position ? "snapshot_mismatch" : "unsupported",
+        });
       return;
+    }
     event.preventDefault();
     event.stopPropagation();
     origin.current = event.target.closest<HTMLElement>("[data-diff-file-path]");

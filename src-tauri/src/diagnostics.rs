@@ -37,6 +37,7 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
+    Navigation(NavigationDiagnostic),
 }
 
 impl DiagnosticEvent {
@@ -56,7 +57,104 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
+            Self::Navigation(_) => "navigation",
         }
+    }
+}
+
+/// All strings in navigation diagnostics are fixed schema codes, and the only
+/// optional payloads are bounded numeric counts/timing. This is not an API
+/// request/response log; never accept raw errors, source or repository details.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationMode {
+    Definition,
+    References,
+    QuickOpen,
+    Peek,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationStage {
+    Start,
+    Snapshot,
+    Read,
+    Resolve,
+    Worker,
+    Source,
+    Result,
+    ApiListing,
+    ApiFile,
+    ApiComparison,
+    ApiSettings,
+    ApiPackageSource,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationOutcome {
+    Started,
+    Progress,
+    Success,
+    Failed,
+    Partial,
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationReason {
+    Timeout,
+    FileLimit,
+    ManifestLimit,
+    CharLimit,
+    RoundLimit,
+    NoProgress,
+    SnapshotUnavailable,
+    SnapshotMismatch,
+    Unsupported,
+    WorkerFailed,
+    ReadFailed,
+    NoDefinition,
+    NoReferences,
+    WorkspacePackageUnavailable,
+    ExternalSourceUnavailable,
+    SourcePicker,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NavigationDiagnostic {
+    mode: NavigationMode,
+    stage: NavigationStage,
+    outcome: NavigationOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<NavigationReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elapsed_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reads: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    manifests: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chars: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rounds: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<u32>,
+}
+
+impl NavigationDiagnostic {
+    fn bounded(mut self) -> Self {
+        self.elapsed_ms = self.elapsed_ms.map(|v| v.min(3_600_000));
+        self.reads = self.reads.map(|v| v.min(16_384));
+        self.manifests = self.manifests.map(|v| v.min(16_384));
+        self.chars = self.chars.map(|v| v.min(20_000_000));
+        self.rounds = self.rounds.map(|v| v.min(1024));
+        self.targets = self.targets.map(|v| v.min(16_384));
+        self
     }
 }
 
@@ -92,7 +190,14 @@ fn write(path: &Path, records: &[Record]) -> io::Result<()> {
     let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(dir)?;
     let mut replacement = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(&mut replacement, records).map_err(io::Error::other)?;
+    let bytes = serde_json::to_vec(records).map_err(io::Error::other)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Diagnostic store too large",
+        ));
+    }
+    replacement.write_all(&bytes)?;
     replacement.flush()?;
     replacement.persist(path).map_err(|error| error.error)?;
     Ok(())
@@ -105,6 +210,28 @@ fn clean(records: &mut Vec<Record>, now: i64) {
     records.drain(..excess);
 }
 
+// The existing record cap alone is not enough once navigation events carry
+// structured counters. Keep the most recent records and enforce the byte cap
+// before persisting so a busy session cannot make its own store unreadable.
+fn bound_bytes(records: &mut Vec<Record>) -> io::Result<()> {
+    let mut size = serde_json::to_vec(records).map_err(io::Error::other)?.len() as u64;
+    if size <= MAX_BYTES {
+        return Ok(());
+    }
+    let mut excess = 0;
+    for record in records.iter() {
+        if size <= MAX_BYTES {
+            break;
+        }
+        size = size.saturating_sub(
+            serde_json::to_vec(record).map_err(io::Error::other)?.len() as u64 + 1,
+        );
+        excess += 1;
+    }
+    records.drain(..excess);
+    Ok(())
+}
+
 fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<Vec<Record>> {
     let _guard = STORE_LOCK
         .lock()
@@ -114,7 +241,14 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
     clean(&mut records, now);
     let mut changed = old_len != records.len();
     if let Some(event) = event {
-        let duplicate = event != DiagnosticEvent::AppStarted
+        let event = match event {
+            DiagnosticEvent::Navigation(details) => DiagnosticEvent::Navigation(details.bounded()),
+            event => event,
+        };
+        // Distinct user navigation attempts and aggregate API outcomes should
+        // remain distinguishable even when repeated within thirty seconds.
+        // Keep the original coalescing behaviour for other event types.
+        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_))
             && records.iter().rev().take_while(|r| r.at >= now - 30_000).any(|r| r.event == event);
         if !duplicate {
             records.push(Record { at: now, event });
@@ -125,6 +259,7 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
         }
     }
     if changed {
+        bound_bytes(&mut records)?;
         write(path, &records)?;
     }
     Ok(records)
@@ -156,13 +291,35 @@ fn render_report(
         format_timestamp(start_ms),
         format_timestamp(end_ms)
     );
-    let mut count = 0;
-    for r in records.iter().filter(|r| (start_ms..=end_ms).contains(&r.at)) {
-        let _ = writeln!(text, "{}  {}", format_timestamp(r.at), r.event.code());
-        count += 1;
+    const TRUNCATED: &str = "Older events omitted at the diagnostic report size limit.\n";
+    let mut lines = Vec::new();
+    let mut size = text.len() + TRUNCATED.len();
+    let mut truncated = false;
+    for r in records.iter().rev().filter(|r| (start_ms..=end_ms).contains(&r.at)) {
+        let mut line = format!("{}  {}", format_timestamp(r.at), r.event.code());
+        if let DiagnosticEvent::Navigation(details) = r.event {
+            // Serialization is only the fixed schema above; never format raw
+            // errors or an opaque request/response string into a report.
+            let json = serde_json::to_string(&details.bounded())
+                .map_err(|_| "Could not render navigation diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        line.push('\n');
+        if (size + line.len()) as u64 > MAX_BYTES {
+            truncated = true;
+            break;
+        }
+        size += line.len();
+        lines.push(line);
     }
-    if count == 0 {
+    if truncated {
+        text.push_str(TRUNCATED);
+    } else if lines.is_empty() {
         text.push_str("No diagnostic events in this range.\n");
+    }
+    for line in lines.iter().rev() {
+        text.push_str(line);
     }
     Ok(text)
 }
@@ -282,4 +439,80 @@ mod tests {
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
     }
+
+    fn navigation_event() -> DiagnosticEvent {
+        serde_json::from_value(serde_json::json!({
+            "navigation": {
+                "mode": "definition",
+                "stage": "result",
+                "outcome": "failed",
+                "reason": "file_limit",
+                "elapsed_ms": 999999999_u32,
+                "reads": 49,
+                "manifests": 12,
+                "chars": 1_250_400,
+                "rounds": 10,
+                "targets": 0
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn navigation_logs_preserve_attempts_and_export_typed_failure_details() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        // Legacy unit-string records still deserialize after the schema update.
+        fs::write(
+            &path,
+            format!(r#"[{{"at":{},"event":"ui_error"}}]"#, NOW - 10),
+        )
+        .unwrap();
+        assert_eq!(access(&path, NOW - 1, Some(navigation_event())).unwrap().len(), 2);
+        let records = access(&path, NOW, Some(navigation_event())).unwrap();
+        assert_eq!(records.len(), 3);
+        let report = render_report(&records, "0.15", NOW - 20, NOW, NOW).unwrap();
+        assert_eq!(report.matches("navigation {").count(), 2);
+        assert!(report.contains("ui.error"));
+        assert!(report.contains(r#""mode":"definition""#));
+        assert!(report.contains(r#""reason":"file_limit""#));
+        assert!(report.contains(r#""elapsed_ms":3600000"#));
+        assert!(report.contains(r#""reads":49"#));
+        assert!(!report.contains("999999999"));
+    }
+
+    #[test]
+    fn navigation_schema_rejects_paths_raw_errors_and_unknown_codes() {
+        for value in [
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","path":"/secret"}}),
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","reason":"error details /secret"}}),
+            serde_json::json!({"navigation":{"mode":"company/project","stage":"result","outcome":"failed"}}),
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","reads":"/secret"}}),
+        ] {
+            assert!(serde_json::from_value::<DiagnosticEvent>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn structured_navigation_storage_respects_byte_cap_and_retains_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let mut records: Vec<_> = (0..MAX_RECORDS as i64)
+            .map(|i| Record { at: NOW - MAX_RECORDS as i64 + i, event: navigation_event() })
+            .collect();
+        let before = records.len();
+        bound_bytes(&mut records).unwrap();
+        assert!(records.len() < before);
+        assert_eq!(records.last().unwrap().at, NOW - 1);
+        write(&path, &records).unwrap();
+        assert!(fs::metadata(&path).unwrap().len() <= MAX_BYTES);
+        let stored = access(&path, NOW, Some(navigation_event())).unwrap();
+        assert_eq!(stored.last().unwrap().at, NOW);
+        assert!(fs::metadata(&path).unwrap().len() <= MAX_BYTES);
+        assert_eq!(read(&path).unwrap().len(), stored.len());
+        let report = render_report(&stored, "0.15", NOW - MAX_RECORDS as i64, NOW, NOW).unwrap();
+        assert!(report.len() as u64 <= MAX_BYTES);
+        assert!(report.contains(&format_timestamp(NOW)));
+    }
+
 }
