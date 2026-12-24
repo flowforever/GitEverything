@@ -63,6 +63,60 @@ function mount(children: ReactNode) {
 }
 
 describe("All files context actions", () => {
+  it("shares compact icons, directory order, collapse/expand and reveal controls with MR files", async () => {
+    vi.mocked(gitListTracked).mockResolvedValue([
+      { path: "aaa.ts", undecodable: false },
+      { path: "src/file10.ts", undecodable: false },
+      { path: "src/file2.ts", undecodable: false },
+    ]);
+    const preview = vi.fn();
+    const { container } = mount(
+      <AllWorkingFiles
+        repoPath="/repo-tree"
+        entries={[]}
+        tree
+        mayStage
+        chosenPath="src/file2.ts"
+        onPreview={preview}
+        onDiff={vi.fn()}
+        onToggle={vi.fn()}
+      />,
+    );
+    const paths = () =>
+      Array.from(container.querySelectorAll("[data-inventory-path]"), (row) =>
+        row.getAttribute("data-inventory-path"),
+      );
+    const file = await screen.findByRole("button", { name: "src/file2.ts" });
+    expect(paths()).toEqual(["src", "src/file2.ts", "src/file10.ts", "aaa.ts"]);
+    expect(file.closest("[data-inventory-path]")).toHaveClass(
+      "absolute",
+      "h-7",
+      "bg-primary/10",
+    );
+    expect(file.querySelector("[data-review-file-icon]")).toHaveAttribute(
+      "data-review-file-icon",
+      "ts",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse all directories" }),
+    );
+    expect(paths()).toEqual(["src", "aaa.ts"]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Reveal current file" }),
+    );
+    await screen.findByRole("button", { name: "src/file2.ts" });
+    await userEvent.click(
+      screen.getByRole("button", { name: "Collapse all directories" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Expand all directories" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "src/file2.ts" }),
+    );
+    expect(preview).toHaveBeenCalledWith("src/file2.ts");
+  });
+
   it("opens working actions for an unchanged inventory row without mutating Git", async () => {
     vi.mocked(gitListTracked).mockResolvedValue(sources);
     clipboard.copyText.mockClear();

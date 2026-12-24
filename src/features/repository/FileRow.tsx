@@ -3,6 +3,13 @@ import { memo, useRef } from "react";
 import { toast } from "sonner";
 import { DiffStatSlot } from "@/components/diff-stat";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import {
+  FileTreeFileGlyph,
+  FileTreeGuides,
+  FileTreeName,
+  fileTreeRowClass,
+  fileTreeRowStyle,
+} from "@/components/file-tree-row";
 import { PathText } from "@/components/path-text";
 import { Badge } from "@/components/ui/badge";
 import { AgentFileMark } from "@/features/agent-progress/ActivityIndicators";
@@ -116,7 +123,13 @@ export const FileRow = memo(function FileRow({
   // basenames (the folder row above carries the directory): the wrapper's title
   // only wins while nothing is clipped, so each PathText also carries the full
   // path it stands for as its own only-when-clipped tooltip.
-  let nameCell = <PathText path={entry.path} className="flex-1" />;
+  let nameCell = (
+    <span className="flex min-w-0 flex-1" title={label}>
+      <FileTreeName
+        label={treeDisplay ? pathBasename(entry.path) : entry.path}
+      />
+    </span>
+  );
   if (entry.origPath) {
     nameCell = (
       <span
@@ -135,26 +148,16 @@ export const FileRow = memo(function FileRow({
         />
       </span>
     );
-  } else if (treeDisplay) {
-    nameCell = (
-      <span aria-hidden className="flex min-w-0 flex-1" title={label}>
-        <PathText
-          path={pathBasename(entry.path)}
-          title={entry.path}
-          className="min-w-0 flex-1"
-        />
-      </span>
-    );
   }
 
   return (
     <div
       data-agent-followed={agentFollowed || undefined}
       data-row={`${staged ? "staged" : "unstaged"}:${entry.path}`}
-      style={indentPx === undefined ? undefined : { paddingLeft: 8 + indentPx }}
+      style={fileTreeRowStyle((indentPx ?? 0) / 10)}
       className={cn(
-        "group flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-left text-xs select-none",
-        selected ? "bg-accent text-accent-foreground" : "hover:bg-muted/60",
+        fileTreeRowClass(selected),
+        "group cursor-pointer select-none",
         agentFollowed && "ring-1 ring-primary/45 ring-inset",
       )}
       onClick={(e) => {
@@ -214,6 +217,8 @@ export const FileRow = memo(function FileRow({
       aria-selected={selected}
       tabIndex={tabStop ? 0 : -1}
     >
+      <FileTreeGuides depth={(indentPx ?? 0) / 10} />
+      <FileTreeFileGlyph path={entry.path} />
       <span
         aria-hidden
         className={cn("w-3 shrink-0 font-semibold", badge.className)}
@@ -228,7 +233,9 @@ export const FileRow = memo(function FileRow({
           instead and that cell is `aria-hidden` — otherwise the basename is
           announced twice and same-named files in different folders alike. */}
       <span className="sr-only">
-        {treeDisplay ? `${badge.label} ${label} ` : `${badge.label} `}
+        {treeDisplay || !entry.origPath
+          ? `${badge.label} ${label} `
+          : `${badge.label} `}
       </span>
       {isSubmodule ? (
         <>

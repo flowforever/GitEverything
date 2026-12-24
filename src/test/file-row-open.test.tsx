@@ -60,6 +60,28 @@ function renderRow(over: Partial<RowProps> = {}) {
 
 const PLAIN = { ctrlOrMeta: false, shift: false };
 
+describe("FileRow shared Review presentation", () => {
+  it("uses the Review file glyph, compact row and focus styling while keeping stage actions", () => {
+    const { row } = renderRow({
+      selected: true,
+      active: true,
+      treeDisplay: true,
+      indentPx: 10,
+    });
+    expect(row).toHaveClass("h-7", "bg-primary/10");
+    expect(row.querySelector("[data-review-file-icon]")).toHaveAttribute(
+      "data-review-file-icon",
+      "ts",
+    );
+    expect(row.querySelector("[data-file-tree-name]")).toHaveTextContent(
+      "app.ts",
+    );
+    expect(
+      screen.getByRole("button", { name: "Stage src/app.ts" }),
+    ).toBeVisible();
+  });
+});
+
 describe("FileRow double-click", () => {
   it("A5: a double-click opens the row once; its two clicks still select", async () => {
     const { props, row, user } = renderRow();

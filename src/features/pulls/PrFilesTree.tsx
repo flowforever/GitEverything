@@ -1,11 +1,3 @@
-import {
-  CaretDoubleDownIcon,
-  CaretDoubleUpIcon,
-  CaretDownIcon,
-  CaretRightIcon,
-  CrosshairSimpleIcon,
-  FolderIcon,
-} from "@phosphor-icons/react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   type CSSProperties,
@@ -20,7 +12,15 @@ import {
 } from "react";
 import { DetailRail } from "@/components/detail-rail";
 import { DiffStatSlot } from "@/components/diff-stat";
-import { Button } from "@/components/ui/button";
+import {
+  FileTreeDirectoryActions,
+  FileTreeFileGlyph,
+  FileTreeFolderGlyph,
+  FileTreeGuides,
+  FileTreeName,
+  fileTreeRowClass,
+  fileTreeRowStyle,
+} from "@/components/file-tree-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
@@ -39,7 +39,6 @@ import {
   pathBasename,
 } from "@/lib/path-tree";
 import { cn } from "@/lib/utils";
-import { ReviewFileIcon } from "./ReviewFileIcon";
 
 export type PrTreeFile =
   | {
@@ -350,12 +349,6 @@ export function PrFilesTree({
         : layout === "flat"
           ? row.item.path
           : pathBasename(row.item.path);
-    const dot = label.lastIndexOf(".");
-    const suffix =
-      row.kind === "leaf" && dot > 0 && label.length - dot <= 10
-        ? label.slice(dot)
-        : "";
-    const depth = Math.min(row.depth, 4);
     return (
       <Tooltip key={rowKey(row)}>
         <TooltipTrigger
@@ -377,16 +370,8 @@ export function PrFilesTree({
                 row.kind === "leaf" && !unreadable ? row.item.path : undefined
               }
               tabIndex={index === focusIndex ? 0 : -1}
-              className={cn(
-                "relative flex h-7 w-full min-w-0 items-center gap-1.5 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-                selected
-                  ? "rounded-md bg-primary/10 font-semibold text-primary"
-                  : "text-foreground hover:bg-muted/60",
-              )}
-              style={{
-                paddingInlineStart: `calc(8px + min(${depth * 10}px, 9cqi))`,
-                ...style,
-              }}
+              className={fileTreeRowClass(selected)}
+              style={{ ...fileTreeRowStyle(row.depth), ...style }}
               onFocus={() => rememberCursor(row)}
               onMouseEnter={
                 row.kind === "leaf" && !row.item.sourceOnly && onHoverPath
@@ -397,33 +382,10 @@ export function PrFilesTree({
                 row.kind === "folder" ? toggleFolder(row) : activate(row)
               }
             >
-              {Array.from({ length: depth }, (_, level) => (
-                <span
-                  key={`guide-${level}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 border-s border-border/60"
-                  style={{
-                    insetInlineStart: `calc(10px + min(${level * 10}px, ${(level * 9) / depth}cqi))`,
-                  }}
-                />
-              ))}
+              <FileTreeGuides depth={row.depth} />
               {row.kind === "folder" ? (
                 <>
-                  {expanded ? (
-                    <CaretDownIcon
-                      aria-hidden="true"
-                      className="size-3 shrink-0 text-muted-foreground"
-                    />
-                  ) : (
-                    <CaretRightIcon
-                      aria-hidden="true"
-                      className="size-3 shrink-0 text-muted-foreground"
-                    />
-                  )}
-                  <FolderIcon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
+                  <FileTreeFolderGlyph expanded={expanded} />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {label}
                   </span>
@@ -431,11 +393,7 @@ export function PrFilesTree({
                 </>
               ) : (
                 <>
-                  <span
-                    aria-hidden="true"
-                    className="size-3 shrink-0 @max-[220px]/review-file-tree:hidden"
-                  />
-                  <ReviewFileIcon path={row.item.path} />
+                  <FileTreeFileGlyph path={row.item.path} />
                   <span className="sr-only">
                     {layout === "tree"
                       ? row.item.path.slice(
@@ -445,20 +403,7 @@ export function PrFilesTree({
                       : null}
                     <span>{label}</span>
                   </span>
-                  <span
-                    aria-hidden="true"
-                    data-file-tree-name
-                    className="flex min-w-0 flex-1"
-                  >
-                    <span className="min-w-0 truncate">
-                      {suffix ? label.slice(0, -suffix.length) : label}
-                    </span>
-                    {suffix && (
-                      <span className="max-w-[45%] shrink-0 truncate">
-                        {suffix}
-                      </span>
-                    )}
-                  </span>
+                  <FileTreeName label={label} />
                   <PrFileStatus
                     file={row.item}
                     isBinary={binaryPaths?.has(row.item.path) ?? false}
@@ -511,63 +456,29 @@ export function PrFilesTree({
     </FileRowActions>
   );
 
-  const t = useT();
   const hasFolders = allRows.some((row) => row.kind === "folder");
   const canCollapse = rows.some(
     (row) => row.kind === "folder" && folderExpanded(folders, row.path),
   );
-  const toggleLabel = t(
-    canCollapse ? "Collapse all directories" : "Expand all directories",
-  );
-  const DirectoryIcon = canCollapse ? CaretDoubleUpIcon : CaretDoubleDownIcon;
-  const directoryToggle = layout === "tree" && hasFolders && (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label={toggleLabel}
-            onClick={() => {
-              pendingReveal.current = null;
-              pendingFocus.current = null;
-              setFolders({
-                allFiles,
-                defaultCollapsed: canCollapse,
-                expanded: new Map(),
-              });
-            }}
-          >
-            <DirectoryIcon aria-hidden />
-          </Button>
-        }
-      />
-      <TooltipContent>{toggleLabel}</TooltipContent>
-    </Tooltip>
-  );
-
-  const revealLabel = t("Reveal current file");
-  const revealButton = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label={revealLabel}
-            disabled={!effectivePath || !findRevealTarget(effectivePath)}
-            onClick={() => {
-              if (effectivePath) revealPath(effectivePath);
-            }}
-          >
-            <CrosshairSimpleIcon aria-hidden />
-          </Button>
-        }
-      />
-      <TooltipContent>{revealLabel}</TooltipContent>
-    </Tooltip>
+  const actions = (
+    <FileTreeDirectoryActions
+      tree={layout === "tree"}
+      hasFolders={hasFolders}
+      canCollapse={canCollapse}
+      onToggle={() => {
+        pendingReveal.current = null;
+        pendingFocus.current = null;
+        setFolders({
+          allFiles,
+          defaultCollapsed: canCollapse,
+          expanded: new Map(),
+        });
+      }}
+      canReveal={!!effectivePath && !!findRevealTarget(effectivePath)}
+      onReveal={() => {
+        if (effectivePath) revealPath(effectivePath);
+      }}
+    />
   );
 
   return (
@@ -576,16 +487,7 @@ export function PrFilesTree({
       role="tree"
       className={cn("min-w-0", className)}
       defaultWidth={defaultWidth}
-      header={
-        typeof header === "function"
-          ? header(
-              <>
-                {directoryToggle}
-                {revealButton}
-              </>,
-            )
-          : header
-      }
+      header={typeof header === "function" ? header(actions) : header}
       headerClassName="flex-1 pl-0"
     >
       {notice}

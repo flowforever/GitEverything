@@ -6,7 +6,7 @@
 
 Under **Tools → Code & history**, open the current checkout in your configured editor or terminal, or select **View history**. With no editor configured, choose **Show in Explorer** instead. These actions are available even when the current worktree has local changes.
 
-1. In **Changes**, click the layout icon to switch between Flat and Tree. **All files** changes the scope, not the layout. Search by path to narrow a large list.
+1. Opening a new Repo detail starts in **Changes**. A clean checkout initially shows **All files**; a dirty checkout shows changes. The scope stays as chosen during status refreshes. File type icons, compact directories, name ordering, expand/collapse all, and reveal current file follow the MR Changes list. In **Changes**, click the layout icon to switch between Flat and Tree. **All files** changes the scope, not the layout. Search by path to narrow a large list.
 2. Select a file for its diff. New and deleted text files open in **Unified** (inline). Choose **Split** in **Diff options** for that file without changing your saved layout for modified files. Stage a file, a hunk, or selected lines where supported, then verify **Staged**.
 3. Expand **Commit** at the bottom of Changes to enter a title and message, then check the destination branch. The form starts collapsed and shows the staged-file count; collapsing it does not clear your draft. The adjacent button still opens the full commit dialog. A commit includes staged changes. AI-generated messages are drafts for you to review.
 4. **Discard** changes working files; it does not just unstage them. Confirm the selection and available recovery options first. Save edits you may need.
