@@ -61,7 +61,7 @@ Review Page 顶部的分组标签可直接切换。**Changes（更改）**原名
 
 同一 Monorepo 中的内部包按当前版本解析，找到定义就直接在 Peek 打开。已知是内部包但找不到定义时，只提示无法定位，不会要求选择其他 Repo 或 Branch。添加 Repo 后，GitEverything 会在后台索引 Git 跟踪的 npm package。对锁定在公共 npm registry 的准确版本，若 registry 信息与锁文件一致且本地 Tag 唯一匹配，**Go to definition** 会直接打开对应源码，不安装依赖也不切换分支。无法确认时，用 **选择源码版本** 选择已添加的 Repo。点 **使用匹配版本的 Tag** 会按所选快照的准确 npm 版本比对本地 Tag 和 package.json。不能唯一匹配时，可自己选择 Branch、Tag 或完整 Commit ID。只读 Tab 锁定解析出的 Commit。Tag 匹配和手选版本可用于查看定义，不会混入已验证的引用结果。
 
-点击 Changes 文件列表工具栏的 **Quick Open**，或按 **⌘+Option+O**（macOS）／**Ctrl+Alt+O**（Windows 或 Linux）。可在改动文件和整个 MR head 快照之间切换，输入文件名、路径，或在末尾加 `:行号`。在 TS、JS、TSX 或 JSX 预览中，可用 `@` 搜索当前文件符号，也可按住 ⌘／Ctrl 点击继续查看同版本的定义。用 Peek 的前进、后退按钮回看，点 **Back to review** 回到原处，保留 Diff 状态和草稿。
+点击 Changes 文件列表工具栏的 **Quick Open**，或按 **⌘+Option+O**（macOS）／**Ctrl+Alt+O**（Windows 或 Linux）。可在改动文件和整个 MR head 快照之间切换，输入文件名、路径，或在末尾加 `:行号`。在 TS、JS、TSX 或 JSX 预览中，可用 `@` 搜索当前文件符号，也可按住 ⌘／Ctrl 点击继续查看同版本的定义。用 Peek 的前进、后退按钮回看，点 **Back to review** 回到原处，保留 Diff 状态和草稿。 在 Peek 或跨 Repo 打开的只读源码 Tab 中按 **⌘/Ctrl+F** 可搜索整个当前文件；Enter / Shift+Enter 定位并高亮匹配项，包括其他分页的内容。Esc 先关闭搜索，再关闭 Peek。
 
 行内讨论会显示在 **Diff** 或 **Full file** 中原本对应的代码行下方。收起后不插入空行，点击行号旁的作者头像可展开；悬停或聚焦可识别参与者。展开后，每条评论和回复优先显示平台头像。切换 Diff / Full file 会保留展开状态和未发出的回复草稿。在同一个 MR 版本中连续滚动时，每个文件会记住自己的 Diff / Full file 状态。只有当前活动文件的标题行显示完整的审查控件。文件名、增删行数、上一处／下一处改动和 **Diff / Full file** 开关都在同一行，语法语言和 **Diff options** 在最右侧。过期的评论仍可在 **Conversation** 查看，不会被挪到其他行。
 

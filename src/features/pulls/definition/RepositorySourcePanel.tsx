@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
+import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
 import { gitCodeSnapshotFile } from "@/lib/git/api/pr-snapshot";
 import { useT } from "@/lib/i18n/runtime";
 import type { RepositorySourceSnapshot } from "@/lib/stores/work-documents";
@@ -50,6 +52,8 @@ export function RepositorySourcePanel({
     Math.floor((snapshot.line - 1) / PAGE),
   );
   const activeLine = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const findRanges = usePagedSourceFind(scroll, lines, PAGE, page, setPage);
   useEffect(() => {
     if (lines && Math.floor((snapshot.line - 1) / PAGE) === page)
       activeLine.current?.scrollIntoView?.({ block: "center" });
@@ -76,7 +80,9 @@ export function RepositorySourcePanel({
       </header>
       {lines ? (
         <>
+          <DiffTextSearch contentRef={scroll} scope="source" />
           <div
+            ref={scroll}
             aria-label={t("File content")}
             className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5"
           >
@@ -85,6 +91,7 @@ export function RepositorySourcePanel({
               return (
                 <div
                   key={number}
+                  data-paged-source-line={number - 1}
                   ref={number === snapshot.line ? activeLine : undefined}
                   className={`flex min-w-max ${number === snapshot.line ? "bg-accent text-accent-foreground" : ""}`}
                 >
@@ -93,6 +100,7 @@ export function RepositorySourcePanel({
                   </span>
                   <HighlightedLine
                     content={text}
+                    findRanges={findRanges.get(number - 1)}
                     language={lang}
                     className="whitespace-pre"
                   />

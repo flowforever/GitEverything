@@ -18,3 +18,8 @@
   background-color: var(--warning);
   color: var(--background);
 }
+
+.gd-file-find-editor-match {
+  background-color: color-mix(in oklab, var(--warning) 35%, transparent);
+  color: var(--foreground);
+}

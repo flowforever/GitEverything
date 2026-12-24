@@ -11,7 +11,11 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffColumns } from "@/components/diff-columns";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
-import { findDiffText, registerFindSource } from "@/features/diff/text-search";
+import {
+  findDiffText,
+  highlightDiffMatches,
+  registerFindSource,
+} from "@/features/diff/text-search";
 import { isMac } from "@/lib/hotkeys/binding";
 import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { loadSettings } from "@/lib/settings/api";
@@ -328,4 +332,41 @@ it("searches visible review prose once per leaf without matching hidden or edita
   const { matches } = findDiffText(container, "needle", false, "review");
   expect(matches).toHaveLength(1);
   expect(matches[0]?.range?.toString()).toBe("Needle");
+});
+
+it("keeps independent source find owners and prioritizes the active match", () => {
+  const { container } = render(<div data-testid="registered-source" />);
+  const source = screen.getByTestId("registered-source");
+  const highlight = vi.fn();
+  const unregister = registerFindSource(source, {
+    text: "needle",
+    reveal: vi.fn(),
+    highlight,
+  });
+  const first = highlightDiffMatches(
+    "first-owner",
+    findDiffText(container, "need", false, "source").matches,
+    -1,
+  );
+  const second = highlightDiffMatches(
+    "second-owner",
+    findDiffText(container, "edle", false, "source").matches,
+    0,
+  );
+  try {
+    expect(highlight).toHaveBeenLastCalledWith([
+      { from: 0, to: 2, active: false },
+      { from: 2, to: 6, active: true },
+    ]);
+    second();
+    expect(highlight).toHaveBeenLastCalledWith([
+      { from: 0, to: 4, active: false },
+    ]);
+    first();
+    expect(highlight).toHaveBeenLastCalledWith([]);
+  } finally {
+    first();
+    second();
+    unregister();
+  }
 });
