@@ -4,6 +4,7 @@ import { Markdown } from "@/components/markdown/markdown";
 import { repoDocBaseDir } from "@/components/markdown/markdown-images";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
+import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 import {
@@ -33,6 +34,12 @@ export function MarkdownSourcePreview({
 }) {
   const t = useT();
   const [preview, setPreview] = useState(false);
+  const changeMode = (next: boolean) => {
+    const mode = next ? "preview" : "raw";
+    recordMarkdownPreviewDiagnostic("switch", mode, "started");
+    setPreview(next);
+    recordMarkdownPreviewDiagnostic("switch", mode, "success");
+  };
   const overLimit = text.length > PREVIEW_MAX_CHARS;
   const cleaned = useMemo(
     () => (preview && !overLimit ? cleanMarkdownForPreview(text, path) : null),
@@ -46,7 +53,7 @@ export function MarkdownSourcePreview({
             size="xs"
             variant={preview ? "ghost" : "secondary"}
             aria-pressed={!preview}
-            onClick={() => setPreview(false)}
+            onClick={() => changeMode(false)}
           >
             {t("Source")}
           </Button>
@@ -54,7 +61,7 @@ export function MarkdownSourcePreview({
             size="xs"
             variant={preview ? "secondary" : "ghost"}
             aria-pressed={preview}
-            onClick={() => setPreview(true)}
+            onClick={() => changeMode(true)}
           >
             {t("Preview")}
           </Button>
@@ -78,7 +85,7 @@ export function MarkdownSourcePreview({
             )}
           </p>
         ) : (
-          <div className="mx-auto w-full max-w-2xl p-6">
+          <div className="w-full min-w-0 px-4 py-3">
             {isMdxPath(path) && (
               <InfoNote>
                 {t(

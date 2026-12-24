@@ -129,7 +129,7 @@ export const capabilities: Capability[] = [
   {
     group: "Diffs & staging",
     label:
-      "Raw ⇄ Preview toggle on markdown & MDX diffs — read the change as rendered prose, repository images included",
+      "Raw ⇄ Preview on Markdown & MDX diffs — render New or Old, or compare both versions side by side when available, repository images included",
     highlight: true,
   },
   {

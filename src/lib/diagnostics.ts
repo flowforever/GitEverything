@@ -144,3 +144,24 @@ export function recordMarkdownImageDiagnostic(
     () => undefined,
   );
 }
+
+const previewStages = ["switch", "read", "resize"] as const;
+const previewModes = ["raw", "preview", "old", "diff"] as const;
+const previewOutcomes = ["started", "success", "failed", "too_large"] as const;
+/** Fixed schema; no repository data or Markdown bytes cross IPC. */
+export function recordMarkdownPreviewDiagnostic(
+  stage: (typeof previewStages)[number],
+  mode: (typeof previewModes)[number],
+  outcome: (typeof previewOutcomes)[number],
+) {
+  if (
+    !isTauri() ||
+    !previewStages.includes(stage) ||
+    !previewModes.includes(mode) ||
+    !previewOutcomes.includes(outcome)
+  )
+    return;
+  void invoke("record_diagnostic_event", {
+    event: { markdown_preview: { stage, mode, outcome } },
+  }).catch(() => undefined);
+}

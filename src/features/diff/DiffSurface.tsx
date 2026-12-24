@@ -150,6 +150,7 @@ import {
 import { useLineComposerOpen } from "./line-composer-store";
 import {
   canPreviewMarkdown,
+  chooseMarkdownPreview,
   type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
@@ -2322,6 +2323,7 @@ export function DiffContent({
   committedImagePreview,
   contentRevs,
   previewRev,
+  previewOldRev,
   dataIsPlaceholder,
   lineAnchors,
   lineWidget,
@@ -2360,6 +2362,8 @@ export function DiffContent({
    *  Feeds ONLY the preview toggle/pane — never content-mode highlighting
    *  (silently-capped forge patches would mis-map tokens) and never image revs. */
   previewRev?: string;
+  /** Verified before snapshot, solely for Markdown preview. */
+  previewOldRev?: string;
   /** True while `data` is another query key's retained result (placeholder). Content
    *  mode token-maps whole-file reads at the CURRENT revs onto `data`'s hunks, so a
    *  placeholder pairing would highlight the wrong lines — the preview pane and image
@@ -2458,11 +2462,25 @@ export function DiffContent({
   // Preview's rev source: the diff's own pair where there is one, else the
   // new-side-only `previewRev`. Deliberately not merged into `contentRevs` — a
   // previewRev host has no old side and must not light up content mode.
-  const previewRevs: DiffContentRevs | undefined =
-    contentRevs ??
-    (previewRev === undefined ? undefined : { newRev: previewRev });
+  const verifiedPreview =
+    !dataIsPlaceholder &&
+    fileContent?.versions?.before &&
+    fileContent?.versions?.after
+      ? fileContent
+      : undefined;
+  const previewRevs: DiffContentRevs | undefined = verifiedPreview
+    ? {
+        oldRev: verifiedPreview.versions?.before?.revision,
+        newRev: verifiedPreview.versions?.after?.revision,
+      }
+    : (contentRevs ??
+      (previewRev === undefined
+        ? undefined
+        : { newRev: previewRev, oldRev: previewOldRev }));
   const canPreview =
-    showsToolbar && canPreviewMarkdown(filePath, repoPath, previewRevs);
+    showsToolbar &&
+    !dataIsPlaceholder &&
+    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const canSwitchSvg =
     isSvgDiffPath(filePath) &&
     !isPending &&
@@ -2472,7 +2490,7 @@ export function DiffContent({
     !data.isBinary &&
     Boolean((repoPath && imageRevs) || committedImagePreview);
   const svgImageOn = canSwitchSvg && svgImage;
-  const previewOn = (canPreview && mdView === "preview") || svgImageOn;
+  const previewOn = (canPreview && mdView !== "raw") || svgImageOn;
   // Each capture node records whether it held focus in its own ref cleanup,
   // which runs before that node's removal: never React's deletion order between
   // siblings, nor a blur event that removal may not fire.
@@ -2564,7 +2582,8 @@ export function DiffContent({
   );
   useHotkeyAction(
     "toggle-markdown-preview",
-    () => setMdView((v) => (v === "raw" ? "preview" : "raw")),
+    () =>
+      chooseMarkdownPreview(mdView === "raw" ? "preview" : "raw", setMdView),
     interactive && canPreview,
   );
   // Every whitespace flip this pane owns goes through here: an open line
@@ -2648,7 +2667,11 @@ export function DiffContent({
         )}
         {canPreview && (
           <span className="contents" ref={captureHeldRef}>
-            <MarkdownViewToggle view={mdView} onChange={setMdView} />
+            <MarkdownViewToggle
+              view={mdView}
+              onChange={setMdView}
+              revs={previewRevs ?? {}}
+            />
           </span>
         )}
         {canSwitchSvg && (
@@ -2751,7 +2774,9 @@ export function DiffContent({
   // The old side's whole-file reads follow the diff's own pairing. A placeholder
   // never lends its `oldPath`: it is another key's diff (another commit's, for
   // the same path), while the revs already name the new selection.
-  const oldSidePath = dataIsPlaceholder ? filePath : (data.oldPath ?? filePath);
+  const oldSidePath = dataIsPlaceholder
+    ? filePath
+    : (data.oldPath ?? sectionOldFilePath(data.text) ?? filePath);
 
   // Error + fetching (a reconnect's resumed read) is unsettled: no notice. A
   // settled error says it failed, with Retry; a park (alone, or over an error)
@@ -2965,8 +2990,10 @@ export function DiffContent({
             <MarkdownDocPreview
               repoPath={repoPath}
               filePath={filePath}
-              oldPath={oldSidePath}
+              oldPath={verifiedPreview?.versions?.before?.path ?? oldSidePath}
+              snapshot={verifiedPreview}
               revs={previewRevs}
+              view={mdView}
             />
           </span>
         ) : (

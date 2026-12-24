@@ -7,6 +7,7 @@ import {
   type NavigationDiagnostic,
   recordDiagnostic,
   recordMarkdownImageDiagnostic,
+  recordMarkdownPreviewDiagnostic,
   recordNavigationDiagnostic,
 } from "@/lib/diagnostics";
 
@@ -197,6 +198,17 @@ it("records bounded aggregate image loading stages without attachment URLs", () 
         total: 16_384,
         loaded: 2,
       },
+    },
+  });
+});
+
+it("records only allowlisted Markdown preview outcomes", () => {
+  isTauri.mockReturnValue(true);
+  invoke.mockResolvedValue(undefined);
+  recordMarkdownPreviewDiagnostic("read", "diff", "failed");
+  expect(invoke).toHaveBeenCalledWith("record_diagnostic_event", {
+    event: {
+      markdown_preview: { stage: "read", mode: "diff", outcome: "failed" },
     },
   });
 });

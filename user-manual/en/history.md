@@ -29,6 +29,8 @@ Use **Stash** to inspect and reapply saved changes. Confirm the current branch a
 
 Open a commit to use the same single layout toggle as MR Changes. **All files** lists the selected commit, not your current checkout. Open an unchanged file for read-only preview, or right-click to copy its repository-relative path or inspect history and blame. Blame is pinned to the selected commit. The All files view requires that the commit be available locally.
 
+In a changed Markdown file, **Raw / Preview** switches between the text diff and rendered document. Preview defaults to **New** and uses the full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
 The selected commit's **Search commit changes** control or **Cmd/Ctrl+Shift+F**

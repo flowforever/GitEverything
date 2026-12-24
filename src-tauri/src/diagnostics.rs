@@ -43,6 +43,7 @@ pub enum DiagnosticEvent {
     GitlabAttachmentApiTooLarge,
     GitlabAttachmentApiNotImage,
     MarkdownImage(MarkdownImageDiagnostic),
+    MarkdownPreview(MarkdownPreviewDiagnostic),
     Navigation(NavigationDiagnostic),
 }
 
@@ -69,6 +70,7 @@ impl DiagnosticEvent {
             Self::GitlabAttachmentApiTooLarge => "gitlab_attachment.api_too_large",
             Self::GitlabAttachmentApiNotImage => "gitlab_attachment.api_not_image",
             Self::MarkdownImage(_) => "markdown_image",
+            Self::MarkdownPreview(_) => "markdown_preview",
             Self::Navigation(_) => "navigation",
         }
     }
@@ -98,6 +100,40 @@ impl MarkdownImageDiagnostic {
         self.loaded = self.loaded.min(self.total);
         self
     }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewStage {
+    Switch,
+    Read,
+    Resize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewMode {
+    Raw,
+    Preview,
+    Old,
+    Diff,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewOutcome {
+    Started,
+    Success,
+    Failed,
+    TooLarge,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkdownPreviewDiagnostic {
+    stage: MarkdownPreviewStage,
+    mode: MarkdownPreviewMode,
+    outcome: MarkdownPreviewOutcome,
 }
 
 /// All strings in navigation diagnostics are fixed schema codes, and the only
@@ -287,7 +323,7 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
         // Distinct user navigation attempts and aggregate API outcomes should
         // remain distinguishable even when repeated within thirty seconds.
         // Keep the original coalescing behaviour for other event types.
-        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_))
+        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_) | DiagnosticEvent::MarkdownPreview(_))
             && records.iter().rev().take_while(|r| r.at >= now - 30_000).any(|r| r.event == event);
         if !duplicate {
             records.push(Record { at: now, event });
@@ -347,6 +383,12 @@ fn render_report(
         if let DiagnosticEvent::MarkdownImage(details) = r.event {
             let json = serde_json::to_string(&details.bounded())
                 .map_err(|_| "Could not render image diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        if let DiagnosticEvent::MarkdownPreview(details) = r.event {
+            let json = serde_json::to_string(&details)
+                .map_err(|_| "Could not render Markdown preview diagnostics.")?;
             line.push(' ');
             line.push_str(&json);
         }
@@ -494,6 +536,16 @@ mod tests {
         assert_eq!(details.bounded().loaded, 16384);
         assert_eq!(details.bounded().elapsed_ms, 3600000);
         assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"markdown_image":{"stage":"result","elapsed_ms":1,"total":1,"loaded":0,"url":"private"}})).is_err());
+    }
+
+    #[test]
+    fn markdown_preview_schema_rejects_user_content() {
+        let event: DiagnosticEvent = serde_json::from_value(serde_json::json!({
+            "markdown_preview": {"stage":"read","mode":"diff","outcome":"failed"}
+        })).unwrap();
+        let report = render_report(&[Record { at: NOW, event }], "0.15", NOW - 20, NOW, NOW).unwrap();
+        assert!(report.contains(r#"markdown_preview {"stage":"read","mode":"diff","outcome":"failed"}"#));
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"markdown_preview":{"stage":"read","mode":"diff","outcome":"failed","path":"private"}})).is_err());
     }
 
     fn navigation_event() -> DiagnosticEvent {
