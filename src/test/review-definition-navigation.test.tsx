@@ -97,9 +97,11 @@ class TestWorker {
 function Fixture({
   local,
   withFind = false,
+  importLine = false,
 }: {
   local?: { old?: string; new?: string };
   withFind?: boolean;
+  importLine?: boolean;
 } = {}) {
   useHotkeysListener();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -139,6 +141,16 @@ function Fixture({
         >
           <table>
             <tbody>
+              {importLine && (
+                <tr className="diff-line">
+                  <td data-line-new-num="1">1</td>
+                  <td className="diff-line-new-content diff-line-content-raw">
+                    <div data-template data-testid="import-code">
+                      {source.split("\n")[0]}
+                    </div>
+                  </td>
+                </tr>
+              )}
               <tr className="diff-line">
                 <td data-line-old-num="2">2</td>
                 <td className="diff-line-old-content diff-line-content-raw">
@@ -176,6 +188,147 @@ afterEach(() => {
 });
 
 describe("snapshot budget and navigation diagnostics", () => {
+  it.each(["./math", "total"] as const)(
+    "opens %s directly from the import declaration without exhausting the budget",
+    async (selection) => {
+      vi.stubGlobal("Worker", TestWorker);
+      const target = "src/implementation.ts";
+      const others = Object.fromEntries(
+        Array.from({ length: 210 }, (_, i) => [
+          `src/extras${i}.ts`,
+          `export const extra${i} = 0;`,
+        ]),
+      );
+      const barrel = [
+        ...Object.keys(others).map(
+          (_, i) => `export { extra${i} } from "./extras${i}";`,
+        ),
+        'export { total } from "./implementation";',
+      ].join("\n");
+      const files: Record<string, string> = {
+        [path]: source,
+        [targetPath]: barrel,
+        [target]: "export function total() { return 91; }",
+        ...others,
+      };
+      const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_pr_snapshot_files")
+          return Object.keys(files).map((path) => ({
+            path,
+            undecodable: false,
+          }));
+        if (cmd === "git_pr_snapshot_file") {
+          expect(args?.headSha).toBe(HEAD);
+          const text = files[String(args?.filePath)];
+          return { base64: btoa(text), size: text.length, tooLarge: false };
+        }
+        throw new Error("Unexpected command");
+      });
+      installTransport({
+        invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+          run(cmd, args) as Promise<T>,
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture importLine />
+        </QueryClientProvider>,
+      );
+      const code = screen.getByTestId("import-code");
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: source.indexOf(selection),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      const view = await screen.findByRole(
+        "region",
+        { name: "Definition" },
+        { timeout: 10000 },
+      );
+      const file = selection === "./math" ? targetPath : target;
+      expect(view).toHaveTextContent(file);
+      expect(
+        run.mock.calls.filter(
+          ([cmd, args]) =>
+            cmd === "git_pr_snapshot_file" &&
+            String(args?.filePath).includes("extras"),
+        ),
+      ).toEqual([]);
+      expect(navigationDiagnostic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          stage: "result",
+          outcome: "success",
+          reads: selection === "./math" ? 2 : 3,
+        }),
+      );
+    },
+  );
+  it.each(["missing", "unsupported", "failed"] as const)(
+    "separates %s snapshot reads from the API diagnostics",
+    async (kind) => {
+      vi.stubGlobal("Worker", TestWorker);
+      const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_pr_snapshot_files")
+          return [path, targetPath].map((entry) => ({
+            path: entry,
+            undecodable: false,
+          }));
+        if (cmd === "git_pr_snapshot_file") {
+          if (args?.filePath === path)
+            return {
+              base64: btoa(source),
+              size: source.length,
+              tooLarge: false,
+            };
+          if (kind === "missing") return null;
+          if (kind === "unsupported")
+            return { base64: null, size: 200_000, tooLarge: true };
+          throw new Error("PRIVATE_ERROR_TEST");
+        }
+        throw new Error("Unexpected command");
+      });
+      installTransport({
+        invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+          run(cmd, args) as Promise<T>,
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture />
+        </QueryClientProvider>,
+      );
+      const code = screen.getByTestId("new-code");
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      await waitFor(() =>
+        expect(navigationDiagnostic).toHaveBeenCalledWith(
+          expect.objectContaining({
+            stage: "api_file",
+            outcome: kind === "failed" ? "failed" : "partial",
+            reason:
+              kind === "missing"
+                ? "snapshot_unavailable"
+                : kind === "unsupported"
+                  ? "unsupported"
+                  : "read_failed",
+          }),
+        ),
+      );
+      expect(JSON.stringify(navigationDiagnostic.mock.calls)).not.toContain(
+        "PRIVATE_ERROR_TEST",
+      );
+    },
+  );
+
   it("records the reference snapshot API failure without its private error payload", async () => {
     vi.stubGlobal("Worker", TestWorker);
     const run = vi.fn(async (_cmd: string, _args?: Record<string, unknown>) => {
@@ -223,9 +376,13 @@ describe("snapshot budget and navigation diagnostics", () => {
     );
   });
 
-  it.each([70, 170])(
-    "reads %i actual dependencies incrementally and logs the exact terminal result",
-    async (count) => {
+  it.each([
+    [70, false],
+    [170, false],
+    [170, true],
+  ] as const)(
+    "handles %i unrelated imports (ambiguous export: %s) with bounded reads",
+    async (count, ambiguous) => {
       vi.stubGlobal("Worker", TestWorker);
       const dependencies = Object.fromEntries(
         Array.from({ length: count }, (_, i) => [
@@ -236,7 +393,10 @@ describe("snapshot budget and navigation diagnostics", () => {
       const targetText =
         Object.keys(dependencies)
           .map((_, i) => 'import "./dep' + i + '";')
-          .join("\n") + "\nexport function total() { return 91; }";
+          .join("\n") +
+        (ambiguous
+          ? "\nfunction total() { return 91; }\nexport { total };"
+          : "\nexport function total() { return 91; }");
       const snapshots: Record<string, string> = {
         [path]: source,
         [targetPath]: targetText,
@@ -279,20 +439,7 @@ describe("snapshot budget and navigation diagnostics", () => {
         navigationDiagnostic.mock.calls
           .map(([event]) => event)
           .findLast((event) => event.stage === "result");
-      if (count === 70) {
-        const view = await screen.findByRole(
-          "region",
-          { name: "Definition" },
-          { timeout: 10000 },
-        );
-        expect(view).toHaveTextContent("return 91");
-        expect(result()).toMatchObject({
-          mode: "definition",
-          stage: "result",
-          outcome: "success",
-          reads: 72,
-        });
-      } else {
+      if (ambiguous) {
         await waitFor(
           () =>
             expect(result()).toMatchObject({
@@ -305,6 +452,19 @@ describe("snapshot budget and navigation diagnostics", () => {
           { timeout: 10000 },
         );
         expect(screen.queryByRole("region", { name: "Definition" })).toBeNull();
+      } else {
+        const view = await screen.findByRole(
+          "region",
+          { name: "Definition" },
+          { timeout: 10000 },
+        );
+        expect(view).toHaveTextContent("return 91");
+        expect(result()).toMatchObject({
+          mode: "definition",
+          stage: "result",
+          outcome: "success",
+          reads: 2,
+        });
       }
       expect(navigationDiagnostic).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { focusImportedSymbol } from "./focus-import";
+import { focusDeclaredExport, focusExplicitReExport } from "./focus-export";
+import { focusImportedSymbol, type ImportRoute } from "./focus-import";
 import {
   DEFINITION_FILE_RE,
   type ReviewDefinitionInput,
@@ -155,7 +156,7 @@ export function resolveReviewDefinition(
 ): ReviewDefinitionResult {
   const focused = focusImportedSymbol(input);
   if (focused) {
-    const result = resolveSnapshotDefinition(focused);
+    const result = resolveSnapshotDefinition(focused, focused.importedExport);
     // The narrowed consumer never supplies a target in its synthetic source.
     // On uncertainty, do not substitute a different package: fall back to
     // the complete immutable snapshot program.
@@ -163,6 +164,7 @@ export function resolveReviewDefinition(
       (target) => target.path !== input.path,
     );
     if (
+      focused.importedExport.moduleOnly ||
       result.read.length ||
       targets.length ||
       result.missingConfigPackages?.length ||
@@ -179,6 +181,7 @@ export function resolveReviewDefinition(
 
 function resolveSnapshotDefinition(
   input: ReviewDefinitionInput,
+  focusedImport?: ImportRoute,
 ): ReviewDefinitionResult {
   const read = new Set<string>();
   const targets: ReviewDefinitionResult["targets"] = [];
@@ -290,6 +293,28 @@ function resolveSnapshotDefinition(
     plugins: [],
     noEmit: true,
   };
+  const requestedExports = new Map<string, string>();
+  const focusedRoutes = new Map<string, ImportRoute>();
+  let moduleTarget: string | undefined;
+  if (focusedImport) focusedRoutes.set(absolute(input.path), focusedImport);
+  function followFocusedRoute(
+    result: ts.ResolvedModuleWithFailedLookupLocations,
+    containing: string,
+    specifier: string,
+  ) {
+    const route = focusedRoutes.get(containing);
+    const next = result.resolvedModule?.resolvedFileName;
+    // A reached module is only narrowed for this single exact symbol chain.
+    if (
+      route?.specifier === specifier &&
+      next &&
+      next !== absolute(input.path)
+    ) {
+      if (route.moduleOnly) moduleTarget = next;
+      else requestedExports.set(next, route.exportName);
+    }
+    return result;
+  }
   const service = ts.createLanguageService({
     ...host,
     getCompilationSettings: () => compilerOptions,
@@ -297,9 +322,23 @@ function resolveSnapshotDefinition(
     getScriptVersion: () => "0",
     getScriptSnapshot: (path) => {
       const text = load(path);
-      return text === undefined
-        ? undefined
-        : ts.ScriptSnapshot.fromString(text);
+      if (text === undefined) return undefined;
+      // Module navigation needs the exact resolved blob, not its dependencies.
+      // The target text is still read and displayed unmodified.
+      if (path === moduleTarget)
+        return ts.ScriptSnapshot.fromString("export {};");
+      const requested = requestedExports.get(path);
+      if (requested !== undefined) {
+        const narrowed = focusExplicitReExport(path, text, requested);
+        if (narrowed) {
+          focusedRoutes.set(path, narrowed.next);
+          return ts.ScriptSnapshot.fromString(narrowed.text);
+        }
+        const declared = focusDeclaredExport(path, text, requested);
+        if (declared !== undefined)
+          return ts.ScriptSnapshot.fromString(declared);
+      }
+      return ts.ScriptSnapshot.fromString(text);
     },
     getCurrentDirectory: () => root,
     getDefaultLibFileName: () => "/lib.d.ts",
@@ -322,13 +361,22 @@ function resolveSnapshotDefinition(
           (direct.resolvedModule &&
             !direct.resolvedModule.resolvedFileName.includes("/node_modules/"))
         )
-          return sourceMapping.redirect(direct);
+          return followFocusedRoute(
+            sourceMapping.redirect(direct),
+            containing,
+            name,
+          );
         const catalog = workspaceCatalog();
         const locations = catalog.roots.get(pkg);
         // An internal package with missing source (or an incomplete inventory)
         // must not fall back to an identically named, unrelated checkout.
         if (!catalog.complete) return { resolvedModule: undefined };
-        if (!locations) return sourceMapping.redirect(direct);
+        if (!locations)
+          return followFocusedRoute(
+            sourceMapping.redirect(direct),
+            containing,
+            name,
+          );
         const workspace = resolveWorkspaceModule(
           name,
           root,
@@ -337,8 +385,10 @@ function resolveSnapshotDefinition(
           sourceMapping.host,
           mode,
         );
-        return sourceMapping.redirect(
-          workspace ?? { resolvedModule: undefined },
+        return followFocusedRoute(
+          sourceMapping.redirect(workspace ?? { resolvedModule: undefined }),
+          containing,
+          name,
         );
       }),
   });
@@ -350,6 +400,43 @@ function resolveSnapshotDefinition(
         absolute(input.path),
         start + input.column,
       ) ?? [];
+    if (focusedImport?.moduleOnly) {
+      if (moduleTarget) {
+        const path = relative(moduleTarget);
+        const text = path === null ? undefined : load(moduleTarget);
+        if (path !== null && text !== undefined) {
+          targets.push({
+            path,
+            line: 1,
+            column: 0,
+            name: focusedImport.specifier,
+          });
+        }
+      } else if (!read.size) {
+        const packageName = bareWorkspacePackage(focusedImport.specifier);
+        if (packageName && !focusedImport.specifier.startsWith("node:")) {
+          const catalog = workspaceCatalog();
+          if (catalog.roots.has(packageName))
+            workspacePackageUnavailable = "internal";
+          else if (!catalog.complete)
+            workspacePackageUnavailable = "incomplete";
+          else
+            unresolvedPackageImport = {
+              packageName,
+              specifier: focusedImport.specifier,
+            };
+        }
+      }
+      return {
+        read: [...read],
+        targets: read.size ? [] : targets,
+        ...(sourceMapping.missingConfigPackages.size
+          ? { missingConfigPackages: [...sourceMapping.missingConfigPackages] }
+          : {}),
+        ...(workspacePackageUnavailable ? { workspacePackageUnavailable } : {}),
+        ...(unresolvedPackageImport ? { unresolvedPackageImport } : {}),
+      };
+    }
     for (const def of definitions) {
       const path = relative(def.fileName);
       if (path === null || !paths.has(path)) continue;

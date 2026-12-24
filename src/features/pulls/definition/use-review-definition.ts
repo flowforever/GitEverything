@@ -507,6 +507,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
         }
         const readStart = Date.now();
         let madeProgress = false;
+        let unavailableReason: NavigationEvent["reason"];
         const log = (
           outcome: NavigationEvent["outcome"],
           failure?: NavigationEvent["reason"],
@@ -532,14 +533,25 @@ export function useReviewDefinition(scope: DefinitionScope) {
             if (!mode && isWorkspaceManifest(name)) manifestReadCount++;
             else readCount++;
           }
-          let loaded: (readonly [string, string | null])[];
+          let loaded: (readonly [
+            string,
+            string | null,
+            NavigationEvent["reason"]?,
+          ])[];
           try {
             loaded = await awaitNavigation(task.signal, () =>
               Promise.all(
                 batch.map(async (name) => {
                   try {
                     const source = sourceReaders.get(name);
-                    if (source) return [name, await source.read(name)] as const;
+                    if (source) {
+                      const value = await source.read(name);
+                      return [
+                        name,
+                        value,
+                        value === null ? "read_failed" : undefined,
+                      ] as const;
+                    }
                     const data = scope.local
                       ? await gitCodeSnapshotFile(scope.repoPath, sha, name)
                       : await client.fetchQuery(
@@ -550,10 +562,19 @@ export function useReviewDefinition(scope: DefinitionScope) {
                             scope.lens,
                           ),
                         );
-                    return [name, decode(data)] as const;
+                    const value = decode(data);
+                    return [
+                      name,
+                      value,
+                      value === null
+                        ? data === null
+                          ? "snapshot_unavailable"
+                          : "unsupported"
+                        : undefined,
+                    ] as const;
                   } catch (error) {
                     if (!mode) throw error;
-                    return [name, null] as const;
+                    return [name, null, "read_failed"] as const;
                   }
                 }),
               ),
@@ -572,7 +593,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
             log("cancelled");
             return false;
           }
-          for (const [name, value] of loaded) {
+          for (const [name, value, failure] of loaded) {
+            // Report a genuine failed request ahead of unavailable or
+            // unsupported content. Never include the path or payload.
+            if (failure === "read_failed" || !unavailableReason)
+              unavailableReason = failure;
             if (chars + (value?.length ?? 0) > maxChars) {
               budgetReason = "char_limit";
               log("partial", budgetReason);
@@ -588,12 +613,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
           take.some((name) => files[name] === null);
         log(
           incomplete ? "partial" : "success",
-          incomplete
-            ? (budgetReason ??
-                (take.some((name) => files[name] === null)
-                  ? "read_failed"
-                  : undefined))
-            : undefined,
+          incomplete ? (budgetReason ?? unavailableReason) : undefined,
         );
         return madeProgress;
       }

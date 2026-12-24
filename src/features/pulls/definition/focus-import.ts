@@ -10,8 +10,17 @@ import type { ReviewDefinitionInput } from "./review-definition-types";
  * The reduced source is used only in the private resolver, never displayed
  * or saved. Use the same file path (and hence same config and package mode).
  */
+export type ImportRoute =
+  | { specifier: string; exportName: string; moduleOnly?: false }
+  | { specifier: string; moduleOnly: true };
+
 type Focus = Pick<ReviewDefinitionInput, "line" | "column" | "lineText"> & {
   text: string;
+  route: ImportRoute;
+};
+
+export type FocusedImport = ReviewDefinitionInput & {
+  importedExport: ImportRoute;
 };
 // A worker is dedicated to one operation. Retain only the most recent
 // exact input's binding proof, never cache a resolved target or path by name.
@@ -28,7 +37,7 @@ let last:
 
 export function focusImportedSymbol(
   input: ReviewDefinitionInput,
-): ReviewDefinitionInput | null {
+): FocusedImport | null {
   if (input.mode) return null;
   const source = input.files[input.path];
   if (!source || !source.includes("import")) return null;
@@ -50,10 +59,11 @@ export function focusImportedSymbol(
     };
   }
   if (!last.focus) return null;
-  const { text, ...position } = last.focus;
+  const { text, route, ...position } = last.focus;
   return {
     ...input,
     ...position,
+    importedExport: route,
     files: { ...input.files, [input.path]: text },
   };
 }
@@ -74,6 +84,30 @@ function deriveFocus(
   )
     return null;
   const offset = start + input.column;
+  // A click in the literal itself addresses the module, not an arbitrarily
+  // chosen symbol exported from it. Narrow the consumer to that exact import.
+  for (const statement of file.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
+    const module = statement.moduleSpecifier;
+    if (offset >= module.getStart(file) && offset < module.end) {
+      const text = statement.getText(file);
+      const prefix = text
+        .slice(0, offset - statement.getStart(file))
+        .split(/\r?\n/);
+      const line = prefix.length;
+      return {
+        text,
+        line,
+        column: prefix.at(-1)?.length ?? 0,
+        lineText: text.split(/\r?\n/)[line - 1],
+        route: { specifier: module.text, moduleOnly: true },
+      };
+    }
+  }
   function identifierAt(node: ts.Node): ts.Identifier | undefined {
     if (offset < node.getStart(file) || offset >= node.end) return undefined;
     return ts.isIdentifier(node) ? node : node.forEachChild(identifierAt);
@@ -87,7 +121,10 @@ function deriveFocus(
     ts.isIdentifier(identifier.parent.expression);
   const binding = property
     ? (identifier.parent as ts.PropertyAccessExpression).expression
-    : identifier;
+    : ts.isImportSpecifier(identifier.parent) &&
+        identifier.parent.propertyName === identifier
+      ? identifier.parent.name
+      : identifier;
 
   // Avoid a second program for ordinary lexical variables and class members.
   const hasImport = file.statements.some((statement) => {
@@ -148,5 +185,13 @@ function deriveFocus(
     line: text.split("\n").length,
     column: property ? binding.getText(file).length + 1 : 0,
     lineText: usage,
+    route: {
+      exportName: property
+        ? identifier.text
+        : ts.isImportSpecifier(declaration)
+          ? (declaration.propertyName ?? declaration.name).text
+          : "default",
+      specifier: cursor.moduleSpecifier.text,
+    },
   };
 }
