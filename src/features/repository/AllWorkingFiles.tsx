@@ -9,6 +9,7 @@ import {
   FileTreeFolderGlyph,
   FileTreeGuides,
   FileTreeName,
+  fileTreeMaxDepth,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
@@ -204,6 +205,7 @@ export function AllWorkingFiles({
     [matches, folded, tree],
   );
   const allRows = useMemo(() => treeRows(matches, new Set(), true), [matches]);
+  const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroll.current,
@@ -369,13 +371,13 @@ export function AllWorkingFiles({
                   )}
                   style={{
                     transform: `translateY(${virtual.start}px)`,
-                    ...fileTreeRowStyle(row.depth),
+                    ...fileTreeRowStyle(row.depth, maxDepth),
                   }}
                 >
-                  <FileTreeGuides depth={row.depth} />
+                  <FileTreeGuides depth={row.depth} maxDepth={maxDepth} />
                   <button
                     type="button"
-                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-full min-w-0 flex-1 items-center gap-1.5 @max-[220px]/review-file-tree:gap-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     data-inventory-row={row.id}
                     title={row.file?.path ?? row.dir}
                     disabled={row.file?.undecodable}
@@ -386,13 +388,15 @@ export function AllWorkingFiles({
                     {row.dir ? (
                       <>
                         <FileTreeFolderGlyph expanded={!folded.has(row.dir)} />
-                        <span className="min-w-0 flex-1 truncate font-medium">
-                          {row.label}
-                        </span>
+                        <FileTreeName
+                          label={row.label}
+                          ariaHidden={false}
+                          className="font-medium"
+                        />
                       </>
                     ) : (
                       <>
-                        <FileTreeFileGlyph path={path} />
+                        <FileTreeFileGlyph path={path} tree={tree} />
                         <span className="sr-only">{path}</span>
                         <FileTreeName label={row.label} />
                         <DiffStatSlot

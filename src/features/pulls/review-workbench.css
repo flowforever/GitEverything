@@ -327,11 +327,6 @@
   padding-inline-end: 0.375rem;
 }
 
-.review-workbench-panes [role="treeitem"][aria-selected="true"] {
-  box-shadow: inset 2px 0 var(--primary);
-  color: var(--primary);
-}
-
 .review-workbench-file-controls {
   min-height: 2.625rem;
   background: var(--review-base);

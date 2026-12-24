@@ -1,5 +1,7 @@
 # Review Page
 
+In Tree view, file and folder icons align at each displayed directory level, including compacted paths. Indentation and thin directory guides adapt to the pane width. Long names truncate at the end; hover a row for the full path. The selected file is highlighted without a heavy edge stripe.
+
 In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file. **Reveal current file** scrolls to the open file in either layout; in Tree view it expands only the folders on that path.
 
 In the Review toolbar, the **Open locally** folder icon opens a menu that separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.
@@ -37,9 +39,7 @@ In Conversation, selecting **Close** opens a centered confirmation with the MR n
 
 In Conversation, open **Labels** and type in **Search labels** to filter by name. Scroll the results to reach more labels. Filtering preserves your selections; changes apply when you close the picker.
 
-In **Changes**, click the layout icon to switch between full paths and folders. The icon shows the current layout. The **All files** icon changes the file scope independently. Changing the layout keeps the selected file and diff. Right-click a file and choose **Copy file path** to copy its path relative to the repository. The file list uses the same icon for each file type in both scopes. Folders use a neutral outline. Hover or focus a row to see its full path. Unchanged files open a read-only source preview and have no added/deleted line totals.
-
-![File types and aligned change counts in the Review file list](../assets/screenshots/review-file-type-icons.webp)
+In **Changes**, click the layout icon to switch between full paths and folders. The icon shows the current layout. The **All files** icon changes the file scope independently. Changing the layout keeps the selected file and diff. Right-click a file and choose **Copy file path** to copy its path relative to the repository. Both scopes use GitLab’s file-type icons and filename mapping. A neutral open or closed folder outline shows whether a directory is expanded. Hover or focus a row to see its full path. Unchanged files open a read-only source preview and have no added/deleted line totals.
 
 Keep multiple MRs open. To compare them side by side, use **Open in New Window** from a review tab's context menu; reopening the same MR should focus the existing view. An Activity notification for a detached MR focuses that window and opens the requested Review section or conversation instead of creating another tab. The selected Review tab grows to show more of its title and scrolls into view. The available rail width caps how far it can grow. Keep unsent comments and check the MR, pipelines, and project permissions before posting, approving, or merging.
 

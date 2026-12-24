@@ -18,6 +18,7 @@ import {
   FileTreeFolderGlyph,
   FileTreeGuides,
   FileTreeName,
+  fileTreeMaxDepth,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
@@ -145,6 +146,11 @@ export function PrFilesTree({
   const allRows = useMemo(
     () => flattenPathTree(files, (file) => file.path, new Set<string>()),
     [files],
+  );
+  const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
+  const statStyle = useMemo(
+    () => reviewFileStatStyle(files, binaryPaths),
+    [files, binaryPaths],
   );
   const rows = useMemo(
     () =>
@@ -371,7 +377,7 @@ export function PrFilesTree({
               }
               tabIndex={index === focusIndex ? 0 : -1}
               className={fileTreeRowClass(selected)}
-              style={{ ...fileTreeRowStyle(row.depth), ...style }}
+              style={{ ...fileTreeRowStyle(row.depth, maxDepth), ...style }}
               onFocus={() => rememberCursor(row)}
               onMouseEnter={
                 row.kind === "leaf" && !row.item.sourceOnly && onHoverPath
@@ -382,18 +388,19 @@ export function PrFilesTree({
                 row.kind === "folder" ? toggleFolder(row) : activate(row)
               }
             >
-              <FileTreeGuides depth={row.depth} />
+              <FileTreeGuides depth={row.depth} maxDepth={maxDepth} />
               {row.kind === "folder" ? (
                 <>
                   <FileTreeFolderGlyph expanded={expanded} />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {label}
-                  </span>
+                  <FileTreeName label={label} className="font-medium" />
                   {containsChanges && <span className="sr-only">Changes</span>}
                 </>
               ) : (
                 <>
-                  <FileTreeFileGlyph path={row.item.path} />
+                  <FileTreeFileGlyph
+                    path={row.item.path}
+                    tree={layout === "tree"}
+                  />
                   <span className="sr-only">
                     {layout === "tree"
                       ? row.item.path.slice(
@@ -408,6 +415,7 @@ export function PrFilesTree({
                     file={row.item}
                     isBinary={binaryPaths?.has(row.item.path) ?? false}
                     sourceLabel={sourceLabel}
+                    statStyle={statStyle}
                   />
                 </>
               )}
@@ -506,16 +514,19 @@ function PrFileStatus({
   file,
   isBinary,
   sourceLabel,
+  statStyle,
 }: {
   file: PrTreeFile;
   isBinary: boolean;
   sourceLabel: string;
+  statStyle: CSSProperties;
 }) {
   const t = useT();
   return (
     <span
       data-file-tree-status
-      className="w-[10.2ch] shrink-0 text-right tabular-nums"
+      className="shrink-0 text-right tabular-nums"
+      style={statStyle}
     >
       {file.sourceOnly && (
         <span className="sr-only">
@@ -544,7 +555,9 @@ function PrFileStatus({
           format={reviewFileCount}
           className={cn(
             "w-full min-w-0 text-right",
-            !file.sourceOnly && !isBinary && "grid grid-cols-2",
+            !file.sourceOnly &&
+              !isBinary &&
+              "grid grid-cols-[var(--review-stat-added)_var(--review-stat-deleted)] gap-x-1",
           )}
         />
       )}
@@ -559,6 +572,26 @@ const compactFileCount = new Intl.NumberFormat("en", {
 
 function reviewFileCount(count: number) {
   return count < 10000 ? String(count) : compactFileCount.format(count);
+}
+
+function reviewFileStatStyle(
+  files: PrTreeFile[],
+  binaryPaths?: ReadonlySet<string>,
+): CSSProperties {
+  let added = 3;
+  let deleted = 3;
+  for (const file of files) {
+    if (file.sourceOnly || file.statsUnknown || binaryPaths?.has(file.path))
+      continue;
+    // One extra character for the sign; the entire list shares column widths.
+    added = Math.max(added, reviewFileCount(file.additions).length + 1);
+    deleted = Math.max(deleted, reviewFileCount(file.deletions).length + 1);
+  }
+  return {
+    width: `calc(${added + deleted}ch + 0.25rem)`,
+    "--review-stat-added": `${added}ch`,
+    "--review-stat-deleted": `${deleted}ch`,
+  } as CSSProperties;
 }
 
 /** Large repository trees keep only the viewport and roving tab stop mounted. */

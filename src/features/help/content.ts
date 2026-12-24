@@ -1772,8 +1772,9 @@ The **MR Link** external-link toolbar icon opens the current MR in your browser.
 In **Changes**, click the layout icon to switch between a flat path list
 and folders. The icon shows the current layout. The leftmost icon switches between changed files and **All
 files** without changing the layout; hover it to see the current scope.
-Right-click a file to copy its repository-relative path. Up/down arrows move
-between changed files, skipping unchanged source files.
+File types use GitLab icons; neutral open and closed folder shapes show the
+expanded state. Right-click a file to copy its repository-relative path.
+Up/down arrows move between changed files, skipping unchanged source files.
 In Tree view, the list
 expands the selected file's parents and scrolls it into view. Left/right arrows
 beside those controls move back and forward through visited files, restoring the

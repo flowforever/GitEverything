@@ -4,7 +4,6 @@ import {
   CaretDownIcon,
   CaretRightIcon,
   CrosshairSimpleIcon,
-  FolderIcon,
 } from "@phosphor-icons/react";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ReviewFileIcon } from "@/features/pulls/ReviewFileIcon";
+import {
+  ReviewFileIcon,
+  ReviewFolderIcon,
+} from "@/features/pulls/ReviewFileIcon";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 
@@ -21,32 +23,57 @@ import { cn } from "@/lib/utils";
 // Selection, Git mutations and keyboard semantics remain owned by their views.
 export function fileTreeRowClass(selected: boolean) {
   return cn(
-    "relative flex h-7 w-full min-w-0 items-center gap-1.5 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+    "relative flex h-7 w-full min-w-0 items-center gap-1.5 @max-[220px]/review-file-tree:gap-1 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
     selected
       ? "rounded-md bg-primary/10 font-semibold text-primary"
       : "text-foreground hover:bg-muted/60",
   );
 }
 
-export function fileTreeRowStyle(depth: number): CSSProperties {
+export function fileTreeMaxDepth(rows: readonly { depth: number }[]): number {
+  return rows.reduce((max, row) => Math.max(max, row.depth), 0);
+}
+
+function fileTreeIndent(depth: number, maxDepth: number) {
+  const budget = (depth * 18) / Math.max(4, maxDepth);
+  return `min(${depth * 12}px, ${budget}cqi)`;
+}
+
+export function fileTreeRowStyle(
+  depth: number,
+  maxDepth: number,
+): CSSProperties {
+  // Share one step across the whole tree, including in narrow panes. Budget
+  // indentation proportionally rather than flattening deeper levels at a cap.
   return {
-    paddingInlineStart: `calc(8px + min(${Math.min(depth, 4) * 10}px, 9cqi))`,
+    paddingInlineStart: `calc(8px + ${fileTreeIndent(depth, maxDepth)})`,
   };
 }
 
-export function FileTreeGuides({ depth }: { depth: number }) {
-  const visible = Math.min(depth, 4);
-  return Array.from({ length: visible }, (_, level) => (
+export function FileTreeGuides({
+  depth,
+  maxDepth,
+}: {
+  depth: number;
+  maxDepth: number;
+}) {
+  // Guides sit in the center of each ancestor's indent lane, so they cannot
+  // cross a child icon even when a narrow pane scales the indentation down.
+  return Array.from({ length: depth }, (_, level) => (
     <span
-      key={`guide-${level}`}
+      key={level}
       aria-hidden="true"
+      data-file-tree-guide
       className="pointer-events-none absolute inset-y-0 border-s border-border/60"
       style={{
-        insetInlineStart: `calc(10px + min(${level * 10}px, ${(level * 9) / visible}cqi))`,
+        insetInlineStart: `calc(8px + ${fileTreeIndent(level + 0.5, maxDepth)})`,
       }}
     />
   ));
 }
+
+const TREE_CARET_SLOT =
+  "size-3 shrink-0 @max-[220px]/review-file-tree:size-2.5";
 
 export function FileTreeFolderGlyph({ expanded }: { expanded: boolean }) {
   const Caret = expanded ? CaretDownIcon : CaretRightIcon;
@@ -54,43 +81,53 @@ export function FileTreeFolderGlyph({ expanded }: { expanded: boolean }) {
     <>
       <Caret
         aria-hidden="true"
-        className="size-3 shrink-0 text-muted-foreground"
+        className={cn(TREE_CARET_SLOT, "text-muted-foreground")}
       />
-      <FolderIcon
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
+      <ReviewFolderIcon expanded={expanded} />
     </>
   );
 }
 
-export function FileTreeFileGlyph({ path }: { path: string }) {
+export function FileTreeFileGlyph({
+  path,
+  tree,
+}: {
+  path: string;
+  tree: boolean;
+}) {
   return (
     <>
       <span
         aria-hidden="true"
-        className="size-3 shrink-0 @max-[220px]/review-file-tree:hidden"
+        className={cn(
+          TREE_CARET_SLOT,
+          !tree && "@max-[220px]/review-file-tree:hidden",
+        )}
       />
       <ReviewFileIcon path={path} />
     </>
   );
 }
 
-export function FileTreeName({ label }: { label: string }) {
-  const dot = label.lastIndexOf(".");
-  const suffix = dot > 0 && label.length - dot <= 10 ? label.slice(dot) : "";
+export function FileTreeName({
+  label,
+  title,
+  ariaHidden = true,
+  className,
+}: {
+  label: string;
+  title?: string;
+  ariaHidden?: boolean;
+  className?: string;
+}) {
   return (
     <span
-      aria-hidden="true"
+      aria-hidden={ariaHidden || undefined}
       data-file-tree-name
-      className="flex min-w-0 flex-1"
+      className={cn("min-w-0 flex-1 truncate", className)}
+      title={title}
     >
-      <span className="min-w-0 truncate">
-        {suffix ? label.slice(0, -suffix.length) : label}
-      </span>
-      {suffix && (
-        <span className="max-w-[45%] shrink-0 truncate">{suffix}</span>
-      )}
+      {label}
     </span>
   );
 }

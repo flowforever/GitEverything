@@ -1,0 +1,1 @@
+- Use GitLab file-type icons and open/closed folder outlines consistently in the MR, commit and working Changes file lists.

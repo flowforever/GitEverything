@@ -35,12 +35,13 @@ import {
   FileTreeDirectoryActions,
   FileTreeFolderGlyph,
   FileTreeGuides,
+  FileTreeName,
+  fileTreeMaxDepth,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
 import { InfoNote } from "@/components/info-note";
 import { usePanelPortalContainer } from "@/components/panel-portal";
-import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -509,6 +510,7 @@ function buildChangeRows(
   // mode swaps each section's flat run for a compacted directory tree; the
   // filter has already been applied, so folder counts describe what's listed.
   const flatRows: FlatRow[] = [];
+  let maxTreeDepth = 0;
   function pushSection(
     section: "staged" | "unstaged",
     sectionEntries: FileEntry[],
@@ -516,14 +518,19 @@ function buildChangeRows(
     if (sectionEntries.length === 0) return;
     const staged = section === "staged";
     flatRows.push({ type: "header", section, count: sectionEntries.length });
+    // The indent step stays stable even if deep folders/sections are collapsed.
+    const uncollapsedRows = flattenPathTree(
+      sectionEntries,
+      (e) => e.path,
+      new Set(),
+    );
+    if (treeMode) {
+      maxTreeDepth = Math.max(maxTreeDepth, fileTreeMaxDepth(uncollapsedRows));
+    }
     // Before the view-mode branch, so a collapsed section hides in both modes.
     if (collapsedSections.has(section)) return;
     if (!treeMode) {
-      for (const row of flattenPathTree(
-        sectionEntries,
-        (e) => e.path,
-        new Set(),
-      ))
+      for (const row of uncollapsedRows)
         if (row.kind === "leaf")
           flatRows.push({ type: "file", entry: row.item, staged });
       return;
@@ -531,11 +538,10 @@ function buildChangeRows(
     const collapsed = sectionCollapsed(collapsedFolders, section);
     // A rename is placed by its NEW path; the old one is only the label's left
     // half, and the row's identity is the new path everywhere else too.
-    for (const row of flattenPathTree(
-      sectionEntries,
-      (e) => e.path,
-      collapsed,
-    )) {
+    const treeRows = collapsed.size
+      ? flattenPathTree(sectionEntries, (e) => e.path, collapsed)
+      : uncollapsedRows;
+    for (const row of treeRows) {
       if (row.kind === "folder") {
         flatRows.push({
           type: "folder",
@@ -577,6 +583,7 @@ function buildChangeRows(
     unstagedEntries,
     stagedEntries,
     flatRows,
+    maxTreeDepth,
     navRows,
     navFileKeys,
     advanceEligible,
@@ -945,6 +952,7 @@ export function ChangesPanel({
     unstagedEntries,
     stagedEntries,
     flatRows,
+    maxTreeDepth,
     navRows,
     navFileKeys,
     advanceEligible,
@@ -3184,7 +3192,7 @@ export function ChangesPanel({
           }, ${row.collapsed ? "collapsed" : "expanded"}`}
           tabIndex={rowKeyOf(row) === tabStopKey ? 0 : -1}
           className={cn(fileTreeRowClass(false), "cursor-pointer")}
-          style={fileTreeRowStyle(row.depth)}
+          style={fileTreeRowStyle(row.depth, maxTreeDepth)}
           onClick={() => handleFolderActivate(row)}
           onKeyDown={(e) => {
             // Chords pass to the window listener (the commit shortcut).
@@ -3195,12 +3203,12 @@ export function ChangesPanel({
             }
           }}
         >
-          <FileTreeGuides depth={row.depth} />
+          <FileTreeGuides depth={row.depth} maxDepth={maxTreeDepth} />
           <FileTreeFolderGlyph expanded={!row.collapsed} />
-          <PathText
-            path={row.label}
+          <FileTreeName
+            label={row.label}
             title={row.path}
-            className="min-w-0 flex-1 font-medium"
+            className="font-medium"
           />
           {visibility.ruleFor(row.path, true) && (
             <EyeSlashIcon
@@ -3238,7 +3246,8 @@ export function ChangesPanel({
         }
         tabStop={keyOf(row.entry.path, row.staged) === tabStopKey}
         treeDisplay={treeMode}
-        indentPx={treeMode ? (row.depth ?? 0) * 10 : undefined}
+        treeDepth={treeMode ? row.depth : undefined}
+        maxTreeDepth={maxTreeDepth}
         onSelect={handleSelect}
         onToggle={handleToggle}
         onOpen={openRow}
