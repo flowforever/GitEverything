@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -212,7 +213,8 @@ describe("go to definition in a Review tab", () => {
       </QueryClientProvider>,
     );
     const host = await screen.findByLabelText("File content");
-    fireEvent.keyDown(host, { key: "f", metaKey: isMac, ctrlKey: !isMac });
+    const modifier = isMac ? "Meta" : "Control";
+    await userEvent.keyboard(`{${modifier}>}f{/${modifier}}`);
     const input = screen.getByRole("searchbox", { name: "Find in file" });
     fireEvent.change(input, { target: { value: "'test'" } });
     expect(await screen.findByText("1 of 2")).toBeVisible();
@@ -273,8 +275,8 @@ describe("go to definition in a Review tab", () => {
     fireEvent.contextMenu(code);
     fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
     const view = await screen.findByRole("region", { name: "Definition" });
-    const chord = { key: "f", metaKey: isMac, ctrlKey: !isMac };
-    fireEvent.keyDown(document.activeElement ?? view, chord);
+    const modifier = isMac ? "Meta" : "Control";
+    await userEvent.keyboard(`{${modifier}>}f{/${modifier}}`);
     const input = within(view).getByRole("searchbox", { name: "Find in file" });
     expect(screen.getAllByRole("searchbox")).toHaveLength(1);
     fireEvent.change(input, { target: { value: "needle" } });
