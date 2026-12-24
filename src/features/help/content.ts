@@ -447,7 +447,7 @@ destination is reused only after its origin is verified. When no matching checko
 is found, choose an existing one or clone the project to continue. Opening a
 detail tab does not check out a branch.
 
-Switch tabs to keep several MRs available. The pinned **My works** tab keeps the
+Switch tabs to keep several MRs available. Open tabs for the same remote repository stay together, with repository pages before their MR tabs, in all three layouts. The pinned **My works** tab keeps the
 home filter and scroll position. The adjacent pinned **Repositories** tab opens
 the repository chooser while keeping your MR tabs open. Detail tabs retain their section and selected
 diff, and unfinished comments remain attached to their own MR. Closing a tab

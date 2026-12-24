@@ -57,6 +57,8 @@ export interface RepositoryDocument {
   repoName: string;
   viewState?: RepositoryDocumentView;
   sourceSnapshot?: RepositorySourceSnapshot;
+  /** Verified remote identity; null means no origin, undefined means not read yet. */
+  originKey?: string | null;
 }
 
 export type WorkDocumentTab =
@@ -87,6 +89,13 @@ export const repositoryDocumentId = (
     : JSON.stringify(["repository", normalized]);
 };
 
+/** Full remote authority and project path, never the checkout or display name. */
+export function remoteGroupKey(authority: string, path: string): string | null {
+  return authority && path
+    ? JSON.stringify(["remote", authority.toLowerCase(), path])
+    : null;
+}
+
 export function workDocumentTabs(state: WorkDocuments): WorkDocumentTab[] {
   const byId = new Map<string, WorkDocumentTab>();
   for (const document of state.documents) {
@@ -105,7 +114,42 @@ export function workDocumentTabs(state: WorkDocuments): WorkDocumentTab[] {
       byId.delete(id);
     }
   }
-  return [...ordered, ...byId.values()];
+  const groups = new Map<string, WorkDocumentTab[]>();
+  const mrKey = (doc: MrDocument) => remoteGroupKey(doc.host, doc.repoFullName);
+  for (const tab of [...ordered, ...byId.values()]) {
+    let key: string | null | undefined;
+    if (tab.kind === "mr") {
+      key = mrKey(tab.document);
+    } else {
+      key = tab.document.originKey;
+      if (key === undefined) {
+        // Until the origin query returns, an unambiguous exact checkout
+        // can already associate the local tab with its MR.
+        const checkoutId = repositoryDocumentId({
+          repoPath: tab.document.repoPath,
+        });
+        const candidates = new Set(
+          state.documents
+            .filter(
+              (doc) =>
+                repositoryDocumentId({ repoPath: doc.repoPath }) === checkoutId,
+            )
+            .map(mrKey),
+        );
+        if (candidates.size === 1) key = candidates.values().next().value;
+      }
+    }
+    const group = key ?? tab.id;
+    const entries = groups.get(group) ?? [];
+    entries.push(tab);
+    groups.set(group, entries);
+  }
+  // First appearance determines group order. Keep the existing order within
+  // each kind, while putting repository tabs before their reviews.
+  return [...groups.values()].flatMap((entries) => [
+    ...entries.filter((tab) => tab.kind === "repository"),
+    ...entries.filter((tab) => tab.kind === "mr"),
+  ]);
 }
 
 export function focusedRepositorySource(
@@ -245,7 +289,9 @@ export function openDocument(
       : [...state.documents, doc],
     ...(state.order
       ? {
-          order: found ? state.order : [...state.order, id],
+          order: found
+            ? state.order
+            : [...workDocumentTabs(state).map((tab) => tab.id), id],
         }
       : {}),
   };
