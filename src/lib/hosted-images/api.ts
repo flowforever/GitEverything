@@ -51,3 +51,29 @@ export const ghHostedImage = async (
     signal.removeEventListener("abort", withdraw);
   }
 };
+
+/** The backend pins GitLab attachment reads to the repository's own origin. */
+export async function glabHostedImage(
+  repoPath: string,
+  url: string,
+  signal?: AbortSignal,
+): Promise<HostedImage> {
+  signal?.throwIfAborted();
+  const requestId = crypto.randomUUID();
+  const read = invoke<HostedImage>("gitlab_hosted_image", {
+    repoPath,
+    url,
+    requestId,
+  });
+  const withdraw = () => {
+    void invoke<void>("github_hosted_image_cancel", { requestId }).catch(
+      () => undefined,
+    );
+  };
+  signal?.addEventListener("abort", withdraw, { once: true });
+  try {
+    return await read;
+  } finally {
+    signal?.removeEventListener("abort", withdraw);
+  }
+}

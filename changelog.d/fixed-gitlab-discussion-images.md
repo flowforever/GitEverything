@@ -1,0 +1,1 @@
+- Show supported GitLab MR discussion image attachments inline through the existing GitLab CLI sign-in, with clear reasons for unavailable images.

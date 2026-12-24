@@ -37,6 +37,12 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
+    GitlabAttachmentApiLoaded,
+    GitlabAttachmentApiFailed,
+    GitlabAttachmentApiRefused,
+    GitlabAttachmentApiTooLarge,
+    GitlabAttachmentApiNotImage,
+    MarkdownImage(MarkdownImageDiagnostic),
     Navigation(NavigationDiagnostic),
 }
 
@@ -57,8 +63,40 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
+            Self::GitlabAttachmentApiLoaded => "gitlab_attachment.api_loaded",
+            Self::GitlabAttachmentApiFailed => "gitlab_attachment.api_failed",
+            Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
+            Self::GitlabAttachmentApiTooLarge => "gitlab_attachment.api_too_large",
+            Self::GitlabAttachmentApiNotImage => "gitlab_attachment.api_not_image",
+            Self::MarkdownImage(_) => "markdown_image",
             Self::Navigation(_) => "navigation",
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownImageStage {
+    Start,
+    Result,
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkdownImageDiagnostic {
+    stage: MarkdownImageStage,
+    elapsed_ms: u32,
+    total: u32,
+    loaded: u32,
+}
+
+impl MarkdownImageDiagnostic {
+    fn bounded(mut self) -> Self {
+        self.elapsed_ms = self.elapsed_ms.min(3_600_000);
+        self.total = self.total.min(16_384);
+        self.loaded = self.loaded.min(self.total);
+        self
     }
 }
 
@@ -243,12 +281,13 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
     if let Some(event) = event {
         let event = match event {
             DiagnosticEvent::Navigation(details) => DiagnosticEvent::Navigation(details.bounded()),
+            DiagnosticEvent::MarkdownImage(details) => DiagnosticEvent::MarkdownImage(details.bounded()),
             event => event,
         };
         // Distinct user navigation attempts and aggregate API outcomes should
         // remain distinguishable even when repeated within thirty seconds.
         // Keep the original coalescing behaviour for other event types.
-        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_))
+        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_))
             && records.iter().rev().take_while(|r| r.at >= now - 30_000).any(|r| r.event == event);
         if !duplicate {
             records.push(Record { at: now, event });
@@ -302,6 +341,12 @@ fn render_report(
             // errors or an opaque request/response string into a report.
             let json = serde_json::to_string(&details.bounded())
                 .map_err(|_| "Could not render navigation diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        if let DiagnosticEvent::MarkdownImage(details) = r.event {
+            let json = serde_json::to_string(&details.bounded())
+                .map_err(|_| "Could not render image diagnostics.")?;
             line.push(' ');
             line.push_str(&json);
         }
@@ -438,6 +483,17 @@ mod tests {
         assert!(serde_json::from_str::<Record>(
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
+    }
+
+    #[test]
+    fn markdown_image_report_uses_only_bounded_fields() {
+        let value = serde_json::json!({"markdown_image":{"stage":"result","elapsed_ms":4000000,"total":20000,"loaded":20001}});
+        let event: DiagnosticEvent = serde_json::from_value(value).unwrap();
+        let DiagnosticEvent::MarkdownImage(details) = event else { panic!("wrong event"); };
+        assert_eq!(details.bounded().total, 16384);
+        assert_eq!(details.bounded().loaded, 16384);
+        assert_eq!(details.bounded().elapsed_ms, 3600000);
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"markdown_image":{"stage":"result","elapsed_ms":1,"total":1,"loaded":0,"url":"private"}})).is_err());
     }
 
     fn navigation_event() -> DiagnosticEvent {

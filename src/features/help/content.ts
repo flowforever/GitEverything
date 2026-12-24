@@ -2210,8 +2210,9 @@ the repository, or GitLab CLI 1.91 or newer; Bitbucket has no image attachments.
 GitHub CLI sign-in types, attaching needs GitHub CLI 2.103.2 or newer, and the app says so
 when you post. Where they aren't available, the button stays visible, disabled, and says
 why. An image file dropped on the window isn't attached; the app reminds you to paste it or
-use **Attach image**. An image posted to GitLab shows here as its alt text with a note that
-it can't load in this view; GitLab shows the picture itself. On GitHub.com and GitHub
+use **Attach image**. GitLab Discussion images load inline using your existing GitLab CLI sign-in on
+servers supporting the project upload download API (GitLab 17.4 or newer).
+An unavailable or oversized attachment shows a short reason. On GitHub.com and GitHub
 Enterprise Cloud, an attached image that GitHub hosts at a \`user-attachments\` link loads
 through your GitHub CLI sign-in, so it shows in a private repository too. That covers issue
 and pull request descriptions, comments, review threads, discussions and release notes, both

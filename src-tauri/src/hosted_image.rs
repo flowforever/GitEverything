@@ -697,6 +697,153 @@ pub async fn github_hosted_image(
     Ok(race_withdrawable(guard, work).await)
 }
 
+/// Parse a single encoded filename, rejecting separators and escaping twice.
+fn upload_filename(raw: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut input = raw.bytes();
+    while let Some(b) = input.next() {
+        let b = if b == b'%' {
+            let hi = (input.next()? as char).to_digit(16)?;
+            let lo = (input.next()? as char).to_digit(16)?;
+            (hi * 16 + lo) as u8
+        } else { b };
+        if b < 32 || b == 127 || matches!(b, b'/' | b'\\' | b'%' | b'?' | b'#' | b'{' | b'}') {
+            return None;
+        }
+        bytes.push(b);
+    }
+    let filename = String::from_utf8(bytes).ok()?;
+    if filename.is_empty() || filename == "." || filename == ".." || filename.len() > 1024 {
+        return None;
+    }
+    Some(crate::forge::encode_query_value(&filename))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct GitLabUpload {
+    secret: String,
+    filename: String,
+    project_id: Option<u64>,
+}
+
+/// Only the documented raw upload href, a same-project fully-qualified path,
+/// or GitLab's rendered /-/project/<id> form. A numeric ID is verified separately.
+fn gitlab_upload(raw: &str, base: &str, project: &str) -> Option<GitLabUpload> {
+    if raw.len() > 4096 || raw.chars().any(char::is_control) || raw.contains(['\\', '?', '#']) {
+        return None;
+    }
+    let path = if raw.starts_with("http://") || raw.starts_with("https://") {
+        let url = Url::parse(raw).ok()?;
+        let expected = Url::parse(base).ok()?;
+        if url.origin() != expected.origin() || !url.username().is_empty() || url.password().is_some() {
+            return None;
+        }
+        // Retain original path bytes so URL-parser dot normalization cannot hide traversal.
+        raw.split_once("://")?.1.split_once('/')?.1
+    } else {
+        raw.strip_prefix('/')?
+    };
+    let (prefix, tail) = path.rsplit_once("uploads/")?;
+    let project_id = if prefix.is_empty() || prefix == format!("{project}/") || prefix == format!("{project}/-/") {
+        None
+    } else {
+        let id = prefix.strip_prefix("-/project/")?.strip_suffix('/')?.parse::<u64>().ok()?;
+        if id == 0 { return None; }
+        Some(id)
+    };
+    let (secret, filename) = tail.split_once('/')?;
+    if secret.len() != 32 || !secret.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
+    Some(GitLabUpload { secret: secret.to_owned(), filename: upload_filename(filename)?, project_id })
+}
+
+#[cfg(test)]
+mod gitlab_upload_tests {
+    use super::*;
+
+    const BASE: &str = "https://gitlab.example.test/group/sub/project";
+    const PROJECT: &str = "group/sub/project";
+    const SECRET: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn accepts_only_current_project_upload_shapes() {
+        let relative = format!("/uploads/{SECRET}/screen%20shot.png");
+        let image = gitlab_upload(&relative, BASE, PROJECT).unwrap();
+        assert_eq!(image.filename, "screen%20shot.png");
+        assert_eq!(image.project_id, None);
+        let absolute = format!("{BASE}{relative}");
+        assert_eq!(gitlab_upload(&absolute, BASE, PROJECT), Some(image));
+        let numeric = format!("https://gitlab.example.test/-/project/123{relative}");
+        assert_eq!(gitlab_upload(&numeric, BASE, PROJECT).unwrap().project_id, Some(123));
+    }
+
+    #[test]
+    fn refuses_unsafe_origins_and_segments() {
+        for prefix in [
+            "https://evil.example", "https://gitlab.example.test.evil.example",
+            "https://user@gitlab.example.test", "https://gitlab.example.test:8443",
+            "https://gitlab.example.test/other/project", "//gitlab.example.test",
+            "https://gitlab.example.test/group/sub/project/../project",
+        ] {
+            assert!(gitlab_upload(&format!("{prefix}/uploads/{SECRET}/shot.png"), BASE, PROJECT).is_none());
+        }
+        for filename in ["..", "%2e%2e", "%2fetc", "%5cfile", "%252f", "a?b", "a#b", "{id}", "%00", "dir/file"] {
+            assert!(gitlab_upload(&format!("/uploads/{SECRET}/{filename}"), BASE, PROJECT).is_none());
+        }
+    }
+}
+
+async fn load_gitlab_attachment(repo_path: &str, raw: &str) -> HostedImage {
+    use crate::forge::{glab, model::Provider};
+    let refused = || HostedImage::unavailable(HostedImageUnavailable::Refused);
+    let failed = || HostedImage::unavailable(HostedImageUnavailable::Failed);
+    // Bound the git and credential discovery fan-out across all rendered bodies.
+    let Ok(resolve_slot) = RESOLVE_SLOTS.acquire().await else {
+        return failed();
+    };
+    // Resolve provider and project from the real origin, never from a Markdown URL.
+    let Some((Provider::GitLab, _)) = crate::forge::detect_non_github(repo_path).await else {
+        return refused();
+    };
+    let Ok(remote) = crate::git::remote::git_remote_url(repo_path.to_owned(), "origin".into()).await else {
+        return refused();
+    };
+    let Some(base) = crate::forge::web_repo_url(&remote) else { return refused(); };
+    let Some(host) = crate::forge::web_authority(&remote) else { return refused(); };
+    let Some(project) = crate::forge::remote_path(&remote) else { return refused(); };
+    if !project.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))) {
+        return refused();
+    }
+    let Some(upload) = gitlab_upload(raw, &base, &project) else { return refused(); };
+    drop(resolve_slot);
+    let Ok(_slot) = FETCH_SLOTS.acquire().await else { return failed(); };
+    let project_key = crate::forge::gitlab::encode_project(&project);
+    // The API is GitLab 17.4+. Numeric links must match this repository.
+    if let Some(expected) = upload.project_id {
+        let Ok(Some(bytes)) = glab::read_upload_api(&host, &format!("projects/{project_key}"), 256 * 1024, HOSTED_IMAGE_DEADLINE).await else {
+            return failed();
+        };
+        let actual = serde_json::from_slice::<serde_json::Value>(&bytes).ok()
+            .and_then(|v| v.get("id").and_then(serde_json::Value::as_u64));
+        if actual != Some(expected) { return refused(); }
+    }
+    let endpoint = format!("projects/{project_key}/uploads/{}/{}", upload.secret, upload.filename);
+    match glab::read_upload_api(&host, &endpoint, MAX_IMAGE_BYTES, HOSTED_IMAGE_DEADLINE).await {
+        Ok(Some(bytes)) => HostedImage::bytes(classify(&bytes)),
+        Ok(None) => HostedImage::bytes(too_large()),
+        Err(_) => failed(),
+    }
+}
+
+#[tauri::command]
+pub async fn gitlab_hosted_image(repo_path: String, url: String, request_id: String) -> AppResult<HostedImage> {
+    if !is_lowercase_uuid(&request_id) {
+        return Ok(HostedImage::unavailable(HostedImageUnavailable::Refused));
+    }
+    let guard = HOSTED_READS.register(&request_id);
+    let work = Box::pin(load_gitlab_attachment(&repo_path, &url));
+    Ok(race_withdrawable(guard, work).await)
+}
+
 /// Withdraws the read registered under `request_id`, or leaves a tombstone its later
 /// registration adopts. A malformed id touches no registry state.
 #[tauri::command]
@@ -1431,12 +1578,36 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(wire(&image), refused(), "{bad:?}");
+            let upload = gitlab_hosted_image(
+                missing.to_string_lossy().into_owned(),
+                "/uploads/0123456789abcdef0123456789abcdef/shot.png".into(),
+                bad.to_string(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(wire(&upload), refused(), "{bad:?}");
             assert!(matches!(
                 github_hosted_image_cancel(bad.to_string()).await,
                 Err(AppError::InvalidArgument(_))
             ));
             assert!(!HOSTED_READS.contains(bad), "{bad:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn gitlab_upload_adopts_the_shared_cancel_tombstone_before_repo_resolution() {
+        const UPLOAD_ID: &str = "00000000-0000-4000-8000-000000000090";
+        let missing = std::env::temp_dir().join("gd-gitlab-upload-test-does-not-exist");
+        assert!(HOSTED_READS.cancel(UPLOAD_ID));
+        let result = gitlab_hosted_image(
+            missing.to_string_lossy().into_owned(),
+            "/uploads/0123456789abcdef0123456789abcdef/shot.png".into(),
+            UPLOAD_ID.into(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.unavailable, Some(HostedImageUnavailable::Failed));
+        assert!(!HOSTED_READS.contains(UPLOAD_ID));
     }
 
     #[test]
@@ -2218,11 +2389,20 @@ mod tests {
             assert_eq!(text.matches(find).count(), 1, "anchor {find}");
             text.replacen(find, repl, 1)
         };
+        // The GitLab command intentionally uses the same cancellation registry.
+        // Mutate only the GitHub command body, keeping uniqueness checks and
+        // every existing negative control for that command.
+        let swap_command = |text: &str, find: &str, repl: &str| {
+            let begin = text.find("pub async fn github_hosted_image(").unwrap();
+            let end = begin + text[begin..].find("\n}\n").unwrap() + 2;
+            let changed = swap(&text[begin..end], find, repl);
+            format!("{}{changed}{}", &text[..begin], &text[end..])
+        };
         let register = "    let guard = HOSTED_READS.register(&request_id);\n";
         let resolve = "        let (is_github, pinned) = resolve_repo(&repo_path).await;\n";
         let refusal = "return Ok(HostedImage::unavailable(HostedImageUnavailable::Refused));";
         // Registration moved after the resolve.
-        let moved = swap(production, register, "");
+        let moved = swap_command(production, register, "");
         assert!(!command_wiring_holds(&swap(
             &moved,
             resolve,
@@ -2230,7 +2410,7 @@ mod tests {
         )));
         // The id grammar checked after registration.
         let late_id = swap(production, "!is_lowercase_uuid(&request_id) || ", "");
-        assert!(!command_wiring_holds(&swap(
+        assert!(!command_wiring_holds(&swap_command(
             &late_id,
             register,
             &format!("{register}    if !is_lowercase_uuid(&request_id) {{ {refusal} }}\n")
@@ -2243,7 +2423,7 @@ mod tests {
             &format!("{}    let work = Box::pin(async {{\n", &resolve[4..])
         )));
         // A local registry or semaphore in the command.
-        assert!(!command_wiring_holds(&swap(
+        assert!(!command_wiring_holds(&swap_command(
             production,
             "HOSTED_READS.register(&request_id)",
             "ReadRegistry::new(MAX_TOMBSTONES).register(&request_id)"

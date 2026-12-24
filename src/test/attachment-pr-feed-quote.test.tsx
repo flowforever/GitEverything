@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import type { MentionSource } from "@/features/conversations/useMentionCandidates";
 import {
   PrActivityFeed,
   usePrThreadClaims,
@@ -23,8 +24,14 @@ import type {
   PrThreadOut,
   ReviewThreadOut,
 } from "@/lib/git/types";
+import { glabHostedImage } from "@/lib/hosted-images/api";
 import { MrDocumentDraftScope } from "@/lib/pulls/mr-document-drafts";
 import { unmockedCommands } from "./setup";
+
+vi.mock("@/lib/hosted-images/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hosted-images/api")>()),
+  glabHostedImage: vi.fn(),
+}));
 
 // The rows' host lookup; it never answers here.
 vi.mock("@/lib/git/api", async (importOriginal) => ({
@@ -71,12 +78,14 @@ function Feed({
   provider = "github",
   threads = [],
   fileDiffLookup = () => undefined,
+  mentions,
 }: {
   onQuote: (body: string) => void;
   pr?: PrDetails;
   provider?: ForgeProvider;
   threads?: ReviewThreadOut[];
   fileDiffLookup?: (path: string) => string | undefined;
+  mentions?: MentionSource;
 }) {
   const claims = usePrThreadClaims(pr, threads);
   return (
@@ -93,6 +102,7 @@ function Feed({
       reactions={undefined}
       claims={claims}
       providerKey={provider}
+      mentions={mentions}
       suggestionApply={{} as never}
       fileDiffLookup={fileDiffLookup}
       disabledReason={undefined}
@@ -371,5 +381,57 @@ describe("Discussion timeline", () => {
     expect(
       screen.getByRole("list", { name: "Discussion timeline" }),
     ).not.toHaveTextContent("return withDiscount");
+  });
+});
+
+describe("GitLab MR discussion upload images", () => {
+  const path = "/uploads/0123456789abcdef0123456789abcdef/shot.png";
+  const mentions: MentionSource = {
+    refs: { provider: "gitlab", repoPath: "/repos/example", lens: "origin" },
+    triggers: [],
+    ghHost: null,
+    prNoun: "merge request",
+    onActive: vi.fn(),
+    query: () => ({ items: [], loading: false, isError: false }),
+  };
+  const pr = {
+    ...PR,
+    comments: [row({ id: "shot", body: `![Screenshot](${path})` })],
+  };
+  it("renders the authenticated attachment bytes inline in a conversation", async () => {
+    vi.mocked(glabHostedImage).mockResolvedValue({
+      bytes: { base64: "AAAA", mime: "image/png", size: 3, tooLarge: false },
+      unavailable: null,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Feed onQuote={vi.fn()} pr={pr} provider="gitlab" mentions={mentions} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByAltText("Screenshot")).toHaveAttribute(
+        "src",
+        "data:image/png;base64,AAAA",
+      ),
+    );
+    expect(glabHostedImage).toHaveBeenCalledWith(
+      "/repos/example",
+      path,
+      expect.any(AbortSignal),
+    );
+  });
+  it("shows a GitLab-specific failure when the attachment can't be read", async () => {
+    vi.mocked(glabHostedImage).mockResolvedValue({
+      bytes: null,
+      unavailable: "failed",
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Feed onQuote={vi.fn()} pr={pr} provider="gitlab" mentions={mentions} />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(/Couldn't load from GitLab/),
+    ).toBeInTheDocument();
   });
 });
