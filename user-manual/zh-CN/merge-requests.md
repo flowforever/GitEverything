@@ -27,7 +27,7 @@ Repo 中的 **Mine** 是分配给我或请求我评审，不等于「我发起�
 
 从 Repo 列表、**通知**、关联 Issue 或分支打开 GitLab MR，都会进入独立的 **Review Page**；已打开时聚焦原标签，不重复创建。仓库的 **Merge Requests** 保留列表，不再嵌入 GitLab MR 详情。若缺少该 MR 对应的本地仓库，应用会引导选择或克隆。GitHub、Bitbucket 和本地 PR 仍使用各自的仓库内详情流程。
 
-如果复制了来自已配置 GitLab 主机的 MR 链接，启动或切回应用时可自动打开，但**不会加入 Watch MR**。可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。
+如果复制了来自已配置 GitLab 主机的 MR 链接，启动或切回应用时可自动打开，但**不会加入 Watch MR**。可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。 macOS 和 Windows 也可在 **设置 → 浏览器集成** 安装 Chrome 或 Edge 本地插件，从已授权 GitLab MR 页面自动打开或复用 Tab，默认在后台打开。未连接本地 clone 时点击 MR Tab 选择，不会自动 clone。
 
 下一步：[Review Page 与 AI Chat](review.md)
 

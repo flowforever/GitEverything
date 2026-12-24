@@ -6,6 +6,7 @@ mod app_menu;
 mod app_store;
 mod attachments;
 mod automation_claims;
+mod browser_integration;
 mod dependabot;
 mod diagnostics;
 mod error;
@@ -52,10 +53,26 @@ mod tray;
 use state::AppState;
 
 pub use agent_progress::run_agent_progress_hook;
+pub use browser_integration::run_native_host;
 pub use mcp_server::run_mcp_server;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let browser_start = browser_integration::enqueue_args(&args);
+    let mut context = tauri::generate_context!();
+    if browser_start == Some(false) {
+        if let Some(window) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == "main")
+        {
+            window.visible = false;
+            window.focus = false;
+        }
+    }
     let builder = tauri::Builder::default();
     // Single-instance lock, release builds only: a second launch defers to the
     // running instance, whose callback brings the window back (incl. restoring
@@ -65,12 +82,19 @@ pub fn run() {
     // through the store). Dev is exempt on purpose: the lock keys on the shared
     // `com.thebguy.gitdesktop` identifier, and dev+prod / two dev builds
     // (parallel-worktree testing) must keep coexisting. Keep this the FIRST
-    // plugin registered so the check runs before any other init. The second
-    // launch's argv/cwd are intentionally dropped: v1 is focus-only, and no
-    // CLI repo-open feature exists to forward them to.
+    // plugin registered so the check runs before any other init. Recognized browser
+    // handoffs are validated and queued; ordinary second launches only focus.
     #[cfg(all(desktop, not(debug_assertions)))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-        tray::show_main_window(app);
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        match browser_integration::enqueue_args(&argv) {
+            Some(foreground) => {
+                if foreground {
+                    tray::show_main_window(app);
+                }
+                let _ = tauri::Emitter::emit(app, "browser-integration-ready", ());
+            }
+            None => tray::show_main_window(app),
+        }
     }));
     // Interpolating the id straight into JS source is safe only because
     // `instance_id::read` enforces `[a-z0-9-]{1,32}`. The leading newline keeps us
@@ -175,6 +199,11 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(store_lock_commands::StoreLockState::default())
         .invoke_handler(tauri::generate_handler![
+            browser_integration::browser_integration_status,
+            browser_integration::browser_integration_settings,
+            browser_integration::browser_integration_install,
+            browser_integration::browser_integration_remove,
+            browser_integration::browser_integration_take,
             diagnostics::record_diagnostic_event,
             diagnostics::create_diagnostic_report,
             diagnostics::save_diagnostic_report,
@@ -910,7 +939,7 @@ pub fn run() {
             #[cfg(desktop)]
             repo_windows::repo_window_set_parked,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|app, event| {
             // A Dock click (or a Finder relaunch) on a close-to-tray-hidden window must

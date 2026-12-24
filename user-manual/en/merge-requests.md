@@ -26,7 +26,7 @@ Before the search box, choose **Open**, **Merged**, or **Closed** to filter an M
 
 A GitLab MR opens in a separate **Review Page** whether you select it from the repository list, **Notifications**, or a related issue or branch. An existing Review tab is focused instead of duplicated. The repository’s **Merge Requests** view stays a list for GitLab MRs. Connect or clone the matching checkout when prompted. GitHub and Bitbucket PRs and local PRs use their respective in-repo details.
 
-Switching back to the app with a copied GitLab MR link can open its review if the host is configured and clipboard access is allowed. This does **not** add it to **Watch MR**. Configure this behavior under **Settings → General**.
+Switching back to the app with a copied GitLab MR link can open its review if the host is configured and clipboard access is allowed. This does **not** add it to **Watch MR**. Configure this behavior under **Settings → General**. Configure **Browser Integration** to open authorized GitLab MRs from Chrome or Edge on macOS and Windows. The integration reuses existing tabs and can add new tabs in the background. Select an unconnected MR tab to choose a local checkout; nothing is cloned automatically.
 
 ### My Works keyboard controls
 

@@ -396,6 +396,19 @@ your watch list. If your OS asks for clipboard access, allow it to use this
 feature. Turn it off under **Settings → General → Open GitLab MR links from the
 clipboard**.
 
+On macOS and Windows, **Settings → Browser Integration** can prepare the local
+Chrome or Edge plugin and register its native host. Enable **Developer mode** on
+the browser extensions page, choose **Load unpacked**, and select the prepared
+directory. Select configured **GitLab hosts** in Settings; on each site's MR,
+open the extension popup to grant that origin permission for automatic sync.
+**Open MR in GitEverything** is also available in the popup. Automatic sync
+opens or reuses a tab in the background by default, without adding it to Watch
+MR or changing checkouts. A missing local checkout is connected only when you
+select the tab. The extension sends only the canonical MR link to the native
+app. Disable automatic sync or disconnect the browser in Settings; remove its
+extension separately in the browser. Browser organization policies may forbid
+local extensions; this setup does not alter those policies.
+
 **Repositories** keeps Open repository, Clone, Create, and Auto Scan in a
 compact toolbar. Its **User guide** menu item opens the online manual.
 Use {{kbd:focus-filter}} to search by name, owner, or local path. The row's action

@@ -14,7 +14,9 @@ activity from Codex and Claude Code.
 ## What you can do
 
 - **Review GitLab MRs across projects.** Open a review from My Works, a
-  notification, or an MR link. See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
+  notification, or an MR link. On macOS and Windows, install the local Chrome or Edge
+  integration to open MRs from authorized GitLab sites without a browser store.
+  See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
   Open Review tabs refresh in place; load a changed GitLab comparison when you're ready.
   Find TS/JS references in the selected diff and open dependencies in a read-only Repo tab pinned to the source commit.

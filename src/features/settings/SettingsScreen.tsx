@@ -67,6 +67,7 @@ import { AccountsSection } from "./AccountsSection";
 import { AgentIntegrationsSection } from "./AgentIntegrationsSection";
 import { AiProviderSection } from "./AiProviderSection";
 import { AppearanceSection } from "./AppearanceSection";
+import { BrowserIntegrationSection } from "./BrowserIntegrationSection";
 import { CommandsSection } from "./CommandsSection";
 import { EditorSection } from "./EditorSection";
 import { GeneralSection } from "./GeneralSection";
@@ -130,6 +131,11 @@ const PANEL_GROUPS = [
     items: [
       { id: "accounts", label: "Accounts", icon: UserCircleIcon },
       { id: "jira", label: "Jira connections", icon: PlugsIcon },
+      {
+        id: "browser-integration",
+        label: "Browser Integration",
+        icon: PlugsIcon,
+      },
       { id: "git", label: "Git", icon: GitBranchIcon },
       { id: "syntax", label: "Syntax", icon: BracketsAngleIcon },
       { id: "editor", label: "External editor", icon: PencilSimpleIcon },
@@ -850,6 +856,9 @@ export function SettingsScreen() {
               )}
               {activePanel === "keyboard" && <KeyboardSection form={form} />}
               {activePanel === "jira" && <JiraConnectionsSection />}
+              {activePanel === "browser-integration" && (
+                <BrowserIntegrationSection />
+              )}
               {activePanel === "accounts" && <AccountsSection />}
               {activePanel === "git" && (
                 <>
