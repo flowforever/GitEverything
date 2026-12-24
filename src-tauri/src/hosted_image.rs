@@ -1578,12 +1578,36 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(wire(&image), refused(), "{bad:?}");
+            let upload = gitlab_hosted_image(
+                missing.to_string_lossy().into_owned(),
+                "/uploads/0123456789abcdef0123456789abcdef/shot.png".into(),
+                bad.to_string(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(wire(&upload), refused(), "{bad:?}");
             assert!(matches!(
                 github_hosted_image_cancel(bad.to_string()).await,
                 Err(AppError::InvalidArgument(_))
             ));
             assert!(!HOSTED_READS.contains(bad), "{bad:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn gitlab_upload_adopts_the_shared_cancel_tombstone_before_repo_resolution() {
+        const UPLOAD_ID: &str = "00000000-0000-4000-8000-000000000090";
+        let missing = std::env::temp_dir().join("gd-gitlab-upload-test-does-not-exist");
+        assert!(HOSTED_READS.cancel(UPLOAD_ID));
+        let result = gitlab_hosted_image(
+            missing.to_string_lossy().into_owned(),
+            "/uploads/0123456789abcdef0123456789abcdef/shot.png".into(),
+            UPLOAD_ID.into(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.unavailable, Some(HostedImageUnavailable::Failed));
+        assert!(!HOSTED_READS.contains(UPLOAD_ID));
     }
 
     #[test]
@@ -2365,11 +2389,20 @@ mod tests {
             assert_eq!(text.matches(find).count(), 1, "anchor {find}");
             text.replacen(find, repl, 1)
         };
+        // The GitLab command intentionally uses the same cancellation registry.
+        // Mutate only the GitHub command body, keeping uniqueness checks and
+        // every existing negative control for that command.
+        let swap_command = |text: &str, find: &str, repl: &str| {
+            let begin = text.find("pub async fn github_hosted_image(").unwrap();
+            let end = begin + text[begin..].find("\n}\n").unwrap() + 2;
+            let changed = swap(&text[begin..end], find, repl);
+            format!("{}{changed}{}", &text[..begin], &text[end..])
+        };
         let register = "    let guard = HOSTED_READS.register(&request_id);\n";
         let resolve = "        let (is_github, pinned) = resolve_repo(&repo_path).await;\n";
         let refusal = "return Ok(HostedImage::unavailable(HostedImageUnavailable::Refused));";
         // Registration moved after the resolve.
-        let moved = swap(production, register, "");
+        let moved = swap_command(production, register, "");
         assert!(!command_wiring_holds(&swap(
             &moved,
             resolve,
@@ -2377,7 +2410,7 @@ mod tests {
         )));
         // The id grammar checked after registration.
         let late_id = swap(production, "!is_lowercase_uuid(&request_id) || ", "");
-        assert!(!command_wiring_holds(&swap(
+        assert!(!command_wiring_holds(&swap_command(
             &late_id,
             register,
             &format!("{register}    if !is_lowercase_uuid(&request_id) {{ {refusal} }}\n")
@@ -2390,7 +2423,7 @@ mod tests {
             &format!("{}    let work = Box::pin(async {{\n", &resolve[4..])
         )));
         // A local registry or semaphore in the command.
-        assert!(!command_wiring_holds(&swap(
+        assert!(!command_wiring_holds(&swap_command(
             production,
             "HOSTED_READS.register(&request_id)",
             "ReadRegistry::new(MAX_TOMBSTONES).register(&request_id)"
