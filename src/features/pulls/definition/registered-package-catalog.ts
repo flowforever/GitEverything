@@ -109,15 +109,6 @@ export function exactPackageManifests(
     : null;
 }
 
-/** Exact current package names from the local catalog are candidate hints;
- * each candidate is still revalidated against the selected version tag. */
-export function registeredMatchingPackages<T extends Repo>(
-  repos: readonly T[],
-  name: string,
-): T[] {
-  return repos.filter((repo) => catalogs.get(repo.path)?.manifests.has(name));
-}
-
 export function prioritizePackageRepos<T extends Repo>(
   repos: readonly T[],
   name: string,

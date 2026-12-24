@@ -9,7 +9,6 @@ import { FULL_OID_RE } from "@/lib/git/oid";
 import {
   exactPackageManifests,
   isPackageManifest,
-  registeredMatchingPackages,
 } from "./registered-package-catalog";
 import {
   lockedRegistryVersion,
@@ -200,10 +199,12 @@ export async function matchLocalPrivateVersionTag(
       new URL(first).hostname === "registry.npmjs.org"
     )
       return null;
-    const indexed = registeredMatchingPackages(scope.repos, scope.packageName);
-    const candidates = scope.repos.length <= 12 ? scope.repos : indexed;
-    if (candidates.length === 0 || candidates.length > 12) return null;
-    const match = await findVersionTag(scope, candidates, version);
+    // HEAD package names cannot exclude historical matches, and an incomplete
+    // repository search cannot establish that a private version tag is unique.
+    // If the bounded search cannot cover every registered repository, let the
+    // caller use its explicit source-revision picker or report partial coverage.
+    if (scope.repos.length === 0 || scope.repos.length > 12) return null;
+    const match = await findVersionTag(scope, scope.repos, version);
     return match ? { ...match, basis: "local-tag" } : null;
   } catch {
     return null;

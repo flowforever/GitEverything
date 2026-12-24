@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { refreshRegisteredPackages } from "@/features/pulls/definition/registered-package-catalog";
 import {
   matchRegistryTag,
   pickExternalRevision,
@@ -131,6 +132,70 @@ it("labels an exact private npm version tag as a local candidate and rejects con
   });
   setup(true);
   expect(await matchLocalPrivateVersionTag(scope, lock)).toBeNull();
+});
+
+it("declines a private tag inference when the registered repo cap would hide historical conflicts", async () => {
+  const { matchLocalPrivateVersionTag } = await import(
+    "@/features/pulls/definition/resolve-external-revision"
+  );
+  const repos = [
+    { path: "/current-sdk", name: "Current SDK" },
+    { path: "/former-sdk", name: "Former SDK" },
+    ...Array.from({ length: 11 }, (_, i) => ({
+      path: `/unrelated-${i}`,
+      name: `Unrelated ${i}`,
+    })),
+  ];
+  const invoke = vi.fn(
+    async (command: string, args?: Record<string, unknown>) => {
+      const current = args?.repoPath === repos[0].path;
+      const former = args?.repoPath === repos[1].path;
+      if (command === "git_code_snapshot_listing") {
+        return {
+          revision: args?.revision === "HEAD" ? "c".repeat(40) : args?.revision,
+          paths: [{ path: "package.json", undecodable: false }],
+        };
+      }
+      if (command === "git_code_snapshot_file") {
+        const matched = current || (former && args?.revision === b);
+        return {
+          base64: btoa(
+            JSON.stringify({
+              name: matched ? "@team/sdk" : "other",
+              version: "2.4.1",
+            }),
+          ),
+        };
+      }
+      if (
+        command === "git_code_source_commit" &&
+        args?.name === "@team/sdk@2.4.1" &&
+        (current || former)
+      ) {
+        return current ? a : b;
+      }
+      throw new Error("missing ref");
+    },
+  );
+  installTransport({
+    invoke: <T>(command: string, args?: Record<string, unknown>) =>
+      invoke(command, args) as Promise<T>,
+  });
+  await refreshRegisteredPackages(repos);
+  // The current HEAD index sees only the first Repo. Its historical tag
+  // conflicts with the other Repo's historical tag, which also contains the package.
+  expect(
+    await matchLocalPrivateVersionTag(
+      { ...scope, repos: repos.slice(0, 2) },
+      lock,
+    ),
+  ).toBeNull();
+  invoke.mockClear();
+  expect(
+    await matchLocalPrivateVersionTag({ ...scope, repos }, lock),
+  ).toBeNull();
+  // Do not fall back to an incomplete HEAD-only candidate search.
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 it("matches a Git-pinned monorepo package at the exact recorded commit", async () => {
