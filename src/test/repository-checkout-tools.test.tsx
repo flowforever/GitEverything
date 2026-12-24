@@ -44,6 +44,7 @@ afterEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   launch.settings.externalEditor = "/tools/code";
+  launch.settings.externalEditorName = "Visual Studio Code";
 });
 
 const checkout = "/demo/worktrees/review";
@@ -228,8 +229,18 @@ it("uses the same checkout tools in the menu and dialog and reuses the worktree 
   expect(screen.getAllByRole("tab", { name: "View history" })).toHaveLength(1);
   await user.click(screen.getByRole("tab", { name: "View history" }));
   expect(onSelect).toHaveBeenCalledWith("history");
-  await user.click(screen.getByRole("button", { name: labels[0] }));
-  await user.click(screen.getByRole("button", { name: labels[1] }));
+  const editor = screen.getByRole("button", { name: labels[0] });
+  expect(editor).toHaveTextContent(/^$/);
+  expect(editor).toHaveAttribute("title", labels[0]);
+  expect(editor).toHaveClass("size-7");
+  expect(editor.querySelector('[data-editor-icon="vscode"]')).toHaveAttribute(
+    "aria-hidden",
+    "true",
+  );
+  await user.click(editor);
+  const terminal = screen.getByRole("button", { name: labels[1] });
+  expect(terminal).toHaveTextContent(labels[1]);
+  await user.click(terminal);
   expect(launch.editor).toHaveBeenCalledWith("/tools/code", checkout);
   expect(launch.terminal.mock.calls[0]?.[0]).toBe(checkout);
   cleanup();
@@ -251,9 +262,43 @@ it("uses the same file-manager fallback when no editor is configured", async () 
     await screen.findByRole("checkbox", { name: "Show in Explorer" }),
   );
   await user.click(screen.getByRole("button", { name: "Done" }));
-  await user.click(screen.getByRole("button", { name: "Show in Explorer" }));
+  const editor = screen.getByRole("button", { name: "Show in Explorer" });
+  expect(editor).toHaveTextContent(/^$/);
+  expect(editor).toHaveAttribute("title", "Show in Explorer");
+  expect(editor.querySelector('[data-editor-icon="vscode"]')).toBeNull();
+  await user.click(editor);
   expect(launch.reveal).toHaveBeenCalledWith(checkout);
 });
+
+it.each([
+  ["/Applications/Visual Studio Code.app", "Visual Studio Code", true],
+  ["/usr/local/bin/code-insiders", "code-insiders", true],
+  ["C:\\Apps\\VS Code\\Code.exe", "Code", true],
+  ["/Applications/Cursor.app", "Cursor", false],
+])(
+  "renders the compact editor button for %s with the appropriate icon",
+  async (path, name, vscode) => {
+    launch.settings.externalEditor = path;
+    launch.settings.externalEditorName = name;
+    localStorage.setItem(
+      "gitdesktop:repo-workbench-pins-v2",
+      '["open-editor"]',
+    );
+    renderTabs();
+    const label = `Open in ${name}`;
+    const editor = screen.getByRole("button", { name: label });
+    expect(editor).toHaveTextContent(/^$/);
+    expect(editor).toHaveAttribute("title", label);
+    expect(editor).toHaveClass("size-7");
+    expect(Boolean(editor.querySelector('[data-editor-icon="vscode"]'))).toBe(
+      vscode,
+    );
+    editor.focus();
+    await userEvent.setup().keyboard("{Enter}");
+    expect(launch.editor).toHaveBeenCalledWith(path, checkout);
+    expect(launch.reveal).not.toHaveBeenCalled();
+  },
+);
 
 it("places one Tools trigger in the host header and searches repository actions alongside views", async () => {
   const copy = vi.fn();

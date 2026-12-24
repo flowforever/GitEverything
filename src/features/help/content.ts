@@ -88,8 +88,9 @@ Requests**, and **Worktrees** above the content. **Tools** groups additional
 views and shows their shortcuts. Every command is directly clickable; searching
 filters across all groups. Use **Customize…** in the fixed footer to pin and reorder
 views and actions you use most. The same Code & history group lets you pin
-**Open in editor**, **Open in terminal**, and **View history**. Unpinned tools
-stay in Tools.
+**Open in editor**, **Open in terminal**, and **View history**. The pinned editor
+action is a compact icon with its full label on hover; VS Code uses its own icon.
+Unpinned tools stay in Tools.
 
 The sidebar can still be collapsed in list-and-detail views with the button
 at the end of the toolbar or {{kbd:toggle-sidebar}}. The tabs stay visible.
