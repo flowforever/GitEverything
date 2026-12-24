@@ -144,6 +144,11 @@ export const capabilities: Capability[] = [
   {
     group: "Diffs & staging",
     label:
+      "GitLab file-type icons with neutral open and closed folder outlines across Changes",
+  },
+  {
+    group: "Diffs & staging",
+    label:
       "Changes → All files offers context menus and previews for unchanged worktree files",
   },
   {

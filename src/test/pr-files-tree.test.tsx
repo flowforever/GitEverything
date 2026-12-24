@@ -12,7 +12,6 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { PrFilesTree, type PrTreeFile } from "@/features/pulls/PrFilesTree";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
-import { reviewFileIconKind } from "@/features/pulls/ReviewFileIcon";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 
@@ -301,34 +300,7 @@ describe("pull request file tree", () => {
     expect(row).toHaveAccessibleName(/8 lines added, 2 lines deleted/);
   });
 
-  it("gives each approved file kind its own icon, independently of Git status", async () => {
-    const names = [
-      "app.ts",
-      "app.tsx",
-      "app.js",
-      "app.jsx",
-      "main.py",
-      "main.go",
-      "main.rs",
-      "Main.java",
-      "Main.kt",
-      "setup.sh",
-      "index.html",
-      "styles.css",
-      "package.json",
-      "ci.yml",
-      "Cargo.toml",
-      ".env.example",
-      "README.md",
-      "LICENSE",
-      "cover.PNG",
-      "logo.svg",
-      "guide.pdf",
-      "metrics.xlsx",
-      "source.tar.gz",
-      "x.unknown",
-    ];
-    expect(new Set(names.map(reviewFileIconKind)).size).toBe(24);
+  it("uses GitLab file-type icons independently of Git status", async () => {
     const { onSelectPath } = mountScopedTree(
       [
         {
@@ -344,11 +316,11 @@ describe("pull request file tree", () => {
     const unchanged = fileRow("other.ts");
     expect(changed.querySelector("[data-review-file-icon]")).toHaveAttribute(
       "data-review-file-icon",
-      "ts",
+      "typescript",
     );
     expect(unchanged.querySelector("[data-review-file-icon]")).toHaveAttribute(
       "data-review-file-icon",
-      "ts",
+      "typescript",
     );
     const name = changed.querySelector("[data-file-tree-name]");
     expect(name).toHaveTextContent(
@@ -368,6 +340,47 @@ describe("pull request file tree", () => {
     expect(onSelectPath).not.toHaveBeenCalled();
     await userEvent.click(unchanged);
     expect(onSelectPath).toHaveBeenCalledExactlyOnceWith("other.ts");
+  });
+
+  it("reserves only needed stat columns with a tight gap and preserves large counts", () => {
+    const { update } = mountScopedTree(
+      [
+        { path: "small.ts", additions: 17, deletions: 2 },
+        { path: "other.ts", sourceOnly: true },
+      ],
+      true,
+    );
+    const stat = (filename: string) =>
+      fileRow(filename).querySelector<HTMLElement>("[data-file-tree-status]");
+    expect(
+      stat("small.ts")?.style.getPropertyValue("--review-stat-added"),
+    ).toBe("3ch");
+    expect(
+      stat("small.ts")?.style.getPropertyValue("--review-stat-deleted"),
+    ).toBe("3ch");
+    expect(stat("small.ts")?.querySelector(".grid")).toHaveClass("gap-x-1");
+    expect(stat("other.ts")?.style.width).toBe(stat("small.ts")?.style.width);
+
+    update(
+      [
+        { path: "small.ts", additions: 17, deletions: 2 },
+        { path: "large.ts", additions: 101234, deletions: 9987 },
+        { path: "other.ts", sourceOnly: true },
+      ],
+      true,
+    );
+    expect(
+      stat("large.ts")?.style.getPropertyValue("--review-stat-added"),
+    ).toBe("7ch");
+    expect(
+      stat("large.ts")?.style.getPropertyValue("--review-stat-deleted"),
+    ).toBe("5ch");
+    expect(stat("small.ts")?.style.width).toBe(stat("large.ts")?.style.width);
+    expect(stat("large.ts")).toHaveTextContent("+101.2K");
+    expect(stat("large.ts")).toHaveTextContent("-9987");
+    expect(fileRow("large.ts")).toHaveAccessibleName(
+      /101234 lines added, 9987 lines deleted/,
+    );
   });
 
   it("reveals a requested file through only its closed ancestors without taking header focus", async () => {
@@ -654,7 +667,7 @@ describe("pull request file tree", () => {
     const deeper = expectMarkedFolder("deeper");
     await userEvent.click(deeper);
     expectMarkedFolder("deeper", true);
-    expect(screen.getByText("changed.ts")).toBeInTheDocument();
+    expect(fileRow("changed.ts")).toBeVisible();
     expect(onSelectPath).not.toHaveBeenCalled();
 
     update(
@@ -680,7 +693,7 @@ describe("pull request file tree", () => {
       name: "nested",
       expanded: false,
     });
-    expect(screen.getByText("changed.ts")).toBeInTheDocument();
+    expect(fileRow("changed.ts")).toBeVisible();
     expect(screen.queryByText("child.ts")).not.toBeInTheDocument();
     expect(onSelectPath).not.toHaveBeenCalled();
 
@@ -689,7 +702,7 @@ describe("pull request file tree", () => {
     expect(
       screen.getByRole("treeitem", { name: "deeper", expanded: false }),
     ).toBeInTheDocument();
-    expect(screen.getByText("child.ts")).toBeInTheDocument();
+    expect(fileRow("child.ts")).toBeVisible();
     expect(screen.queryByText("grandchild.ts")).not.toBeInTheDocument();
     expect(fileRow("README.md")).toHaveAttribute("aria-selected", "true");
     expect(onSelectPath).not.toHaveBeenCalled();
@@ -707,7 +720,7 @@ describe("pull request file tree", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("changed.ts")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("treeitem", { name: "src" }));
-    expect(screen.getByText("changed.ts")).toBeInTheDocument();
+    expect(fileRow("changed.ts")).toBeVisible();
 
     update(SCOPE_FILES, false);
 
@@ -746,7 +759,7 @@ describe("pull request file tree", () => {
     });
     expect(screen.queryByText("late.ts")).not.toBeInTheDocument();
     await userEvent.click(arriving);
-    expect(screen.getByText("late.ts")).toBeInTheDocument();
+    expect(fileRow("late.ts")).toBeVisible();
     expect(
       screen.getByRole("treeitem", { name: "deeper", expanded: false }),
     ).toBeInTheDocument();
@@ -851,9 +864,11 @@ describe("pull request file tree", () => {
     expect(folderRow("assets")).toHaveAttribute("aria-level", "1");
     expect(folderRow("src/features")).toHaveAttribute("aria-level", "1");
     expect(fileRow(LONG_NAME)).toHaveAttribute("aria-level", "2");
-    expect(within(fileRow(LONG_NAME)).getByText(LONG_NAME)).toHaveTextContent(
-      LONG_NAME,
-    );
+    expect(
+      within(fileRow(LONG_NAME)).getByText(LONG_NAME, {
+        selector: "[data-file-tree-name]",
+      }),
+    ).toHaveTextContent(LONG_NAME);
     expect(fileRow(LONG_NAME)).toHaveAttribute("aria-selected", "true");
     expect(fileRow("z-last.ts")).toHaveAccessibleName(
       /12 lines added, 4 lines deleted/,

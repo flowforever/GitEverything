@@ -29,7 +29,7 @@ Unchanged TS/JS files opened from **All files** also support **Go to definition*
 
 Use **Stash** to inspect and reapply saved changes. Confirm the current branch and worktree first. If applying fails or conflicts, inspect your checkout before dropping the original stash.
 
-Open a commit to use the same single layout toggle as MR Changes. **All files** lists the selected commit, not your current checkout. Open an unchanged file for read-only preview, or right-click to copy its repository-relative path or inspect history and blame. Blame is pinned to the selected commit. The All files view requires that the commit be available locally.
+Open a commit to use the same single layout toggle as MR Changes, with GitLab file-type icons and open/closed folder outlines. **All files** lists the selected commit, not your current checkout. Open an unchanged file for read-only preview, or right-click to copy its repository-relative path or inspect history and blame. Blame is pinned to the selected commit. The All files view requires that the commit be available locally.
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 

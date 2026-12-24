@@ -4,7 +4,6 @@ import {
   CaretDownIcon,
   CaretRightIcon,
   CrosshairSimpleIcon,
-  FolderIcon,
 } from "@phosphor-icons/react";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ReviewFileIcon } from "@/features/pulls/ReviewFileIcon";
+import {
+  ReviewFileIcon,
+  ReviewFolderIcon,
+} from "@/features/pulls/ReviewFileIcon";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 
@@ -81,11 +83,7 @@ export function FileTreeFolderGlyph({ expanded }: { expanded: boolean }) {
         aria-hidden="true"
         className={cn(TREE_CARET_SLOT, "text-muted-foreground")}
       />
-      <FolderIcon
-        aria-hidden="true"
-        data-file-tree-folder-icon
-        className="size-4 shrink-0 text-muted-foreground"
-      />
+      <ReviewFolderIcon expanded={expanded} />
     </>
   );
 }
