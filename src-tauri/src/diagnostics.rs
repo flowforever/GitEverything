@@ -23,6 +23,10 @@ static STORE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticEvent {
+    FileHeightSingleStarted,
+    FileHeightContinuousStarted,
+    FileHeightSaved,
+    FileHeightStorageFailed,
     AppStarted,
     UpdateAvailable,
     UpdateNotAvailable,
@@ -37,10 +41,6 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
-    FileHeightSingleStarted,
-    FileHeightContinuousStarted,
-    FileHeightSaved,
-    FileHeightStorageFailed,
     GitlabAttachmentApiLoaded,
     GitlabAttachmentApiFailed,
     GitlabAttachmentApiRefused,
@@ -53,6 +53,10 @@ pub enum DiagnosticEvent {
 impl DiagnosticEvent {
     fn code(self) -> &'static str {
         match self {
+            Self::FileHeightSingleStarted => "file_height.single_started",
+            Self::FileHeightContinuousStarted => "file_height.continuous_started",
+            Self::FileHeightSaved => "file_height.saved",
+            Self::FileHeightStorageFailed => "file_height.storage_failed",
             Self::AppStarted => "app.started",
             Self::UpdateAvailable => "updater.update_available",
             Self::UpdateNotAvailable => "updater.no_update",
@@ -67,10 +71,6 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
-            Self::FileHeightSingleStarted => "file_height.single_started",
-            Self::FileHeightContinuousStarted => "file_height.continuous_started",
-            Self::FileHeightSaved => "file_height.saved",
-            Self::FileHeightStorageFailed => "file_height.storage_failed",
             Self::GitlabAttachmentApiLoaded => "gitlab_attachment.api_loaded",
             Self::GitlabAttachmentApiFailed => "gitlab_attachment.api_failed",
             Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
