@@ -144,7 +144,7 @@ export function focusDeclaredExport(
           return undefined;
       }
     }
-    const name = (statement as ts.NamedDeclaration).name;
+    const name = (statement as ts.Statement & { name?: ts.Node }).name;
     if (!name || !ts.isIdentifier(name) || name.text !== exportName) continue;
     if (
       selected ||
