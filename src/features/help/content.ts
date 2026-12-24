@@ -1941,7 +1941,9 @@ field to find declarations in the current JS/TS file.
 Right-click a TS/JS symbol and select **Find References** to open semantic matches
 from the selected MR side in Peek. Results are grouped by changed and unchanged
 files. GitEverything analyzes on demand; it can follow imports between workspace
-packages when the snapshot includes their source and configuration. A partial
+packages when the snapshot includes their source and configuration. Missing
+build outputs can resolve to source using the TypeScript output layout and
+inherited configuration, without running a build. A partial
 results notice means some files or dependencies could not be analyzed. When npm locks a dependency to a Git commit, the app can use the pinned
 source from already-added repositories without scanning other folders or
 reading an external clone’s working copy. The same reference pane is available

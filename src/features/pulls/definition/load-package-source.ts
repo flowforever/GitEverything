@@ -4,14 +4,15 @@ import {
 } from "@/lib/git/api/pr-snapshot";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import type { ExternalRevision } from "./resolve-external-revision";
-import { DEFINITION_FILE_RE } from "./review-definition-types";
+import { DEFINITION_FILE_RE, isSourceConfig } from "./review-definition-types";
 import type { PackageSourceOrigin } from "./review-external-sources";
 
-const PRIVATE_SOURCE_ROOT = /^node_modules\//;
+const PRIVATE_SOURCE_ROOT = /(?:^|\/)node_modules\//;
 const PACKAGE_NAME = /^(?:@[a-z0-9_.-]+\/)?[a-z0-9][a-z0-9_.-]*$/;
 const MAX_PATHS = 2_000;
 
-/** A preview-only virtual package, never injected into verified references. */
+/** Read-only virtual package at a pinned source revision. Only requested blobs
+ * are read, including inherited JSON configs. */
 export async function loadPackageSource(
   revision: ExternalRevision,
   packageName: string,
@@ -39,7 +40,7 @@ export async function loadPackageSource(
       !(
         path === manifest ||
         DEFINITION_FILE_RE.test(inside) ||
-        /(?:^|\/)package\.json$/.test(inside)
+        isSourceConfig(inside)
       )
     )
       continue;
