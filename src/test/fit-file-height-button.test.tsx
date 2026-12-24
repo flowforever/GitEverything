@@ -73,8 +73,10 @@ it("supports Tab, arrow, Home and End navigation, without stealing chorded arrow
   await user.keyboard("{ArrowRight}");
   expect(continuous()).toBeChecked();
   expect(continuous()).toHaveFocus();
-  await user.keyboard("{Control>}{ArrowLeft}{/Control}");
-  expect(continuous()).toBeChecked();
+  for (const modifier of ["Control", "Meta", "Alt", "Shift"]) {
+    await user.keyboard(`{${modifier}>}{ArrowLeft}{/${modifier}}`);
+    expect(continuous()).toBeChecked();
+  }
   await user.keyboard("{Home}");
   expect(single()).toBeChecked();
   await user.keyboard("{End}");

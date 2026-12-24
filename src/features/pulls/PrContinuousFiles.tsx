@@ -25,7 +25,7 @@ import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { recordDiagnostic } from "@/lib/diagnostics";
-import { isModWheel } from "@/lib/hotkeys/binding";
+import { hasChordModifier, isModWheel } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import type { ChangeFileNavigation } from "./PrChangesNav";
 import {
@@ -153,10 +153,9 @@ export function FitFileHeightButton({
   const handleKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (
       !enabled ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey
+      hasChordModifier(event) ||
+      event.shiftKey ||
+      event.getModifierState("AltGraph")
     )
       return;
     let mode: boolean;
