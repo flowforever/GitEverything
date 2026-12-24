@@ -186,7 +186,10 @@ export function WorktreeFilePreview({
       )}
       <div
         ref={contentRef}
-        data-diff-file-path={symbolSource ? path : undefined}
+        data-diff-file-path={
+          !file.isFetching && !file.isPlaceholderData ? path : undefined
+        }
+        data-diff-head-sha={revision ?? undefined}
         data-diff-content-side={symbolSource ? "new" : undefined}
         className={embedded ? "min-w-0" : "min-h-0 flex-1 overflow-auto"}
       >

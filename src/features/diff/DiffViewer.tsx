@@ -1679,6 +1679,12 @@ function WorkingTreeDiff({
       ref={paneRef}
       className="@container/staging-pane flex h-full flex-col"
       data-local-diff-shell={embedded || undefined}
+      data-diff-file-path={
+        interactive && !kept && !diff.isPlaceholderData && !diff.isFetching
+          ? file.path
+          : undefined
+      }
+      data-repo-search-staging={file.staged ? "staged" : "unstaged"}
     >
       {/* The selection actions take over this row rather than opening one of
         their own: a row that mounts below the toolbar pushes the whole diff

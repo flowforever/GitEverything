@@ -95,7 +95,23 @@ type Session = MinimizedReviewSearch & {
   partial: boolean;
   pending: boolean;
 };
+export interface ChangedSearchResult {
+  matches: PrDiffSearchMatch[];
+  total: number;
+  files: number;
+  partial: boolean;
+  nextOffset?: number | null;
+  paths?: string[];
+}
 type SearchProps = {
+  kind?: "worktree" | "commit";
+  loadChanged?: (
+    query: string,
+    matchCase: boolean,
+    signal: AbortSignal,
+    previous?: ChangedSearchResult,
+  ) => Promise<ChangedSearchResult>;
+
   sections: ReadonlyMap<string, string>;
   enabled: boolean;
   pending: boolean;
@@ -103,7 +119,9 @@ type SearchProps = {
   paused?: boolean;
   incomplete: boolean;
   onRetry: () => void;
-  onSelect: (match: PrDiffSearchMatch) => void | boolean;
+  onSelect: (
+    match: PrDiffSearchMatch,
+  ) => void | boolean | Promise<void | boolean>;
   ref?: Ref<PrDiffSearchHandle>;
   showTrigger?: boolean;
   onReturnToPage?: (seed: DiffFindSeed) => void;
@@ -123,6 +141,12 @@ export function PrDiffSearch({
   ...props
 }: SearchProps) {
   const t = useT();
+  const title =
+    props.kind === "worktree"
+      ? t("Search working changes")
+      : props.kind === "commit"
+        ? t("Search commit changes")
+        : t("Search MR changes");
   const panelActive = usePanelActive();
   const available = props.enabled && panelActive;
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -134,7 +158,9 @@ export function PrDiffSearch({
   const hasChips = sessions.some((session) => session.id !== current);
   useEffect(() => {
     if (!hasChips) return;
-    const nav = chipsRef.current?.closest(".review-workbench-nav");
+    const nav = chipsRef.current?.closest(
+      ".review-workbench-nav,.gd-workspace-toolbar,[data-repo-search-toolbar]",
+    );
     const resize = () => setWidth(nav?.clientWidth || window.innerWidth);
     resize();
     const observer =
@@ -220,7 +246,7 @@ export function PrDiffSearch({
         variant="ghost"
         size="xs"
         className="min-w-0 flex-1"
-        aria-label={`Restore search: ${session.query || t("Search MR changes")}`}
+        aria-label={`Restore search: ${session.query || title}`}
         title={session.query}
         onClick={() => {
           useUiStore.getState().noteUserInteraction();
@@ -228,9 +254,7 @@ export function PrDiffSearch({
         }}
       >
         <MagnifyingGlassIcon aria-hidden />
-        <span className="truncate">
-          {session.query || t("Search MR changes")}
-        </span>
+        <span className="truncate">{session.query || title}</span>
         <span className="shrink-0 text-muted-foreground">
           {session.pending
             ? "…"
@@ -240,7 +264,7 @@ export function PrDiffSearch({
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label={`Close search: ${session.query || t("Search MR changes")}`}
+        aria-label={`Close search: ${session.query || title}`}
         onClick={() => close(session.id)}
       >
         <XIcon />
@@ -254,8 +278,8 @@ export function PrDiffSearch({
           ref={triggerRef}
           variant="ghost"
           size="icon-xs"
-          aria-label="Search MR changes"
-          title={hint ? `Search MR changes (${hint})` : "Search MR changes"}
+          aria-label={title}
+          title={hint ? `${title} (${hint})` : title}
           disabled={!available}
           onClick={() => show()}
         >
@@ -288,7 +312,9 @@ export function PrDiffSearch({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label={t("New MR search")}
+                aria-label={t(
+                  props.kind ? "New repository search" : "New MR search",
+                )}
                 onClick={() => show()}
               >
                 <PlusIcon />
@@ -317,6 +343,8 @@ export function PrDiffSearch({
 
 function SearchSession({
   sections,
+  kind,
+  loadChanged,
   enabled,
   pending,
   failed,
@@ -342,6 +370,12 @@ function SearchSession({
   onSummary: (id: number, info: Omit<Session, "id" | "seed">) => void;
 }) {
   const t = useT();
+  const title =
+    kind === "worktree"
+      ? t("Search working changes")
+      : kind === "commit"
+        ? t("Search commit changes")
+        : "Search MR changes";
   const panelActive = usePanelActive();
   const available = enabled && panelActive;
   const [query, setQuery] = useState(session.seed?.query ?? "");
@@ -419,9 +453,67 @@ function SearchSession({
   const listRef = useCallback((node: HTMLDivElement | null) => {
     if (node) node.scrollTop = savedScroll.current;
   }, []);
-  const changed = useMemo(
-    () => searchPrDiffs(sections, deferredQuery, matchCase),
-    [sections, deferredQuery, matchCase],
+  const patchKey = JSON.stringify([deferredQuery, matchCase]);
+  const loader = useLatestRef(loadChanged);
+  const hasLoader = Boolean(loadChanged);
+  const [loadedPatch, setLoadedPatch] = useState<{
+    key: string;
+    batch: number;
+    result: ChangedSearchResult;
+  } | null>(null);
+  const [patchContinuation, setPatchContinuation] = useState(0);
+  const latestPatch = useLatestRef(loadedPatch);
+  useEffect(() => {
+    if (!hasLoader || !deferredQuery) return;
+    const controller = new AbortController();
+    const run = loader.current;
+    const prior =
+      latestPatch.current?.key === patchKey &&
+      latestPatch.current.batch !== patchContinuation &&
+      latestPatch.current.result.nextOffset != null
+        ? latestPatch.current.result
+        : undefined;
+    // Debounce typing; a superseded query never launches a torrent of native reads.
+    const timer = setTimeout(() => {
+      if (run)
+        void run(deferredQuery, matchCase, controller.signal, prior)
+          .then((result) => {
+            if (!controller.signal.aborted)
+              setLoadedPatch({
+                key: patchKey,
+                batch: patchContinuation,
+                result,
+              });
+          })
+          .catch(() => {
+            if (!controller.signal.aborted)
+              setLoadedPatch({
+                key: patchKey,
+                batch: patchContinuation,
+                result: { matches: [], total: 0, files: 0, partial: true },
+              });
+          });
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [patchKey, hasLoader, deferredQuery, matchCase, patchContinuation]);
+  const patchLoading =
+    hasLoader &&
+    Boolean(deferredQuery) &&
+    (loadedPatch?.key !== patchKey || loadedPatch.batch !== patchContinuation);
+  const changed = useMemo<ChangedSearchResult>(
+    () =>
+      hasLoader
+        ? loadedPatch?.key === patchKey
+          ? loadedPatch.result
+          : { matches: [], total: 0, files: 0, partial: false }
+        : {
+            ...searchPrDiffs(sections, deferredQuery, matchCase),
+            partial: false,
+          },
+    [sections, deferredQuery, matchCase, hasLoader, loadedPatch, patchKey],
   );
   const results = useMemo(
     () => ({
@@ -433,6 +525,8 @@ function SearchSession({
   );
   const index = Math.min(active, results.matches.length - 1);
   const partial =
+    changed.partial ||
+    changed.nextOffset != null ||
     incomplete ||
     failed ||
     (include &&
@@ -443,7 +537,7 @@ function SearchSession({
       matchCase,
       count: results.total,
       partial,
-      pending: scanning || pending,
+      pending: scanning || pending || patchLoading,
     });
   }, [
     onSummary,
@@ -454,6 +548,7 @@ function SearchSession({
     partial,
     scanning,
     pending,
+    patchLoading,
   ]);
   async function choose(match: PrDiffSearchMatch) {
     if (
@@ -473,7 +568,11 @@ function SearchSession({
       useUiStore.getState().interactionEpoch !== epoch
     )
       return;
-    if (live.current.onSelect(match) === false) onRestore();
+    if (
+      (await live.current.onSelect(match)) === false &&
+      selectionVersion.current === version
+    )
+      onRestore();
   }
   async function returnToPage() {
     const version = ++selectionVersion.current;
@@ -522,17 +621,20 @@ function SearchSession({
             <MinusIcon />
           </Button>
           <DialogHeader className="pr-16">
-            <DialogTitle>Search MR changes</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              Find text across added, removed and context lines in this MR's
-              diffs.
+              {kind
+                ? t(
+                    "Find text across added, removed and context lines in the current changes list.",
+                  )
+                : "Find text across added, removed and context lines in this MR's diffs."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-w-0 items-center gap-2">
             <Input
               ref={inputRef}
               type="search"
-              aria-label="Search MR changes"
+              aria-label={title}
               placeholder="Search all changed files"
               value={query}
               onChange={(event) => {
@@ -585,7 +687,9 @@ function SearchSession({
             <span className="text-muted-foreground">
               {t(
                 include
-                  ? "Search the MR head snapshot as well"
+                  ? kind
+                    ? "Search unchanged files as well"
+                    : "Search the MR head snapshot as well"
                   : "Search only the current changes list",
               )}
             </span>
@@ -593,7 +697,9 @@ function SearchSession({
           {!unchangedScope && (
             <p className="text-xs text-muted-foreground">
               {t(
-                "Unchanged search requires a complete file list and exact MR revision.",
+                kind
+                  ? "Unchanged search requires an exact commit."
+                  : "Unchanged search requires a complete file list and exact MR revision.",
               )}
             </p>
           )}
@@ -616,14 +722,31 @@ function SearchSession({
               {t("Unchanged search is incomplete. Some files may be missing.")}
             </p>
           )}
-          {incomplete && (
+          {changed.nextOffset != null && !patchLoading && (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => setPatchContinuation((n) => n + 1)}
+            >
+              {t("Continue searching changed files")}
+            </Button>
+          )}
+          {(incomplete || changed.partial) && (
             <p role="status" className="text-xs text-muted-foreground">
-              Some file diffs are unavailable. Results may be incomplete.
+              {kind
+                ? t(
+                    "Some file diffs are unavailable. Results may be incomplete.",
+                  )
+                : "Some file diffs are unavailable. Results may be incomplete."}
             </p>
           )}
           {failed && (
             <div role="status" className="flex items-center gap-2 text-xs">
-              <span>Could not load MR diffs.</span>
+              <span>
+                {kind
+                  ? t("Could not load changes.")
+                  : "Could not load MR diffs."}
+              </span>
               <Button variant="outline" size="xs" onClick={onRetry}>
                 Retry
               </Button>
@@ -635,13 +758,19 @@ function SearchSession({
             className="text-xs text-muted-foreground"
           >
             {paused
-              ? "MR diffs will load when you're back online."
-              : pending
-                ? "Loading MR diffs…"
+              ? kind
+                ? t("Changes will load when you're back online.")
+                : "MR diffs will load when you're back online."
+              : pending || patchLoading
+                ? kind
+                  ? t("Searching changes…")
+                  : "Loading MR diffs…"
                 : query !== deferredQuery
                   ? "Searching…"
                   : !query
-                    ? "Enter text to search the MR's diffs."
+                    ? kind
+                      ? t("Enter text to search the current changes.")
+                      : "Enter text to search the MR's diffs."
                     : results.total
                       ? `${results.total} matching ${results.total === 1 ? "line" : "lines"} in ${results.files} ${results.files === 1 ? "file" : "files"}`
                       : scanning
@@ -660,19 +789,31 @@ function SearchSession({
           )}
           <div
             className="ph-no-capture min-h-0 overflow-auto border-t"
-            aria-label="MR search results"
+            aria-label={
+              kind ? t("Repository search results") : "MR search results"
+            }
             ref={listRef}
             onScroll={(event) => {
               savedScroll.current = event.currentTarget.scrollTop;
             }}
-            aria-busy={query !== deferredQuery || pending || scanning}
+            aria-busy={
+              query !== deferredQuery || pending || scanning || patchLoading
+            }
           >
             {results.matches.map((match, row) => (
-              <Fragment key={`${match.path}:${match.side}:${match.line}`}>
+              <Fragment
+                key={`${match.path}:${match.staged}:${match.side}:${match.line}`}
+              >
                 {(row === 0 ||
-                  results.matches[row - 1].path !== match.path) && (
+                  results.matches[row - 1].path !== match.path ||
+                  results.matches[row - 1].staged !== match.staged) && (
                   <p className="break-all bg-muted/40 px-2 py-2 font-mono text-xs font-medium">
                     {match.path}{" "}
+                    {match.staged !== undefined && (
+                      <span className="text-muted-foreground font-normal">
+                        {match.staged ? t("Staged") : t("Unstaged")}
+                      </span>
+                    )}{" "}
                     {match.source === "unchanged" && (
                       <span className="ml-2 text-muted-foreground font-normal">
                         {t("Unchanged")}

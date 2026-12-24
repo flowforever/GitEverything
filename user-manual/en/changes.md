@@ -55,3 +55,15 @@ Expand **Recent activity** to open a file with a confirmed Git diff. **Follow la
 In a changed SVG file, choose **Text** for the source diff or **Image** for the rendered comparison. Image mode does not show line-staging controls.
 
 In **All files**, right-click an unchanged file for its copy-path, open, reveal, and visibility actions. Tracked files can also open history and blame. Unchanged files don't offer staging or discard actions.
+
+**Search working changes** in the Repo toolbar or **Cmd/Ctrl+Shift+F** searches
+staged and unstaged diff text for the current checkout by default. To include
+unchanged tracked files, check **Include unchanged files**. Choosing a match
+opens its file and the matching side/line; if the working copy has changed since
+the search, run the search again instead of navigating to a stale result.
+**Search repository** in the current-file find box opens the same global search.
+Minimize a search to keep its query, options and results as a toolbar chip.
+Use the shortcut for a new search; restore or close each chip independently.
+Minimized terms highlight visible code without scrolling. Changing the checkout
+or its changed-file inventory retires its prior sessions. Large searches are
+bounded; continue searching changed or unchanged files for additional results. Incomplete coverage is reported.

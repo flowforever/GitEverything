@@ -72,7 +72,12 @@ export function CommitFilesRail({
   const [layout, setLayout] = useState<PrFileListLayout>("tree");
   const scope = JSON.stringify([repoPath, hash]);
   const [allFilesScope, setAllFilesScope] = useState<string | null>(null);
-  const allFiles = allFilesScope === scope;
+  // A global search can open an unchanged file directly. Reveal the inventory
+  // for that selected source without requiring a separate All files click.
+  const sourceSelected =
+    !!effectivePath && !files.some((file) => file.path === effectivePath);
+  if (sourceSelected && allFilesScope !== scope) setAllFilesScope(scope);
+  const allFiles = allFilesScope === scope || sourceSelected;
   const canList = available && FULL_OID_RE.test(hash);
   const snapshot = useQuery({
     queryKey: ["repo", repoPath, "commit-inventory", hash],

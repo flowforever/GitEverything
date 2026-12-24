@@ -796,12 +796,29 @@ export const zhCN = {
   "Search entire MR": "全局搜索",
   Unchanged: "未改动",
   "No matches in searched files": "已搜索文件中没有匹配项",
+  "New repository search": "新建仓库搜索",
+  "Changes will load when you're back online.": "网络恢复后加载改动。",
+  "Enter text to search the current changes.": "输入关键词搜索当前改动。",
+  "Could not load changes.": "无法加载改动。",
+  "Search working changes": "搜索工作区改动",
+  "Search commit changes": "搜索提交改动",
+  "Search repository": "全局搜索",
+  "Repository search results": "仓库搜索结果",
+  "Search unchanged files as well": "同时搜索未改动文件",
+  "Find text across added, removed and context lines in the current changes list.":
+    "查找当前改动列表中新增、删除和上下文行的文本。",
+  "Searching changes…": "正在搜索改动…",
+  "Unchanged search requires an exact commit.":
+    "搜索未改动文件需要准确的提交版本。",
+  "Some file diffs are unavailable. Results may be incomplete.":
+    "部分文件 Diff 不可用，搜索结果可能不完整。",
   "Include unchanged files": "包含未改动文件",
   "Search the MR head snapshot as well": "同时搜索 MR head 快照",
   "Search only the current changes list": "仅搜索当前改动列表",
   "Unchanged search requires a complete file list and exact MR revision.":
     "搜索未改动文件需要完整文件列表及准确的 MR 版本。",
   "Searching unchanged files…": "正在搜索未改动文件…",
+  "Continue searching changed files": "继续搜索改动文件",
   "Continue searching unchanged files": "继续搜索未改动文件",
   "Unchanged search is incomplete. Some files may be missing.":
     "未改动文件搜索尚不完整，可能遗漏部分文件。",

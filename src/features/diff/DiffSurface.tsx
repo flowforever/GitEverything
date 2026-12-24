@@ -2263,6 +2263,7 @@ export function DiffSurface({
   lineAnchors,
   lineWidget,
   stagingSide,
+  anchorCommit,
   externalChangeNavigation,
 }: {
   filePath: string;
@@ -2277,6 +2278,8 @@ export function DiffSurface({
   lineWidget?: LineWidget;
   /** See {@link DiffContent}'s prop of the same name. */
   stagingSide?: StagingSide;
+  /** Exact commit owning this read, never attached to a placeholder. */
+  anchorCommit?: string;
 }) {
   return (
     <DiffContent
@@ -2295,6 +2298,7 @@ export function DiffSurface({
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}
       stagingSide={stagingSide}
+      anchorCommit={diff.isPlaceholderData ? undefined : anchorCommit}
       externalChangeNavigation={externalChangeNavigation}
       whitespaceControl
     />

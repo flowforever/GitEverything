@@ -20,6 +20,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -39,6 +40,7 @@ import { BranchDiffView } from "@/features/compare/BranchDiffView";
 import { ComparePanel } from "@/features/compare/ComparePanel";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import { DiffRestingFallback } from "@/features/diff/DiffRestingFallback";
+import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
 import { BlameDialog } from "@/features/history/BlameDialog";
@@ -52,6 +54,7 @@ import { RemoteIssueView } from "@/features/issues/RemoteIssueView";
 import { ProjectsBoardPanel } from "@/features/projects/ProjectsBoardPanel";
 import { CreateLocalPrDialog } from "@/features/pulls/CreateLocalPrDialog";
 import { LocalPrView } from "@/features/pulls/LocalPrView";
+import type { PrDiffSearchHandle } from "@/features/pulls/PrDiffSearch";
 import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { useCleanupResolveWorktrees } from "@/features/pulls/useCleanupResolveWorktrees";
@@ -106,9 +109,15 @@ import { OpRecoveryBanner } from "./OpRecoveryBanner";
 import { PrCreateBanner } from "./PrCreateBanner";
 import { PublishPendingBanner } from "./PublishPendingBanner";
 import { RepoHeader } from "./RepoHeader";
+import { RepoKeywordSearch } from "./RepoKeywordSearch";
 import { RepositoryMenu } from "./RepositoryMenu";
 import { RepoWorkbenchTabs } from "./RepoWorkbenchTabs";
 import { RepoWorktreesPage } from "./RepoWorktreesPage";
+import {
+  type RepoSearchSnapshot,
+  repoSearchKey,
+  worktreeEntry,
+} from "./repo-keyword-search";
 import { repositorySidebarWidth } from "./repository-sidebar-width";
 import { secondaryTabRows } from "./secondary-tabs";
 import { TabPanel } from "./TabPanel";
@@ -248,6 +257,15 @@ export function RepositoryView({
   const [followHighlight, setFollowHighlight] =
     useState<AgentFollowHighlight | null>(null);
   const status = useRepoStatus(repoPath ?? "");
+  const worktreeSearchRef = useRef<HTMLDivElement>(null);
+  const worktreeGlobalFind = useRef<PrDiffSearchHandle>(null);
+  const worktreeSnapshot = useMemo<RepoSearchSnapshot | null>(
+    () =>
+      repoPath && status.data && !status.isPlaceholderData
+        ? { kind: "worktree", repoPath, status: status.data }
+        : null,
+    [repoPath, status.data, status.isPlaceholderData],
+  );
   const alias = useRepoAlias(repoPath);
   // The write-capable agent is an AI feature — hide its tab when AI is hidden.
   const aiEnabled = useAiEnabled();
@@ -650,7 +668,42 @@ export function RepositoryView({
                 <RepoHeader
                   repoPath={repoPath}
                   tools={tools}
-                  navigation={navigation}
+                  navigation={
+                    <>
+                      {navigation}
+                      {worktreeSnapshot && (
+                        <RepoKeywordSearch
+                          key={repoSearchKey(worktreeSnapshot)}
+                          searchRef={worktreeGlobalFind}
+                          snapshot={worktreeSnapshot}
+                          enabled={repoTab === "changes" && !status.isError}
+                          contentRef={worktreeSearchRef}
+                          onNavigate={(match) => {
+                            const entry = worktreeEntry(
+                              worktreeSnapshot,
+                              match,
+                            );
+                            if (match.source === "unchanged") {
+                              useUiStore.getState().selectFile(null);
+                              setFilePreview({
+                                repo: repoPath,
+                                path: match.path,
+                              });
+                            } else if (entry) {
+                              setFilePreview(null);
+                              useUiStore.getState().selectFile({
+                                path: match.path,
+                                staged: match.staged === true,
+                                untracked:
+                                  entry.unstaged === "untracked" &&
+                                  !match.staged,
+                              });
+                            }
+                          }}
+                        />
+                      )}
+                    </>
+                  }
                 />
               )}
               repoPath={repoPath}
@@ -844,19 +897,27 @@ export function RepositoryView({
             {/* The reveal lands ~300 ms after the fallback commits (react-dom's
                 fallback throttle), so the fallback must equal DiffViewer's
                 settled empty state or first open lands in two steps. */}
-            <Suspense fallback={<DiffRestingFallback repoPath={repoPath} />}>
-              <DiffViewer
-                repoPath={repoPath}
-                followHighlight={followHighlight}
-                browsingRows={
-                  browseRows?.repoPath === repoPath ? browseRows.rows : null
-                }
-                previewPath={
-                  filePreview?.repo === repoPath ? filePreview.path : null
-                }
-                onClosePreview={() => setFilePreview(null)}
-              />
-            </Suspense>
+            <RepoGlobalFindContext
+              value={(seed) => worktreeGlobalFind.current?.show(seed) ?? false}
+            >
+              <div ref={worktreeSearchRef} className="h-full min-h-0 min-w-0">
+                <Suspense
+                  fallback={<DiffRestingFallback repoPath={repoPath} />}
+                >
+                  <DiffViewer
+                    repoPath={repoPath}
+                    followHighlight={followHighlight}
+                    browsingRows={
+                      browseRows?.repoPath === repoPath ? browseRows.rows : null
+                    }
+                    previewPath={
+                      filePreview?.repo === repoPath ? filePreview.path : null
+                    }
+                    onClosePreview={() => setFilePreview(null)}
+                  />
+                </Suspense>
+              </div>
+            </RepoGlobalFindContext>
           </TabPanel>
           <TabPanel active={repoTab === "history"}>
             {deferredCommitHash ? (

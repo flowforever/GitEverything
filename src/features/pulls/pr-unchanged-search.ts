@@ -3,7 +3,8 @@ import {
   gitPrSnapshotFile,
   gitPrSnapshotFiles,
 } from "@/lib/git/api/pr-snapshot";
-import type { RemoteLens } from "@/lib/git/types";
+import type { FileBytes } from "@/lib/git/api/workingtree";
+import type { PathListingEntry, RemoteLens } from "@/lib/git/types";
 import type { PrDiffSearchMatch } from "./pr-diff-search";
 
 export interface UnchangedSearchScope {
@@ -12,6 +13,10 @@ export interface UnchangedSearchScope {
   headSha: string;
   lens: RemoteLens;
   excluded: ReadonlySet<string>;
+  provider?: {
+    list: () => Promise<PathListingEntry[]>;
+    read: (path: string) => Promise<FileBytes | null>;
+  };
 }
 
 export interface UnchangedSearchResult {
@@ -29,7 +34,10 @@ const MAX_BATCH_MS = 45_000;
 let reads = 0;
 const waiters: (() => void)[] = [];
 
-async function withReadSlot<T>(signal: AbortSignal, read: () => Promise<T>) {
+export async function withReadSlot<T>(
+  signal: AbortSignal,
+  read: () => Promise<T>,
+) {
   if (signal.aborted) return undefined;
   if (reads >= 4) {
     await new Promise<void>((resolve) => waiters.push(resolve));
@@ -71,12 +79,14 @@ export async function searchUnchangedFiles(
   let paths: Awaited<ReturnType<typeof gitPrSnapshotFiles>>;
   try {
     const listing = await withReadSlot(signal, () =>
-      gitPrSnapshotFiles(
-        scope.repoPath,
-        scope.number,
-        scope.headSha,
-        scope.lens,
-      ),
+      scope.provider
+        ? scope.provider.list()
+        : gitPrSnapshotFiles(
+            scope.repoPath,
+            scope.number,
+            scope.headSha,
+            scope.lens,
+          ),
     );
     if (!listing) return result(null);
     paths = listing;
@@ -104,12 +114,14 @@ export async function searchUnchangedFiles(
         if (entry.undecodable) return null;
         try {
           return await withReadSlot(signal, () =>
-            gitPrSnapshotFile(
-              scope.repoPath,
-              scope.headSha,
-              entry.path,
-              scope.lens,
-            ),
+            scope.provider
+              ? scope.provider.read(entry.path)
+              : gitPrSnapshotFile(
+                  scope.repoPath,
+                  scope.headSha,
+                  entry.path,
+                  scope.lens,
+                ),
           );
         } catch {
           return null;
@@ -161,6 +173,7 @@ export async function searchUnchangedFiles(
             path: entry.path,
             side: "new",
             source: "unchanged",
+            ...(scope.provider ? { query, matchCase } : {}),
             line: line + 1,
             column: found.index + 1,
             text: `${from > 0 ? "…" : ""}${value.slice(from, to)}${to < value.length ? "…" : ""}`,
