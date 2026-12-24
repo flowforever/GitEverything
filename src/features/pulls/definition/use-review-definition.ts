@@ -23,6 +23,8 @@ import { verifiedRegistryOrigin } from "./registry-package-origin";
 import { lockedRegistryVersion } from "./registry-source-tags";
 import {
   type ExternalRevision,
+  matchLocalPrivateVersionTag,
+  matchPinnedGitSource,
   matchRegistryTag,
   pickExternalRevision,
   suggestVersionTag,
@@ -295,9 +297,15 @@ export function useReviewDefinition(scope: DefinitionScope) {
       const known = new Set(paths);
       const files: Record<string, string | null> = Object.create(null);
       const origins = new Map<string, PackageSourceOrigin>();
-      let resolvedSource = selectedSource?.revision;
-      let triedRegistry = false;
-      let picked =
+      const sourceRevisions = new Map<string, ExternalRevision>();
+      let inferredPrivateSource = false;
+      const triedRegistry = new Set<string>();
+      const triedConfigPackages = new Set<string>();
+      const sourceReaders = new Map<
+        string,
+        NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>
+      >();
+      const picked =
         selectedSource &&
         (await loadPackageSource(
           selectedSource.revision,
@@ -308,15 +316,25 @@ export function useReviewDefinition(scope: DefinitionScope) {
       if (selectedSource && (!picked || !current())) return;
       function registerPicked(
         source: NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>,
+        revision: ExternalRevision,
       ) {
+        if ([...source.origins.keys()].some((name) => known.has(name)))
+          return false;
         for (const [name, origin] of source.origins) {
-          if (known.has(name)) continue;
           known.add(name);
           paths.push(name);
           origins.set(name, origin);
+          sourceReaders.set(name, source);
+          sourceRevisions.set(name, revision);
         }
+        return true;
       }
-      if (picked) registerPicked(picked);
+      if (
+        picked &&
+        selectedSource &&
+        !registerPicked(picked, selectedSource.revision)
+      )
+        return;
       let lockfile: string | null = null;
       let chars = 0;
       let readCount = 0;
@@ -340,8 +358,8 @@ export function useReviewDefinition(scope: DefinitionScope) {
           const loaded = await Promise.all(
             take.slice(i, i + 6).map(async (name) => {
               try {
-                if (picked && origins.has(name))
-                  return [name, await picked.read(name)] as const;
+                const source = sourceReaders.get(name);
+                if (source) return [name, await source.read(name)] as const;
                 const data = scope.local
                   ? await gitCodeSnapshotFile(scope.repoPath, sha, name)
                   : await client.fetchQuery(
@@ -377,28 +395,33 @@ export function useReviewDefinition(scope: DefinitionScope) {
         )
         .sort((a, b) => b.length - a.length)[0];
       let triedLockedSources = false;
+      async function ensureLockfile() {
+        if (lock && lockfile === null && current()) {
+          await read([lock]);
+          lockfile = files[lock] ?? null;
+        }
+        return lockfile;
+      }
       async function loadLockedSources() {
-        if (!lock || triedLockedSources || picked || !current()) return false;
+        if (!lock || triedLockedSources || !current()) return false;
         triedLockedSources = true;
         try {
-          await read([lock]);
-          const text = files[lock];
-          lockfile = text ?? null;
+          const text = await ensureLockfile();
           if (text && current()) {
             const { recentRepos } = await loadSettings();
+            const externalOrigins = new Map<string, PackageSourceOrigin>();
             const external = await readRegisteredGitPackageSources({
               lockfile: text,
               repoPaths: recentRepos.map((repo) => repo.path),
               decode,
               current,
-              origins,
+              origins: externalOrigins,
             });
             let added = false;
             for (const [name, body] of Object.entries(external)) {
-              if (known.has(name)) {
-                origins.delete(name);
-                continue;
-              }
+              if (known.has(name)) continue;
+              const origin = externalOrigins.get(name);
+              if (origin) origins.set(name, origin);
               known.add(name);
               paths.push(name);
               files[name] = body;
@@ -410,6 +433,59 @@ export function useReviewDefinition(scope: DefinitionScope) {
           // Local matches remain useful without an available dependency source.
         }
         return false;
+      }
+      async function loadRegistrySource(packageName: string) {
+        await ensureLockfile();
+        if (
+          !lockfile ||
+          !current() ||
+          triedRegistry.has(packageName) ||
+          triedRegistry.size >= 4
+        )
+          return null;
+        triedRegistry.add(packageName);
+        const { recentRepos } = await loadSettings();
+        if (!current() || !recentRepos.length) return null;
+        const repos = prioritizePackageRepos(recentRepos, packageName);
+        const revisionScope = { repos, packageName, current, decode };
+        let candidate = await matchPinnedGitSource(revisionScope, lockfile);
+        if (!candidate && current()) {
+          const origin = await verifiedRegistryOrigin(
+            lockfile,
+            packageName,
+            task.signal,
+          );
+          if (!current()) return null;
+          candidate = origin
+            ? await matchRegistryTag(revisionScope, lockfile, origin)
+            : await matchLocalPrivateVersionTag(revisionScope, lockfile);
+        }
+        if (!candidate || !current()) return null;
+        const source = await loadPackageSource(
+          candidate,
+          packageName,
+          current,
+          decode,
+        ).catch(() => null);
+        if (!source || !current()) return null;
+        if (!registerPicked(source, candidate)) return null;
+        if (mode) {
+          const candidates = [...source.origins.keys()];
+          const context = candidates.filter((name) =>
+            REFERENCE_CONTEXT.test(name),
+          );
+          await read(
+            [
+              ...context,
+              ...candidates.filter((name) => DEFINITION_FILE_RE.test(name)),
+            ].slice(
+              0,
+              Math.max(0, Math.min(32, REFERENCE_MAX_FILES - readCount)),
+            ),
+          );
+        }
+        if (candidate.basis === "local-tag") inferredPrivateSource = true;
+        return candidate;
       }
       if (mode === "references") {
         await loadLockedSources();
@@ -427,7 +503,10 @@ export function useReviewDefinition(scope: DefinitionScope) {
         await read(
           prioritizeReferenceSources(path, sources, files)
             .filter((name) => !Object.hasOwn(files, name))
-            .slice(0, REFERENCE_MAX_FILES - readCount),
+            .slice(
+              0,
+              Math.max(0, REFERENCE_MAX_FILES - readCount - (lock ? 24 : 0)),
+            ),
         );
         if (!current()) return;
       }
@@ -459,6 +538,25 @@ export function useReviewDefinition(scope: DefinitionScope) {
           if (await read(output.read)) continue;
           break;
         }
+        const configs = (output.missingConfigPackages ?? [])
+          .filter((name) => !triedConfigPackages.has(name))
+          .slice(0, Math.max(0, 4 - triedConfigPackages.size));
+        if (configs.length && (mode || !output.targets.length)) {
+          for (const name of configs) triedConfigPackages.add(name);
+          let added = false;
+          for (const name of configs) {
+            if (!current()) return;
+            if (!known.has(`node_modules/${name}/package.json`))
+              added = !!(await loadRegistrySource(name)) || added;
+          }
+          if (added) continue;
+        }
+        if (mode && !output.resolved && output.unresolvedPackageImport) {
+          if (
+            await loadRegistrySource(output.unresolvedPackageImport.packageName)
+          )
+            continue;
+        }
         const targets = [
           ...new Map(
             output.targets.map((target) => [
@@ -482,6 +580,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
               (entry) => entry.path === origin.repoPath,
             );
             if (!repo || !current()) return;
+            const resolvedSource = sourceRevisions.get(target.path);
             useUiStore.getState().openRepositorySource({
               repoName: repo.name,
               repoPath: repo.path,
@@ -493,7 +592,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
                 label: resolvedSource
                   ? resolvedSource.basis === "tag"
                     ? `Matched by version tag · ${resolvedSource.ref}`
-                    : `Manually specified · ${resolvedSource.ref}`
+                    : resolvedSource.basis === "local-tag"
+                      ? `Matched local package version · ${resolvedSource.ref}`
+                      : resolvedSource.basis === "git-pin"
+                        ? "Pinned by lockfile"
+                        : `Manually specified · ${resolvedSource.ref}`
                   : "Pinned by lockfile",
               },
             });
@@ -505,12 +608,19 @@ export function useReviewDefinition(scope: DefinitionScope) {
             {
               side: position.side,
               sha,
-              sourceLabel,
+              sourceLabel: inferredPrivateSource
+                ? [sourceLabel, "Local package version inferred"]
+                    .filter(Boolean)
+                    .join(" · ")
+                : sourceLabel,
               targets: localTargets,
               ...(mode
                 ? {
                     references: {
-                      partial: !!output.partial || output.targets.length > 100,
+                      partial:
+                        !!output.partial ||
+                        inferredPrivateSource ||
+                        output.targets.length > 100,
                     },
                   }
                 : {}),
@@ -532,41 +642,15 @@ export function useReviewDefinition(scope: DefinitionScope) {
               : "Could not verify this workspace package in the selected revision.",
           );
         else if (!selectedSource && output.unresolvedPackageImport) {
-          if (await loadLockedSources()) continue;
+          await ensureLockfile();
           if (!current()) return;
           const { recentRepos } = await loadSettings();
           if (!current()) return;
           const { packageName } = output.unresolvedPackageImport;
           const repos = prioritizePackageRepos(recentRepos, packageName);
-          if (repos.length && lockfile && !picked && !triedRegistry) {
-            triedRegistry = true;
-            const origin = await verifiedRegistryOrigin(
-              lockfile,
-              packageName,
-              task.signal,
-            );
-            if (!current()) return;
-            if (origin) {
-              const candidate = await matchRegistryTag(
-                { repos, packageName, current, decode },
-                lockfile,
-                origin,
-              );
-              if (candidate && current()) {
-                const source = await loadPackageSource(
-                  candidate,
-                  packageName,
-                  current,
-                  decode,
-                ).catch(() => null);
-                if (source && current()) {
-                  picked = source;
-                  resolvedSource = candidate;
-                  registerPicked(source);
-                  continue;
-                }
-              }
-            }
+          if (repos.length && !selectedSource) {
+            const candidate = await loadRegistrySource(packageName);
+            if (candidate) continue;
           }
           if (!current()) return;
           if (repos.length) {

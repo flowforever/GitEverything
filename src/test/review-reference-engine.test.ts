@@ -248,3 +248,25 @@ describe("declaration project membership", () => {
     expect(result.partial).toBe(true);
   });
 });
+
+it("finds semantic references to an unbuilt package whose inherited config is a pinned external source", () => {
+  const snapshot = {
+    ...files,
+    "packages/sdk/package.json":
+      '{"name":"@demo/sdk","main":"es/index.js","types":"es/index.d.ts"}',
+    "packages/sdk/tsconfig.json":
+      '{"extends":"@demo/build/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es"},"include":["src/**/*.ts"]}',
+    "node_modules/@demo/build/package.json": '{"name":"@demo/build"}',
+    "node_modules/@demo/build/tsconfig.json":
+      '{"compilerOptions":{"declaration":true,"emitDeclarationOnly":true}}',
+  };
+  const result = resolveReviewReferences({
+    ...request,
+    paths: Object.keys(snapshot),
+    files: snapshot,
+  });
+  expect(result.targets).toContainEqual(
+    expect.objectContaining({ path: admin, line: 2, name: "validateOrder" }),
+  );
+  expect(result.targets.some(({ path }) => path === unrelated)).toBe(false);
+});

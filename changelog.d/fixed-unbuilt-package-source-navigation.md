@@ -1,0 +1,1 @@
+- Resolve Go to Definition and Find References for unbuilt TypeScript workspace packages and registered dependencies using tracked source, inherited tsconfig settings and version-pinned package sources, without building or changing branches.

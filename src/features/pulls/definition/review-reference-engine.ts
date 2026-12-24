@@ -1,9 +1,12 @@
 import ts from "typescript";
+import { resolveReviewDefinition } from "./review-definition-engine";
 import {
   DEFINITION_FILE_RE,
+  isSourceConfig,
   type ReviewDefinitionInput,
   type ReviewDefinitionTarget,
 } from "./review-definition-types";
+import { createSourceMapping } from "./review-source-mapping";
 
 import {
   bareWorkspacePackage,
@@ -20,6 +23,8 @@ export type ReviewReferenceResult = {
   targets: ReviewDefinitionTarget[];
   partial: boolean;
   resolved: boolean;
+  read?: string[];
+  missingConfigPackages?: string[];
 };
 
 export function resolveReviewReferences(
@@ -76,12 +81,27 @@ export function resolveReviewReferences(
       partial = true;
     }
   }
+  const requestedConfigs = new Set<string>();
+  const knownPaths = new Set(input.paths.map((path) => ROOT + path));
   const host = {
     fileExists: (path: string) => snapshot.has(path),
-    readFile: (path: string) => snapshot.get(path),
+    readFile: (path: string) => {
+      if (
+        isSourceConfig(path) &&
+        knownPaths.has(path) &&
+        !Object.hasOwn(input.files, path.slice(ROOT.length))
+      )
+        requestedConfigs.add(path.slice(ROOT.length));
+      return snapshot.get(path);
+    },
     directoryExists: (path: string) => dirs.has(path.replace(/\/$/, "") || "/"),
     useCaseSensitiveFileNames: () => true,
   };
+  const mapping = createSourceMapping(
+    input.paths,
+    { ...host, fileExists: (path) => knownPaths.has(path) },
+    (name) => packages.get(name) ?? [],
+  );
   const groups = new Map<string, string[]>();
   const configFor = (path: string) => {
     for (let dir = parent(path); dir !== "/"; dir = parent(dir.slice(0, -1))) {
@@ -147,24 +167,6 @@ export function resolveReviewReferences(
       if (!entries.directories.includes(name)) entries.directories.push(name);
     }
   }
-  const readProjectDirectory: ts.ParseConfigHost["readDirectory"] = (
-    path,
-    extensions,
-    excludes,
-    includes,
-    depth,
-  ) =>
-    matchFiles?.(
-      path,
-      extensions,
-      excludes,
-      includes,
-      true,
-      ROOT,
-      depth,
-      (dir) => entriesAt(dir),
-      (file) => file,
-    ) ?? [];
   const projectInputs = new Map<string, string[]>();
   const projectOptions = new Map<string, ts.CompilerOptions>();
   const invalidConfigs = new Set<string>();
@@ -176,17 +178,12 @@ export function resolveReviewReferences(
         partial = true;
         invalidConfigs.add(config);
       } else {
-        const settings = ts.parseJsonConfigFileContent(
-          parsed.config,
-          {
-            ...host,
-            useCaseSensitiveFileNames: true,
-            readDirectory: readProjectDirectory,
-          },
-          parent(config),
-          defaults,
-          config,
-        );
+        const settings = mapping.parseConfig(config, defaults);
+        if (!settings) {
+          partial = true;
+          invalidConfigs.add(config);
+          continue;
+        }
         projectInputs.set(config, settings.fileNames);
         if (settings.errors.some((error) => error.code !== 18003)) {
           partial = true;
@@ -314,14 +311,15 @@ export function resolveReviewReferences(
       declarationDirs.add(dir.slice(0, -1));
   }
   const resolutionHost = {
-    ...host,
+    ...mapping.host,
     fileExists: (path: string) =>
-      host.fileExists(path) || !!declarations.get(path),
+      mapping.host.fileExists(path) || !!declarations.get(path),
     directoryExists: (path: string) =>
-      host.directoryExists(path) ||
+      mapping.host.directoryExists?.(path) ||
       declarationDirs.has(path.replace(/\/$/, "")),
   };
   function redirect(result: ts.ResolvedModuleWithFailedLookupLocations) {
+    result = mapping.redirect(result);
     const module = result.resolvedModule;
     const source = module && declarations.get(module.resolvedFileName);
     if (!module || !source) return result;
@@ -375,14 +373,16 @@ export function resolveReviewReferences(
         literals.map((literal) => {
           const name = literal.text;
           const mode = ts.getModeForUsageLocation(file, literal, opts);
-          const direct = ts.resolveModuleName(
-            name,
-            containing,
-            opts,
-            resolutionHost,
-            undefined,
-            undefined,
-            mode,
+          const direct = mapping.redirect(
+            ts.resolveModuleName(
+              name,
+              containing,
+              opts,
+              resolutionHost,
+              undefined,
+              undefined,
+              mode,
+            ),
           );
           const pkg = bareWorkspacePackage(name);
           if (
@@ -401,7 +401,7 @@ export function resolveReviewReferences(
               partial = true;
             return redirect(direct);
           }
-          const workspace = resolveWorkspaceModule(
+          const rawWorkspace = resolveWorkspaceModule(
             name,
             ROOT,
             packages.get(pkg) ?? [],
@@ -409,6 +409,7 @@ export function resolveReviewReferences(
             resolutionHost,
             mode,
           );
+          const workspace = rawWorkspace && mapping.redirect(rawWorkspace);
           if (
             workspace?.resolvedModule &&
             resolutionHost.fileExists(workspace.resolvedModule.resolvedFileName)
@@ -426,6 +427,12 @@ export function resolveReviewReferences(
     });
   }
 
+  const pendingConfig = () => ({
+    ...(requestedConfigs.size ? { read: [...requestedConfigs] } : {}),
+    ...(mapping.missingConfigPackages.size
+      ? { missingConfigPackages: [...mapping.missingConfigPackages] }
+      : {}),
+  });
   const ownConfig = configFor(selected);
   const own = serviceFor(ownConfig, groups.get(ownConfig) ?? [selected]);
   const point = start + input.column;
@@ -462,7 +469,7 @@ export function resolveReviewReferences(
     }
   }
   try {
-    if (!name) return empty();
+    if (!name) return { ...empty(), ...pendingConfig() };
     for (const def of own.getDefinitionAtPosition(selected, point) ?? []) {
       if (snapshot.has(def.fileName))
         anchors.push({ path: def.fileName, offset: def.textSpan.start });
@@ -482,10 +489,11 @@ export function resolveReviewReferences(
         );
       })(doc);
       const symbol = checker.getSymbolAtLocation(token);
-      if (!symbol) return empty();
+      if (!symbol) return { ...empty(), ...pendingConfig() };
       if (symbol.flags & ts.SymbolFlags.Alias) {
         const actual = checker.getAliasedSymbol(symbol);
-        if (!actual.declarations?.length) return { ...empty(), partial: true };
+        if (!actual.declarations?.length)
+          return { ...empty(), partial: true, ...pendingConfig() };
       }
     }
     collect(own, selected, point);
@@ -506,5 +514,37 @@ export function resolveReviewReferences(
       service.dispose();
     }
   }
-  return { targets: [...targets.values()], partial, resolved: true };
+  return {
+    targets: [...targets.values()],
+    partial,
+    resolved: true,
+    ...pendingConfig(),
+  };
+}
+
+export function resolveReviewReferenceRequest(input: ReviewDefinitionInput) {
+  const refs = resolveReviewReferences(input);
+  if (!refs.resolved && !refs.read?.length) {
+    const definition = resolveReviewDefinition(input);
+    return {
+      read: [],
+      ...refs,
+      ...(definition.read.length ? { read: definition.read } : {}),
+      ...(definition.unresolvedPackageImport
+        ? { unresolvedPackageImport: definition.unresolvedPackageImport }
+        : {}),
+      ...(definition.missingConfigPackages?.length ||
+      refs.missingConfigPackages?.length
+        ? {
+            missingConfigPackages: [
+              ...new Set([
+                ...(definition.missingConfigPackages ?? []),
+                ...(refs.missingConfigPackages ?? []),
+              ]),
+            ],
+          }
+        : {}),
+    };
+  }
+  return { read: [], ...refs };
 }

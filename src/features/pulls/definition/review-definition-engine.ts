@@ -4,6 +4,7 @@ import {
   type ReviewDefinitionInput,
   type ReviewDefinitionResult,
 } from "./review-definition-types";
+import { createSourceMapping } from "./review-source-mapping";
 
 import {
   bareWorkspacePackage,
@@ -186,57 +187,6 @@ export function resolveReviewDefinition(
   if (line !== input.lineText || input.column >= line.length)
     return { read: [], targets };
 
-  const defaults: ts.CompilerOptions = {
-    allowJs: true,
-    jsx: ts.JsxEmit.Preserve,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    target: ts.ScriptTarget.ESNext,
-  };
-  let configPath: string | undefined;
-  for (
-    let dir = input.path.lastIndexOf("/");
-    ;
-    dir = input.path.lastIndexOf("/", dir - 1)
-  ) {
-    const prefix = dir < 0 ? "" : input.path.slice(0, dir + 1);
-    configPath = [`${prefix}tsconfig.json`, `${prefix}jsconfig.json`].find(
-      (name) => paths.has(name),
-    );
-    if (configPath || dir < 0) break;
-  }
-  let options = defaults;
-  if (configPath !== undefined) {
-    const config = absolute(configPath);
-    const text = load(config);
-    if (text !== undefined) {
-      const parsed = ts.parseConfigFileTextToJson(config, text);
-      if (parsed.error) return { read: [...read], targets };
-      const result = ts.parseJsonConfigFileContent(
-        parsed.config,
-        {
-          readFile: load,
-          fileExists,
-          readDirectory: () => [],
-          useCaseSensitiveFileNames: true,
-        },
-        config.slice(0, config.lastIndexOf("/")),
-        defaults,
-        config,
-      );
-      options = result.options;
-    }
-  }
-  // This is a read-only in-memory project. Do not load plugins, typings from the
-  // developer machine, or default-library files not tracked in this snapshot.
-  const compilerOptions = {
-    ...options,
-    allowJs: true,
-    noLib: true,
-    types: [],
-    plugins: [],
-    noEmit: true,
-  };
   const host = {
     directoryExists: (path: string) =>
       directories.has(path.replace(/\/$/, "") || "/"),
@@ -273,6 +223,45 @@ export function resolveReviewDefinition(
     packageCatalog = { roots, complete };
     return packageCatalog;
   }
+  const sourceMapping = createSourceMapping(input.paths, host, (name) => {
+    const catalog = workspaceCatalog();
+    return catalog.complete ? (catalog.roots.get(name) ?? []) : [];
+  });
+  const defaults: ts.CompilerOptions = {
+    allowJs: true,
+    jsx: ts.JsxEmit.Preserve,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    target: ts.ScriptTarget.ESNext,
+  };
+  let configPath: string | undefined;
+  for (
+    let dir = input.path.lastIndexOf("/");
+    ;
+    dir = input.path.lastIndexOf("/", dir - 1)
+  ) {
+    const prefix = dir < 0 ? "" : input.path.slice(0, dir + 1);
+    configPath = [`${prefix}tsconfig.json`, `${prefix}jsconfig.json`].find(
+      (name) => paths.has(name),
+    );
+    if (configPath || dir < 0) break;
+  }
+  let options = defaults;
+  if (configPath !== undefined) {
+    const config = absolute(configPath);
+    const result = sourceMapping.parseConfig(config, defaults);
+    if (result) options = result.options;
+  }
+  // This is a read-only in-memory project. Do not load plugins, typings from the
+  // developer machine, or default-library files not tracked in this snapshot.
+  const compilerOptions = {
+    ...options,
+    allowJs: true,
+    noLib: true,
+    types: [],
+    plugins: [],
+    noEmit: true,
+  };
   const service = ts.createLanguageService({
     ...host,
     getCompilationSettings: () => compilerOptions,
@@ -294,7 +283,7 @@ export function resolveReviewDefinition(
           name,
           containing,
           opts,
-          host,
+          sourceMapping.host,
           undefined,
           undefined,
           mode,
@@ -305,22 +294,24 @@ export function resolveReviewDefinition(
           (direct.resolvedModule &&
             !direct.resolvedModule.resolvedFileName.includes("/node_modules/"))
         )
-          return direct;
+          return sourceMapping.redirect(direct);
         const catalog = workspaceCatalog();
         const locations = catalog.roots.get(pkg);
         // An internal package with missing source (or an incomplete inventory)
         // must not fall back to an identically named, unrelated checkout.
         if (!catalog.complete) return { resolvedModule: undefined };
-        if (!locations) return direct;
+        if (!locations) return sourceMapping.redirect(direct);
         const workspace = resolveWorkspaceModule(
           name,
           root,
           locations,
           opts,
-          host,
+          sourceMapping.host,
           mode,
         );
-        return workspace ?? { resolvedModule: undefined };
+        return sourceMapping.redirect(
+          workspace ?? { resolvedModule: undefined },
+        );
       }),
   });
   let unresolvedPackageImport: ReviewDefinitionResult["unresolvedPackageImport"];
@@ -379,6 +370,9 @@ export function resolveReviewDefinition(
   return {
     read: [...read],
     targets: read.size ? [] : targets,
+    ...(sourceMapping.missingConfigPackages.size
+      ? { missingConfigPackages: [...sourceMapping.missingConfigPackages] }
+      : {}),
     ...(workspacePackageUnavailable ? { workspacePackageUnavailable } : {}),
     ...(unresolvedPackageImport ? { unresolvedPackageImport } : {}),
   };

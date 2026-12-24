@@ -118,3 +118,39 @@ describe("registered external revision resolution", () => {
     });
   });
 });
+
+it("labels an exact private npm version tag as a local candidate and rejects conflicts", async () => {
+  setup();
+  const { matchLocalPrivateVersionTag } = await import(
+    "@/features/pulls/definition/resolve-external-revision"
+  );
+  expect(await matchLocalPrivateVersionTag(scope, lock)).toMatchObject({
+    commit: a,
+    basis: "local-tag",
+    packageDirectory: "packages/sdk/",
+  });
+  setup(true);
+  expect(await matchLocalPrivateVersionTag(scope, lock)).toBeNull();
+});
+
+it("matches a Git-pinned monorepo package at the exact recorded commit", async () => {
+  const invoke = setup();
+  const { matchPinnedGitSource } = await import(
+    "@/features/pulls/definition/resolve-external-revision"
+  );
+  const gitLock = JSON.stringify({
+    packages: {
+      "node_modules/@team/sdk": {
+        resolved: `git+https://github.com/team/sdk.git#${a}`,
+      },
+    },
+  });
+  expect(await matchPinnedGitSource(scope, gitLock)).toMatchObject({
+    commit: a,
+    basis: "git-pin",
+    packageDirectory: "packages/sdk/",
+  });
+  expect(
+    invoke.mock.calls.some(([command]) => command === "git_code_source_commit"),
+  ).toBe(false);
+});

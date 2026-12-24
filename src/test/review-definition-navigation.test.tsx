@@ -16,7 +16,7 @@ import {
   resolveReviewDefinition,
 } from "@/features/pulls/definition/review-definition-engine";
 import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
-import { resolveReviewReferences } from "@/features/pulls/definition/review-reference-engine";
+import { resolveReviewReferenceRequest } from "@/features/pulls/definition/review-reference-engine";
 import { PrSourceFile } from "@/features/pulls/PrSourceFile";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { isMac } from "@/lib/hotkeys/binding";
@@ -73,7 +73,7 @@ class TestWorker {
             : {
                 result:
                   input.mode === "references"
-                    ? { read: [], ...resolveReviewReferences(input) }
+                    ? resolveReviewReferenceRequest(input)
                     : resolveReviewDefinition(input),
               },
       }),
@@ -609,7 +609,7 @@ it.each(["tracked", "missing", "duplicate"] as const)(
   },
 );
 
-it.each(["commit", "version-tag", "automatic"] as const)(
+it.each(["commit", "version-tag", "automatic", "private-unbuilt"] as const)(
   "uses %s to open the exact external definition without replacing the diff",
   async (kind) => {
     const commit = "c".repeat(40);
@@ -617,7 +617,10 @@ it.each(["commit", "version-tag", "automatic"] as const)(
     const manifest = "packages/sdk/package.json";
     settingsMock.repos = [{ path: "/package", name: "sdk" }];
     const repoUrl = "https://github.com/team/sdk";
-    const tarball = "https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz";
+    const tarball =
+      kind === "private-unbuilt"
+        ? "https://npm.example.test/sdk-2.4.1.tgz"
+        : "https://registry.npmjs.org/@team/sdk/-/sdk-2.4.1.tgz";
     if (kind === "automatic") {
       settingsMock.registryFetch.mockResolvedValueOnce({
         ok: true,
@@ -648,7 +651,13 @@ it.each(["commit", "version-tag", "automatic"] as const)(
           return {
             revision: external ? commit : HEAD,
             paths: (external
-              ? [target, manifest]
+              ? [
+                  target,
+                  manifest,
+                  ...(kind === "private-unbuilt"
+                    ? ["packages/sdk/tsconfig.json"]
+                    : []),
+                ]
               : [path, "package-lock.json"]
             ).map((path) => ({
               path,
@@ -673,8 +682,12 @@ it.each(["commit", "version-tag", "automatic"] as const)(
               : args?.filePath === manifest
                 ? kind === "automatic"
                   ? '{"name":"@team/sdk","version":"2.4.1","types":"./dist/index.d.ts","source":"./src/index.ts"}'
-                  : '{"name":"@team/sdk","version":"2.4.1","exports":"./src/index.ts"}'
-                : "\nexport function total() { return 91; }";
+                  : kind === "private-unbuilt"
+                    ? '{"name":"@team/sdk","version":"2.4.1","types":"es/index.d.ts","main":"es/index.js"}'
+                    : '{"name":"@team/sdk","version":"2.4.1","exports":"./src/index.ts"}'
+                : args?.filePath === "packages/sdk/tsconfig.json"
+                  ? '{"compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true,"emitDeclarationOnly":true},"include":["src/**/*.ts"]}'
+                  : "\nexport function total() { return 91; }";
           return { size: text.length, base64: btoa(text), tooLarge: false };
         }
         throw new Error(command);
@@ -699,7 +712,7 @@ it.each(["commit", "version-tag", "automatic"] as const)(
     });
     fireEvent.contextMenu(code);
     fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
-    if (kind !== "automatic") {
+    if (kind !== "automatic" && kind !== "private-unbuilt") {
       await screen.findByText("Choose source revision");
       if (kind === "commit")
         fireEvent.click(screen.getByRole("button", { name: "Commit" }));
@@ -723,6 +736,14 @@ it.each(["commit", "version-tag", "automatic"] as const)(
         sourceSnapshot: { commit, path: target, line: 2 },
       }),
     );
+    if (kind === "private-unbuilt") {
+      expect(
+        screen.queryByText("Choose source revision"),
+      ).not.toBeInTheDocument();
+      expect(
+        focusedRepositorySource(useUiStore.getState())?.sourceSnapshot?.label,
+      ).toContain("Matched local package version");
+    }
     if (kind === "automatic") {
       expect(
         screen.queryByText("Choose source revision"),
@@ -837,3 +858,92 @@ it.each([
     expect(await screen.findByRole("region", { name: region })).toBeVisible();
   },
 );
+
+it("opens an unbuilt workspace package with a private registry config from a matching local version tag", async () => {
+  const commit = "d".repeat(40);
+  const buildRepo = "/registered/build";
+  const target = "packages/sdk/src/math.ts";
+  const workspace: Record<string, string> = {
+    [path]: 'import { total } from "@test/sdk";\n' + displayed,
+    "packages/sdk/package.json":
+      '{"name":"@test/sdk","types":"./es/index.d.ts","main":"./es/index.js"}',
+    "packages/sdk/tsconfig.json":
+      '{"extends":"@test/build/config/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es"},"include":["src/**/*.ts"]}',
+    "packages/sdk/src/index.ts": 'export { total } from "./math";',
+    [target]: "export function total() { return 42; }",
+    "package-lock.json": JSON.stringify({
+      packages: {
+        "node_modules/@test/build": {
+          version: "2.4.1",
+          resolved: "https://npm.example.test/build-2.4.1.tgz",
+        },
+      },
+    }),
+  };
+  const external: Record<string, string> = {
+    "package.json": '{"name":"@test/build","version":"2.4.1"}',
+    "config/tsconfig.json": '{"extends":"./base.json"}',
+    "config/base.json":
+      '{"compilerOptions":{"declaration":true,"emitDeclarationOnly":true}}',
+  };
+  settingsMock.repos = [{ path: buildRepo, name: "build" }];
+  settingsMock.registryFetch.mockClear();
+  vi.stubGlobal("Worker", TestWorker);
+  const invoke = vi.fn(
+    async (command: string, args?: Record<string, unknown>) => {
+      if (command === "git_code_source_commit") {
+        expect(args?.repoPath).toBe(buildRepo);
+        return commit;
+      }
+      const isExternal = args?.repoPath === buildRepo;
+      const files = isExternal ? external : workspace;
+      if (command === "git_code_snapshot_listing")
+        return {
+          revision: isExternal ? commit : HEAD,
+          paths: Object.keys(files).map((path) => ({
+            path,
+            undecodable: false,
+          })),
+        };
+      if (command === "git_code_snapshot_file") {
+        expect(args?.revision).toBe(isExternal ? commit : HEAD);
+        const text = files[String(args?.filePath)];
+        if (text === undefined) throw new Error("untracked file");
+        return { size: text.length, base64: btoa(text), tooLarge: false };
+      }
+      throw new Error(command);
+    },
+  );
+  installTransport({
+    invoke: <T,>(command: string, args?: Record<string, unknown>) =>
+      invoke(command, args) as Promise<T>,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Fixture local={{ new: HEAD }} />
+    </QueryClientProvider>,
+  );
+  const code = screen.getByTestId("new-code");
+  Object.defineProperty(document, "caretPositionFromPoint", {
+    configurable: true,
+    value: () => ({
+      offsetNode: code.firstChild,
+      offset: displayed.indexOf("total"),
+    }),
+  });
+  fireEvent.contextMenu(code);
+  fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+  const peek = await screen.findByRole("region", { name: "Definition" });
+  expect(peek).toHaveTextContent(`${target}:1`);
+  expect(peek).toHaveTextContent("return 42");
+  expect(screen.queryByText("Choose source revision")).not.toBeInTheDocument();
+  expect(settingsMock.registryFetch).not.toHaveBeenCalled();
+  expect(
+    invoke.mock.calls.some(
+      ([cmd, args]) =>
+        cmd === "git_code_snapshot_file" &&
+        args?.filePath === "config/base.json" &&
+        args?.revision === commit,
+    ),
+  ).toBe(true);
+});

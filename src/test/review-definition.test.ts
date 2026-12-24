@@ -218,3 +218,79 @@ describe("local definitions under snapshot dependency pressure", () => {
     }
   });
 });
+
+describe("unbuilt workspace and external package source mapping", () => {
+  const consumer = 'import { total } from "@test/sdk";\ntotal();';
+  const config = JSON.stringify({
+    compilerOptions: {
+      rootDir: "src",
+      declarationDir: "./es",
+      declaration: true,
+      emitDeclarationOnly: true,
+    },
+    include: ["src/**/*.ts"],
+  });
+  const manifest = JSON.stringify({
+    name: "@test/sdk",
+    main: "es/index.js",
+    module: "es/index.js",
+    types: "es/index.d.ts",
+    type: "module",
+  });
+  function fixture(root: string) {
+    return {
+      [root + "package.json"]: manifest,
+      [root + "tsconfig.json"]: config,
+      [root + "src/index.ts"]: 'export { total } from "./math";',
+      [root + "src/math.ts"]: "export function total() { return 42; }",
+    };
+  }
+  for (const root of ["packages/sdk/", "node_modules/@test/sdk/"]) {
+    it(`follows an unbuilt declaration and barrel in ${root}`, () => {
+      expect(
+        resolve("apps/web/main.ts", consumer, "total", fixture(root))[0]?.path,
+      ).toBe(root + "src/math.ts");
+    });
+  }
+  it("resolves a package with an inherited external npm tsconfig", () => {
+    const repository = fixture("packages/sdk/");
+    repository["packages/sdk/tsconfig.json"] = JSON.stringify({
+      extends: "@test/build/tsconfig.json",
+      compilerOptions: { rootDir: "src", declarationDir: "es" },
+      include: ["src/**/*.ts"],
+    });
+    expect(
+      resolve("apps/web/main.ts", consumer, "total", {
+        ...repository,
+        "node_modules/@test/build/package.json": '{"name":"@test/build"}',
+        "node_modules/@test/build/tsconfig.json":
+          '{"compilerOptions":{"declaration":true,"emitDeclarationOnly":true}}',
+      })[0]?.path,
+    ).toBe("packages/sdk/src/math.ts");
+  });
+  it("does not guess a source excluded by tsconfig", () => {
+    const repository = fixture("packages/sdk/");
+    repository["packages/sdk/tsconfig.json"] = JSON.stringify({
+      compilerOptions: {
+        rootDir: "src",
+        declarationDir: "es",
+        declaration: true,
+      },
+      include: ["src/math.ts"],
+    });
+    expect(resolve("apps/web/main.ts", consumer, "total", repository)).toEqual(
+      [],
+    );
+  });
+  it("does not override package exports", () => {
+    const repository = fixture("packages/sdk/");
+    repository["packages/sdk/package.json"] = JSON.stringify({
+      name: "@test/sdk",
+      exports: { ".": null },
+      types: "es/index.d.ts",
+    });
+    expect(resolve("apps/web/main.ts", consumer, "total", repository)).toEqual(
+      [],
+    );
+  });
+});

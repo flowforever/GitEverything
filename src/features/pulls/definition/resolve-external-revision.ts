@@ -9,12 +9,16 @@ import { FULL_OID_RE } from "@/lib/git/oid";
 import {
   exactPackageManifests,
   isPackageManifest,
+  registeredMatchingPackages,
 } from "./registered-package-catalog";
 import {
   lockedRegistryVersion,
   registryVersionTagNames,
 } from "./registry-source-tags";
-import { dependencySourceIdentity } from "./review-external-sources";
+import {
+  dependencySourceIdentity,
+  pinnedGitDependencies,
+} from "./review-external-sources";
 
 type ReadFile = Awaited<ReturnType<typeof gitCodeSnapshotFile>>;
 type RegisteredRepo = { path: string; name: string };
@@ -23,7 +27,7 @@ export type ExternalRevision = {
   repoName: string;
   commit: string;
   ref: string;
-  basis: "tag" | "manual";
+  basis: "tag" | "manual" | "local-tag" | "git-pin";
   packageDirectory: string;
 };
 
@@ -102,6 +106,44 @@ export async function pickExternalRevision(
       };
 }
 
+/** Resolve a full Git dependency pin through registered matching remotes,
+ * including a package inside a monorepo, without checking out the commit. */
+export async function matchPinnedGitSource(
+  scope: Scope,
+  lockfile: string,
+): Promise<ExternalRevision | null> {
+  const pin = pinnedGitDependencies(lockfile).find(
+    (entry) => entry.name === scope.packageName,
+  );
+  if (!pin || scope.repos.length > 256 || !scope.current()) return null;
+  for (let i = 0; i < scope.repos.length && scope.current(); i += 8) {
+    const matches = await Promise.allSettled(
+      scope.repos.slice(i, i + 8).map(async (repo) => {
+        if (
+          dependencySourceIdentity(await gitRemoteUrl(repo.path, "origin")) !==
+          pin.remote
+        )
+          return null;
+        const dir = await packageDirectory(scope, repo.path, pin.commit);
+        return dir === null
+          ? null
+          : {
+              repoPath: repo.path,
+              repoName: repo.name,
+              commit: pin.commit,
+              ref: pin.commit,
+              basis: "git-pin" as const,
+              packageDirectory: dir,
+            };
+      }),
+    );
+    if (!scope.current()) return null;
+    for (const match of matches)
+      if (match.status === "fulfilled" && match.value) return match.value;
+  }
+  return null;
+}
+
 export async function matchRegistryTag(
   scope: Scope,
   lockfile: string,
@@ -131,6 +173,41 @@ export async function matchRegistryTag(
   }
   if (repos.length > 12) return null;
   return findVersionTag(scope, repos, version);
+}
+
+/** A private registry cannot be queried for independent provenance. A unique
+ * exact tag among added repositories is a local source candidate, not proof
+ * of the original tarball identity. Never query or send private names outside
+ * the machine. Ambiguous candidates require the existing revision picker. */
+export async function matchLocalPrivateVersionTag(
+  scope: Scope,
+  lockfile: string,
+): Promise<ExternalRevision | null> {
+  const version = lockedRegistryVersion(lockfile, scope.packageName);
+  if (!version || !scope.current()) return null;
+  try {
+    const { packages } = JSON.parse(lockfile);
+    const suffix = `node_modules/${scope.packageName}`;
+    const entries = Object.entries(
+      packages as Record<string, { resolved?: string }>,
+    )
+      .filter(([path]) => path === suffix || path.endsWith(`/${suffix}`))
+      .map(([, entry]) => entry.resolved);
+    const first = entries[0];
+    if (
+      !first ||
+      entries.some((item) => item !== first) ||
+      new URL(first).hostname === "registry.npmjs.org"
+    )
+      return null;
+    const indexed = registeredMatchingPackages(scope.repos, scope.packageName);
+    const candidates = scope.repos.length <= 12 ? scope.repos : indexed;
+    if (candidates.length === 0 || candidates.length > 12) return null;
+    const match = await findVersionTag(scope, candidates, version);
+    return match ? { ...match, basis: "local-tag" } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Repo identity is explicitly supplied by the user; the npm version picks the tag. */
