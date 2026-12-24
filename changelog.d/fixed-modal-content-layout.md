@@ -1,0 +1,1 @@
+- Keep confirmation dialogs compact and centered, with scrolling for long content, while preserving full-size review and history dialogs and top-pinned search palettes.
