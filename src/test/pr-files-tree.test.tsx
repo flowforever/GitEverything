@@ -232,6 +232,49 @@ describe("pull request file tree", () => {
     ]);
   });
 
+  it("uses the displayed hierarchy for every row, including deep compact folders", async () => {
+    const parent = "src/compact/path";
+    const paths = [
+      "root.ts",
+      ...Array.from(
+        { length: 7 },
+        (_, index) => `${parent}${"/nested".repeat(index)}/file${index}.ts`,
+      ),
+    ];
+    mountScopedTree(
+      paths.map((path) => ({ path, additions: 1, deletions: 0 })),
+      false,
+    );
+    const rootFolder = folderRow(parent);
+    expect(rootFolder).toHaveAttribute("aria-level", "1");
+    const nested = screen.getAllByRole("treeitem", {
+      name: "nested",
+      expanded: true,
+    })[0];
+    const file = fileRow("file0.ts");
+    expect(file).toHaveAttribute("aria-level", "2");
+    expect(file.style.paddingInlineStart).toBe(nested.style.paddingInlineStart);
+    const indents = paths
+      .slice(1)
+      .map((_, index) => fileRow(`file${index}.ts`).style.paddingInlineStart);
+    expect(indents.every(Boolean)).toBe(true);
+    expect(new Set(indents).size).toBe(7);
+    for (const row of screen.getAllByRole("treeitem")) {
+      expect(row.querySelector("span.border-s")).toBeNull();
+      const icon = row.querySelector("[data-review-file-icon]");
+      if (icon) {
+        expect(icon.previousElementSibling).not.toHaveClass(
+          "@max-[220px]/review-file-tree:hidden",
+        );
+      }
+    }
+    await userEvent.click(nested);
+    expect(file.style.paddingInlineStart).toBe(indents[0]);
+    expect(fileRow("root.ts").style.paddingInlineStart).toBe(
+      rootFolder.style.paddingInlineStart,
+    );
+  });
+
   it("gives each approved file kind its own icon, independently of Git status", async () => {
     const names = [
       "app.ts",

@@ -1,5 +1,7 @@
 # Review Page
 
+In Tree view, file and folder icons align at each displayed directory level, including compacted paths. Indentation adapts to the pane width, with no vertical directory guide lines.
+
 In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file. **Reveal current file** scrolls to the open file in either layout; in Tree view it expands only the folders on that path.
 
 In the Review toolbar, the **Open locally** folder icon opens a menu that separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.

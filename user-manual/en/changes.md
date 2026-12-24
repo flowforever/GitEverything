@@ -1,5 +1,7 @@
 # Changes, diffs and commits
 
+In Tree view, file and folder icons align at each displayed directory level, including compacted paths. Indentation adapts to the pane width, with no vertical directory guide lines.
+
 ![Changes with a code diff and the collapsed Commit footer](../assets/screenshots/core-changes.webp)
 
 ![Editor, terminal and history shortcuts in the Tools menu](../assets/screenshots/changes-tools-01543.webp)

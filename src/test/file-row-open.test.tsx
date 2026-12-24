@@ -66,13 +66,15 @@ describe("FileRow shared Review presentation", () => {
       selected: true,
       active: true,
       treeDisplay: true,
-      indentPx: 10,
+      treeDepth: 1,
     });
     expect(row).toHaveClass("h-7", "bg-primary/10");
-    expect(row.querySelector("[data-review-file-icon]")).toHaveAttribute(
-      "data-review-file-icon",
-      "ts",
+    const glyph = row.querySelector("[data-review-file-icon]");
+    expect(glyph).toHaveAttribute("data-review-file-icon", "ts");
+    expect(glyph?.previousElementSibling).not.toHaveClass(
+      "@max-[220px]/review-file-tree:hidden",
     );
+    expect(row.querySelector("span.border-s")).toBeNull();
     expect(row.querySelector("[data-file-tree-name]")).toHaveTextContent(
       "app.ts",
     );

@@ -1,0 +1,1 @@
+- Align file and folder nesting in MR, Commit and Repo Changes, including narrow file lists and compacted directories, without vertical tree guide lines.

@@ -5,7 +5,6 @@ import { DiffStatSlot } from "@/components/diff-stat";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import {
   FileTreeFileGlyph,
-  FileTreeGuides,
   FileTreeName,
   fileTreeRowClass,
   fileTreeRowStyle,
@@ -64,7 +63,8 @@ export const FileRow = memo(function FileRow({
   agentFollowed = false,
   visibilityHidden = false,
   treeDisplay,
-  indentPx,
+  treeDepth = 0,
+  maxTreeDepth = 0,
   onSelect,
   onToggle,
   onOpen,
@@ -91,8 +91,9 @@ export const FileRow = memo(function FileRow({
   visibilityHidden?: boolean;
   /** Tree mode: render only the basename(s); the row carries a static full-path title. */
   treeDisplay?: boolean;
-  /** Tree mode: depth indent in px, applied as style paddingLeft on top of the row's base. */
-  indentPx?: number;
+  /** Tree mode: compacted row depth and deepest display level of its tree. */
+  treeDepth?: number;
+  maxTreeDepth?: number;
   onSelect: (
     entry: FileEntry,
     staged: boolean,
@@ -154,7 +155,7 @@ export const FileRow = memo(function FileRow({
     <div
       data-agent-followed={agentFollowed || undefined}
       data-row={`${staged ? "staged" : "unstaged"}:${entry.path}`}
-      style={fileTreeRowStyle((indentPx ?? 0) / 10)}
+      style={fileTreeRowStyle(treeDepth, maxTreeDepth)}
       className={cn(
         fileTreeRowClass(selected),
         "group cursor-pointer select-none",
@@ -217,8 +218,7 @@ export const FileRow = memo(function FileRow({
       aria-selected={selected}
       tabIndex={tabStop ? 0 : -1}
     >
-      <FileTreeGuides depth={(indentPx ?? 0) / 10} />
-      <FileTreeFileGlyph path={entry.path} />
+      <FileTreeFileGlyph path={entry.path} tree={treeDisplay ?? false} />
       <span
         aria-hidden
         className={cn("w-3 shrink-0 font-semibold", badge.className)}

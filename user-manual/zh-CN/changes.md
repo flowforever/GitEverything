@@ -1,5 +1,7 @@
 # Changes、Diff 与提交
 
+目录树中，同一显示层级的文件与文件夹图标对齐（包括合并显示的目录路径）。缩进随面板宽度调整，不再显示左侧目录引导竖线。
+
 ![Changes 中的代码差异和收起的提交表单](../assets/screenshots/core-changes.webp)
 
 ![Tools 中的编辑器、终端和历史入口](../assets/screenshots/changes-tools-01543.webp)

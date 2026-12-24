@@ -21,32 +21,31 @@ import { cn } from "@/lib/utils";
 // Selection, Git mutations and keyboard semantics remain owned by their views.
 export function fileTreeRowClass(selected: boolean) {
   return cn(
-    "relative flex h-7 w-full min-w-0 items-center gap-1.5 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+    "relative flex h-7 w-full min-w-0 items-center gap-1.5 @max-[220px]/review-file-tree:gap-1 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
     selected
       ? "rounded-md bg-primary/10 font-semibold text-primary"
       : "text-foreground hover:bg-muted/60",
   );
 }
 
-export function fileTreeRowStyle(depth: number): CSSProperties {
+export function fileTreeMaxDepth(rows: readonly { depth: number }[]): number {
+  return rows.reduce((max, row) => Math.max(max, row.depth), 0);
+}
+
+export function fileTreeRowStyle(
+  depth: number,
+  maxDepth: number,
+): CSSProperties {
+  // Share one step across the whole tree, including in narrow panes. Budget
+  // indentation proportionally rather than flattening deeper levels at a cap.
+  const budget = (depth * 18) / Math.max(4, maxDepth);
   return {
-    paddingInlineStart: `calc(8px + min(${Math.min(depth, 4) * 10}px, 9cqi))`,
+    paddingInlineStart: `calc(8px + min(${depth * 12}px, ${budget}cqi))`,
   };
 }
 
-export function FileTreeGuides({ depth }: { depth: number }) {
-  const visible = Math.min(depth, 4);
-  return Array.from({ length: visible }, (_, level) => (
-    <span
-      key={`guide-${level}`}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 border-s border-border/60"
-      style={{
-        insetInlineStart: `calc(10px + min(${level * 10}px, ${(level * 9) / visible}cqi))`,
-      }}
-    />
-  ));
-}
+const TREE_CARET_SLOT =
+  "size-3 shrink-0 @max-[220px]/review-file-tree:size-2.5";
 
 export function FileTreeFolderGlyph({ expanded }: { expanded: boolean }) {
   const Caret = expanded ? CaretDownIcon : CaretRightIcon;
@@ -54,22 +53,32 @@ export function FileTreeFolderGlyph({ expanded }: { expanded: boolean }) {
     <>
       <Caret
         aria-hidden="true"
-        className="size-3 shrink-0 text-muted-foreground"
+        className={cn(TREE_CARET_SLOT, "text-muted-foreground")}
       />
       <FolderIcon
         aria-hidden="true"
+        data-file-tree-folder-icon
         className="size-4 shrink-0 text-muted-foreground"
       />
     </>
   );
 }
 
-export function FileTreeFileGlyph({ path }: { path: string }) {
+export function FileTreeFileGlyph({
+  path,
+  tree,
+}: {
+  path: string;
+  tree: boolean;
+}) {
   return (
     <>
       <span
         aria-hidden="true"
-        className="size-3 shrink-0 @max-[220px]/review-file-tree:hidden"
+        className={cn(
+          TREE_CARET_SLOT,
+          !tree && "@max-[220px]/review-file-tree:hidden",
+        )}
       />
       <ReviewFileIcon path={path} />
     </>

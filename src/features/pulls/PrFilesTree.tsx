@@ -16,8 +16,8 @@ import {
   FileTreeDirectoryActions,
   FileTreeFileGlyph,
   FileTreeFolderGlyph,
-  FileTreeGuides,
   FileTreeName,
+  fileTreeMaxDepth,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
@@ -146,6 +146,7 @@ export function PrFilesTree({
     () => flattenPathTree(files, (file) => file.path, new Set<string>()),
     [files],
   );
+  const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
   const rows = useMemo(
     () =>
       layout === "tree"
@@ -371,7 +372,7 @@ export function PrFilesTree({
               }
               tabIndex={index === focusIndex ? 0 : -1}
               className={fileTreeRowClass(selected)}
-              style={{ ...fileTreeRowStyle(row.depth), ...style }}
+              style={{ ...fileTreeRowStyle(row.depth, maxDepth), ...style }}
               onFocus={() => rememberCursor(row)}
               onMouseEnter={
                 row.kind === "leaf" && !row.item.sourceOnly && onHoverPath
@@ -382,7 +383,6 @@ export function PrFilesTree({
                 row.kind === "folder" ? toggleFolder(row) : activate(row)
               }
             >
-              <FileTreeGuides depth={row.depth} />
               {row.kind === "folder" ? (
                 <>
                   <FileTreeFolderGlyph expanded={expanded} />
@@ -393,7 +393,10 @@ export function PrFilesTree({
                 </>
               ) : (
                 <>
-                  <FileTreeFileGlyph path={row.item.path} />
+                  <FileTreeFileGlyph
+                    path={row.item.path}
+                    tree={layout === "tree"}
+                  />
                   <span className="sr-only">
                     {layout === "tree"
                       ? row.item.path.slice(
