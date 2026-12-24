@@ -19,14 +19,22 @@ test("modal content never scales or translates during entrance or exit", () => {
   for (const property of ["animation", "transform", "translate", "scale"]) {
     assert.match(shared, new RegExp(property + ": none;"));
   }
+  assert.match(shared, /--tw-translate-x: 0px;/);
+  assert.match(shared, /--tw-translate-y: 0px;/);
   assert.doesNotMatch(shared, /backdrop-filter|opacity|filter:/);
 });
 
 test("layout centering preserves top-pinned search dialogs and explicit height utilities", () => {
   const horizontal = rulesFor(slot + '[class~="left-1/2"]');
-  assert.match(horizontal, /left: 0;\s*right: 0;\s*margin-inline: auto;/);
+  assert.match(
+    horizontal,
+    /left: 0;\s*right: 0;\s*margin-left: auto;\s*margin-right: auto;/,
+  );
   const vertical = rulesFor(slot + '[class~="top-1/2"]');
-  assert.match(vertical, /top: 0;\s*bottom: 0;\s*margin-block: auto;/);
+  assert.match(
+    vertical,
+    /top: 0;\s*bottom: 0;\s*margin-top: auto;\s*margin-bottom: auto;/,
+  );
   // The default intrinsic height belongs in the components layer: height
   // utilities on full-height dialogs (history, settings, etc.) still win.
   assert.match(
