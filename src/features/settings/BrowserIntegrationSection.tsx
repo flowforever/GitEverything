@@ -50,12 +50,14 @@ export function BrowserIntegrationSection() {
   const client = useQueryClient();
   const status = useQuery({
     queryKey: statusKey,
+    networkMode: "always",
     queryFn: loadStatus,
     enabled: isTauri(),
     refetchOnWindowFocus: false,
   });
   const hosts = useQuery({
     queryKey: ["browser-integration-hosts"],
+    networkMode: "always",
     queryFn: async () => {
       try {
         const result = await gitlabWorkHosts();
