@@ -19,7 +19,6 @@ import {
   PencilSimpleIcon,
   RobotIcon,
   SparkleIcon,
-  UserIcon,
   WarningIcon,
   XCircleIcon,
   XIcon,
@@ -377,6 +376,7 @@ import {
 } from "./ResolveRemotePrView";
 import { ReviewComposer } from "./ReviewComposer";
 import { ReviewersPopover, userRefHint } from "./ReviewersPopover";
+import { ReviewNavMetadata } from "./ReviewNavMetadata";
 import { ReviewOpenLocally } from "./ReviewOpenLocally";
 import { ReviewThreadsBlock, type SuggestionApply } from "./ReviewThreads";
 import { repoReviewDocument } from "./repo-review-document";
@@ -4848,62 +4848,71 @@ export function RemotePrView({
           </>
         )}
         {sectionFind}
-        <div className="review-workbench-nav-actions">
-          {/* MR-wide search is independent of the current Review section. */}
-          <PrDiffSearch
-            ref={allFind}
-            selectionHostRef={reviewSearchRef}
-            showTrigger={false}
-            returnFocusRef={reviewFindTrigger}
-            onReturnToPage={(seed) => pageFind.current?.show(seed)}
-            key={reviewSearchKey}
-            unchangedScope={unchangedScope}
-            onMinimizedSearchesChange={(searches) =>
-              setPersistentSearch({ key: reviewSearchKey, searches })
-            }
-            sections={fileSections}
-            enabled={
-              isSelectedPr && !detailsStale && hold.interactive && !diffStale
-            }
-            pending={prDiff.isPending || prDiff.isFetching}
-            failed={prDiff.isError}
-            paused={prDiff.isPaused}
-            incomplete={
-              pr.filesUnknown ||
-              pr.filesTruncated ||
-              pr.files.some((file) => !fileSections.has(file.path))
-            }
-            onRetry={() => {
-              void details.refetch();
-              void prDiff.refetch();
-            }}
-            onSelect={(match) => {
-              if (
-                !chatIdentity ||
-                !fileHeadSha ||
-                !FULL_OID_RE.test(fileHeadSha)
-              ) {
-                toast.info(
-                  "Reload this MR to open results at their exact revision.",
-                );
-                return false;
-              }
-              if (
-                match.source !== "unchanged" &&
-                !pr.files.some((file) => file.path === match.path)
-              ) {
-                toast.info(
-                  "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
-                );
-                return false;
-              }
-              void chatFiles.onOpenFile(
-                `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
-                match.source === "unchanged" ? undefined : match.side,
+        {/* MR-wide search is independent of the current Review section. */}
+        <PrDiffSearch
+          ref={allFind}
+          selectionHostRef={reviewSearchRef}
+          showTrigger={false}
+          returnFocusRef={reviewFindTrigger}
+          onReturnToPage={(seed) => pageFind.current?.show(seed)}
+          key={reviewSearchKey}
+          unchangedScope={unchangedScope}
+          onMinimizedSearchesChange={(searches) =>
+            setPersistentSearch({ key: reviewSearchKey, searches })
+          }
+          sections={fileSections}
+          enabled={
+            isSelectedPr && !detailsStale && hold.interactive && !diffStale
+          }
+          pending={prDiff.isPending || prDiff.isFetching}
+          failed={prDiff.isError}
+          paused={prDiff.isPaused}
+          incomplete={
+            pr.filesUnknown ||
+            pr.filesTruncated ||
+            pr.files.some((file) => !fileSections.has(file.path))
+          }
+          onRetry={() => {
+            void details.refetch();
+            void prDiff.refetch();
+          }}
+          onSelect={(match) => {
+            if (
+              !chatIdentity ||
+              !fileHeadSha ||
+              !FULL_OID_RE.test(fileHeadSha)
+            ) {
+              toast.info(
+                "Reload this MR to open results at their exact revision.",
               );
-              return true;
-            }}
-          />
+              return false;
+            }
+            if (
+              match.source !== "unchanged" &&
+              !pr.files.some((file) => file.path === match.path)
+            ) {
+              toast.info(
+                "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
+              );
+              return false;
+            }
+            void chatFiles.onOpenFile(
+              `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
+              match.source === "unchanged" ? undefined : match.side,
+            );
+            return true;
+          }}
+        />
+        <ReviewNavMetadata
+          author={
+            pr.author
+              ? `${provider === "bitbucket" ? "" : "@"}${displayLogin(pr.author).replace(/^@/, "")}`
+              : undefined
+          }
+          source={pr.headRefName}
+          target={pr.baseRefName}
+        />
+        <div className="review-workbench-nav-actions">
           {chatIdentity && provider && !detailsStale && (
             <ReviewOpenLocally
               identity={chatIdentity}
@@ -4922,13 +4931,17 @@ export function RemotePrView({
           <div className="review-workbench-link-group">
             <Button
               variant="ghost"
-              size="xs"
+              size="icon-xs"
               className="review-workbench-mr-link"
-              title={`Open this ${prNoun} in your browser`}
+              aria-label={t(provider === "gitlab" ? "MR Link" : "PR Link")}
+              title={t(
+                provider === "gitlab"
+                  ? "Open MR in browser"
+                  : "Open PR in browser",
+              )}
               onClick={() => openUrl(pr.url)}
             >
-              <ArrowSquareOutIcon data-icon="inline-start" />
-              <span>{provider === "gitlab" ? "MR Link" : "PR Link"}</span>
+              <ArrowSquareOutIcon aria-hidden />
             </Button>
             {pr.url && (
               <CopyIconButton
@@ -4944,25 +4957,6 @@ export function RemotePrView({
         </div>
         <div ref={setChatExpandHost} className="review-workbench-chat-toggle" />
       </nav>
-      <div className="review-workbench-nav-meta">
-        {pr.author && (
-          <span
-            className="review-workbench-nav-author"
-            title={displayLogin(pr.author)}
-          >
-            <UserIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">
-              {provider === "bitbucket" ? "" : "@"}
-              {displayLogin(pr.author).replace(/^@/, "")}
-            </span>
-          </span>
-        )}
-        <span className="review-workbench-nav-branches font-mono">
-          <ReviewBranchCopy branch={pr.headRefName} kind="source" />
-          <ArrowRightIcon aria-label="into" className="size-3 shrink-0" />
-          <ReviewBranchCopy branch={pr.baseRefName} kind="target" />
-        </span>
-      </div>
       <DegradedListNotice
         noun={`this ${prNoun}`}
         degraded={!retainedDocument && detailPane === "content-degraded"}

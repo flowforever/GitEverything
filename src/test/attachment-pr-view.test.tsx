@@ -945,14 +945,25 @@ describe("RemotePrView header disclosure", () => {
       name: "Open locally",
     });
     expect(openLocally.nextElementSibling).toContainElement(button("MR Link"));
-    const metadata = navigation.nextElementSibling as HTMLElement;
-    expect(metadata).toHaveClass("review-workbench-nav-meta");
+    const metadata = navigation.querySelector(
+      ".review-workbench-nav-meta",
+    ) as HTMLElement;
+    expect(metadata).toBeVisible();
+    expect(metadata.parentElement).toBe(navigation);
+    expect(metadata.nextElementSibling).toContainElement(openLocally);
+    expect(navigation.nextElementSibling).not.toHaveClass(
+      "review-workbench-nav-meta",
+    );
     expect(metadata).toHaveTextContent("@someone");
     expect(metadata).toHaveTextContent("feat");
     expect(metadata).toHaveTextContent("main");
+    expect(openLocally).not.toHaveTextContent("Open locally");
+    expect(openLocally).toHaveAttribute("title", "Open locally");
+    expect(button("MR Link")).not.toHaveTextContent("MR Link");
+    expect(button("MR Link")).toHaveAttribute("title", "Open MR in browser");
     for (const name of ["Copy source branch name", "Copy target branch name"]) {
       expect(within(metadata).getByRole("button", { name })).toBeVisible();
-      expect(within(navigation).queryByRole("button", { name })).toBeNull();
+      expect(within(navigation).getByRole("button", { name })).toBeVisible();
     }
     const scroller = header.closest('[data-slot="scroll-area-viewport"]');
     expect(scroller).not.toBeNull();

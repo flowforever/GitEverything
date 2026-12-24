@@ -2,7 +2,7 @@
 
 In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file. **Reveal current file** scrolls to the open file in either layout; in Tree view it expands only the folders on that path.
 
-In the Review toolbar, **Open locally** separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.
+In the Review toolbar, the **Open locally** folder icon opens a menu that separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.
 
 Press **Cmd+R / Ctrl+R** to refresh the open MR. The current review stays on screen while fresh data loads.
 
@@ -24,6 +24,8 @@ Review actions use the same rounded controls as the repository toolbar. **Checko
 
 The grouped tabs are always at the top of the Review Page. **Changes** (previously **Files**) shows the changed-file count when the full list is known.
 
+The Review toolbar puts the author, source branch, and target branch beside the section tabs and search, before the icon-only local-open and browser-link actions. As space shrinks, the source branch name truncates first; the author and target branch use the current theme accent. Hover to see full branch names, or select **Author and branches** in a narrow pane to see and copy them without a second toolbar row.
+
 - **Conversation**: read the description and metadata, then the discussion timeline below it. Assignees, reviewers, and labels are always visible. Assignee and reviewer names appear without outlines; select the field label to edit when permitted. Request actions share the top row with the repository and request number; scroll the buttons sideways in a narrow pane. Pipeline Status has its own row above Stack. Labels use the same rounded, color-coded style as My Works. If a merge is blocked, the reason appears directly below the branch names, even when the pipeline has passed. The header warns about conflicts without showing a clean confirmation. Click the Stack summary anywhere to show or hide its members. Use the copy icon beside either branch to copy its full name. Hide non-discussion events if needed. Inline threads include a diff excerpt when the referenced revision can be verified. For supported file types, excerpts and suggested changes use syntax colors while keeping their `+`/`−` markers. To highlight a Markdown code block in a comment, specify its language after the opening backticks.
   In a GitLab MR, **Reviewed by me** beside the request number marks your own
   approval or recent LGTM comment. **Approval requirements** shows the GitLab
@@ -39,7 +41,7 @@ In **Changes**, click the layout icon to switch between full paths and folders. 
 
 Keep multiple MRs open. To compare them side by side, use **Open in New Window** from a review tab's context menu; reopening the same MR should focus the existing view. An Activity notification for a detached MR focuses that window and opens the requested Review section or conversation instead of creating another tab. The selected Review tab grows to show more of its title and scrolls into view. The available rail width caps how far it can grow. Keep unsent comments and check the MR, pipelines, and project permissions before posting, approving, or merging.
 
-Click a GitLab MR link in Conversation or elsewhere in the app to open its Review tab. In a Review, same-project references such as `!42` work too. GitEverything focuses an existing tab or window and uses the project's default Review clone for a new tab. If no checkout is connected, the app prompts you to connect one instead of opening your browser. To open the current MR in your browser, click **MR Link** in the Review toolbar. Use the copy icon next to it to share the MR URL. In **Conversation** or an expanded inline discussion in **Changes**, open a posted comment’s **⋯** menu and select **Copy link** to share that exact comment.
+Click a GitLab MR link in Conversation or elsewhere in the app to open its Review tab. In a Review, same-project references such as `!42` work too. GitEverything focuses an existing tab or window and uses the project's default Review clone for a new tab. If no checkout is connected, the app prompts you to connect one instead of opening your browser. To open the current MR in your browser, click the **MR Link** external-link icon in the Review toolbar. Use the copy icon next to it to share the MR URL. In **Conversation** or an expanded inline discussion in **Changes**, open a posted comment’s **⋯** menu and select **Copy link** to share that exact comment.
 
 Use [MR AI Chat](ai-chat.md) for review prompts, attachments and saved conversation history.
 
