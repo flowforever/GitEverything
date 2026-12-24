@@ -312,6 +312,38 @@ describe("MR search sessions and exact snapshots", () => {
       ]),
     );
   });
+  it("keeps overflowed minimized searches in a height-capped scrollable popup", async () => {
+    vi.stubGlobal("innerWidth", 700);
+    show();
+    for (const query of ["needle", "other", "old"]) {
+      await open();
+      fireEvent.change(await screen.findByRole("searchbox"), {
+        target: { value: query },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Minimize search" }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: "Search MR changes" }),
+        ).toBeNull(),
+      );
+    }
+    const overflow = screen.getByRole("button", {
+      name: "More minimized searches",
+    });
+    expect(overflow).toHaveTextContent("+3");
+    await userEvent.click(overflow);
+    const restore = await screen.findByRole("button", {
+      name: "Restore search: needle",
+    });
+    const popup = restore.closest('[data-slot="popover-content"]');
+    expect(popup).toHaveClass(
+      "max-h-[min(16rem,var(--available-height))]",
+      "overflow-y-auto",
+      "[&>*]:shrink-0",
+    );
+    await userEvent.click(restore);
+    expect(await screen.findByRole("searchbox")).toHaveValue("needle");
+  });
   it("discards a canceled scan when the query changes", async () => {
     let resolve: (blob: Awaited<ReturnType<typeof gitPrSnapshotFile>>) => void =
       () => undefined;

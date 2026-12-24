@@ -279,7 +279,10 @@ export function PrDiffSearch({
                 >
                   +{minimized.length - visibleCount}
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-auto">
+                <PopoverContent
+                  align="end"
+                  className="w-auto max-h-[min(16rem,var(--available-height))] overflow-y-auto [&>*]:shrink-0"
+                >
                   {minimized.slice(visibleCount).map(chip)}
                 </PopoverContent>
               </Popover>
