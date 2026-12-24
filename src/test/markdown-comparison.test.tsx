@@ -157,6 +157,41 @@ describe("rendered Markdown comparison", () => {
       "new/README.md",
       false,
     );
+
+    // The failed side stays failed while its explicit Retry is pending:
+    // don't blank the other side's valid content or compare against absence.
+    let completeRetry!: () => void;
+    const gatedRetry = new Promise<void>((resolve) => {
+      completeRetry = resolve;
+    });
+    vi.mocked(gitFileBase64).mockImplementation(async () => {
+      await gatedRetry;
+      return {
+        base64: btoa("# Previous"),
+        mime: null,
+        tooLarge: false,
+        size: 10,
+      };
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+      expect(
+        screen.getByText("Could not load both versions to compare"),
+      ).toBeVisible();
+      expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
+      expect(ui.container.querySelector("[data-markdown-change]")).toBeNull();
+    });
+    completeRetry();
+    expect(
+      await screen.findByRole("heading", { name: "Previous" }),
+    ).toBeVisible();
+    expect(
+      ui.container.querySelector('[data-markdown-change="removed"]'),
+    ).toBeTruthy();
+    expect(
+      ui.container.querySelector('[data-markdown-change="added"]'),
+    ).toBeTruthy();
   });
   it("marks only known absent sides as additions or deletions", () => {
     const ui = render(

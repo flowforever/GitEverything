@@ -534,16 +534,31 @@ function MarkdownComparePreview({
         : snapshotText(newQ.data, filePath),
     [snapshot, newQ.data, filePath],
   );
-  const pending = !snapshot && (oldQ.isPending || newQ.isPending);
-  const failed = !snapshot && (oldQ.isError || newQ.isError);
+  // A retry of a failed query resets its status to pending. Keep that
+  // failure and the other side's loaded content visible until Retry settles.
+  const oldFirstRead = oldQ.isPending && oldQ.errorUpdateCount === 0;
+  const newFirstRead = newQ.isPending && newQ.errorUpdateCount === 0;
+  const comparisonPending = !snapshot && (oldFirstRead || newFirstRead);
+  const oldFailed = oldQ.isError || (!oldFirstRead && oldQ.data === undefined);
+  const newFailed = newQ.isError || (!newFirstRead && newQ.data === undefined);
+  const failed = !snapshot && (oldFailed || newFailed);
+  const oldRetryable =
+    !snapshot &&
+    oldFailed &&
+    !(isAppError(oldQ.error) && oldQ.error.kind === "invalidArgument");
+  const newRetryable =
+    !snapshot &&
+    newFailed &&
+    !(isAppError(newQ.error) && newQ.error.kind === "invalidArgument");
   const stale = !snapshot && (oldQ.isPlaceholderData || newQ.isPlaceholderData);
-  const ready = !pending && !failed && !stale && old !== null && next !== null;
-  useReportPaneSettled(!pending);
+  const ready =
+    !comparisonPending && !failed && !stale && old !== null && next !== null;
+  useReportPaneSettled(!comparisonPending);
   usePreviewReadDiagnostic(
     "diff",
     JSON.stringify([repoPath, revs.oldRev, oldPath]),
     oldQ.isFetching,
-    oldQ.isPending,
+    oldFirstRead,
     oldQ.isError,
     oldQ.dataUpdatedAt,
     old === null,
@@ -553,7 +568,7 @@ function MarkdownComparePreview({
     "diff",
     JSON.stringify([repoPath, revs.newRev, filePath]),
     newQ.isFetching,
-    newQ.isPending,
+    newFirstRead,
     newQ.isError,
     newQ.dataUpdatedAt,
     next === null,
@@ -567,7 +582,7 @@ function MarkdownComparePreview({
   const grid = useRef<HTMLDivElement>(null);
   const drag = useRef(false);
   const resize = (value: number) => setLeft(Math.max(20, Math.min(80, value)));
-  if (pending) return null;
+  if (comparisonPending) return null;
   const flowcharts = {
     diagramLabel: t("Mermaid flowchart"),
     sourceNotice: t("This diagram could not be rendered. Showing source."),
@@ -630,14 +645,15 @@ function MarkdownComparePreview({
           {failed || stale
             ? t("Could not load both versions to compare")
             : t("File too large to preview")}
-          {failed && (
+          {(oldRetryable || newRetryable) && (
             <Button
               size="xs"
               variant="outline"
               className="ml-2"
+              disabled={oldQ.isFetching || newQ.isFetching}
               onClick={() => {
-                if (oldQ.isError) void oldQ.refetch();
-                if (newQ.isError) void newQ.refetch();
+                if (oldRetryable) void oldQ.refetch();
+                if (newRetryable) void newQ.refetch();
               }}
             >
               Retry
