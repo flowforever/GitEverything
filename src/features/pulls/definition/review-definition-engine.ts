@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { focusImportedSymbol } from "./focus-import";
 import {
   DEFINITION_FILE_RE,
   type ReviewDefinitionInput,
@@ -150,6 +151,33 @@ function provenLocalTarget(
 }
 
 export function resolveReviewDefinition(
+  input: ReviewDefinitionInput,
+): ReviewDefinitionResult {
+  const focused = focusImportedSymbol(input);
+  if (focused) {
+    const result = resolveSnapshotDefinition(focused);
+    // The narrowed consumer never supplies a target in its synthetic source.
+    // On uncertainty, do not substitute a different package: fall back to
+    // the complete immutable snapshot program.
+    const targets = result.targets.filter(
+      (target) => target.path !== input.path,
+    );
+    if (
+      result.read.length ||
+      targets.length ||
+      result.missingConfigPackages?.length ||
+      result.workspacePackageUnavailable ||
+      result.unresolvedPackageImport
+    )
+      return {
+        ...result,
+        targets,
+      };
+  }
+  return resolveSnapshotDefinition(input);
+}
+
+function resolveSnapshotDefinition(
   input: ReviewDefinitionInput,
 ): ReviewDefinitionResult {
   const read = new Set<string>();

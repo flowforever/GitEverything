@@ -294,3 +294,83 @@ describe("unbuilt workspace and external package source mapping", () => {
     );
   });
 });
+
+describe("focused imports in large workspaces", () => {
+  const path = "apps/web/src/main.ts";
+  const unrelated = Object.fromEntries(
+    Array.from({ length: 80 }, (_, index) => [
+      "apps/web/src/extra-" + index + ".ts",
+      "export const extra" + index + " = " + index + ";",
+    ]),
+  );
+  const text = [
+    'import { total as run } from "@test/sdk";',
+    ...Object.keys(unrelated).map(
+      (_, index) =>
+        "import { extra" + index + ' } from "./extra-' + index + '";',
+    ),
+    "run();",
+  ].join("\n");
+  const repo: Record<string, string> = {
+    ...unrelated,
+    "packages/sdk/package.json": JSON.stringify({
+      name: "@test/sdk",
+      main: "es/index.js",
+      module: "es/index.js",
+      types: "es/index.d.ts",
+      type: "module",
+    }),
+    "packages/sdk/tsconfig.json":
+      '{"extends":"@test/build/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true},"include":["src/**/*.ts"]}',
+    "node_modules/@test/build/package.json": '{"name":"@test/build"}',
+    "node_modules/@test/build/tsconfig.json":
+      '{"compilerOptions":{"emitDeclarationOnly":true}}',
+    "packages/sdk/src/index.ts": 'export { total } from "./math";',
+    "packages/sdk/src/math.ts": "export function total() { return 42; }",
+  };
+
+  it("does not read 80 unrelated consumer imports before locating the unbuilt ESM package", () => {
+    const files: Record<string, string> = { [path]: text };
+    const read = new Set<string>();
+    let target: string | undefined;
+    for (let round = 0; round < 10; round++) {
+      const result = resolveReviewDefinition({
+        path,
+        files,
+        paths: [path, ...Object.keys(repo)],
+        line: text.split("\n").length,
+        column: 0,
+        lineText: "run();",
+      });
+      if (!result.read.length) {
+        target = result.targets[0]?.path;
+        break;
+      }
+      for (const name of result.read) {
+        read.add(name);
+        files[name] = repo[name];
+      }
+    }
+    expect(target).toBe("packages/sdk/src/math.ts");
+    expect([...read].some((name) => name.includes("/extra-"))).toBe(false);
+    expect(read.size).toBeLessThan(48);
+  });
+
+  it("keeps the local meaning of a shadowed import name", () => {
+    const local = text.replace(
+      "run();",
+      "function f() { const run = 2; return run; }",
+    );
+    const last = local.split("\n").at(-1)!;
+    const result = resolveReviewDefinition({
+      path,
+      line: local.split("\n").length,
+      column: last.lastIndexOf("run"),
+      lineText: last,
+      files: { [path]: local },
+      paths: [path, ...Object.keys(repo)],
+    });
+    expect(result.read).toEqual([]);
+    expect(result.targets[0]?.path).toBe(path);
+  });
+});

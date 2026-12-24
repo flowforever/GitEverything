@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import type { FileBytes } from "@/lib/git/api";
 import {
   gitCodeSnapshotFile,
@@ -68,10 +69,69 @@ export type ReviewDefinitionPreview = {
 
 const FILE_BYTES = 192_000;
 const TOTAL_CHARS = 1_500_000;
-const MAX_FILES = 48;
+// Definition lookups read incrementally. Large dependency graphs may need
+// more than the old one-shot 48-file budget, but remain strictly bounded.
+const MAX_FILES = 160;
+const DEFINITION_TOTAL_CHARS = 4_000_000;
+const DEFINITION_MAX_ROUNDS = 24;
+const DEFINITION_BATCH_FILES = 32;
 const REFERENCE_MAX_FILES = 160;
 const REFERENCE_CONTEXT = /(?:^|\/)(?:[jt]sconfig[^/]*|package)\.json$/i;
 const MAX_ROUNDS = 10;
+
+type NavigationEvent = Parameters<typeof recordNavigationDiagnostic>[0];
+
+async function navigationApi<T>(
+  mode: NavigationEvent["mode"],
+  stage: NavigationEvent["stage"],
+  reason: NonNullable<NavigationEvent["reason"]>,
+  run: () => Promise<T>,
+): Promise<T> {
+  const start = Date.now();
+  try {
+    const result = await run();
+    recordNavigationDiagnostic({
+      mode,
+      stage,
+      outcome: "success",
+      elapsedMs: Date.now() - start,
+    });
+    return result;
+  } catch (error) {
+    recordNavigationDiagnostic({
+      mode,
+      stage,
+      outcome:
+        error instanceof DOMException && error.name === "AbortError"
+          ? "cancelled"
+          : "failed",
+      reason: error === "timeout" ? "timeout" : reason,
+      elapsedMs: Date.now() - start,
+    });
+    throw error;
+  }
+}
+
+/** Stop the visible navigation at its deadline/snapshot change even if the
+ * underlying shared immutable query is still populating its cache. Do not
+ * start additional reads after cancellation. */
+function awaitNavigation<T>(
+  signal: AbortSignal,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    Promise.resolve()
+      .then(() => {
+        if (signal.aborted) throw signal.reason;
+        return run();
+      })
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+  });
+}
 
 function decode(data: FileBytes | null) {
   if (
@@ -178,6 +238,16 @@ export function useReviewDefinition(scope: DefinitionScope) {
   }
 
   function move(step: -1 | 1) {
+    if (
+      history &&
+      history.index + step >= 0 &&
+      history.index + step < history.entries.length
+    )
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "result",
+        outcome: "success",
+      });
     clearSourcePicker();
     active.current?.abort();
     setResult((previous) => {
@@ -210,26 +280,62 @@ export function useReviewDefinition(scope: DefinitionScope) {
     mode?: "references",
     selectedSource?: { revision: ExternalRevision; packageName: string },
   ): Promise<boolean | undefined> {
-    if (from && (from !== preview || from.side !== position.side)) return;
+    const navigationMode = mode ?? (from ? "peek" : "definition");
+    const started = Date.now();
+    const declined = (reason: NonNullable<NavigationEvent["reason"]>) =>
+      recordNavigationDiagnostic({
+        mode: navigationMode,
+        stage: "result",
+        outcome: "cancelled",
+        reason,
+      });
+    if (from && (from !== preview || from.side !== position.side)) {
+      declined("snapshot_mismatch");
+      return;
+    }
     if (
       !scope.enabled ||
       lineComposerOpen() ||
       !DEFINITION_FILE_RE.test(position.path)
-    )
+    ) {
+      declined("unsupported");
       return;
+    }
     if (
       (!from && position.shownPath !== scope.path) ||
       position.paintedHead !== scope.headSha
-    )
+    ) {
+      declined("snapshot_mismatch");
       return;
+    }
+    recordNavigationDiagnostic({
+      mode: navigationMode,
+      stage: "start",
+      outcome: "started",
+    });
+    let outcome: NavigationEvent["outcome"] = "failed";
+    let reason: NavigationEvent["reason"] = "unknown";
+    let readCount = 0;
+    let manifestReadCount = 0;
+    let chars = 0;
+    let rounds = 0;
+    let targetCount = 0;
+    const maxChars = mode ? TOTAL_CHARS : DEFINITION_TOTAL_CHARS;
+    const maxRounds = mode ? MAX_ROUNDS : DEFINITION_MAX_ROUNDS;
+    let budgetReason: NavigationEvent["reason"];
+    const api = <T>(
+      stage: NavigationEvent["stage"],
+      failure: NonNullable<NavigationEvent["reason"]>,
+      run: () => Promise<T>,
+    ) =>
+      navigationApi(navigationMode, stage, failure, () =>
+        awaitNavigation(task.signal, run),
+      );
     if (!selectedSource) clearSourcePicker();
     active.current?.abort();
     const task = new AbortController();
     active.current = task;
-    const timeout = setTimeout(
-      () => task.abort("timeout"),
-      mode ? 20000 : 9000,
-    );
+    const timeout = setTimeout(() => task.abort("timeout"), 20000);
     const epoch = useUiStore.getState().interactionEpoch;
     const current = () =>
       !task.signal.aborted &&
@@ -242,16 +348,20 @@ export function useReviewDefinition(scope: DefinitionScope) {
       let path = position.path;
       if (!scope.local && !from && position.side === "old") {
         if (!scope.comparisonSupported) {
+          reason = "snapshot_unavailable";
           toast.info("The old-side snapshot is unavailable for this review.");
           return;
         }
-        const pair = await client.fetchQuery(
-          prSnapshotComparisonOptions(
-            scope.repoPath,
-            scope.number,
-            sha,
-            position.shownPath,
-            scope.lens,
+        reason = "snapshot_unavailable";
+        const pair = await api("api_comparison", "snapshot_unavailable", () =>
+          client.fetchQuery(
+            prSnapshotComparisonOptions(
+              scope.repoPath,
+              scope.number,
+              sha,
+              position.shownPath,
+              scope.lens,
+            ),
           ),
         );
         if (!current()) return;
@@ -261,6 +371,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
           (position.paintedBefore && position.paintedBefore !== pair.baseSha) ||
           pair.oldPath !== path
         ) {
+          reason = "snapshot_mismatch";
           toast.info("Could not verify the old-side source for this line.");
           return;
         }
@@ -269,15 +380,28 @@ export function useReviewDefinition(scope: DefinitionScope) {
       }
       const localRevision =
         scope.local && (from?.sha ?? scope.local[position.side]);
-      if (scope.local && !localRevision) return;
+      if (scope.local && !localRevision) {
+        reason = "snapshot_unavailable";
+        return;
+      }
+      reason = "snapshot_unavailable";
       const localSnapshot = localRevision
-        ? await gitCodeSnapshotListing(scope.repoPath, localRevision)
+        ? await api("api_listing", "snapshot_unavailable", () =>
+            gitCodeSnapshotListing(scope.repoPath, localRevision),
+          )
         : null;
       if (localSnapshot) sha = localSnapshot.revision;
       const listing =
         localSnapshot?.paths ??
-        (await client.fetchQuery(
-          prSnapshotFilesOptions(scope.repoPath, scope.number, sha, scope.lens),
+        (await api("api_listing", "snapshot_unavailable", () =>
+          client.fetchQuery(
+            prSnapshotFilesOptions(
+              scope.repoPath,
+              scope.number,
+              sha,
+              scope.lens,
+            ),
+          ),
         ));
       const sourceLabel =
         localRevision === "worktree"
@@ -294,6 +418,13 @@ export function useReviewDefinition(scope: DefinitionScope) {
       const paths = listing
         .filter((entry) => !entry.undecodable)
         .map((entry) => entry.path);
+      const manifestCount = paths.filter(isWorkspaceManifest).length;
+      recordNavigationDiagnostic({
+        mode: navigationMode,
+        stage: "snapshot",
+        outcome: "success",
+        manifests: manifestCount,
+      });
       const known = new Set(paths);
       const files: Record<string, string | null> = Object.create(null);
       const origins = new Map<string, PackageSourceOrigin>();
@@ -305,13 +436,16 @@ export function useReviewDefinition(scope: DefinitionScope) {
         string,
         NonNullable<Awaited<ReturnType<typeof loadPackageSource>>>
       >();
+      reason = "external_source_unavailable";
       const picked =
         selectedSource &&
-        (await loadPackageSource(
-          selectedSource.revision,
-          selectedSource.packageName,
-          current,
-          decode,
+        (await api("api_package_source", "external_source_unavailable", () =>
+          loadPackageSource(
+            selectedSource.revision,
+            selectedSource.packageName,
+            current,
+            decode,
+          ),
         ));
       if (selectedSource && (!picked || !current())) return;
       function registerPicked(
@@ -336,56 +470,138 @@ export function useReviewDefinition(scope: DefinitionScope) {
       )
         return;
       let lockfile: string | null = null;
-      let chars = 0;
-      let readCount = 0;
-      let manifestReadCount = 0;
       async function read(names: readonly string[]) {
-        const take = names.filter(
+        const missing = [...new Set(names)].filter(
           (name) => known.has(name) && !Object.hasOwn(files, name),
         );
-        const manifests = mode ? 0 : take.filter(isWorkspaceManifest).length;
-        const sources = take.length - manifests;
-        if (
-          take.length === 0 ||
-          readCount + sources > (mode ? REFERENCE_MAX_FILES : MAX_FILES) ||
-          manifestReadCount + manifests > MAX_DEFINITION_WORKSPACE_MANIFESTS
-        )
+        const maxFiles = mode ? REFERENCE_MAX_FILES : MAX_FILES;
+        let sourceSlots = maxFiles - readCount;
+        let manifestSlots =
+          MAX_DEFINITION_WORKSPACE_MANIFESTS - manifestReadCount;
+        // Definition reads are incremental. A worker requesting more than one
+        // batch no longer rejects *all* files in that round.
+        const take = missing.filter((name) => {
+          if (!mode && isWorkspaceManifest(name)) {
+            if (manifestSlots <= 0) {
+              budgetReason = "manifest_limit";
+              return false;
+            }
+            manifestSlots--;
+            return true;
+          }
+          if (sourceSlots <= 0) {
+            budgetReason = "file_limit";
+            return false;
+          }
+          if (
+            !mode &&
+            maxFiles - readCount - sourceSlots >= DEFINITION_BATCH_FILES
+          )
+            return false;
+          sourceSlots--;
+          return true;
+        });
+        if (!take.length || (mode && take.length !== missing.length)) {
+          budgetReason ??= "no_progress";
           return false;
-        readCount += sources;
-        manifestReadCount += manifests;
+        }
+        const readStart = Date.now();
+        let madeProgress = false;
+        const log = (
+          outcome: NavigationEvent["outcome"],
+          failure?: NavigationEvent["reason"],
+        ) =>
+          recordNavigationDiagnostic({
+            mode: navigationMode,
+            stage: "api_file",
+            outcome,
+            reason: failure,
+            elapsedMs: Date.now() - readStart,
+            reads: readCount,
+            manifests: manifestReadCount,
+            chars,
+            rounds,
+          });
         for (let i = 0; i < take.length; i += 6) {
-          if (!current()) return false;
-          const loaded = await Promise.all(
-            take.slice(i, i + 6).map(async (name) => {
-              try {
-                const source = sourceReaders.get(name);
-                if (source) return [name, await source.read(name)] as const;
-                const data = scope.local
-                  ? await gitCodeSnapshotFile(scope.repoPath, sha, name)
-                  : await client.fetchQuery(
-                      prSnapshotFileOptions(
-                        scope.repoPath,
-                        sha,
-                        name,
-                        scope.lens,
-                      ),
-                    );
-                return [name, decode(data)] as const;
-              } catch (error) {
-                if (!mode) throw error;
-                return [name, null] as const;
-              }
-            }),
-          );
+          if (!current()) {
+            log("cancelled");
+            return false;
+          }
+          const batch = take.slice(i, i + 6);
+          for (const name of batch) {
+            if (!mode && isWorkspaceManifest(name)) manifestReadCount++;
+            else readCount++;
+          }
+          let loaded: (readonly [string, string | null])[];
+          try {
+            loaded = await awaitNavigation(task.signal, () =>
+              Promise.all(
+                batch.map(async (name) => {
+                  try {
+                    const source = sourceReaders.get(name);
+                    if (source) return [name, await source.read(name)] as const;
+                    const data = scope.local
+                      ? await gitCodeSnapshotFile(scope.repoPath, sha, name)
+                      : await client.fetchQuery(
+                          prSnapshotFileOptions(
+                            scope.repoPath,
+                            sha,
+                            name,
+                            scope.lens,
+                          ),
+                        );
+                    return [name, decode(data)] as const;
+                  } catch (error) {
+                    if (!mode) throw error;
+                    return [name, null] as const;
+                  }
+                }),
+              ),
+            );
+          } catch (error) {
+            reason = "read_failed";
+            log(
+              task.signal.aborted && task.signal.reason !== "timeout"
+                ? "cancelled"
+                : "failed",
+              task.signal.reason === "timeout" ? "timeout" : reason,
+            );
+            throw error;
+          }
+          if (!current()) {
+            log("cancelled");
+            return false;
+          }
           for (const [name, value] of loaded) {
-            if (chars + (value?.length ?? 0) > TOTAL_CHARS) return false;
+            if (chars + (value?.length ?? 0) > maxChars) {
+              budgetReason = "char_limit";
+              log("partial", budgetReason);
+              return !mode && madeProgress;
+            }
             chars += value?.length ?? 0;
             files[name] = value;
+            madeProgress = true;
           }
         }
-        return true;
+        const incomplete =
+          take.length !== missing.length ||
+          take.some((name) => files[name] === null);
+        log(
+          incomplete ? "partial" : "success",
+          incomplete
+            ? (budgetReason ??
+                (take.some((name) => files[name] === null)
+                  ? "read_failed"
+                  : undefined))
+            : undefined,
+        );
+        return madeProgress;
       }
-      if (known.has(path) && (!(await read([path])) || !current())) return;
+      reason = "read_failed";
+      if (known.has(path) && (!(await read([path])) || !current())) {
+        reason = budgetReason ?? "read_failed";
+        return;
+      }
       const lock = paths
         .filter((candidate) => /(?:^|\/)package-lock\.json$/.test(candidate))
         .filter((candidate) =>
@@ -408,15 +624,24 @@ export function useReviewDefinition(scope: DefinitionScope) {
         try {
           const text = await ensureLockfile();
           if (text && current()) {
-            const { recentRepos } = await loadSettings();
+            const { recentRepos } = await api(
+              "api_settings",
+              "external_source_unavailable",
+              loadSettings,
+            );
             const externalOrigins = new Map<string, PackageSourceOrigin>();
-            const external = await readRegisteredGitPackageSources({
-              lockfile: text,
-              repoPaths: recentRepos.map((repo) => repo.path),
-              decode,
-              current,
-              origins: externalOrigins,
-            });
+            const external = await api(
+              "api_package_source",
+              "external_source_unavailable",
+              () =>
+                readRegisteredGitPackageSources({
+                  lockfile: text,
+                  repoPaths: recentRepos.map((repo) => repo.path),
+                  decode,
+                  current,
+                  origins: externalOrigins,
+                }),
+            );
             let added = false;
             for (const [name, body] of Object.entries(external)) {
               if (known.has(name)) continue;
@@ -435,37 +660,53 @@ export function useReviewDefinition(scope: DefinitionScope) {
         return false;
       }
       async function loadRegistrySource(packageName: string) {
-        await ensureLockfile();
+        const lockText = await ensureLockfile();
         if (
-          !lockfile ||
+          !lockText ||
           !current() ||
           triedRegistry.has(packageName) ||
           triedRegistry.size >= 4
         )
           return null;
         triedRegistry.add(packageName);
-        const { recentRepos } = await loadSettings();
+        const { recentRepos } = await api(
+          "api_settings",
+          "external_source_unavailable",
+          loadSettings,
+        );
         if (!current() || !recentRepos.length) return null;
         const repos = prioritizePackageRepos(recentRepos, packageName);
         const revisionScope = { repos, packageName, current, decode };
-        let candidate = await matchPinnedGitSource(revisionScope, lockfile);
+        let candidate = await api(
+          "api_package_source",
+          "external_source_unavailable",
+          () => matchPinnedGitSource(revisionScope, lockText),
+        );
         if (!candidate && current()) {
-          const origin = await verifiedRegistryOrigin(
-            lockfile,
-            packageName,
-            task.signal,
+          const origin = await api(
+            "api_package_source",
+            "external_source_unavailable",
+            () => verifiedRegistryOrigin(lockText, packageName, task.signal),
           );
           if (!current()) return null;
           candidate = origin
-            ? await matchRegistryTag(revisionScope, lockfile, origin)
-            : await matchLocalPrivateVersionTag(revisionScope, lockfile);
+            ? await api(
+                "api_package_source",
+                "external_source_unavailable",
+                () => matchRegistryTag(revisionScope, lockText, origin),
+              )
+            : await api(
+                "api_package_source",
+                "external_source_unavailable",
+                () => matchLocalPrivateVersionTag(revisionScope, lockText),
+              );
         }
         if (!candidate || !current()) return null;
-        const source = await loadPackageSource(
-          candidate,
-          packageName,
-          current,
-          decode,
+        const selected = candidate;
+        const source = await api(
+          "api_package_source",
+          "external_source_unavailable",
+          () => loadPackageSource(selected, packageName, current, decode),
         ).catch(() => null);
         if (!source || !current()) return null;
         if (!registerPicked(source, candidate)) return null;
@@ -512,29 +753,38 @@ export function useReviewDefinition(scope: DefinitionScope) {
       }
       if (!current()) return;
       if (!known.has(path)) {
+        reason = "snapshot_unavailable";
         toast.info("This file was not found in the selected revision.");
         return;
       }
+      reason = "worker_failed";
       worker = new Worker(
         new URL("./review-definition-worker.ts", import.meta.url),
         { type: "module" },
       );
-      for (let round = 0; round < MAX_ROUNDS && current(); round++) {
-        const output = await resolveInWorker(
-          worker,
-          {
-            mode,
-            path,
-            paths,
-            files,
-            line: position.line,
-            column: position.column,
-            lineText: position.lineText,
-          },
-          task.signal,
+      for (let round = 0; round < maxRounds && current(); round++) {
+        rounds = round + 1;
+        reason = "worker_failed";
+        const activeWorker = worker;
+        const output = await api("worker", "worker_failed", () =>
+          resolveInWorker(
+            activeWorker,
+            {
+              mode,
+              path,
+              paths,
+              files,
+              line: position.line,
+              column: position.column,
+              lineText: position.lineText,
+            },
+            task.signal,
+          ),
         );
         if (!current()) return;
         if (output.read.length) {
+          reason = "read_failed";
+          budgetReason = undefined;
           if (await read(output.read)) continue;
           break;
         }
@@ -550,6 +800,12 @@ export function useReviewDefinition(scope: DefinitionScope) {
               added = !!(await loadRegistrySource(name)) || added;
           }
           if (added) continue;
+          recordNavigationDiagnostic({
+            mode: navigationMode,
+            stage: "source",
+            outcome: "failed",
+            reason: "external_source_unavailable",
+          });
         }
         if (mode && !output.resolved && output.unresolvedPackageImport) {
           if (
@@ -568,6 +824,7 @@ export function useReviewDefinition(scope: DefinitionScope) {
           .filter((target) => typeof files[target.path] === "string")
           .slice(0, mode ? 100 : 12)
           .map((target) => ({ ...target, text: files[target.path] as string }));
+        targetCount = targets.length;
         const localTargets = targets.filter(
           (target) => !origins.has(target.path),
         );
@@ -575,11 +832,18 @@ export function useReviewDefinition(scope: DefinitionScope) {
           const target = targets[0];
           const origin = origins.get(target.path);
           if (origin) {
-            const { recentRepos } = await loadSettings();
+            const { recentRepos } = await api(
+              "api_settings",
+              "external_source_unavailable",
+              loadSettings,
+            );
             const repo = recentRepos.find(
               (entry) => entry.path === origin.repoPath,
             );
-            if (!repo || !current()) return;
+            if (!repo || !current()) {
+              reason = "external_source_unavailable";
+              return;
+            }
             const resolvedSource = sourceRevisions.get(target.path);
             useUiStore.getState().openRepositorySource({
               repoName: repo.name,
@@ -600,10 +864,19 @@ export function useReviewDefinition(scope: DefinitionScope) {
                   : "Pinned by lockfile",
               },
             });
+            outcome = "success";
+            reason = undefined;
             return true;
           }
         }
-        if (localTargets.length)
+        if (localTargets.length) {
+          outcome =
+            output.partial ||
+            inferredPrivateSource ||
+            (mode && output.targets.length > 100)
+              ? "partial"
+              : "success";
+          reason = undefined;
           remember(
             {
               side: position.side,
@@ -627,7 +900,9 @@ export function useReviewDefinition(scope: DefinitionScope) {
             },
             from,
           );
-        else if (mode)
+        } else if (mode) {
+          reason = !output.resolved ? "no_definition" : "no_references";
+          outcome = output.partial ? "partial" : "failed";
           toast.info(
             !output.resolved
               ? "Could not resolve this symbol in the selected MR revision."
@@ -635,16 +910,25 @@ export function useReviewDefinition(scope: DefinitionScope) {
                 ? "No references found in the files analyzed. Coverage is partial."
                 : "No references found in this MR revision.",
           );
-        else if (output.workspacePackageUnavailable)
+        } else if (output.workspacePackageUnavailable) {
+          reason =
+            manifestCount > MAX_DEFINITION_WORKSPACE_MANIFESTS
+              ? "manifest_limit"
+              : "workspace_package_unavailable";
           toast.info(
             output.workspacePackageUnavailable === "internal"
               ? "No definition found for this workspace package in the selected revision."
               : "Could not verify this workspace package in the selected revision.",
           );
-        else if (!selectedSource && output.unresolvedPackageImport) {
+        } else if (!selectedSource && output.unresolvedPackageImport) {
+          reason = "external_source_unavailable";
           await ensureLockfile();
           if (!current()) return;
-          const { recentRepos } = await loadSettings();
+          const { recentRepos } = await api(
+            "api_settings",
+            "external_source_unavailable",
+            loadSettings,
+          );
           if (!current()) return;
           const { packageName } = output.unresolvedPackageImport;
           const repos = prioritizePackageRepos(recentRepos, packageName);
@@ -654,6 +938,8 @@ export function useReviewDefinition(scope: DefinitionScope) {
           }
           if (!current()) return;
           if (repos.length) {
+            reason = "source_picker";
+            outcome = "partial";
             setSourcePicker({
               key,
               epoch,
@@ -667,22 +953,55 @@ export function useReviewDefinition(scope: DefinitionScope) {
             });
           } else
             toast.info("No added repository is available as a package source.");
-        } else if (!selectedSource)
+        } else if (!selectedSource) {
+          reason = "no_definition";
           toast.info("No definition found in this MR revision.");
+        }
         return;
       }
-      if (current())
+      if (current()) {
+        reason = budgetReason ?? "round_limit";
         toast.info(
           "Could not resolve the definition within the snapshot limit.",
         );
+      }
     } catch {
-      if (current() || task.signal.reason === "timeout")
+      if (task.signal.reason === "timeout") reason = "timeout";
+      if (current())
         toast.info(
           mode
             ? "Could not analyze references in this MR revision."
             : "Could not load the definition from this MR revision.",
         );
     } finally {
+      if (task.signal.reason === "timeout") {
+        reason = "timeout";
+        outcome = "failed";
+        if (
+          active.current === task &&
+          useUiStore.getState().interactionEpoch === epoch
+        )
+          toast.info(
+            mode
+              ? "Reference analysis timed out."
+              : "Definition lookup timed out.",
+          );
+      } else if (!current() && outcome !== "success" && outcome !== "partial") {
+        outcome = "cancelled";
+        reason = undefined;
+      }
+      recordNavigationDiagnostic({
+        mode: navigationMode,
+        stage: "result",
+        outcome,
+        reason,
+        elapsedMs: Date.now() - started,
+        reads: readCount,
+        manifests: manifestReadCount,
+        chars,
+        rounds,
+        targets: targetCount,
+      });
       clearTimeout(timeout);
       worker?.terminate();
       if (active.current === task) {
@@ -692,13 +1011,25 @@ export function useReviewDefinition(scope: DefinitionScope) {
     }
   }
   async function openFile(path: string, line: number, sha: string) {
+    const start = Date.now();
+    const mode = "quick_open";
+    let outcome: NavigationEvent["outcome"] = "failed";
+    let reason: NavigationEvent["reason"] = "snapshot_unavailable";
+    recordNavigationDiagnostic({ mode, stage: "start", outcome: "started" });
     if (
       !scope.enabled ||
       lineComposerOpen() ||
       sha !== scope.headSha ||
       !FULL_OID_RE.test(sha)
-    )
+    ) {
+      recordNavigationDiagnostic({
+        mode,
+        stage: "result",
+        outcome: "cancelled",
+        reason: "snapshot_mismatch",
+      });
       return;
+    }
     clearSourcePicker();
     active.current?.abort();
     const task = new AbortController();
@@ -710,17 +1041,31 @@ export function useReviewDefinition(scope: DefinitionScope) {
       !lineComposerOpen();
     setWorking(true);
     try {
-      const files = await client.fetchQuery(
-        prSnapshotFilesOptions(scope.repoPath, scope.number, sha, scope.lens),
+      const files = await navigationApi(
+        mode,
+        "api_listing",
+        "snapshot_unavailable",
+        () =>
+          client.fetchQuery(
+            prSnapshotFilesOptions(
+              scope.repoPath,
+              scope.number,
+              sha,
+              scope.lens,
+            ),
+          ),
       );
       if (
         !current() ||
         !files.some((file) => !file.undecodable && file.path === path)
       )
         return;
+      reason = "read_failed";
       const text = decode(
-        await client.fetchQuery(
-          prSnapshotFileOptions(scope.repoPath, sha, path, scope.lens),
+        await navigationApi(mode, "api_file", "read_failed", () =>
+          client.fetchQuery(
+            prSnapshotFileOptions(scope.repoPath, sha, path, scope.lens),
+          ),
         ),
       );
       if (!current()) return;
@@ -740,10 +1085,23 @@ export function useReviewDefinition(scope: DefinitionScope) {
         },
         preview,
       );
+      outcome = "success";
+      reason = undefined;
     } catch {
       if (current())
         toast.info("Could not open this file from the MR revision.");
     } finally {
+      if (!current()) {
+        outcome = "cancelled";
+        reason = undefined;
+      }
+      recordNavigationDiagnostic({
+        mode,
+        stage: "result",
+        outcome,
+        reason,
+        elapsedMs: Date.now() - start,
+      });
       if (active.current === task) {
         active.current = null;
         setWorking(false);
@@ -772,14 +1130,30 @@ export function useReviewDefinition(scope: DefinitionScope) {
       current,
       decode,
     };
-    const revision =
-      choice.kind === "version-tag"
-        ? chooser.version &&
-          (await suggestVersionTag(revisionScope, choice.path, chooser.version))
-        : await pickExternalRevision(revisionScope, {
-            ...choice,
-            kind: choice.kind,
-          });
+    const revision = await navigationApi(
+      "definition",
+      "api_package_source",
+      "external_source_unavailable",
+      async () =>
+        choice.kind === "version-tag"
+          ? chooser.version &&
+            (await suggestVersionTag(
+              revisionScope,
+              choice.path,
+              chooser.version,
+            ))
+          : await pickExternalRevision(revisionScope, {
+              ...choice,
+              kind: choice.kind,
+            }),
+    );
+    if (!revision || !current())
+      recordNavigationDiagnostic({
+        mode: "definition",
+        stage: "source",
+        outcome: current() ? "failed" : "cancelled",
+        reason: "external_source_unavailable",
+      });
     if (!revision || !current()) return false;
     const opened = await open(chooser.position, chooser.preview, undefined, {
       revision,
@@ -794,6 +1168,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
     chooser,
     chooseSource,
     cancelSource: () => {
+      recordNavigationDiagnostic({
+        mode: "definition",
+        stage: "source",
+        outcome: "cancelled",
+      });
       clearSourcePicker();
       active.current?.abort();
     },
@@ -807,6 +1186,11 @@ export function useReviewDefinition(scope: DefinitionScope) {
     historyIndex: history?.index ?? 0,
     move,
     close: () => {
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "result",
+        outcome: "cancelled",
+      });
       clearSourcePicker();
       active.current?.abort();
       setResult(null);

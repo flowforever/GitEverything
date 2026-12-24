@@ -1,0 +1,1 @@
+- Prioritize the selected import's dependency chain in large TypeScript workspaces and read additional snapshot files in bounded batches, avoiding premature definition lookup failures. Record privacy-preserving definition, references, and source navigation diagnostic outcomes and API stages in local diagnostic reports.

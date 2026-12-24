@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiagnosticsSection } from "@/features/settings/DiagnosticsSection";
-import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  type NavigationDiagnostic,
+  recordDiagnostic,
+  recordNavigationDiagnostic,
+} from "@/lib/diagnostics";
 
 const { invoke, isTauri, writeClipboard } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -103,5 +107,79 @@ describe("local diagnostic reports", () => {
     expect(invoke).toHaveBeenLastCalledWith("record_diagnostic_event", {
       event: "ui_error",
     });
+  });
+  it("records only allowlisted navigation stages and bounded counters", () => {
+    const request = {
+      mode: "definition",
+      stage: "result",
+      outcome: "failed",
+      reason: "file_limit",
+      elapsedMs: 950.9,
+      reads: 49,
+      manifests: 3,
+      chars: 1_250_400,
+      rounds: 10,
+      targets: 0,
+      path: "/private/repository/source.ts",
+      error: "Private error details",
+    } as const;
+    isTauri.mockReturnValue(false);
+    recordNavigationDiagnostic(request);
+    expect(invoke).not.toHaveBeenCalled();
+    isTauri.mockReturnValue(true);
+    invoke.mockResolvedValue(undefined);
+    recordNavigationDiagnostic(request);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenLastCalledWith("record_diagnostic_event", {
+      event: {
+        navigation: {
+          mode: "definition",
+          stage: "result",
+          outcome: "failed",
+          reason: "file_limit",
+          elapsed_ms: 950,
+          reads: 49,
+          manifests: 3,
+          chars: 1_250_400,
+          rounds: 10,
+          targets: 0,
+        },
+      },
+    });
+    expect(JSON.stringify(invoke.mock.calls)).not.toContain("Private");
+    expect(JSON.stringify(invoke.mock.calls)).not.toContain("/private/");
+  });
+
+  it("omits non-finite metrics, bounds numeric values, and refuses unrecognized codes", () => {
+    isTauri.mockReturnValue(true);
+    invoke.mockResolvedValue(undefined);
+    recordNavigationDiagnostic({
+      mode: "references",
+      stage: "api_listing",
+      outcome: "success",
+      elapsedMs: 1_000_000_000,
+      reads: -5,
+      chars: Number.POSITIVE_INFINITY,
+      targets: 100_000,
+    });
+    expect(JSON.parse(JSON.stringify(invoke.mock.calls[0][1]))).toEqual({
+      event: {
+        navigation: {
+          mode: "references",
+          stage: "api_listing",
+          outcome: "success",
+          elapsed_ms: 3_600_000,
+          reads: 0,
+          targets: 16_384,
+        },
+      },
+    });
+    recordNavigationDiagnostic({
+      mode: "definition",
+      stage: "result",
+      outcome: "failed",
+      reason: "arbitrary error text",
+    } as unknown as NavigationDiagnostic);
+    expect(invoke).toHaveBeenCalledOnce();
   });
 });

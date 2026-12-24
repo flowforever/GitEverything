@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import { usePrSnapshotFiles } from "@/lib/git/queries/pr-snapshot";
 import type { DefinitionScope } from "./use-review-definition";
@@ -35,6 +36,30 @@ export function ReviewQuickOpen({
     scope.lens,
     scope.enabled && FULL_OID_RE.test(scope.headSha),
   );
+  const timing = useRef(Date.now());
+  useEffect(() => {
+    recordNavigationDiagnostic({
+      mode: "quick_open",
+      stage: "start",
+      outcome: "started",
+    });
+  }, []);
+  useEffect(() => {
+    if (snapshot.isPending && !snapshot.isPaused) return;
+    recordNavigationDiagnostic({
+      mode: "quick_open",
+      stage: "snapshot",
+      outcome: snapshot.isSuccess ? "success" : "failed",
+      reason: snapshot.isSuccess ? undefined : "snapshot_unavailable",
+      elapsedMs: Date.now() - timing.current,
+      targets: snapshot.data?.length,
+    });
+  }, [
+    snapshot.isPending,
+    snapshot.isPaused,
+    snapshot.isSuccess,
+    snapshot.data,
+  ]);
   const suffix = /:(\d+)$/.exec(query.trim());
   const requestedLine = suffix ? Number(suffix[1]) : 1;
   const line = Number.isSafeInteger(requestedLine) ? requestedLine : 1;
@@ -67,7 +92,14 @@ export function ReviewQuickOpen({
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next) close();
+        if (!next) {
+          recordNavigationDiagnostic({
+            mode: "quick_open",
+            stage: "result",
+            outcome: "cancelled",
+          });
+          close();
+        }
       }}
     >
       <DialogContent

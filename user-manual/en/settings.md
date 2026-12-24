@@ -46,7 +46,7 @@ A missing CLI login affects its forge features, but the GitEverything stable upd
 
 In **Settings → About → Diagnostic logs**, choose **Last 2 hours**, **Last 24 hours**, or a **Custom range** in local time. Select **Generate log report** and review the plain text, then copy it or save a `.txt` file. You can attach the file to a GitHub issue yourself. GitEverything never uploads or attaches it automatically.
 
-The desktop app retains up to 30 days of selected startup, update, and UI-error events, subject to a storage limit. The report includes timestamps in UTC, app version, platform, and event codes, without raw error messages, credentials, paths, or code and chat content.
+The desktop app retains up to 30 days of selected startup, update, UI-error, and code-navigation events, subject to a storage limit. For Go to Definition, Find References, Quick Open, and Peek, diagnostic records include operation and stage codes, outcomes and failure categories, and bounded timing and read counts when available. The report includes timestamps in UTC, app version, and platform. It contains no raw error messages, credentials, paths, repository or symbol names, API request/response bodies, code, or chat content. Reproduce a navigation failure before generating the report so it includes the latest attempt.
 
 ## Work tab navigation
 

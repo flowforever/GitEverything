@@ -4,6 +4,7 @@ import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
 import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { gitCodeSnapshotFile } from "@/lib/git/api/pr-snapshot";
 import { useT } from "@/lib/i18n/runtime";
 import type { RepositorySourceSnapshot } from "@/lib/stores/work-documents";
@@ -27,8 +28,33 @@ export function RepositorySourcePanel({
       snapshot.commit,
       snapshot.path,
     ],
-    queryFn: () =>
-      gitCodeSnapshotFile(repoPath, snapshot.commit, snapshot.path),
+    queryFn: async () => {
+      const start = Date.now();
+      try {
+        const result = await gitCodeSnapshotFile(
+          repoPath,
+          snapshot.commit,
+          snapshot.path,
+        );
+        recordNavigationDiagnostic({
+          mode: "definition",
+          stage: "api_file",
+          outcome: "success",
+          elapsedMs: Date.now() - start,
+          reads: 1,
+        });
+        return result;
+      } catch (error) {
+        recordNavigationDiagnostic({
+          mode: "definition",
+          stage: "api_file",
+          outcome: "failed",
+          reason: "read_failed",
+          elapsedMs: Date.now() - start,
+        });
+        throw error;
+      }
+    },
     staleTime: Number.POSITIVE_INFINITY,
     networkMode: "always",
     retry: false,
