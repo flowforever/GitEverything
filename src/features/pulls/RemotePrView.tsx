@@ -114,6 +114,7 @@ import {
   type DiffFindHandle,
   DiffTextSearch,
 } from "@/features/diff/DiffTextSearch";
+import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
 import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import {
   ReviewJiraProvider,
@@ -342,7 +343,11 @@ import { PendingReviewStrip } from "./PendingReviewStrip";
 import { PrActivityFeed, usePrThreadClaims } from "./PrActivityFeed";
 import { PrCommitDetail } from "./PrCommitDetail";
 import { usePrFollowFileContent } from "./PrContinuousFiles";
-import { PrDiffSearch, type PrDiffSearchHandle } from "./PrDiffSearch";
+import {
+  type MinimizedReviewSearch,
+  PrDiffSearch,
+  type PrDiffSearchHandle,
+} from "./PrDiffSearch";
 import {
   blockedMergeLine,
   gitlabBlockedLine,
@@ -3640,6 +3645,50 @@ export function RemotePrView({
   // survives an arm swap and the hold dims whichever arm the held PR showed.
   const chatCodeHostRef = useRef<HTMLDivElement>(null);
   const reviewSearchRef = useRef<HTMLDivElement>(null);
+  const reviewSearchKey = JSON.stringify([
+    repoPath,
+    lens,
+    shownNumber,
+    visibleComparisonKey,
+    fileHeadSha,
+  ]);
+  const [persistentSearch, setPersistentSearch] = useState<{
+    key: string;
+    searches: readonly MinimizedReviewSearch[];
+  }>({ key: reviewSearchKey, searches: [] });
+  const searchTerms =
+    persistentSearch.key === reviewSearchKey ? persistentSearch.searches : [];
+  const unchangedScope = useMemo(() => {
+    if (
+      !pr ||
+      pr.filesUnknown ||
+      pr.filesTruncated ||
+      !fileHeadSha ||
+      !FULL_OID_RE.test(fileHeadSha)
+    )
+      return null;
+    const excluded = new Set(fileSections.keys());
+    for (const file of chatChangedFiles) {
+      excluded.add(file.path);
+      if (file.oldPath) excluded.add(file.oldPath);
+    }
+    return {
+      repoPath,
+      number: shownNumber,
+      headSha: fileHeadSha,
+      lens,
+      excluded,
+    };
+  }, [
+    pr,
+    fileHeadSha,
+    fileSections,
+    chatChangedFiles,
+    repoPath,
+    shownNumber,
+    lens,
+  ]);
+
   const pageFind = useRef<DiffFindHandle>(null);
   const allFind = useRef<PrDiffSearchHandle>(null);
   const reviewFindTrigger = useRef<HTMLButtonElement>(null);
@@ -3685,6 +3734,20 @@ export function RemotePrView({
                   }
                 />
               )}
+              {reviewKeyboardActive &&
+                !detailsStale &&
+                searchTerms.length > 0 && (
+                  <PersistentReviewSearchHighlights
+                    contentRef={reviewSearchRef}
+                    scope={
+                      section === "files" ||
+                      (section === "commits" && selectedCommitOid)
+                        ? "diff"
+                        : "review"
+                    }
+                    searches={searchTerms}
+                  />
+                )}
               <div ref={reviewSearchRef} className="contents">
                 <SuppressNestedDiffSearch>
                   <ReviewComparisonContext
@@ -4785,55 +4848,62 @@ export function RemotePrView({
           </>
         )}
         {sectionFind}
-        {/* MR-wide search is independent of the current Review section. */}
-        <PrDiffSearch
-          ref={allFind}
-          selectionHostRef={reviewSearchRef}
-          showTrigger={false}
-          returnFocusRef={reviewFindTrigger}
-          onReturnToPage={(seed) => pageFind.current?.show(seed)}
-          key={`${repoPath}:${lens}:${shownNumber}:${visibleComparisonKey ?? fileHeadSha ?? ""}`}
-          sections={fileSections}
-          enabled={
-            isSelectedPr && !detailsStale && hold.interactive && !diffStale
-          }
-          pending={prDiff.isPending || prDiff.isFetching}
-          failed={prDiff.isError}
-          paused={prDiff.isPaused}
-          incomplete={
-            pr.filesUnknown ||
-            pr.filesTruncated ||
-            pr.files.some((file) => !fileSections.has(file.path))
-          }
-          onRetry={() => {
-            void details.refetch();
-            void prDiff.refetch();
-          }}
-          onSelect={(match) => {
-            if (
-              !chatIdentity ||
-              !fileHeadSha ||
-              !FULL_OID_RE.test(fileHeadSha)
-            ) {
-              toast.info(
-                "Reload this MR to open results at their exact revision.",
-              );
-              return false;
-            }
-            if (!pr.files.some((file) => file.path === match.path)) {
-              toast.info(
-                "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
-              );
-              return false;
-            }
-            void chatFiles.onOpenFile(
-              `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
-              match.side,
-            );
-            return true;
-          }}
-        />
         <div className="review-workbench-nav-actions">
+          {/* MR-wide search is independent of the current Review section. */}
+          <PrDiffSearch
+            ref={allFind}
+            selectionHostRef={reviewSearchRef}
+            showTrigger={false}
+            returnFocusRef={reviewFindTrigger}
+            onReturnToPage={(seed) => pageFind.current?.show(seed)}
+            key={reviewSearchKey}
+            unchangedScope={unchangedScope}
+            onMinimizedSearchesChange={(searches) =>
+              setPersistentSearch({ key: reviewSearchKey, searches })
+            }
+            sections={fileSections}
+            enabled={
+              isSelectedPr && !detailsStale && hold.interactive && !diffStale
+            }
+            pending={prDiff.isPending || prDiff.isFetching}
+            failed={prDiff.isError}
+            paused={prDiff.isPaused}
+            incomplete={
+              pr.filesUnknown ||
+              pr.filesTruncated ||
+              pr.files.some((file) => !fileSections.has(file.path))
+            }
+            onRetry={() => {
+              void details.refetch();
+              void prDiff.refetch();
+            }}
+            onSelect={(match) => {
+              if (
+                !chatIdentity ||
+                !fileHeadSha ||
+                !FULL_OID_RE.test(fileHeadSha)
+              ) {
+                toast.info(
+                  "Reload this MR to open results at their exact revision.",
+                );
+                return false;
+              }
+              if (
+                match.source !== "unchanged" &&
+                !pr.files.some((file) => file.path === match.path)
+              ) {
+                toast.info(
+                  "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
+                );
+                return false;
+              }
+              void chatFiles.onOpenFile(
+                `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
+                match.source === "unchanged" ? undefined : match.side,
+              );
+              return true;
+            }}
+          />
           {chatIdentity && provider && !detailsStale && (
             <ReviewOpenLocally
               identity={chatIdentity}

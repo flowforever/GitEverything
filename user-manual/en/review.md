@@ -78,13 +78,26 @@ Search highlights stay visible during manual scrolling. Enter / Shift+Enter or t
 
 Choose the **Search entire MR** link in the find box to open the existing MR-wide search dialog with the same query. **Back to current page search** returns to the original search scope. **Cmd+Shift+F** on Mac (**Ctrl+Shift+F** on Windows/Linux by default) still opens the MR-wide search directly.
 
-Select a single line of text in the current Review pane before using either shortcut to start with that text in the search field. Without a selection, the search keeps its existing query.
+**Include unchanged files** extends a global search to unchanged text files at the
+exact MR head. It is off by default. Large repositories are scanned in bounded
+batches; choose **Continue searching unchanged files** for additional results.
+Unavailable or oversized files are reported as incomplete. Unchanged matches
+are labeled **Unchanged**, and open the head revision at the matching line.
+Minimize the search with the minus button or choose a result to return to Review.
+The compact search chips in the toolbar remember each query, case and scope,
+results and list position. Start a fresh search with the shortcut or plus button,
+restore a saved search from its chip, and close individual searches with X.
+Minimized queries highlight matching visible text throughout the same MR
+without scrolling the current view. Closing a chip removes its highlights;
+changing the MR revision clears its search sessions.
 
-In **Changes**, with **Fit file height** off, the file toolbar stays above the current file’s code scrollbar. In **Diff** or **Full file**, at the top or bottom of the code, keep scrolling in the same direction to keep the adjacent filename visible briefly before moving to it. On a trackpad, if momentum carries you to the edge, pause and swipe again in the same direction. If a short file has no scrollbar, swipe over the code area or the blank space below it, not over the toolbar. Coasting or a slight wobble does not advance the file. The file toolbar and code move together slightly while you push. At the top, continuing upward pulls the toolbar and code down, and the previous file enters from above. At the bottom, continuing downward lifts the viewer and the next file enters from below. Stopping or reversing before the switch makes the viewer spring back and hides the hint, with no progress bar. The next file opens at the top and the previous file opens at the bottom. Turn **Fit file height** on beside **Diff / Full file** for continuous scrolling with spacing and sticky file headings. The arrows beside the line counts move within the current file, including **Full file**. Click a path or use the arrows in the file list to switch files directly. In **All files**, an unchanged file opens a read-only preview you can close from its header. Use **Source / Preview** on Markdown files to switch between source and the rendered document at the MR head. These files do not become part of the MR changes or its global search.
+Select a single line of text in the current Review pane before using either shortcut to start with that text in the search field. Without a selection, a new MR-wide search starts empty.
+
+In **Changes**, with **Fit file height** off, the file toolbar stays above the current file’s code scrollbar. In **Diff** or **Full file**, at the top or bottom of the code, keep scrolling in the same direction to keep the adjacent filename visible briefly before moving to it. On a trackpad, if momentum carries you to the edge, pause and swipe again in the same direction. If a short file has no scrollbar, swipe over the code area or the blank space below it, not over the toolbar. Coasting or a slight wobble does not advance the file. The file toolbar and code move together slightly while you push. At the top, continuing upward pulls the toolbar and code down, and the previous file enters from above. At the bottom, continuing downward lifts the viewer and the next file enters from below. Stopping or reversing before the switch makes the viewer spring back and hides the hint, with no progress bar. The next file opens at the top and the previous file opens at the bottom. Turn **Fit file height** on beside **Diff / Full file** for continuous scrolling with spacing and sticky file headings. The arrows beside the line counts move within the current file, including **Full file**. Click a path or use the arrows in the file list to switch files directly. In **All files**, an unchanged file opens a read-only preview you can close from its header. Use **Source / Preview** on Markdown files to switch between source and the rendered document at the MR head. These files do not become part of the MR changes.
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
-When an unchanged text file from **All files** is active in **Changes**, the Review search icon or **Cmd/Ctrl+F** searches only that file. Markdown search follows **Source** or **Preview**. **Search entire MR** still searches changed files only.
+When an unchanged text file from **All files** is active in **Changes**, the Review search icon or **Cmd/Ctrl+F** searches only that file. Markdown search follows **Source** or **Preview**. **Search entire MR** searches changed files by default.
 
 ![Search matches inside the current Review section](../assets/screenshots/review-keyboard-search.webp)
 
