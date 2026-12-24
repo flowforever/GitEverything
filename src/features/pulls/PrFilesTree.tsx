@@ -16,6 +16,7 @@ import {
   FileTreeDirectoryActions,
   FileTreeFileGlyph,
   FileTreeFolderGlyph,
+  FileTreeGuides,
   FileTreeName,
   fileTreeMaxDepth,
   fileTreeRowClass,
@@ -383,12 +384,11 @@ export function PrFilesTree({
                 row.kind === "folder" ? toggleFolder(row) : activate(row)
               }
             >
+              <FileTreeGuides depth={row.depth} maxDepth={maxDepth} />
               {row.kind === "folder" ? (
                 <>
                   <FileTreeFolderGlyph expanded={expanded} />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {label}
-                  </span>
+                  <FileTreeName label={label} className="font-medium" />
                   {containsChanges && <span className="sr-only">Changes</span>}
                 </>
               ) : (

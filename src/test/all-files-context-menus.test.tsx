@@ -97,6 +97,13 @@ describe("All files context actions", () => {
       "data-review-file-icon",
       "ts",
     );
+    const name = file.querySelector("[data-file-tree-name]");
+    expect(name).toHaveClass("truncate");
+    expect(name?.children).toHaveLength(0);
+    expect(file).toHaveAttribute("title", "src/file2.ts");
+    expect(
+      file.closest("[data-inventory-path]")?.querySelectorAll("[data-file-tree-guide]"),
+    ).toHaveLength(1);
     await userEvent.click(
       screen.getByRole("button", { name: "Collapse all directories" }),
     );

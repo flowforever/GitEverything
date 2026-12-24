@@ -44,7 +44,11 @@ const SCOPE_FILES: PrTreeFile[] = [
   { path: "src/nested/deeper/grandchild.ts", additions: 1, deletions: 0 },
 ];
 
-function mountScopedTree(files: PrTreeFile[], allFiles: boolean) {
+function mountScopedTree(
+  files: PrTreeFile[],
+  allFiles: boolean,
+  layout: "flat" | "tree" = "tree",
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -55,6 +59,7 @@ function mountScopedTree(files: PrTreeFile[], allFiles: boolean) {
       <PrFilesTree
         files={nextFiles}
         allFiles={nextAllFiles}
+        layout={layout}
         effectivePath="README.md"
         onSelectPath={onSelectPath}
       />
@@ -260,7 +265,16 @@ describe("pull request file tree", () => {
     expect(indents.every(Boolean)).toBe(true);
     expect(new Set(indents).size).toBe(7);
     for (const row of screen.getAllByRole("treeitem")) {
-      expect(row.querySelector("span.border-s")).toBeNull();
+      const depth = Number(row.getAttribute("aria-level")) - 1;
+      const guides = row.querySelectorAll("[data-file-tree-guide]");
+      expect(guides).toHaveLength(depth);
+      for (const guide of guides) {
+        expect(guide).toHaveClass("border-s", "border-border/60");
+        expect(guide).toHaveAttribute("aria-hidden", "true");
+      }
+      const name = row.querySelector("[data-file-tree-name]");
+      expect(name).toHaveClass("truncate");
+      expect(name?.children).toHaveLength(0);
       const icon = row.querySelector("[data-review-file-icon]");
       if (icon) {
         expect(icon.previousElementSibling).not.toHaveClass(
@@ -273,6 +287,18 @@ describe("pull request file tree", () => {
     expect(fileRow("root.ts").style.paddingInlineStart).toBe(
       rootFolder.style.paddingInlineStart,
     );
+  });
+
+  it("keeps the entire path in one tail-truncating flat-list cell", () => {
+    const path = "deep/compacted/path/long-file-name-that-overflows.ts";
+    mountScopedTree([{ path, additions: 8, deletions: 2 }], false, "flat");
+    const row = fileRow("long-file-name");
+    const name = row.querySelector("[data-file-tree-name]");
+    expect(name).toHaveTextContent(path);
+    expect(name).toHaveClass("truncate", "min-w-0", "flex-1");
+    expect(name?.children).toHaveLength(0);
+    expect(row.querySelectorAll("[data-file-tree-guide]")).toHaveLength(0);
+    expect(row).toHaveAccessibleName(/8 lines added, 2 lines deleted/);
   });
 
   it("gives each approved file kind its own icon, independently of Git status", async () => {
@@ -324,9 +350,12 @@ describe("pull request file tree", () => {
       "data-review-file-icon",
       "ts",
     );
-    expect(
-      changed.querySelector("[data-file-tree-name]")?.lastElementChild,
-    ).toHaveTextContent(".ts");
+    const name = changed.querySelector("[data-file-tree-name]");
+    expect(name).toHaveTextContent(
+      "an-extremely-long-文件名称-that-must-not-hide-counts.ts",
+    );
+    expect(name).toHaveClass("truncate", "min-w-0");
+    expect(name?.children).toHaveLength(0);
     expect(changed).toHaveAccessibleName(
       /101234 lines added, 93 lines deleted/,
     );

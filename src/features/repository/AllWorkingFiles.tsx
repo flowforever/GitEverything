@@ -7,6 +7,7 @@ import {
   FileTreeDirectoryActions,
   FileTreeFileGlyph,
   FileTreeFolderGlyph,
+  FileTreeGuides,
   FileTreeName,
   fileTreeMaxDepth,
   fileTreeRowClass,
@@ -373,6 +374,7 @@ export function AllWorkingFiles({
                     ...fileTreeRowStyle(row.depth, maxDepth),
                   }}
                 >
+                  <FileTreeGuides depth={row.depth} maxDepth={maxDepth} />
                   <button
                     type="button"
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 @max-[220px]/review-file-tree:gap-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -386,9 +388,11 @@ export function AllWorkingFiles({
                     {row.dir ? (
                       <>
                         <FileTreeFolderGlyph expanded={!folded.has(row.dir)} />
-                        <span className="min-w-0 flex-1 truncate font-medium">
-                          {row.label}
-                        </span>
+                        <FileTreeName
+                          label={row.label}
+                          ariaHidden={false}
+                          className="font-medium"
+                        />
                       </>
                     ) : (
                       <>

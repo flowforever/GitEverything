@@ -1,1 +1,1 @@
-- Align file and folder nesting in MR, Commit and Repo Changes, including narrow file lists and compacted directories, without vertical tree guide lines.
+- Align file and folder nesting and thin directory guides in MR, Commit and Repo Changes, truncate long names at the end, and remove the selected-row edge stripe.

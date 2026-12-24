@@ -5,11 +5,11 @@ import { DiffStatSlot } from "@/components/diff-stat";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import {
   FileTreeFileGlyph,
+  FileTreeGuides,
   FileTreeName,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
-import { PathText } from "@/components/path-text";
 import { Badge } from "@/components/ui/badge";
 import { AgentFileMark } from "@/features/agent-progress/ActivityIndicators";
 import type { FileActivityMark } from "@/features/agent-progress/activity";
@@ -120,36 +120,19 @@ export const FileRow = memo(function FileRow({
   else if (submoduleBlocked) stageReason = SUBMODULE_NOTHING_TO_STAGE;
   const isSubmodule = isSubmoduleSide(entry, staged);
   const words = submoduleWords(entry, staged);
-  // The name cell. A rename is two paths and an arrow, and tree mode shows
-  // basenames (the folder row above carries the directory): the wrapper's title
-  // only wins while nothing is clipped, so each PathText also carries the full
-  // path it stands for as its own only-when-clipped tooltip.
-  let nameCell = (
-    <span className="flex min-w-0 flex-1" title={label}>
-      <FileTreeName
-        label={treeDisplay ? pathBasename(entry.path) : entry.path}
-      />
-    </span>
+  // Tree rows display basenames, and the tooltip keeps the full rename.
+  const displayPath = (path: string) =>
+    treeDisplay ? pathBasename(path) : path;
+  const nameCell = (
+    <FileTreeName
+      label={
+        entry.origPath
+          ? `${displayPath(entry.origPath)} → ${displayPath(entry.path)}`
+          : displayPath(entry.path)
+      }
+      title={label}
+    />
   );
-  if (entry.origPath) {
-    nameCell = (
-      <span
-        aria-hidden={treeDisplay || undefined}
-        className="flex min-w-0 flex-1 items-center gap-1"
-        title={label}
-      >
-        <PathText
-          path={treeDisplay ? pathBasename(entry.origPath) : entry.origPath}
-          title={label}
-        />
-        <span className="shrink-0">→</span>
-        <PathText
-          path={treeDisplay ? pathBasename(entry.path) : entry.path}
-          title={label}
-        />
-      </span>
-    );
-  }
 
   return (
     <div
@@ -218,6 +201,7 @@ export const FileRow = memo(function FileRow({
       aria-selected={selected}
       tabIndex={tabStop ? 0 : -1}
     >
+      <FileTreeGuides depth={treeDepth} maxDepth={maxTreeDepth} />
       <FileTreeFileGlyph path={entry.path} tree={treeDisplay ?? false} />
       <span
         aria-hidden
@@ -225,18 +209,8 @@ export const FileRow = memo(function FileRow({
       >
         {badge.letter}
       </span>
-      {/* The status letter carries no meaning for assistive tech; the name span
-          sits ahead of the path so the kind is announced first, and `sr-only`
-          is absolutely positioned so it never becomes a flex item here. The
-          trailing space keeps the name from fusing with the path text. Tree
-          mode's visible cell shows basenames, so the full path(s) ride here
-          instead and that cell is `aria-hidden` — otherwise the basename is
-          announced twice and same-named files in different folders alike. */}
-      <span className="sr-only">
-        {treeDisplay || !entry.origPath
-          ? `${badge.label} ${label} `
-          : `${badge.label} `}
-      </span>
+      {/* Announce the complete path(s) once, including in tree mode. */}
+      <span className="sr-only">{`${badge.label} ${label} `}</span>
       {isSubmodule ? (
         <>
           {/* Basis auto, so the words below shrink first and the path keeps

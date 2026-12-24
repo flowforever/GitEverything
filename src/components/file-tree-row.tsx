@@ -32,16 +32,42 @@ export function fileTreeMaxDepth(rows: readonly { depth: number }[]): number {
   return rows.reduce((max, row) => Math.max(max, row.depth), 0);
 }
 
+function fileTreeIndent(depth: number, maxDepth: number) {
+  const budget = (depth * 18) / Math.max(4, maxDepth);
+  return `min(${depth * 12}px, ${budget}cqi)`;
+}
+
 export function fileTreeRowStyle(
   depth: number,
   maxDepth: number,
 ): CSSProperties {
   // Share one step across the whole tree, including in narrow panes. Budget
   // indentation proportionally rather than flattening deeper levels at a cap.
-  const budget = (depth * 18) / Math.max(4, maxDepth);
   return {
-    paddingInlineStart: `calc(8px + min(${depth * 12}px, ${budget}cqi))`,
+    paddingInlineStart: `calc(8px + ${fileTreeIndent(depth, maxDepth)})`,
   };
+}
+
+export function FileTreeGuides({
+  depth,
+  maxDepth,
+}: {
+  depth: number;
+  maxDepth: number;
+}) {
+  // Guides sit in the center of each ancestor's indent lane, so they cannot
+  // cross a child icon even when a narrow pane scales the indentation down.
+  return Array.from({ length: depth }, (_, level) => (
+    <span
+      key={level}
+      aria-hidden="true"
+      data-file-tree-guide
+      className="pointer-events-none absolute inset-y-0 border-s border-border/60"
+      style={{
+        insetInlineStart: `calc(8px + ${fileTreeIndent(level + 0.5, maxDepth)})`,
+      }}
+    />
+  ));
 }
 
 const TREE_CARET_SLOT =
@@ -85,21 +111,25 @@ export function FileTreeFileGlyph({
   );
 }
 
-export function FileTreeName({ label }: { label: string }) {
-  const dot = label.lastIndexOf(".");
-  const suffix = dot > 0 && label.length - dot <= 10 ? label.slice(dot) : "";
+export function FileTreeName({
+  label,
+  title,
+  ariaHidden = true,
+  className,
+}: {
+  label: string;
+  title?: string;
+  ariaHidden?: boolean;
+  className?: string;
+}) {
   return (
     <span
-      aria-hidden="true"
+      aria-hidden={ariaHidden || undefined}
       data-file-tree-name
-      className="flex min-w-0 flex-1"
+      className={cn("min-w-0 flex-1 truncate", className)}
+      title={title}
     >
-      <span className="min-w-0 truncate">
-        {suffix ? label.slice(0, -suffix.length) : label}
-      </span>
-      {suffix && (
-        <span className="max-w-[45%] shrink-0 truncate">{suffix}</span>
-      )}
+      {label}
     </span>
   );
 }

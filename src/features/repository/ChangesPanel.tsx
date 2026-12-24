@@ -34,13 +34,14 @@ import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
 import {
   FileTreeDirectoryActions,
   FileTreeFolderGlyph,
+  FileTreeGuides,
+  FileTreeName,
   fileTreeMaxDepth,
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
 import { InfoNote } from "@/components/info-note";
 import { usePanelPortalContainer } from "@/components/panel-portal";
-import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -3202,11 +3203,12 @@ export function ChangesPanel({
             }
           }}
         >
+          <FileTreeGuides depth={row.depth} maxDepth={maxTreeDepth} />
           <FileTreeFolderGlyph expanded={!row.collapsed} />
-          <PathText
-            path={row.label}
+          <FileTreeName
+            label={row.label}
             title={row.path}
-            className="min-w-0 flex-1 font-medium"
+            className="font-medium"
           />
           {visibility.ruleFor(row.path, true) && (
             <EyeSlashIcon
