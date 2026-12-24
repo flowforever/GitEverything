@@ -374,3 +374,178 @@ describe("focused imports in large workspaces", () => {
     expect(result.targets[0]?.path).toBe(path);
   });
 });
+
+describe("selected export through a wide ESM barrel", () => {
+  it("does not read unrelated exported modules before the selected named re-export", () => {
+    const path = "apps/web/src/main.ts";
+    const text = 'import { total as run } from "@test/sdk";\nrun();';
+    const files: Record<string, string> = { [path]: text };
+    const siblings = Object.fromEntries(
+      Array.from({ length: 210 }, (_, i) => [
+        `packages/sdk/src/extra-${i}.ts`,
+        `export const extra${i} = ${i};`,
+      ]),
+    );
+    const tracked = {
+      ...siblings,
+      "packages/sdk/package.json": JSON.stringify({
+        name: "@test/sdk",
+        type: "module",
+        exports: { ".": "./src/index.ts" },
+      }),
+      "packages/sdk/src/index.ts": [
+        ...Object.keys(siblings).map(
+          (_, i) => `export { extra${i} } from "./extra-${i}.js";`,
+        ),
+        'export { calculate as total } from "./math.js";',
+      ].join("\n"),
+      "packages/sdk/src/math.ts": "export function calculate() { return 42; }",
+    };
+    const read = new Set<string>();
+    let target: unknown;
+    for (let round = 0; round < 15; round++) {
+      const result = resolveReviewDefinition({
+        path,
+        files,
+        paths: [path, ...Object.keys(tracked)],
+        line: 2,
+        column: 0,
+        lineText: "run();",
+      });
+      if (!result.read.length) {
+        target = result.targets[0];
+        break;
+      }
+      for (const name of result.read) {
+        read.add(name);
+        files[name] = tracked[name as keyof typeof tracked];
+      }
+    }
+    expect(target).toMatchObject({
+      path: "packages/sdk/src/math.ts",
+      line: 1,
+      column: 16,
+      name: "calculate",
+    });
+    expect([...read].some((name) => name.includes("/extra-"))).toBe(false);
+    expect(read.size).toBeLessThan(48);
+  });
+});
+
+describe("focused exports preserve the actual symbol", () => {
+  it("locates an exported variable at its original line and column", () => {
+    const text = 'import * as sdk from "./api";\nsdk.value;';
+    const path = "src/main.ts";
+    const api = 'import "./unused";\n\nexport const value = () => 7;';
+    const files: Record<string, string> = { [path]: text, "src/api.ts": api };
+    const result = resolveReviewDefinition({
+      path,
+      line: 2,
+      column: 4,
+      lineText: "sdk.value;",
+      files,
+      paths: [path, "src/api.ts", "src/unused.ts"],
+    });
+    expect(result).toEqual({
+      read: [],
+      targets: [{ path: "src/api.ts", line: 3, column: 13, name: "value" }],
+    });
+  });
+
+  it("keeps ordinary resolution for a local alias and overloaded declarations", () => {
+    const path = "src/main.ts";
+    const source = 'import { value } from "./api";\nvalue();';
+    for (const api of [
+      'import "./needed";\nfunction value() { return 1; }\nexport { value };',
+      'import "./needed";\nexport function value(): number;\nexport function value() { return 1; }',
+    ]) {
+      const result = resolveReviewDefinition({
+        path,
+        line: 2,
+        column: 0,
+        lineText: "value();",
+        paths: [path, "src/api.ts", "src/needed.ts"],
+        files: { [path]: source, "src/api.ts": api },
+      });
+      expect(result.read).toContain("src/needed.ts");
+      expect(result.targets).toEqual([]);
+    }
+  });
+});
+
+describe("definition on the import statement itself", () => {
+  const path = "apps/web/src/main.ts";
+  const text = 'import { calculate as run } from "@fixture/sdk";';
+  const repo: Record<string, string> = {
+    [path]: text,
+    "apps/web/package.json": '{"type":"module"}',
+    "apps/web/tsconfig.json":
+      '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext"}}',
+    "packages/sdk/package.json":
+      '{"name":"@fixture/sdk","type":"module","exports":{".":"./src/index.ts"}}',
+    "packages/sdk/src/index.ts": [
+      ...Array.from(
+        { length: 210 },
+        (_, i) => `export { unused${i} } from "./unused${i}.js";`,
+      ),
+      'export { calculate } from "./calculate.js";',
+    ].join("\n"),
+    "packages/sdk/src/calculate.ts":
+      "export function calculate() { return 1; }",
+    ...Object.fromEntries(
+      Array.from({ length: 210 }, (_, i) => [
+        `packages/sdk/src/unused${i}.ts`,
+        `export const unused${i} = 0;`,
+      ]),
+    ),
+  };
+  it.each([
+    ["@fixture/sdk", "packages/sdk/src/index.ts", 1, 0],
+    ["calculate", "packages/sdk/src/calculate.ts", 1, 16],
+    ["run", "packages/sdk/src/calculate.ts", 1, 16],
+  ] as const)(
+    "resolves %s directly, without reading the barrel's unrelated files",
+    (selection, expected, line, column) => {
+      const files: Record<string, string> = { [path]: text };
+      const read = new Set<string>();
+      let target: unknown;
+      for (let i = 0; i < 15; i++) {
+        const result = resolveReviewDefinition({
+          path,
+          files,
+          paths: Object.keys(repo),
+          line: 1,
+          column: text.indexOf(selection),
+          lineText: text,
+        });
+        if (!result.read.length) {
+          target = result.targets[0];
+          break;
+        }
+        for (const name of result.read) {
+          read.add(name);
+          files[name] = repo[name];
+        }
+      }
+      expect(target).toMatchObject({ path: expected, line, column });
+      expect([...read].some((name) => name.includes("/unused"))).toBe(false);
+    },
+  );
+
+  it("uses the ordinary package-source picker when a selected module cannot be resolved locally", () => {
+    const source = 'import { calc } from "@fixture/missing";';
+    const result = resolveReviewDefinition({
+      path,
+      files: { [path]: source },
+      paths: [path],
+      line: 1,
+      column: source.indexOf("@fixture/missing"),
+      lineText: source,
+    });
+    expect(result.unresolvedPackageImport).toEqual({
+      packageName: "@fixture/missing",
+      specifier: "@fixture/missing",
+    });
+    expect(result.targets).toEqual([]);
+  });
+});
