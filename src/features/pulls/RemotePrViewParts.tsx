@@ -83,7 +83,6 @@ import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import type { ReviewDraft } from "@/lib/pulls/review-drafts";
 import { useUiStore } from "@/lib/stores/ui";
-import { cn } from "@/lib/utils";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
 import {
   type DiffThreadWiring,
