@@ -1,0 +1,1 @@
+- Keep dialog content sharp when opening Clone repository, Settings and other modal dialogs by centering without transforms or zoom animation.

@@ -2,8 +2,8 @@
  * DialogContent classes for a dialog whose search input sits over a filtered
  * list. The box is pinned to a fixed top inset instead of centred, so a filter
  * that grows or shrinks the list moves only the bottom edge and the input never
- * shifts under the user's typing. `origin-top` anchors the vendored zoom-in to
- * that edge; the cap keeps the input on screen at any window height, with the
+ * shifts under the user's typing. The app stylesheet disables popup scaling; the
+ * cap keeps the input on screen at any window height, with the
  * list as the member that shrinks. Callers add their own width.
  */
 export const PINNED_DIALOG_CLASS =
