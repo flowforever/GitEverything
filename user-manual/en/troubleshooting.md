@@ -12,7 +12,7 @@ Check the version and channel in **Settings → About**. No reminder is shown wh
 
 ## Dialog clarity
 
-Modal dialogs use a fixed-size, unscaled layout when opening. The background may still be blurred intentionally; dialog text and controls should remain sharp.
+Modal confirmations, such as merging or closing a merge request, stay centered and size themselves to their content. Longer content is scrollable within the dialog; larger review and history windows keep their intended size. Search palettes stay pinned near the top while filtering. Dialog text and controls do not scale when opening, though the background may still be intentionally blurred.
 
 ## Reporting problems
 

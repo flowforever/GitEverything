@@ -295,40 +295,75 @@
   }
 }
 
-/* Centered modal content must stay on the normal text rasterization path.
-   The vendored DialogContent uses 50% translations and a zoom animation,
-   which can leave text on a resampled compositing layer in WKWebView.
-   Use layout centering instead; the backdrop retains its own animation.
-   Keep top-pinned search palettes and explicit height utilities intact. */
+/* One viewport-sized layout track centers the popup without transforms or
+   opposing fixed insets. This avoids relying on an intrinsic-height keyword
+   to cancel the stretching of a fixed grid in WebKit. The backdrop is still
+   fixed, and independently animated. Menus portalled into this layout share
+   its track rather than pushing the dialog aside. */
+[data-slot="dialog-portal"] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+
+[data-slot="dialog-portal"] > * {
+  grid-area: 1 / 1;
+}
+
+[data-slot="dialog-portal"] > [data-slot="dialog-overlay"],
+[data-slot="dialog-portal"] > [data-base-ui-inert],
+[data-slot="dialog-portal"]
+  > [data-base-ui-portal]:not([data-slot="dialog-portal"]) {
+  pointer-events: auto;
+}
+
+/* Defaults yield to the caller's explicit height/scrolling utilities: history,
+   lightboxes and list dialogs keep their own scroll regions. Short forms use
+   the same viewport cap and can scroll when their contents outgrow it. */
 @layer components {
-  [data-slot="dialog-content"][class~="top-1/2"] {
-    height: fit-content;
+  [data-slot="dialog-content"] {
+    max-height: calc(100% - 2rem);
+    overflow-y: auto;
+    align-content: start;
   }
 }
 
 [data-slot="dialog-content"] {
-  /* Neutralize the underlying Tailwind offsets too. A retained percentage
-     translation must not move the now layout-centered popup off screen. */
+  position: relative;
+  left: auto;
+  right: auto;
+  margin: 0;
+  pointer-events: auto;
   --tw-translate-x: 0px;
   --tw-translate-y: 0px;
   animation: none;
   transform: none;
-  translate: none;
-  scale: none;
+  /* CSS-wide resets prevent the production minifier from folding these
+     declarations into a non-none identity transform and compositing layer. */
+  translate: initial;
+  scale: initial;
 }
 
-[data-slot="dialog-content"][class~="left-1/2"] {
-  left: 0;
-  right: 0;
-  margin-left: auto;
-  margin-right: auto;
+/* Both current centered positioning variants use the portal's natural grid
+   alignment. The h-fit spelling also appears on the keyboard shortcuts dialog. */
+[data-slot="dialog-content"]:is([class~="top-1/2"], [class~="inset-0"]) {
+  top: auto;
+  bottom: auto;
 }
 
-[data-slot="dialog-content"][class~="top-1/2"] {
-  top: 0;
-  bottom: 0;
-  margin-top: auto;
-  margin-bottom: auto;
+[data-slot="dialog-content"][class~="h-fit"] {
+  height: auto;
+}
+
+/* Search palettes supply a top-[…] inset and omit both center markers, so
+   filtering their results never moves the input. */
+[data-slot="dialog-content"]:not([class~="top-1/2"], [class~="inset-0"]) {
+  align-self: start;
 }
 
 /* Application action chrome. Scope to component slots rather than button/input

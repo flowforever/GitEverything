@@ -29,6 +29,7 @@ on:
       - "patches/**"
       - "src/**"
       - "scripts/**" # the Node-suites step reads these
+      - "test/modal-layout-browser/**" # real dialog geometry regression
       - "index.html"
       - "vite.config.ts"
       - "vitest.config.ts"
@@ -74,6 +75,9 @@ jobs:
 
       - name: Typecheck and bundle
         run: pnpm build
+
+      - name: Validate modal geometry in Chrome
+        run: node test/modal-layout-browser/check.mjs
 
       # Check-only (biome ci never writes); `pnpm lint` locally is --write.
       - name: Lint and format check

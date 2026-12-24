@@ -16,30 +16,53 @@ function rulesFor(selector) {
 
 test("modal content never scales or translates during entrance or exit", () => {
   const shared = rulesFor(slot);
-  for (const property of ["animation", "transform", "translate", "scale"]) {
+  for (const property of ["animation", "transform"]) {
     assert.match(shared, new RegExp(property + ": none;"));
+  }
+  for (const property of ["translate", "scale"]) {
+    assert.match(shared, new RegExp(property + ": initial;"));
   }
   assert.match(shared, /--tw-translate-x: 0px;/);
   assert.match(shared, /--tw-translate-y: 0px;/);
   assert.doesNotMatch(shared, /backdrop-filter|opacity|filter:/);
 });
 
-test("layout centering preserves top-pinned search dialogs and explicit height utilities", () => {
-  const horizontal = rulesFor(slot + '[class~="left-1/2"]');
+test("the portal is a viewport grid, not a fixed intrinsic-height popup", () => {
+  const portal = rulesFor('[data-slot="dialog-portal"]');
+  assert.match(portal, /position: fixed;\s*inset: 0;/);
+  assert.match(portal, /display: grid;/);
+  assert.match(portal, /grid-template: minmax\(0, 1fr\) \/ minmax\(0, 1fr\);/);
+  assert.match(portal, /place-items: center;/);
+  assert.match(portal, /pointer-events: none;/);
   assert.match(
-    horizontal,
-    /left: 0;\s*right: 0;\s*margin-left: auto;\s*margin-right: auto;/,
+    rulesFor('[data-slot="dialog-portal"] > *'),
+    /grid-area: 1 \/ 1;/,
   );
-  const vertical = rulesFor(slot + '[class~="top-1/2"]');
-  assert.match(
-    vertical,
-    /top: 0;\s*bottom: 0;\s*margin-top: auto;\s*margin-bottom: auto;/,
+
+  const shared = rulesFor(slot);
+  assert.match(shared, /position: relative;/);
+  assert.match(shared, /left: auto;\s*right: auto;/);
+  assert.match(shared, /margin: 0;/);
+  assert.match(shared, /pointer-events: auto;/);
+  // Without opposing fixed insets, even height:auto fits short content.
+  const centered = rulesFor(
+    slot + ':is([class~="top-1/2"], [class~="inset-0"])',
   );
-  // The default intrinsic height belongs in the components layer: height
-  // utilities on full-height dialogs (history, settings, etc.) still win.
+  assert.match(centered, /top: auto;\s*bottom: auto;/);
+  assert.match(rulesFor(slot + '[class~="h-fit"]'), /height: auto;/);
+  assert.doesNotMatch(shared + centered, /height: fit-content;/);
+});
+
+test("pinned palettes keep their top inset; tall dialogs can override the cap", () => {
+  const pinned = rulesFor(
+    slot + ':not([class~="top-1/2"], [class~="inset-0"])',
+  );
+  assert.match(pinned, /align-self: start;/);
+  assert.doesNotMatch(pinned, /top:|bottom:|height:/);
+  // The default cap and scroll belong to the components layer. Explicit
+  // height, maximum height and body scroller utilities remain authoritative.
   assert.match(
     css,
-    /@layer components\s*\{\s*\[data-slot="dialog-content"\]\[class~="top-1\/2"\]\s*\{\s*height: fit-content;/,
+    /@layer components\s*\{\s*\[data-slot="dialog-content"\]\s*\{\s*max-height: calc\(100% - 2rem\);\s*overflow-y: auto;/,
   );
-  assert.doesNotMatch(rulesFor(slot), /(?:top|bottom|height):/);
 });

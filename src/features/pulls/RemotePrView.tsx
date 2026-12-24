@@ -329,6 +329,7 @@ import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
 import { ChecksRollup } from "./ChecksRollup";
 import { LinkedIssuesField } from "./LinkedIssuesField";
+import { MergePrDialog } from "./MergePrDialog";
 import { mergeStripArm } from "./merge-strip-arm";
 import { parseMrChatIdentity } from "./mr-chat/context";
 import { MrChatPane } from "./mr-chat/MrChatPane";
@@ -365,11 +366,7 @@ import {
   plainCheckoutTarget,
 } from "./PrWorktreeCheckout";
 import { prSectionAnswered } from "./pr-section-answered";
-import {
-  MergePrDialog,
-  MrTimeTracking,
-  PrFilesPane,
-} from "./RemotePrViewParts";
+import { MrTimeTracking, PrFilesPane } from "./RemotePrViewParts";
 import {
   DISCARD_RESOLVE_CONFIRM,
   ResolveRemotePrView,
