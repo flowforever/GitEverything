@@ -58,7 +58,9 @@
   width: 100%;
   height: var(--mr-review-nav-height, 28px);
   min-width: 0;
-  overflow: hidden;
+  /* Extreme widths scroll in one row instead of clipping actions or wrapping. */
+  overflow: auto hidden;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
   padding-inline: 0.625rem;
   container-type: inline-size;
@@ -71,7 +73,7 @@
 .review-workbench-nav-tabs {
   display: flex;
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 2.5rem;
   align-items: stretch;
   height: 24px;
   overflow: auto hidden;
@@ -142,16 +144,12 @@
 
 .review-workbench-nav-meta {
   display: flex;
-  flex: none;
-  min-width: 0;
-  height: 31px;
+  flex: 1 1 0;
+  min-width: 1.5rem;
   align-items: center;
-  gap: 0.5rem;
-  padding-inline: 0.625rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--review-panel);
+  justify-content: flex-end;
+  gap: 0.375rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -187,12 +185,46 @@
 }
 
 .review-workbench-nav-author {
-  max-width: 8rem;
-  color: var(--foreground);
+  flex: none;
+  max-width: min(8rem, 28%);
+}
+
+.review-workbench-nav-author,
+.review-workbench-nav-author-full,
+.review-workbench-nav-branch-target > span:first-child {
+  color: var(--primary);
+}
+
+.review-workbench-nav-branches {
+  flex: 0 1 auto;
 }
 
 .review-workbench-nav-branches .review-workbench-branch {
   padding-block: 0.125rem;
+}
+
+/* The current/source branch takes the remaining width. Keep the target and
+   author readable while long source names truncate first; all copy buttons
+   retain their own width. */
+.review-workbench-nav-branches .review-workbench-nav-branch-source {
+  flex: 1 1 auto;
+  min-width: 2.125rem;
+}
+
+.review-workbench-nav-branches .review-workbench-nav-branch-target {
+  flex: none;
+  max-width: min(11rem, 46%);
+}
+
+.review-workbench-nav-branch-full {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.review-workbench-nav-branch-full > span:first-child,
+.review-workbench-nav-author-full {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .review-workbench-mr-link {
@@ -214,15 +246,6 @@
 @container (max-width: 520px) {
   .review-workbench-tab {
     padding-inline: 0.3rem;
-  }
-
-  .review-workbench-mr-link > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 

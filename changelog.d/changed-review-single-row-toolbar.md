@@ -1,0 +1,1 @@
+- Keep the Review author and branches on the section toolbar row, prioritize the source branch for truncation, highlight author and target branch in the theme accent, and switch local-open and browser-link actions to compact icons.

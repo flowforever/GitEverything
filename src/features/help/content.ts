@@ -375,7 +375,7 @@ items missing. Existing rows remain available if a refresh fails.
 
 The grouped tabs switch between **Conversation**, **Commits**, **Changes** and
 **Review**. **Changes** shows the changed-file count when the full list is known.
-The toolbar also shows the author, branches and link to the forge. **Changes** keeps the code visible without the request header. Switch to
+The toolbar keeps the author and branches on the same row as the section tabs and search. The source branch truncates first; the author and target branch use the current theme accent. A narrow pane exposes the full names and both copy actions under **Author and branches**. Local-open and browser-link actions use icons with accessible labels. **Changes** keeps the code visible without the request header. Switch to
 **Conversation** for request details and actions. They scroll together with
 the discussion while the toolbar stays visible. When open, the AI chat stays
 docked at the right. Collapsing it frees the full width; use the chat icon at
@@ -1753,7 +1753,7 @@ In a GitLab review, direct MR links and same-project \`!42\` references open
 separate Review tabs, or focus the existing view. Other projects on the same
 host use their default Review clone; without a matching clone, the link opens
 in your browser. The selected Review tab widens and scrolls into the visible rail.
-The **MR Link** toolbar button opens the current MR in your browser. Use its adjacent copy icon for the MR URL. To share a specific posted comment, choose **Copy link** from its **⋯** menu in Conversation or an expanded inline discussion.
+The **MR Link** external-link toolbar icon opens the current MR in your browser. Use its adjacent copy icon for the MR URL. To share a specific posted comment, choose **Copy link** from its **⋯** menu in Conversation or an expanded inline discussion.
 
 In **Changes**, click the layout icon to switch between a flat path list
 and folders. The icon shows the current layout. The leftmost icon switches between changed files and **All
