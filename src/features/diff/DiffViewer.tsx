@@ -169,6 +169,7 @@ import { FileSlots, useFileSlots } from "./file-slot";
 import { ImagePanes, isSvgDiffPath, SvgViewToggle } from "./ImageDiff";
 import {
   canPreviewMarkdown,
+  chooseMarkdownPreview,
   type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
@@ -1455,7 +1456,7 @@ function WorkingTreeDiff({
     shownView !== null && canPreviewMarkdown(file.path, repoPath, workingRevs);
   const svgMode = shownView !== null && isSvgDiffPath(file.path);
   const svgImageOn = svgMode && svgImage;
-  const previewOn = (canPreview && mdView === "preview") || svgImageOn;
+  const previewOn = (canPreview && mdView !== "raw") || svgImageOn;
   useFocusOnControlsSwap(previewOn, controlsRef);
   // Swapping between the staging view and the whole-file fallback (the file
   // turned empty, header-only or binary, or back) unmounts the toolbar control
@@ -1518,7 +1519,8 @@ function WorkingTreeDiff({
   // owns the cluster, and the global listener has no dialog guard.
   useHotkeyAction(
     "toggle-markdown-preview",
-    () => setMdView((v) => (v === "raw" ? "preview" : "raw")),
+    () =>
+      chooseMarkdownPreview(mdView === "raw" ? "preview" : "raw", setMdView),
     interactive && canPreview && selection === null && discard === null,
   );
   // This toolbar's own registration, like the picker's: with no hunk view
@@ -1806,7 +1808,11 @@ function WorkingTreeDiff({
           ) : (
             <>
               {canPreview && (
-                <MarkdownViewToggle view={mdView} onChange={setMdView} />
+                <MarkdownViewToggle
+                  view={mdView}
+                  onChange={setMdView}
+                  revs={workingRevs}
+                />
               )}
               {svgMode && (
                 <SvgViewToggle image={svgImage} onChange={setSvgImage} />
@@ -1913,6 +1919,7 @@ function WorkingTreeDiff({
             filePath={file.path}
             oldPath={shownView.oldPath}
             revs={workingRevs}
+            view={mdView}
           />
         ) : (
           <>

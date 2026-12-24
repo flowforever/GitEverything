@@ -1,0 +1,1 @@
+- Markdown diff previews now use the available width. Preview the New or Old revision, or compare both rendered documents side by side with aligned changes and an adjustable divider when both snapshots are available.

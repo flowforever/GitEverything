@@ -29,6 +29,7 @@ activity from Codex and Claude Code.
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
   Customize the top-row Tools menu, and use Full file to see context around
   supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging between files.
+  Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
   Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
 - **Keep feedback with the review.** MR AI Chat keeps its conversation with the

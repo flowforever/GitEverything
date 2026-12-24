@@ -1,5 +1,5 @@
 import { CopyIcon } from "@phosphor-icons/react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DetailRailRow } from "@/components/detail-rail";
 import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
@@ -25,14 +25,17 @@ import {
   useSlotRead,
   useSlotWidget,
 } from "@/features/diff/file-slot";
+import { isMarkdownPath } from "@/features/diff/markdown-preview";
 import { CommitFilesRail } from "@/features/history/CommitFilesRail";
 import { ReviewJiraText } from "@/features/issues/ReviewJiraLinks";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { copyText } from "@/lib/clipboard";
+import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import { sectionIsBinary, splitUnifiedDiff } from "@/lib/git/diff-split";
 import {
   useCommitComments,
+  useCommitParents,
   useObjectsPresent,
   usePrCommitDiff,
 } from "@/lib/git/queries";
@@ -119,6 +122,26 @@ export function PrCommitDetail({
     [sections],
   );
 
+  // The ordinary forge commit patch compares one parent. Do not guess a merge
+  // parent or substitute a working branch. Only read parents for Markdown.
+  const readParent =
+    commitPresent.data === true &&
+    files.some((file) => isMarkdownPath(file.path));
+  const parents = useCommitParents(repoPath, readParent ? commit.oid : null);
+  useEffect(() => {
+    if (readParent && parents.isFetching)
+      recordMarkdownPreviewDiagnostic("read", "old", "started");
+  }, [readParent, parents.isFetching]);
+  useEffect(() => {
+    if (readParent && !parents.isFetching && !parents.isPending)
+      recordMarkdownPreviewDiagnostic(
+        "read",
+        "old",
+        parents.isError ? "failed" : "success",
+      );
+  }, [readParent, parents.isFetching, parents.isPending, parents.isError]);
+  const previous =
+    parents.data?.length === 1 ? parents.data[0].hash : undefined;
   const [sourceChoice, setSourceChoice] = useState<{
     scope: string;
     path: string;
@@ -337,6 +360,7 @@ export function PrCommitDetail({
                                     ? commit.oid
                                     : undefined
                                 }
+                                previewOldRev={previous}
                                 reportRead={diffSlots.reportRead}
                               />
                             ) : (
@@ -385,6 +409,7 @@ function PrCommitFileDiffSlot({
   provider,
   lens,
   previewRev,
+  previewOldRev,
   reportRead,
 }: {
   repoPath: string;
@@ -396,6 +421,7 @@ function PrCommitFileDiffSlot({
   provider: "github" | "gitlab" | "bitbucket";
   lens: RemoteLens;
   previewRev: string | undefined;
+  previewOldRev?: string;
   reportRead: (read: SlotRead) => void;
 }) {
   // The patch is in memory: never a placeholder, never pending.
@@ -451,6 +477,7 @@ function PrCommitFileDiffSlot({
       isError={false}
       repoPath={repoPath}
       previewRev={previewRev}
+      previewOldRev={previewOldRev}
       anchorCommit={sha}
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}

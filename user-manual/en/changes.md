@@ -35,6 +35,8 @@ The diff opens with a marker on the first change. Use the change arrows or Space
 For an unchanged text file opened from **All files**, use the preview’s **Find in file** button or **Cmd/Ctrl+F**. Enter moves to the next match and Shift+Enter moves to the previous one. In Markdown, search looks at the selected **Source** or **Preview** view.
 Search highlights remain during manual scrolling; only a new search or explicit match navigation moves the viewport.
 
+In a changed Markdown file, **Raw / Preview** switches between the text diff and rendered document. Preview defaults to **New** and uses the full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
 

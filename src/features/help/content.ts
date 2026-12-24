@@ -775,20 +775,17 @@ press shows the neighboring file; press again to open it.
   **Show in Explorer** opens the nearest folder that still exists. When a non-image
   binary file and a symbolic link trade places, local diffs show both the binary side's
   size line and the link's text, as do pull requests where a link became a binary file.
-- **Markdown preview** — markdown and MDX diffs add a **Raw / Preview** toggle to the
-  diff toolbar. **Preview** renders the file's new version as formatted prose
-  (headings, tables, highlighted code fences), so a docs change reads the way it will
-  ship, and frontmatter (an unbroken leading \`---\` or \`+++\` block) stays out of the
-  render. Images stored in the repository render from the version being previewed.
-  MDX renders approximately: components and expressions appear as plain text.
-  **Raw** stays the default for every file. The toggle appears on the working tree,
-  commit details, stashes, an agent session's worktree changes, a file's history, and
-  branch compare — on those a deleted file previews its last version instead. A pull
-  request's **Changes** tab (and a commit drilled into from its **Commits** tab) offers it
-  once the PR's commits are available locally, after **Checkout** or a fetch that brought
-  them in; those read the new version alone, so a file the PR deletes shows
-  **Nothing to preview**. *Toggle Markdown preview* in the command palette
-  (palette-only by default — bind a key in **Settings → Keyboard**) flips it too.
+- **Markdown preview** — Markdown and MDX diffs offer **Raw / Preview** in the
+  file toolbar. Preview defaults to **New** and uses the width of the pane. Where
+  both exact versions are available, use **Old** for the previous version or
+  **Diff** for an aligned side-by-side rendered comparison. Changes are tinted
+  red and green, the columns scroll together, and the divider can be dragged or
+  resized with the arrow keys while focused. Complex blocks may compare as a
+  whole. A deleted file defaults to its previous version if available. Images
+  load from the selected snapshot; MDX remains an approximate text preview.
+  A single available revision offers only that revision. **Raw** remains the
+  default file view; *Toggle Markdown preview* in the command palette flips it
+  too. Unchanged Markdown files retain their **Source / Preview** modes.
 - Very large diffs are capped (with a **Show full diff** escape hatch) so a huge file
   never freezes the view.
 - Files that look **generated or minified** (one enormous line — bundles, source maps,

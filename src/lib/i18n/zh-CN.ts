@@ -554,6 +554,12 @@ export const zhCN = {
   Source: "原文",
   Preview: "预览",
   "Markdown view": "Markdown 视图",
+  "Markdown preview version": "Markdown 预览版本",
+  New: "新版",
+  Old: "旧版",
+  "Resize Markdown comparison": "调整 Markdown 对比宽度",
+  "Could not load both versions to compare": "无法加载两个版本进行对比",
+  "File too large to preview": "文件太大，无法预览",
   "Nothing to preview": "没有可预览的内容",
   "Approximate preview: MDX components and expressions render as plain text.":
     "近似预览：MDX 组件和表达式以纯文本显示。",
