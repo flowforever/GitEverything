@@ -15,7 +15,12 @@ type DiagnosticEvent =
   | "release_notes_api_failed"
   | "release_notes_feed_loaded"
   | "release_notes_feed_failed"
-  | "ui_error";
+  | "ui_error"
+  | "gitlab_attachment_api_loaded"
+  | "gitlab_attachment_api_failed"
+  | "gitlab_attachment_api_refused"
+  | "gitlab_attachment_api_too_large"
+  | "gitlab_attachment_api_not_image";
 
 export function recordDiagnostic(event: DiagnosticEvent) {
   if (!isTauri()) return;
@@ -117,6 +122,25 @@ export function recordNavigationDiagnostic(diagnostic: NavigationDiagnostic) {
     targets: bounded(diagnostic.targets, 16_384),
   };
   void invoke("record_diagnostic_event", { event: { navigation } }).catch(
+    () => undefined,
+  );
+}
+
+/** One aggregate per Markdown image loading pass, not one record per image. */
+export function recordMarkdownImageDiagnostic(
+  stage: "start" | "result" | "cancelled",
+  elapsedMs: number,
+  total: number,
+  loaded: number,
+) {
+  if (!isTauri()) return;
+  const markdown_image = {
+    stage,
+    elapsed_ms: bounded(elapsedMs, 3_600_000),
+    total: bounded(total, 16_384),
+    loaded: bounded(loaded, 16_384),
+  };
+  void invoke("record_diagnostic_event", { event: { markdown_image } }).catch(
     () => undefined,
   );
 }

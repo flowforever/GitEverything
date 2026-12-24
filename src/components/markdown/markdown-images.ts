@@ -111,7 +111,8 @@ export type ImageCaptionReason =
   | "noRepo"
   | "webMissing"
   | "webSignedOut"
-  | "webFailed";
+  | "webFailed"
+  | "gitlabFailed";
 
 /** The one spelling of each reason, shared by the markdown captions and the
  *  image diff's failed and refused panes. */
@@ -124,6 +125,7 @@ export const IMAGE_CAPTION_REASON: Record<ImageCaptionReason, string> = {
   webMissing: "Not available from GitHub",
   webSignedOut: "Sign in to GitHub CLI to load it",
   webFailed: "Couldn't load from GitHub",
+  gitlabFailed: "Couldn't load from GitLab (check access or server support)",
 };
 
 /** The text of the link a hosted image's caption ends with: the link always
@@ -256,7 +258,24 @@ export function hostedImagesFor(
 /** Whether a render whose hosted source names `host` (null without one) takes
  *  an image value off the webview: a repository-relative value always, a
  *  hosted URL on that host once normalized. */
-export function ownsImageUrl(raw: string, host: string | null): boolean {
+/** GitLab raw Markdown uploads and rendered project attachment URLs. The native
+ * loader validates the origin and project again; never fetch an arbitrary URL. */
+export function isGitLabUploadUrl(raw: string): boolean {
+  const url = normalizeHref(raw);
+  const suffix = /\/uploads\/[a-f0-9]{32}\/[^/?#\\]+$/i;
+  return (
+    suffix.test(url) &&
+    (url.startsWith("/") || /^https?:\/\//i.test(url)) &&
+    !AUTHORITY_PREFIX.test(url)
+  );
+}
+
+export function ownsImageUrl(
+  raw: string,
+  host: string | null,
+  gitlab = false,
+): boolean {
+  if (gitlab && isGitLabUploadUrl(raw)) return true;
   if (isRepoRelativeImageUrl(raw)) return true;
   return host !== null && hostedAssetHost(normalizeHref(raw)) === host;
 }

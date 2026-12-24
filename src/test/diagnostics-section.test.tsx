@@ -6,6 +6,7 @@ import { DiagnosticsSection } from "@/features/settings/DiagnosticsSection";
 import {
   type NavigationDiagnostic,
   recordDiagnostic,
+  recordMarkdownImageDiagnostic,
   recordNavigationDiagnostic,
 } from "@/lib/diagnostics";
 
@@ -181,5 +182,21 @@ describe("local diagnostic reports", () => {
       reason: "arbitrary error text",
     } as unknown as NavigationDiagnostic);
     expect(invoke).toHaveBeenCalledOnce();
+  });
+});
+
+it("records bounded aggregate image loading stages without attachment URLs", () => {
+  isTauri.mockReturnValue(true);
+  invoke.mockResolvedValue(undefined);
+  recordMarkdownImageDiagnostic("result", 3_999_999, 40_000, 2);
+  expect(invoke).toHaveBeenCalledWith("record_diagnostic_event", {
+    event: {
+      markdown_image: {
+        stage: "result",
+        elapsed_ms: 3_600_000,
+        total: 16_384,
+        loaded: 2,
+      },
+    },
   });
 });
