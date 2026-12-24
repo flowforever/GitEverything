@@ -50,7 +50,13 @@ function Harness({ single = false }: { single?: boolean }) {
 }
 const wrapped = (node: React.ReactNode) => (
   <QueryClientProvider
-    client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    client={
+      new QueryClient({
+        // fileAtRevOptions owns its retry policy. Keep the real retry but
+        // remove the one-second delay at the test boundary.
+        defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+      })
+    }
   >
     {node}
   </QueryClientProvider>
@@ -100,6 +106,8 @@ describe("rendered Markdown comparison", () => {
     const divider = screen.getByRole("separator");
     fireEvent.keyDown(divider, { key: "ArrowLeft" });
     expect(divider).toHaveAttribute("aria-valuenow", "48");
+    fireEvent.keyDown(divider, { key: "ArrowRight", altKey: true });
+    expect(divider).toHaveAttribute("aria-valuenow", "48");
     fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     expect(screen.queryByRole("separator")).toBeNull();
   });
@@ -110,6 +118,7 @@ describe("rendered Markdown comparison", () => {
     expect(screen.queryByRole("button", { name: "Diff" })).toBeNull();
   });
   it("reads exact renamed paths and never paints failed reads as additions", async () => {
+    vi.mocked(gitFileBase64).mockClear();
     vi.mocked(gitFileBase64).mockImplementation(async (_repo, rev) => {
       if (rev === revs.oldRev) throw new Error("snapshot unavailable");
       return {
@@ -121,10 +130,21 @@ describe("rendered Markdown comparison", () => {
     });
     const ui = render(wrapped(<MarkdownDocPreview {...common} view="diff" />));
     expect(
-      await screen.findByText("Could not load both versions to compare"),
+      await screen.findByText(
+        "Could not load both versions to compare",
+        {},
+        {
+          timeout: 5000,
+        },
+      ),
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
     expect(ui.container.querySelector("[data-markdown-change]")).toBeNull();
+    expect(
+      vi
+        .mocked(gitFileBase64)
+        .mock.calls.filter((call) => call[1] === revs.oldRev),
+    ).toHaveLength(2);
     expect(gitFileBase64).toHaveBeenCalledWith(
       "/repo",
       revs.oldRev,

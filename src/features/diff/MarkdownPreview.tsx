@@ -24,6 +24,7 @@ import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import { decodeBase64Utf8 } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries";
+import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import { isAppError } from "@/lib/tauri/invoke";
 import { DiffPlaceholder } from "./DiffPlaceholder";
@@ -708,7 +709,7 @@ function MarkdownComparePreview({
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          if (hasChordModifier(event)) return;
           event.preventDefault();
           event.stopPropagation();
           recordMarkdownPreviewDiagnostic("resize", "diff", "started");
