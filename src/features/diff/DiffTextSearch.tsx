@@ -49,11 +49,13 @@ export function DiffTextSearch({
   scope = "diff",
   ref,
   onGlobalSearch,
+  activePane = true,
 }: {
   contentRef: RefObject<HTMLDivElement | null>;
   scope?: DiffFindScope;
   ref?: Ref<DiffFindHandle>;
   onGlobalSearch?: (seed: DiffFindSeed) => boolean;
+  activePane?: boolean;
 }) {
   const t = useT();
   const searchLabel =
@@ -70,7 +72,7 @@ export function DiffTextSearch({
         : "Close diff search";
   const { interactive } = useDiffPaneHold();
   const panelActive = usePanelActive();
-  const enabled = interactive && panelActive;
+  const enabled = interactive && panelActive && activePane;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);

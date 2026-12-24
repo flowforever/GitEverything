@@ -3,14 +3,17 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
+import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
 import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
@@ -105,7 +108,7 @@ function DefinitionPreview({
       {item.name} · {item.path}:{item.line}
     </option>
   );
-  const lines = target.text.split(/\r?\n/);
+  const lines = useMemo(() => target.text.split(/\r?\n/), [target.text]);
   const [page, setPage] = useState(
     () => initial.current?.page ?? Math.floor((target.line - 1) / 350),
   );
@@ -172,6 +175,8 @@ function DefinitionPreview({
   const language = diffLang(target.path);
   const scroll = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef(true);
+  const [drawerFocused, setDrawerFocused] = useState(true);
+  const findRanges = usePagedSourceFind(scroll, lines, 350, page, setPage);
   useLayoutEffect(() => {
     const saved = initial.current;
     if (saved && scroll.current) {
@@ -217,14 +222,20 @@ function DefinitionPreview({
   return (
     <section
       ref={drawer}
+      data-find-isolated
       style={result.references ? { width: `min(100%, ${width}px)` } : undefined}
       aria-label={result.references ? "Find References" : "Definition"}
       className={cn(
         "ph-no-capture absolute inset-y-0 right-0 z-20 flex min-h-0 flex-col bg-background",
         result.references ? "border-l shadow-lg" : "left-0",
       )}
+      onFocusCapture={() => setDrawerFocused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setDrawerFocused(false);
+      }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
           event.stopPropagation();
           close();
@@ -411,6 +422,12 @@ function DefinitionPreview({
           )}
         </div>
       )}
+      <DiffTextSearch
+        key={target.path}
+        contentRef={scroll}
+        scope="source"
+        activePane={!result.references || drawerFocused}
+      />
       <div
         ref={scroll}
         onScroll={(event) => {
@@ -465,6 +482,7 @@ function DefinitionPreview({
             <div
               key={i}
               data-peek-line={i + 1}
+              data-paged-source-line={i}
               ref={i + 1 === location ? selected : undefined}
               data-definition-line={i + 1 === location ? location : undefined}
               className={
@@ -480,6 +498,7 @@ function DefinitionPreview({
               <span data-peek-content>
                 <HighlightedLine
                   content={line}
+                  findRanges={findRanges.get(i)}
                   language={
                     language === "tsx"
                       ? "typescript"

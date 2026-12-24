@@ -1,0 +1,1 @@
+- Find and highlight text across the entire file after Go to Definition or Quick Open, including paged read-only source and cross-repository previews.

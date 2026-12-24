@@ -10,6 +10,8 @@ import {
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
+import { RepositorySourcePanel } from "@/features/pulls/definition/RepositorySourcePanel";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
 import {
   readReviewSymbols,
@@ -20,6 +22,7 @@ import { resolveReviewReferences } from "@/features/pulls/definition/review-refe
 import { PrSourceFile } from "@/features/pulls/PrSourceFile";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { isMac } from "@/lib/hotkeys/binding";
+import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { useUiStore } from "@/lib/stores/ui";
 import { focusedRepositorySource } from "@/lib/stores/work-documents";
 import { installTransport } from "@/lib/transport";
@@ -84,7 +87,14 @@ class TestWorker {
   }
 }
 
-function Fixture({ local }: { local?: { old?: string; new?: string } } = {}) {
+function Fixture({
+  local,
+  withFind = false,
+}: {
+  local?: { old?: string; new?: string };
+  withFind?: boolean;
+} = {}) {
+  useHotkeysListener();
   const contentRef = useRef<HTMLDivElement>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   return (
@@ -92,6 +102,7 @@ function Fixture({ local }: { local?: { old?: string; new?: string } } = {}) {
       <button type="button" onClick={() => setQuickOpen(true)}>
         Quick Open
       </button>
+      {withFind && <DiffTextSearch contentRef={contentRef} />}
       <ReviewDefinitionNavigation
         contentRef={contentRef}
         quickOpen={quickOpen}
@@ -157,6 +168,147 @@ afterEach(() => {
 });
 
 describe("go to definition in a Review tab", () => {
+  it("finds literal text in the pinned cross-repository source tab", async () => {
+    const text =
+      "export const symbol = 'test';\n" +
+      "// context\n".repeat(350) +
+      "export const second = 'test';";
+    const invoke = vi.fn(
+      async (cmd: string, args?: Record<string, unknown>) => {
+        if (cmd === "git_code_snapshot_file") {
+          expect(args).toEqual({
+            repoPath: "/package",
+            revision: HEAD,
+            filePath: targetPath,
+          });
+          return { base64: btoa(text), size: text.length, tooLarge: false };
+        }
+        throw new Error(`Unexpected command: ${cmd}`);
+      },
+    );
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        invoke(cmd, args) as Promise<T>,
+    });
+    function SourceTab() {
+      useHotkeysListener();
+      return (
+        <RepositorySourcePanel
+          repoPath="/package"
+          snapshot={{
+            commit: HEAD,
+            path: targetPath,
+            line: 1,
+            column: 0,
+            label: "Package source",
+          }}
+          tabId="test"
+        />
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SourceTab />
+      </QueryClientProvider>,
+    );
+    const host = await screen.findByLabelText("File content");
+    fireEvent.keyDown(host, { key: "f", metaKey: isMac, ctrlKey: !isMac });
+    const input = screen.getByRole("searchbox", { name: "Find in file" });
+    fireEvent.change(input, { target: { value: "'test'" } });
+    expect(await screen.findByText("1 of 2")).toBeVisible();
+    expect(host.querySelector("[data-source-find-active]")).toHaveTextContent(
+      "'test'",
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("2 of 2");
+    expect(
+      host.querySelector(
+        "[data-paged-source-line='351'] [data-source-find-active]",
+      ),
+    ).toHaveTextContent("'test'");
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes Cmd/Ctrl+F into an unchanged definition and finds matches across source pages", async () => {
+    vi.stubGlobal("Worker", TestWorker);
+    const target = [
+      "export function total() { return 'needle'; }",
+      ...Array.from({ length: 350 }, () => "// context"),
+      "export const later = 'needle';",
+    ].join("\n");
+    const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "git_pr_snapshot_comparison")
+        return { baseSha: BASE, headSha: HEAD, oldPath: path };
+      if (cmd === "git_pr_snapshot_files")
+        return [path, targetPath].map((entry) => ({
+          path: entry,
+          undecodable: false,
+        }));
+      if (cmd === "git_pr_snapshot_file") {
+        expect(args?.headSha).toBe(HEAD);
+        const text = args?.filePath === targetPath ? target : source;
+        return { base64: btoa(text), size: text.length, tooLarge: false };
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        run(cmd, args) as Promise<T>,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Fixture withFind />
+      </QueryClientProvider>,
+    );
+    const code = screen.getByTestId("new-code");
+    const original = screen.getByTestId("review-scroll");
+    original.scrollTop = 120;
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => ({
+        offsetNode: code.firstChild,
+        offset: displayed.indexOf("total"),
+      }),
+    });
+    fireEvent.contextMenu(code);
+    fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+    const view = await screen.findByRole("region", { name: "Definition" });
+    const chord = { key: "f", metaKey: isMac, ctrlKey: !isMac };
+    fireEvent.keyDown(document.activeElement ?? view, chord);
+    const input = within(view).getByRole("searchbox", { name: "Find in file" });
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    fireEvent.change(input, { target: { value: "needle" } });
+    expect(await within(view).findByText("1 of 2")).toBeVisible();
+    expect(view.querySelector("[data-source-find-active]")).toHaveTextContent(
+      "needle",
+    );
+    expect(view.querySelector("[data-peek-line='352']")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await within(view).findByText("2 of 2")).toBeVisible();
+    expect(
+      view.querySelector("[data-peek-line='352'] [data-source-find-active]"),
+    ).toHaveTextContent("needle");
+    fireEvent.click(
+      within(view).getByRole("button", { name: "Previous lines" }),
+    );
+    expect(view.querySelector("[data-peek-line='1'] mark")).toHaveTextContent(
+      "needle",
+    );
+    expect(view.querySelector("[data-peek-line='352']")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(await within(view).findByText("1 of 2")).toBeVisible();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(within(view).queryByRole("searchbox")).toBeNull();
+    expect(view.querySelector("mark")).toBeNull();
+    fireEvent.click(
+      within(view).getByRole("button", { name: "Back to review" }),
+    );
+    expect(original.scrollTop).toBe(120);
+    expect(
+      screen.getByRole("textbox", { name: "Unsent review draft" }),
+    ).toHaveValue("Keep this draft");
+  });
+
   it.each(["old", "new"] as const)(
     "opens a provable %s-side same-file definition despite a full dependency budget",
     async (side) => {
