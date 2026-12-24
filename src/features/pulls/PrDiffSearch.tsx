@@ -624,7 +624,7 @@ function SearchSession({
             <MinusIcon />
           </Button>
           <DialogHeader className="pr-16">
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle className="pr-8">{title}</DialogTitle>
             <DialogDescription>
               {kind
                 ? t(

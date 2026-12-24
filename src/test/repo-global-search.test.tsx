@@ -305,7 +305,7 @@ it("uses exact commit file reads and retires old search sessions when commit cha
   );
   const freshDialog = await typed("Search commit changes");
   await freshDialog.findByRole("button", { name: /changed.txt.*After line 9/ });
-  expect(gitCommitFileDiff).toHaveBeenCalledWith(REPO, NEXT, path);
+  expect(gitCommitFileDiff).toHaveBeenCalledWith(REPO, NEXT, path, false);
   vi.unstubAllGlobals();
 });
 

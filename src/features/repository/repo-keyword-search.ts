@@ -16,6 +16,7 @@ import {
   gitStatus,
 } from "@/lib/git/api";
 import type { FileDiff, FileEntry, RepoStatus } from "@/lib/git/types";
+import { readViewDiff } from "@/lib/git/whitespace-diff";
 
 export type RepoSearchSnapshot =
   | { kind: "worktree"; repoPath: string; status: RepoStatus }
@@ -76,13 +77,22 @@ function readPatch(
   snapshot: RepoSearchSnapshot,
   target: Target,
 ): Promise<FileDiff> {
+  // Keyword search reads the complete patch, including whitespace-only edits,
+  // independently of the user's display preference. Validation uses the same
+  // mode so a saved result never compares against a different patch.
+  const hide = false;
   return snapshot.kind === "commit"
-    ? gitCommitFileDiff(snapshot.repoPath, snapshot.hash, target.path)
-    : gitDiffFile(
-        snapshot.repoPath,
-        target.path,
-        target.staged === true,
-        target.untracked === true,
+    ? readViewDiff(hide, (iw) =>
+        gitCommitFileDiff(snapshot.repoPath, snapshot.hash, target.path, iw),
+      )
+    : readViewDiff(hide, (iw) =>
+        gitDiffFile(
+          snapshot.repoPath,
+          target.path,
+          target.staged === true,
+          target.untracked === true,
+          iw,
+        ),
       );
 }
 export async function searchRepoChanges(

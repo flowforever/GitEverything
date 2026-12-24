@@ -76,7 +76,13 @@ it("searches staged and unstaged exactly, no inventory read until requested", as
     { path: "changed.txt", staged: false, line: 7 },
     { path: "new.txt", staged: false, line: 7 },
   ]);
-  expect(gitDiffFile).toHaveBeenCalledWith(repoPath, "new.txt", false, true);
+  expect(gitDiffFile).toHaveBeenCalledWith(
+    repoPath,
+    "new.txt",
+    false,
+    true,
+    false,
+  );
   expect(gitListFilesAtCommit).not.toHaveBeenCalled();
   const scoped = repoUnchangedScope(work)!;
   const extra = await searchUnchangedFiles(scoped, "needle", false, signal());
@@ -103,7 +109,12 @@ it("pins commit scope, and validates the selected worktree side against fresh co
     line: 8,
     side: "new",
   });
-  expect(gitCommitFileDiff).toHaveBeenCalledWith(repoPath, SHA, "changed.txt");
+  expect(gitCommitFileDiff).toHaveBeenCalledWith(
+    repoPath,
+    SHA,
+    "changed.txt",
+    false,
+  );
   await searchUnchangedFiles(
     repoUnchangedScope(commit)!,
     "needle",
