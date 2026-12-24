@@ -524,7 +524,7 @@ mod tests {
     #[test]
     fn browser_handoff_report_has_only_allowlisted_codes() {
         let event = serde_json::from_str::<DiagnosticEvent>(r#""browser_handoff_failed""#).unwrap();
-        let report = render_report(&[Record { at: NOW, event }], "0.15.103", NOW, NOW, NOW).unwrap();
+        let report = render_report(&[Record { at: NOW, event }], "0.15.103", NOW - 1, NOW, NOW).unwrap();
         assert!(report.contains("browser.handoff_failed"));
         assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"browser_handoff_failed":{"url":"private"}})).is_err());
     }
