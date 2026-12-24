@@ -1828,7 +1828,13 @@ open that file, reveal it in the tree and scroll to its **Before** or **After**
 line. {{key:down}} / {{key:up}} select a result; {{key:enter}} opens it. An
 incomplete file list or missing diffs are called out. Results show the first
 500 matching lines, with the full matching-line count; narrow the query to see
-more. **Find in diff** and **Search MR changes** also appear in the command
+more. Turn on **Include unchanged files** to also search text in the exact MR
+head. Large searches run in bounded batches, and unavailable files are
+reported as incomplete. Selecting a result or clicking the minus button
+minimizes that search into the toolbar. The shortcut opens a fresh search;
+each chip restores its own query, scope, results and position, or closes with
+X. Minimized queries highlight visible MR text without moving the viewport.
+**Find in diff** and **Search MR changes** also appear in the command
 palette, and can have separate bindings under **Settings → Keyboard**.
 
 In **Changes**, turn **Fit file height** on for continuous scrolling with sticky
@@ -1844,8 +1850,7 @@ before the switch makes the viewer spring back. The next file opens at the top; 
 previous file opens at the bottom. Only the active
 file header shows all review controls; each file remembers Diff or Full file for
 the same MR revision. In **All files**, opening an unchanged file inserts a
-read-only preview; close it from its header. It isn't part of the MR patch or
-MR-wide search.
+read-only preview; close it from its header. It isn't part of the MR patch.
 
 Focus the code area and use {{key:space}} for the next change or
 {{key:shift+space}} for the previous one. At the last or first change, the next
@@ -2607,7 +2612,7 @@ in a terminal) and the app recognizes repositories on that host
 automatically. Its issues, CI pipelines, and
 releases work too (see their sections below).
 
-In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search still covers changes only.
+In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search covers changes by default.
 
 The repository’s **Merge Requests** list highlights the current status filter
 (**Open**, **Merged**, or **Closed**) and marks it with a check.

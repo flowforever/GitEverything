@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -290,6 +291,15 @@ function FilesHarness() {
   return (
     <>
       <PrDiffSearch
+        unchangedScope={{
+          ...SCOPE,
+          excluded: new Set(
+            SCOPE.changedFiles.flatMap((file) => [
+              file.path,
+              ...("oldPath" in file && file.oldPath ? [file.oldPath] : []),
+            ]),
+          ),
+        }}
         sections={
           new Map(
             SCOPE.changedFiles.map((file) => [file.path, patch(file.path)]),
@@ -303,7 +313,7 @@ function FilesHarness() {
         onSelect={(match) => {
           void navigation.onOpenFile(
             `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
-            match.side,
+            match.source === "unchanged" ? undefined : match.side,
           );
         }}
       />
@@ -391,6 +401,46 @@ describe("chat navigation through the shared MR file pane", () => {
       "true",
     );
     expect(snapshot).not.toHaveBeenCalled();
+  });
+  it("opens an unchanged search match in the real file pane at its pinned head", async () => {
+    Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+    vi.mocked(gitPrSnapshotFile).mockImplementation(
+      async (_repo, _head, path) =>
+        bytes(
+          path === "src/context.ts"
+            ? "first line\nunique needle\nlast line"
+            : "other",
+        ),
+    );
+    render(<FilesHarness />, { wrapper: wrapper() });
+    await screen.findByRole("group", { name: "Diff of src/entry.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Search MR changes" }));
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "unique needle" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Include unchanged files/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /src\/context.ts.*Head line 2/,
+      }),
+    );
+    const source = await screen.findByRole("region", {
+      name: "Source of src/context.ts",
+    });
+    await waitFor(() => expect(source).toHaveTextContent("unique needle"));
+    const marker =
+      source.closest("[data-diff-file-path]") ??
+      source.querySelector("[data-diff-file-path]");
+    expect(marker).toHaveAttribute("data-diff-head-sha", HEAD);
+    await waitFor(() => expect(marker).toHaveFocus());
+    expect(gitPrSnapshotFile).toHaveBeenCalledWith(
+      SCOPE.repoPath,
+      HEAD,
+      "src/context.ts",
+      "origin",
+    );
   });
   it("reveals unchanged files in All files and preserves the visit in file history", async () => {
     render(<FilesHarness />, { wrapper: wrapper() });

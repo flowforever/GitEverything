@@ -49,6 +49,7 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { useConfirm } from "@/lib/stores/confirm";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId } from "@/lib/stores/work-documents";
+import { stubCanvas } from "./canvas-stub";
 
 vi.mock("@tauri-apps/plugin-opener", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/plugin-opener")>()),
@@ -685,6 +686,156 @@ describe("RemotePrView MR-wide search", () => {
         await screen.findByRole("dialog", { name: "Search MR changes" }),
       ).toBeVisible();
     } finally {
+      useUiStore.setState(before, true);
+    }
+  });
+  it("keeps minimized terms across Review sections and clears them when accepting a new head", async () => {
+    stubCanvas();
+    const before = useUiStore.getState();
+    const path = "src/search.txt";
+    const head = "1".repeat(40);
+    const details = {
+      ...pr(),
+      body: "needle token",
+      headSha: head,
+      gitlabDiffRefs: {
+        baseSha: "a".repeat(40),
+        startSha: "a".repeat(40),
+        headSha: head,
+      },
+      files: [{ path, additions: 1, deletions: 0 }],
+    };
+    vi.mocked(forgePrView).mockResolvedValue(details);
+    const newHead = "2".repeat(40);
+    const newRefs = {
+      baseSha: "b".repeat(40),
+      startSha: "b".repeat(40),
+      headSha: newHead,
+    };
+    vi.mocked(forgePrDiff).mockImplementation(
+      (_repo, _num, _lens, comparison) =>
+        Promise.resolve(
+          `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +${comparison?.headSha === newHead ? 9 : 1} @@\n+needle token\n`,
+        ),
+    );
+    const doc = {
+      host: "gitlab.com",
+      repoFullName: "owner/repo",
+      number: 7,
+      title: pr().title,
+      repoPath: REPO,
+      repoName: "repo",
+      url: pr().url,
+    };
+    const id = documentId(doc);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("Highlight", class extends Set<Range> {});
+    vi.stubGlobal("CSS", {
+      ...globalThis.CSS,
+      highlights,
+      escape: (value: string) => value,
+    });
+    vi.stubGlobal("innerWidth", 1400);
+    const painted = () =>
+      [...(highlights.get("gd-diff-find") ?? [])].map((range) =>
+        range.toString(),
+      );
+    try {
+      useUiStore.setState({
+        view: "repo",
+        repoPath: REPO,
+        repoTab: "pulls",
+        selectedPr: { kind: "remote", id: "7" },
+        workDocuments: { documents: [doc], activeId: id },
+      });
+      render(
+        <QueryClientProvider client={client}>
+          <ReviewDocumentPanels focused={id} moving={null} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("needle token");
+      const nav = within(
+        screen.getByRole("navigation", { name: "Review sections" }),
+      );
+      for (const query of ["needle", "token"]) {
+        act(() => {
+          expect(dispatchAction("search-pr-changes")).toBe(true);
+        });
+        const dialog = await screen.findByRole("dialog", {
+          name: "Search MR changes",
+        });
+        fireEvent.change(within(dialog).getByRole("searchbox"), {
+          target: { value: query },
+        });
+        await within(dialog).findByText("1 matching line in 1 file");
+        fireEvent.click(
+          within(dialog).getByRole("button", { name: "Minimize search" }),
+        );
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("dialog", { name: "Search MR changes" }),
+          ).toBeNull(),
+        );
+      }
+      await waitFor(() =>
+        expect(painted()).toEqual(expect.arrayContaining(["needle", "token"])),
+      );
+      await userEvent.click(nav.getByRole("button", { name: /^Changes/ }));
+      await screen.findByRole(
+        "group",
+        { name: "Diff of src/search.txt" },
+        { timeout: 5000 },
+      );
+      await waitFor(() =>
+        expect(painted()).toEqual(expect.arrayContaining(["needle", "token"])),
+      );
+      fireEvent.click(
+        nav.getByRole("button", { name: "Close search: needle" }),
+      );
+      await waitFor(() => {
+        expect(painted()).toContain("token");
+        expect(painted()).not.toContain("needle");
+      });
+      act(() =>
+        client.setQueryData(prDetailsOptions(REPO, 7, "origin").queryKey, {
+          ...details,
+          headSha: newHead,
+          gitlabDiffRefs: newRefs,
+          body: "next head",
+        }),
+      );
+      const load = await screen.findByRole("button", {
+        name: "Load new changes",
+      });
+      fireEvent.click(load);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Restore search: token" }),
+        ).toBeNull(),
+      );
+      expect(painted()).toEqual([]);
+      act(() => {
+        expect(dispatchAction("search-pr-changes")).toBe(true);
+      });
+      const fresh = await screen.findByRole("dialog", {
+        name: "Search MR changes",
+      });
+      expect(within(fresh).getByRole("searchbox")).toHaveValue("");
+      fireEvent.change(within(fresh).getByRole("searchbox"), {
+        target: { value: "token" },
+      });
+      expect(
+        await within(fresh).findByRole("button", {
+          name: /src\/search.txt.*After line 9/,
+        }),
+      ).toBeVisible();
+    } finally {
+      cleanup();
+      client.clear();
+      vi.unstubAllGlobals();
       useUiStore.setState(before, true);
     }
   });

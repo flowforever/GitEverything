@@ -74,27 +74,33 @@ export default function PrSourceEditor({
     // CodeMirror normalizes line endings; match against its actual offsets.
     return registerFindSource(editor.dom, {
       text: text.replace(/\r\n?/g, "\n"),
-      reveal(from, to, scroll) {
-        if (!editor.dom.isConnected || to > editor.state.doc.length) return;
+      highlight(ranges) {
+        if (!editor.dom.isConnected) return;
         editor.dispatch({
-          effects: [
-            findMark.of(
-              Decoration.set([
-                Decoration.mark({ class: "gd-file-find-editor-current" }).range(
-                  from,
-                  to,
+          effects: findMark.of(
+            Decoration.set(
+              ranges
+                .filter((range) => range.to <= editor.state.doc.length)
+                .map((range) =>
+                  Decoration.mark({
+                    class: range.active
+                      ? "gd-file-find-editor-current"
+                      : "gd-file-find-editor-match",
+                  }).range(range.from, range.to),
                 ),
-              ]),
             ),
-            ...(scroll
-              ? [EditorView.scrollIntoView(from, { y: "center", x: "nearest" })]
-              : []),
-          ],
+          ),
         });
-        return () => {
-          if (editor.dom.isConnected)
-            editor.dispatch({ effects: findMark.of(Decoration.none) });
-        };
+      },
+      reveal(from, to, scroll) {
+        if (!scroll || !editor.dom.isConnected || to > editor.state.doc.length)
+          return;
+        editor.dispatch({
+          effects: EditorView.scrollIntoView(from, {
+            y: "center",
+            x: "nearest",
+          }),
+        });
       },
     });
   }, [editor, text]);
