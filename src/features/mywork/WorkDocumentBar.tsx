@@ -65,6 +65,7 @@ import {
   focusedRepositoryDocument,
   focusedRepositorySource,
   focusedWorkDocument,
+  remoteGroupKey,
   repositoryDocumentId,
   type WorkDocuments,
   workDocumentTabs,
@@ -161,23 +162,9 @@ const FIXED_TABS = [
   },
 ];
 
-function displayDocuments(documents: WorkDocuments, vertical = false) {
-  const tabs = workDocumentTabs(documents);
-  return vertical
-    ? [
-        ...tabs.filter((tab) => tab.kind === "repository"),
-        ...tabs.filter((tab) => tab.kind === "mr"),
-      ]
-    : tabs;
-}
-
-const workTabIds = (
-  documents: WorkDocuments,
-  vertical: boolean,
-  settingsTabOpen: boolean,
-) => [
+const workTabIds = (documents: WorkDocuments, settingsTabOpen: boolean) => [
   ...FIXED_TABS.map((tab) => tab.id),
-  ...displayDocuments(documents, vertical).map((tab) => tab.id),
+  ...workDocumentTabs(documents).map((tab) => tab.id),
   ...(settingsTabOpen ? [SETTINGS_WORK_TAB_ID] : []),
 ];
 
@@ -200,24 +187,16 @@ function activateWorkTab(id: string) {
   else void state.activateWorkDocument(id);
 }
 
-function cycleWorkTab(direction: 1 | -1, vertical: boolean) {
+function cycleWorkTab(direction: 1 | -1) {
   const state = useUiStore.getState();
-  const ids = workTabIds(state.workDocuments, vertical, state.settingsTabOpen);
+  const ids = workTabIds(state.workDocuments, state.settingsTabOpen);
   const index = Math.max(0, ids.indexOf(selectedWorkTab(state)));
   activateWorkTab(ids[(index + direction + ids.length) % ids.length]);
 }
 
-export function useWorkTabNavigation(enabled: boolean, vertical = false) {
-  useHotkeyAction(
-    "work-next-document",
-    () => cycleWorkTab(1, vertical),
-    enabled,
-  );
-  useHotkeyAction(
-    "work-previous-document",
-    () => cycleWorkTab(-1, vertical),
-    enabled,
-  );
+export function useWorkTabNavigation(enabled: boolean, _vertical = false) {
+  useHotkeyAction("work-next-document", () => cycleWorkTab(1), enabled);
+  useHotkeyAction("work-previous-document", () => cycleWorkTab(-1), enabled);
 }
 
 export const MR_WINDOW_DRAG_TYPE = "application/x-giteverything-mr-window";
@@ -361,8 +340,8 @@ export function WorkDocumentBar({
   const documents = useUiStore((state) => state.workDocuments);
   const selected = useUiStore(selectedWorkTab);
   const settingsTabOpen = useUiStore((state) => state.settingsTabOpen);
-  const ids = workTabIds(documents, vertical, settingsTabOpen);
-  const tabs = displayDocuments(documents, vertical);
+  const ids = workTabIds(documents, settingsTabOpen);
+  const tabs = workDocumentTabs(documents);
   const checkoutPaths = tabs.flatMap((tab) =>
     tab.kind === "repository" ? [tab.document.repoPath] : [],
   );
@@ -384,6 +363,40 @@ export function WorkDocumentBar({
   const originByCheckout = new Map(
     checkoutPaths.map((path, index) => [path, origins[index]?.data?.path]),
   );
+  // Save verified identities in the shared document model, so all layouts,
+  // keyboard cycling and close/dock operations agree on the order.
+  useEffect(() => {
+    const state = useUiStore.getState().workDocuments;
+    const verified = new Map<string, string | null>();
+    checkoutPaths.forEach((path, index) => {
+      const origin = origins[index];
+      if (origin?.isSuccess && origin.data) {
+        verified.set(
+          path,
+          remoteGroupKey(
+            origin.data.authority || origin.data.host,
+            origin.data.path,
+          ),
+        );
+      }
+    });
+    let changed = false;
+    const repositories = state.repositories?.map((doc) => {
+      const key = verified.get(doc.repoPath);
+      if (key === undefined || key === doc.originKey) return doc;
+      changed = true;
+      return { ...doc, originKey: key };
+    });
+    if (changed) {
+      const next = { ...state, repositories };
+      useUiStore.setState({
+        workDocuments: {
+          ...next,
+          order: workDocumentTabs(next).map((tab) => tab.id),
+        },
+      });
+    }
+  }, [checkoutPaths, origins]);
   const stripRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -1220,20 +1233,9 @@ export function WorkDocumentBar({
                 )}
               </div>
             );
-            const sectionHeading =
-              vertical && !collapsed && tabs[index - 1]?.kind !== tab.kind ? (
-                <p className="work-sidebar-heading">
-                  {t(
-                    tab.kind === "repository"
-                      ? "Repository tabs"
-                      : "Review tabs",
-                  )}
-                </p>
-              ) : null;
             if (!compact && !detach) {
               return (
                 <div key={id} className="contents">
-                  {sectionHeading}
                   {pill}
                 </div>
               );
@@ -1241,7 +1243,6 @@ export function WorkDocumentBar({
             const url = tab.kind === "mr" ? tab.document.url : undefined;
             return (
               <div key={id} className="contents">
-                {sectionHeading}
                 <ContextMenu>
                   <ContextMenuTrigger render={pill} />
                   <ContextMenuContent

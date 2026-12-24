@@ -43,12 +43,15 @@ beforeEach(() => {
     root: path,
     name: path.split("/").at(-1) ?? path,
   }));
-  vi.mocked(repoOriginPath).mockResolvedValue({
+  vi.mocked(repoOriginPath).mockImplementation(async (checkout) => ({
     host: MR.host,
     authority: MR.host,
-    path: MR.repoFullName,
+    path:
+      checkout === MR.repoPath
+        ? MR.repoFullName
+        : `team/${checkout.split("/").at(-1)}`,
     provider: "gitlab",
-  });
+  }));
 });
 
 describe("repository document tabs", () => {
@@ -241,7 +244,7 @@ describe("repository document tabs", () => {
     );
     expect(store().repoPath).toBe("/repos/mr");
     expect(store().selectedPr).toEqual({ kind: "remote", id: "7" });
-    expect(vi.mocked(repoOriginPath).mock.calls).toEqual([["/repos/mr"]]);
+    expect(vi.mocked(repoOriginPath)).toHaveBeenCalledWith("/repos/mr");
 
     await user.click(tab("alpha"));
     await waitFor(() =>

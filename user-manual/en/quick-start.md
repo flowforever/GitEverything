@@ -26,6 +26,8 @@ In the collapsed rail, right-click a repository or Review tab and choose **Close
 
 ![My Works queue menu over Repositories while the sidebar remains collapsed](../assets/screenshots/vertical-tabs-my-works-flyout.webp)
 
+Open tabs belonging to the same remote repository stay together, with its Repo tabs before its MR tabs in all three layouts.
+
 The title bar defaults to horizontal tabs. Use **Use vertical tabs** next to the window controls to move My Works, Repositories, and open tabs to the left. A repository page shows the repository name in the title bar; a Review page shows the MR number and title. Hover a repository or MR tab for its full title and path or MR reference. The preview also appears on keyboard focus. My Works and Repositories show their shortcuts. Collapsed repository tabs show the repository’s first letter inside a folder icon; review tabs show a compact MR number. Longer numbers drop the exclamation mark or show their ending digits to fit. The preview always shows the full number. On macOS the empty title bar still moves the window.
 
 Repository names and MR numbers share a fixed accent based on the full remote repository path, not the local clone location. The same accent applies in all three layouts. The active project tab adds a tinted background and border; tabs without a remote identity stay neutral.
