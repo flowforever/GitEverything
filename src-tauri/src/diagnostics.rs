@@ -80,6 +80,23 @@ pub enum DiagnosticEvent {
     FileFindOpenBlocked,
     SourceCaretFocusStarted,
     SourceCaretFocusReady,
+    ConversationImagePreviewStarted,
+    ConversationImagePreviewOpened,
+    ConversationDescriptionCollapseStarted,
+    ConversationDescriptionExpandStarted,
+    ConversationDescriptionToggled,
+    ConversationDescriptionCopyStarted,
+    ConversationDescriptionCopySucceeded,
+    ConversationDescriptionCopyFailed,
+    ConversationDiscussionsStarted,
+    ConversationActivityStarted,
+    ConversationScopeSelected,
+    ConversationThreadCollapseStarted,
+    ConversationThreadExpandStarted,
+    ConversationThreadToggled,
+    ConversationThreadCopyStarted,
+    ConversationThreadCopySucceeded,
+    ConversationThreadCopyFailed,
     AppStarted,
     UpdateAvailable,
     UpdateNotAvailable,
@@ -186,6 +203,23 @@ impl DiagnosticEvent {
             Self::FileFindOpenBlocked => "file_find.open_blocked",
             Self::SourceCaretFocusStarted => "source.caret_focus_started",
             Self::SourceCaretFocusReady => "source.caret_focus_ready",
+            Self::ConversationImagePreviewStarted => "conversation.image_preview_started",
+            Self::ConversationImagePreviewOpened => "conversation.image_preview_opened",
+            Self::ConversationDescriptionCollapseStarted => "conversation.description_collapse_started",
+            Self::ConversationDescriptionExpandStarted => "conversation.description_expand_started",
+            Self::ConversationDescriptionToggled => "conversation.description_toggled",
+            Self::ConversationDescriptionCopyStarted => "conversation.description_copy_started",
+            Self::ConversationDescriptionCopySucceeded => "conversation.description_copy_succeeded",
+            Self::ConversationDescriptionCopyFailed => "conversation.description_copy_failed",
+            Self::ConversationDiscussionsStarted => "conversation.discussions_started",
+            Self::ConversationActivityStarted => "conversation.activity_started",
+            Self::ConversationScopeSelected => "conversation.scope_selected",
+            Self::ConversationThreadCollapseStarted => "conversation.thread_collapse_started",
+            Self::ConversationThreadExpandStarted => "conversation.thread_expand_started",
+            Self::ConversationThreadToggled => "conversation.thread_toggled",
+            Self::ConversationThreadCopyStarted => "conversation.thread_copy_started",
+            Self::ConversationThreadCopySucceeded => "conversation.thread_copy_succeeded",
+            Self::ConversationThreadCopyFailed => "conversation.thread_copy_failed",
             Self::AppStarted => "app.started",
             Self::UpdateAvailable => "updater.update_available",
             Self::UpdateNotAvailable => "updater.no_update",
@@ -746,6 +780,38 @@ mod tests {
             assert!(report.contains(code));
         }
         assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"diff_toolbar_syntax_started":{"language":"private"}})).is_err());
+    }
+
+    #[test]
+    fn conversation_diagnostics_report_only_allowlisted_events() {
+        let codes = [
+            ("conversation_image_preview_started", "conversation.image_preview_started"),
+            ("conversation_image_preview_opened", "conversation.image_preview_opened"),
+            ("conversation_description_collapse_started", "conversation.description_collapse_started"),
+            ("conversation_description_expand_started", "conversation.description_expand_started"),
+            ("conversation_description_toggled", "conversation.description_toggled"),
+            ("conversation_description_copy_started", "conversation.description_copy_started"),
+            ("conversation_description_copy_succeeded", "conversation.description_copy_succeeded"),
+            ("conversation_description_copy_failed", "conversation.description_copy_failed"),
+            ("conversation_discussions_started", "conversation.discussions_started"),
+            ("conversation_activity_started", "conversation.activity_started"),
+            ("conversation_scope_selected", "conversation.scope_selected"),
+            ("conversation_thread_collapse_started", "conversation.thread_collapse_started"),
+            ("conversation_thread_expand_started", "conversation.thread_expand_started"),
+            ("conversation_thread_toggled", "conversation.thread_toggled"),
+            ("conversation_thread_copy_started", "conversation.thread_copy_started"),
+            ("conversation_thread_copy_succeeded", "conversation.thread_copy_succeeded"),
+            ("conversation_thread_copy_failed", "conversation.thread_copy_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.67", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"conversation_description_toggled":{"body":"private"}})).is_err());
     }
 
     #[test]

@@ -24,6 +24,7 @@ import { AuthorAvatar, Thread } from "@/features/conversations/Thread";
 import type { MentionSource } from "@/features/conversations/useMentionCandidates";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import type { PendingThreadWrites } from "@/lib/git/queries";
 import type {
   ApplyLinesResult,
@@ -591,6 +592,7 @@ export function ReviewThreadCard({
   pendingWrites,
   compact = false,
   timeline = false,
+  authorRoleFor,
   onRowFocus,
   provider = "github",
   apply,
@@ -605,6 +607,7 @@ export function ReviewThreadCard({
   compact?: boolean;
   /** Standalone line thread in the Conversation timeline. */
   timeline?: boolean;
+  authorRoleFor?: (author: string) => "Author" | "Reviewer" | undefined;
   /** Fired when the header button gains focus (keeps list activeIndex in sync). */
   onRowFocus?: () => void;
   /** True when this card is the target of a pending "reveal" (a timeline "View
@@ -658,6 +661,15 @@ export function ReviewThreadCard({
     node.scrollIntoView({ block: "nearest", behavior: "auto" });
     onRevealed?.();
   }, [revealTarget, onRevealed]);
+  const focusAfterToggle = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    rootRef.current
+      ?.querySelector<HTMLButtonElement>("[data-thread-id]")
+      ?.focus({ preventScroll: true });
+    recordDiagnostic("conversation_thread_toggled");
+  });
   // Suggestion blocks applied in THIS view, keyed `${commentId}:${blockIndex}` — a
   // confusing re-click is prevented (the backend content-verify would reject a real
   // re-apply).
@@ -733,12 +745,130 @@ export function ReviewThreadCard({
     </DisabledReasonButton>
   ) : null;
 
+  const threadHeader = (
+    <div
+      data-discussion-file-header={timeline || undefined}
+      className={cn(
+        "flex items-center gap-2",
+        compact ? "absolute right-1 top-0 z-10 gap-1" : "px-3 py-1.5",
+      )}
+    >
+      <button
+        type="button"
+        data-thread-id={thread.id}
+        aria-expanded={expanded}
+        aria-label={
+          compact
+            ? "Collapse discussion"
+            : timeline && !expanded && participants.length
+              ? `Expand discussion by ${participants.map(({ author }) => `@${author}`).join(", ")}`
+              : undefined
+        }
+        title={
+          timeline && !expanded
+            ? participants.map(({ author }) => `@${author}`).join(", ")
+            : undefined
+        }
+        onClick={() => {
+          if (timeline) {
+            focusAfterToggle.current = true;
+            recordDiagnostic(
+              expanded
+                ? "conversation_thread_collapse_started"
+                : "conversation_thread_expand_started",
+            );
+          }
+          onToggleExpand();
+        }}
+        onFocus={onRowFocus}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
+      >
+        <CaretRightIcon
+          className={cn(
+            "size-3 shrink-0 text-muted-foreground transition-transform",
+            expanded ? "rotate-90" : "",
+          )}
+        />
+        {timeline && !expanded && participants.length > 0 && (
+          <ReviewDiscussionAvatars participants={participants} />
+        )}
+        {/* Line-range chip only — the file-group header (conversation) or the
+              anchored diff line (compact) already carries the path. */}
+        {!compact &&
+          (timeline || anchorLabel) &&
+          (timeline ? (
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="truncate font-mono text-primary">
+                {thread.path}
+              </span>
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                {anchorLabel}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate font-mono text-muted-foreground">
+              {anchorLabel}
+            </span>
+          ))}
+        {thread.isOutdated && (
+          <Badge variant="outline" className="shrink-0 text-warning">
+            Outdated
+          </Badge>
+        )}
+        {timeline && !thread.isResolved && (
+          <Badge
+            variant="outline"
+            className="shrink-0 bg-warning/10 text-warning"
+          >
+            Unresolved
+          </Badge>
+        )}
+        {thread.isResolved && (
+          <Badge variant="secondary" className="shrink-0 text-success">
+            Resolved
+          </Badge>
+        )}
+      </button>
+      <CopyIconButton
+        text={() => threadToMarkdown(thread)}
+        label="Copy thread as Markdown"
+        toast="Markdown copied"
+        onCopyStart={
+          timeline
+            ? () => recordDiagnostic("conversation_thread_copy_started")
+            : undefined
+        }
+        onCopyResult={
+          timeline
+            ? (ok) =>
+                recordDiagnostic(
+                  ok
+                    ? "conversation_thread_copy_succeeded"
+                    : "conversation_thread_copy_failed",
+                )
+            : undefined
+        }
+      />
+      {!compact &&
+        (!timeline || !expanded || thread.comments.length === 0) &&
+        resolveButton}
+    </div>
+  );
+  const excerpt = showExcerpt ? (
+    <HunkExcerpt
+      hunk={excerptHunk}
+      path={thread.path}
+      centered={centeredHunk !== null}
+      useOldSide={thread.side === "old"}
+      label={timeline ? "" : anchorLabel}
+    />
+  ) : null;
   return (
     <div
       ref={rootRef}
       className={cn(
         compact ? "review-inline-thread relative text-xs" : "border",
-        timeline && "relative min-w-0 rounded-lg bg-card/30",
+        timeline && "conversation-code-thread relative min-w-0 rounded-lg",
       )}
     >
       {timeline && (expanded || participants.length === 0) && (
@@ -749,95 +879,38 @@ export function ReviewThreadCard({
           />
         </span>
       )}
-      <div
-        className={cn(
-          "flex items-center gap-2",
-          compact ? "absolute right-1 top-0 z-10 gap-1" : "px-3 py-1.5",
-        )}
-      >
-        <button
-          type="button"
-          data-thread-id={thread.id}
-          aria-expanded={expanded}
-          aria-label={
-            compact
-              ? "Collapse discussion"
-              : timeline && !expanded && participants.length
-                ? `Expand discussion by ${participants.map(({ author }) => `@${author}`).join(", ")}`
-                : undefined
-          }
-          title={
-            timeline && !expanded
-              ? participants.map(({ author }) => `@${author}`).join(", ")
-              : undefined
-          }
-          onClick={onToggleExpand}
-          onFocus={onRowFocus}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
-        >
-          <CaretRightIcon
-            className={cn(
-              "size-3 shrink-0 text-muted-foreground transition-transform",
-              expanded ? "rotate-90" : "",
-            )}
-          />
-          {timeline && !expanded && participants.length > 0 && (
-            <ReviewDiscussionAvatars participants={participants} />
-          )}
-          {/* Line-range chip only — the file-group header (conversation) or the
-              anchored diff line (compact) already carries the path. */}
-          {!compact && (timeline || anchorLabel) && (
-            <span className="truncate font-mono text-muted-foreground">
-              {timeline
-                ? [thread.path, anchorLabel].filter(Boolean).join(" · ")
-                : anchorLabel}
-            </span>
-          )}
-          {thread.isOutdated && (
-            <Badge variant="outline" className="shrink-0 text-warning">
-              Outdated
-            </Badge>
-          )}
-          {thread.isResolved && (
-            <Badge variant="secondary" className="shrink-0 text-success">
-              Resolved
-            </Badge>
-          )}
-        </button>
-        <CopyIconButton
-          text={() => threadToMarkdown(thread)}
-          label="Copy thread as Markdown"
-          toast="Markdown copied"
-        />
-        {!compact && resolveButton}
-      </div>
+      {(!timeline || !expanded || thread.comments.length === 0) && threadHeader}
 
       {expanded && (
         <div
           className={cn(
-            "space-y-3",
-            compact ? "px-2 py-1" : "border-t px-3 py-2",
+            timeline ? "conversation-code-body" : "space-y-3",
+            timeline ? "" : compact ? "px-2 py-1" : "border-t px-3 py-2",
           )}
         >
-          {showExcerpt && (
-            <HunkExcerpt
-              hunk={excerptHunk}
-              path={thread.path}
-              centered={centeredHunk !== null}
-              useOldSide={thread.side === "old"}
-              label={
-                timeline
-                  ? [thread.path, anchorLabel].filter(Boolean).join(" · ")
-                  : anchorLabel
-              }
-            />
-          )}
-          {thread.comments.map((c) => {
+          {(!timeline || thread.comments.length === 0) && excerpt}
+          {thread.comments.map((c, index) => {
             const commentKey = c.id || `${c.author}-${c.date}`;
             return (
               <Thread
                 key={commentKey}
                 thread={c}
+                discussionRow={
+                  timeline ? (index === 0 ? "root" : "reply") : undefined
+                }
+                authorRole={timeline ? authorRoleFor?.(c.author) : undefined}
+                beforeBody={
+                  timeline && index === 0 ? (
+                    <>
+                      {threadHeader}
+                      {excerpt && (
+                        <div className="conversation-code-excerpt">
+                          {excerpt}
+                        </div>
+                      )}
+                    </>
+                  ) : undefined
+                }
                 copyLink={
                   provider === "gitlab"
                     ? gitLabReviewCommentLink(gitLabMrUrl, c)
@@ -867,6 +940,7 @@ export function ReviewThreadCard({
                       seg.kind === "md" ? (
                         <Markdown
                           key={i}
+                          compactImages={timeline}
                           refs={mentions?.refs}
                           hostedImages={hostedImagesFor(
                             mentions?.refs?.repoPath,
@@ -899,7 +973,12 @@ export function ReviewThreadCard({
           })}
           {onReply &&
             (replying || (compact && !!replyBody.trim()) ? (
-              <div className="space-y-2">
+              <div
+                className={cn(
+                  "space-y-2",
+                  timeline && "conversation-thread-editor",
+                )}
+              >
                 <MarkdownEditor
                   aria-label="Reply to review thread"
                   placeholder="Reply…"
@@ -965,7 +1044,9 @@ export function ReviewThreadCard({
             ) : (
               <div
                 className={cn(
-                  compact && "flex items-center gap-2 bg-muted/25 py-1",
+                  (compact || timeline) &&
+                    "flex items-center gap-2 bg-muted/25 py-1",
+                  timeline && "conversation-thread-footer",
                 )}
               >
                 <Button
@@ -973,18 +1054,24 @@ export function ReviewThreadCard({
                   size="xs"
                   className={cn(
                     "text-muted-foreground",
-                    compact && "flex-1 justify-start rounded",
+                    (compact || timeline) && "flex-1 justify-start rounded",
+                    timeline && "text-primary",
                   )}
                   onClick={() => setReplying(true)}
                 >
                   Reply…
                 </Button>
-                {compact && resolveButton}
+                {(compact || timeline) && resolveButton}
               </div>
             ))}
           {compact &&
             (!onReply || replying || !!replyBody.trim()) &&
             resolveButton}
+          {timeline && (!onReply || replying) && resolveButton && (
+            <div className="conversation-thread-footer flex justify-end">
+              {resolveButton}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -417,6 +417,167 @@
   }
 }
 
+/* A neutral reading canvas; cards use the theme's base/raised surfaces. */
+.review-conversation-content {
+  --conversation-canvas: color-mix(
+    in oklch,
+    var(--review-base) 85%,
+    var(--review-raised)
+  );
+  --conversation-surface: var(--review-base);
+  --conversation-header: color-mix(
+    in oklch,
+    var(--review-base) 45%,
+    var(--review-raised)
+  );
+  background: var(--conversation-canvas);
+}
+
+.conversation-description,
+.conversation-code-thread {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--conversation-surface, var(--card));
+}
+
+.conversation-description-header {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--conversation-header, var(--muted));
+}
+
+.conversation-description:has([aria-expanded="false"])
+  .conversation-description-header {
+  border-radius: 0.5rem;
+}
+
+.conversation-description-body:not([hidden]) {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-top: 1px solid var(--border);
+}
+
+.conversation-description-markdown .markdown-body,
+.conversation-comment-body .markdown-body {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.conversation-description-markdown .markdown-body :is(h1, h2, h3) {
+  border: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  margin-block: 0.875rem 0.375rem;
+}
+
+.conversation-description-markdown .markdown-body :is(h1, h2, h3):first-child {
+  margin-block-start: 0;
+}
+
+.conversation-description-markdown .markdown-body h1 {
+  font-size: 1.125rem;
+}
+
+.conversation-description-markdown .markdown-body h2 {
+  font-size: 1rem;
+}
+
+.conversation-description-markdown .markdown-body h3 {
+  font-size: 0.9375rem;
+}
+
+.conversation-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--conversation-surface, var(--card));
+  padding: 0.125rem;
+  font-size: 0.75rem;
+}
+
+.conversation-scope button {
+  cursor: pointer;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.conversation-scope button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.conversation-scope button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.conversation-author-role {
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.0625rem 0.375rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.conversation-code-thread [data-discussion-row] {
+  margin: 0;
+  min-width: 0;
+}
+
+.conversation-code-thread [data-discussion-row] > * {
+  margin-block: 0;
+}
+
+.conversation-code-thread [data-discussion-row="reply"] {
+  border-top: 1px solid var(--border);
+}
+
+.conversation-code-thread [data-discussion-file-header] {
+  border-bottom: 1px solid var(--border);
+  min-height: 1.75rem;
+  background: var(--conversation-surface, var(--card));
+  font-size: 0.75rem;
+}
+
+.conversation-code-excerpt {
+  padding: 0.625rem 0.75rem 0;
+  min-width: 0;
+}
+
+.conversation-thread-editor {
+  border-top: 1px solid var(--border);
+  padding: 0.625rem 0.75rem;
+}
+
+.conversation-thread-footer {
+  min-height: 1.75rem;
+  border-top: 1px solid var(--border);
+  padding: 0.125rem 0.5rem;
+  background: var(--conversation-header, var(--muted));
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+
+/* Preserve aspect ratio and intrinsic size; full-resolution viewing lives in
+   the portalled image lightbox, outside this inline reading surface. */
+[data-conversation-image-preview] img {
+  max-width: min(100%, 42rem);
+  max-height: min(18rem, 32vh);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.25rem;
+  vertical-align: middle;
+}
+
 /* One rail connects comments and provider events; this list never owns scroll. */
 .discussion-timeline {
   --timeline-indent: 2.75rem;
@@ -442,7 +603,7 @@
   inset-block: 0;
   inset-inline-start: calc(var(--timeline-node) / 2);
   width: 1px;
-  background: color-mix(in oklch, var(--muted-foreground) 36%, var(--border));
+  background: var(--border);
   content: "";
 }
 
@@ -469,7 +630,7 @@
   height: var(--timeline-node);
   place-items: center;
   border-radius: 50%;
-  background: var(--review-base);
+  background: var(--conversation-canvas, var(--review-base));
 }
 
 .discussion-timeline [data-timeline-event-icon] {
@@ -488,7 +649,7 @@
   padding: 0;
   place-items: center;
   border-radius: 50%;
-  background: var(--review-raised);
+  background: var(--conversation-canvas, var(--review-base));
 }
 
 .discussion-timeline [data-discussion-card] {
@@ -496,19 +657,48 @@
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: color-mix(in oklch, var(--review-panel) 35%, var(--review-base));
-  padding: 0.375rem 0.625rem 0.5rem;
+  background: var(--conversation-surface, var(--card));
 }
 
-.discussion-timeline [data-discussion-card] > p:first-child {
-  font-size: 0.8125rem;
+.discussion-timeline [data-discussion-card] > * {
+  margin-block: 0;
 }
 
 .discussion-timeline
-  [data-discussion-card]
-  > p:first-child
-  > span:nth-child(2) {
+  :is([data-discussion-card], [data-discussion-row="root"])
+  > [data-discussion-header] {
+  min-height: 2rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--conversation-header, var(--muted));
+  border-radius: 0.5rem 0.5rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.discussion-timeline [data-discussion-row="reply"] > [data-discussion-header] {
+  padding: 0.375rem 0.75rem 0;
+}
+
+.discussion-timeline [data-discussion-header] > span:first-of-type,
+.discussion-timeline [data-discussion-header] > .font-medium {
   font-weight: 600;
+}
+
+.discussion-timeline .conversation-comment-body {
+  padding: 0.5rem 0.75rem 0.625rem;
+  min-width: 0;
+}
+
+.discussion-timeline [data-discussion-row="reply"] .conversation-comment-body {
+  padding-inline-start: 2.5rem;
+}
+
+.discussion-timeline [data-conversation-event-time] {
+  margin-inline-start: auto;
+}
+
+.discussion-timeline .conversation-event-separator {
+  display: none;
 }
 
 .discussion-timeline li:has([data-timeline-event-icon]) {

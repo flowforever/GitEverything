@@ -1,0 +1,1 @@
+- Redesigned review Conversation with a collapsible full-width description, clearer threaded comments and code context, compact activity filters, and size-limited image previews that open at original resolution.

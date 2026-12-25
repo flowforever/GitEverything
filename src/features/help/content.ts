@@ -2127,9 +2127,12 @@ appear, the funnel's **Mine** and **Author** rows name what it can't filter by
 already loaded. A GitHub token without **read:org** can't list your teams, so the
 **My teams** row says so and hands you the \`gh auth refresh -s read:org\` that fixes it.
 
-The Conversation tab is a single **date-sorted activity feed** — reviews, comments,
-pushed commits, and events all interleaved oldest-to-newest. Use **Discussion only**
-to hide system events. Comments attached to a line show a short diff above the
+The **Conversation** tab has a full-width Description card with a copy icon and
+collapse control. Discussion cards group the author, timestamp, code context,
+comments and replies; system events remain compact. Use **Discussion only**
+to hide system events and **All activity** to restore them. Large inline images
+are constrained to a reading-sized preview; select an unlinked image to open its
+full-resolution viewer, with fit and 100% modes. Comments attached to a line show a short diff above the
 comment when its revision can be verified. **LGTM** appends a line to an existing
 draft without sending, or posts a plain comment when the box is empty. It does not
 approve the request. Every entry carries a **relative timestamp** (e.g. *2 days ago*), and hovering it reveals the exact local

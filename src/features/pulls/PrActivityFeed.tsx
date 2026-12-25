@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import { Switch } from "@/components/ui/switch";
 import { DegradedListNotice } from "@/features/conversations/ConversationListPanel";
 import { sectionReadNotice } from "@/features/conversations/remote-section-state";
 import {
@@ -17,6 +16,7 @@ import {
   Thread,
 } from "@/features/conversations/Thread";
 import type { MentionSource } from "@/features/conversations/useMentionCandidates";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import type { MinimizeReason } from "@/lib/git/api";
 import { displayLogin } from "@/lib/git/bot-login";
 import { useActiveForgeGhHost } from "@/lib/git/host";
@@ -29,6 +29,7 @@ import type {
   PrThreadOut,
   ReviewThreadOut,
 } from "@/lib/git/types";
+import { useT } from "@/lib/i18n/runtime";
 import { dropDraftsByReviewIds } from "@/lib/pulls/pending-review-threads";
 import { parseableDate } from "@/lib/time";
 import {
@@ -358,7 +359,26 @@ export function PrActivityFeed({
     wrapperReviewIds,
     wrappedThreadFor,
   } = claims;
+  const t = useT();
   const [discussionOnly, setDiscussionOnly] = useState(false);
+  function changeDiscussionScope(only: boolean) {
+    if (only === discussionOnly) return;
+    recordDiagnostic(
+      only
+        ? "conversation_discussions_started"
+        : "conversation_activity_started",
+    );
+    setDiscussionOnly(only);
+    recordDiagnostic("conversation_scope_selected");
+  }
+  const unresolved =
+    claims.visibleThreads?.filter((thread) => !thread.isResolved).length ?? 0;
+  const roleFor = (author: string) =>
+    author && author === pr.author
+      ? ("Author" as const)
+      : (pr.reviewers ?? []).some((reviewer) => reviewer.id === author)
+        ? ("Reviewer" as const)
+        : undefined;
   const comments = pr.comments.filter((comment) =>
     hasVisibleBody(comment.body),
   );
@@ -485,6 +505,7 @@ export function PrActivityFeed({
           <Thread
             thread={r}
             timeline
+            authorRole={roleFor(r.author)}
             onQuote={
               onQuote && canWrite && hasVisibleBody(r.body)
                 ? () => onQuote(r.body)
@@ -544,6 +565,7 @@ export function PrActivityFeed({
                 : undefined
             }
             timeline
+            authorRole={roleFor(c.author)}
             // A just-posted row is not quoted: its staged names are re-issued
             // to this same draft, so a quote could bind to a later paste.
             onQuote={
@@ -599,6 +621,7 @@ export function PrActivityFeed({
         <TimelineReviewThread
           key={`line-${thread.id}`}
           thread={thread}
+          authorRoleFor={roleFor}
           provider={providerKey}
           apply={suggestionApply}
           fileDiffLookup={fileDiffLookup}
@@ -676,21 +699,38 @@ export function PrActivityFeed({
   // text arriving after it is in the DOM, and its wrapper catches a Retry's focus.
   return (
     <section className="review-workbench-discussion" aria-label="Discussion">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-base font-semibold">
-          Discussion{" "}
-          <span className="rounded-full bg-muted px-2 text-xs tabular-nums text-muted-foreground">
+      <div className="conversation-discussion-header mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-semibold">
+          {t("Discussion")}
+          <span className="conversation-count rounded border bg-card px-2 text-xs tabular-nums text-muted-foreground">
             {discussionCount}
           </span>
+          {unresolved > 0 && (
+            <span className="text-xs font-medium text-warning tabular-nums">
+              {unresolved} {t("unresolved")}
+            </span>
+          )}
         </h3>
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <Switch
-            checked={discussionOnly}
-            onCheckedChange={setDiscussionOnly}
-            aria-label="Discussion only"
-          />
-          Discussion only
-        </label>
+        <div
+          role="group"
+          aria-label={t("Discussion scope")}
+          className="conversation-scope"
+        >
+          <button
+            type="button"
+            aria-pressed={discussionOnly}
+            onClick={() => changeDiscussionScope(true)}
+          >
+            {t("Discussion only")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!discussionOnly}
+            onClick={() => changeDiscussionScope(false)}
+          >
+            {t("All activity")}
+          </button>
+        </div>
       </div>
       <DegradedListNotice
         noun="timeline events"

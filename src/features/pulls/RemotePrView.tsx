@@ -343,6 +343,7 @@ import { PendingReviewStrip } from "./PendingReviewStrip";
 import { PrActivityFeed, usePrThreadClaims } from "./PrActivityFeed";
 import { PrCommitDetail } from "./PrCommitDetail";
 import { usePrFollowFileContent } from "./PrContinuousFiles";
+import { PrConversationDescription } from "./PrConversationDescription";
 import {
   type MinimizedReviewSearch,
   PrDiffSearch,
@@ -5743,30 +5744,11 @@ export function RemotePrView({
             {conversationChrome}
             <div
               key={hold.shownKey}
-              className="space-y-4 px-4 py-3 font-sans sm:px-6"
+              className="review-conversation-content min-w-0 space-y-4 px-4 py-3 font-sans sm:px-6"
             >
-              <div className="group space-y-1.5 border-b pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <h3 className="text-base font-semibold">
-                      {t("Description")}
-                    </h3>
-                    {pr.body.trim() ? (
-                      <Markdown
-                        refs={mentions.refs}
-                        hostedImages={hostedImagesFor(
-                          mentions.refs?.repoPath,
-                          mentions.ghHost,
-                        )}
-                      >
-                        {pr.body}
-                      </Markdown>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No description provided.
-                      </p>
-                    )}
-                  </div>
+              <PrConversationDescription
+                body={() => pr.body}
+                actions={
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
@@ -5810,6 +5792,25 @@ export function RemotePrView({
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                }
+              >
+                <div className="conversation-description-markdown">
+                  {pr.body.trim() ? (
+                    <Markdown
+                      compactImages
+                      refs={mentions.refs}
+                      hostedImages={hostedImagesFor(
+                        mentions.refs?.repoPath,
+                        mentions.ghHost,
+                      )}
+                    >
+                      {pr.body}
+                    </Markdown>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No description provided.
+                    </p>
+                  )}
                 </div>
                 {canReact && (
                   // The counts are a read and stay; only the toggles hold, and the
@@ -5826,7 +5827,7 @@ export function RemotePrView({
                     }
                   />
                 )}
-              </div>
+              </PrConversationDescription>
               {/* Bitbucket-only PR tasks checklist, between the description and the
                   threads. Gated on the flag, and lands with the feed below it. */}
               {canTasks && feedReady && (
