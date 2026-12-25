@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { toastError } from "@/lib/toast";
 import type { AppSettings } from "./api";
 import { settingsKeys, useSaveSettingsPatch, useSettings } from "./queries";
@@ -31,6 +32,7 @@ export function useSetHideWhitespace(): (next: boolean) => void {
     if (current === undefined) return;
     const previous = current.diffHideWhitespace === true;
     if (previous === next) return;
+    recordDiagnostic("diff_toolbar_whitespace_started");
     // With nothing pending, the cache holds disk's value.
     if (inFlight === 0) settled = previous;
     const seq = ++flipSeq;
@@ -52,8 +54,10 @@ export function useSetHideWhitespace(): (next: boolean) => void {
       .then(
         () => {
           settled = next;
+          recordDiagnostic("diff_toolbar_whitespace_saved");
         },
         (e: unknown) => {
+          recordDiagnostic("diff_toolbar_whitespace_failed");
           toastError(e);
           if (seq !== flipSeq) return;
           const latest = queryClient.getQueryData<AppSettings>(

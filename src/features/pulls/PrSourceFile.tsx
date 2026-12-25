@@ -20,12 +20,15 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
+import { DiffFilePath } from "@/features/diff/DiffFilePath";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import { useReportPaneSettled } from "@/features/diff/diff-pane-hold";
 import { type SlotRead, useSlotRead } from "@/features/diff/file-slot";
 import { HighlightedCode } from "@/features/diff/HighlightedCode";
+import { SvgViewToggle } from "@/features/diff/ImageDiff";
 import { MarkdownSourcePreview } from "@/features/diff/MarkdownSourcePreview";
 import { isMarkdownPath } from "@/features/diff/markdown-preview";
+import { SourceImagePreview } from "@/features/diff/SourceImagePreview";
 import { presentError } from "@/lib/error-summary";
 import type { FileBytes } from "@/lib/git/api";
 import { FULL_OID_RE } from "@/lib/git/oid";
@@ -50,7 +53,7 @@ const RASTER_MIME = new Set([
 type SourceContent =
   | { kind: "absent" | "empty" | "binary" | "too-large" }
   | { kind: "image"; src: string }
-  | { kind: "text"; text: string; large: boolean };
+  | { kind: "text"; text: string; large: boolean; svgSrc?: string };
 
 function exceedsHighlightLines(text: string): boolean {
   let from = 0;
@@ -64,7 +67,10 @@ function exceedsHighlightLines(text: string): boolean {
 
 /** Native MIME null includes binary formats: only strict UTF-8 without NUL is
  *  source text. Images use the backend's sniffed raster allowlist alone. */
-function sourceContent(data: FileBytes | null | undefined): SourceContent {
+function sourceContent(
+  data: FileBytes | null | undefined,
+  path: string,
+): SourceContent {
   if (data == null) return { kind: "absent" };
   const b64 = data.base64;
   if (
@@ -89,6 +95,9 @@ function sourceContent(data: FileBytes | null | undefined): SourceContent {
     return {
       kind: "text",
       text,
+      svgSrc: /\.svg$/i.test(path)
+        ? `data:image/svg+xml;base64,${b64}`
+        : undefined,
       large: text.length > HIGHLIGHT_MAX_CHARS || exceedsHighlightLines(text),
     };
   } catch {
@@ -132,7 +141,10 @@ export function PrSourceFile({
   useReportPaneSettled(
     !hasHead || ((!read.isPending || read.isPaused) && !read.isPlaceholderData),
   );
-  const content = useMemo(() => sourceContent(read.data), [read.data]);
+  const content = useMemo(
+    () => sourceContent(read.data, path),
+    [read.data, path],
+  );
   const pane = resolveDetailPane({
     pending: read.isPending,
     error: read.isError,
@@ -230,9 +242,9 @@ export function PrSourceFile({
             role="group"
             aria-label="File path"
             tabIndex={0}
-            className="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
+            className="flex min-w-0 flex-1 items-center outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
           >
-            {path}
+            <DiffFilePath path={path} />
           </div>
           <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground">
             {statusLabel}
@@ -282,7 +294,7 @@ export function PrSnapshotSourceBody({
   path: string;
   data: FileBytes;
 }) {
-  const content = useMemo(() => sourceContent(data), [data]);
+  const content = useMemo(() => sourceContent(data, path), [data, path]);
   return <SourceBody path={path} content={content} importLinks={false} />;
 }
 
@@ -310,29 +322,55 @@ function SourceBody({
       return <SourceImage path={path} src={content.src} />;
     case "text":
       return (
-        <div className="h-full">
-          {content.large ? (
-            <LargeSource
-              path={path}
-              text={content.text}
-              importLinks={importLinks}
-            />
-          ) : (
-            <div
-              tabIndex={0}
-              className="h-full overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
-            >
-              <HighlightedCode
+        <SvgSourceModes src={content.svgSrc} path={path}>
+          <div className="h-full">
+            {content.large ? (
+              <LargeSource
                 path={path}
-                content={content.text}
-                htmlFallback={importLinks}
-                findSource
+                text={content.text}
+                importLinks={importLinks}
               />
-            </div>
-          )}
-        </div>
+            ) : (
+              <div
+                tabIndex={0}
+                className="h-full overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
+              >
+                <HighlightedCode
+                  path={path}
+                  content={content.text}
+                  htmlFallback={importLinks}
+                  lineNumbers
+                  findSource
+                />
+              </div>
+            )}
+          </div>
+        </SvgSourceModes>
       );
   }
+}
+
+function SvgSourceModes({
+  src,
+  path,
+  children,
+}: {
+  src?: string;
+  path: string;
+  children: ReactNode;
+}) {
+  const [image, setImage] = useState(false);
+  if (!src) return children;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 justify-end border-b px-3 py-1">
+        <SvgViewToggle image={image} onChange={setImage} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {image ? <SourceImage key={src} path={path} src={src} /> : children}
+      </div>
+    </div>
+  );
 }
 
 function SourceImage({ path, src }: { path: string; src: string }) {
@@ -342,15 +380,12 @@ function SourceImage({ path, src }: { path: string; src: string }) {
     return <DiffPlaceholder message="Image could not be previewed." />;
   }
   return (
-    <div className="flex h-full items-center justify-center overflow-auto p-4">
-      <img
-        alt={`${path} at MR head`}
-        src={src}
-        onLoad={() => setState("ready")}
-        onError={() => setState("failed")}
-        className="max-h-full max-w-full object-contain"
-      />
-    </div>
+    <SourceImagePreview
+      src={src}
+      alt={`${path} at MR head`}
+      onLoad={() => setState("ready")}
+      onError={() => setState("failed")}
+    />
   );
 }
 

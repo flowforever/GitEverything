@@ -35,7 +35,7 @@ The diff opens with a marker on the first change. Use the change arrows or Space
 For an unchanged text file opened from **All files**, use the preview’s **Find in file** button or **Cmd/Ctrl+F**. Enter moves to the next match and Shift+Enter moves to the previous one. In Markdown, search looks at the selected **Source** or **Preview** view.
 Search highlights remain during manual scrolling; only a new search or explicit match navigation moves the viewport.
 
-In a changed Markdown file, **Raw / Preview** switches between the text diff and rendered document. Preview defaults to **New** and uses the full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
@@ -71,3 +71,7 @@ Use the shortcut for a new search; restore or close each chip independently.
 Minimized terms highlight visible code without scrolling. Changing the checkout
 or its changed-file inventory retires its prior sessions. Large searches are
 bounded; continue searching changed or unchanged files for additional results. Incomplete coverage is reported.
+
+The file toolbar uses compact icon buttons for **Diff / Full file** and **Single file / Continuous files** where available. Hover over the icons to identify the current mode. Use the copy icon beside the file path to copy the complete repository-relative path; the compact language picker and sliders icon open Syntax and Diff options.
+Unchanged text files show source line numbers; rendered Markdown and images do not have a source gutter.
+Source previews remain read-only. Code uses fixed line numbers and horizontal scrolling; Markdown retains rendered preview, raster images show on a transparency grid with dimensions and fullscreen zoom, and SVG can switch between inert image and text.

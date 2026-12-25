@@ -553,6 +553,7 @@ export const zhCN = {
   "This file is too large to preview.": "文件太大，无法预览。",
   Source: "原文",
   Preview: "预览",
+  "Markdown Diff": "Markdown 对比",
   "Markdown view": "Markdown 视图",
   "Markdown preview version": "Markdown 预览版本",
   New: "新版",

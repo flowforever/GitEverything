@@ -137,6 +137,24 @@ function mountSource(overrides: Partial<Props> = {}, searchable = false) {
 }
 
 describe("read-only MR source", () => {
+  it("shows source line numbers without polluting the selected source or find text", async () => {
+    const text = "const first = 0;\n\nconst third = 0;";
+    readFile.mockResolvedValueOnce(fileBytes(text));
+    mountSource({}, true);
+    await waitFor(() =>
+      expect(sourceRegion().querySelector("pre")?.textContent).toBe(text),
+    );
+    const gutter = sourceRegion().querySelector("[data-source-line-numbers]");
+    expect(gutter?.textContent).toBe("1\n2\n3");
+    expect(gutter).toHaveAttribute("aria-hidden", "true");
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Find in review section" }),
+    );
+    await user.type(screen.getByRole("searchbox"), "3");
+    expect(await screen.findByText("No matches")).toBeVisible();
+  });
+
   it("uses the existing Review find bar for an unchanged source file only", async () => {
     const user = userEvent.setup();
     readFile.mockResolvedValueOnce(fileBytes("const needle = 'needle';"));
@@ -235,7 +253,9 @@ describe("read-only MR source", () => {
     );
     const view = mountSource({ lens: "upstream" });
 
-    expect(screen.getByText(PATH)).toBeVisible();
+    expect(screen.getByRole("group", { name: "File path" })).toHaveTextContent(
+      PATH,
+    );
     expect(screen.getByText("No MR changes")).toBeVisible();
     expect(view.settled()).toBe(false);
     expect(view.reportRead).toHaveBeenLastCalledWith({
@@ -437,6 +457,14 @@ describe("read-only MR source", () => {
       source.querySelector("img,script,iframe,object,svg[onload]"),
     ).toBeNull();
     expect(view.settled()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
+    const image = await screen.findByRole("img", {
+      name: "assets/vector.svg at MR head",
+    });
+    expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(source.querySelector("script,iframe,object,svg[onload]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(source.querySelector("[data-source-line-numbers]")).not.toBeNull();
   });
 
   it("uses a read-only virtualized plain editor for large source", async () => {

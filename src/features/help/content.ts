@@ -779,8 +779,8 @@ press shows the neighboring file; press again to open it.
   **Show in Explorer** opens the nearest folder that still exists. When a non-image
   binary file and a symbolic link trade places, local diffs show both the binary side's
   size line and the link's text, as do pull requests where a link became a binary file.
-- **Markdown preview** — Markdown and MDX diffs offer **Raw / Preview** in the
-  file toolbar. Preview defaults to **New** and uses the width of the pane. Where
+- **Markdown preview** — Markdown and MDX diffs offer a single **Raw / New / Old / Diff** group
+  in the file toolbar. New renders the new document at full width. Where
   both exact versions are available, use **Old** for the previous version or
   **Diff** for an aligned side-by-side rendered comparison. Changes are tinted
   red and green, the columns scroll together, and the divider can be dragged or
@@ -789,13 +789,16 @@ press shows the neighboring file; press again to open it.
   load from the selected snapshot; MDX remains an approximate text preview.
   A single available revision offers only that revision. **Raw** remains the
   default file view; *Toggle Markdown preview* in the command palette flips it
-  too. Unchanged Markdown files retain their **Source / Preview** modes.
+  too. Unchanged Markdown files retain their **Source / Preview** modes. Read-only
+  source previews show line numbers and long lines scroll horizontally. SVG can
+  switch Text / Image, and image previews show dimensions, transparency and
+  fullscreen zoom.
 - Very large diffs are capped (with a **Show full diff** escape hatch) so a huge file
   never freezes the view.
 - Files that look **generated or minified** (one enormous line — bundles, source maps,
   \`.tsbuildinfo\`) show a placeholder instead of freezing the view — **Show diff anyway**
   renders a safely shortened version.
-- **Diff options** — the gear in the diff toolbar opens one sheet for the diff's view
+- **Diff options** — the sliders icon in the diff toolbar opens one sheet for the diff's view
   settings: **Hide whitespace changes** and the **Unified** or **Split** layout. Each
   change applies at once, and the sheet stays open while the diff it sits on stays in
   view; {{key:escape}} or a click outside closes it. *Use unified or split diff* in the command
@@ -1826,7 +1829,8 @@ read from that message. Finish or cancel an open line-comment draft before switc
 Full file. Both file-scope and file-view toggles are also available from the
 command palette while Changes is active. In continuous Changes, the view toggle
 and up/down arrows sit in the active file’s sticky header, after the line counts.
-The syntax language picker and **Diff options** sit at the end of that row.
+The compact syntax language picker and **Diff options** sit at the end of that row.
+The file modes use icons with hover labels; the copy icon beside a path copies its full repository-relative path.
 The arrows jump between change blocks in the current file only, including in
 Full file view. Use the separate arrows in the file list to switch files. File
 and change navigation are also available from the command palette.

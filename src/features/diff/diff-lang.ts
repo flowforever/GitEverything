@@ -27,6 +27,8 @@ const EXT_LANG: Record<string, string> = {
   cc: "cpp",
   cxx: "cpp",
   hpp: "cpp",
+  hxx: "cpp",
+  hh: "cpp",
   cs: "csharp",
   swift: "swift",
   php: "php",
@@ -38,6 +40,8 @@ const EXT_LANG: Record<string, string> = {
   xml: "xml",
   svg: "xml",
   json: "json",
+  jsonc: "json",
+  json5: "json",
   yaml: "yaml",
   yml: "yaml",
   toml: "toml",
@@ -92,6 +96,10 @@ const EXT_LANG: Record<string, string> = {
 // Files identified by their full name rather than an extension.
 const FILE_LANG: Record<string, string> = {
   dockerfile: "dockerfile",
+  containerfile: "dockerfile",
+  ".bashrc": "bash",
+  ".zshrc": "bash",
+  ".gitignore": "plaintext",
   makefile: "makefile",
   "cmakelists.txt": "cmake",
 };

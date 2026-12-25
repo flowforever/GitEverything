@@ -1,4 +1,4 @@
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CheckIcon, CodeIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import type { CustomLanguage } from "@/lib/settings/api";
 import { cn } from "@/lib/utils";
+import "./diff-toolbar.css";
 import { commonLanguages, languageLabel, supportedLanguages } from "./syntax";
 
 /**
@@ -23,6 +24,7 @@ export function LanguagePicker({
   autoLabel,
   onClear,
   triggerClassName,
+  compact = false,
   open: openProp,
   onOpenChange,
 }: {
@@ -34,6 +36,7 @@ export function LanguagePicker({
   autoLabel?: string;
   onClear?: () => void;
   triggerClassName?: string;
+  compact?: boolean;
   /** Controlled popover state, for callers that open the picker from elsewhere
    *  (a command-palette action). Omit for the built-in uncontrolled behavior. */
   open?: boolean;
@@ -94,8 +97,11 @@ export function LanguagePicker({
         )}
       >
         <span className="truncate">{labelOf(lang)}</span>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-2 font-mono text-[10px] text-muted-foreground">
           {lang}
+          {compact && lang === value && (
+            <CheckIcon aria-hidden className="size-3 text-primary" />
+          )}
         </span>
       </button>
     );
@@ -112,21 +118,26 @@ export function LanguagePicker({
       <PopoverTrigger
         render={
           <Button
-            variant="outline"
-            size="sm"
+            variant={compact ? "ghost" : "outline"}
+            size={compact ? "xs" : "sm"}
+            title={compact ? `Syntax: ${current}` : undefined}
             className={cn(
-              "h-7 max-w-44 justify-between gap-1.5 font-normal",
+              "max-w-44 justify-between gap-1.5 font-normal",
+              compact
+                ? "diff-toolbar-trigger h-6 max-w-32 gap-1 px-1.5"
+                : "h-7",
               triggerClassName,
             )}
           />
         }
       >
+        {compact && <CodeIcon aria-hidden className="size-3.5 shrink-0" />}
         <span className="truncate">{current}</span>
         <CaretDownIcon className="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-60 gap-0 p-0"
+        className={cn("w-60 gap-0 p-0", compact && "diff-toolbar-popup")}
         initialFocus={() => {
           searchRef.current?.focus({ preventScroll: true });
           return false;

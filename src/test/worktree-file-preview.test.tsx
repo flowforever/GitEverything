@@ -44,6 +44,17 @@ function show(path: string, embedded = false) {
 afterEach(() => vi.mocked(gitFileBase64).mockReset());
 
 describe("Changes All files worktree preview", () => {
+  it("shows accurate line numbers in unchanged Repo source", async () => {
+    const source = "first\n\nthird";
+    vi.mocked(gitFileBase64).mockResolvedValueOnce(bytes(source));
+    const { container } = show("docs/example.txt", true);
+    await screen.findByRole("button", { name: "Find in file" });
+    expect(
+      container.querySelector("[data-source-line-numbers]")?.textContent,
+    ).toBe("1\n2\n3");
+    expect(container.querySelector("pre")?.textContent).toBe(source);
+  });
+
   it("finds and advances through matches only in the selected unchanged file", async () => {
     const user = userEvent.setup();
     vi.mocked(gitFileBase64)
@@ -176,9 +187,15 @@ describe("Changes All files worktree preview", () => {
       `data:image/svg+xml;base64,${btoa(svg)}`,
     );
     const pane = screen.getByRole("region");
-    expect(pane.querySelector("svg, iframe, object, script")).toBeNull();
+    expect(
+      pane.querySelector("svg:not([aria-hidden=true]), iframe, object, script"),
+    ).toBeNull();
 
-    fireEvent.error(image);
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(pane.querySelector("[data-source-line-numbers]")).not.toBeNull();
+    expect(pane.querySelector("pre")?.textContent).toEqual(svg);
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
+    fireEvent.error(await screen.findByRole("img", { name: "icon.svg" }));
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(pane.querySelector("pre")?.textContent).toEqual(svg);
     expect(pane.querySelector("script")).toBeNull();
