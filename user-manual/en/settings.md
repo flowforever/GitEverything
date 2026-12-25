@@ -69,18 +69,25 @@ page. Enable **Developer mode**, choose **Load unpacked**, and select that
 folder. No browser store account is needed; a managed browser may block
 unpacked extensions. GitEverything does not change browser security policies.
 
-Select the connected GitLab hosts you want to allow, then visit an MR on each
-host and open the extension popup. Choose **Enable automatic sync for this site**
-to grant that specific origin access, or use **Open MR in GitEverything** for
-manual handoff. **Automatically open GitLab MRs** and **Open in background**
-control automatic navigation. MR URLs are canonicalized, transported locally,
-and constrained to the selected hosts. The browser integration does not collect
-tokens, cookies, source files, page text or unrelated browsing history.
-Non-default service ports are not supported by the existing GitLab CLI resolver.
+Configured GitLab hosts are enabled by default. The prepared extension asks
+for permission for those exact hosts at setup, and connects automatically after
+**Load unpacked**. Visit an MR or switch back to an already open MR tab to sync
+it to GitEverything; no extension popup action is needed. **Open MR in
+GitEverything** still supports manual handoff. Turn individual hosts off in
+Settings. **Automatically open GitLab MRs** is on by default and brings
+GitEverything to the foreground. Enable **Open in background** to avoid switching
+apps. MR URLs are canonicalized and sent only to the
+local app. No tokens, cookies, page text, source files, or unrelated browsing
+history are collected. Non-default service ports are not supported.
 
-Open the extension popup and click **Refresh** in Settings to check the last
-native host contact. Use **Update extension** when available and reload the
-extension in the browser. **Disconnect** revokes GitEverything's native host
+After upgrading an older extension or adding a GitLab host, choose **Update
+extension**, then reload it in the browser and allow the browser's requested
+permissions. Older installations with no selected hosts adopt the new defaults
+when the extension is updated; an existing nonempty selection is preserved.
+The first update from the old extension also adopts foreground opening; you can
+enable background opening again.
+Click **Refresh** in Settings to check the last native host contact.
+**Disconnect** revokes GitEverything's native host
 authorization; remove the extension separately in the browser. The extension
 cannot silently install itself or bypass enterprise policies.
 

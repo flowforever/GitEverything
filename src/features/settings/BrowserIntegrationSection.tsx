@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { writeClipboard } from "@/lib/clipboard";
 import { recordDiagnostic } from "@/lib/diagnostics";
-import { gitlabWorkHosts } from "@/lib/git/api/gitlab-work";
 import { useT } from "@/lib/i18n/runtime";
 import { invoke } from "@/lib/tauri/invoke";
 import { SettingsGroup, SettingsRow } from "./SettingsLayout";
@@ -21,6 +20,7 @@ type BrowserConfig = {
 type BrowserStatus = {
   supported: boolean;
   config: BrowserConfig;
+  knownHosts: string[];
   chromeRegistered: boolean;
   edgeRegistered: boolean;
   chromeLastSeen: number | null;
@@ -54,21 +54,6 @@ export function BrowserIntegrationSection() {
     queryFn: loadStatus,
     enabled: isTauri(),
     refetchOnWindowFocus: false,
-  });
-  const hosts = useQuery({
-    queryKey: ["browser-integration-hosts"],
-    networkMode: "always",
-    queryFn: async () => {
-      try {
-        const result = await gitlabWorkHosts();
-        recordDiagnostic("browser_hosts_api_loaded");
-        return result;
-      } catch (error) {
-        recordDiagnostic("browser_hosts_api_failed");
-        throw error;
-      }
-    },
-    enabled: status.data?.supported === true,
   });
   const [pending, setPending] = useState(false);
   const [guide, setGuide] = useState<InstallResult | null>(null);
@@ -142,9 +127,9 @@ export function BrowserIntegrationSection() {
     setPending(true);
     setMessage("");
     const next = { ...data.config, ...patch };
-    const known = hosts.data?.map((host) => host.toLowerCase());
+    const known = data.knownHosts.map((host) => host.toLowerCase());
     next.hosts = next.hosts.filter((host) =>
-      known?.includes(host.toLowerCase()),
+      known.includes(host.toLowerCase()),
     );
     try {
       const result = await invoke<BrowserStatus>(
@@ -265,7 +250,7 @@ export function BrowserIntegrationSection() {
         >
           <p>
             {t(
-              "Open the extension popup to verify the connection, then refresh here.",
+              "The extension connects automatically after installation. Refresh here to check the last connection.",
             )}
           </p>
         </SettingsRow>
@@ -308,7 +293,7 @@ export function BrowserIntegrationSection() {
           </div>
           <p>
             {t(
-              "Select this folder. On each GitLab site, open the extension popup and grant automatic sync only if you want it. After an update, reload the extension in the browser.",
+              "Select this folder and allow the browser permissions for configured GitLab hosts. MR sync connects automatically. After an update, reload the extension in the browser.",
             )}
           </p>
         </div>
@@ -319,8 +304,8 @@ export function BrowserIntegrationSection() {
             <Button
               variant="ghost"
               size="sm"
-              disabled={pending || hosts.isFetching}
-              onClick={() => void hosts.refetch()}
+              disabled={pending || status.isFetching}
+              onClick={() => void status.refetch()}
             >
               {t("Refresh")}
             </Button>
@@ -328,21 +313,16 @@ export function BrowserIntegrationSection() {
         >
           <p>
             {t(
-              "Allow only configured GitLab hosts. The extension also requires permission for each site in the browser.",
+              "Configured GitLab hosts are enabled by default. Turn off any host here. If you add a host, update and reload the extension.",
             )}
           </p>
         </SettingsRow>
-        {hosts.isError && (
-          <p className="p-4 text-sm text-muted-foreground">
-            {t("Could not load GitLab hosts.")}
-          </p>
-        )}
-        {hosts.data?.length === 0 && (
+        {data.knownHosts.length === 0 && (
           <p className="p-4 text-sm text-muted-foreground">
             {t("Connect GitLab in Settings → Accounts first.")}
           </p>
         )}
-        {hosts.data?.map((host) => {
+        {data.knownHosts.map((host) => {
           const enabled = data.config.hosts.includes(host.toLowerCase());
           return (
             <SettingsRow
@@ -375,7 +355,7 @@ export function BrowserIntegrationSection() {
             <Switch
               aria-label={t("Automatically open GitLab MRs")}
               checked={data.config.automatic}
-              disabled={pending || !hosts.isSuccess}
+              disabled={pending || status.isFetching}
               onCheckedChange={(automatic) => void save({ automatic })}
             />
           }
@@ -394,7 +374,7 @@ export function BrowserIntegrationSection() {
             <Switch
               aria-label={t("Open in background")}
               checked={data.config.background}
-              disabled={pending || !hosts.isSuccess}
+              disabled={pending || status.isFetching}
               onCheckedChange={(background) => void save({ background })}
             />
           }

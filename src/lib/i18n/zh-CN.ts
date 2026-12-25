@@ -18,18 +18,18 @@ export const zhCN = {
   "Setup instructions": "安装说明",
   "Native host contacted": "本地通信已连接",
   "Awaiting browser setup": "等待浏览器安装",
-  "Open the extension popup to verify the connection, then refresh here.":
-    "打开浏览器插件弹窗验证连接，然后在这里刷新。",
+  "The extension connects automatically after installation. Refresh here to check the last connection.":
+    "插件安装后自动连接。在此刷新查看最近连接时间。",
   "Complete browser setup": "完成浏览器安装",
   "In the browser extension page, enable Developer mode and select Load unpacked.":
     "在浏览器扩展页面开启 Developer mode，点击 Load unpacked。",
   "Open the browser extension page below, enable Developer mode and select Load unpacked.":
     "打开下方浏览器扩展页面，开启 Developer mode，点击 Load unpacked。",
-  "Select this folder. On each GitLab site, open the extension popup and grant automatic sync only if you want it. After an update, reload the extension in the browser.":
-    "选择此目录。访问 GitLab 后打开插件弹窗，按需授予站点自动同步权限。更新插件后，在浏览器重新加载。",
+  "Select this folder and allow the browser permissions for configured GitLab hosts. MR sync connects automatically. After an update, reload the extension in the browser.":
+    "选择此目录，允许浏览器访问已配置的 GitLab 主机。MR 同步自动连接。更新插件后，在浏览器重新加载。",
   "GitLab hosts": "GitLab 主机",
-  "Allow only configured GitLab hosts. The extension also requires permission for each site in the browser.":
-    "仅允许已配置的 GitLab 主机，浏览器插件也需要逐个站点授权。",
+  "Configured GitLab hosts are enabled by default. Turn off any host here. If you add a host, update and reload the extension.":
+    "已配置的 GitLab 主机默认开启，可在此关闭任意主机。新增主机后请更新并重新加载插件。",
   "Could not load GitLab hosts.": "无法加载 GitLab 主机。",
   "Connect GitLab in Settings → Accounts first.":
     "请先在设置 → 账号连接 GitLab。",

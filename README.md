@@ -15,7 +15,8 @@ activity from Codex and Claude Code.
 
 - **Review GitLab MRs across projects.** Open a review from My Works, a
   notification, or an MR link. On macOS and Windows, install the local Chrome or Edge
-  integration to open MRs from authorized GitLab sites without a browser store.
+  integration to automatically open MRs from configured GitLab sites after
+  local extension setup, without a browser store.
   See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
   Open Review tabs refresh in place; load a changed GitLab comparison when you're ready.

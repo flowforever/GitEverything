@@ -14,6 +14,8 @@ const EXTENSION_ID: &str = "ehafmphjmifdaihbdjbahajaaffebdja";
 const HOST: &str = "io.github.flowforever.giteverything_browser";
 const MAX_FRAME: usize = 8192;
 const MAX_QUEUE: usize = 32;
+const MAX_HOSTS: usize = 32;
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
 const INSTALL_FILES: &[(&str, &str)] = &[
     (
         "manifest.json",
@@ -65,6 +67,10 @@ pub struct BrowserConfig {
     chrome: bool,
     edge: bool,
     hosts: Vec<String>,
+    // Missing in the original opt-in schema. Only explicit installation/update
+    // migrates an existing empty legacy selection to the new default.
+    #[serde(default)]
+    disabled_hosts: Option<Vec<String>>,
     automatic: bool,
     background: bool,
 }
@@ -74,12 +80,50 @@ impl Default for BrowserConfig {
             chrome: false,
             edge: false,
             hosts: Vec::new(),
+            disabled_hosts: Some(Vec::new()),
             automatic: true,
-            background: true,
+            background: false,
         }
     }
 }
 impl BrowserConfig {
+    fn reconcile_hosts(&mut self, known: &[String], install: bool) {
+        if self.disabled_hosts.is_none() && install {
+            // A legacy empty list may be the initial installation. Updating the
+            // extension is explicit; nonempty legacy choices remain intact.
+            // Adopt foreground opening on update from the old default.
+            self.background = false;
+            self.disabled_hosts = Some(if self.hosts.is_empty() {
+                Vec::new()
+            } else {
+                known
+                    .iter()
+                    .filter(|host| !self.hosts.contains(host))
+                    .cloned()
+                    .collect()
+            });
+        }
+        if let Some(disabled) = &self.disabled_hosts {
+            self.hosts = known
+                .iter()
+                .filter(|host| !disabled.contains(host))
+                .cloned()
+                .collect();
+        } else {
+            self.hosts.retain(|host| known.contains(host));
+        }
+    }
+    fn select_hosts(&mut self, known: &[String], selected: &[String]) {
+        let mut disabled = self.disabled_hosts.take().unwrap_or_default();
+        disabled.retain(|host| !known.contains(host));
+        disabled.extend(
+            known.iter().filter(|host| !selected.contains(host)).cloned(),
+        );
+        disabled.sort();
+        disabled.dedup();
+        self.disabled_hosts = Some(disabled);
+        self.reconcile_hosts(known, false);
+    }
     fn enabled(&self, browser: Browser) -> bool {
         match browser {
             Browser::Chrome => self.chrome,
@@ -126,6 +170,45 @@ fn save_config(config: &BrowserConfig) -> Result<(), String> {
         return Err("Too many browser integration settings.".into());
     }
     atomic_write(&root()?.join("settings.json"), &data)
+}
+
+fn known_browser_hosts(hosts: Vec<String>) -> Result<Vec<String>, String> {
+    let mut known: Vec<String> = hosts
+        .into_iter()
+        .map(|host| host.to_ascii_lowercase())
+        .filter(|host| {
+            !host.is_empty()
+                && !host.contains('*')
+                && tauri::Url::parse(&format!("https://{host}/")).is_ok_and(|url| {
+                    url.host_str() == Some(host.as_str())
+                        && url.port().is_none()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.path() == "/"
+                        && url.query().is_none()
+                        && url.fragment().is_none()
+                })
+        })
+        .collect();
+    known.sort();
+    known.dedup();
+    if known.len() > MAX_HOSTS {
+        return Err("Too many configured GitLab hosts.".into());
+    }
+    Ok(known)
+}
+fn extension_manifest(known: &[String]) -> Result<Vec<u8>, String> {
+    let mut manifest: serde_json::Value = serde_json::from_str(INSTALL_FILES[0].1)
+        .map_err(|_| "Could not decode extension manifest.")?;
+    let patterns: Vec<String> = known_browser_hosts(known.to_vec())?
+        .iter()
+        .flat_map(|host| [format!("https://{host}/*"), format!("http://{host}/*")])
+        .collect();
+    manifest["host_permissions"] = serde_json::json!(patterns);
+    serde_json::to_vec_pretty(&manifest).map_err(|_| "Could not encode extension manifest.".into())
+}
+fn config_lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    CONFIG_LOCK.lock().map_err(|_| "Browser integration settings are unavailable.".into())
 }
 
 fn supported() -> bool {
@@ -255,6 +338,7 @@ fn unregister(browser: Browser, path: &Path) -> Result<(), String> {
 pub struct BrowserStatus {
     supported: bool,
     config: BrowserConfig,
+    known_hosts: Vec<String>,
     chrome_registered: bool,
     edge_registered: bool,
     chrome_last_seen: Option<u64>,
@@ -280,8 +364,7 @@ fn seen(browser: Browser) -> Option<u64> {
         .ok()
         .filter(|time| *time <= now_seconds())
 }
-fn status() -> BrowserStatus {
-    let config = read_config();
+fn status(known: &[String], config: BrowserConfig) -> BrowserStatus {
     let is_registered = |browser| {
         config.enabled(browser)
             && manifest_path(browser).is_ok_and(|path| registered(browser, &path))
@@ -290,12 +373,18 @@ fn status() -> BrowserStatus {
     let edge_registered = is_registered(Browser::Edge);
     let update_available = root().ok().is_some_and(|dir| {
         INSTALL_FILES.iter().any(|(name, text)| {
-            fs::read(dir.join("extension").join(name)).ok().as_deref() != Some(text.as_bytes())
+            let actual = fs::read(dir.join("extension").join(name)).ok();
+            if *name == "manifest.json" {
+                actual.as_deref() != extension_manifest(known).ok().as_deref()
+            } else {
+                actual.as_deref() != Some(text.as_bytes())
+            }
         })
     });
     BrowserStatus {
         supported: supported(),
         config,
+        known_hosts: known.to_vec(),
         chrome_registered,
         edge_registered,
         chrome_last_seen: chrome_registered.then(|| seen(Browser::Chrome)).flatten(),
@@ -321,7 +410,18 @@ pub async fn browser_integration_status(
     window: tauri::WebviewWindow,
 ) -> Result<BrowserStatus, String> {
     main_only(&window)?;
-    blocking(|| Ok(status())).await
+    let known = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await)?;
+    blocking(move || {
+        let _lock = config_lock()?;
+        let mut config = read_config();
+        let old_hosts = config.hosts.clone();
+        config.reconcile_hosts(&known, false);
+        if supported() && old_hosts != config.hosts && (config.chrome || config.edge) {
+            save_config(&config)?;
+        }
+        Ok(status(&known, config))
+    })
+    .await
 }
 #[tauri::command]
 pub async fn browser_integration_settings(
@@ -331,8 +431,8 @@ pub async fn browser_integration_settings(
     background: bool,
 ) -> Result<BrowserStatus, String> {
     main_only(&window)?;
-    let allowed = crate::forge::gitlab_work::gitlab_work_hosts().await;
-    if hosts.len() > 32
+    let allowed = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await)?;
+    if hosts.len() > MAX_HOSTS
         || hosts
             .iter()
             .any(|host| !allowed.iter().any(|known| known.eq_ignore_ascii_case(host)))
@@ -340,17 +440,17 @@ pub async fn browser_integration_settings(
         return Err("Select configured GitLab hosts only.".into());
     }
     blocking(move || {
+        let _lock = config_lock()?;
         let mut config = read_config();
-        config.hosts = hosts
+        let selected: Vec<String> = hosts
             .into_iter()
             .map(|host| host.to_ascii_lowercase())
             .collect();
-        config.hosts.sort();
-        config.hosts.dedup();
+        config.select_hosts(&allowed, &selected);
         config.automatic = automatic;
         config.background = background;
         save_config(&config)?;
-        Ok(status())
+        Ok(status(&allowed, config))
     })
     .await
 }
@@ -433,15 +533,23 @@ pub async fn browser_integration_install(
     browser: Browser,
 ) -> Result<InstallResult, String> {
     main_only(&window)?;
-    blocking(move || install_inner(browser)).await
+    let known = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await)?;
+    blocking(move || install_inner(browser, &known)).await
 }
-fn install_inner(browser: Browser) -> Result<InstallResult, String> {
+fn install_inner(browser: Browser, known: &[String]) -> Result<InstallResult, String> {
     if !supported() {
         return Err("Browser integration is supported on macOS and Windows.".into());
     }
+    let _lock = config_lock()?;
     let dir = root()?.join("extension");
+    let extension = extension_manifest(known)?;
     for (name, text) in INSTALL_FILES {
-        atomic_write(&dir.join(name), text.as_bytes())?;
+        let bytes = if *name == "manifest.json" {
+            extension.as_slice()
+        } else {
+            text.as_bytes()
+        };
+        atomic_write(&dir.join(name), bytes)?;
     }
     let current = std::env::current_exe().map_err(|_| "Could not locate GitEverything.")?;
     let path = current
@@ -471,6 +579,7 @@ fn install_inner(browser: Browser) -> Result<InstallResult, String> {
     )?;
     register(browser, &host_path)?;
     let mut config = read_config();
+    config.reconcile_hosts(known, true);
     config.set_enabled(browser, true);
     save_config(&config)?;
     let _ = fs::remove_file(seen_path(browser)?);
@@ -486,16 +595,22 @@ pub async fn browser_integration_remove(
     browser: Browser,
 ) -> Result<BrowserStatus, String> {
     main_only(&window)?;
-    blocking(move || remove_inner(browser)).await
+    let known = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await).ok();
+    blocking(move || remove_inner(browser, known.as_deref())).await
 }
-fn remove_inner(browser: Browser) -> Result<BrowserStatus, String> {
+fn remove_inner(browser: Browser, known: Option<&[String]>) -> Result<BrowserStatus, String> {
+    let _lock = config_lock()?;
     let mut config = read_config();
+    if let Some(known) = known {
+        config.reconcile_hosts(known, false);
+    }
     config.set_enabled(browser, false);
     // Revoke acceptance first even if the registry could not be cleaned up.
     save_config(&config)?;
     let _ = fs::remove_file(seen_path(browser)?);
     unregister(browser, &manifest_path(browser)?)?;
-    Ok(status())
+    let fallback = config.hosts.clone();
+    Ok(status(known.unwrap_or(&fallback), config))
 }
 
 #[derive(Deserialize)]
@@ -652,15 +767,24 @@ pub async fn browser_integration_take(
     window: tauri::WebviewWindow,
 ) -> Result<Vec<BrowserMr>, String> {
     main_only(&window)?;
-    blocking(take_inner).await
+    let pending = QUEUE
+        .lock()
+        .map_err(|_| "Browser handoff queue unavailable.")?
+        .len();
+    if pending == 0 {
+        return Ok(Vec::new());
+    }
+    let known = known_browser_hosts(crate::forge::gitlab_work::gitlab_work_hosts().await)?;
+    blocking(move || take_inner(&known)).await
 }
-fn take_inner() -> Result<Vec<BrowserMr>, String> {
+fn take_inner(known: &[String]) -> Result<Vec<BrowserMr>, String> {
     let mut queue = QUEUE
         .lock()
         .map_err(|_| "Browser handoff queue unavailable.")?;
     // Re-check authorization at delivery: a Settings change can revoke a host
     // while an MR is waiting for the frontend.
-    let config = read_config();
+    let mut config = read_config();
+    config.reconcile_hosts(known, false);
     Ok(queue
         .drain(..)
         .filter_map(|mr| configured_mr(&config, mr.browser, &mr.url, mr.automatic))
@@ -705,10 +829,63 @@ mod tests {
         assert!(read_frame(&mut data.as_slice()).is_none());
     }
     #[test]
+    fn defaults_enable_configured_hosts_only_and_preserve_disable_choices() {
+        let hosts = vec!["git.example.test".to_owned(), "other.example.test".to_owned()];
+        let mut config = BrowserConfig { chrome: true, ..Default::default() };
+        config.reconcile_hosts(&hosts, false);
+        assert_eq!(config.hosts, hosts);
+        assert!(configured_mr(&config, Browser::Chrome, "https://git.example.test/team/project/-/merge_requests/1", true).unwrap().foreground);
+        config.select_hosts(&hosts, &[hosts[1].clone()]);
+        assert_eq!(config.hosts, vec![hosts[1].clone()]);
+        let later = vec![hosts[1].clone(), "new.example.test".into()];
+        config.reconcile_hosts(&later, false);
+        assert_eq!(config.hosts, later);
+        config.reconcile_hosts(&hosts, false);
+        assert_eq!(config.hosts, vec![hosts[1].clone()]);
+        config.select_hosts(&hosts, &hosts);
+        assert_eq!(config.hosts, hosts);
+        config.reconcile_hosts(&[], false);
+        assert!(config.hosts.is_empty());
+    }
+
+    #[test]
+    fn legacy_empty_defaults_only_on_explicit_install_and_nonempty_selection_survives() {
+        let hosts = vec!["git.example.test".to_owned(), "other.example.test".to_owned()];
+        let mut config: BrowserConfig = serde_json::from_str(r#"{"chrome":true,"hosts":[],"automatic":false,"background":false}"#).unwrap();
+        assert!(config.disabled_hosts.is_none());
+        config.reconcile_hosts(&hosts, false);
+        assert!(config.hosts.is_empty());
+        config.reconcile_hosts(&hosts, true);
+        assert_eq!(config.hosts, hosts);
+        assert!(!config.automatic);
+        assert!(!config.background);
+        let mut config: BrowserConfig = serde_json::from_str(r#"{"chrome":true,"hosts":["git.example.test"],"background":true}"#).unwrap();
+        config.reconcile_hosts(&hosts, true);
+        assert_eq!(config.hosts, vec![hosts[0].clone()]);
+        assert!(!config.background);
+        config.background = true;
+        config.reconcile_hosts(&hosts, true);
+        assert!(config.background);
+    }
+
+    #[test]
+    fn extension_manifest_scopes_required_permissions_to_exact_configured_hosts() {
+        let known = known_browser_hosts(vec!["Git.Example.test".into(), "git.example.test".into(), "*.example.test".into(), "evil.example/path".into(), "git.example.test:8443".into()]).unwrap();
+        assert_eq!(known, vec!["git.example.test".to_owned()]);
+        let manifest: serde_json::Value = serde_json::from_slice(&extension_manifest(&known).unwrap()).unwrap();
+        assert_eq!(manifest["host_permissions"], serde_json::json!(["https://git.example.test/*", "http://git.example.test/*"]));
+        assert!(manifest.get("optional_host_permissions").is_none());
+        assert!(!manifest["permissions"].as_array().unwrap().iter().any(|p| p == "tabs" || p == "cookies"));
+        let empty: serde_json::Value = serde_json::from_slice(&extension_manifest(&[]).unwrap()).unwrap();
+        assert_eq!(empty["host_permissions"], serde_json::json!([]));
+    }
+
+    #[test]
     fn exact_host_opt_in_and_canonical_identity() {
         let mut c = BrowserConfig {
             chrome: true,
             hosts: vec!["gitlab.example.com".into()],
+            background: true,
             ..Default::default()
         };
         let url =
