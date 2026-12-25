@@ -356,7 +356,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Find TypeScript and JavaScript references and open pinned dependency definitions from review, commit, and working diffs",
+      "Find TypeScript and JavaScript references, reveal unchanged definition files, and open pinned dependency definitions from review, commit, and working diffs",
   },
   {
     group: "Pull requests & review",

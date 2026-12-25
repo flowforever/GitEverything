@@ -35,7 +35,7 @@ Markdown 的 **Preview** 支持常见 Mermaid `flowchart` 和 `graph` 代码块�
 
 右键点击 Diff 中的 TS/JS 符号，选择 **Find References**。右侧会标明当前查的是 **HEAD**、**Index** 还是 **Working copy**。点一条引用可在 Peek 查看，不离开 Changes，也不会暂存或修改任何文件。
 
-同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
+同一菜单的 **Go to definition** 可直接打开当前版本唯一定位的未改动文件，在 **All files** 中选中该文件并定位定义行；其他本地结果仍使用 Peek，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析Working copy中的源码。 当共享 build config 缺失时，若子项目的 TypeScript 配置明确指定了 declaration-only 输出、源码目录和包含／排除规则，仍可解析未 Build 的 workspace Package；引用结果标记为部分覆盖。
 

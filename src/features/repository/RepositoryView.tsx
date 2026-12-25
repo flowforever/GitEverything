@@ -53,6 +53,10 @@ import { LocalIssueView } from "@/features/issues/LocalIssueView";
 import { RemoteIssueView } from "@/features/issues/RemoteIssueView";
 import { ProjectsBoardPanel } from "@/features/projects/ProjectsBoardPanel";
 import { CreateLocalPrDialog } from "@/features/pulls/CreateLocalPrDialog";
+import {
+  DefinitionSourceOpenContext,
+  useDefinitionSourceOpening,
+} from "@/features/pulls/definition/open-unchanged-source";
 import { LocalPrView } from "@/features/pulls/LocalPrView";
 import type { PrDiffSearchHandle } from "@/features/pulls/PrDiffSearch";
 import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
@@ -105,6 +109,7 @@ import {
 import { useContainerWidth } from "@/lib/use-container-width";
 import { cn } from "@/lib/utils";
 import { ChangesPanel } from "./ChangesPanel";
+import { useWorkingPathVisibility } from "./hidden-working-paths";
 import { InsightsPanel } from "./insights/InsightsPanel";
 import { OpRecoveryBanner } from "./OpRecoveryBanner";
 import { PrCreateBanner } from "./PrCreateBanner";
@@ -258,6 +263,26 @@ export function RepositoryView({
   const [followHighlight, setFollowHighlight] =
     useState<AgentFollowHighlight | null>(null);
   const status = useRepoStatus(repoPath ?? "");
+  const definitionVisibility = useWorkingPathVisibility(
+    repoPath ?? "",
+    repoTab === "changes",
+  );
+  const definitionOpening = useDefinitionSourceOpening((target) => {
+    if (
+      target.repoPath !== repoPath ||
+      target.sha !== "worktree" ||
+      definitionVisibility.ruleFor(target.path) ||
+      !status.isSuccess ||
+      status.isPlaceholderData ||
+      status.data.entries.some(
+        (entry) => entry.path === target.path || entry.origPath === target.path,
+      )
+    )
+      return false;
+    useUiStore.getState().selectFile(null);
+    setFilePreview({ repo: target.repoPath, path: target.path });
+    return true;
+  });
   const worktreeSearchRef = useRef<HTMLDivElement>(null);
   const worktreeGlobalFind = useRef<PrDiffSearchHandle>(null);
   const worktreeSnapshot = useMemo<RepoSearchSnapshot | null>(
@@ -912,27 +937,33 @@ export function RepositoryView({
             {/* The reveal lands ~300 ms after the fallback commits (react-dom's
                 fallback throttle), so the fallback must equal DiffViewer's
                 settled empty state or first open lands in two steps. */}
-            <RepoGlobalFindContext
-              value={(seed) => worktreeGlobalFind.current?.show(seed) ?? false}
-            >
-              <div ref={worktreeSearchRef} className="h-full min-h-0 min-w-0">
-                <Suspense
-                  fallback={<DiffRestingFallback repoPath={repoPath} />}
-                >
-                  <DiffViewer
-                    repoPath={repoPath}
-                    followHighlight={followHighlight}
-                    browsingRows={
-                      browseRows?.repoPath === repoPath ? browseRows.rows : null
-                    }
-                    previewPath={
-                      filePreview?.repo === repoPath ? filePreview.path : null
-                    }
-                    onClosePreview={() => setFilePreview(null)}
-                  />
-                </Suspense>
-              </div>
-            </RepoGlobalFindContext>
+            <DefinitionSourceOpenContext.Provider value={definitionOpening}>
+              <RepoGlobalFindContext
+                value={(seed) =>
+                  worktreeGlobalFind.current?.show(seed) ?? false
+                }
+              >
+                <div ref={worktreeSearchRef} className="h-full min-h-0 min-w-0">
+                  <Suspense
+                    fallback={<DiffRestingFallback repoPath={repoPath} />}
+                  >
+                    <DiffViewer
+                      repoPath={repoPath}
+                      followHighlight={followHighlight}
+                      browsingRows={
+                        browseRows?.repoPath === repoPath
+                          ? browseRows.rows
+                          : null
+                      }
+                      previewPath={
+                        filePreview?.repo === repoPath ? filePreview.path : null
+                      }
+                      onClosePreview={() => setFilePreview(null)}
+                    />
+                  </Suspense>
+                </div>
+              </RepoGlobalFindContext>
+            </DefinitionSourceOpenContext.Provider>
           </TabPanel>
           <TabPanel active={repoTab === "history"}>
             {deferredCommitHash ? (

@@ -11,6 +11,8 @@ import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveReviewDefinition } from "@/features/pulls/definition/review-definition-engine";
+import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
 import {
   parseMrChatFileReference,
   useMrChatFileNavigation,
@@ -81,6 +83,8 @@ const clients: QueryClient[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   stubCanvas();
+  // jsdom does not implement Range layout; native source line navigation does.
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   snapshot.mockResolvedValue(listing);
   vi.mocked(gitObjectsPresent).mockResolvedValue(false);
   vi.mocked(gitPrSnapshotFile).mockResolvedValue(bytes("unchanged source\n"));
@@ -282,7 +286,7 @@ describe("MR chat file references", () => {
   );
 });
 
-function FilesHarness() {
+function FilesHarness({ definitionPatch }: { definitionPatch?: string } = {}) {
   const [path, setPath] = useState("src/entry.ts");
   const navigation = useMrChatFileNavigation({
     ...SCOPE,
@@ -345,7 +349,7 @@ function FilesHarness() {
         onSelectPath={setPath}
         fileDiff={{
           filePath: path,
-          text: patch(path),
+          text: definitionPatch ?? patch(path),
           isBinary: false,
           isTruncated: false,
         }}
@@ -363,6 +367,112 @@ function FilesHarness() {
     </>
   );
 }
+
+describe("definition navigation through the shared MR file pane", () => {
+  it("opens the resolved unchanged target and selects its visible tree row", async () => {
+    class DefinitionWorker {
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      onerror = null;
+      postMessage(input: ReviewDefinitionInput) {
+        queueMicrotask(() =>
+          this.onmessage?.({
+            data: { result: resolveReviewDefinition(input) },
+          }),
+        );
+      }
+      terminate() {
+        this.onmessage = null;
+      }
+    }
+    vi.stubGlobal("Worker", DefinitionWorker);
+    const oldCaret = Object.getOwnPropertyDescriptor(
+      document,
+      "caretPositionFromPoint",
+    );
+    const line = "export const result = total();";
+    const entry = 'import { total } from "./context";\n' + line + "\n";
+    const target = "// source\nexport function total() { return 42; }";
+    vi.mocked(gitPrSnapshotFile).mockImplementation(
+      async (_repo, head, path) => {
+        expect(head).toBe(HEAD);
+        return bytes(
+          path === "src/context.ts"
+            ? target
+            : path === "src/entry.ts"
+              ? entry
+              : "",
+        );
+      },
+    );
+    const definitionPatch =
+      'diff --git a/src/entry.ts b/src/entry.ts\n--- a/src/entry.ts\n+++ b/src/entry.ts\n@@ -1,2 +1,2 @@\n import { total } from "./context";\n-export const result = 0;\n+' +
+      line +
+      "\n";
+    vi.mocked(gitPrSnapshotComparison).mockImplementation(
+      async (_repo, _number, head, path) => ({
+        baseSha: BASE,
+        headSha: head,
+        oldPath: path,
+        newPath: path,
+        before: bytes(
+          'import { total } from "./context";\nexport const result = 0;\n',
+        ),
+        after: bytes(entry),
+        patch: definitionPatch,
+      }),
+    );
+    try {
+      render(<FilesHarness definitionPatch={definitionPatch} />, {
+        wrapper: wrapper(),
+      });
+      // Use the actual DOM hit position for the imported symbol in the after side.
+      const row = await waitFor(
+        () => {
+          const diff = screen.getByRole("group", {
+            name: "Diff of src/entry.ts",
+          });
+          const match = [...diff.querySelectorAll("[data-template]")].find(
+            (element) =>
+              element.textContent?.includes(line) &&
+              element.closest(`[data-diff-head-sha="${HEAD}"]`),
+          );
+          expect(match).toBeTruthy();
+          return match!;
+        },
+        { timeout: 8000 },
+      );
+      const walker = document.createTreeWalker(row!, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node && !node.textContent?.includes("total"))
+        node = walker.nextNode();
+      expect(node).toBeTruthy();
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: node,
+          offset: node!.textContent!.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(row!);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+      const source = await screen.findByRole(
+        "region",
+        { name: "Source of src/context.ts" },
+        { timeout: 5000 },
+      );
+      await waitFor(() => expect(source).toHaveTextContent("return 42"));
+      expect(
+        await screen.findByRole("treeitem", { name: /context.ts/ }),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("region", { name: "Definition" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      if (oldCaret)
+        Object.defineProperty(document, "caretPositionFromPoint", oldCaret);
+      else Reflect.deleteProperty(document, "caretPositionFromPoint");
+    }
+  }, 15000);
+});
 
 describe("chat navigation through the shared MR file pane", () => {
   it("opens MR search results at the old-side line and reveals their file without an AI session", async () => {
@@ -403,7 +513,6 @@ describe("chat navigation through the shared MR file pane", () => {
     expect(snapshot).not.toHaveBeenCalled();
   });
   it("opens an unchanged search match in the real file pane at its pinned head", async () => {
-    Range.prototype.getBoundingClientRect ??= () => new DOMRect();
     vi.mocked(gitPrSnapshotFile).mockImplementation(
       async (_repo, _head, path) =>
         bytes(

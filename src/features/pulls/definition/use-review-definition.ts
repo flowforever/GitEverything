@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
@@ -18,6 +18,10 @@ import type { RemoteLens } from "@/lib/git/types";
 import { loadSettings } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { loadPackageSource } from "./load-package-source";
+import {
+  canOpenDefinitionSource,
+  DefinitionSourceOpenContext,
+} from "./open-unchanged-source";
 import { prioritizeReferenceSources } from "./prioritize-reference-sources";
 import { prioritizePackageRepos } from "./registered-package-catalog";
 import { verifiedRegistryOrigin } from "./registry-package-origin";
@@ -188,6 +192,7 @@ function resolveInWorker(
 
 export function useReviewDefinition(scope: DefinitionScope) {
   const client = useQueryClient();
+  const sourceOpening = useContext(DefinitionSourceOpenContext);
   const nextVisit = useRef(0);
   const active = useRef<AbortController | null>(null);
   const [result, setResult] = useState<{
@@ -897,6 +902,30 @@ export function useReviewDefinition(scope: DefinitionScope) {
               ? "partial"
               : "success";
           reason = undefined;
+          const target = localTargets[0];
+          if (
+            !mode &&
+            !from &&
+            !output.partial &&
+            output.targets.length === 1 &&
+            targets.length === 1 &&
+            target &&
+            target.path !== path &&
+            known.has(target.path) &&
+            canOpenDefinitionSource(
+              position.side,
+              sha,
+              scope.local ? scope.local.new : scope.headSha,
+            ) &&
+            sourceOpening?.open({ ...target, repoPath: scope.repoPath, sha })
+          ) {
+            recordNavigationDiagnostic({
+              mode: navigationMode,
+              stage: "source",
+              outcome: "started",
+            });
+            return true;
+          }
           remember(
             {
               side: position.side,
