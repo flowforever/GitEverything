@@ -4,7 +4,7 @@
 
 ![Changes 中的文件选择、按行暂存与代码 Diff](../assets/screenshots/core-changes.webp)
 
-![Tools 中的编辑器、终端和历史入口](../assets/screenshots/changes-tools-01543.webp)
+![Tools 中的历史、文件管理器和终端入口](../assets/screenshots/changes-tools-01543.webp)
 
 在 **工具 → 代码与历史** 可以用已配置的编辑器打开当前工作树、在终端打开，或选择 **查看历史**。未配置编辑器时会显示 **在文件管理器中显示**。即使有未提交的改动，这些操作也能使用，且始终针对当前标签页的工作树。
 

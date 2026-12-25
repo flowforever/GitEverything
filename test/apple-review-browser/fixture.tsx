@@ -32,6 +32,7 @@ import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import "@/features/pulls/review-workbench.css";
+import type { PrSnapshotComparison } from "@/lib/git/api/pr-snapshot";
 import type { FileDiff } from "@/lib/git/types";
 import { branchRulesOptions, sharedBranchRulesOptions } from "@/lib/branch-rules/queries";
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
@@ -74,8 +75,20 @@ if (query.get("theme") === "dark")
   document.documentElement.classList.add("dark");
 
 installTransport({
-  async invoke<T>(command: string): Promise<T> {
+  async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    if (inlineDiscussion && command === "git_pr_snapshot_comparison") {
+      const path = args?.filePath;
+      if (
+        args?.repoPath !== repoPath ||
+        args?.number !== identity.number ||
+        args?.headSha !== headSha ||
+        args?.lens !== "origin" ||
+        typeof path !== "string" ||
+        !files.some((file) => file.path === path)
+      ) throw new Error("Unexpected fixture snapshot identity");
+      return fixtureSnapshotComparison(path) as T;
+    }
     if (productionReview && conversationData.has(command)) return conversationData.get(command) as T;
     if (documentation && command === "repo_origin_path")
       return { path: identity.repoFullName, host: identity.host, authority: identity.host, provider: "gitlab" } as T;
@@ -154,6 +167,34 @@ function patch(path: string) {
   );
   return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,64 +1,64 @@\n${rows.join("\n")}\n`;
 }
+// This full-context fixture uses exactly the displayed hunk, including the
+// replacement at line 13. Both versions end in a newline and contain 64 rows.
+function fixtureSnapshotComparison(path: string): PrSnapshotComparison {
+  const displayed = patch(path);
+  const rows = displayed.split("\n").slice(5, -1);
+  const bytes = (excluded: "+" | "-") => {
+    const text = rows
+      .filter((row) => row[0] !== excluded)
+      .map((row) => row.slice(1))
+      .join("\n") + "\n";
+    return {
+      base64: btoa(text),
+      size: new TextEncoder().encode(text).length,
+      mime: null,
+      tooLarge: false,
+    };
+  };
+  return {
+    baseSha: "b".repeat(40),
+    headSha,
+    oldPath: path,
+    newPath: path,
+    before: bytes("+"),
+    after: bytes("-"),
+    patch: displayed,
+  };
+}
+
 const conversationData = productionReview
   ? conversationReads({
       ...identity,
