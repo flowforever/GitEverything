@@ -37,6 +37,15 @@ function lineEnd(text: string, offset: number) {
   return next < 0 ? text.length : next;
 }
 
+// A vertical UTF-16 column can land between a surrogate pair. Snap to the
+// preceding scalar boundary while preserving the original preferred column.
+function scalarBoundary(text: string, offset: number): number {
+  return /[\uD800-\uDBFF]/.test(text[offset - 1] ?? "") &&
+    /[\uDC00-\uDFFF]/.test(text[offset] ?? "")
+    ? offset - 1
+    : offset;
+}
+
 /** Source positions are UTF-16 offsets in the painted text, independent of
  * syntax-token spans, search marks and the sibling line-number gutter. */
 export function sourceCaretMove(
@@ -75,12 +84,15 @@ export function sourceCaretMove(
     case "up": {
       if (!start) return 0;
       const prevEnd = start - 1;
-      return Math.min(prevEnd, lineStart(text, prevEnd) + col);
+      return scalarBoundary(
+        text,
+        Math.min(prevEnd, lineStart(text, prevEnd) + col),
+      );
     }
     case "down": {
       if (end === text.length) return text.length;
       const next = end + 1;
-      return Math.min(lineEnd(text, next), next + col);
+      return scalarBoundary(text, Math.min(lineEnd(text, next), next + col));
     }
     case "wordLeft": {
       const prefix = text.slice(0, offset);

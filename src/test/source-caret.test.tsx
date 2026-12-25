@@ -23,6 +23,33 @@ describe("source caret", () => {
     expect(sourceCaretMove(text, 13, "up", 4)).toBe(8);
     expect(sourceCaretMove("a😀b", 1, "right")).toBe(3);
     expect(sourceCaretMove("a😀b", 3, "left")).toBe(1);
+    const vertical = "ab\n😀x\nab";
+    const down = sourceCaretMove(vertical, 1, "down", 1);
+    expect(down).toBe(3);
+    expect(sourceCaretMove(vertical, down, "right")).toBe(5);
+    expect(sourceCaretMove(vertical, down, "down", 1)).toBe(8);
+    expect(sourceCaretMove(vertical, 8, "up", 1)).toBe(3);
+    expect(sourceCaretMove(vertical, 3, "up", 1)).toBe(1);
+  });
+
+  it("selects a complete non-BMP character after vertical movement", () => {
+    const code = "ab\n😀x\nab";
+    const { container } = render(
+      <HighlightedCode path="sample.txt" content={code} lineNumbers />,
+    );
+    const pre = container.querySelector("pre") as HTMLPreElement;
+    pre.focus();
+    fireEvent.keyDown(pre, { key: "ArrowRight" });
+    expect(offset(pre)).toBe(1);
+    fireEvent.keyDown(pre, { key: "ArrowDown" });
+    expect(offset(pre)).toBe(3);
+    fireEvent.keyDown(pre, { key: "ArrowRight", shiftKey: true });
+    expect(document.getSelection()?.toString()).toBe("😀");
+    fireEvent.keyDown(pre, { key: "ArrowDown" });
+    fireEvent.keyDown(pre, { key: "ArrowLeft" });
+    fireEvent.keyDown(pre, { key: "ArrowUp" });
+    expect(offset(pre)).toBe(3);
+    document.getSelection()?.removeAllRanges();
   });
 
   it("places the caret at a glyph hit, moves and selects inside the immutable highlighted source", async () => {
