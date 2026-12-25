@@ -7,11 +7,16 @@ import {
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { conversationReads } from "./conversation-fixture-data";
 import "@/App.css";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { DetailRailRow } from "@/components/detail-rail";
+import { PanelPortalBoundary } from "@/components/panel-portal";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { VerticalWorkTitleBar, WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
+import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { Button } from "@/components/ui/button";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
 import { MrChatPane } from "@/features/pulls/mr-chat/MrChatPane";
@@ -22,11 +27,17 @@ import {
   type PrDiffSearchHandle,
 } from "@/features/pulls/PrDiffSearch";
 import { PrFilesTree } from "@/features/pulls/PrFilesTree";
+import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import "@/features/pulls/review-workbench.css";
 import type { FileDiff } from "@/lib/git/types";
+import { branchRulesOptions, sharedBranchRulesOptions } from "@/lib/branch-rules/queries";
+import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
+import { queryClient } from "@/lib/query-client";
+import { useUiStore } from "@/lib/stores/ui";
+import { commitTheme } from "@/lib/theme";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
@@ -36,6 +47,8 @@ const query = new URLSearchParams(location.search);
 const mode = query.get("mode") ?? "mr";
 const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
+const documentation = query.get("docs") === "1";
+const conversation = documentation && mode === "conversation";
 const source = "feat/workspace-navigation/resolver-and-package-source-mapping";
 const identity = {
   host: "git.example.test",
@@ -45,8 +58,8 @@ const identity = {
 const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
-if (docked) {
-  useDiffLayoutStore.setState({ mrChatCollapsed: false });
+if (docked || conversation) {
+  useDiffLayoutStore.setState({ mrChatCollapsed: conversation });
   // The synthetic MR has no saved local sessions; never touch a real store.
   useMrChatStore.setState({ hydrated: true });
 }
@@ -57,16 +70,69 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    if (conversation && conversationData.has(command)) return conversationData.get(command) as T;
+    if (documentation && command === "repo_origin_path")
+      return { path: identity.repoFullName, host: identity.host, authority: identity.host, provider: "gitlab" } as T;
+    if (documentation && command === "agent_progress_settings")
+      return { scopeRoots: [], autoTrackRegistered: false } as T;
     throw new Error(`Unexpected fixture command: ${command}`);
   },
 });
-const client = new QueryClient({
+const client = documentation ? queryClient : new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
-client.setQueryData(settingsKeys.settings, {
-  ...DEFAULT_SETTINGS,
+if (documentation) client.setDefaultOptions({ queries: { retry: false } });
+const fixtureSettings = {
+  ...structuredClone(DEFAULT_SETTINGS),
   diffFileListCollapsed: false,
-});
+  autoCheckUpdates: false,
+  seenGuideNudge: true,
+  theme: query.get("theme") === "dark" ? ("dark" as const) : ("light" as const),
+  recentRepos: documentation
+    ? [{
+      name: "project", repoName: "project", path: repoPath,
+      owner: "team", host: identity.host, provider: "gitlab" as const,
+      visibility: "private" as const, isFork: false,
+      lastOpenedAt: "2026-10-01T08:00:00Z",
+    }]
+    : DEFAULT_SETTINGS.recentRepos,
+};
+client.setQueryData(settingsKeys.settings, fixtureSettings);
+if (documentation) {
+  commitTheme(fixtureSettings);
+  if (conversation) {
+    client.setQueryData(branchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
+    client.setQueryData(sharedBranchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
+  }
+  localStorage.setItem(
+    "giteverything.work-tab-layout",
+    JSON.stringify({
+      vertical: true,
+      railCollapsed: layout === "compact",
+      railWidth: 216,
+      queuesCollapsed: false,
+    }),
+  );
+  const store = useUiStore.getState();
+  store.openRepo({ root: repoPath, name: "project" });
+  for (const [number, title] of [
+    [38, "Refine document preview"],
+    [42, "Resolve package sources"],
+  ] as const) {
+    store.openPr({
+      kind: "remote",
+      ref: String(number),
+      repoPath,
+      repoName: "project",
+      section: conversation ? "conversation" : "files",
+      document: {
+        ...identity,
+        number, title, repoPath, repoName: "project",
+        url: `https://git.example.test/team/project/-/merge_requests/${number}`,
+      },
+    });
+  }
+}
 const files = [
   { path: "src/navigation/resolve.ts", additions: 1, deletions: 1 },
   { path: "src/navigation/snapshot.ts", additions: 1, deletions: 1 },
@@ -81,6 +147,68 @@ function patch(path: string) {
   );
   return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,64 +1,64 @@\n${rows.join("\n")}\n`;
 }
+const conversationData = conversation
+  ? conversationReads({
+      ...identity,
+      source,
+      url: mrUrl,
+      headSha,
+      files,
+      diff: files.map(({ path }) => patch(path)).join(""),
+    })
+  : new Map<string, unknown>();
+
+// Documentation mode mounts the same real desktop shell components as the
+// desktop layout fixture. Ordinary geometry cases retain their size-only rail.
+function DocumentationFrame({ children }: { children: ReactNode }) {
+  const tabs = useWorkTabLayout();
+  return (
+    <TooltipProvider>
+      <PanelPortalBoundary>
+        <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+          <VerticalWorkTitleBar
+            native={false}
+            collapsed={tabs.railCollapsed}
+            title="Resolve package sources"
+            bindings={new Map()}
+            onSwitchLayout={tabs.cycleLayout}
+            dockDragActive={false}
+          />
+          <div className="gd-desktop-frame flex min-h-0 flex-1">
+            <WorkDocumentBar
+              vertical={tabs.vertical}
+              collapsed={tabs.railCollapsed}
+              railWidth={tabs.railWidth}
+              onResizeRail={tabs.setRailWidth}
+              onSwitchLayout={tabs.cycleLayout}
+              showWorkQueues={false}
+              queuesCollapsed={tabs.queuesCollapsed}
+              onToggleQueues={tabs.toggleQueues}
+            />
+            <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+              {children}
+            </div>
+          </div>
+        </div>
+      </PanelPortalBoundary>
+    </TooltipProvider>
+  );
+}
+
+function ReviewFrame({ children }: { children: ReactNode }) {
+  if (documentation) return <DocumentationFrame>{children}</DocumentationFrame>;
+  return (
+    <div className="gd-desktop-shell flex h-dvh min-h-0 gap-2">
+      <div
+        aria-hidden
+        className="shrink-0"
+        style={{ width: layout === "compact" ? 68 : 212 }}
+      />
+      {children}
+    </div>
+  );
+}
+
 function Fixture() {
   const [path, setPath] = useState(files[0].path);
   const search = useRef<PrDiffSearchHandle>(null);
@@ -97,14 +225,7 @@ function Fixture() {
   };
   return (
     <QueryClientProvider client={client}>
-      <div className="gd-desktop-shell flex h-dvh min-h-0 gap-2">
-        {/* Size-only rail reservation: the shell fixture checks the real app rail.
-            All pane/tree/file controls below are production components. */}
-        <div
-          aria-hidden
-          className="shrink-0"
-          style={{ width: layout === "compact" ? 68 : 212 }}
-        />
+      <ReviewFrame>
         <section
           className="review-workbench review-workbench-panes flex min-h-0 min-w-0 flex-1"
           data-fixture
@@ -276,11 +397,21 @@ function Fixture() {
             </MrChatPane>
           )}
         </section>
-      </div>
+      </ReviewFrame>
     </QueryClientProvider>
   );
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing fixture mount");
-createRoot(root).render(<Fixture />);
+createRoot(root).render(
+  conversation ? (
+    <QueryClientProvider client={client}>
+      <DocumentationFrame>
+        <RemotePrView repoPath={repoPath} number={identity.number} />
+      </DocumentationFrame>
+    </QueryClientProvider>
+  ) : (
+    <Fixture />
+  ),
+);

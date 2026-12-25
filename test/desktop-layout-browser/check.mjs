@@ -171,36 +171,63 @@ try {
     })()`,
   });
   const compositorState = `(() => {
-    const active = CSS.supports("selector(:active-view-transition)") &&
-      document.documentElement.matches(":active-view-transition");
-    const finite = document.getAnimations().filter(animation =>
-      animation.effect && Number.isFinite(animation.effect.getComputedTiming().endTime) &&
-      (animation.pending || animation.playState === "running")
-    ).map(animation => animation.animationName || animation.transitionProperty || animation.id || "animation");
-    return { ...window.__geFixtureTransitions, active, finite };
+    const root = document.documentElement;
+    const active = CSS.supports("selector(:active-view-transition)") && root.matches(":active-view-transition");
+    const previous = active ? getComputedStyle(root, "::view-transition-old(root)") : null;
+    const incoming = active ? getComputedStyle(root, "::view-transition-new(root)") : null;
+    // Only the visible compositor matters. Rapid pre-mount store navigation
+    // may leave a skipped transaction's finished promise pending on Chrome;
+    // treat it as diagnostic, not as evidence of overlapping painted content.
+    const snapshotSafe = !active || (previous?.display === "none" && incoming?.animationName === "none" && incoming?.opacity === "1");
+    const visible = element => {
+      if (!(element instanceof Element) || !element.isConnected) return false;
+      const r = element.getBoundingClientRect(), style = getComputedStyle(element);
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.x < innerWidth && r.y < innerHeight && style.visibility !== "hidden" && style.display !== "none" && style.opacity !== "0" && !element.closest('[hidden],[inert],[aria-hidden="true"]');
+    };
+    const finite = document.getAnimations().filter(animation => {
+      const effect = animation.effect;
+      if (!effect || !Number.isFinite(effect.getComputedTiming().endTime) || animation.playState !== "running") return false;
+      const element = effect.target;
+      const pseudo = effect.pseudoElement;
+      if (pseudo?.includes("view-transition")) return !snapshotSafe;
+      // A delay/pending animation has not painted any progress; the consecutive
+      // rendering opportunities below still detect it when it starts painting.
+      return visible(element) && effect.getComputedTiming().progress !== null;
+    }).map(animation => animation.animationName || animation.transitionProperty || animation.id || "animation");
+    // Require the actual visible document geometry and text to be unchanged
+    // across rendered frames. The signature contains only synthetic fixture
+    // data and is not emitted into logs; the short hash detects stale swaps.
+    const bounds = [...document.querySelectorAll(".gd-desktop-content, .work-vertical-tabs, button, input, select, textarea, h1, h2")].filter(visible).map(e => {
+      const r = e.getBoundingClientRect();
+      return [r.x,r.y,r.width,r.height].map(n=>Math.round(n*10)).join(",");
+    }).join(";");
+    let hash = 0;
+    for (const char of document.body.innerText) hash = Math.imul(31, hash) + char.charCodeAt(0) | 0;
+    return { ...window.__geFixtureTransitions, active, snapshotSafe, oldDisplay:previous?.display ?? null, newAnimation:incoming?.animationName ?? null, finite, signature:hash + ":" + bounds };
   })()`;
   async function waitForCompositor(surface) {
     const first = await evaluate(compositorState);
-    const settled = await until(async () => {
-      // Observe two actual rendering opportunities, including transitions that
-      // took their old-view snapshot before the target DOM was mounted.
-      const result = await evaluate(`(async () => {
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        return ${compositorState};
-      })()`);
-      return (
-        result.pending === 0 &&
-        !result.active &&
-        result.finite.length === 0 &&
-        result
-      );
-    }, `${surface} compositor idle`);
-    assert.equal(settled.pending, 0);
-    assert.equal(settled.active, false);
+    let last = first;
+    const brief = ({signature, ...state}) => ({...state, signatureLength:signature.length});
+    let settled;
+    try {
+      settled = await until(async () => {
+        const frames = await evaluate(`(async () => {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const a = ${compositorState};
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          return [a, ${compositorState}];
+        })()`);
+        const [a, b] = frames;
+        last = b;
+        return a.snapshotSafe && b.snapshotSafe && a.finite.length === 0 && b.finite.length === 0 && a.signature === b.signature && b;
+      }, `${surface} compositor idle`);
+    } catch (error) {
+      throw new Error(`${surface} did not settle: ${JSON.stringify(brief(last))}`, {cause:error});
+    }
+    assert.ok(settled.snapshotSafe, JSON.stringify(brief(settled)));
     assert.deepEqual(settled.finite, []);
-    console.log(
-      `${surface}: navigation compositor ${JSON.stringify(first)} -> ${JSON.stringify(settled)}`,
-    );
+    console.log(`${surface}: navigation compositor ${JSON.stringify(brief(first))} -> ${JSON.stringify(brief(settled))}`);
   }
 
   const captureDir = process.env.GE_DESKTOP_CAPTURE_DIR;
@@ -235,6 +262,9 @@ try {
         () => evaluate('!!document.querySelector("[data-my-work-url]")'),
         "actual My Works rows",
       );
+    }
+    if (surface === "repositories") {
+      await until(() => evaluate(`!!document.querySelector('ul[aria-label="All worktrees"]') && document.querySelector('ul[aria-label="All worktrees"]').textContent.includes("feat/nav")`), "actual linked Worktree row");
     }
     if (surface === "settings") {
       await until(
@@ -369,6 +399,61 @@ try {
     console.log(
       `${surface} / ${layout} ${width}x${height}: ${JSON.stringify(geometry)}`,
     );
+  }
+  const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
+  if (docsDir) {
+    await mkdir(docsDir, {recursive:true});
+    const settingCases = [
+      ["general", "General", "App behavior"],
+      ["keyboard", "Keyboard", "Filter shortcuts"],
+      ["about", "About", "App version"],
+      ["ai", "AI", "AI provider"],
+      ["mcp-servers", "MCP servers", "Add server"],
+      ["commands", "Slash commands", "Add command"],
+      ["automations", "Automations", "On commit"],
+      ["agent-integrations", "Agent integrations", "Codex"],
+    ];
+    async function docsNavigate(query) {
+      const url = fixture + query;
+      await send("Emulation.setDeviceMetricsOverride", {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+      const result = await send("Page.navigate", {url});
+      assert.ok(!result.errorText, result.errorText);
+      await until(() => evaluate(`document.fonts.status === "loaded" && location.href === ${JSON.stringify(url)} && !!document.querySelector(".gd-desktop-content")`), `documentation fixture ${query}`);
+    }
+    async function docsCapture(name) {
+      await waitForCompositor(name);
+      const screenshot = await send("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
+      await writeFile(path.join(docsDir, name + ".png"), Buffer.from(screenshot.data,"base64"));
+    }
+    for (const [panel, heading, anchor] of settingCases) {
+      await docsNavigate(`?page=settings&layout=vertical&panel=${panel}&docs=settings`);
+      await until(() => evaluate(`document.querySelector(".gd-desktop-content h1")?.textContent === ${JSON.stringify(heading)} && (document.querySelector(".gd-desktop-content main")?.innerText.includes(${JSON.stringify(anchor)}) || !!document.querySelector('[aria-label="Filter shortcuts"]'))`), `actual ${heading} settings controls`);
+      if (panel === "about") {
+        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("0.15.100") && document.querySelector(".gd-desktop-content main").innerText.includes("git 2.49.0")`), "synthetic tooling and app version loaded");
+      }
+      if (panel === "agent-integrations") {
+        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("Claude Code") && [...document.querySelectorAll(".gd-desktop-content main button")].filter(e=>e.textContent.trim()==="Disconnect").length === 2`), "real connected-agent controls");
+      }
+      if (panel === "commands") {
+        await evaluate(`[...document.querySelectorAll(".gd-desktop-content main button")].find(e=>e.textContent.trim()==="Add command")?.click()`);
+        await until(() => evaluate(`!!document.querySelector('[role="dialog"]')`), "actual Add command dialog");
+      }
+      await docsCapture(`settings-${panel}`);
+    }
+    await docsNavigate("?page=repositories&layout=compact&docs=flyout");
+    await until(() => evaluate(`!!document.querySelector('.work-queue-flyout-anchor') && !!document.querySelector('ul[aria-label="All worktrees"]')`), "actual compact queue anchor and repository data");
+    const point = await evaluate(`(() => { const r=document.querySelector('.work-queue-flyout-anchor').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+    await send("Input.dispatchMouseEvent", {type:"mouseMoved",...point});
+    await until(() => evaluate(`!!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('[role="menu"][aria-label="Work queues"]').textContent.includes("My Merge Requests")`), "actual queue hover flyout");
+    await docsCapture("vertical-tabs-my-works-flyout");
+    await docsNavigate("?page=repositories&layout=vertical&docs=autoscan");
+    await until(() => evaluate(`!![...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan")`), "actual Auto Scan button");
+    await evaluate(`[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan").click()`);
+    await until(() => evaluate(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("design-tokens") && document.querySelector('[role="dialog"]').textContent.includes("sample-service")`), "actual scan results from synthetic folder");
+    await docsCapture("repository-auto-scan");
+    await docsNavigate("?page=settings&layout=vertical&panel=keyboard&docs=shortcuts");
+    await until(() => evaluate(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("Quick navigation")`), "actual shortcut reference overlay");
+    await docsCapture("shortcuts-readable");
   }
 } finally {
   // Closing the websocket/terminating the process is asynchronous. Chromium

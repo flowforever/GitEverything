@@ -465,6 +465,105 @@ try {
     }
   }
 
+  // Opt-in documentation captures only after the normal geometry checks pass.
+  // The real shell replaces the ordinary fixture's size-only rail. The pages
+  // use synthetic local data; no forge requests or chat submissions are made.
+  const docs = process.env.GE_REVIEW_DOCS_SCREENSHOT_DIR;
+  if (docs) {
+    await mkdir(docs, { recursive: true });
+    const capture = async (name) => {
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(docs, name + ".png"), Buffer.from(image.data, "base64"));
+    };
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=docked&layout=${layout}&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await until(
+        () => evaluate(`location.href === ${JSON.stringify(url)} &&
+          !!document.querySelector('[data-document-kind="repository"]') &&
+          document.querySelectorAll('[data-document-kind="mr"]').length === 2 &&
+          !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+          !!document.querySelector(".review-workbench-chat-header")`),
+        "documentation shell " + layout,
+        30000,
+      );
+      const box = await until(async () => {
+        const observed = await evaluate(measure);
+        return observed?.diffRows > 0 && observed;
+      }, "documentation code", 30000);
+      assert.ok(
+        Math.abs(box.rail.y - box.file.y) <= 2 &&
+          Math.abs(box.rail.height - box.file.height) <= 2 &&
+          box.file.height <= 34 && box.nav.height <= 36 &&
+          box.file.right <= 1441 && box.bodyWidth <= 1441 &&
+          box.visibleCodeHeight >= 650 &&
+          box.buttons.every((button) => button.hit),
+        JSON.stringify(box),
+      );
+      await capture(`mr-changes-${layout}`);
+      // Actual search interaction (do not select a fixture-only navigation result).
+      await evaluate('document.querySelector(".review-workbench-nav button[aria-label=Search]").click()');
+      await until(() => evaluate('!!document.querySelector(\'input[aria-label="Search MR changes"]\')'), "documentation global search");
+      await evaluate('document.querySelector(\'input[aria-label="Search MR changes"]\').focus()');
+      await send("Input.insertText", { text: "workspace" });
+      await until(() => evaluate('document.querySelector(\'input[aria-label="Search MR changes"]\')?.value === "workspace"'), "documentation search term");
+      await until(() => evaluate('!!document.querySelector(\'button[aria-label*="workspace"]\')'), "documentation search results");
+      await capture(`mr-global-search-${layout}`);
+      await clickLabel("Minimize search");
+      await until(() => evaluate('!!document.querySelector(\'button[aria-label="Restore search: workspace"]\') && !document.querySelector(\'input[aria-label="Search MR changes"]\')'), "documentation retained search");
+      await capture(`mr-minimized-search-${layout}`);
+      // Exercise the real AI agent picker without selecting an agent or sending data.
+      await clickLabel("Agent");
+      await until(() => evaluate('!!document.querySelector(\'[role="listbox"]\') && [...document.querySelectorAll(\'[role="option"]\')].some(e => e.textContent.includes("Codex"))'), "documentation agent picker");
+      await capture(`mr-chat-agent-picker-${layout}`);
+    }
+  }
+
+
+  // Independent opt-in: the full production RemotePrView, not an imitation of
+  // its Conversation content. Withhold capture when any required text is missing.
+  const conversationDocs = process.env.GE_REVIEW_CONVERSATION_SCREENSHOT_DIR;
+  if (conversationDocs) {
+    await mkdir(conversationDocs, { recursive: true });
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=conversation&layout=${layout}&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await until(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+        !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+        document.body.innerText.includes("Resolve package sources") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("Resolve workspace packages against the source snapshot") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("The workspace fallback is much clearer now.") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("Added the fallback check") &&
+        !!document.querySelector('[aria-label="Leave a comment"]') &&
+        !document.querySelector(".review-conversation-content [role=alert]")`),
+        "fully rendered production Conversation " + layout,
+        30000,
+      );
+      const body = await evaluate("document.body.innerText");
+      assert.doesNotMatch(body, /Couldn.t load|Failed to load|Could not load|Unexpected fixture command|Retry refresh/i);
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(conversationDocs, `mr-conversation-${layout}.png`), Buffer.from(image.data, "base64"));
+    }
+  }
+
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );

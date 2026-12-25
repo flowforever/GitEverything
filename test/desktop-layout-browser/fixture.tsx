@@ -6,13 +6,15 @@ import "@/App.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HelpScreen } from "@/features/help/HelpScreen";
-import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
+import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
 import {
   VerticalWorkTitleBar,
   WorkDocumentBar,
+  type WorkQueueFlyoutHost,
 } from "@/features/mywork/WorkDocumentBar";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
+import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -23,6 +25,19 @@ import { commitTheme } from "@/lib/theme";
 const params = new URLSearchParams(location.search);
 const page = params.get("page") ?? "mywork";
 const mode = params.get("layout") ?? "vertical";
+const docs = params.has("docs");
+const settingsPanel =
+  ([
+    "general",
+    "appearance",
+    "keyboard",
+    "about",
+    "ai",
+    "mcp-servers",
+    "commands",
+    "automations",
+    "agent-integrations",
+  ] as const).find((panel) => panel === params.get("panel")) ?? "appearance";
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   autoCheckUpdates: false,
@@ -68,7 +83,7 @@ for (const item of rows.slice(0, 3)) {
     },
   });
 }
-if (page === "settings") store.openSettings("appearance");
+if (page === "settings") store.openSettings(settingsPanel);
 else if (page === "mywork") store.openMyWork();
 else if (page === "help") store.openHelp();
 else store.openRepositories();
@@ -76,6 +91,11 @@ else store.openRepositories();
 function Fixture() {
   const layout = useWorkTabLayout();
   const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null);
+  const [queueFlyoutHost, setQueueFlyoutHost] =
+    useState<WorkQueueFlyoutHost | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(
+    docs && params.get("docs") === "shortcuts",
+  );
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -106,6 +126,7 @@ function Fixture() {
                 onSwitchLayout={layout.cycleLayout}
                 showWorkQueues={page === "mywork" && layout.vertical}
                 onQueueHost={setQueueHost}
+                onQueueFlyoutHost={docs ? setQueueFlyoutHost : undefined}
                 queuesCollapsed={layout.queuesCollapsed}
                 onToggleQueues={layout.toggleQueues}
               />
@@ -131,6 +152,22 @@ function Fixture() {
                 )}
               </div>
             </div>
+            {docs && layout.vertical && layout.railCollapsed && queueFlyoutHost && (
+              <WorkQueuesFlyout
+                host={queueFlyoutHost}
+                status="open"
+                onSelect={(category) => {
+                  useUiStore.getState().setWorkCategory(category);
+                  useUiStore.getState().openMyWork();
+                }}
+              />
+            )}
+            {docs && (
+              <ShortcutsDialog
+                open={shortcutsOpen}
+                onOpenChange={setShortcutsOpen}
+              />
+            )}
           </div>
         </PanelPortalBoundary>
       </TooltipProvider>

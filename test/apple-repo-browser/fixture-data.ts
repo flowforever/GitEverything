@@ -1,6 +1,8 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { AgentFileEvent } from "@/features/agent-progress/activity";
 import type {
   CommitSummary,
+  FileEntry,
   ForgeImplemented,
   ForgeStatus,
   PrInfo,
@@ -12,7 +14,9 @@ import { installTransport } from "@/lib/transport";
 
 export const params = new URLSearchParams(location.search);
 export const initialTab: RepoTab =
-  params.get("mode") === "pulls"
+  params.get("mode") === "changes"
+    ? "changes"
+    : params.get("mode") === "pulls"
     ? "pulls"
     : params.get("mode") === "worktrees"
       ? "worktrees"
@@ -113,6 +117,14 @@ const prs: PrInfo[] = subjects.map((title, i) => ({
   updatedAt: new Date(now - (i + 1) * 60000).toISOString(),
   headSha: hashes[i],
 }));
+export const demoPaths = ["src/navigation/resolve.ts", "src/navigation/source-map.ts"] as const;
+const files = [
+  { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
+  { path: demoPaths[1], added: 4, deleted: 2, isBinary: false },
+];
+const entries: FileEntry[] = files.map(({ path }) => ({
+  path, staged: null, unstaged: "modified",
+}));
 const status = {
   branch: {
     name: "feat/nav",
@@ -129,8 +141,87 @@ const status = {
     pushRemote: "origin",
     pushBranch: "feat/nav",
   },
-  entries: [],
+  entries: params.has("docs") && initialTab === "changes" ? entries : [],
 };
+// These records simulate backend observations, not the frontend's follow
+// behavior. The real useFollowLatest hook must select and highlight each file.
+const codex = {
+  provider: "codex" as const,
+  sessionId: "11111111-2222-4333-8444-555555555555",
+  toolUseId: "synthetic-tool",
+  worktreePath: repo,
+  paths: [],
+  status: "pending" as const,
+  timestamp: now,
+};
+let events: AgentFileEvent[] = params.has("docs") && initialTab === "changes"
+  ? [codex]
+  : [
+      { ...codex, paths: [demoPaths[0]] },
+      ...(params.has("docs") && initialTab === "worktrees"
+        ? [{ ...codex, provider: "claude" as const, sessionId: "synthetic-claude", worktreePath: trees[1].path, paths: ["src/search/index.ts"] }]
+        : []),
+    ];
+export function confirmDemoEdit(path: string) {
+  if (!params.has("docs") || !demoPaths.some((candidate) => candidate === path))
+    throw new Error("Unknown documentation edit");
+  events = [
+    ...events.filter((event) => event.paths[0] !== path && event.paths.length > 0),
+    { ...codex, paths: [path], toolUseId: path, status: "observed", timestamp: Date.now() },
+  ];
+}
+function sourceLines(file: string) {
+  const sourceMap = file === demoPaths[1];
+  const name = sourceMap ? "mapPackageSource" : "resolvePackage";
+  return [
+    'import { join } from "./path";',
+    '',
+    'export interface PackageEntry {',
+    '  name: string;',
+    '  root: string;',
+    '  source?: string;',
+    '}',
+    '',
+    'export function ' + name + '(entry: PackageEntry) {',
+    '  const base = entry.root;',
+    '  const output = join(base, "es/index.js");',
+    '  return output;',
+    '}',
+    '',
+    'export function isWorkspace(entry: PackageEntry) {',
+    '  return entry.root.length > 0;',
+    '}',
+    '',
+    'export function normalizeName(name: string) {',
+    '  return name.trim().toLowerCase();',
+    '}',
+  ];
+}
+function updatedSource(file: string) {
+  const lines = sourceLines(file);
+  lines.splice(10, 2,
+    '  const source = entry.source ?? "src/index.ts";',
+    '  const candidate = join(base, source);',
+    '  if (isWorkspace(entry)) return candidate;',
+    '  return join(base, "es/index.js");',
+  );
+  return lines;
+}
+function fileDiff(file: string) {
+  const before = sourceLines(file), after = updatedSource(file);
+  const lines = [
+    "diff --git a/" + file + " b/" + file,
+    "--- a/" + file,
+    "+++ b/" + file,
+    "@@ -1," + before.length + " +1," + after.length + " @@",
+    ...before.slice(0, 10).map((line) => " " + line),
+    ...before.slice(10, 12).map((line) => "-" + line),
+    ...after.slice(10, 14).map((line) => "+" + line),
+    ...before.slice(12).map((line) => " " + line),
+  ];
+  return { filePath: file, text: lines.join("\n") + "\n", isBinary: false, isTruncated: false };
+}
+
 // All backend reads stay within this synthetic fixture. Writes and unknown
 // production commands fail closed; the desktop app's Tauri plugin stores never
 // reach the host machine.
@@ -148,7 +239,8 @@ mockIPC(
   { shouldMockEvents: true },
 );
 installTransport({
-  async invoke<T>(command: string): Promise<T> {
+  async invoke<T>(command: string, payload?: unknown): Promise<T> {
+    const args = payload as { filePath?: string; hash?: string; rev?: string | null };
     switch (command) {
       case "forge_status":
         return forge as T;
@@ -169,6 +261,33 @@ installTransport({
         return status as T;
       case "git_log":
         return commits as T;
+      case "git_working_line_stats":
+        return { staged: [], unstaged: files } as T;
+      case "git_diff_file":
+      case "git_commit_file_diff":
+        return fileDiff(args.filePath ?? demoPaths[0]) as T;
+      case "git_file_base64": {
+        const file = args.filePath ?? demoPaths[0];
+        const content = (args.rev === null ? updatedSource(file) : sourceLines(file)).join("\n") + "\n";
+        return { base64: btoa(content), mime: null, size: content.length, tooLarge: false } as T;
+      }
+      case "git_commit_details": {
+        const commit = commits.find(({ hash }) => hash === args.hash) ?? commits[0];
+        return { ...commit, body: "Resolve source entries directly when generated output is absent.", committerDate: commit.date } as T;
+      }
+      case "git_commit_files":
+        return files as T;
+      case "git_commit_on_remote":
+        return false as T;
+      case "read_repo_ai_ignore":
+      case "git_filter_ai_ignored":
+      case "git_ai_ignore_verdicts":
+      case "git_list_untracked":
+        return [] as T;
+      case "git_list_tracked":
+        return demoPaths.map((path) => ({ path, undecodable: false })) as T;
+      case "read_repo_syntax":
+        return null as T;
       case "git_unpushed_count":
         return {
           count: 0,
@@ -184,21 +303,10 @@ installTransport({
         return [] as T;
       case "agent_progress_settings":
         return { scopeRoots: [repo], providers: [] } as T;
+      case "agent_progress_active":
+        return events as T;
       case "agent_progress_read":
-        return {
-          scopeEnabled: true,
-          events: [
-            {
-              provider: "codex",
-              sessionId: "synthetic-session",
-              toolUseId: "synthetic-tool",
-              worktreePath: repo,
-              paths: ["src/navigation/resolve.ts"],
-              status: "pending",
-              timestamp: now,
-            },
-          ],
-        } as T;
+        return { scopeEnabled: true, events } as T;
       case "record_diagnostic_event":
       case "record_diagnostic":
         return undefined as T;

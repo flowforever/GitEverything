@@ -214,6 +214,52 @@ try {
       assert.ok(geometry.row.right <= width + 2, "row must fit its viewport");
     }
   }
+  // Explicit docs-only captures; never change the normal geometry gate.
+  const docsOutput = process.env.APPLE_REPO_DOCS_DIR;
+  if (docsOutput) {
+    await mkdir(docsOutput, { recursive: true });
+    const capture = async (name) => {
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(docsOutput, name + ".png"), Buffer.from(shot.data, "base64"));
+    };
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    for (const mode of ["pulls", "worktrees", "tags", "history", "changes"]) {
+      const selector = mode === "changes" ? '[data-diff-file-path]' : expected[mode];
+      const url = fixture + "?docs=1&mode=" + mode;
+      await send("Page.navigate", { url });
+      await until(
+        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(${JSON.stringify(selector)})`),
+        "docs " + mode,
+      );
+      if (mode === "history") {
+        await evaluate('document.querySelector(".ge-history-row").click()');
+        await until(() => evaluate('!!document.querySelector("[data-mr-review-scroller]")'), "selected commit diff");
+      }
+      if (mode === "changes") {
+        // Open the actual activity details via its control; no fake labels.
+        await evaluate('document.querySelector("summary[data-agent-follow-control]").click()');
+        await until(() => evaluate('!!document.querySelector("[data-agent-follow-control][aria-checked=true]")'), "follow enabled");
+        // Allow the real diff and agent activity initial state to settle.
+        await delay(350);
+      }
+      await capture("repo-" + mode);
+      if (mode === "changes") {
+        for (const [index, file] of ["src/navigation/resolve.ts", "src/navigation/source-map.ts"].entries()) {
+          await evaluate(`window.dispatchEvent(new CustomEvent("docs-confirm-edit", {detail: ${JSON.stringify(file)}}))`);
+          await until(() => evaluate(`document.querySelector("[data-agent-follow-highlight]")?.textContent.includes(${JSON.stringify(file.split("/").at(-1))}) && !!document.querySelector('[data-diff-file-path="' + ${JSON.stringify(file)} + '"]') && !!document.querySelector("[data-agent-follow-lines]")`), "confirmed follow " + file, 15000);
+          await capture("repo-follow-" + (index + 1));
+          // The production hook holds each highlight for 2500ms before
+          // opening its queued successor. Don't inject a shorter fake hold.
+          await delay(2600);
+        }
+      }
+    }
+  }
   console.log("Repository workbench browser geometry passed.");
 } finally {
   socket?.close();
