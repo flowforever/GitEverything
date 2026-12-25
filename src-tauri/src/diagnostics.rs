@@ -23,6 +23,19 @@ static STORE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticEvent {
+    AgentActivityReadFailed,
+    AgentActivityReadEmpty,
+    AgentActivityReadFiles,
+    AgentActivityReadObserved,
+    AgentActivityReadSessionOnly,
+    AgentSessionOpenStarted,
+    AgentSessionOpenSucceeded,
+    AgentSessionOpenFailed,
+    AgentTrayActivityShown,
+    AgentTrayActivityCleared,
+    AgentTrayMenuFailed,
+    AgentTrayReadFailed,
+    AgentTrayIconFailed,
     FileHeightSingleStarted,
     FileHeightContinuousStarted,
     FileHeightSaved,
@@ -100,6 +113,19 @@ pub enum DiagnosticEvent {
 impl DiagnosticEvent {
     fn code(self) -> &'static str {
         match self {
+            Self::AgentActivityReadFailed => "agent_activity.read_failed",
+            Self::AgentActivityReadEmpty => "agent_activity.read_empty",
+            Self::AgentActivityReadFiles => "agent_activity.read_files",
+            Self::AgentActivityReadObserved => "agent_activity.read_observed",
+            Self::AgentActivityReadSessionOnly => "agent_activity.read_session_only",
+            Self::AgentSessionOpenStarted => "agent_activity.session_open_started",
+            Self::AgentSessionOpenSucceeded => "agent_activity.session_open_succeeded",
+            Self::AgentSessionOpenFailed => "agent_activity.session_open_failed",
+            Self::AgentTrayActivityShown => "agent_activity.tray_shown",
+            Self::AgentTrayActivityCleared => "agent_activity.tray_cleared",
+            Self::AgentTrayMenuFailed => "agent_activity.tray_menu_failed",
+            Self::AgentTrayReadFailed => "agent_activity.tray_read_failed",
+            Self::AgentTrayIconFailed => "agent_activity.tray_icon_failed",
             Self::FileHeightSingleStarted => "file_height.single_started",
             Self::FileHeightContinuousStarted => "file_height.continuous_started",
             Self::FileHeightSaved => "file_height.saved",
@@ -618,6 +644,17 @@ mod tests {
         assert!(!report.lines().any(|line| line.starts_with(&format_timestamp(NOW - 4))));
         assert!(render_report(&[], "0.15.67", NOW, NOW - 1, NOW).is_err());
         assert!(render_report(&[], "0.15.67", NOW - RETENTION_MS - 2, NOW - RETENTION_MS - 1, NOW).is_err());
+    }
+
+    #[test]
+    fn agent_activity_report_contains_only_allowlisted_codes() {
+        let codes = ["agent_activity_read_files", "agent_activity_read_session_only", "agent_activity_read_observed", "agent_activity_read_failed", "agent_session_open_started", "agent_session_open_succeeded", "agent_tray_activity_shown", "agent_tray_activity_cleared"];
+        let records: Vec<_> = codes.iter().map(|code| Record { at: NOW, event: serde_json::from_value(serde_json::json!(code)).unwrap() }).collect();
+        let report = render_report(&records, "0.15.104", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("agent_activity.read_session_only"));
+        assert!(report.contains("agent_activity.tray_shown"));
+        assert!(report.contains("agent_activity.session_open_succeeded"));
+        assert!(serde_json::from_str::<DiagnosticEvent>(r#"{"agent_activity_read_files":{"path":"secret"}}"#).is_err());
     }
 
     #[test]

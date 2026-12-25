@@ -1,0 +1,1 @@
+- Keep fast Codex edits visible in the tray, show Git changes observed during shell tools, and open the recorded Codex session directly from Worktree Changes.

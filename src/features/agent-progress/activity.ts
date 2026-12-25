@@ -1,4 +1,6 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { sameCheckout } from "@/lib/git/worktree-default-path";
 import { queryClient } from "@/lib/query-client";
 import { loadSettings } from "@/lib/settings/api";
@@ -25,7 +27,7 @@ export type AgentFileEvent = {
   toolUseId: string;
   worktreePath: string;
   paths: string[];
-  status: "pending" | "reported" | "uncertain" | "ended";
+  status: "pending" | "reported" | "observed" | "uncertain" | "ended";
   timestamp: number;
 };
 type WorktreeEvents = { scopeEnabled: boolean; events: AgentFileEvent[] };
@@ -69,6 +71,29 @@ export function useWorktreeActivity(repoPath: string, visible: boolean) {
     refetchInterval: (query) =>
       query.state.data?.scopeEnabled === false ? (auto ? 4000 : false) : 1500,
   });
+  useEffect(() => {
+    if (!enabled) return;
+    if (query.isError) recordDiagnostic("agent_activity_read_failed");
+    else if (query.data) {
+      const matching = query.data.events.filter((event) =>
+        sameCheckout(event.worktreePath, repoPath),
+      );
+      const latest = matching.reduce<AgentFileEvent | undefined>(
+        (last, event) =>
+          !last || event.timestamp > last.timestamp ? event : last,
+        undefined,
+      );
+      recordDiagnostic(
+        !query.data.scopeEnabled || !latest
+          ? "agent_activity_read_empty"
+          : latest.status === "observed"
+            ? "agent_activity_read_observed"
+            : latest.paths.length
+              ? "agent_activity_read_files"
+              : "agent_activity_read_session_only",
+      );
+    }
+  }, [enabled, query.isError, query.data, repoPath]);
   return enabled && !query.isError && query.data?.scopeEnabled
     ? query.data.events
     : EMPTY_EVENTS;
@@ -145,7 +170,7 @@ export function followableFiles(
     .filter(
       (file) =>
         file.hasDiff &&
-        file.mark === "reported" &&
+        (file.mark === "reported" || file.mark === "observed") &&
         file.timestamp > afterMs &&
         file.timestamp <= confirmedAtMs,
     )
@@ -193,7 +218,11 @@ export function recentWorktreesFirst<T extends TimedCheckout>(
     .map(({ tree }) => tree);
 }
 
-export type FileActivityMark = "editing" | "reported" | "uncertain";
+export type FileActivityMark =
+  | "editing"
+  | "reported"
+  | "observed"
+  | "uncertain";
 export function fileActivityMarks(
   events: readonly AgentFileEvent[],
   changed: ReadonlySet<string>,
@@ -220,7 +249,49 @@ export function fileActivityMarks(
       marks.set(path, "editing");
     else if (actors.size > 1) marks.set(path, "uncertain");
     else if (changed.has(path))
-      marks.set(path, latest.status === "reported" ? "reported" : "uncertain");
+      marks.set(
+        path,
+        latest.status === "reported"
+          ? "reported"
+          : latest.status === "observed"
+            ? "observed"
+            : "uncertain",
+      );
   }
   return marks;
+}
+
+export function codexActivitySessions(events: readonly AgentFileEvent[]) {
+  const sessions = new Map<string, number>();
+  for (const event of events) {
+    if (
+      event.provider !== "codex" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+        event.sessionId,
+      )
+    )
+      continue;
+    sessions.set(
+      event.sessionId,
+      Math.max(sessions.get(event.sessionId) ?? 0, event.timestamp),
+    );
+  }
+  return [...sessions].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+
+export async function openCodexActivitySession(
+  repoPath: string,
+  sessionId: string,
+) {
+  recordDiagnostic("agent_session_open_started");
+  try {
+    await invoke<void>("agent_progress_open_codex_session", {
+      repoPath,
+      sessionId,
+    });
+    recordDiagnostic("agent_session_open_succeeded");
+  } catch (error) {
+    recordDiagnostic("agent_session_open_failed");
+    throw error;
+  }
 }
