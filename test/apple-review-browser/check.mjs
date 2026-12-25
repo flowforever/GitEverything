@@ -208,7 +208,10 @@ try {
               format: "png",
             });
             await writeFile(
-              path.join(output, `review-${mode}-${layout}-${theme}-${width}.png`),
+              path.join(
+                output,
+                `review-${mode}-${layout}-${theme}-${width}.png`,
+              ),
               Buffer.from(capture.data, "base64"),
             );
           }
@@ -250,6 +253,218 @@ try {
       }
     }
   }
+  // Stress the same production controls with a docked chat and two independently
+  // minimized global searches. Keep the ordinary no-chat assertions above intact.
+  const clickLabel = async (label) => {
+    const selector = `button[aria-label=${JSON.stringify(label)}]`;
+    await until(
+      () => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),
+      label,
+    );
+    await evaluate(
+      `(() => { const control = document.querySelector(${JSON.stringify(selector)}); control.scrollIntoView({block:"nearest",inline:"nearest"}); control.click(); })()`,
+    );
+  };
+  for (const [width, height] of [
+    [1440, 1000],
+    [1024, 768],
+  ]) {
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=docked&layout=${layout}&theme=light`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await until(
+        () =>
+          evaluate(
+            `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(".review-workbench-chat-header")`,
+          ),
+        `docked chat: ${url}`,
+        30000,
+      );
+      const baseline = await until(
+        async () => {
+          const observed = await evaluate(measure);
+          return observed?.diffRows > 0 && observed;
+        },
+        "docked code before searches",
+        30000,
+      );
+      for (const [index, query] of ["workspace", "package"].entries()) {
+        await clickLabel("Search");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('input[type="search"][aria-label="Search MR changes"]')`,
+            ),
+          "search input",
+        );
+        await evaluate(
+          `document.querySelector('input[type="search"][aria-label="Search MR changes"]').focus()`,
+        );
+        await send("Input.insertText", { text: query });
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector('input[type="search"][aria-label="Search MR changes"]')?.value === ${JSON.stringify(query)}`,
+            ),
+          `query ${query}`,
+        );
+        await clickLabel("Minimize search");
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector("[data-minimized-count]")?.dataset.minimizedCount === "${index + 1}"`,
+            ),
+          `retained search ${query}`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `!document.querySelector('input[type="search"][aria-label="Search MR changes"]')`,
+            ),
+          "search dialog closed",
+        );
+      }
+      const box = await evaluate(measure);
+      const assembly = await evaluate(`(() => {
+        const nav = document.querySelector(".review-workbench-nav");
+        const meta = nav.querySelector(".review-workbench-nav-meta");
+        const rect = e => e.getBoundingClientRect();
+        const navBox = rect(nav);
+        const chat = document.querySelector(".review-workbench-chat-header");
+        const inspectText = e => e && {text:e.textContent,width:e.clientWidth,fullWidth:e.scrollWidth};
+        const source = inspectText(meta.querySelector(".review-workbench-nav-branch-source > span:first-child"));
+        const target = inspectText(meta.querySelector(".review-workbench-nav-branch-target > span:first-child"));
+        const author = inspectText(meta.querySelector(".review-workbench-nav-author > span:last-child"));
+        // At a narrower viewport the existing toolbar can scroll horizontally
+        // instead of wrapping. Test every essential control in its visible seat.
+        const controls = [...nav.querySelectorAll("button")];
+        const reachable = controls.map(e => {
+          e.scrollIntoView({block:"nearest",inline:"nearest"});
+          const r = rect(e), hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {label:e.getAttribute("aria-label") || e.textContent, ok:r.width>0 && r.y>=navBox.y-1 && r.bottom<=navBox.bottom+1 && (e.disabled || e.getAttribute("aria-disabled") === "true" || e.contains(hit))};
+        });
+        nav.scrollLeft = 0;
+        nav.querySelector(".review-workbench-nav-tabs").scrollLeft = 0;
+        return { compact:meta.hasAttribute("data-compact"), source,target,author, reachable, chatTop:rect(chat).y, chatHeight:rect(chat).height, overflow:!!nav.querySelector('button[aria-label="More minimized searches"]') };
+      })()`);
+      if (output) {
+        const capture = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(output, `review-docked-${layout}-${width}.png`),
+          Buffer.from(capture.data, "base64"),
+        );
+      }
+      assert.ok(
+        Math.abs(assembly.chatTop - box.nav.y) <= 2 &&
+          Math.abs(assembly.chatHeight - box.nav.height) <= 2,
+        JSON.stringify(assembly),
+      );
+      assert.ok(
+        box.nav.height <= 36 &&
+          box.file.height <= 34 &&
+          Math.abs(box.file.y - box.rail.y) <= 2,
+        JSON.stringify(box),
+      );
+      assert.ok(
+        Math.abs(box.visibleCodeHeight - baseline.visibleCodeHeight) <= 2 &&
+          Math.abs(box.visibleRows - baseline.visibleRows) <= 1 &&
+          box.visibleCodeHeight >= height * 0.65,
+        JSON.stringify({ baseline, box }),
+      );
+      assert.ok(
+        box.bodyWidth <= width + 1 && box.file.right <= width + 1,
+        JSON.stringify(box),
+      );
+      for (const label of [
+        "Conversation",
+        "Commits",
+        "Changes (4)",
+        "Review",
+        "Search",
+        "Open locally",
+        "MR Link",
+        "Copy MR Link",
+      ]) {
+        assert.ok(
+          assembly.reachable.some((c) => c.label === label && c.ok),
+          JSON.stringify(assembly),
+        );
+      }
+      assert.ok(
+        assembly.reachable.every((c) => c.ok),
+        JSON.stringify(assembly),
+      );
+      if (assembly.compact) {
+        await clickLabel("Author and branches");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label="Copy source branch name"]')`,
+            ),
+          "full branch metadata",
+        );
+        assert.ok(
+          await evaluate(
+            `document.querySelector(".review-workbench-nav-branch-full > span:first-child")?.textContent === "feat/workspace-navigation/resolver-and-package-source-mapping" && !!document.querySelector('button[aria-label="Copy target branch name"]')`,
+          ),
+          "compact metadata preserves branch and copy actions",
+        );
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+      } else {
+        assert.ok(
+          assembly.source &&
+            assembly.target &&
+            assembly.author &&
+            assembly.target.width >= assembly.target.fullWidth - 1 &&
+            assembly.author.width >= assembly.author.fullWidth - 1,
+          JSON.stringify(assembly),
+        );
+        // The source can fit in wide contexts; if constrained it is the only
+        // inline label permitted to truncate before the compact popover takes over.
+      }
+      if (assembly.overflow) {
+        await clickLabel("More minimized searches");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label^="Restore search:"]')`,
+            ),
+          "overflow search restore",
+        );
+      }
+      for (const term of ["workspace", "package"]) {
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label="Restore search: ${term}"]')`,
+            ),
+          `retained ${term}`,
+        );
+      }
+      console.log(
+        `${width}x${height} docked ${layout}: nav=${box.nav.height}px chat=${assembly.chatHeight}px file=${box.file.height}px code=${box.visibleCodeHeight}px visibleRows=${baseline.visibleRows}->${box.visibleRows} metadata=${assembly.compact ? "compact" : "inline"} overflow=${assembly.overflow}`,
+      );
+    }
+  }
+
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );

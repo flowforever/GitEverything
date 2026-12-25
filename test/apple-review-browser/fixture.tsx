@@ -1,23 +1,55 @@
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import {
+  ArrowSquareOutIcon,
+  ChatCircleIcon,
+  ChecksIcon,
+  GitCommitIcon,
+  GitDiffIcon,
+  MagnifyingGlassIcon,
+} from "@phosphor-icons/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/App.css";
+import { CopyIconButton } from "@/components/CopyIconButton";
 import { DetailRailRow } from "@/components/detail-rail";
 import { Button } from "@/components/ui/button";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
+import { MrChatPane } from "@/features/pulls/mr-chat/MrChatPane";
+import { MrChatSidebar } from "@/features/pulls/mr-chat/MrChatSidebar";
+import { useMrChatStore } from "@/features/pulls/mr-chat/store";
+import {
+  PrDiffSearch,
+  type PrDiffSearchHandle,
+} from "@/features/pulls/PrDiffSearch";
 import { PrFilesTree } from "@/features/pulls/PrFilesTree";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
+import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import "@/features/pulls/review-workbench.css";
 import type { FileDiff } from "@/lib/git/types";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
+import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
 import { installTransport } from "@/lib/transport";
 
 const query = new URLSearchParams(location.search);
 const mode = query.get("mode") ?? "mr";
 const layout = query.get("layout") ?? "vertical";
+const docked = mode === "docked";
+const source = "feat/workspace-navigation/resolver-and-package-source-mapping";
+const identity = {
+  host: "git.example.test",
+  repoFullName: "team/project",
+  number: 42,
+};
+const repoPath = "/fixture/project";
+const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
+const headSha = "a".repeat(40);
+if (docked) {
+  useDiffLayoutStore.setState({ mrChatCollapsed: false });
+  // The synthetic MR has no saved local sessions; never touch a real store.
+  useMrChatStore.setState({ hydrated: true });
+}
 document.documentElement.dataset.appBrand = "giteverything";
 if (query.get("theme") === "dark")
   document.documentElement.classList.add("dark");
@@ -51,6 +83,12 @@ function patch(path: string) {
 }
 function Fixture() {
   const [path, setPath] = useState(files[0].path);
+  const search = useRef<PrDiffSearchHandle>(null);
+  const codeHost = useRef<HTMLDivElement>(null);
+  const [chatExpandHost, setChatExpandHost] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [searchCount, setSearchCount] = useState(0);
   const data: FileDiff = {
     filePath: path,
     text: patch(path),
@@ -68,61 +106,174 @@ function Fixture() {
           style={{ width: layout === "compact" ? 68 : 212 }}
         />
         <section
-          className="review-workbench review-workbench-panes flex min-h-0 min-w-0 flex-1 flex-col"
+          className="review-workbench review-workbench-panes flex min-h-0 min-w-0 flex-1"
           data-fixture
+          data-minimized-count={searchCount}
         >
-          <nav aria-label="Review sections" className="review-workbench-nav">
-            <div className="review-workbench-nav-tabs">
-              {["Conversation", "Commits", "Changes", "Review"].map((label) => (
-                <Button
-                  key={label}
-                  variant="ghost"
-                  size="xs"
-                  data-app-control-shape="segment"
-                  className="review-workbench-tab"
-                  aria-pressed={label === "Changes"}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-            <Button variant="ghost" size="icon-xs" aria-label="Search">
-              <MagnifyingGlassIcon />
-            </Button>
-            <ReviewNavMetadata
-              author="@alex.lee"
-              source="feat/workspace-navigation"
-              target="master"
-            />
-          </nav>
-          {mode === "mr" ? (
-            <PrFilesPane
-              files={files}
-              effectivePath={path}
-              onSelectPath={(next) => next && setPath(next)}
-              fileDiff={data}
-              fileDiffLookup={patch}
-              continuous={{ follow: false, lineWidgetFor: () => undefined }}
-              isPending={false}
-              isError={false}
-              isFetching={false}
-            />
-          ) : (
-            <DetailRailRow>
-              <PrFilesTree
+          <div
+            ref={codeHost}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+          >
+            <nav aria-label="Review sections" className="review-workbench-nav">
+              <div className="review-workbench-nav-tabs">
+                {(
+                  [
+                    ["conversation", "Conversation", ChatCircleIcon],
+                    ["commits", "Commits", GitCommitIcon],
+                    ["files", "Changes", GitDiffIcon],
+                    ["review", "Review", ChecksIcon],
+                  ] as const
+                ).map(([section, label, Icon]) => (
+                  <Button
+                    key={label}
+                    variant="ghost"
+                    size="xs"
+                    data-app-control-shape="segment"
+                    className="review-workbench-tab"
+                    data-review-section={docked ? section : undefined}
+                    aria-label={
+                      docked && section === "files"
+                        ? `Changes (${files.length})`
+                        : label
+                    }
+                    aria-pressed={label === "Changes"}
+                  >
+                    {docked && <Icon aria-hidden data-icon="inline-start" />}
+                    <span>{label}</span>
+                    {docked && section === "files" && (
+                      <span aria-hidden className="review-workbench-tab-count">
+                        {files.length}
+                      </span>
+                    )}
+                  </Button>
+                ))}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Search"
+                onClick={() => search.current?.show()}
+              >
+                <MagnifyingGlassIcon />
+              </Button>
+              {docked && (
+                <PrDiffSearch
+                  ref={search}
+                  showTrigger={false}
+                  sections={
+                    new Map(files.map(({ path }) => [path, patch(path)]))
+                  }
+                  enabled
+                  pending={false}
+                  failed={false}
+                  incomplete={false}
+                  onRetry={() => undefined}
+                  onSelect={() => true}
+                  onMinimizedSearchesChange={(searches) =>
+                    setSearchCount(searches.length)
+                  }
+                />
+              )}
+              <ReviewNavMetadata
+                author="@alex.lee"
+                source={docked ? source : "feat/workspace-navigation"}
+                target="master"
+              />
+              {docked && (
+                <>
+                  {/* Same action composition and production controls as RemotePrView. */}
+                  <div className="review-workbench-nav-actions">
+                    <ReviewOpenLocally
+                      identity={identity}
+                      url={mrUrl}
+                      provider="gitlab"
+                      repoPath={repoPath}
+                      recents={[]}
+                      lens="origin"
+                      headRefName={source}
+                      headSha={headSha}
+                      canCreate={false}
+                    />
+                    <div className="review-workbench-link-group">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="review-workbench-mr-link"
+                        aria-label="MR Link"
+                        title="Open MR in browser"
+                      >
+                        <ArrowSquareOutIcon aria-hidden />
+                      </Button>
+                      <CopyIconButton
+                        text={mrUrl}
+                        label="Copy MR Link"
+                        toast="Link copied"
+                        className="shrink-0"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    ref={setChatExpandHost}
+                    className="review-workbench-chat-toggle"
+                  />
+                </>
+              )}
+            </nav>
+            {mode === "mr" || docked ? (
+              <PrFilesPane
                 files={files}
                 effectivePath={path}
-                onSelectPath={setPath}
+                onSelectPath={(next) => next && setPath(next)}
+                fileDiff={data}
+                fileDiffLookup={patch}
+                continuous={{ follow: false, lineWidgetFor: () => undefined }}
+                isPending={false}
+                isError={false}
+                isFetching={false}
               />
-              <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <DiffContent
-                  filePath={path}
-                  data={data}
-                  isPending={false}
-                  isError={false}
+            ) : (
+              <DetailRailRow>
+                <PrFilesTree
+                  files={files}
+                  effectivePath={path}
+                  onSelectPath={setPath}
                 />
-              </main>
-            </DetailRailRow>
+                <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <DiffContent
+                    filePath={path}
+                    data={data}
+                    isPending={false}
+                    isError={false}
+                  />
+                </main>
+              </DetailRailRow>
+            )}
+          </div>
+          {docked && (
+            <MrChatPane expandHost={chatExpandHost}>
+              {({ onCollapse }) => (
+                <MrChatSidebar
+                  context={{
+                    mr: identity,
+                    repoPath,
+                    url: mrUrl,
+                    title: "Resolve package sources",
+                    body: "Resolve workspace source files.",
+                    baseRefName: "master",
+                    headRefName: source,
+                    headSha,
+                    files,
+                    lens: "origin",
+                    view: { section: "files" },
+                  }}
+                  lens="origin"
+                  codeHostRef={codeHost}
+                  activeFilePath={path}
+                  onCollapse={onCollapse}
+                  enabled
+                />
+              )}
+            </MrChatPane>
           )}
         </section>
       </div>
