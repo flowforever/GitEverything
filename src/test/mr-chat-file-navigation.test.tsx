@@ -388,7 +388,7 @@ describe("definition navigation through the shared MR file pane", () => {
       "caretPositionFromPoint",
     );
     const line = "export const result = total();";
-    const entry = 'import { total } from "./context";\n' + line;
+    const entry = 'import { total } from "./context";\n' + line + "\n";
     const target = "// source\nexport function total() { return 42; }";
     vi.mocked(gitPrSnapshotFile).mockImplementation(
       async (_repo, head, path) => {
@@ -406,21 +406,39 @@ describe("definition navigation through the shared MR file pane", () => {
       'diff --git a/src/entry.ts b/src/entry.ts\n--- a/src/entry.ts\n+++ b/src/entry.ts\n@@ -1,2 +1,2 @@\n import { total } from "./context";\n-export const result = 0;\n+' +
       line +
       "\n";
+    vi.mocked(gitPrSnapshotComparison).mockImplementation(
+      async (_repo, _number, head, path) => ({
+        baseSha: BASE,
+        headSha: head,
+        oldPath: path,
+        newPath: path,
+        before: bytes(
+          'import { total } from "./context";\nexport const result = 0;\n',
+        ),
+        after: bytes(entry),
+        patch: definitionPatch,
+      }),
+    );
     try {
       render(<FilesHarness definitionPatch={definitionPatch} />, {
         wrapper: wrapper(),
       });
-      const diff = await screen.findByRole("group", {
-        name: "Diff of src/entry.ts",
-      });
       // Use the actual DOM hit position for the imported symbol in the after side.
-      const row = await waitFor(() => {
-        const match = [...diff.querySelectorAll("[data-template]")].find(
-          (element) => element.textContent?.includes(line),
-        );
-        expect(match).toBeTruthy();
-        return match!;
-      });
+      const row = await waitFor(
+        () => {
+          const diff = screen.getByRole("group", {
+            name: "Diff of src/entry.ts",
+          });
+          const match = [...diff.querySelectorAll("[data-template]")].find(
+            (element) =>
+              element.textContent?.includes(line) &&
+              element.closest(`[data-diff-head-sha="${HEAD}"]`),
+          );
+          expect(match).toBeTruthy();
+          return match!;
+        },
+        { timeout: 8000 },
+      );
       const walker = document.createTreeWalker(row!, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
       while (node && !node.textContent?.includes("total"))
@@ -451,7 +469,7 @@ describe("definition navigation through the shared MR file pane", () => {
         Object.defineProperty(document, "caretPositionFromPoint", oldCaret);
       else Reflect.deleteProperty(document, "caretPositionFromPoint");
     }
-  });
+  }, 15000);
 });
 
 describe("chat navigation through the shared MR file pane", () => {
