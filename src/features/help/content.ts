@@ -790,7 +790,8 @@ press shows the neighboring file; press again to open it.
   A single available revision offers only that revision. **Raw** remains the
   default file view; *Toggle Markdown preview* in the command palette flips it
   too. Unchanged Markdown files retain their **Source / Preview** modes. Read-only
-  source previews show line numbers and long lines scroll horizontally. SVG can
+  source previews show line numbers and long lines scroll horizontally. Click to
+  position the caret, use arrow keys and Shift-selection, and copy without editing. SVG can
   switch Text / Image, and image previews show dimensions, transparency and
   fullscreen zoom.
 - Very large diffs are capped (with a **Show full diff** escape hatch) so a huge file

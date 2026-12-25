@@ -29,6 +29,8 @@ type DiagnosticEvent =
   | "source_svg_text_started"
   | "source_svg_image_started"
   | "source_svg_view_selected"
+  | "source_caret_focus_started"
+  | "source_caret_focus_ready"
   | "update_available"
   | "update_not_available"
   | "update_check_failed"

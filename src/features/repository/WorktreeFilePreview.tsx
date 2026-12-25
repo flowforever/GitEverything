@@ -171,9 +171,6 @@ export function WorktreeFilePreview({
           {!embedded && (
             <div className="min-w-0">
               <DiffFilePath path={path} />
-              <p className="text-xs text-muted-foreground">
-                {t("Read-only file preview")}
-              </p>
             </div>
           )}
           {svg && (
