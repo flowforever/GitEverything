@@ -15,6 +15,7 @@ import {
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
+import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -100,75 +101,82 @@ function Fixture() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <PanelPortalBoundary>
-          <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
-            {layout.vertical && (
-              <VerticalWorkTitleBar
-                native={false}
-                collapsed={layout.railCollapsed}
-                title="GitEverything"
-                bindings={new Map()}
-                onSwitchLayout={layout.cycleLayout}
-                dockDragActive={false}
-              />
-            )}
-            <div
-              className={
-                layout.vertical
-                  ? "gd-desktop-frame flex min-h-0 flex-1"
-                  : "contents"
-              }
-            >
-              <WorkDocumentBar
-                vertical={layout.vertical}
-                collapsed={layout.railCollapsed}
-                railWidth={layout.railWidth}
-                onResizeRail={layout.setRailWidth}
-                onSwitchLayout={layout.cycleLayout}
-                showWorkQueues={page === "mywork" && layout.vertical}
-                onQueueHost={setQueueHost}
-                onQueueFlyoutHost={docs ? setQueueFlyoutHost : undefined}
-                queuesCollapsed={layout.queuesCollapsed}
-                onToggleQueues={layout.toggleQueues}
-              />
-              <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-                {page === "mywork" ? (
-                  <MyWorkScreen
-                    active={true}
-                    verticalTabs={layout.vertical}
-                    queueHost={queueHost}
-                    queuePicker={layout.railCollapsed || layout.queuesCollapsed}
-                  />
-                ) : page === "settings" ? (
-                  <SettingsScreen
-                    layoutPicker={{
-                      mode: layout.mode,
-                      onSelect: layout.selectMode,
-                    }}
-                  />
-                ) : page === "help" ? (
-                  <HelpScreen />
-                ) : (
-                  <WelcomeScreen />
-                )}
+          {/* About borrows the actual app-wide updater context. Only enable
+              its native synthetic no-update fixture for documentation. */}
+          <PreviewUpdateNotice
+            enabled={docs && page === "settings" && settingsPanel === "about"}
+            forkStable
+          >
+            <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+              {layout.vertical && (
+                <VerticalWorkTitleBar
+                  native={false}
+                  collapsed={layout.railCollapsed}
+                  title="GitEverything"
+                  bindings={new Map()}
+                  onSwitchLayout={layout.cycleLayout}
+                  dockDragActive={false}
+                />
+              )}
+              <div
+                className={
+                  layout.vertical
+                    ? "gd-desktop-frame flex min-h-0 flex-1"
+                    : "contents"
+                }
+              >
+                <WorkDocumentBar
+                  vertical={layout.vertical}
+                  collapsed={layout.railCollapsed}
+                  railWidth={layout.railWidth}
+                  onResizeRail={layout.setRailWidth}
+                  onSwitchLayout={layout.cycleLayout}
+                  showWorkQueues={page === "mywork" && layout.vertical}
+                  onQueueHost={setQueueHost}
+                  onQueueFlyoutHost={docs ? setQueueFlyoutHost : undefined}
+                  queuesCollapsed={layout.queuesCollapsed}
+                  onToggleQueues={layout.toggleQueues}
+                />
+                <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+                  {page === "mywork" ? (
+                    <MyWorkScreen
+                      active={true}
+                      verticalTabs={layout.vertical}
+                      queueHost={queueHost}
+                      queuePicker={layout.railCollapsed || layout.queuesCollapsed}
+                    />
+                  ) : page === "settings" ? (
+                    <SettingsScreen
+                      layoutPicker={{
+                        mode: layout.mode,
+                        onSelect: layout.selectMode,
+                      }}
+                    />
+                  ) : page === "help" ? (
+                    <HelpScreen />
+                  ) : (
+                    <WelcomeScreen />
+                  )}
+                </div>
               </div>
+              {docs && layout.vertical && layout.railCollapsed && queueFlyoutHost && (
+                <WorkQueuesFlyout
+                  host={queueFlyoutHost}
+                  status="open"
+                  onSelect={(category) => {
+                    useUiStore.getState().setWorkCategory(category);
+                    useUiStore.getState().openMyWork();
+                  }}
+                />
+              )}
+              {docs && (
+                <ShortcutsDialog
+                  open={shortcutsOpen}
+                  onOpenChange={setShortcutsOpen}
+                />
+              )}
             </div>
-            {docs && layout.vertical && layout.railCollapsed && queueFlyoutHost && (
-              <WorkQueuesFlyout
-                host={queueFlyoutHost}
-                status="open"
-                onSelect={(category) => {
-                  useUiStore.getState().setWorkCategory(category);
-                  useUiStore.getState().openMyWork();
-                }}
-              />
-            )}
-            {docs && (
-              <ShortcutsDialog
-                open={shortcutsOpen}
-                onOpenChange={setShortcutsOpen}
-              />
-            )}
-          </div>
+          </PreviewUpdateNotice>
         </PanelPortalBoundary>
       </TooltipProvider>
     </QueryClientProvider>

@@ -429,7 +429,7 @@ try {
       await docsNavigate(`?page=settings&layout=vertical&panel=${panel}&docs=settings`);
       await until(() => evaluate(`document.querySelector(".gd-desktop-content h1")?.textContent === ${JSON.stringify(heading)} && (document.querySelector(".gd-desktop-content main")?.innerText.includes(${JSON.stringify(anchor)}) || !!document.querySelector('[aria-label="Filter shortcuts"]'))`), `actual ${heading} settings controls`);
       if (panel === "about") {
-        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("0.15.100") && document.querySelector(".gd-desktop-content main").innerText.includes("git 2.49.0")`), "synthetic tooling and app version loaded");
+        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("0.15.100") && document.querySelector(".gd-desktop-content main").innerText.includes("git 2.49.0") && document.querySelector(".gd-desktop-content main").innerText.includes("Automatic update check frequency") && [...document.querySelectorAll(".gd-desktop-content main button")].some(e=>e.textContent.trim()==="Check for updates")`), "synthetic tooling and app version loaded");
       }
       if (panel === "agent-integrations") {
         await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("Claude Code") && [...document.querySelectorAll(".gd-desktop-content main button")].filter(e=>e.textContent.trim()==="Disconnect").length === 2`), "real connected-agent controls");

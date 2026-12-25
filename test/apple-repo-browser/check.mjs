@@ -176,7 +176,7 @@ try {
       await until(
         () =>
           evaluate(
-            `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(${JSON.stringify(expected[mode])})`,
+            `location.href === ${JSON.stringify(url)} && document.fonts?.status === "loaded" && !!document.querySelector(${JSON.stringify(expected[mode])})`,
           ),
         mode + " rows",
       );
@@ -227,7 +227,7 @@ try {
           return {
             title: document.title,
             location: location.href,
-            openApplied: document.documentElement.dataset.docsOpenApplied,
+            openApplied: document.documentElement?.dataset.docsOpenApplied,
             tab: main?.dataset.docsRepoTab,
             selectedFile: main?.dataset.docsSelectedFile,
             selectedCommit: main?.dataset.docsSelectedCommit,
@@ -256,7 +256,7 @@ try {
       const url = fixture + "?docs=1&mode=" + mode;
       await send("Page.navigate", { url });
       await untilDocs(
-        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && document.documentElement.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)})`),
+        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts?.status === "loaded" && document.documentElement?.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)})`),
         "docs " + mode,
       );
       if (mode === "history") {

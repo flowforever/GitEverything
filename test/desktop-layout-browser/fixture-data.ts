@@ -84,6 +84,7 @@ if (docs) {
       return [null, false];
     }
     if (command === "plugin:store|reload") return undefined;
+    if (command === "plugin:app|identifier") return "io.github.flowforever.gitdesktop";
     if (command === "plugin:app|version") return "0.15.100";
     if (command === "plugin:app|tauri_version") return "2.12.4";
     if (command === "plugin:window|outer_position") return {x:0,y:0};
