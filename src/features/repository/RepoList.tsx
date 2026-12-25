@@ -988,7 +988,12 @@ function RepoRow({
         ) : (
           <LeadingGlyph opening={opening} provider={provider} host={host} />
         )}
-        <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "min-w-0 flex-1",
+            workbench && "repositories-entry-info",
+          )}
+        >
           <span
             className={cn(
               "block truncate text-xs",

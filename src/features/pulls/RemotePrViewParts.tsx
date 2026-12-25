@@ -1183,7 +1183,7 @@ export function PrFilesPane({
       <main className="review-workbench-diff @container/review-diff relative flex min-h-0 min-w-0 flex-1 flex-col">
         {!continuous && showFileViewToggle && (
           <div
-            className="review-workbench-file-controls flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1"
+            className="review-workbench-file-controls flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5"
             data-review-combine-controls={
               !continuous && !fullFile ? "" : undefined
             }

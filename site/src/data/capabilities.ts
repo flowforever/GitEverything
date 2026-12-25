@@ -61,6 +61,11 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
+      "Floating vertical navigation, compact review toolbars, and direct workspace layout selection",
+  },
+  {
+    group: "Repository & workspace",
+    label:
       "Watch local Codex and Claude Code file activity per worktree and open recorded Codex sessions",
   },
   {

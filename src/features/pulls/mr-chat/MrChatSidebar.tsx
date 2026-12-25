@@ -1660,7 +1660,7 @@ function ScopedMrChat({
   return (
     <aside
       aria-labelledby={headingId}
-      className="ph-no-capture flex h-full min-h-0 w-full min-w-0 flex-col border-l bg-[var(--workbench-rail,var(--card))] font-sans"
+      className="ge-review-chat-panel ph-no-capture flex h-full min-h-0 w-full min-w-0 flex-col font-sans"
     >
       <header className="review-workbench-chat-header shrink-0 border-b [&_[data-slot=select-trigger]]:rounded-sm">
         <h2 id={headingId} className="sr-only">

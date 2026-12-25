@@ -68,7 +68,7 @@ export function WelcomeScreen() {
       <ScrollArea className="repositories-outer min-h-0 flex-1 overflow-hidden">
         <main className="repositories-frame">
           <header className="repositories-header">
-            <h1 className="sr-only">{t("Repositories")}</h1>
+            <h1 className="repositories-heading">{t("Repositories")}</h1>
             <div
               className="repositories-actions"
               role="group"

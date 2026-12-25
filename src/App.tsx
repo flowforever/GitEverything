@@ -468,7 +468,7 @@ function App() {
     >
       {/* The window chrome is outside the page's scrollable panels. Clip the
           page frame without making it a scroll container that focus can shift. */}
-      <div className="fixed inset-0 flex min-w-0 flex-col overflow-clip">
+      <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
         {layout.vertical && (
           <VerticalWorkTitleBar
             native={titleBar}
@@ -482,7 +482,13 @@ function App() {
             dockDragActive={dragActive}
           />
         )}
-        <div className={layout.vertical ? "flex min-h-0 flex-1" : "contents"}>
+        <div
+          className={
+            layout.vertical
+              ? "gd-desktop-frame flex min-h-0 flex-1"
+              : "contents"
+          }
+        >
           {(workTabsVisible || titleBar || layout.vertical) && (
             <WorkDocumentBar
               bindings={workTabBindings}
@@ -510,7 +516,7 @@ function App() {
           )}
           {/* Keep page-local paint layers below the sidebar flyouts. */}
           <div
-            className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
+            className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
           >
             {sourceDocument?.sourceSnapshot && sourceTabId && (
               <RepositorySourcePanel
@@ -566,7 +572,12 @@ function App() {
                   aria-labelledby="work-tab-settings"
                   className="flex min-h-0 flex-1 flex-col"
                 >
-                  <SettingsScreen />
+                  <SettingsScreen
+                    layoutPicker={{
+                      mode: layout.mode,
+                      onSelect: layout.selectMode,
+                    }}
+                  />
                 </div>
               )}
               {view === "help" && <HelpScreen />}

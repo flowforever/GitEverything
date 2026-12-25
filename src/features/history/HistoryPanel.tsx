@@ -1466,7 +1466,7 @@ export function HistoryPanel({ repoPath }: { repoPath: string }) {
         shellRef.current = node;
       }}
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="ge-history-list flex min-h-0 flex-1 flex-col outline-none"
     >
       <div role="status" className="sr-only">
         {announcement}
@@ -1512,7 +1512,7 @@ export function HistoryPanel({ repoPath }: { repoPath: string }) {
       <div className="flex-1">
         <ListRowSkeletons rows={3} lines={2} indent={false} name="commits" />
       </div>,
-      <div className="border-b p-2">
+      <div className="ge-repo-library-toolbar">
         {/* A disabled copy of the header below, so the rows don't shift when
             the log lands. */}
         <Input
@@ -2525,7 +2525,7 @@ export function HistoryPanel({ repoPath }: { repoPath: string }) {
         onClose={() => setMergePick((m) => (m === mergePick ? null : m))}
       />
     </>,
-    <div className="border-b p-2">
+    <div className="ge-repo-library-toolbar">
       <Input
         ref={filterRef}
         value={filterText}
@@ -2634,7 +2634,7 @@ function CommitList({
             ref={virtualizer.measureElement}
             data-hash={commit.hash}
             className={cn(
-              "absolute top-0 left-0 flex w-full items-start gap-2 border-b px-3 py-2 text-left",
+              "ge-history-row ge-repo-list-row absolute top-0 left-0 flex w-full items-start gap-2 border-b px-3 py-2 text-left",
               selected.has(commit.hash) ||
                 (selected.size === 0 && selectedCommitHash === commit.hash)
                 ? "bg-accent text-accent-foreground"
@@ -2657,7 +2657,7 @@ function CommitList({
                 {commit.tags.slice(0, 2).map((tag) => (
                   <span
                     key={tag}
-                    className="flex max-w-24 shrink-0 items-center gap-0.5 border px-1 py-px text-[10px] font-normal text-muted-foreground"
+                    className="flex max-w-24 shrink-0 items-center gap-0.5 rounded bg-muted px-1.5 py-px text-[10px] font-normal text-muted-foreground"
                     title={`tag: ${tag}`}
                   >
                     <TagIcon className="size-2.5 shrink-0" />
@@ -2687,6 +2687,10 @@ function CommitList({
                 )}
               </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="shrink-0 font-mono" title={commit.hash}>
+                  {commit.hash.slice(0, 7)}
+                </span>
+                <span>•</span>
                 <span className="truncate">{commit.author}</span>
                 <span>•</span>
                 <span className="shrink-0">

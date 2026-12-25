@@ -468,7 +468,7 @@ export function PrFullFileDiff({
           role="group"
           aria-label="File path"
           tabIndex={0}
-          className="flex min-w-0 shrink-0 items-center border-b px-3 py-1.5"
+          className="ge-file-list-toolbar flex min-w-0 shrink-0 items-center border-b px-2.5"
         >
           <DiffFilePath path={path} />
         </div>

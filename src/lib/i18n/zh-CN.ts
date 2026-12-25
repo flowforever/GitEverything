@@ -829,6 +829,7 @@ export const zhCN = {
   "Expand work queues": "展开工作队列",
   "Collapse work queues": "收起工作队列",
   Workspace: "工作区",
+  "Workspace layout": "工作区布局",
   "Open tabs": "已打开的标签",
   "Repository tabs": "仓库标签",
   "Review tabs": "审查标签",

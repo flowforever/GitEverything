@@ -1,0 +1,273 @@
+// Exercise the production Tailwind stylesheet and real Base UI portal geometry
+// in Chromium; jsdom cannot detect viewport-height stretching or clipping.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { build } from "vite";
+
+const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
+// A persistent output directory makes it possible to reuse a successful
+// production build if the browser runtime itself is unavailable.
+const savedDist = process.env.GE_REVIEW_FIXTURE_DIST;
+const dist = savedDist ? path.resolve(savedDist) : path.join(scratch, "dist");
+let server;
+let chrome;
+let socket;
+
+async function until(fn, what, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await fn();
+    if (value) return value;
+    await delay(50);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+// Only localhost test fixtures are served; refuse any path outside the build.
+const mime = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+};
+try {
+  if (process.env.GE_REVIEW_REUSE === "1") {
+    assert.ok(savedDist, "GE_REVIEW_REUSE needs GE_REVIEW_FIXTURE_DIST");
+    await readFile(path.join(dist, "test/apple-review-browser/fixture.html"));
+  } else {
+    await build({
+      base: "./",
+      build: {
+        outDir: dist,
+        emptyOutDir: !savedDist,
+        copyPublicDir: false,
+        rolldownOptions: {
+          input: path.resolve("test/apple-review-browser/fixture.html"),
+        },
+      },
+    });
+    if (savedDist) console.log(`Saved review fixture build: ${dist}`);
+  }
+
+  server = createServer(async (req, res) => {
+    try {
+      const requested = new URL(req.url, "http://127.0.0.1").pathname;
+      const file = path.resolve(dist, "." + decodeURIComponent(requested));
+      if (!file.startsWith(dist + path.sep)) throw new Error("outside build");
+      const bytes = await readFile(file);
+      res.writeHead(200, {
+        "content-type": mime[path.extname(file)] ?? "application/octet-stream",
+      });
+      res.end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const fixture = `http://127.0.0.1:${server.address().port}/test/apple-review-browser/fixture.html`;
+
+  // The Ubuntu frontend runner has Google Chrome; CHROME_BIN also supports a
+  // locally installed Chromium/headless-shell binary.
+  chrome = spawn(
+    process.env.CHROME_BIN || "google-chrome",
+    [
+      "--headless",
+      "--no-sandbox",
+      "--no-zygote",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-proxy-server",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${path.join(scratch, "profile")}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  let browserError;
+  let stderr = "";
+  chrome.on("error", (error) => {
+    browserError = error;
+  });
+  chrome.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-16384);
+  });
+  const debuggerUrl = await until(() => {
+    if (browserError) throw browserError;
+    if (chrome.exitCode !== null) throw new Error(`Chrome exited: ${stderr}`);
+    return stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1];
+  }, "Chrome DevTools");
+  const targets = await (
+    await fetch(`http://${new URL(debuggerUrl).host}/json/list`)
+  ).json();
+  const page = targets.find((target) => target.type === "page");
+  assert.ok(page, "Chrome did not start a test page");
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let id = 0;
+  const requests = new Map();
+  socket.addEventListener("message", ({ data }) => {
+    const reply = JSON.parse(data);
+    const request = requests.get(reply.id);
+    if (!request) return;
+    requests.delete(reply.id);
+    if (reply.error) request.reject(new Error(JSON.stringify(reply.error)));
+    else request.resolve(reply.result);
+  });
+  function send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const next = ++id;
+      const timeout = setTimeout(() => {
+        requests.delete(next);
+        reject(new Error(`CDP timed out: ${method}`));
+      }, 15000);
+      requests.set(next, {
+        resolve: (value) => {
+          clearTimeout(timeout);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        },
+      });
+      socket.send(JSON.stringify({ id: next, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+    return result.value;
+  }
+
+  const measure = `(() => {
+    const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
+    const rail = document.querySelector(".ge-file-list-toolbar");
+    const nav = document.querySelector(".review-workbench-nav");
+    const file = [...document.querySelectorAll("[data-review-file-header], [data-diff-path-row]")].find(e => e.getBoundingClientRect().height > 0);
+    const code = document.querySelector("[data-mr-review-scroller]");
+    if (!rail || !nav || !file || !code) return null;
+    const buttons = [...file.querySelectorAll("button")].filter(e => e.getBoundingClientRect().width > 0).map(e => {
+      const r = rect(e); const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return { label:e.getAttribute("aria-label") || e.title || e.textContent, ...r, hit:e.disabled || e.getAttribute("aria-disabled") === "true" || e.contains(hit) };
+    });
+    const visibleRows = new Set([...code.querySelectorAll("tr[data-line]")].map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.bottom <= innerHeight && r.y >= Math.max(rect(code).y,0)).map(r => Math.round(r.y)));
+    return { visibleRows:visibleRows.size, rail:rect(rail), nav:rect(nav), file:rect(file), code:rect(code), visibleCodeHeight:Math.min(rect(code).bottom,innerHeight)-Math.max(rect(code).y,0), buttons, bodyWidth:document.body.scrollWidth, viewport:innerWidth, diffRows:code.querySelectorAll("tr[data-line]").length };
+  })()`;
+  const output = process.env.GE_REVIEW_SCREENSHOT_DIR;
+  if (output) await mkdir(output, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+  ]) {
+    for (const mode of ["mr", "shared"]) {
+      for (const layout of ["vertical", "compact"]) {
+        for (const theme of ["light", "dark"]) {
+          const url = fixture + `?mode=${mode}&layout=${layout}&theme=${theme}`;
+          await send("Emulation.setDeviceMetricsOverride", {
+            width,
+            height,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          const result = await send("Page.navigate", { url });
+          assert.ok(!result.errorText, result.errorText);
+          await until(
+            () =>
+              evaluate(
+                `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded"`,
+              ),
+            url,
+          );
+          const box = await until(
+            async () => {
+              const observed = await evaluate(measure);
+              return observed?.diffRows > 0 && observed;
+            },
+            `rendered diff: ${url}`,
+            30000,
+          );
+          if (output) {
+            const capture = await send("Page.captureScreenshot", {
+              format: "png",
+            });
+            await writeFile(
+              path.join(output, `review-${mode}-${layout}-${theme}-${width}.png`),
+              Buffer.from(capture.data, "base64"),
+            );
+          }
+          assert.ok(
+            Math.abs(box.rail.y - box.file.y) <= 2,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            Math.abs(box.rail.height - box.file.height) <= 2,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.file.height <= 34 && box.nav.height <= 36,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.file.right <= width + 1 && box.bodyWidth <= width + 1,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.visibleCodeHeight >= height * 0.65,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.buttons.every(
+              (b) =>
+                b.x >= box.file.x - 1 &&
+                b.right <= box.file.right + 1 &&
+                b.y >= box.file.y - 1 &&
+                b.bottom <= box.file.bottom + 1 &&
+                b.hit,
+            ),
+            JSON.stringify(box),
+          );
+          console.log(
+            `${width}x${height} ${mode} ${layout} ${theme}: nav=${box.nav.height}px header=${box.file.height}px rail=${box.rail.height}px code=${box.visibleCodeHeight}px visibleRows=${box.visibleRows} controls=${box.buttons.length}`,
+          );
+        }
+      }
+    }
+  }
+  console.log(
+    "Review and shared diff geometry and pointer reachability passed.",
+  );
+} finally {
+  socket?.close();
+  if (chrome && chrome.exitCode === null) {
+    chrome.kill();
+    await Promise.race([
+      new Promise((resolve) => chrome.once("exit", resolve)),
+      delay(1500),
+    ]);
+  }
+  server?.closeAllConnections();
+  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 3,
+    retryDelay: 150,
+  });
+}

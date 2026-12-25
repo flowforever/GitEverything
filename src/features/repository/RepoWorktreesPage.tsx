@@ -108,7 +108,8 @@ function WorktreeEntry({
           : undefined;
   return (
     <li
-      className={`relative grid min-w-[680px] grid-cols-[1fr_1.3fr_1fr_auto] items-center gap-3 border-t px-3 py-2.5 text-xs ${running && !bare ? "bg-primary/10" : current ? "bg-primary/5" : ""}`}
+      data-current={current || undefined}
+      className={`ge-worktrees-grid ge-worktree-row px-3 py-2.5 text-xs ${running && !bare ? "bg-primary/10" : current ? "bg-primary/5" : ""}`}
     >
       {running && !bare && (
         <span
@@ -116,38 +117,27 @@ function WorktreeEntry({
           className="pointer-events-none absolute inset-y-2 start-0 w-1 rounded-full bg-primary motion-safe:animate-[pulse_2s_ease-in-out_infinite]"
         />
       )}
-      <div className="flex min-w-0 items-center gap-2">
-        <TreeStructureIcon
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground"
-        />
-        <span className="truncate font-medium" title={tree.branch ?? tree.path}>
-          {tree.branch || repoNameFromPath(tree.path)}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="ge-worktree-glyph grid size-8 shrink-0 place-items-center">
+          <TreeStructureIcon aria-hidden className="size-4" />
         </span>
-        <Badge variant="secondary">
-          {current ? "Current" : tree.isMain ? "Primary" : "Linked"}
-        </Badge>
+        <div className="min-w-0">
+          <span
+            className="block truncate font-semibold"
+            title={tree.branch ?? tree.path}
+          >
+            {tree.branch || repoNameFromPath(tree.path)}
+          </span>
+          <p className="mt-0.5 text-2xs text-muted-foreground">
+            {current ? "Current · " : ""}
+            {tree.isMain ? "Primary" : "Linked"}
+          </p>
+        </div>
       </div>
-      <div className="min-w-0 space-y-1">
-        <PathText
-          path={tree.path}
-          className="block truncate font-mono text-muted-foreground"
-        />
-        <p className="text-2xs text-muted-foreground">
-          {t("Last updated")}
-          {": "}
-          {updatedAt ? (
-            <time className="tabular-nums" dateTime={updatedAt.toISOString()}>
-              {updatedAt.toLocaleString(language, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-            </time>
-          ) : (
-            t("Unavailable")
-          )}
-        </p>
-      </div>
+      <PathText
+        path={tree.path}
+        className="block truncate font-mono text-muted-foreground"
+      />
       <div className="min-w-0 space-y-1">
         <WorktreeStatus path={tree.path} enabled={!bare && !busy} />
         {!!sources.length && !bare && (
@@ -173,6 +163,24 @@ function WorktreeEntry({
           </button>
         )}
       </div>
+      <span
+        className="truncate font-mono text-2xs text-muted-foreground"
+        title={tree.head}
+      >
+        {tree.head ? tree.head.slice(0, 7) : "—"}
+      </span>
+      <span className="text-2xs text-muted-foreground">
+        {updatedAt ? (
+          <time className="tabular-nums" dateTime={updatedAt.toISOString()}>
+            {updatedAt.toLocaleString(language, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+          </time>
+        ) : (
+          t("Unavailable")
+        )}
+      </span>
       <div className="flex items-center gap-2 justify-self-end">
         <Button
           size="sm"
@@ -226,9 +234,9 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
     onActivate: (tree) => setHighlightedPath(tree.path),
   });
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto">
-      <div className="w-full space-y-3 px-5 py-4 sm:px-7">
-        <div className="flex flex-wrap items-center gap-2">
+    <section className="ge-worktrees-page min-h-0 flex-1 overflow-y-auto">
+      <div className="w-full space-y-2 px-1 pb-2">
+        <div className="ge-repo-library-toolbar flex flex-wrap items-center gap-2">
           <Input
             className="min-w-0 max-w-sm rounded-lg"
             value={search}
@@ -257,11 +265,13 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
             </Button>
           </div>
         </div>
-        <div className="overflow-x-auto rounded-lg border">
-          <div className="grid min-w-[680px] grid-cols-[1fr_1.3fr_1fr_auto] gap-3 bg-muted/40 px-3 py-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+        <div className="ge-worktrees-table overflow-x-auto">
+          <div className="ge-worktrees-grid ge-worktrees-heading px-3 py-2 text-2xs font-medium tracking-wide uppercase">
             <span>Branch / worktree</span>
             <span>Local path</span>
             <span>Working status</span>
+            <span>HEAD</span>
+            <span>{t("Last updated")}</span>
             <span className="min-w-40">Actions</span>
           </div>
           <ul onKeyDown={keyNav}>

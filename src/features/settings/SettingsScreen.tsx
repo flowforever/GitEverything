@@ -104,6 +104,7 @@ import {
 } from "./save-reset";
 import { settingsFormOpts, toDraft } from "./settings-form";
 import { TerminalSection } from "./TerminalSection";
+import type { WorkTabLayoutPickerProps } from "./WorkTabLayoutPicker";
 
 // The Syntax panel pulls in the Shiki TextMate highlighter (@git-diff-view +
 // @shikijs/core), which is heavy and only needed once this panel is visited.
@@ -183,7 +184,11 @@ function focusRailItem(root: HTMLElement | null, panel: string) {
     ?.focus({ preventScroll: true });
 }
 
-export function SettingsScreen() {
+export function SettingsScreen({
+  layoutPicker,
+}: {
+  layoutPicker?: WorkTabLayoutPickerProps;
+} = {}) {
   const t = useT();
   const closeSettings = useUiStore((s) => s.closeSettings);
   const setSettingsLeaveGuard = useUiStore((s) => s.setSettingsLeaveGuard);
@@ -794,24 +799,26 @@ export function SettingsScreen() {
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden px-3 py-3">
           <NavRail
             ariaLabel={t("Settings sections")}
             variant="settings"
             groups={railGroups}
             activeId={activePanel}
             onSelect={(id) => setPanel(id as PanelId)}
-            className="w-40 overflow-y-auto overscroll-contain border-r bg-muted/25 px-2 py-4 sm:w-52 sm:px-3 lg:w-[236px]"
+            className="gd-section-rail w-40 overflow-y-auto overscroll-contain px-2 py-3 sm:w-52 sm:px-3 lg:w-[236px]"
           />
           {/* overflow-hidden contains the panel's natural height (vendored Root is
               `relative`-only) so a tall settings panel can't leak a window scrollbar. */}
-          <ScrollArea className="min-h-0 min-w-0 flex-1 overflow-hidden">
-            <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 pt-6 text-xs text-muted-foreground sm:px-7 lg:px-11">
+          <ScrollArea className="gd-settings-surface min-h-0 min-w-0 flex-1 overflow-hidden">
+            <div className="flex w-full items-center gap-2 px-4 pt-4 text-xs text-muted-foreground sm:px-6">
               {t("Settings")}
               <span aria-hidden="true">›</span>
-              <h1 className="font-semibold text-primary">{current?.label}</h1>
+              <h1 className="font-semibold text-foreground">
+                {current?.label}
+              </h1>
             </div>
-            <main className="mx-auto w-full max-w-5xl min-w-0 space-y-6 px-4 py-6 sm:px-7 lg:px-11">
+            <main className="w-full min-w-0 space-y-5 px-4 py-4 sm:px-6">
               {/* Stays mounted, hidden, while its draft is unsaved or writing, so
                   a panel switch keeps the draft and its registered handles; while
                   hidden it renders nothing and dismisses its own open prompt. Not
@@ -840,7 +847,9 @@ export function SettingsScreen() {
                 </div>
               )}
               {activePanel === "general" && <GeneralSection form={form} />}
-              {activePanel === "appearance" && <AppearanceSection />}
+              {activePanel === "appearance" && (
+                <AppearanceSection layoutPicker={layoutPicker} />
+              )}
               {activePanel === "ai" && (
                 <>
                   <AiProviderSection form={form} />

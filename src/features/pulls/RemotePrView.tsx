@@ -6527,7 +6527,7 @@ export function RemotePrView({
         {({ onCollapse }) => (
           <Suspense
             fallback={
-              <aside className="h-full w-full min-w-0 border-l">
+              <aside className="ge-review-chat-panel h-full w-full min-w-0">
                 <LazyPanelFallback name="MR chat" />
               </aside>
             }

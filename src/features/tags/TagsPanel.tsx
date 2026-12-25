@@ -73,7 +73,13 @@ function releaseReasonFor(
   return "Connect this repository to GitHub or GitLab to publish a release.";
 }
 
-export function TagsPanel({ repoPath }: { repoPath: string }) {
+export function TagsPanel({
+  repoPath,
+  listOnly = false,
+}: {
+  repoPath: string;
+  listOnly?: boolean;
+}) {
   const gh = useForgeStatus(repoPath);
   // Release READS are provider-neutral (GitHub + GitLab); the badge/detail light up
   // for any provider with releases implemented. Publishing follows the per-action
@@ -130,11 +136,19 @@ export function TagsPanel({ repoPath }: { repoPath: string }) {
   // Draft releases may have no local tag ref yet — still surface them.
   const draftRows = releases
     .filter((r) => !tagNames.has(r.tagName))
-    .map((r) => ({ name: r.tagName, date: r.publishedAt, release: r }));
+    .map((r) => ({
+      name: r.tagName,
+      date: r.publishedAt,
+      subject: r.name,
+      target: null,
+      release: r,
+    }));
   const rows = [
     ...tags.map((t) => ({
       name: t.name,
       date: t.date,
+      target: t.target,
+      subject: t.subject,
       release: releaseByTag.get(t.name),
     })),
     ...draftRows,
@@ -177,15 +191,17 @@ export function TagsPanel({ repoPath }: { repoPath: string }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b p-2">
+    <div
+      className={cn("flex min-h-0 flex-1 flex-col", listOnly && "ge-tag-table")}
+    >
+      <div className="ge-repo-library-toolbar flex items-center gap-1">
         <Input
           ref={filterRef}
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
           aria-label="Filter tags"
           placeholder="Filter tags"
-          className="h-7 min-w-0 flex-1"
+          className={cn("h-7 min-w-0 flex-1", listOnly && "max-w-sm")}
           autoComplete="off"
         />
         <DropdownMenu>
@@ -223,6 +239,13 @@ export function TagsPanel({ repoPath }: { repoPath: string }) {
       {/* overflow-hidden contains the list's natural height (vendored Root is
           `relative`-only) so a long list can't leak a window scrollbar. */}
       <ScrollArea className="min-h-0 flex-1 overflow-hidden">
+        {listOnly && visible.length > 0 && (
+          <div aria-hidden className="ge-tag-table-heading">
+            <span>Tag</span>
+            <span>Commit / message</span>
+            <span>Date</span>
+          </div>
+        )}
         {tagList.isPending ? (
           <ListRowSkeletons rows={2} lines={2} name="tags" />
         ) : visible.length === 0 ? (
@@ -241,7 +264,8 @@ export function TagsPanel({ repoPath }: { repoPath: string }) {
                   key={row.name}
                   data-row={row.name}
                   className={cn(
-                    "block w-full border-b px-3 py-2 text-left",
+                    "ge-repo-list-row block w-full border-b px-3 py-2.5 text-left",
+                    listOnly && "ge-tag-grid",
                     active
                       ? "bg-accent text-accent-foreground"
                       : "hover:bg-muted/60",
@@ -252,15 +276,37 @@ export function TagsPanel({ repoPath }: { repoPath: string }) {
                     hoverPrefetch(() => prefetchRelease(row.name))
                   }
                 >
-                  <p className="flex items-center gap-1.5 text-xs font-medium">
+                  <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
                     <TagIcon className="size-3 shrink-0 text-muted-foreground" />
                     <span className="truncate" title={row.name}>
                       {row.name}
                     </span>
                     {row.release && <ReleaseBadges release={row.release} />}
                   </p>
-                  <p className="mt-0.5 truncate pl-4 text-[11px] text-muted-foreground">
-                    {row.release ? "release · " : "tag · "}
+                  {listOnly && (
+                    <div className="min-w-0">
+                      {row.subject && (
+                        <p className="truncate text-xs" title={row.subject}>
+                          {row.subject}
+                        </p>
+                      )}
+                      {row.target && (
+                        <p
+                          className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground"
+                          title={row.target}
+                        >
+                          {row.target.slice(0, 7)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <p
+                    className={cn(
+                      "truncate text-[11px] text-muted-foreground",
+                      !listOnly && "mt-0.5 pl-4",
+                    )}
+                  >
+                    {!listOnly && (row.release ? "release · " : "tag · ")}
                     {parseableDate(row.date) ? (
                       <RelativeTime date={row.date} />
                     ) : (

@@ -49,6 +49,11 @@ pub enum DiagnosticEvent {
     RepoSidebarExpandStarted,
     RepoSidebarSaved,
     RepoSidebarSaveFailed,
+    WorkLayoutHorizontalStarted,
+    WorkLayoutVerticalStarted,
+    WorkLayoutCompactStarted,
+    WorkLayoutSaved,
+    WorkLayoutSaveFailed,
     FileHeightSingleStarted,
     FileHeightContinuousStarted,
     FileHeightSaved,
@@ -172,6 +177,11 @@ impl DiagnosticEvent {
             Self::RepoSidebarExpandStarted => "repo_sidebar.expand_started",
             Self::RepoSidebarSaved => "repo_sidebar.saved",
             Self::RepoSidebarSaveFailed => "repo_sidebar.save_failed",
+            Self::WorkLayoutHorizontalStarted => "work_layout.horizontal_started",
+            Self::WorkLayoutVerticalStarted => "work_layout.vertical_started",
+            Self::WorkLayoutCompactStarted => "work_layout.compact_started",
+            Self::WorkLayoutSaved => "work_layout.saved",
+            Self::WorkLayoutSaveFailed => "work_layout.save_failed",
             Self::FileHeightSingleStarted => "file_height.single_started",
             Self::FileHeightContinuousStarted => "file_height.continuous_started",
             Self::FileHeightSaved => "file_height.saved",
@@ -830,6 +840,11 @@ mod tests {
             ("repo_sidebar_expand_started", "repo_sidebar.expand_started"),
             ("repo_sidebar_saved", "repo_sidebar.saved"),
             ("repo_sidebar_save_failed", "repo_sidebar.save_failed"),
+            ("work_layout_horizontal_started", "work_layout.horizontal_started"),
+            ("work_layout_vertical_started", "work_layout.vertical_started"),
+            ("work_layout_compact_started", "work_layout.compact_started"),
+            ("work_layout_saved", "work_layout.saved"),
+            ("work_layout_save_failed", "work_layout.save_failed"),
             ("file_height_single_started", "file_height.single_started"),
             ("file_height_continuous_started", "file_height.continuous_started"),
             ("file_height_saved", "file_height.saved"),
@@ -843,6 +858,9 @@ mod tests {
         for (_, code) in codes {
             assert!(report.contains(code));
         }
+        assert!(serde_json::from_value::<DiagnosticEvent>(
+            serde_json::json!({"work_layout_compact_started":{"path":"private"}})
+        ).is_err());
     }
 
     #[test]

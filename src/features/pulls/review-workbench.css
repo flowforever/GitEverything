@@ -1,14 +1,15 @@
 /* The compact review rail and Conversation-only workbench chrome.
    Keep code monospaced and use the application's semantic statuses. */
 .review-workbench {
-  --review-base: var(--workbench-base, var(--background));
-  --review-panel: var(--workbench-rail, var(--card));
-  --review-raised: var(--workbench-raised, var(--muted));
-  background: var(--review-base);
+  --review-base: var(--ge-surface, var(--workbench-base, var(--background)));
+  --review-panel: var(--ge-surface, var(--workbench-rail, var(--card)));
+  --review-raised: var(--ge-subtle, var(--workbench-raised, var(--muted)));
+  background: var(--ge-shell, var(--review-base));
 }
 
 .review-workbench-header {
-  border-bottom: 1px solid var(--border);
+  background: var(--review-panel);
+  border-radius: var(--ge-panel-radius, 0.75rem);
 }
 
 .review-workbench-crumb {
@@ -56,13 +57,13 @@
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  height: var(--mr-review-nav-height, 28px);
+  height: var(--mr-review-nav-height, 36px);
   min-width: 0;
   /* Extreme widths scroll in one row instead of clipping actions or wrapping. */
   overflow: auto hidden;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--border);
-  padding-inline: 0.625rem;
+  padding-inline: 0.375rem;
+  background: var(--ge-shell, var(--review-base));
   container-type: inline-size;
   color: var(--muted-foreground);
   font-family: var(--font-sans);
@@ -70,17 +71,20 @@
   white-space: nowrap;
 }
 
+/* Segments are seats on one soft rail, not a row of boxed buttons. Keep
+   the existing labels and focus/keyboard behavior, including narrow scrolling. */
 .review-workbench-nav-tabs {
   display: flex;
   flex: 0 1 auto;
   min-width: 2.5rem;
-  align-items: stretch;
-  height: 24px;
+  align-items: center;
+  height: var(--ge-toolbar-height, 32px);
   overflow: auto hidden;
   scrollbar-width: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--background);
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--review-raised);
 }
 
 .review-workbench-tab {
@@ -90,35 +94,22 @@
   gap: 0.25rem;
   padding-inline: 0.5rem;
   border: 0;
-  border-radius: 0;
-  color: var(--foreground);
-  font-weight: 600;
+  border-radius: calc(var(--ge-control-radius, 0.5rem) - 2px);
+  color: var(--muted-foreground);
+  font-weight: 500;
   cursor: pointer;
 }
 
-.review-workbench-tab + .review-workbench-tab {
-  border-inline-start: 1px solid var(--border);
-}
-
-.review-workbench-tab:first-child {
-  border-start-start-radius: 5px;
-  border-end-start-radius: 5px;
-}
-
-.review-workbench-tab:last-child {
-  border-start-end-radius: 5px;
-  border-end-end-radius: 5px;
-}
-
 .review-workbench-tab:focus-visible {
-  outline: 1px solid var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
 .review-workbench-tab[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--review-panel);
   color: var(--primary);
-  box-shadow: inset 0 -2px var(--primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--ge-line, var(--border));
 }
 
 .review-workbench-tab-count {
@@ -134,12 +125,25 @@
 }
 
 .review-workbench-panes {
-  --mr-review-nav-height: 40px;
-  --mr-review-file-header-height: 28px;
+  --mr-review-nav-height: calc(var(--ge-toolbar-height, 32px) + 4px);
+  --mr-review-file-header-height: var(--ge-toolbar-height, 32px);
 }
 
 .review-workbench-chat-header {
-  height: var(--mr-review-nav-height, 40px);
+  height: var(--mr-review-nav-height, 36px);
+  border-color: var(--ge-line, var(--border));
+}
+
+.review-workbench-panes
+  > [aria-label="MR chat pane"]:not([data-chat-collapsed]) {
+  padding-inline: 0.25rem 0.375rem;
+  background: var(--ge-shell, var(--review-base));
+}
+
+.ge-review-chat-panel {
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--review-panel);
 }
 
 .review-workbench-nav-meta {
@@ -166,14 +170,9 @@
 }
 
 .review-workbench-link-group {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-}
-
-.review-workbench-link-group > :nth-child(2) {
-  border-inline-start: 1px solid var(--border);
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
+  gap: 0.125rem;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--review-raised);
 }
 
 .review-workbench-nav-author,
@@ -316,7 +315,6 @@
   border-radius: 6px;
 }
 
-.review-workbench-panes > [aria-label="MR chat pane"],
 .review-workbench-panes aside[aria-label="File list"] {
   background: var(--review-panel);
 }
@@ -328,7 +326,9 @@
 }
 
 .review-workbench-file-controls {
-  min-height: 2.625rem;
+  min-height: var(--mr-review-file-header-height);
+  padding-block: 1px;
+  border-color: var(--ge-line, var(--border));
   background: var(--review-base);
 }
 
@@ -363,7 +363,7 @@
     )
     [data-review-compact-file-header]:not([inert] *)
     [data-diff-path-row] {
-    min-height: 2.625rem;
+    min-height: var(--mr-review-file-header-height);
     padding-inline-end: 11.5rem;
   }
 }
@@ -424,7 +424,7 @@
     var(--review-base) 85%,
     var(--review-raised)
   );
-  --conversation-surface: var(--review-base);
+  --conversation-surface: var(--review-panel);
   --conversation-header: color-mix(
     in oklch,
     var(--review-base) 45%,
@@ -436,21 +436,22 @@
 .conversation-description,
 .conversation-code-thread {
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
   background: var(--conversation-surface, var(--card));
 }
 
 .conversation-description-header {
   min-height: 2.25rem;
   padding: 0.375rem 0.75rem;
-  border-radius: 0.5rem 0.5rem 0 0;
+  border-radius: var(--ge-panel-radius, 0.75rem) var(--ge-panel-radius, 0.75rem)
+    0 0;
   background: var(--conversation-header, var(--muted));
 }
 
 .conversation-description:has([aria-expanded="false"])
   .conversation-description-header {
-  border-radius: 0.5rem;
+  border-radius: var(--ge-panel-radius, 0.75rem);
 }
 
 .conversation-description-body:not([hidden]) {
@@ -563,7 +564,8 @@
   border-top: 1px solid var(--border);
   padding: 0.125rem 0.5rem;
   background: var(--conversation-header, var(--muted));
-  border-radius: 0 0 0.5rem 0.5rem;
+  border-radius: 0 0 var(--ge-panel-radius, 0.75rem)
+    var(--ge-panel-radius, 0.75rem);
 }
 
 /* Preserve aspect ratio and intrinsic size; full-resolution viewing lives in
@@ -655,8 +657,8 @@
 .discussion-timeline [data-discussion-card] {
   position: relative;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
   background: var(--conversation-surface, var(--card));
 }
 
@@ -817,7 +819,7 @@
   gap: 0.5rem;
   padding-inline: 0.625rem;
   background: var(--review-panel);
-  border-block-end: 1px solid var(--border);
+  border-block-end: 1px solid var(--ge-line, var(--border));
 }
 .review-continuous-file-header::before {
   content: "";
@@ -924,7 +926,7 @@
 }
 
 .review-workbench-conversation-pipeline {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ge-line, var(--border));
   padding: 0.125rem 1rem;
 }
 
@@ -947,7 +949,7 @@
 }
 
 .review-workbench-conversation-stack:not(:empty) {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ge-line, var(--border));
   padding: 0.125rem 1rem;
 }
 

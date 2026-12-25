@@ -1,0 +1,1 @@
+- Use a unified lightweight desktop style: floating vertical navigation, system interface text, compact aligned review headers, softer panels and menus, and direct workspace layout selection in Settings → Appearance. Preserve code fonts, semantic colors, and existing workflows.

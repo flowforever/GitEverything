@@ -537,18 +537,18 @@ export function RepoWorkbenchTabs({
   };
   const navigation = (
     <>
-      <div className="flex min-w-16 flex-1 items-center gap-1 overflow-x-auto">
+      <div className="ge-repo-navigation flex min-w-16 flex-1 items-center gap-1 overflow-x-auto">
         <Tabs
           value={tab}
           onValueChange={(next) => onSelect(next as RepoTab)}
           className="shrink-0"
         >
-          <TabsList className="h-auto w-max max-w-full gap-1 overflow-x-auto rounded-none bg-transparent p-0">
+          <TabsList className="ge-repo-segments h-auto w-max max-w-full overflow-x-auto">
             {CORE.map(({ tab: value, label, icon: Icon }) => (
               <TabsTrigger
                 key={value}
                 value={value}
-                className="shrink-0 gap-1.5 rounded-md px-2.5 py-1.5 data-active:bg-primary/10 data-active:text-primary"
+                className="ge-repo-segment shrink-0 gap-1.5"
               >
                 <Icon className="size-4" aria-hidden />
                 {t(label)}
@@ -558,7 +558,7 @@ export function RepoWorkbenchTabs({
               <TabsTrigger
                 key={value}
                 value={value}
-                className="shrink-0 gap-1.5 rounded-md bg-muted/40 px-2.5 py-1.5 data-active:bg-primary/10 data-active:text-primary"
+                className="ge-repo-segment shrink-0 gap-1.5"
               >
                 {Icon && <Icon className="size-4" aria-hidden />}
                 {label}
@@ -605,7 +605,7 @@ export function RepoWorkbenchTabs({
       {renderHeader ? (
         renderHeader(toolsMenu, navigation)
       ) : (
-        <div className="flex shrink-0 items-center gap-2 border-b bg-background px-3 py-1.5">
+        <div className="ge-repo-toolbar flex min-w-0 shrink-0 items-center gap-1.5">
           {navigation}
           {toolsMenu({ pushBusy: false })}
         </div>

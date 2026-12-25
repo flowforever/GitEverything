@@ -631,7 +631,7 @@ function LocalDiffToolbar({
     <div
       data-diff-path-row
       className={cn(
-        "flex items-center justify-between gap-2 border-b px-3 py-1.5",
+        "flex shrink-0 items-center justify-between gap-2 border-b px-2.5",
         selection && "bg-primary/10",
       )}
     >
