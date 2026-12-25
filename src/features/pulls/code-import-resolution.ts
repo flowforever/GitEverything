@@ -4,6 +4,7 @@ export interface CodeImportResolutionOptions {
   kind?: string;
   paths: ReadonlySet<string>;
   readText: (path: string) => Promise<string | null>;
+  onLimit?: (reason: ImportResolutionLimit) => void;
 }
 
 const MAX_READS = 48;
@@ -274,6 +275,7 @@ export async function resolveCodeImportCandidates({
   kind,
   paths,
   readText,
+  onLimit,
 }: CodeImportResolutionOptions): Promise<string[]> {
   const source = normal(sourcePath);
   const language = languageForPath(sourcePath);
@@ -384,7 +386,8 @@ export async function resolveCodeImportCandidates({
       sourcePath,
       specifier,
       paths,
-      readText: read,
+      readText,
+      onLimit,
     });
     return finish([target]);
   }
@@ -850,4 +853,7 @@ export async function resolveCodeImportCandidates({
 }
 
 import { languageForPath } from "./code-import-languages";
-import { resolvePrImport } from "./pr-import-resolution";
+import {
+  type ImportResolutionLimit,
+  resolvePrImport,
+} from "./pr-import-resolution";

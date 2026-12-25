@@ -58,6 +58,11 @@ describe("source caret", () => {
       expect(offset(pre)).toBe(3);
       fireEvent.keyDown(pre, { key: "ArrowRight" });
       expect(offset(pre)).toBe(4);
+      // Composition must remain unconsumed.
+      expect(
+        fireEvent.keyDown(pre, { key: "ArrowRight", isComposing: true }),
+      ).toBe(true);
+      expect(offset(pre)).toBe(4);
       fireEvent.keyDown(pre, { key: "ArrowDown" });
       expect(offset(pre)).toBe(code.indexOf("\n") + 1 + 4);
       fireEvent.keyDown(pre, { key: "ArrowLeft", shiftKey: true });
@@ -76,6 +81,25 @@ describe("source caret", () => {
       );
       expect(document.getSelection()?.toString()).toBe(code);
       expect(screen.queryByText("Read only")).toBeNull();
+      // Chorded navigation reaches the document listener rather than being
+      // swallowed by the source. Native selection movement can still occur.
+      const chord = vi.fn((event: globalThis.KeyboardEvent) => {
+        if (event.key === "ArrowRight")
+          expect(event.defaultPrevented).toBe(false);
+      });
+      document.addEventListener("keydown", chord);
+      try {
+        await userEvent.keyboard(
+          isMac
+            ? "{Meta>}{ArrowRight}{/Meta}"
+            : "{Control>}{ArrowRight}{/Control}",
+        );
+        expect(
+          chord.mock.calls.some(([event]) => event.key === "ArrowRight"),
+        ).toBe(true);
+      } finally {
+        document.removeEventListener("keydown", chord);
+      }
     } finally {
       if (original)
         Object.defineProperty(document, "caretRangeFromPoint", original);

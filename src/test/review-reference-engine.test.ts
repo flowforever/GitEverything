@@ -270,3 +270,23 @@ it("finds semantic references to an unbuilt package whose inherited config is a 
   );
   expect(result.targets.some(({ path }) => path === unrelated)).toBe(false);
 });
+
+it("finds cross-package references with a missing shared declaration config, reporting partial coverage", () => {
+  const snapshot = {
+    ...files,
+    "packages/sdk/package.json":
+      '{"name":"@demo/sdk","type":"module","main":"es/index.js","module":"es/index.js","types":"es/index.d.ts"}',
+    "packages/sdk/tsconfig.json":
+      '{"extends":"@demo/build/src/typescript/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true,"emitDeclarationOnly":true},"include":["src/**/*.ts"],"exclude":["**/__tests__/**"]}',
+  };
+  const result = resolveReviewReferences({
+    ...request,
+    paths: Object.keys(snapshot),
+    files: snapshot,
+  });
+  expect(result.targets).toContainEqual(
+    expect.objectContaining({ path: admin, line: 2, name: "validateOrder" }),
+  );
+  expect(result.targets.some(({ path }) => path === unrelated)).toBe(false);
+  expect(result.partial).toBe(true);
+});

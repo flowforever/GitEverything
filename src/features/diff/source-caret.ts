@@ -8,7 +8,14 @@ import {
   useRef,
 } from "react";
 import { recordDiagnostic } from "@/lib/diagnostics";
-import { eventToBinding, hasChordModifier } from "@/lib/hotkeys/binding";
+import {
+  eventToBinding,
+  hasChordModifier,
+  hasModifier,
+  isEditableTarget,
+  isTypeaheadKey,
+  isTypeaheadTarget,
+} from "@/lib/hotkeys/binding";
 
 type Move =
   | "left"
@@ -313,9 +320,19 @@ export function useSourceCaret(
   }
   function onKeyDown(event: KeyboardEvent<HTMLPreElement>) {
     const pre = preRef.current;
-    if (!enabled || !pre || event.target !== pre) return;
+    if (!enabled || !pre || event.target !== pre || event.defaultPrevented)
+      return;
+    const binding = eventToBinding(event);
+    if (
+      !binding ||
+      isEditableTarget(event.target) ||
+      (!hasModifier(binding) &&
+        isTypeaheadKey(binding) &&
+        isTypeaheadTarget(event.target))
+    )
+      return;
     const move = keyMove(event);
-    const selectAll = eventToBinding(event) === "mod+a";
+    const selectAll = binding === "mod+a";
     if (!move && !selectAll) return;
     const selection = document.getSelection();
     const text = pre.textContent ?? "";

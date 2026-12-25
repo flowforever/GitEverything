@@ -133,6 +133,47 @@ export function createSourceMapping(
       path,
     );
   }
+  // A declaration-only child can specify its complete source/output layout
+  // without its shared build-config package. This is a navigation fallback,
+  // not a claim that the missing parent was resolved or a build would succeed.
+  // Do not infer inclusion from an inherited/missing include or exclude.
+  function explicitDeclarationLayout(path: string) {
+    const text = host.readFile(path);
+    if (text === undefined) return undefined;
+    const parsed = ts.parseConfigFileTextToJson(path, text);
+    const own = parsed.config;
+    if (parsed.error || !own || typeof own.extends !== "string")
+      return undefined;
+    const pkg = bareWorkspacePackage(own.extends);
+    if (
+      !pkg ||
+      own.extends.startsWith(".") ||
+      own.extends.startsWith("/") ||
+      workspaceRoots(pkg).length !== 0 ||
+      known.has(ROOT + `node_modules/${pkg}/package.json`) ||
+      !missingConfigPackages.has(pkg)
+    )
+      return undefined;
+    const options = own.compilerOptions;
+    if (
+      !options ||
+      typeof options.rootDir !== "string" ||
+      typeof options.declarationDir !== "string" ||
+      options.declaration !== true ||
+      options.emitDeclarationOnly !== true ||
+      (!Array.isArray(own.files) &&
+        (!Array.isArray(own.include) || !Array.isArray(own.exclude)))
+    )
+      return undefined;
+    const { extends: _missingParent, ...local } = own;
+    return ts.parseJsonConfigFileContent(
+      local,
+      configHost,
+      parent(path),
+      undefined,
+      path,
+    );
+  }
   function packageRoot(path: string) {
     for (
       let dir = parent(path);
@@ -160,9 +201,13 @@ export function createSourceMapping(
       )
         return;
       visited.add(path);
-      const settings = parseConfig(path);
-      if (!settings || settings.errors.some((error) => error.code !== 18003))
-        return;
+      let settings = parseConfig(path);
+      if (!settings) return;
+      if (settings.errors.some((error) => error.code !== 18003)) {
+        settings = explicitDeclarationLayout(path);
+        if (!settings || settings.errors.some((error) => error.code !== 18003))
+          return;
+      }
       for (const reference of settings.projectReferences ?? []) {
         const ref = reference.path;
         visit(known.has(ref) ? ref : directory(ref) + "tsconfig.json");
@@ -317,5 +362,11 @@ export function createSourceMapping(
       resolvedModule: { ...module, resolvedFileName: source, extension },
     };
   }
-  return { host: resolutionHost, parseConfig, redirect, missingConfigPackages };
+  return {
+    host: resolutionHost,
+    parseConfig,
+    redirect,
+    sourceFor,
+    missingConfigPackages,
+  };
 }

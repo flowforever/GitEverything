@@ -21,7 +21,7 @@ Right-click a TS/JS code symbol in the diff and choose **Find References**. The 
 
 Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
-Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the working copy.
+Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the working copy. The shared resolver can map unbuilt workspace declaration entries from an explicit child TypeScript project layout even when a shared build config is unavailable; references remain partial.
 
 In Split mode, text selection and copying stay in the column where you start, in both Diff and Full file.
 

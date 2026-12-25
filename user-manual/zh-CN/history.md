@@ -19,7 +19,7 @@
 
 同一菜单的 **Go to definition** 支持在 Peek 中看仓库内定义，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
-从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析当前 Commit中的源码。
+从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析当前 Commit中的源码。 当共享 build config 缺失时，若子项目的 TypeScript 配置明确指定了 declaration-only 输出、源码目录和包含／排除规则，仍可解析未 Build 的 workspace Package；引用结果标记为部分覆盖。
 
 ## 从提交采取操作
 
