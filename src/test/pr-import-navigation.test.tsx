@@ -19,6 +19,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { ensureBuiltinShikiLang } from "@/features/diff/shiki-highlighter";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { gitObjectsPresent } from "@/lib/git/api";
 import {
@@ -209,6 +210,9 @@ describe("MR import navigation", () => {
   });
 
   it("opens an unchanged import at MR head and reveals only its ancestors in All files", async () => {
+    // Preload the real grammar: this navigation test must not click an anchor
+    // detached by the asynchronous fallback-to-TextMate markup upgrade.
+    await ensureBuiltinShikiLang("tsx");
     mount();
     await userEvent.click(
       await screen.findByRole("link", { name: "./context" }),
@@ -232,7 +236,11 @@ describe("MR import navigation", () => {
     expect(screen.getByLabelText("Selected MR change")).toHaveTextContent(
       ENTRY,
     );
-    await userEvent.click(await screen.findByRole("link", { name: "./next" }));
+    // The held diff may still contain its own ./next anchor; activate the
+    // link within the exact source preview rather than querying globally.
+    await userEvent.click(
+      await within(source).findByRole("link", { name: "./next" }),
+    );
     await waitFor(() =>
       expect(screen.getByLabelText("Selected MR change")).toHaveTextContent(
         "src/next.ts",

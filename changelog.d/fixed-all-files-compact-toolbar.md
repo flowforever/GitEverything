@@ -1,0 +1,1 @@
+- All files opens with directories collapsed except the selected path, keeps manual folder expansion when switching file scope, and uses distinct scope icons without a persistent selected background. Repo Changes places the sidebar collapse control in its existing file list toolbar.
