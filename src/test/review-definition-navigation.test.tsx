@@ -20,6 +20,7 @@ import {
 } from "@/features/pulls/definition/review-definition-engine";
 import type { ReviewDefinitionInput } from "@/features/pulls/definition/review-definition-types";
 import { resolveReviewReferenceRequest } from "@/features/pulls/definition/review-reference-engine";
+import { definitionCandidate } from "@/features/pulls/definition/use-definition-hover";
 import { PrSourceFile } from "@/features/pulls/PrSourceFile";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { isMac } from "@/lib/hotkeys/binding";
@@ -50,6 +51,22 @@ const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
 const displayed = "export const result = total();";
 const path = "src/main.ts";
+const definitionModifier = isMac ? "Meta" : "Control";
+function moveWithDefinitionModifier(node: Element) {
+  const event = createEvent.mouseMove(node);
+  Object.defineProperty(event, "getModifierState", {
+    value: (key: string) => key === definitionModifier,
+  });
+  fireEvent(node, event);
+}
+function pressDefinitionModifier() {
+  const event = createEvent.keyDown(window, { key: definitionModifier });
+  Object.defineProperty(event, "getModifierState", {
+    value: (key: string) => key === definitionModifier,
+  });
+  fireEvent(window, event);
+}
+
 const targetPath = "src/math.ts";
 const leafPath = "src/leaf.ts";
 const track = [path, targetPath, leafPath];
@@ -98,10 +115,14 @@ function Fixture({
   local,
   withFind = false,
   importLine = false,
+  splitSymbol = false,
+  enabled = true,
 }: {
   local?: { old?: string; new?: string };
   withFind?: boolean;
   importLine?: boolean;
+  splitSymbol?: boolean;
+  enabled?: boolean;
 } = {}) {
   useHotkeysListener();
   const contentRef = useRef<HTMLDivElement>(null);
@@ -123,7 +144,7 @@ function Fixture({
           headSha: HEAD,
           lens: "origin",
           path,
-          enabled: true,
+          enabled,
           comparisonSupported: true,
           local,
         }}
@@ -1319,6 +1340,26 @@ it.each([
       configurable: true,
       value: () => match,
     });
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal(
+      "Highlight",
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
+    const readsBeforeHover = run.mock.calls.length;
+    moveWithDefinitionModifier(code);
+    await waitFor(() =>
+      expect(
+        [...highlights.get("gd-definition-candidate")!][0].toString(),
+      ).toBe("total"),
+    );
+    expect(run.mock.calls.length).toBe(readsBeforeHover);
+    fireEvent.keyUp(window, { key: isMac ? "Meta" : "Control" });
+    expect(highlights.has("gd-definition-candidate")).toBe(false);
     fireEvent.contextMenu(code);
     fireEvent.click(screen.getByRole("button", { name: action }));
     expect(await screen.findByRole("region", { name: region })).toBeVisible();
@@ -1412,4 +1453,129 @@ it("opens an unbuilt workspace package with a private registry config from a mat
         args?.revision === commit,
     ),
   ).toBe(true);
+});
+
+describe("primary-modifier definition candidate underline", () => {
+  it("underlines only the hovered identifier, with no request until click", async () => {
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal(
+      "Highlight",
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
+    const worker = vi.fn();
+    vi.stubGlobal("Worker", worker);
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <Fixture />
+      </QueryClientProvider>,
+    );
+    const code = screen.getByTestId("new-code");
+    let offset = displayed.indexOf("total") + 2;
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => ({ offsetNode: code.firstChild, offset }),
+    });
+    const name = "gd-definition-candidate";
+    fireEvent.mouseMove(code);
+    expect(highlights.has(name)).toBe(false);
+    pressDefinitionModifier();
+    await waitFor(() => {
+      expect([...highlights.get(name)!][0].toString()).toBe("total");
+    });
+    expect(worker).not.toHaveBeenCalled();
+    offset = displayed.indexOf("result") + 2;
+    moveWithDefinitionModifier(code);
+    await waitFor(() => {
+      expect([...highlights.get(name)!][0].toString()).toBe("result");
+    });
+    expect(
+      navigationDiagnostic.mock.calls.filter(
+        ([event]) => event.stage === "hover",
+      ),
+    ).toHaveLength(1);
+    offset = displayed.indexOf("const") + 1;
+    moveWithDefinitionModifier(code);
+    await waitFor(() => expect(highlights.has(name)).toBe(false));
+    offset = displayed.indexOf("total") + 1;
+    moveWithDefinitionModifier(code);
+    await waitFor(() => expect(highlights.has(name)).toBe(true));
+    fireEvent.keyUp(window, { key: isMac ? "Meta" : "Control" });
+    expect(highlights.has(name)).toBe(false);
+    moveWithDefinitionModifier(code);
+    await waitFor(() => expect(highlights.has(name)).toBe(true));
+    fireEvent.blur(window);
+    expect(highlights.has(name)).toBe(false);
+    moveWithDefinitionModifier(code);
+    await waitFor(() => expect(highlights.has(name)).toBe(true));
+    fireEvent.mouseLeave(screen.getByTestId("review-scroll"));
+    expect(highlights.has(name)).toBe(false);
+    moveWithDefinitionModifier(code);
+    await waitFor(() => expect(highlights.has(name)).toBe(true));
+    code
+      .closest("[data-diff-file-path]")
+      ?.setAttribute("data-diff-head-sha", BASE);
+    await waitFor(() => expect(highlights.has(name)).toBe(false));
+    moveWithDefinitionModifier(code);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(highlights.has(name)).toBe(false);
+    expect(worker).not.toHaveBeenCalled();
+  });
+
+  it("joins split syntax spans and removes the highlight when navigation is disabled", async () => {
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("CSS", { highlights });
+    vi.stubGlobal(
+      "Highlight",
+      class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    );
+    const client = new QueryClient();
+    const fixture = (enabled: boolean) => (
+      <QueryClientProvider client={client}>
+        <Fixture splitSymbol enabled={enabled} />
+      </QueryClientProvider>
+    );
+    const view = render(fixture(true));
+    const node = screen.getByTestId("symbol-left");
+    Object.defineProperty(document, "caretPositionFromPoint", {
+      configurable: true,
+      value: () => ({ offsetNode: node.firstChild, offset: 1 }),
+    });
+    moveWithDefinitionModifier(node);
+    await waitFor(() =>
+      expect(
+        [...highlights.get("gd-definition-candidate")!][0].toString(),
+      ).toBe("total"),
+    );
+    view.rerender(fixture(false));
+    expect(highlights.has("gd-definition-candidate")).toBe(false);
+  });
+
+  it("keeps punctuation, comments, strings and keywords out of hover affordances", () => {
+    const line = 'const value = "ignore"; // comment';
+    expect(definitionCandidate(line, line.indexOf("value") + 1)).toEqual({
+      start: 6,
+      end: 11,
+    });
+    for (const token of ["const", "=", "ignore", "comment"])
+      expect(
+        definitionCandidate(
+          line,
+          line.indexOf(token) + (token.length > 1 ? 1 : 0),
+        ),
+      ).toBeNull();
+    expect(definitionCandidate("this.property", 7)).toEqual({
+      start: 5,
+      end: 13,
+    });
+  });
 });

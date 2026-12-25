@@ -1,0 +1,1 @@
+- Hold Cmd/Ctrl to underline the specific potential Go to Definition identifier under the pointer in MR, Commit, Repo Changes, unchanged source, and Peek, without background definition requests.

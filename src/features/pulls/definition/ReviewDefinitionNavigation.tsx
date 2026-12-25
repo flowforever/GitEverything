@@ -25,6 +25,10 @@ import {
 import { DEFINITION_FILE_RE } from "./review-definition-types";
 import { SourceRevisionPicker } from "./SourceRevisionPicker";
 import {
+  usePeekDefinitionHover,
+  useReviewDefinitionHover,
+} from "./use-definition-hover";
+import {
   type DefinitionScope,
   type ReviewDefinitionPreview,
   useReviewDefinition,
@@ -212,6 +216,7 @@ function DefinitionPreview({
   const back = useRef<HTMLButtonElement>(null);
   const language = diffLang(target.path);
   const scroll = useRef<HTMLDivElement>(null);
+  usePeekDefinitionHover(scroll, target.path);
   const pendingScroll = useRef(true);
   const [drawerFocused, setDrawerFocused] = useState(true);
   const findRanges = usePagedSourceFind(scroll, lines, 350, page, setPage);
@@ -575,6 +580,7 @@ export function ReviewDefinitionNavigation({
   closeQuickOpen?: () => void;
 }) {
   const navigation = useReviewDefinition(scope);
+  useReviewDefinitionHover(contentRef, scope, !!navigation.preview);
   const viewStates = useRef(new WeakMap<ReviewDefinitionPreview, ViewState>());
   const [menu, setMenu] = useState<Menu | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);

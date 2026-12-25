@@ -93,6 +93,7 @@ const navigationModes = [
   "peek",
 ] as const;
 const navigationStages = [
+  "hover",
   "start",
   "snapshot",
   "read",

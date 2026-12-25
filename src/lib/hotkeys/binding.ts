@@ -221,7 +221,7 @@ export function hasChordModifier(e: {
 }
 
 /** Primary modifier for a code click; AltGraph is a typing modifier. */
-export function isModClick(event: MouseEvent): boolean {
+export function isModClick(event: MouseEvent | KeyboardEvent): boolean {
   return (
     !event.getModifierState("AltGraph") &&
     event.getModifierState(isMac ? "Meta" : "Control")

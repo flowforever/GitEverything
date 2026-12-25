@@ -23,3 +23,16 @@
   background-color: color-mix(in oklab, var(--warning) 35%, transparent);
   color: var(--foreground);
 }
+
+::highlight(gd-definition-candidate) {
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+}
+
+.definition-candidate-underline {
+  position: fixed;
+  height: 1px;
+  background: var(--primary);
+  pointer-events: none;
+  z-index: 100;
+}
