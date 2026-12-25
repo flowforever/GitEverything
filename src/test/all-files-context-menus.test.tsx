@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CommitFilesRail,
@@ -10,6 +10,7 @@ import {
 import { PrFilesTree } from "@/features/pulls/PrFilesTree";
 import {
   AllWorkingFiles,
+  type InventoryExpansion,
   workingInventoryAbsolutePath,
 } from "@/features/repository/AllWorkingFiles";
 import {
@@ -20,6 +21,7 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
+const inventoryScroll = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/clipboard", () => clipboard);
 vi.mock("@/lib/git/api/workingtree", async (original) => ({
   ...(await original<typeof import("@/lib/git/api/workingtree")>()),
@@ -36,7 +38,7 @@ vi.mock("@tanstack/react-virtual", () => ({
         index,
         start: index * 33,
       })),
-    scrollToIndex: () => undefined,
+    scrollToIndex: inventoryScroll,
   }),
 }));
 Element.prototype.scrollIntoView ??= () => undefined;
@@ -124,6 +126,183 @@ describe("All files context actions", () => {
       await screen.findByRole("button", { name: "src/file2.ts" }),
     );
     expect(preview).toHaveBeenCalledWith("src/file2.ts");
+  });
+
+  it("defaults All files to collapsed folders except the selected path; retains expansion across scope changes and filtering", async () => {
+    const user = userEvent.setup();
+    vi.mocked(gitListTracked).mockResolvedValue([
+      { path: "src/current.ts", undecodable: false },
+      { path: "src/deep/other.ts", undecodable: false },
+      { path: "docs/readme.md", undecodable: false },
+      { path: "tests/first.ts", undecodable: false },
+      { path: "tests/nested/second.ts", undecodable: false },
+    ]);
+    function Fixture() {
+      const [all, setAll] = useState(true);
+      const [expansion, setExpansion] = useState<InventoryExpansion>();
+      return (
+        <>
+          <button type="button" onClick={() => setAll(!all)}>
+            Toggle inventory
+          </button>
+          {all && (
+            <AllWorkingFiles
+              repoPath="/repo-collapse"
+              entries={[]}
+              tree
+              mayStage
+              chosenPath="src/current.ts"
+              onPreview={vi.fn()}
+              onDiff={vi.fn()}
+              onToggle={vi.fn()}
+              expansion={expansion}
+              onExpansionChange={setExpansion}
+            />
+          )}
+        </>
+      );
+    }
+    const { container } = mount(<Fixture />);
+    const paths = () =>
+      Array.from(container.querySelectorAll("[data-inventory-path]"), (row) =>
+        row.getAttribute("data-inventory-path"),
+      );
+    await screen.findByRole("button", { name: "src/current.ts" });
+    expect(paths()).toEqual([
+      "docs",
+      "src",
+      "src/deep",
+      "src/current.ts",
+      "tests",
+    ]);
+    expect(screen.getByRole("button", { name: "docs" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "tests" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "docs" }));
+    expect(
+      await screen.findByRole("button", { name: "docs/readme.md" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Toggle inventory" }));
+    await user.click(screen.getByRole("button", { name: "Toggle inventory" }));
+    expect(
+      await screen.findByRole("button", { name: "docs/readme.md" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "tests/first.ts" })).toBeNull();
+    const filter = screen.getByRole("textbox", {
+      name: "Filter repository files",
+    });
+    await user.type(filter, "second.ts");
+    expect(
+      await screen.findByRole("button", { name: "tests/nested/second.ts" }),
+    ).toBeVisible();
+    await user.clear(filter);
+    expect(
+      await screen.findByRole("button", { name: "docs/readme.md" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "tests/nested/second.ts" }),
+    ).toBeNull();
+  });
+
+  it("reveals an externally opened unchanged file without expanding unrelated folders", async () => {
+    inventoryScroll.mockClear();
+    vi.mocked(gitListTracked).mockResolvedValue([
+      { path: "src/current.ts", undecodable: false },
+      { path: "src/deep/definition.ts", undecodable: false },
+      { path: "src/deep/other.ts", undecodable: false },
+      { path: "docs/readme.md", undecodable: false },
+      { path: "tests/first.ts", undecodable: false },
+    ]);
+    function Fixture() {
+      const [path, setPath] = useState<string | null>(null);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => setPath("src/deep/definition.ts")}
+          >
+            Open definition
+          </button>
+          <AllWorkingFiles
+            repoPath="/repo-reveal"
+            entries={[]}
+            tree
+            mayStage
+            chosenPath={path}
+            autoRevealPath={path}
+            onPreview={setPath}
+            onDiff={vi.fn()}
+            onToggle={vi.fn()}
+          />
+        </>
+      );
+    }
+    mount(<Fixture />);
+    expect(await screen.findByRole("button", { name: "src" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Filter repository files" }),
+      "readme",
+    );
+    expect(
+      await screen.findByRole("button", { name: "docs/readme.md" }),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Open definition" }),
+    );
+    const selected = await screen.findByRole("button", {
+      name: "src/deep/definition.ts",
+    });
+    expect(selected.closest("[data-inventory-path]")).toHaveClass(
+      "bg-primary/10",
+    );
+    expect(inventoryScroll).toHaveBeenCalledWith(expect.any(Number), {
+      align: "auto",
+    });
+    expect(screen.getByRole("button", { name: "docs" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "tests" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "src" }));
+    expect(
+      screen.queryByRole("button", { name: "src/deep/definition.ts" }),
+    ).toBeNull();
+  });
+
+  it("reveals only the selected unchanged commit file after the inventory arrives", async () => {
+    vi.mocked(gitListFilesAtCommit).mockResolvedValue([
+      { path: "src/deep/definition.ts", undecodable: false },
+      { path: "docs/readme.md", undecodable: false },
+    ]);
+    mount(
+      <CommitFilesRail
+        repoPath="/repo-commit-reveal"
+        hash={commit}
+        files={changed}
+        effectivePath="src/deep/definition.ts"
+        onDiff={vi.fn()}
+        onSource={vi.fn()}
+      />,
+    );
+    const selected = await screen.findByRole("treeitem", {
+      name: /src\/deep\/definition.ts/,
+    });
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("treeitem", { name: "docs" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("opens working actions for an unchanged inventory row without mutating Git", async () => {
@@ -220,7 +399,19 @@ describe("All files context actions", () => {
     );
     const expand = screen.queryByRole("button", { name: "Expand file list" });
     if (expand) await userEvent.click(expand);
-    await userEvent.click(screen.getByRole("button", { name: "All files" }));
+    const scopeButton = screen.getByRole("button", { name: "All files" });
+    expect(scopeButton.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "changes",
+    );
+    expect(scopeButton).not.toHaveClass("bg-secondary");
+    await userEvent.click(scopeButton);
+    expect(scopeButton).toHaveAttribute("aria-pressed", "true");
+    expect(scopeButton.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "all",
+    );
+    expect(scopeButton).not.toHaveClass("bg-secondary");
     await userEvent.click(
       screen.getByRole("button", { name: "Switch to flat list" }),
     );

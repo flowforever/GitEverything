@@ -536,6 +536,7 @@ export const zhCN = {
   "All changes are hidden.": "所有改动均已隐藏。",
   "Stage all skips hidden files.": "全部暂存会跳过已隐藏的文件。",
   "Show all files": "显示全部文件",
+  "Show changes only": "仅显示改动",
   "File Changes": "文件变更",
   "Changed files": "变更文件",
   Staged: "已暂存",

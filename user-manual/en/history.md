@@ -17,7 +17,7 @@ Commit and stash diffs use the same gutter marker: the first change is marked by
 
 Right-click a TS/JS symbol in a commit’s code diff and choose **Find References**. The right pane reads the selected commit or its parent, not the current checkout. Select a result to open it in Peek.
 
-Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
+Use **Go to definition** in the same menu. A uniquely resolved unchanged file at the displayed revision opens in **All files**, with its row selected and the definition line revealed. Other local results use Peek; cross-repository results use a pinned, read-only Repo tab. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
 Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) and hover over a potential TS/JS definition identifier to see its underline. The underline indicates a navigation candidate, not a confirmed resolution; click to resolve the actual definition. This also works in Peek and unchanged source files. Release the modifier or move away to clear it.
 
@@ -34,6 +34,10 @@ Use **Stash** to inspect and reapply saved changes. Confirm the current branch a
 Open a commit to use the same single layout toggle as MR Changes, with GitLab file-type icons and open/closed folder outlines. **All files** lists the selected commit, not your current checkout. Open an unchanged file for read-only preview, or right-click to copy its repository-relative path or inspect history and blame. Blame is pinned to the selected commit. The All files view requires that the commit be available locally.
 
 In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+
+The file-scope button changes glyphs between Changes only and All files rather than keeping a selected background.
+
+Unchanged Markdown opens in **Preview** by default; the file header contains **Source / Preview** and **Find in file**. Exceptionally large Markdown and explicit line navigation use Source.
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 

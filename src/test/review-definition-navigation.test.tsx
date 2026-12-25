@@ -12,6 +12,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
+import { DefinitionSourceOpenContext } from "@/features/pulls/definition/open-unchanged-source";
 import { RepositorySourcePanel } from "@/features/pulls/definition/RepositorySourcePanel";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
 import {
@@ -571,6 +572,66 @@ describe("go to definition in a Review tab", () => {
       ),
     ).toHaveTextContent("'test'");
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a unique verified new-side source through the file browser while old-side stays in Peek", async () => {
+    vi.stubGlobal("Worker", TestWorker);
+    const target = "export function total() { return 42; }";
+    const run = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "git_pr_snapshot_comparison")
+        return { baseSha: BASE, headSha: HEAD, oldPath: path };
+      if (cmd === "git_pr_snapshot_files")
+        return [path, targetPath].map((entry) => ({
+          path: entry,
+          undecodable: false,
+        }));
+      if (cmd === "git_pr_snapshot_file") {
+        const text = args?.filePath === targetPath ? target : source;
+        return { base64: btoa(text), size: text.length, tooLarge: false };
+      }
+      throw new Error(`Unexpected command: ${cmd}`);
+    });
+    installTransport({
+      invoke: <T,>(cmd: string, args?: Record<string, unknown>) =>
+        run(cmd, args) as Promise<T>,
+    });
+    const open = vi.fn(() => true);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DefinitionSourceOpenContext.Provider value={{ open }}>
+          <Fixture />
+        </DefinitionSourceOpenContext.Provider>
+      </QueryClientProvider>,
+    );
+    const jump = (side: "new" | "old") => {
+      const code = screen.getByTestId(`${side}-code`);
+      Object.defineProperty(document, "caretPositionFromPoint", {
+        configurable: true,
+        value: () => ({
+          offsetNode: code.firstChild,
+          offset: displayed.indexOf("total"),
+        }),
+      });
+      fireEvent.contextMenu(code);
+      fireEvent.click(screen.getByRole("button", { name: "Go to definition" }));
+    };
+    jump("new");
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: targetPath,
+          sha: HEAD,
+          text: target,
+          line: 1,
+        }),
+      ),
+    );
+    expect(screen.queryByRole("region", { name: "Definition" })).toBeNull();
+    jump("old");
+    expect(
+      await screen.findByRole("region", { name: "Definition" }),
+    ).toBeVisible();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("routes Cmd/Ctrl+F into an unchanged definition and finds matches across source pages", async () => {

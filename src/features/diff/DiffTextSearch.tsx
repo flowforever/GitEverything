@@ -19,6 +19,7 @@ import {
 import { usePanelActive } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
@@ -102,12 +103,15 @@ export function DiffTextSearch({
   if (!enabled && open) setOpen(false);
 
   function show(seed?: DiffFindSeed) {
+    recordDiagnostic("file_find_open_started");
     if (
       !enabled ||
       !contentRef.current?.isConnected ||
       contentRef.current.closest('[inert],[hidden],[aria-hidden="true"]')
-    )
+    ) {
+      recordDiagnostic("file_find_open_blocked");
       return;
+    }
     if (!open)
       previousFocus.current =
         document.activeElement instanceof HTMLElement
@@ -122,6 +126,7 @@ export function DiffTextSearch({
     setOpen(true);
     inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
+    recordDiagnostic("file_find_opened");
   }
   function close() {
     setOpen(false);

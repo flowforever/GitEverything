@@ -4,6 +4,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useContext,
   useMemo,
   useState,
 } from "react";
@@ -21,6 +22,7 @@ import {
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
 import { DiffFilePath } from "@/features/diff/DiffFilePath";
+import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import { useReportPaneSettled } from "@/features/diff/diff-pane-hold";
 import { type SlotRead, useSlotRead } from "@/features/diff/file-slot";
@@ -128,6 +130,8 @@ export function PrSourceFile({
   onOpenImport?: ComponentProps<typeof PrCodeImportLinks>["onOpen"];
   importDisabled?: boolean;
 }) {
+  const headerHost = useContext(DiffPathControlsHost);
+  const [localHeader, setLocalHeader] = useState<HTMLSpanElement | null>(null);
   const hasHead = FULL_OID_RE.test(headSha);
   const read = useQuery({
     ...prSnapshotFileOptions(repoPath, headSha, path, lens),
@@ -211,6 +215,7 @@ export function PrSourceFile({
           repoPath={repoPath}
           rev={headSha}
           refreshKey={read.dataUpdatedAt}
+          toolbarHost={hideHeading ? headerHost : localHeader}
           fill
         >
           {body}
@@ -249,6 +254,9 @@ export function PrSourceFile({
           <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground">
             {statusLabel}
           </span>
+          {isMarkdownPath(path) && (
+            <span ref={setLocalHeader} className="flex shrink-0 items-center" />
+          )}
         </div>
       )}
       <DegradedListNotice

@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { parseFlowchart } from "@/components/markdown/flowchart";
 import { Markdown } from "@/components/markdown/markdown";
 import { MarkdownSourcePreview } from "@/features/diff/MarkdownSourcePreview";
+import {
+  PREVIEW_MAX_CHARS,
+  requestMarkdownSourceForLine,
+} from "@/features/diff/markdown-preview";
 
 const source = [
   "# Build plan",
@@ -45,7 +49,7 @@ describe("Markdown flowchart preview", () => {
     ).toBe("通过");
   });
 
-  it("renders when Preview is selected and leaves the original Source intact", () => {
+  it("renders by default and leaves the original Source intact", () => {
     const x = render(
       withClient(
         <MarkdownSourcePreview
@@ -59,8 +63,10 @@ describe("Markdown flowchart preview", () => {
         </MarkdownSourcePreview>,
       ),
     );
-    expect(screen.queryByRole("img", { name: "Mermaid flowchart" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByRole("button", { name: "Preview" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const svg = screen.getByRole("img", { name: "Mermaid flowchart" });
     expect(svg.tagName.toLowerCase()).toBe("svg");
     expect(svg).toHaveTextContent("CI passed?");
@@ -72,6 +78,59 @@ describe("Markdown flowchart preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Source" }));
     expect(svg).not.toBeInTheDocument();
     expect(x.container.querySelector("pre")?.textContent).toBe(source);
+  });
+
+  it("switches only the targeted Markdown preview to source on explicit line navigation", () => {
+    const ui = render(
+      withClient(
+        <div>
+          <MarkdownSourcePreview
+            path="notes.md"
+            text={source}
+            repoPath="/repo"
+            rev="verified"
+            refreshKey={0}
+          >
+            <pre>{source}</pre>
+          </MarkdownSourcePreview>
+        </div>,
+      ),
+    );
+    expect(
+      screen.getByRole("img", { name: "Mermaid flowchart" }),
+    ).toBeVisible();
+    const target = ui.container.firstElementChild as HTMLElement;
+    act(() => {
+      expect(requestMarkdownSourceForLine(target)).toBe(true);
+    });
+    expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(ui.container.querySelector("pre")?.textContent).toBe(source);
+    expect(requestMarkdownSourceForLine(target)).toBe(false);
+  });
+
+  it("opens oversized Markdown in source rather than a failed preview", () => {
+    const text = "x".repeat(PREVIEW_MAX_CHARS + 1);
+    render(
+      withClient(
+        <MarkdownSourcePreview
+          path="large.md"
+          text={text}
+          repoPath="/repo"
+          rev="verified"
+          refreshKey={0}
+        >
+          <p>Raw large file</p>
+        </MarkdownSourcePreview>,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("Raw large file")).toBeVisible();
   });
 
   it("shows source for unsupported graphs and has no effect in normal Markdown comments", () => {

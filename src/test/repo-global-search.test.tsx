@@ -28,7 +28,7 @@ import {
   gitStatus,
 } from "@/lib/git/api";
 import type { RepoStatus } from "@/lib/git/types";
-import { loadSettings } from "@/lib/settings/api";
+import { loadSettings, saveSettingsMerged } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -49,6 +49,7 @@ vi.mock("@/lib/git/api", async (original) => ({
 vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
   loadSettings: vi.fn(),
+  saveSettingsMerged: vi.fn(async (settings) => settings),
 }));
 vi.mock("@tauri-apps/api/window", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/window")>()),
@@ -89,6 +90,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView ??= () => undefined;
   Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+  vi.mocked(saveSettingsMerged).mockImplementation(async (settings) => {
+    vi.mocked(loadSettings).mockResolvedValue(settings);
+    return settings;
+  });
   vi.mocked(gitStatus).mockResolvedValue(status());
   vi.mocked(gitDiffFile).mockImplementation(async (_repo, file, staged) =>
     patch(file, staged ? 1 : 7, staged ? "staged needle" : "unstaged needle"),
@@ -236,6 +241,45 @@ it("searches actual Repo Changes, preserving staged and unstaged sides and openi
   vi.unstubAllGlobals();
 });
 
+it("opens an exact unchanged Markdown search result in Source despite Preview default", async () => {
+  const md = "notes.md";
+  vi.mocked(gitListFilesAtCommit).mockResolvedValue(
+    [path, md].map((path) => ({ path, undecodable: false })),
+  );
+  const original = vi.mocked(gitFileBase64).getMockImplementation();
+  vi.mocked(gitFileBase64).mockImplementation(async (...args) =>
+    args[2] === md
+      ? bytes("# Title\n**needle**\n")
+      : (original?.(...args) ?? bytes("")),
+  );
+  wrap(<WorktreeHarness />);
+  const dialog = await typed("Search working changes");
+  await dialog.findByText("2 matching lines in 1 file");
+  fireEvent.click(
+    dialog.getByRole("checkbox", { name: /Include unchanged files/ }),
+  );
+  fireEvent.click(
+    await dialog.findByRole("button", { name: /notes.md.*Head line 2/ }),
+  );
+  const marker = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>(
+      '[data-diff-file-path="notes.md"]',
+    );
+    expect(node).not.toBeNull();
+    return node as HTMLElement;
+  });
+  await waitFor(() => {
+    expect(marker.querySelector("pre[data-find-source]")).toHaveTextContent(
+      "**needle**",
+    );
+    expect(marker).toHaveFocus();
+  });
+  expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 it("lands an exact staged line in the actual worktree staging renderer", async () => {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   wrap(<WorktreeHarness />);
@@ -313,4 +357,58 @@ it("opens global keyword search from the actual RepositoryView header", async ()
   wrap(<RepositoryView />);
   const dialog = await typed("Search working changes");
   await dialog.findByText("2 matching lines in 1 file");
+});
+
+it("places the repository collapse control in the file toolbar in both file scopes, and restores focus on expansion", async () => {
+  wrap(<RepositoryView />);
+  const group = await screen.findByRole("group", { name: "Working changes" });
+  const collapse = within(group).getByRole("button", {
+    name: "Collapse sidebar",
+  });
+  expect(
+    screen.getAllByRole("button", { name: "Collapse sidebar" }),
+  ).toHaveLength(1);
+  const scope = within(group).getByRole("switch", { name: "All files" });
+  expect(scope.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+    "data-file-scope-icon",
+    "changes",
+  );
+  expect(scope).not.toHaveClass("bg-secondary");
+  expect(scope).not.toHaveClass("bg-background");
+  fireEvent.click(scope);
+  const inventoryGroup = await screen.findByRole("group", {
+    name: "Working changes",
+  });
+  const inventoryScope = within(inventoryGroup).getByRole("switch", {
+    name: "All files",
+  });
+  expect(inventoryScope).toHaveAttribute("aria-checked", "true");
+  expect(
+    inventoryScope.querySelector("[data-file-scope-icon]"),
+  ).toHaveAttribute("data-file-scope-icon", "all");
+  expect(inventoryScope).not.toHaveClass("bg-secondary");
+  expect(inventoryScope).not.toHaveClass("bg-background");
+  const inventoryCollapse = within(inventoryGroup).getByRole("button", {
+    name: "Collapse sidebar",
+  });
+  expect(inventoryCollapse).toBeVisible();
+  expect(collapse.getAttribute("aria-expanded")).toBe("true");
+  inventoryCollapse.focus();
+  fireEvent.click(inventoryCollapse);
+  const expand = await screen.findByRole("button", { name: "Expand sidebar" });
+  expect(expand).toBeVisible();
+  expect(screen.queryByRole("group", { name: "Working changes" })).toBeNull();
+  await waitFor(() => expect(expand).toHaveFocus());
+  fireEvent.click(expand);
+  const restored = await screen.findByRole("group", {
+    name: "Working changes",
+  });
+  expect(
+    within(restored).getByRole("button", { name: "Collapse sidebar" }),
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(
+      within(restored).getByRole("button", { name: "Collapse sidebar" }),
+    ).toHaveFocus(),
+  );
 });

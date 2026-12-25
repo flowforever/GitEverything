@@ -356,7 +356,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Find TypeScript and JavaScript references and open pinned dependency definitions from review, commit, and working diffs",
+      "Find TypeScript and JavaScript references, reveal unchanged definition files, and open pinned dependency definitions from review, commit, and working diffs",
   },
   {
     group: "Pull requests & review",
@@ -414,7 +414,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "All files toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews",
+      "File-scope icon toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews (Markdown opens rendered by default)",
   },
   {
     group: "Pull requests & review",

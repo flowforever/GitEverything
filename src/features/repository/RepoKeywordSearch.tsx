@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { requestMarkdownSourceForLine } from "@/features/diff/markdown-preview";
 import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
 import {
   literalSearchPattern,
@@ -36,6 +37,7 @@ const BLOCKED =
   '[inert],[hidden],[aria-hidden="true"],[data-flow-current="false"]';
 
 function revealSource(marker: HTMLElement, match: PrDiffSearchMatch) {
+  if (requestMarkdownSourceForLine(marker)) return false;
   const pre = marker.querySelector<HTMLElement>("pre[data-find-source]");
   if (!pre || !match.query) return false;
   const text = pre.textContent ?? "";

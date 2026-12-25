@@ -19,7 +19,7 @@ For supported text diffs, click **Full file** to reveal all unchanged lines arou
 
 Right-click a TS/JS code symbol in the diff and choose **Find References**. The right pane labels the source as **HEAD**, **Index**, or **Working copy**, depending on which side you clicked. Choose a reference to read it in Peek without leaving Changes. The analysis is read-only and can report partial results.
 
-Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
+Use **Go to definition** in the same menu. A uniquely resolved unchanged file at the displayed revision opens in **All files**, with its row selected and the definition line revealed. Other local results use Peek; cross-repository results use a pinned, read-only Repo tab. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
 Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) and hover over a potential TS/JS definition identifier to see its underline. The underline indicates a navigation candidate, not a confirmed resolution; click to resolve the actual definition. This also works in Peek and unchanged source files. Release the modifier or move away to clear it.
 
@@ -27,14 +27,16 @@ Unchanged TS/JS files opened from **All files** also support **Go to definition*
 
 In Split mode, text selection and copying stay in the column where you start, in both Diff and Full file.
 
-A file can have both staged and unstaged changes. Select the right side. With **All files** on, select an unchanged file to open a read-only worktree preview. Use **Source / Preview** to switch between highlighted Markdown source and the rendered document. Code has syntax highlighting; PNG, JPEG, GIF, WebP, and SVG display as images. Unknown text formats are still readable; unsupported binary files and oversized files show a message. Changed files still open their diff. To inspect a past commit without switching branches, use [History](history.md).
+The All files / Changes only button uses two different icons with no persistent selected background. When All files opens, directories start collapsed except the current file’s ancestors. Manually expanded folders are remembered for this checkout while the Repo view is open; filtering reveals matching paths without changing the saved expansion. Opening an unchanged source from elsewhere reveals and scrolls to its row. The rightmost icon in this same toolbar collapses the sidebar.
+
+A file can have both staged and unstaged changes. Select the right side. With **All files** on, select an unchanged file to open a read-only worktree preview. Markdown opens in **Preview** by default; switch to **Source** in the same file header. Exceptionally large Markdown opens in Source. Code has syntax highlighting; PNG, JPEG, GIF, WebP, and SVG display as images. Unknown text formats are still readable; unsupported binary files and oversized files show a message. Changed files still open their diff. To inspect a past commit without switching branches, use [History](history.md).
 
 The two **Fit file height** icons use the same setting as MR Changes. Choose **Continuous files** for continuous scrolling past sticky file headers. Choose **Single file** to scroll within one file and keep the file toolbar above the scrollbar. Continue at the top or bottom to pull toward the neighboring file. If trackpad momentum carries you to the edge, pause and swipe again in the same direction. If a short file has no scrollbar, swipe over the code area or the blank space below it, not over the toolbar. Stop or reverse before switching to spring back without leaving the file. The viewer remembers **Diff** / **Full file** separately for the staged and unstaged copies while you browse. Conflict editors and submodule panes keep their own controls.
 
 The diff opens with a marker on the first change. Use the change arrows or Space / Shift+Space from the code area to move the marker, or click a code row to mark just that row. A stripe beside the icon spans a multi-line change.
 
 
-For an unchanged text file opened from **All files**, use the preview’s **Find in file** button or **Cmd/Ctrl+F**. Enter moves to the next match and Shift+Enter moves to the previous one. In Markdown, search looks at the selected **Source** or **Preview** view.
+For an unchanged text file opened from **All files**, use the file header’s **Find in file** button or **Cmd/Ctrl+F**. Enter moves to the next match and Shift+Enter moves to the previous one. In Markdown, search looks at the selected **Source** or **Preview** view.
 Search highlights remain during manual scrolling; only a new search or explicit match navigation moves the viewport.
 
 In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
