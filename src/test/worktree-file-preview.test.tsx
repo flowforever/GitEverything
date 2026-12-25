@@ -53,6 +53,11 @@ describe("Changes All files worktree preview", () => {
       container.querySelector("[data-source-line-numbers]")?.textContent,
     ).toBe("1\n2\n3");
     expect(container.querySelector("pre")?.textContent).toBe(source);
+    const pre = container.querySelector("pre") as HTMLPreElement;
+    pre.focus();
+    expect(pre).toHaveFocus();
+    fireEvent.keyDown(pre, { key: "ArrowRight" });
+    expect(document.getSelection()?.focusOffset).toBe(1);
   });
 
   it("finds and advances through matches only in the selected unchanged file", async () => {

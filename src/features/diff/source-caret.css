@@ -1,0 +1,31 @@
+/* A positioned selection caret in immutable syntax-highlighted source. */
+.gd-source-caret {
+  position: absolute;
+  z-index: 2;
+  width: 1px;
+  pointer-events: none;
+  background: var(--foreground);
+  animation: gd-source-caret-blink 1.06s step-end infinite;
+}
+.gd-source-caret[hidden] {
+  display: none;
+}
+@keyframes gd-source-caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gd-source-caret {
+    animation: none;
+  }
+}
+
+/* A trailing newline is a logical empty source line, not collapsed padding. */
+.gd-numbered-source-code[data-source-trailing-newline]::after {
+  content: "\200b";
+}
