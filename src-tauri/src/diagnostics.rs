@@ -310,6 +310,7 @@ enum NavigationMode {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum NavigationStage {
+    Hover,
     Start,
     Snapshot,
     Read,
@@ -838,6 +839,14 @@ mod tests {
         assert!(report.contains(r#""elapsed_ms":3600000"#));
         assert!(report.contains(r#""reads":49"#));
         assert!(!report.contains("999999999"));
+    }
+
+    #[test]
+    fn hover_navigation_stage_keeps_only_typed_affordance_outcome() {
+        let event: DiagnosticEvent = serde_json::from_value(serde_json::json!({
+            "navigation": {"mode":"definition","stage":"hover","outcome":"success"}
+        })).unwrap();
+        assert_eq!(event.code(), "navigation");
     }
 
     #[test]

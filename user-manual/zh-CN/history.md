@@ -19,6 +19,8 @@
 
 同一菜单的 **Go to definition** 可直接打开当前版本唯一定位的未改动文件，在 **All files** 中选中该文件并定位定义行；其他本地结果仍使用 Peek，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
+按住 **⌘**（macOS）或 **Ctrl**（Windows/Linux），鼠标悬停在可能跳转定义的 TS/JS 标识符上时显示下划线。下划线表示可尝试导航的候选符号，并非已确认解析成功；点击时才实际解析定义。Peek 和未改动源码文件同样支持，释放按键或移开鼠标即可取消下划线。
+
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析当前 Commit中的源码。 当共享 build config 缺失时，若子项目的 TypeScript 配置明确指定了 declaration-only 输出、源码目录和包含／排除规则，仍可解析未 Build 的 workspace Package；引用结果标记为部分覆盖。
 
 ## 从提交采取操作

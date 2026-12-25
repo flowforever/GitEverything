@@ -59,6 +59,8 @@ Review 顶部工具栏将作者、当前来源分支和目标分支放在分类�
 
 在 TypeScript、JavaScript、TSX 或 JSX 文件中，按住 **⌘**（macOS）或 **Ctrl**（Windows / Linux）点击符号，也可以右键选择 **Go to definition**。点击 import 路径链接会在 MR head 打开解析后的模块文件开头；在导入名称上使用 **Go to definition** 则按选定侧定位定义。两条入口均支持从已跟踪源码解析未 Build 的 Package。MR head 中唯一定位的未改动文件直接打开，在 **All files** 中选中文件并定位定义行；旧侧、同文件、改动文件、部分或多义结果仍使用 Peek；跨 Repo 的定义在单独的只读 Repo Tab 中打开。两者都不切换本地分支。点 **Back to review** 返回原来的 diff。旧侧只在 GitLab 对比版本已验证时支持，缺少的依赖不会用当前工作区猜测。已确认的同文件变量和显式声明的 class 成员无需等待无关依赖加载。
 
+按住 **⌘**（macOS）或 **Ctrl**（Windows/Linux），鼠标悬停在可能跳转定义的 TS/JS 标识符上时显示下划线。下划线表示可尝试导航的候选符号，并非已确认解析成功；点击时才实际解析定义。Peek 和未改动源码文件同样支持，释放按键或移开鼠标即可取消下划线。
+
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析已验证的 MR head中的源码。
 
 在 TS/JS 符号上右键选择 **Find References**，可在 Peek 中查看按改动和未改动文件分组的语义引用。分析按需启动，只读取选定的 MR 快照；旧侧需要已验证的 GitLab 对比。同一 Repo 内的 workspace package 在源码和配置可解析时支持跨项目引用。Go to Definition 与 Find References 可根据 TypeScript 项目的输出目录、继承配置和项目引用，将尚未 Build 的 Package 入口映射到已跟踪源码。没有 tsconfig 的 Package 可使用明确的源码入口，或将 es、lib、dist 中缺失的输出映射到 src 下唯一对应文件。无法验证或不唯一的映射不会随意替换。外部配置可从已添加 Package 的固定 commit 或匹配版本 Tag 中读取；若共享 build config 缺失，但子项目显式声明了 declaration-only 输出、源码目录和包含／排除规则，仍可定位已跟踪源码，此时查找引用会标记覆盖不完整；私有 npm registry 的唯一版本 Tag 匹配标记为本地推断，不向公共 registry 发送私有包名。查找引用仍限定在当前分析快照，覆盖不完整时会提示。部分结果表示有文件或依赖未纳入分析，如果 npm 锁文件明确记录依赖的完整 Git commit，GitEverything 会从本机已添加的 Repositories 寻找匹配的远端和 commit。版本不明、匹配不唯一或本地缺少 commit 时，不用其他 clone 的工作目录代替。无需额外设置。

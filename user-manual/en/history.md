@@ -19,6 +19,8 @@ Right-click a TS/JS symbol in a commit’s code diff and choose **Find Reference
 
 Use **Go to definition** in the same menu. A uniquely resolved unchanged file at the displayed revision opens in **All files**, with its row selected and the definition line revealed. Other local results use Peek; cross-repository results use a pinned, read-only Repo tab. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
+Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) and hover over a potential TS/JS definition identifier to see its underline. The underline indicates a navigation candidate, not a confirmed resolution; click to resolve the actual definition. This also works in Peek and unchanged source files. Release the modifier or move away to clear it.
+
 Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the selected commit. The shared resolver can map unbuilt workspace declaration entries from an explicit child TypeScript project layout even when a shared build config is unavailable; references remain partial.
 
 ## Acting on commits
