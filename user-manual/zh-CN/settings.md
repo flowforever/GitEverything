@@ -26,7 +26,7 @@
 
 外观提供 **30 套主题**：十套白底不同强调色、十套白色工作区搭配有色导航栏、十套深色。蓝绿、靛蓝、琥珀、玫瑰和墨灰在三组均可选。第一组的背景、侧栏和边框一致，只改强调色。第二组的 **经典白 · 白色工作区** 使用淡红色导航栏，保留 GitEverything 原有的红色强调色。首次使用 **跟随系统** 时默认是 **经典白** 和 **经典黑**，之后分别记住你选过的浅色和深色主题。状态色及 Diff 的新增、删除配色不变。
 
-![Appearance 外观设置，修改立即生效](../assets/screenshots/core-settings-appearance.webp)
+![Appearance 外观设置中的主题、Workspace layout、界面语言和缩放](../assets/screenshots/core-settings-appearance.webp)
 
 ## 快捷键
 

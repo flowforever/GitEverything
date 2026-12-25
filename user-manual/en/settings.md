@@ -26,7 +26,7 @@ In **Settings → Appearance → Interface language**, select **System**, **Engl
 
 Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. The first group uses identical white and neutral surfaces. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Status colors and the meaning of diff additions and deletions are unchanged.
 
-![Appearance settings with immediate-apply controls](../assets/screenshots/core-settings-appearance.webp)
+![Appearance settings with the theme, Workspace layout, language and zoom controls](../assets/screenshots/core-settings-appearance.webp)
 
 ## Keyboard shortcuts
 

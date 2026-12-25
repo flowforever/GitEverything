@@ -117,7 +117,9 @@ Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (node
 
 When an unchanged text file from **All files** is active in **Changes**, the Review search icon or **Cmd/Ctrl+F** searches only that file. Markdown search follows **Source** or **Preview**. **Search entire MR** searches changed files by default.
 
-![Search matches inside the current Review section](../assets/screenshots/review-keyboard-search.webp)
+![Search across the MR’s changed files](../assets/screenshots/review-keyboard-search.webp)
+
+![A minimized search stays in the MR toolbar while reviewing code](../assets/screenshots/review-minimized-search.webp)
 
 In the **Changes** tab of a GitLab MR on origin, supported binary images show directly in Diff. Added or deleted images show only their available side. Choose **Text** or **Image** for SVG. An unavailable or oversized image shows a message instead of an empty viewer.
 

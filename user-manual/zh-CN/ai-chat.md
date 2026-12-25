@@ -1,6 +1,6 @@
 # MR AI Chat
 
-![Codex 风格的 MR AI Chat 输入框与技能补全](../assets/screenshots/mr-chat-codex-composer.png)
+![代码 Diff 旁的 MR AI Chat 与可用 Agent 选项](../assets/screenshots/mr-chat-harness.webp)
 
 在 GitLab **Review Page** 用 **Review** 进入当前 MR 的 AI Chat。可以调整评审 prompt，问当前 MR 或选中的代码；点回复中识别到的文件引用，回到相应文件。右侧聊天区可以收起，不占用一列空白。
 

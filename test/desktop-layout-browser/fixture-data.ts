@@ -74,6 +74,15 @@ const docs = new URLSearchParams(location.search).has("docs");
 // use native-plugin reads, so provide an isolated, synthetic example rather
 // than access a real installed app, config file, updater or account.
 if (docs) {
+  // mockIPC installs the native invoke bridge, but Tauri's isTauri() also
+  // checks the runtime marker that is absent from Chromium. About needs the
+  // actual stable updater provider to see the synthetic native environment.
+  if (new URLSearchParams(location.search).get("panel") === "about") {
+    Object.defineProperty(globalThis, "isTauri", {
+      value: true,
+      configurable: true,
+    });
+  }
   mockWindows("main");
   mockIPC((command, args) => {
     if (command === "plugin:store|load") return 1;

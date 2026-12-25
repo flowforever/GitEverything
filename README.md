@@ -42,7 +42,21 @@ activity from Codex and Claude Code.
 
 ![GitEverything Changes follows two files after a sample Codex edit](user-manual/assets/demos/follow-latest.gif)
 
-*GitEverything 0.15.62 interface with sample hook events and diff data.*
+*Actual GitEverything interface with synthetic Codex edit events, Git-confirmed file changes and their diffs.*
+
+## Workspace layouts
+
+Use **Settings → Appearance → Workspace layout** to switch between Horizontal,
+Expanded vertical and Compact vertical tabs. The following screenshots are actual
+GitEverything views using synthetic repository and MR data.
+
+**Expanded vertical tabs**
+
+![My Works with expanded floating navigation, work queues, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+
+**Compact vertical tabs**
+
+![My Works with the compact icon rail and the same grouped merge requests](user-manual/assets/readme/workspace-compact.webp)
 
 ## Install
 

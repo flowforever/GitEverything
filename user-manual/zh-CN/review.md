@@ -109,7 +109,9 @@ Mac 上用 **Option+1/2/3/4**，Windows/Linux 上用 **Alt+1/2/3/4** 切换 **Co
 
 在 **Changes → 全部文件** 中打开未改动的文本文件后，评审工具栏的搜索图标或 **⌘/Ctrl+F** 只查找当前文件。Markdown 只搜索当前选中的**原文**或**预览**。MR 全局搜索默认只查找改动。
 
-![在当前评审区查看搜索匹配](../assets/screenshots/review-keyboard-search.webp)
+![在 MR 改动文件中全局搜索](../assets/screenshots/review-keyboard-search.webp)
+
+![最小化后的搜索保留在 MR 工具栏，可继续查看代码](../assets/screenshots/review-minimized-search.webp)
 
 ## 在 Review 中打开 Jira 工单
 

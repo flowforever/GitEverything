@@ -2,7 +2,7 @@
 
 目录树中，同一显示层级的文件与文件夹图标对齐（包括合并显示的目录路径）。缩进与细目录引导线随面板宽度调整。名称超长时仅在末尾显示省略号，悬停可查看完整路径。选中文件使用背景高亮，不再显示左侧粗线。
 
-![Changes 中的代码差异和收起的提交表单](../assets/screenshots/core-changes.webp)
+![Changes 中的文件选择、按行暂存与代码 Diff](../assets/screenshots/core-changes.webp)
 
 ![Tools 中的编辑器、终端和历史入口](../assets/screenshots/changes-tools-01543.webp)
 
