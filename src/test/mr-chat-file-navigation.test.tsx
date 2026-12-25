@@ -83,6 +83,8 @@ const clients: QueryClient[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   stubCanvas();
+  // jsdom does not implement Range layout; native source line navigation does.
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   snapshot.mockResolvedValue(listing);
   vi.mocked(gitObjectsPresent).mockResolvedValue(false);
   vi.mocked(gitPrSnapshotFile).mockResolvedValue(bytes("unchanged source\n"));
@@ -511,7 +513,6 @@ describe("chat navigation through the shared MR file pane", () => {
     expect(snapshot).not.toHaveBeenCalled();
   });
   it("opens an unchanged search match in the real file pane at its pinned head", async () => {
-    Range.prototype.getBoundingClientRect ??= () => new DOMRect();
     vi.mocked(gitPrSnapshotFile).mockImplementation(
       async (_repo, _head, path) =>
         bytes(
