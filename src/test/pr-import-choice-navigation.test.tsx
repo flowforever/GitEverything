@@ -5,9 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveCodeImportCandidates } from "@/features/pulls/code-import-resolution";
 import { PrImportTargetPicker } from "@/features/pulls/PrImportTargetPicker";
 import { usePrImportNavigation } from "@/features/pulls/usePrImportNavigation";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { gitPrSnapshotFiles } from "@/lib/git/api/pr-snapshot";
 import { useUiStore } from "@/lib/stores/ui";
 
+vi.mock("@/lib/diagnostics", () => ({
+  recordNavigationDiagnostic: vi.fn(),
+  recordDiagnostic: vi.fn(),
+}));
 vi.mock("@/features/pulls/code-import-resolution", () => ({
   resolveCodeImportCandidates: vi.fn(),
 }));
@@ -115,6 +120,29 @@ describe("snapshot import choices", () => {
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith(PATHS[0]),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("records an import-specific result without package names or paths", async () => {
+    resolve.mockResolvedValueOnce([]);
+    const { onNavigate } = mount();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Follow package import" }),
+    );
+    await waitFor(() =>
+      expect(recordNavigationDiagnostic).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "import",
+          stage: "result",
+          outcome: "failed",
+          reason: "no_definition",
+          targets: 0,
+        }),
+      ),
+    );
+    expect(
+      JSON.stringify(vi.mocked(recordNavigationDiagnostic).mock.calls),
+    ).not.toMatch(/example\.test|src\/main|pkg\/a/);
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("keeps the current file when the package choice is dismissed", async () => {

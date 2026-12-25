@@ -1939,7 +1939,9 @@ to open its target at the request's head commit and reveal it in the tree.
 Supported languages are JavaScript/TypeScript, Python, Go, Rust, Java/Kotlin,
 C/C++, C#, PHP, Ruby, Swift and Dart. Vue/Svelte script blocks and Astro
 frontmatter support their JavaScript/TypeScript imports. Relative paths, module
-roots and supported project configuration come from the same snapshot.
+roots and supported project configuration come from the same snapshot. Missing
+workspace package build entries use the same TypeScript source mapping as
+Go to definition, including declaration-only layouts.
 When a package or namespace has several source files, choose a file from the
 searchable list; arrow keys move the selection and Enter opens it. Unchanged
 targets switch the sidebar to **All files**. Standard libraries and dependencies
@@ -1962,7 +1964,9 @@ from the selected MR side in Peek. Results are grouped by changed and unchanged
 files. GitEverything analyzes on demand; it can follow imports between workspace
 packages when the snapshot includes their source and configuration. Missing
 build outputs can resolve to source using the TypeScript output layout and
-inherited configuration, without running a build. A partial
+inherited configuration, without running a build. An explicit child config
+with declaration-only output and inclusion can identify source even if its
+shared external build config is unavailable; references remain partial. A partial
 results notice means some files or dependencies could not be analyzed. When npm locks a dependency to a Git commit, the app can use the pinned
 source from already-added repositories without scanning other folders or
 reading an external clone’s working copy. The same reference pane is available

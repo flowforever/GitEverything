@@ -162,6 +162,103 @@ describe("MR snapshot import resolution", () => {
     expect(await resolve("main-pkg")).toBe("packages/main/entry.cjs");
   });
 
+  it("opens an unbuilt ESM workspace entry and subpath at tracked source", async () => {
+    const { resolve } = snapshot(
+      [
+        "packages/sdk/src/index.ts",
+        "packages/sdk/src/math.ts",
+        "packages/sdk/src/__tests__/private.ts",
+      ],
+      {
+        "package.json": '{"workspaces":["packages/*"]}',
+        "packages/sdk/package.json": JSON.stringify({
+          name: "@demo/sdk",
+          type: "module",
+          main: "es/index.js",
+          module: "es/index.js",
+          types: "es/index.d.ts",
+          exports: {
+            ".": { import: "./es/index.js", types: "./es/index.d.ts" },
+            "./math": { types: "./es/math.d.ts" },
+            "./private": "./es/__tests__/private.d.ts",
+          },
+        }),
+        "packages/sdk/tsconfig.json": JSON.stringify({
+          extends: "@demo/build/src/typescript/tsconfig.json",
+          compilerOptions: {
+            rootDir: "src",
+            declarationDir: "es",
+            declaration: true,
+            emitDeclarationOnly: true,
+          },
+          include: ["src/**/*.ts"],
+          exclude: ["**/__tests__/**"],
+        }),
+      },
+    );
+    expect(await resolve("@demo/sdk")).toBe("packages/sdk/src/index.ts");
+    expect(await resolve("@demo/sdk/math")).toBe("packages/sdk/src/math.ts");
+    expect(await resolve("@demo/sdk/private")).toBeNull();
+  });
+
+  it("uses the declaration entry when compiled module/main are absent", async () => {
+    const { resolve } = snapshot(["packages/sdk/src/index.ts"], {
+      "packages/sdk/package.json":
+        '{"name":"@demo/sdk","type":"module","main":"es/index.js","module":"es/index.js","types":"es/index.d.ts"}',
+      "packages/sdk/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true,"emitDeclarationOnly":true},"include":["src/**/*.ts"]}',
+    });
+    expect(await resolve("@demo/sdk")).toBe("packages/sdk/src/index.ts");
+    expect(await resolve("@demo/sdk/es/index")).toBe(
+      "packages/sdk/src/index.ts",
+    );
+    expect(await resolve("@demo/sdk/es/index.js")).toBe(
+      "packages/sdk/src/index.ts",
+    );
+  });
+
+  it("resolves package-based tsconfig extends from exact tracked workspace metadata", async () => {
+    const { resolve, readText } = snapshot(["packages/sdk/src/index.ts"], {
+      "package.json": '{"workspaces":["packages/*"]}',
+      "packages/sdk/package.json":
+        '{"name":"@demo/sdk","main":"es/index.js","types":"es/index.d.ts"}',
+      "packages/sdk/tsconfig.json":
+        '{"extends":"@demo/build/src/typescript/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es"},"include":["src/**/*.ts"]}',
+      "packages/build/package.json": '{"name":"@demo/build"}',
+      "packages/build/src/typescript/tsconfig.json":
+        '{"compilerOptions":{"declaration":true,"emitDeclarationOnly":true}}',
+    });
+    expect(await resolve("@demo/sdk")).toBe("packages/sdk/src/index.ts");
+    expect(readText).toHaveBeenCalledWith(
+      "packages/build/src/typescript/tsconfig.json",
+    );
+    expect(readText.mock.calls.every(([path]) => path.endsWith(".json"))).toBe(
+      true,
+    );
+  });
+
+  it("checks all workspace manifests in a bounded catalog beyond the former 32-package limit", async () => {
+    const other = Object.fromEntries(
+      Array.from({ length: 45 }, (_, i) => [
+        `packages/a-${i}/package.json`,
+        JSON.stringify({ name: `@demo/a-${i}` }),
+      ]),
+    );
+    const { resolve, readText } = snapshot(["packages/sdk/src/index.ts"], {
+      ...other,
+      "package.json": '{"workspaces":["packages/*"]}',
+      "packages/sdk/package.json":
+        '{"name":"@demo/sdk","module":"es/index.js","types":"es/index.d.ts"}',
+      "packages/sdk/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true,"emitDeclarationOnly":true},"include":["src/**/*.ts"]}',
+    });
+    expect(await resolve("@demo/sdk")).toBe("packages/sdk/src/index.ts");
+    expect(readText.mock.calls.length).toBeLessThan(60);
+    expect(readText.mock.calls.every(([path]) => path.endsWith(".json"))).toBe(
+      true,
+    );
+  });
+
   it("prefers configured aliases/baseUrl over a matching workspace package", async () => {
     const { resolve } = snapshot(
       ["src/local.ts", "src/from-base.ts", "packages/local/index.ts"],
@@ -284,11 +381,21 @@ describe("MR snapshot import resolution", () => {
         JSON.stringify({ name: `pkg-${index}`, source: "index.ts" }),
       ]),
     );
-    const { resolve, readText, paths } = snapshot([], {
+    const { readText, paths } = snapshot([], {
       ...configs,
       ...manifests,
     });
-    expect(await resolve("unknown-external-package")).toBeNull();
+    const onLimit = vi.fn();
+    expect(
+      await resolvePrImport({
+        sourcePath: SOURCE,
+        specifier: "unknown-external-package",
+        paths,
+        readText,
+        onLimit,
+      }),
+    ).toBeNull();
+    expect(onLimit).toHaveBeenCalledWith("manifest_limit");
     expect(readText.mock.calls.length).toBeLessThanOrEqual(48);
     expect(readText.mock.calls.every(([path]) => paths.has(path))).toBe(true);
   });

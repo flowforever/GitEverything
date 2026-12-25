@@ -2,6 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
+import {
+  type NavigationDiagnostic,
+  recordNavigationDiagnostic,
+} from "@/lib/diagnostics";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import {
   prSnapshotComparisonOptions,
@@ -103,6 +107,21 @@ export function usePrImportNavigation(value: Navigation) {
         activation.current === request &&
         useUiStore.getState().interactionEpoch === epoch &&
         !lineComposerOpen();
+      const started = Date.now();
+      let outcome: NavigationDiagnostic["outcome"] = "failed";
+      let reason: NavigationDiagnostic["reason"] = "snapshot_unavailable";
+      let reads = 0,
+        chars = 0,
+        manifests = 0,
+        targetsCount = 0,
+        readFailures = 0;
+      let unsupported = 0;
+      let resolutionLimit: NavigationDiagnostic["reason"];
+      recordNavigationDiagnostic({
+        mode: "import",
+        stage: "start",
+        outcome: "started",
+      });
       try {
         const files = await queryClient.fetchQuery(
           prSnapshotFilesOptions(
@@ -113,35 +132,74 @@ export function usePrImportNavigation(value: Navigation) {
           ),
         );
         if (!current()) return;
+        recordNavigationDiagnostic({
+          mode: "import",
+          stage: "api_listing",
+          outcome: "success",
+          elapsedMs: Date.now() - started,
+        });
         const paths = new Set(
           files.filter((file) => !file.undecodable).map((file) => file.path),
         );
+        manifests = [...paths].filter((path) =>
+          /(?:^|\/)package\.json$/.test(path),
+        ).length;
+        recordNavigationDiagnostic({
+          mode: "import",
+          stage: "snapshot",
+          outcome: "success",
+          manifests,
+        });
+        reason = "read_failed";
         const candidates = await resolveCodeImportCandidates({
           sourcePath,
           specifier,
           kind,
           paths,
+          onLimit: (limit) => {
+            resolutionLimit ??= limit;
+          },
           readText: async (path) => {
             if (!current() || !paths.has(path)) return null;
-            const data = await queryClient.fetchQuery(
-              prSnapshotFileOptions(
-                start.repoPath,
-                start.headSha,
-                path,
-                start.lens,
-              ),
-            );
-            return current() ? textOf(data) : null;
+            reads++;
+            try {
+              const data = await queryClient.fetchQuery(
+                prSnapshotFileOptions(
+                  start.repoPath,
+                  start.headSha,
+                  path,
+                  start.lens,
+                ),
+              );
+              if (!current()) return null;
+              const text = textOf(data);
+              if (text === null) unsupported++;
+              else chars += text.length;
+              return text;
+            } catch {
+              readFailures++;
+              return null;
+            }
           },
         });
         if (!current()) return;
         const targets = [...new Set(candidates)]
           .filter((path) => paths.has(path))
           .slice(0, 64);
+        targetsCount = targets.length;
         if (targets.length === 0) {
+          reason =
+            resolutionLimit ??
+            (readFailures
+              ? "read_failed"
+              : unsupported
+                ? "unsupported"
+                : "no_definition");
           toast.info(`Could not find ${specifier} in this request's files.`);
           return;
         }
+        outcome = "success";
+        reason = undefined;
         if (targets.length === 1) live.current?.onNavigate(targets[0]);
         else
           setPendingChoices({
@@ -153,8 +211,54 @@ export function usePrImportNavigation(value: Navigation) {
             request,
           });
       } catch (error) {
-        if (current())
+        if (current()) {
+          if (reason === "snapshot_unavailable")
+            recordNavigationDiagnostic({
+              mode: "import",
+              stage: "api_listing",
+              outcome: "failed",
+              reason,
+              elapsedMs: Date.now() - started,
+            });
           toastErrorWithNote(error, "The current file is still open.");
+        }
+      } finally {
+        if (!current() && outcome !== "success") {
+          outcome = "cancelled";
+          reason = undefined;
+        }
+        if (reads)
+          recordNavigationDiagnostic({
+            mode: "import",
+            stage: "api_file",
+            outcome:
+              outcome === "cancelled"
+                ? "cancelled"
+                : readFailures || unsupported
+                  ? "partial"
+                  : "success",
+            reason:
+              outcome === "cancelled"
+                ? undefined
+                : readFailures
+                  ? "read_failed"
+                  : unsupported
+                    ? "unsupported"
+                    : undefined,
+            reads,
+            chars,
+          });
+        recordNavigationDiagnostic({
+          mode: "import",
+          stage: "result",
+          outcome,
+          reason,
+          elapsedMs: Date.now() - started,
+          reads,
+          manifests,
+          chars,
+          targets: targetsCount,
+        });
       }
     },
     [queryClient],

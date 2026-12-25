@@ -55,6 +55,7 @@ export function recordDiagnostic(event: DiagnosticEvent) {
 
 const navigationModes = [
   "definition",
+  "import",
   "references",
   "quick_open",
   "peek",
