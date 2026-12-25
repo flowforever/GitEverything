@@ -101,7 +101,11 @@ actions. Commit details use the same Flat and Tree layouts and can browse the
 exact commit with **All files** when the commit is local.
 
 In **Changes**, click the layout icon to switch between Flat and Tree.
-It shows the current layout; **All files** changes the scope separately.
+It shows the current layout; the separate file scope icon switches between
+Changes only and All files without a selected background. In Repo Changes, All
+files starts with directories collapsed except the current file’s ancestors;
+manual expansion is kept for this checkout, and filtering reveals matching
+paths. Collapse the sidebar with the rightmost file-toolbar icon.
 Use **Source / Preview** to switch between source and rendered Markdown when
 you open an unchanged Markdown file in Repo or MR Changes.
 Turn All files on to browse tracked and unignored untracked files alongside

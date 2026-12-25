@@ -4,7 +4,6 @@ import {
   CaretRightIcon,
   EyeIcon,
   EyeSlashIcon,
-  FilesIcon,
   FunnelIcon,
   StackIcon,
 } from "@phosphor-icons/react";
@@ -30,7 +29,10 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
-import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
+import {
+  FileListLayoutToggle,
+  FileListScopeIcon,
+} from "@/components/file-list-layout-toggle";
 import {
   FileTreeDirectoryActions,
   FileTreeFolderGlyph,
@@ -71,6 +73,7 @@ import { useRetryFocusRescue } from "@/features/conversations/ConversationListPa
 import { restingDiffMessage } from "@/features/diff/diff-resting-message";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { FileHistoryDialog } from "@/features/history/FileHistoryDialog";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { type ConflictSides, conflictSides } from "@/lib/git/conflict";
 import { markNeedsConfirm } from "@/lib/git/conflict-parse";
 import { SIDES_READ_CHUNK } from "@/lib/git/conflict-prefilter";
@@ -124,7 +127,7 @@ import { type SelectedFile, useUiStore } from "@/lib/stores/ui";
 import { ignoreToast, toastError } from "@/lib/toast";
 import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
-import { AllWorkingFiles } from "./AllWorkingFiles";
+import { AllWorkingFiles, type InventoryExpansion } from "./AllWorkingFiles";
 import { mergePinnedIndexes } from "./BranchSwitcherRows";
 import {
   bulkRowTargets,
@@ -598,8 +601,10 @@ export function ChangesPanel({
   previewPath,
   onFollowHighlight,
   onBrowseRows,
+  toolbarEnd,
 }: {
   repoPath: string;
+  toolbarEnd?: ReactNode;
   previewPath?: string | null;
   onFollowHighlight?: (highlight: AgentFollowHighlight | null) => void;
   onBrowseRows?: (repoPath: string, rows: SelectedFile[]) => void;
@@ -689,6 +694,9 @@ export function ChangesPanel({
   const [fileScopes, setFileScopes] = useState<ReadonlyMap<string, boolean>>(
     new Map(),
   );
+  const [inventoryExpansion, setInventoryExpansion] = useState<
+    ReadonlyMap<string, InventoryExpansion>
+  >(new Map());
   const rememberedScope = fileScopes.get(repoPath);
   const initialScope =
     status.data && !status.isPlaceholderData && !status.isError
@@ -3269,23 +3277,31 @@ export function ChangesPanel({
             render={
               <Button
                 size="icon-xs"
-                variant={allFiles ? "secondary" : "outline"}
-                className="review-workbench-scope shrink-0 rounded-sm"
+                variant="ghost"
+                className="shrink-0 rounded-sm"
                 role="switch"
                 aria-label={t("All files")}
                 aria-checked={allFiles}
                 onClick={() => {
+                  recordDiagnostic(
+                    allFiles
+                      ? "file_scope_changes_started"
+                      : "file_scope_all_started",
+                  );
                   if (allFiles) onPreview?.(null);
                   setFileScopes((previous) =>
                     new Map(previous).set(repoPath, !allFiles),
                   );
+                  recordDiagnostic("file_scope_selected");
                 }}
               >
-                <FilesIcon aria-hidden weight={allFiles ? "fill" : "regular"} />
+                <FileListScopeIcon allFiles={allFiles} />
               </Button>
             }
           />
-          <TooltipContent>{t("All files")}</TooltipContent>
+          <TooltipContent>
+            {t(allFiles ? "Show changes only" : "Show all files")}
+          </TooltipContent>
         </Tooltip>
         <FileListLayoutToggle
           ref={viewToggleRef}
@@ -3319,6 +3335,7 @@ export function ChangesPanel({
             )}
           </TooltipContent>
         </Tooltip>
+        {toolbarEnd}
       </div>
       <AgentActivityStrip
         events={checkoutEvents}
@@ -3387,6 +3404,11 @@ export function ChangesPanel({
             tree={treeMode}
             mayStage={!mutating && !statusRefreshFailed}
             chosenPath={previewPath ?? selectedFile?.path ?? null}
+            autoRevealPath={previewPath}
+            expansion={inventoryExpansion.get(repoPath)}
+            onExpansionChange={(next) =>
+              setInventoryExpansion((old) => new Map(old).set(repoPath, next))
+            }
             onPreview={(path) => {
               clearSelectedFile();
               onPreview?.(path);

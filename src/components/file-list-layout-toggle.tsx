@@ -1,4 +1,9 @@
-import { ListBulletsIcon, TreeStructureIcon } from "@phosphor-icons/react";
+import {
+  FilesIcon,
+  FileTextIcon,
+  ListBulletsIcon,
+  TreeStructureIcon,
+} from "@phosphor-icons/react";
 import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,5 +45,13 @@ export function FileListLayoutToggle({
       />
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** File scope uses distinct silhouettes without a selected button surface. */
+export function FileListScopeIcon({ allFiles }: { allFiles: boolean }) {
+  const Icon = allFiles ? FilesIcon : FileTextIcon;
+  return (
+    <Icon aria-hidden data-file-scope-icon={allFiles ? "all" : "changes"} />
   );
 }

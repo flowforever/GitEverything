@@ -1,7 +1,13 @@
 import { EyeSlashIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DiffStatSlot } from "@/components/diff-stat";
 import {
   FileTreeDirectoryActions,
@@ -26,6 +32,7 @@ import { AgentFileMark } from "@/features/agent-progress/ActivityIndicators";
 import type { FileActivityMark } from "@/features/agent-progress/activity";
 import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import {
   openWithDefault,
   openWithProgram,
@@ -133,6 +140,50 @@ function treeRows(
     ];
   });
 }
+export type InventoryExpansion = {
+  defaultExpanded: boolean;
+  expanded: ReadonlyMap<string, boolean>;
+};
+
+function expandAncestors(
+  expansion: InventoryExpansion,
+  path: string | null,
+): InventoryExpansion {
+  if (!path) return expansion;
+  const expanded = new Map(expansion.expanded);
+  for (
+    let slash = path.indexOf("/");
+    slash !== -1;
+    slash = path.indexOf("/", slash + 1)
+  ) {
+    if (slash > 0) expanded.set(path.slice(0, slash), true);
+  }
+  return { ...expansion, expanded };
+}
+
+function initialExpansion(path: string | null): InventoryExpansion {
+  return expandAncestors({ defaultExpanded: false, expanded: new Map() }, path);
+}
+
+function isExpanded(expansion: InventoryExpansion, dir: string): boolean {
+  return expansion.expanded.get(dir) ?? expansion.defaultExpanded;
+}
+
+function visibleInventoryRows(
+  rows: TreeRow[],
+  expansion: InventoryExpansion,
+): TreeRow[] {
+  let closedDepth = Number.POSITIVE_INFINITY;
+  return rows.filter((row) => {
+    if (row.depth > closedDepth) return false;
+    closedDepth =
+      row.dir && !isExpanded(expansion, row.dir)
+        ? row.depth
+        : Number.POSITIVE_INFINITY;
+    return true;
+  });
+}
+
 export function AllWorkingFiles({
   repoPath,
   header,
@@ -143,6 +194,9 @@ export function AllWorkingFiles({
   statFor,
   visibility,
   chosenPath,
+  autoRevealPath,
+  expansion,
+  onExpansionChange,
   onPreview,
   onDiff,
   onToggle,
@@ -158,6 +212,9 @@ export function AllWorkingFiles({
   statFor?: (entry: FileEntry, staged: boolean) => DiffStatEntry | undefined;
   visibility?: WorkingPathVisibility;
   chosenPath: string | null;
+  autoRevealPath?: string | null;
+  expansion?: InventoryExpansion;
+  onExpansionChange?: (value: InventoryExpansion) => void;
   onPreview: (path: string) => void;
   onDiff: (entry: FileEntry, staged: boolean) => void;
   onToggle: (entry: FileEntry, staged: boolean) => void;
@@ -180,7 +237,23 @@ export function AllWorkingFiles({
     networkMode: "always",
   });
   const [q, setQ] = useState("");
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [localExpansion, setLocalExpansion] = useState(() =>
+    expandAncestors(expansion ?? initialExpansion(null), chosenPath),
+  );
+  const [filteredExpansion, setFilteredExpansion] =
+    useState<InventoryExpansion>({
+      defaultExpanded: true,
+      expanded: new Map(),
+    });
+  const filtering = q.trim().length > 0;
+  const folders = filtering ? filteredExpansion : localExpansion;
+  function updateFolders(next: InventoryExpansion) {
+    if (filtering) setFilteredExpansion(next);
+    else {
+      setLocalExpansion(next);
+      onExpansionChange?.(next);
+    }
+  }
   const [active, setActive] = useState(0);
   const [menuItem, setMenuItem] = useState<
     (HiddenWorkingPath & { tracked: boolean }) | null
@@ -191,26 +264,83 @@ export function AllWorkingFiles({
     (settings.data?.externalEditorName ?? "").trim() || "editor";
   const obscured = visibility?.obscured;
   const scroll = useRef<HTMLDivElement>(null);
-  const matches = useMemo(
+  const inventory = useMemo(
     () =>
       mergeWorktreeFiles(data ?? [], entries).filter(
-        (file) =>
-          !obscured?.(file.path) &&
-          file.path.toLowerCase().includes(q.trim().toLowerCase()),
+        (file) => !obscured?.(file.path),
       ),
-    [data, entries, q, obscured],
+    [data, entries, obscured],
   );
-  const rows = useMemo(
-    () => treeRows(matches, folded, tree),
-    [matches, folded, tree],
+  const matches = useMemo(
+    () =>
+      inventory.filter((file) =>
+        file.path.toLowerCase().includes(q.trim().toLowerCase()),
+      ),
+    [inventory, q],
   );
   const allRows = useMemo(() => treeRows(matches, new Set(), true), [matches]);
+  const rows = useMemo(
+    () =>
+      tree
+        ? visibleInventoryRows(allRows, folders)
+        : treeRows(matches, new Set(), false),
+    [matches, allRows, folders, tree],
+  );
   const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroll.current,
     estimateSize: () => 28,
     overscan: 10,
+  });
+  const revealedPath = useRef<string | null>(null);
+  const revealStarted = useRef<string | null>(null);
+  // Explicit source navigation may arrive before the inventory loads. Reveal
+  // after the exact file is present, and never reopen manually collapsed folders
+  // on unrelated refreshes.
+  useLayoutEffect(() => {
+    if (!autoRevealPath) {
+      revealedPath.current = null;
+      revealStarted.current = null;
+      return;
+    }
+    if (
+      revealedPath.current === autoRevealPath ||
+      !inventory.some(
+        (file) => file.path === autoRevealPath && !file.undecodable,
+      )
+    )
+      return;
+    if (revealStarted.current !== autoRevealPath) {
+      revealStarted.current = autoRevealPath;
+      recordDiagnostic("file_tree_reveal_started");
+    }
+    if (filtering) {
+      setQ("");
+      setFilteredExpansion({ defaultExpanded: true, expanded: new Map() });
+      return;
+    }
+    const index = rows.findIndex((row) => row.file?.path === autoRevealPath);
+    if (index === -1 && tree) {
+      const next = expandAncestors(folders, autoRevealPath);
+      if (
+        [...next.expanded].some(
+          ([dir, expanded]) => folders.expanded.get(dir) !== expanded,
+        )
+      ) {
+        updateFolders(next);
+        return;
+      }
+    }
+    if (index < 0) {
+      revealedPath.current = autoRevealPath;
+      recordDiagnostic("file_tree_reveal_missing");
+      return;
+    }
+    revealedPath.current = autoRevealPath;
+    setActive(index);
+    list.scrollToIndex(index, { align: "auto" });
+    recordDiagnostic("file_tree_updated");
   });
   const nav = listKeyboardNav({
     items: rows,
@@ -246,43 +376,57 @@ export function AllWorkingFiles({
   function activate(row: TreeRow) {
     if (row.dir) {
       const dir = row.dir;
-      setFolded((old) => {
-        const next = new Set(old);
-        if (next.has(dir)) next.delete(dir);
-        else next.add(dir);
-        return next;
-      });
+      const open = !isExpanded(folders, dir);
+      recordDiagnostic(
+        open ? "file_tree_expand_started" : "file_tree_collapse_started",
+      );
+      updateFolders(
+        open
+          ? expandAncestors(folders, `${dir}/`)
+          : { ...folders, expanded: new Map(folders.expanded).set(dir, false) },
+      );
+      recordDiagnostic("file_tree_updated");
     } else if (row.file && !row.file.undecodable) {
       const { entry, path } = row.file;
       if (entry) onDiff(entry, !!entry.staged && !entry.unstaged);
-      else onPreview(path);
+      else {
+        revealedPath.current = path;
+        onPreview(path);
+      }
     }
   }
   const actions = (
     <FileTreeDirectoryActions
       tree={tree}
       hasFolders={allRows.some((row) => !!row.dir)}
-      canCollapse={rows.some((row) => !!row.dir && !folded.has(row.dir))}
+      canCollapse={rows.some(
+        (row) => !!row.dir && isExpanded(folders, row.dir),
+      )}
       onToggle={() => {
-        setFolded(
-          rows.some((row) => !!row.dir && !folded.has(row.dir))
-            ? new Set(allRows.flatMap((row) => (row.dir ? [row.dir] : [])))
-            : new Set(),
+        const collapse = rows.some(
+          (row) => !!row.dir && isExpanded(folders, row.dir),
         );
+        recordDiagnostic(
+          collapse ? "file_tree_collapse_started" : "file_tree_expand_started",
+        );
+        updateFolders({ defaultExpanded: !collapse, expanded: new Map() });
+        recordDiagnostic("file_tree_updated");
       }}
       canReveal={
         !!chosenPath && matches.some((file) => file.path === chosenPath)
       }
       onReveal={() => {
         if (!chosenPath) return;
-        const next = new Set(
-          [...folded].filter((dir) => !chosenPath.startsWith(`${dir}/`)),
-        );
-        setFolded(next);
-        const index = treeRows(matches, next, tree).findIndex(
-          (row) => row.file?.path === chosenPath,
-        );
-        if (index < 0) return;
+        recordDiagnostic("file_tree_reveal_started");
+        const next = expandAncestors(folders, chosenPath);
+        updateFolders(next);
+        const visible = tree ? visibleInventoryRows(allRows, next) : rows;
+        const index = visible.findIndex((row) => row.file?.path === chosenPath);
+        if (index < 0) {
+          recordDiagnostic("file_tree_reveal_missing");
+          return;
+        }
+        recordDiagnostic("file_tree_updated");
         setActive(index);
         requestAnimationFrame(() =>
           list.scrollToIndex(index, { align: "auto" }),
@@ -301,6 +445,10 @@ export function AllWorkingFiles({
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
+            setFilteredExpansion({
+              defaultExpanded: true,
+              expanded: new Map(),
+            });
             setActive(0);
           }}
           placeholder="Filter files by path"
@@ -381,13 +529,18 @@ export function AllWorkingFiles({
                     data-inventory-row={row.id}
                     title={row.file?.path ?? row.dir}
                     disabled={row.file?.undecodable}
-                    aria-expanded={row.dir ? !folded.has(row.dir) : undefined}
+                    aria-expanded={
+                      row.dir ? isExpanded(folders, row.dir) : undefined
+                    }
+                    aria-current={row.file?.path === chosenPath || undefined}
                     onFocus={() => setActive(virtual.index)}
                     onClick={() => activate(row)}
                   >
                     {row.dir ? (
                       <>
-                        <FileTreeFolderGlyph expanded={!folded.has(row.dir)} />
+                        <FileTreeFolderGlyph
+                          expanded={isExpanded(folders, row.dir)}
+                        />
                         <FileTreeName
                           label={row.label}
                           ariaHidden={false}

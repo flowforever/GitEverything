@@ -33,6 +33,8 @@ Open a commit to use the same single layout toggle as MR Changes, with GitLab fi
 
 In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
 
+The file-scope button changes glyphs between Changes only and All files rather than keeping a selected background.
+
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
 The selected commit's **Search commit changes** control or **Cmd/Ctrl+Shift+F**
