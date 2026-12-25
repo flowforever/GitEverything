@@ -27,6 +27,28 @@ pub enum DiagnosticEvent {
     FileHeightContinuousStarted,
     FileHeightSaved,
     FileHeightStorageFailed,
+    DiffToolbarFullStarted,
+    DiffToolbarDiffStarted,
+    DiffToolbarSelectionRequested,
+    DiffToolbarSyntaxStarted,
+    DiffToolbarSyntaxSaved,
+    DiffToolbarSyntaxFailed,
+    DiffToolbarOptionsStarted,
+    DiffToolbarOptionsOpened,
+    DiffToolbarLayoutStarted,
+    DiffToolbarLayoutSaved,
+    DiffToolbarLayoutFailed,
+    DiffToolbarWhitespaceStarted,
+    DiffToolbarWhitespaceSaved,
+    DiffToolbarWhitespaceFailed,
+    DiffToolbarCopyStarted,
+    DiffToolbarCopySucceeded,
+    DiffToolbarCopyFailed,
+    SourceImageZoomStarted,
+    SourceImageZoomOpened,
+    SourceSvgTextStarted,
+    SourceSvgImageStarted,
+    SourceSvgViewSelected,
     AppStarted,
     UpdateAvailable,
     UpdateNotAvailable,
@@ -80,6 +102,28 @@ impl DiagnosticEvent {
             Self::FileHeightContinuousStarted => "file_height.continuous_started",
             Self::FileHeightSaved => "file_height.saved",
             Self::FileHeightStorageFailed => "file_height.storage_failed",
+            Self::DiffToolbarFullStarted => "diff_toolbar.full_started",
+            Self::DiffToolbarDiffStarted => "diff_toolbar.diff_started",
+            Self::DiffToolbarSelectionRequested => "diff_toolbar.selection_requested",
+            Self::DiffToolbarSyntaxStarted => "diff_toolbar.syntax_started",
+            Self::DiffToolbarSyntaxSaved => "diff_toolbar.syntax_saved",
+            Self::DiffToolbarSyntaxFailed => "diff_toolbar.syntax_failed",
+            Self::DiffToolbarOptionsStarted => "diff_toolbar.options_started",
+            Self::DiffToolbarOptionsOpened => "diff_toolbar.options_opened",
+            Self::DiffToolbarLayoutStarted => "diff_toolbar.layout_started",
+            Self::DiffToolbarLayoutSaved => "diff_toolbar.layout_saved",
+            Self::DiffToolbarLayoutFailed => "diff_toolbar.layout_failed",
+            Self::DiffToolbarWhitespaceStarted => "diff_toolbar.whitespace_started",
+            Self::DiffToolbarWhitespaceSaved => "diff_toolbar.whitespace_saved",
+            Self::DiffToolbarWhitespaceFailed => "diff_toolbar.whitespace_failed",
+            Self::DiffToolbarCopyStarted => "diff_toolbar.copy_started",
+            Self::DiffToolbarCopySucceeded => "diff_toolbar.copy_succeeded",
+            Self::DiffToolbarCopyFailed => "diff_toolbar.copy_failed",
+            Self::SourceImageZoomStarted => "source.image_zoom_started",
+            Self::SourceImageZoomOpened => "source.image_zoom_opened",
+            Self::SourceSvgTextStarted => "source.svg_text_started",
+            Self::SourceSvgImageStarted => "source.svg_image_started",
+            Self::SourceSvgViewSelected => "source.svg_view_selected",
             Self::AppStarted => "app.started",
             Self::UpdateAvailable => "updater.update_available",
             Self::UpdateNotAvailable => "updater.no_update",
@@ -586,6 +630,43 @@ mod tests {
         assert!(serde_json::from_str::<Record>(
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
+    }
+
+    #[test]
+    fn compact_toolbar_report_has_only_allowlisted_events() {
+        let codes = [
+            ("source_image_zoom_started", "source.image_zoom_started"),
+            ("source_image_zoom_opened", "source.image_zoom_opened"),
+            ("source_svg_text_started", "source.svg_text_started"),
+            ("source_svg_image_started", "source.svg_image_started"),
+            ("source_svg_view_selected", "source.svg_view_selected"),
+            ("diff_toolbar_copy_started", "diff_toolbar.copy_started"),
+            ("diff_toolbar_copy_succeeded", "diff_toolbar.copy_succeeded"),
+            ("diff_toolbar_copy_failed", "diff_toolbar.copy_failed"),
+            ("diff_toolbar_full_started", "diff_toolbar.full_started"),
+            ("diff_toolbar_diff_started", "diff_toolbar.diff_started"),
+            ("diff_toolbar_selection_requested", "diff_toolbar.selection_requested"),
+            ("diff_toolbar_syntax_started", "diff_toolbar.syntax_started"),
+            ("diff_toolbar_syntax_saved", "diff_toolbar.syntax_saved"),
+            ("diff_toolbar_syntax_failed", "diff_toolbar.syntax_failed"),
+            ("diff_toolbar_options_started", "diff_toolbar.options_started"),
+            ("diff_toolbar_options_opened", "diff_toolbar.options_opened"),
+            ("diff_toolbar_layout_started", "diff_toolbar.layout_started"),
+            ("diff_toolbar_layout_saved", "diff_toolbar.layout_saved"),
+            ("diff_toolbar_layout_failed", "diff_toolbar.layout_failed"),
+            ("diff_toolbar_whitespace_started", "diff_toolbar.whitespace_started"),
+            ("diff_toolbar_whitespace_saved", "diff_toolbar.whitespace_saved"),
+            ("diff_toolbar_whitespace_failed", "diff_toolbar.whitespace_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.104", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"diff_toolbar_syntax_started":{"language":"private"}})).is_err());
     }
 
     #[test]

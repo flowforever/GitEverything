@@ -332,24 +332,6 @@
   background: var(--review-base);
 }
 
-.review-workbench-file-switch {
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 2px;
-  background: var(--review-raised);
-  font-family: var(--font-sans);
-}
-
-.review-workbench-file-switch button {
-  border-radius: 4px;
-}
-
-.review-workbench-file-switch button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--primary);
-}
-
 .review-workbench-diff {
   background: var(--review-base);
 }
@@ -598,42 +580,6 @@
 }
 
 /* Keep the height control beside the file-view switch in the sticky header. */
-.review-workbench-height-modes {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--muted);
-}
-.review-workbench-height-modes .review-workbench-height-mode {
-  inline-size: 29px;
-  block-size: 24px;
-  border-radius: 3px;
-  color: var(--muted-foreground);
-  background: transparent;
-}
-.review-workbench-height-modes
-  .review-workbench-height-mode[aria-checked="true"] {
-  color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 13%, var(--background));
-  border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
-}
-.review-workbench-height-modes
-  .review-workbench-height-mode:hover:not([aria-disabled="true"]) {
-  color: var(--foreground);
-}
-.review-workbench-height-modes
-  .review-workbench-height-mode[aria-checked="true"]:hover:not(
-    [aria-disabled="true"]
-  ) {
-  color: var(--primary);
-}
-.review-workbench-height-modes .review-workbench-height-mode:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -1px;
-}
 .review-workbench-height-modes[aria-disabled="true"] {
   opacity: 0.5;
 }

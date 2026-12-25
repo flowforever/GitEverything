@@ -1,0 +1,1 @@
+- Compact the Diff Viewer toolbar across MR, Repo and Commit views with icon-based file modes, direct Markdown Raw/New/Old/Diff selection, lighter Syntax and Diff options controls, and one-click file path copying. Unchanged source previews also show line numbers. Read-only SVG can switch between image and source; image previews show transparency, dimensions and zoom.

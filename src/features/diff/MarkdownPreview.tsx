@@ -10,7 +10,6 @@ import { InfoNote } from "@/components/info-note";
 import { Markdown } from "@/components/markdown/markdown";
 import { repoDocBaseDir } from "@/components/markdown/markdown-images";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import {
   DegradedListNotice,
   useRetryFocusRescue,
@@ -27,6 +26,7 @@ import { useFileAtRev } from "@/lib/git/queries";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import { isAppError } from "@/lib/tauri/invoke";
+import "./diff-toolbar.css";
 import { DiffPlaceholder } from "./DiffPlaceholder";
 import type { DiffContentRevs } from "./DiffSurface";
 import { useReportPaneSettled } from "./diff-pane-hold";
@@ -65,7 +65,7 @@ export function chooseMarkdownPreview(
   onChange(view);
   recordMarkdownPreviewDiagnostic("switch", view, "success");
 }
-/** Keep both control groups within the existing toolbar row. */
+/** A single group: Raw and all available rendered snapshots are direct picks. */
 export function MarkdownViewToggle({
   view,
   onChange,
@@ -76,48 +76,46 @@ export function MarkdownViewToggle({
   revs: DiffContentRevs;
 }) {
   const t = useT();
-  const select = (mode: MarkdownDiffView) =>
-    chooseMarkdownPreview(mode, onChange);
-  const both = revs.oldRev !== undefined && revs.newRev !== undefined;
+  const hasOld = revs.oldRev !== undefined;
+  const hasNew = revs.newRev !== undefined;
+  const modes: MarkdownDiffView[] = ["raw"];
+  if (hasNew) modes.push("preview");
+  if (hasOld) modes.push("old");
+  if (hasOld && hasNew) modes.push("diff");
+  // A deleted file's preview hotkey still uses "preview"; reflect that
+  // fallback as Old, rather than showing no selected segment.
+  const active = view === "preview" && !hasNew && hasOld ? "old" : view;
   return (
-    <div className="flex shrink-0 items-center gap-1">
-      <ButtonGroup aria-label={t("Markdown view")}>
-        <Button
-          size="xs"
-          variant={view === "raw" ? "secondary" : "ghost"}
-          aria-pressed={view === "raw"}
-          onClick={() => select("raw")}
-        >
-          Raw
-        </Button>
-        <Button
-          size="xs"
-          variant={view !== "raw" ? "secondary" : "ghost"}
-          aria-pressed={view !== "raw"}
-          onClick={() => select("preview")}
-        >
-          {t("Preview")}
-        </Button>
-      </ButtonGroup>
-      {view !== "raw" && both && (
-        <ButtonGroup aria-label={t("Markdown preview version")}>
-          {(["preview", "old", "diff"] as const).map((mode) => (
-            <Button
-              key={mode}
-              size="xs"
-              variant={view === mode ? "secondary" : "ghost"}
-              aria-pressed={view === mode}
-              onClick={() => select(mode)}
-            >
-              {mode === "preview"
-                ? t("New")
-                : mode === "old"
-                  ? t("Old")
-                  : "Diff"}
-            </Button>
-          ))}
-        </ButtonGroup>
-      )}
+    <div
+      role="group"
+      aria-label={t("Markdown view")}
+      className="diff-toolbar-group"
+    >
+      {modes.map((mode) => {
+        const label =
+          mode === "raw"
+            ? "Raw"
+            : mode === "preview"
+              ? t("New")
+              : mode === "old"
+                ? t("Old")
+                : "Diff";
+        const accessible = mode === "diff" ? t("Markdown Diff") : label;
+        return (
+          <Button
+            key={mode}
+            size="xs"
+            variant="ghost"
+            className="diff-toolbar-segment"
+            aria-label={accessible}
+            title={accessible}
+            aria-pressed={active === mode}
+            onClick={() => chooseMarkdownPreview(mode, onChange)}
+          >
+            {label}
+          </Button>
+        );
+      })}
     </div>
   );
 }

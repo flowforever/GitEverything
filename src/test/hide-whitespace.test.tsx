@@ -898,9 +898,9 @@ describe("the Diff options sheet", () => {
       />,
       { wrapper: wrap(newClient(false)) },
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
     expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "Markdown Diff" }));
     expect(screen.getByRole("heading", { name: "Previous" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
   });

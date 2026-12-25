@@ -1,0 +1,64 @@
+/* Shared 24px controls fit the 28px sticky file header without inflating it.
+   Keep the outer shell stable; individual segments are 20px tall. */
+.diff-toolbar-group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--muted);
+  font-family: var(--font-sans);
+}
+
+.diff-toolbar-group .diff-toolbar-segment {
+  block-size: 20px;
+  min-block-size: 20px;
+  border-radius: 3px;
+  color: var(--muted-foreground);
+  background: transparent;
+  padding-inline: 6px;
+}
+
+.diff-toolbar-group .diff-toolbar-icon {
+  inline-size: 24px;
+  padding-inline: 0;
+}
+
+.diff-toolbar-group .diff-toolbar-segment[aria-pressed="true"],
+.diff-toolbar-group .diff-toolbar-segment[aria-checked="true"] {
+  color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 13%, var(--background));
+  border-color: color-mix(in oklch, var(--primary) 25%, var(--border));
+}
+
+.diff-toolbar-group
+  .diff-toolbar-segment:hover:not([aria-disabled="true"]):not(
+    [aria-pressed="true"]
+  ):not([aria-checked="true"]) {
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.diff-toolbar-group .diff-toolbar-segment:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.diff-toolbar-trigger {
+  block-size: 24px;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+}
+
+.diff-toolbar-trigger[data-popup-open] {
+  color: var(--primary);
+  background: var(--accent);
+}
+
+/* Avoid the scaled popover animation that can blur native WebView text. */
+.diff-toolbar-popup {
+  animation: none;
+  border-radius: 8px;
+}

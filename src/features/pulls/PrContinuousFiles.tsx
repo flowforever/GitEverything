@@ -1,3 +1,4 @@
+import "@/features/diff/diff-toolbar.css";
 import { XIcon } from "@phosphor-icons/react";
 import {
   type CSSProperties,
@@ -21,6 +22,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { DiffFilePath } from "@/features/diff/DiffFilePath";
 import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
@@ -184,7 +186,7 @@ export function FitFileHeightButton({
       role="radiogroup"
       aria-label={t("Fit file height")}
       aria-disabled={!enabled || undefined}
-      className="review-workbench-height-modes"
+      className="review-workbench-height-modes diff-toolbar-group"
     >
       {[false, true].map((mode) => (
         <Tooltip key={String(mode)}>
@@ -204,7 +206,7 @@ export function FitFileHeightButton({
                 }
                 onKeyDown={handleKey}
                 data-review-height-switch={follow === mode ? "" : undefined}
-                className="review-workbench-height-mode"
+                className="review-workbench-height-mode diff-toolbar-segment diff-toolbar-icon"
               />
             }
           >
@@ -684,10 +686,7 @@ function ReviewFileHeader({
   const t = useT();
   return (
     <header className="review-continuous-file-header" data-review-file-header>
-      <PathText
-        path={row.displayPath ?? row.path}
-        className="min-w-0 flex-1 font-mono text-xs"
-      />
+      <DiffFilePath path={row.displayPath ?? row.path} />
       {row.sideLabel && (
         <span className="shrink-0 text-xs text-muted-foreground">
           {row.sideLabel}

@@ -203,6 +203,43 @@ export function highlightJson(code: string): CodeToken[][] | null {
   }
 }
 
+/** Source-view markup from the same TextMate grammar and theme. All text and
+ * style attributes are escaped. Preserve CRLF and the exact text island. */
+export function highlightShikiSource(raw: string, lang: string): string | null {
+  if (!isShikiLang(lang)) return null;
+  const escapeMarkup = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  try {
+    const lines = getCore().codeToTokensBase(raw, { lang, theme: gdDiff.name });
+    // Shiki normalizes CRLF; restore the source's actual delimiters.
+    const endings = raw.match(/\r\n|\n|\r/g) ?? [];
+    const reconstructed = lines
+      .map(
+        (line, index) =>
+          line.map((token) => token.content).join("") + (endings[index] ?? ""),
+      )
+      .join("");
+    if (reconstructed !== raw) return null;
+    return lines
+      .map(
+        (line, index) =>
+          line
+            .map(
+              (token) =>
+                `<span style="${escapeMarkup(styleFor(token.color, token.fontStyle))}">${escapeMarkup(token.content)}</span>`,
+            )
+            .join("") + (endings[index] ?? ""),
+      )
+      .join("");
+  } catch {
+    return null;
+  }
+}
+
 // Shiki FontStyle bitmask: Italic = 1, Bold = 2, Underline = 4.
 function styleFor(color: string | undefined, fontStyle: number | undefined) {
   const parts: string[] = [];

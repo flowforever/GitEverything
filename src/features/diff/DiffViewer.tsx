@@ -1,5 +1,6 @@
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
 import "./agent-follow-lines.css";
+import { DiffFileViewToggle } from "./DiffFileViewToggle";
 import { DiffPathControlsHost } from "./DiffPathRow";
 import "@/features/pulls/review-workbench.css";
 import {
@@ -29,7 +30,6 @@ import { toast } from "sonner";
 import { DiffColumns } from "@/components/diff-columns";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { InfoNote } from "@/components/info-note";
-import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -117,6 +117,7 @@ import {
   shortenLongLines,
   stagingContentMaxLines,
 } from "./cap-diff";
+import { DiffFilePath } from "./DiffFilePath";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
 import { DiffPlaceholder } from "./DiffPlaceholder";
 import {
@@ -634,10 +635,7 @@ function LocalDiffToolbar({
         selection && "bg-primary/10",
       )}
     >
-      <PathText
-        path={path}
-        className="flex-1 font-mono text-xs text-muted-foreground"
-      />
+      <DiffFilePath path={path} />
       {children}
     </div>
   );
@@ -3476,31 +3474,14 @@ function StagingDiffView({
     >
       {toolbar && canShowFullFile && onFullFile
         ? createPortal(
-            <div role="group" aria-label="File view" className="flex gap-0.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={!fullContext ? "secondary" : "ghost"}
-                disabled={!interactive || readsBusy}
-                aria-pressed={!fullContext}
-                onClick={() => {
-                  setExpanded(false);
-                  onFullFile(false);
-                }}
-              >
-                Diff
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={fullContext ? "secondary" : "ghost"}
-                disabled={!interactive || readsBusy}
-                aria-pressed={fullContext}
-                onClick={() => onFullFile(true)}
-              >
-                Full file
-              </Button>
-            </div>,
+            <DiffFileViewToggle
+              full={fullContext}
+              disabled={!interactive || readsBusy}
+              onChange={(full) => {
+                if (!full) setExpanded(false);
+                onFullFile(full);
+              }}
+            />,
             toolbar,
           )
         : null}

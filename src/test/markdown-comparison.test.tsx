@@ -84,7 +84,18 @@ describe("rendered Markdown comparison", () => {
   });
   it("defaults to New and switches Old, Diff, and Raw, with keyboard resizing", () => {
     const ui = render(wrapped(<Harness />));
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const group = screen.getByRole("group", { name: "Markdown view" });
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Raw", "New", "Old", "Diff"]);
+    expect(within(group).getByRole("button", { name: "Raw" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     expect(screen.getByRole("button", { name: "New" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -92,7 +103,7 @@ describe("rendered Markdown comparison", () => {
     expect(screen.getByText("Updated item")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Old" }));
     expect(screen.getByText("Previous item")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "Markdown Diff" }));
     const removed = ui.container.querySelector(
       '[data-markdown-change="removed"]',
     );
@@ -113,9 +124,9 @@ describe("rendered Markdown comparison", () => {
   });
   it("only advertises an available single snapshot", () => {
     render(wrapped(<Harness single />));
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     expect(screen.queryByRole("button", { name: "Old" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Diff" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Markdown Diff" })).toBeNull();
   });
   it("reads exact renamed paths and never paints failed reads as additions", async () => {
     vi.mocked(gitFileBase64).mockClear();

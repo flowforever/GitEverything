@@ -114,6 +114,7 @@ export default function PrSourceEditor({
       height="100%"
       extensions={extensions}
       basicSetup={{
+        lineNumbers: true,
         foldGutter: false,
         highlightActiveLine: false,
         highlightActiveLineGutter: false,

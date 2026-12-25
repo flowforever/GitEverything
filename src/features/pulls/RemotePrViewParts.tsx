@@ -22,7 +22,6 @@ import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
 import {
   Popover,
   PopoverContent,
@@ -39,6 +38,7 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
+import { DiffFileViewToggle } from "@/features/diff/DiffFileViewToggle";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import {
   DiffContent,
@@ -784,31 +784,14 @@ export function PrFilesPane({
         keyboard={keyboard}
         disabled={!interactionEnabled || !fileReadReady}
       />
-      <ButtonGroup
-        className="review-workbench-file-switch"
-        aria-label="File view"
-      >
-        <DisabledReasonButton
-          variant={fullFile ? "ghost" : "secondary"}
-          size="xs"
-          aria-pressed={!fullFile}
-          disabled={!interactionEnabled}
-          reason={interactionReason}
-          onClick={() => setFileMode(false)}
-        >
-          Diff
-        </DisabledReasonButton>
-        <DisabledReasonButton
-          variant={fullFile ? "secondary" : "ghost"}
-          size="xs"
-          aria-pressed={fullFile}
-          disabled={fullFileReason !== undefined}
-          reason={fullFileReason}
-          onClick={() => setFileMode(true)}
-        >
-          Full file
-        </DisabledReasonButton>
-      </ButtonGroup>
+      <DiffFileViewToggle
+        full={fullFile}
+        onChange={setFileMode}
+        disabled={!interactionEnabled}
+        reason={interactionReason}
+        fullDisabled={fullFileReason !== undefined}
+        fullReason={fullFileReason}
+      />
     </div>
   );
   const continuousBody = continuous && (
