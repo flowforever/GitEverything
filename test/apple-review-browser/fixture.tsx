@@ -35,6 +35,7 @@ import "@/features/pulls/review-workbench.css";
 import type { FileDiff } from "@/lib/git/types";
 import { branchRulesOptions, sharedBranchRulesOptions } from "@/lib/branch-rules/queries";
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
+import { reviewHistoryKey, reviewPartialsKey } from "@/lib/pulls/reviews-history";
 import { queryClient } from "@/lib/query-client";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
@@ -50,6 +51,10 @@ const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
 const documentation = query.get("docs") === "1";
 const conversation = documentation && mode === "conversation";
+const inlineDiscussion = documentation && mode === "inline-discussion";
+const aiReview = documentation && mode === "ai-review";
+const productionReview = conversation || inlineDiscussion || aiReview;
+const section = aiReview ? "review" : conversation ? "conversation" : "files";
 const source = "feat/workspace-navigation/resolver-and-package-source-mapping";
 const identity = {
   host: "git.example.test",
@@ -59,8 +64,8 @@ const identity = {
 const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
-if (docked || conversation) {
-  useDiffLayoutStore.setState({ mrChatCollapsed: conversation });
+if (docked || productionReview) {
+  useDiffLayoutStore.setState({ mrChatCollapsed: productionReview });
   // The synthetic MR has no saved local sessions; never touch a real store.
   useMrChatStore.setState({ hydrated: true });
 }
@@ -71,7 +76,7 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
-    if (conversation && conversationData.has(command)) return conversationData.get(command) as T;
+    if (productionReview && conversationData.has(command)) return conversationData.get(command) as T;
     if (documentation && command === "repo_origin_path")
       return { path: identity.repoFullName, host: identity.host, authority: identity.host, provider: "gitlab" } as T;
     if (documentation && command === "agent_progress_settings")
@@ -86,6 +91,7 @@ if (documentation) client.setDefaultOptions({ queries: { retry: false } });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
   diffFileListCollapsed: false,
+  ...(aiReview ? { reviewAi: { ...DEFAULT_SETTINGS.reviewAi, provider: "ollama" as const, model: "qwen3-coder:30b" } } : {}),
   autoCheckUpdates: false,
   seenGuideNudge: true,
   theme: query.get("theme") === "dark" ? ("dark" as const) : ("light" as const),
@@ -101,9 +107,28 @@ const fixtureSettings = {
 client.setQueryData(settingsKeys.settings, fixtureSettings);
 if (documentation) {
   commitTheme(fixtureSettings);
-  if (conversation) {
+  if (productionReview) {
     client.setQueryData(branchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
     client.setQueryData(sharedBranchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
+  }
+  if (inlineDiscussion || aiReview) {
+    client.setQueryData(["repo", repoPath, "pr", "origin", identity.number, "review-drafts"], []);
+  }
+  if (aiReview) {
+    // The model catalog is deliberately left unopened. These are empty local
+    // history/note reads, not fabricated AI results or credentials.
+    const ref = String(identity.number);
+    const reads = [
+      { key: reviewHistoryKey(repoPath, "origin", "remote", ref), data: [] },
+      { key: reviewPartialsKey(repoPath, "origin", "remote", ref), data: [] },
+      { key: ["external-reviews", repoPath, ref, "gitlab"], data: { items: [], reviewers: [], incomplete: false } },
+      { key: ["reviewer-notes", repoPath, ref, "gitlab"], data: {} },
+      { key: settingsKeys.secret("ollama"), data: null },
+    ];
+    for (const { key, data } of reads) {
+      client.setQueryDefaults(key, { staleTime: Infinity });
+      client.setQueryData<unknown>(key, data);
+    }
   }
   localStorage.setItem(
     "giteverything.work-tab-layout",
@@ -129,7 +154,7 @@ function patch(path: string) {
   );
   return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,64 +1,64 @@\n${rows.join("\n")}\n`;
 }
-const conversationData = conversation
+const conversationData = productionReview
   ? conversationReads({
       ...identity,
       source,
@@ -137,6 +162,7 @@ const conversationData = conversation
       headSha,
       files,
       diff: files.map(({ path }) => patch(path)).join(""),
+      inlineDiscussion,
     })
   : new Map<string, unknown>();
 
@@ -408,11 +434,12 @@ async function initializeDocumentation(shell: HTMLElement) {
         ref: String(number),
         repoPath,
         repoName: "project",
-        section: conversation ? "conversation" : "files",
+        section,
         document: {
           ...identity,
           number,
           title,
+          ...(inlineDiscussion || aiReview ? { section } : {}),
           repoPath,
           repoName: "project",
           url: `https://git.example.test/team/project/-/merge_requests/${number}`,
@@ -444,7 +471,7 @@ async function initializeDocumentation(shell: HTMLElement) {
 
 function mountFixture(shell: HTMLElement) {
   createRoot(shell).render(
-    conversation ? (
+    productionReview ? (
       <QueryClientProvider client={client}>
         <DocumentationFrame>
           <RemotePrView repoPath={repoPath} number={identity.number} />

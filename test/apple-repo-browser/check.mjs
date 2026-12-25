@@ -285,6 +285,47 @@ try {
           // opening its queued successor. Don't inject a shorter fake hold.
           await delay(2600);
         }
+        // Capture the actual Tools launcher only after the Follow Latest
+        // sequence: pointer input intentionally interrupts active following.
+        const toolTrigger = await untilDocs(
+          () => evaluate(`(() => {
+            const button = document.querySelector('button[aria-label="Repository tools"]');
+            const rect = button?.getBoundingClientRect();
+            return rect?.width > 0 && rect?.height > 0
+              ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+              : null;
+          })()`),
+          "Repository Tools trigger",
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          ...toolTrigger,
+          button: "left",
+          clickCount: 1,
+        });
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          ...toolTrigger,
+          button: "left",
+          clickCount: 1,
+        });
+        await untilDocs(
+          () => evaluate(`(() => {
+            const menu = document.querySelector('[role="menu"][aria-label="Repository tools"]');
+            if (!menu?.getBoundingClientRect().height) return false;
+            const text = menu.innerText;
+            return !!menu.querySelector('input[aria-label="Find a tool"]')
+              && !!menu.querySelector('[aria-label="Customize Tabs"]')
+              && text.includes("View history")
+              && text.includes("Open in terminal")
+              && (text.includes("Show in Explorer") || [...menu.querySelectorAll('[role="menuitem"]')].some(
+                (item) => item.innerText.trim().startsWith("Open in ") && item.innerText.trim() !== "Open in terminal",
+              ));
+          })()`),
+          "Repository Tools menu actions",
+        );
+        await delay(250);
+        await capture("repo-changes-tools");
       }
     }
   }

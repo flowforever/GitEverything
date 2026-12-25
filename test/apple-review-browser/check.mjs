@@ -594,6 +594,66 @@ try {
     }
   }
 
+
+  // Extra manual figures use the real MR view and the same offline read
+  // contract as Conversation. Do not start an AI run or open a model catalog.
+  const extraDocs = process.env.GE_REVIEW_EXTRA_DOCS_SCREENSHOT_DIR ?? docs;
+  if (extraDocs) {
+    await mkdir(extraDocs, { recursive: true });
+    for (const [mode, filename] of [
+      ["inline-discussion", "review-discussion-01543.png"],
+      ["ai-review", "review-ai-pickers.png"],
+    ]) {
+      const url = fixture + `?mode=${mode}&layout=vertical&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      const sceneReady = mode === "inline-discussion"
+        ? `(() => {
+            const card = document.querySelector("[data-review-inline-discussion]");
+            const marker = document.querySelector('button[aria-label^="Collapse discussion on new line 13"][aria-expanded="true"]');
+            const bounds = card?.getBoundingClientRect();
+            return !!marker && !!card?.querySelector('button[data-thread-id="fixture-inline-discussion"][aria-expanded="true"]') &&
+              card.innerText.includes("Keep this lookup on the selected workspace snapshot.") &&
+              card.innerText.includes("Agreed. This also covers unbuilt internal packages.") &&
+              !!bounds && bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight;
+          })()`
+        : `(() => {
+            const panel = [...document.querySelectorAll("[data-confirm-host]")].find(el =>
+              el.querySelector('[data-slot="select-trigger"]')?.textContent.includes("Ollama (local)") &&
+              [...el.querySelectorAll("input")].some(input => input.value === "qwen3-coder:30b"));
+            const visible = el => {
+              const r = el?.getBoundingClientRect();
+              return !!r && r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
+            };
+            const buttons = panel ? [...panel.querySelectorAll("button")] : [];
+            return visible(panel?.querySelector('[data-slot="select-trigger"]')) &&
+              visible([...(panel?.querySelectorAll("input") ?? [])].find(input => input.value === "qwen3-coder:30b")) &&
+              buttons.some(b => b.textContent.trim() === "Review" && visible(b)) &&
+              buttons.some(b => b.textContent.trim() === "Security audit" && visible(b));
+          })()`;
+      await waitForDocumentation(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+        document.getElementById("root")?.dataset.fixtureInit === "ready" &&
+        !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+        !!document.querySelector('[data-review-section="${mode === "inline-discussion" ? "files" : "review"}"][aria-pressed="true"]') &&
+        (${sceneReady})`),
+        "fully rendered manual figure " + mode,
+        30000,
+      );
+      const body = await evaluate("document.body.innerText");
+      assert.doesNotMatch(body, /Couldn.t load|Failed to load|Could not load|Unexpected fixture command|Retry refresh/i);
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(extraDocs, filename), Buffer.from(image.data, "base64"));
+    }
+  }
+
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );

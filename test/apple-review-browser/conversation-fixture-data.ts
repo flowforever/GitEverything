@@ -2,6 +2,7 @@ import type {
   ForgeStatus,
   PrDetails,
   PrThreadOut,
+  ReviewThreadsOut,
 } from "@/lib/git/types";
 
 const date = (minutesAgo: number) =>
@@ -18,6 +19,7 @@ export function conversationReads({
   headSha,
   files,
   diff,
+  inlineDiscussion = false,
 }: {
   host: string;
   repoFullName: string;
@@ -27,6 +29,7 @@ export function conversationReads({
   headSha: string;
   files: PrDetails["files"];
   diff: string;
+  inlineDiscussion?: boolean;
 }) {
   const status: ForgeStatus = {
     provider: "gitlab",
@@ -182,11 +185,29 @@ export function conversationReads({
     viewerCanComment: true,
     viewerCanReact: true,
   };
+  const reviewThreads: ReviewThreadsOut = {
+    threadsTruncated: false,
+    threads: inlineDiscussion ? [{
+      id: "fixture-inline-discussion",
+      reviewId: "",
+      path: files[0].path,
+      line: 13,
+      startLine: 0,
+      side: "new",
+      isResolved: false,
+      isOutdated: false,
+      diffHunk: "",
+      comments: [
+        comment("1003", "maya.chen", "Keep this lookup on the selected workspace snapshot.", 8),
+        comment("1004", "alex.lee", "Agreed. This also covers unbuilt internal packages.", 3),
+      ],
+    }] : [],
+  };
   return new Map<string, unknown>([
     ["forge_status", status],
     ["forge_pr_view", details],
     ["forge_pr_diff", diff],
-    ["forge_pr_review_threads", { threads: [], threadsTruncated: false }],
+    ["forge_pr_review_threads", reviewThreads],
     ["forge_pr_timeline", []],
     ["forge_pr_reactions", { body: [], comments: {} }],
     ["forge_pr_mergeability", { state: "mergeable", detail: null }],
