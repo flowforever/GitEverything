@@ -452,7 +452,8 @@ In all three layouts, a repository name and MR numbers for the same remote
 share a path-based color. The current project tab shows a tinted background.
 Vertical and Compact layouts use a softly tinted floating sidebar, while
 Horizontal keeps tabs in the title bar. The workbench uses system interface
-type with monospaced source code. Local-only repositories stay neutral.
+type with monospaced source code. Switching screens replaces the old view
+without overlapping text. Local-only repositories stay neutral.
 
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
 tab strip. Selecting the same MR again focuses its window. Use **Move to Main

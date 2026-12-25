@@ -288,7 +288,11 @@ export function PrDiffSearch({
       )}
       {available && minimized.length > 0 && (
         <>
-          <div ref={chipsRef} className="flex min-w-0 items-center gap-1">
+          {/* The responsive chip count already limits the cluster at narrow
+              widths. Keep its overflow and New search buttons inside their
+              own flex seat; otherwise they spill over adjacent MR metadata.
+              The enclosing toolbar owns scrolling when space runs out. */}
+          <div ref={chipsRef} className="flex shrink-0 items-center gap-1">
             {minimized.slice(0, visibleCount).map(chip)}
             {minimized.length > visibleCount && (
               <Popover>

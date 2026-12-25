@@ -10,13 +10,13 @@ type ViewTransitionDocument = Document & {
 };
 
 /**
- * Runs a state update inside a View Transition (a calm crossfade between
- * top-level screens) when the browser supports it and the user hasn't asked for
- * reduced motion; otherwise applies the update immediately. `flushSync` lands
+ * Runs a state update inside a View Transition (an ordered root replacement)
+ * when the browser supports it and the user hasn't asked for reduced motion;
+ * otherwise applies the update immediately. `flushSync` lands
  * the React update synchronously so the transition captures before/after.
  *
- * `animate: false` drops the crossfade but keeps the ORDER: the transition is
- * skipped at once, and its update is applied without animation in a later task,
+ * `animate: false` skips the visual snapshot but keeps the ORDER: the transition
+ * is skipped at once, and its update is applied without animation in a later task,
  * after any pending transition's update — still one atomic action. A plain
  * synchronous update could land first and be overwritten by that pending one.
  *

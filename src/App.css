@@ -505,19 +505,23 @@
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* A calm crossfade between top-level screens (welcome / repo / settings /
-   help), driven by startViewTransition() in the ui store. */
+/* The UI store still uses the View Transition transaction to order state
+   updates, but a root crossfade makes dense code and controls appear twice.
+   Replace the outgoing snapshot immediately; never fade old text over new.
+   Users who prefer reduced motion already bypass the transaction in JS. */
+::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 200ms;
-  animation-timing-function: var(--ease-out-quart);
+  animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-  }
+::view-transition-old(root) {
+  display: none;
+}
+
+::view-transition-new(root) {
+  opacity: 1;
+  mix-blend-mode: normal;
 }
 
 /* The working-tree staging view (StagingDiffView) overlays per-hunk action
