@@ -1,4 +1,11 @@
-import { type ReactNode, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { InfoNote } from "@/components/info-note";
 import { Markdown } from "@/components/markdown/markdown";
 import { repoDocBaseDir } from "@/components/markdown/markdown-images";
@@ -10,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   cleanMarkdownForPreview,
   isMdxPath,
+  MARKDOWN_SOURCE_REQUEST,
   PREVIEW_MAX_CHARS,
 } from "./markdown-preview";
 
@@ -22,6 +30,7 @@ export function MarkdownSourcePreview({
   rev,
   refreshKey,
   fill = false,
+  toolbarHost,
   children,
 }: {
   path: string;
@@ -30,43 +39,70 @@ export function MarkdownSourcePreview({
   rev: string | null;
   refreshKey: number;
   fill?: boolean;
+  toolbarHost?: HTMLElement | null;
   children: ReactNode;
 }) {
   const t = useT();
-  const [preview, setPreview] = useState(false);
+  const overLimit = text.length > PREVIEW_MAX_CHARS;
+  const [preview, setPreview] = useState(() => !overLimit);
+  const root = useRef<HTMLDivElement>(null);
   const changeMode = (next: boolean) => {
     const mode = next ? "preview" : "raw";
     recordMarkdownPreviewDiagnostic("switch", mode, "started");
     setPreview(next);
     recordMarkdownPreviewDiagnostic("switch", mode, "success");
   };
-  const overLimit = text.length > PREVIEW_MAX_CHARS;
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node || !preview) return;
+    const revealSource = () => {
+      recordMarkdownPreviewDiagnostic("switch", "raw", "started");
+      setPreview(false);
+      recordMarkdownPreviewDiagnostic("switch", "raw", "success");
+    };
+    node.addEventListener(MARKDOWN_SOURCE_REQUEST, revealSource, {
+      once: true,
+    });
+    return () =>
+      node.removeEventListener(MARKDOWN_SOURCE_REQUEST, revealSource);
+  }, [preview]);
   const cleaned = useMemo(
     () => (preview && !overLimit ? cleanMarkdownForPreview(text, path) : null),
     [overLimit, path, preview, text],
   );
+  const controls = (
+    <ButtonGroup aria-label={t("Markdown view")}>
+      <Button
+        size="xs"
+        variant={preview ? "ghost" : "secondary"}
+        aria-pressed={!preview}
+        onClick={() => changeMode(false)}
+      >
+        {t("Source")}
+      </Button>
+      <Button
+        size="xs"
+        variant={preview ? "secondary" : "ghost"}
+        aria-pressed={preview}
+        onClick={() => changeMode(true)}
+      >
+        {t("Preview")}
+      </Button>
+    </ButtonGroup>
+  );
   return (
-    <div className={cn("min-w-0", fill && "flex h-full min-h-0 flex-col")}>
-      <div className="flex shrink-0 justify-end border-b px-3 py-1">
-        <ButtonGroup aria-label={t("Markdown view")}>
-          <Button
-            size="xs"
-            variant={preview ? "ghost" : "secondary"}
-            aria-pressed={!preview}
-            onClick={() => changeMode(false)}
-          >
-            {t("Source")}
-          </Button>
-          <Button
-            size="xs"
-            variant={preview ? "secondary" : "ghost"}
-            aria-pressed={preview}
-            onClick={() => changeMode(true)}
-          >
-            {t("Preview")}
-          </Button>
-        </ButtonGroup>
-      </div>
+    <div
+      ref={root}
+      data-markdown-source-mode={preview ? "preview" : "source"}
+      className={cn("min-w-0", fill && "flex h-full min-h-0 flex-col")}
+    >
+      {toolbarHost === undefined ? (
+        <div className="flex shrink-0 justify-end border-b px-3 py-1">
+          {controls}
+        </div>
+      ) : toolbarHost ? (
+        createPortal(controls, toolbarHost)
+      ) : null}
       <div
         className={cn(
           "min-w-0",

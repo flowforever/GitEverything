@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { requestMarkdownSourceForLine } from "@/features/diff/markdown-preview";
 import { lineComposerOpen } from "@/features/diff/whitespace-mode";
 import { useUiStore } from "@/lib/stores/ui";
 import { useLatestRef } from "@/lib/use-latest-ref";
@@ -140,6 +141,7 @@ export function PrChatFileNavigation(props: NavigationProps) {
       // Wait for that proof before deciding a line is absent from this Diff.
       if (paintedHead?.toLowerCase() !== request.headSha.toLowerCase()) return;
       if (value.kind === "source") {
+        if (requestMarkdownSourceForLine(marker)) return;
         const editor = marker.querySelector<HTMLElement>(".cm-editor");
         if (editor) {
           // Large source already owns CodeMirror; load its API only when a
