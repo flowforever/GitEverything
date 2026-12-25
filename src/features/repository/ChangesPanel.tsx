@@ -60,6 +60,7 @@ import {
 import { AgentActivityStrip } from "@/features/agent-progress/ActivityIndicators";
 import {
   fileActivityMarks,
+  openCodexActivitySession,
   useWorktreeActivity,
 } from "@/features/agent-progress/activity";
 import {
@@ -861,7 +862,8 @@ export function ChangesPanel({
       selectedFile &&
       checkoutEvents.some(
         (event) =>
-          event.timestamp === lastReported &&
+          event.status !== "pending" &&
+          event.timestamp > Date.now() - 15_000 &&
           event.paths.includes(selectedFile.path),
       )
     ) {
@@ -3325,6 +3327,9 @@ export function ChangesPanel({
         onFollowChange={setFollowing}
         highlight={highlight}
         onOpenDiff={openActivityDiff}
+        onOpenCodexSession={(sessionId) => {
+          void openCodexActivitySession(repoPath, sessionId).catch(toastError);
+        }}
       />
     </>
   );

@@ -3,6 +3,14 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 // Only allowlisted event codes and bounded telemetry cross this boundary;
 // never an error message, file path, source code or API payload.
 type DiagnosticEvent =
+  | "agent_activity_read_failed"
+  | "agent_activity_read_empty"
+  | "agent_activity_read_files"
+  | "agent_activity_read_observed"
+  | "agent_activity_read_session_only"
+  | "agent_session_open_started"
+  | "agent_session_open_succeeded"
+  | "agent_session_open_failed"
   | "file_height_single_started"
   | "file_height_continuous_started"
   | "file_height_saved"

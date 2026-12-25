@@ -60,7 +60,8 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Repository & workspace",
-    label: "Watch local Codex and Claude Code file activity per worktree",
+    label:
+      "Watch local Codex and Claude Code file activity per worktree and open recorded Codex sessions",
   },
   {
     group: "Pull requests & review",

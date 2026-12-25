@@ -213,6 +213,7 @@ pub fn run() {
             agent_progress::agent_progress_set_scope,
             agent_progress::agent_progress_set_auto_tracking,
             agent_progress::agent_progress_read,
+            agent_progress::agent_progress_open_codex_session,
             agent_progress::agent_progress_active,
             agent_progress::agent_progress_recent_repositories,
             tray::tray_set_merge_requests,

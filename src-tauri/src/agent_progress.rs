@@ -19,6 +19,9 @@ const MAX_CONFIG: usize = 2 * 1024 * 1024;
 const MAX_INPUT: usize = 512 * 1024;
 const MAX_EVENT: usize = 32 * 1024;
 const MAX_FILES: usize = 24;
+const MAX_SHELL_SNAPSHOT_FILES: usize = 64;
+#[cfg(any(target_os = "macos", windows, test))]
+const TRAY_RECENT_MS: u64 = 15_000;
 const MAX_ENTRIES: usize = 256;
 const MAX_REPOS: usize = 64;
 const MAX_REGISTERED_REPOS: usize = 200;
@@ -128,6 +131,7 @@ pub(crate) struct ReadView {
 enum Status {
     Pending,
     Reported,
+    Observed,
     Uncertain,
     Ended,
 }
@@ -150,6 +154,16 @@ struct ScopedEvent {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     registered_anchors: Vec<PathBuf>,
     event: Event,
+    // Only private, bounded metadata from the pre-tool Git snapshot; never commands or source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before: Option<BTreeMap<String, DirtyFile>>,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+struct DirtyFile {
+    status: String,
+    size: Option<u64>,
+    modified_ns: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -733,6 +747,34 @@ fn explicitly_named_paths(
     result
 }
 
+// Shell commands are opaque. Compare bounded Git and filesystem metadata rather
+// than guessing paths from commands or assigning every pre-existing dirty file.
+async fn dirty_snapshot(root: &Path) -> Option<BTreeMap<String, DirtyFile>> {
+    let output = git_read(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all"]).await.ok()?;
+    let mut result = BTreeMap::new();
+    for (index, entry) in output.split_terminator('\0').enumerate() {
+        if index >= MAX_SHELL_SNAPSHOT_FILES {
+            return None;
+        }
+        let status = entry.get(..2)?;
+        if entry.as_bytes().get(2) != Some(&b' ') {
+            return None;
+        }
+        let Some(path) = scoped_path(root, root, entry.get(3..)?) else { continue; };
+        let metadata = fs::symlink_metadata(root.join(&path)).ok();
+        let modified_ns = metadata.as_ref().and_then(|m| m.modified().ok())
+            .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
+            .and_then(|d| u64::try_from(d.as_nanos()).ok());
+        result.insert(path, DirtyFile { status: status.to_owned(), size: metadata.map(|m| m.len()), modified_ns });
+    }
+    Some(result)
+}
+
+fn observed_paths(before: &BTreeMap<String, DirtyFile>, after: &BTreeMap<String, DirtyFile>) -> Vec<String> {
+    after.iter().filter(|(path, meta)| before.get(*path) != Some(*meta))
+        .map(|(path, _)| path.clone()).take(MAX_FILES).collect()
+}
+
 fn event_file_key(provider: Provider, common: &Path, root: &str, session: &str, call: &str) -> String {
     let parts = json!([provider, common, root, session, call]);
     let hex: String = Sha1::digest(parts.to_string().as_bytes())
@@ -843,6 +885,10 @@ async fn receive(data: &Path, store: Option<&Path>, provider: Provider, input: &
         return Ok(());
     }
     let payload = parse(hook_json_bytes(input))?;
+    // A remote tool may report the host cwd; never attribute remote edits to it.
+    if payload["tool_target_is_remote"] == true {
+        return Ok(());
+    }
     let session = identifier(&payload["session_id"])
         .ok_or_else(|| invalid("Missing or invalid agent session ID."))?;
     let event_name = payload["hook_event_name"].as_str().unwrap_or("");
@@ -868,10 +914,45 @@ async fn receive(data: &Path, store: Option<&Path>, provider: Provider, input: &
         return Ok(());
     }
     let cwd = dunce::canonicalize(cwd)?;
-    let paths = explicitly_named_paths(provider, tool, &payload["tool_input"], &scope.root, &cwd);
+    let worktree_path = scope.root.to_str().ok_or_else(|| invalid("Non-UTF-8 worktree path."))?;
+    let filename = event_file_key(provider, &scope.common, worktree_path, session, call_id);
+    private_dir(data)?;
+    let event_dir = data.join("events");
+    private_dir(&event_dir)?;
+    let target = event_dir.join(&filename);
+    if event_name == "PreToolUse" && target.exists() {
+        return Ok(());
+    }
+    let prior = read_bytes(&target, MAX_EVENT).ok().flatten()
+        .and_then(|bytes| serde_json::from_slice::<ScopedEvent>(&bytes).ok())
+        .filter(|entry| entry.common == scope.common && entry.event.provider == provider
+            && entry.event.session_id == session && entry.event.tool_use_id == call_id
+            && entry.event.worktree_path == worktree_path);
+    if event_name == "PostToolUse" && prior.as_ref().is_some_and(|entry| matches!(entry.event.status, Status::Reported | Status::Observed)) {
+        return Ok(());
+    }
+    let mut paths = explicitly_named_paths(provider, tool, &payload["tool_input"], &scope.root, &cwd);
+    let shell = provider == Provider::Codex && tool == "Bash";
+    let mut before = None;
+    let mut observed = false;
+    if shell && event_name == "PreToolUse" {
+        before = dirty_snapshot(&scope.root).await;
+    } else if shell && event_name == "PostToolUse" {
+        if let (Some(previous), Some(after)) = (prior.as_ref().and_then(|p| p.before.as_ref()), dirty_snapshot(&scope.root).await) {
+            paths = observed_paths(previous, &after);
+            observed = !paths.is_empty();
+        }
+    } else if !shell && event_name == "PostToolUse" && paths.is_empty() {
+        // A terminal event may omit the original arguments. Use only the paired,
+        // already validated file names, never shell command text.
+        if let Some(previous) = &prior {
+            paths = previous.event.paths.clone();
+        }
+    }
     let status = match event_name {
         "SessionEnd" => Status::Ended,
         "PreToolUse" if !paths.is_empty() => Status::Pending,
+        "PostToolUse" if observed => Status::Observed,
         "PostToolUse" if !paths.is_empty() && payload["tool_response"]["isError"] != true => {
             Status::Reported
         }
@@ -884,9 +965,7 @@ async fn receive(data: &Path, store: Option<&Path>, provider: Provider, input: &
     // Never serialize the original input. Only the allowlisted, validated
     // metadata below belongs in app data.
     let now = clock_ms();
-    let worktree_path = scope.root.to_str().ok_or_else(|| invalid("Non-UTF-8 worktree path."))?;
-    let filename = event_file_key(provider, &scope.common, worktree_path, session, call_id);
-    let event = ScopedEvent {
+    let mut event = ScopedEvent {
         common: scope.common,
         registered_anchors: anchors,
         event: Event {
@@ -898,14 +977,16 @@ async fn receive(data: &Path, store: Option<&Path>, provider: Provider, input: &
             status,
             timestamp: now,
         },
+        before,
     };
-    let bytes = encode(&event)?;
+    let mut bytes = encode(&event)?;
+    if bytes.len() > MAX_EVENT && event.before.is_some() {
+        event.before = None;
+        bytes = encode(&event)?;
+    }
     if bytes.len() > MAX_EVENT {
         return Ok(());
     }
-    private_dir(data)?;
-    let event_dir = data.join("events");
-    private_dir(&event_dir)?;
     // Re-check immediately before writing; disabling a scope during Git lookup
     // must not keep adding events under an earlier capture of the preference.
     let current = preferences(data)?;
@@ -915,7 +996,6 @@ async fn receive(data: &Path, store: Option<&Path>, provider: Provider, input: &
     {
         return Ok(());
     }
-    let target = event_dir.join(filename);
     // A late duplicate of PreToolUse must not roll back an already reported edit.
     if event_name == "PreToolUse" && target.exists() {
         return Ok(());
@@ -1040,6 +1120,21 @@ pub(crate) struct TrayWorktree {
     pub project: String,
     pub worktree: String,
     pub file_count: usize,
+    pub editing: bool,
+}
+
+#[cfg(any(target_os = "macos", windows, test))]
+fn tray_events(data: &Path, prefs: &Preferences, registered: &BTreeSet<PathBuf>, now: u64) -> AppResult<Vec<ScopedEvent>> {
+    if prefs.installed.is_empty() || !has_tracking_scope(prefs, registered) {
+        return Ok(Vec::new());
+    }
+    Ok(recent(data, now)?.into_iter().filter(|entry| {
+        let e = &entry.event;
+        !e.paths.is_empty() && prefs.installed.contains_key(&e.provider)
+            && scope_matches(prefs, registered, &entry.common, &entry.registered_anchors)
+            && (e.status == Status::Pending || (matches!(e.status, Status::Reported | Status::Observed)
+                && now.saturating_sub(e.timestamp) <= TRAY_RECENT_MS))
+    }).collect())
 }
 
 #[cfg(any(target_os = "macos", windows, test))]
@@ -1048,6 +1143,7 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
         timestamp: u64,
         project: String,
         files: BTreeSet<String>,
+        editing: bool,
     }
     fn label(path: &Path) -> String {
         path.file_name()
@@ -1071,7 +1167,9 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
             timestamp: 0,
             project: label(project_root.map(PathBuf::as_path).unwrap_or(path)),
             files: BTreeSet::new(),
+            editing: false,
         });
+        group.editing |= e.status == Status::Pending;
         group.timestamp = group.timestamp.max(e.timestamp);
         group.files.extend(e.paths);
     }
@@ -1083,6 +1181,7 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
             path,
             project: group.project,
             file_count: group.files.len(),
+            editing: group.editing,
         })
         .collect()
 }
@@ -1101,7 +1200,7 @@ pub(crate) fn active_tray_worktrees() -> AppResult<Vec<TrayWorktree>> {
         return Ok(Vec::new());
     }
     let registered = registered_roots(store.as_deref(), &prefs);
-    let entries = active_scoped_events(&data, &prefs, &registered, clock_ms())?;
+    let entries = tray_events(&data, &prefs, &registered, clock_ms())?;
     Ok(tray_rows(entries, &prefs, &registered))
 }
 
@@ -1128,7 +1227,7 @@ fn repository_activity(data: &Path, store: Option<&Path>, now: u64) -> AppResult
     for entry in recent_with_window(data, now, REPOSITORY_ACTIVITY_MS)? {
         let event = entry.event;
         if event.paths.is_empty()
-            || !matches!(event.status, Status::Pending | Status::Reported)
+            || !matches!(event.status, Status::Pending | Status::Reported | Status::Observed)
             || !prefs.installed.contains_key(&event.provider)
             || !scope_matches(&prefs, &registered, &entry.common, &entry.registered_anchors)
         {
@@ -1193,6 +1292,34 @@ pub(crate) async fn agent_progress_read(repo_path: String) -> AppResult<ReadView
     checkout_activity(&data_root()?, repository_store_path().as_deref(), Path::new(&repo_path)).await
 }
 
+fn codex_session_url(session: &str) -> AppResult<String> {
+    let id = uuid::Uuid::parse_str(session).map_err(|_| invalid("Invalid Codex session ID."))?;
+    if id.hyphenated().to_string() != session {
+        return Err(invalid("Invalid Codex session ID."));
+    }
+    Ok(format!("codex://threads/{id}"))
+}
+
+async fn scoped_codex_session(data: &Path, store: Option<&Path>, repo: &Path, session: &str) -> AppResult<String> {
+    let url = codex_session_url(session)?;
+    let root = dunce::canonicalize(repo)?;
+    let view = checkout_activity(data, store, &root).await?;
+    if !view.scope_enabled || !view.events.iter().any(|event| {
+        event.provider == Provider::Codex && event.session_id == session
+            && Path::new(&event.worktree_path) == root.as_path()
+    }) {
+        return Err(invalid("This Codex session is not recorded for the selected worktree."));
+    }
+    Ok(url)
+}
+
+#[tauri::command]
+pub(crate) async fn agent_progress_open_codex_session(repo_path: String, session_id: String) -> AppResult<()> {
+    let url = scoped_codex_session(&data_root()?, repository_store_path().as_deref(), Path::new(&repo_path), &session_id).await?;
+    tauri_plugin_opener::open_url(url, None::<&str>)
+        .map_err(|_| invalid("Could not open Codex. Make sure the Codex app is installed."))
+}
+
 pub fn run_agent_progress_hook(provider: Option<&str>, marker: Option<&str>) {
     let provider = match (provider, marker) {
         (Some("codex"), Some(HOOK_ARG)) => Provider::Codex,
@@ -1234,6 +1361,7 @@ mod tests {
                 status: Status::Pending,
                 timestamp,
             },
+            before: None,
         };
         let prefs = Preferences { auto_track_registered: true, ..Preferences::default() };
         let registered = BTreeSet::from([main.clone()]);
@@ -1461,6 +1589,66 @@ fn main() -> std::io::Result<()> {
         .await
         .unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    }
+
+    #[tokio::test]
+    async fn codex_quick_edits_and_shell_changes_reach_tray_and_exact_session() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let main = sandbox.path().join("main");
+        let linked = sandbox.path().join("linked");
+        let data = sandbox.path().join("data");
+        fs::create_dir(&main).unwrap();
+        sandbox_git(&main, &["init"]).await;
+        sandbox_git(&main, &["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "base", "--allow-empty"]).await;
+        sandbox_git(&main, &["worktree", "add", "-b", "linked", linked.to_str().unwrap()]).await;
+        let root = worktree(&main, true).await.unwrap();
+        let mut prefs = Preferences::default();
+        prefs.scopes.push(Scope { root: root.root, common: root.common });
+        prefs.installed.insert(Provider::Codex, Installed { config_path: sandbox.path().join("hooks.json"), command: "test".into() });
+        save_preferences(&data, &prefs).unwrap();
+        let session = "01234567-89ab-cdef-0123-456789abcdef";
+        let registered = BTreeSet::new();
+        let payload = |event: &str, tool: &str, call: &str, command: &str| {
+            serde_json::to_vec(&json!({"cwd": linked, "session_id": session, "tool_use_id": call,
+                "hook_event_name": event, "tool_name": tool,
+                "tool_input": {"command": command}, "tool_response": {"ok": true}})).unwrap()
+        };
+        fs::write(linked.join("old.txt"), "old dirty file").unwrap();
+        receive(&data, None, Provider::Codex, &payload("PreToolUse", "Bash", "read", "cat old.txt")).await.unwrap();
+        receive(&data, None, Provider::Codex, &payload("PostToolUse", "Bash", "read", "cat old.txt")).await.unwrap();
+        assert!(tray_events(&data, &prefs, &registered, clock_ms()).unwrap().is_empty());
+        receive(&data, None, Provider::Codex, &payload("PreToolUse", "Bash", "write", "fixture-do-not-store")).await.unwrap();
+        fs::write(linked.join("new.txt"), "new").unwrap();
+        fs::write(linked.join("old.txt"), "new and longer").unwrap();
+        receive(&data, None, Provider::Codex, &payload("PostToolUse", "Bash", "write", "fixture-do-not-store")).await.unwrap();
+        // A duplicate terminal hook must not erase the previously observed paths.
+        receive(&data, None, Provider::Codex, &payload("PostToolUse", "Bash", "write", "fixture-do-not-store")).await.unwrap();
+        let now = clock_ms();
+        let events = checkout_activity(&data, None, &linked).await.unwrap().events;
+        let observed = events.iter().find(|e| e.tool_use_id == "write").unwrap();
+        assert!(observed.status == Status::Observed);
+        assert_eq!(observed.paths, ["new.txt", "old.txt"]);
+        assert!(active_inbox(&data, None, now).unwrap().is_empty());
+        let rows = tray_rows(tray_events(&data, &prefs, &registered, now).unwrap(), &prefs, &registered);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].file_count, 2);
+        assert!(!rows[0].editing);
+        assert_eq!(Path::new(&rows[0].path), dunce::canonicalize(&linked).unwrap());
+        assert!(tray_events(&data, &prefs, &registered, now + TRAY_RECENT_MS + 1).unwrap().is_empty());
+        assert!(scoped_codex_session(&data, None, &linked, session).await.unwrap().ends_with(session));
+        assert!(scoped_codex_session(&data, None, &main, session).await.is_err());
+        assert!(codex_session_url("new?prompt=oops").is_err());
+        assert!(!String::from_utf8(encode(&recent(&data, now).unwrap()).unwrap()).unwrap().contains("fixture-do-not-store"));
+        // A successful patch can finish between two tray polls.
+        let patch = "*** Begin Patch\n*** Add File: patch.txt\n+fixture-do-not-store\n*** End Patch";
+        receive(&data, None, Provider::Codex, &payload("PreToolUse", "apply_patch", "quick", patch)).await.unwrap();
+        fs::write(linked.join("patch.txt"), "patch").unwrap();
+        receive(&data, None, Provider::Codex, &payload("PostToolUse", "apply_patch", "quick", "")).await.unwrap();
+        let now = clock_ms();
+        let recent = tray_events(&data, &prefs, &registered, now).unwrap();
+        assert!(recent.iter().any(|e| e.event.tool_use_id == "quick" && e.event.status == Status::Reported && e.event.paths == ["patch.txt"]));
+        assert!(active_inbox(&data, None, now).unwrap().is_empty());
+        assert!(tray_events(&data, &prefs, &registered, now + TRAY_RECENT_MS + 1).unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -25,7 +25,8 @@ activity from Codex and Claude Code.
 - **Watch an AI coding session from the worktree.** See files Codex or Claude
   Code is editing. Follow latest opens each Git-confirmed file in turn and
   briefly highlights changed lines, so you can watch a multi-file edit without
-  clicking through the list.
+  clicking through the list. Open the associated Codex session from the activity
+  strip; the tray also catches recently completed edits.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
   Customize the top-row Tools menu, and use Full file to see context around
