@@ -6,6 +6,7 @@ mod app_menu;
 mod app_store;
 mod attachments;
 mod automation_claims;
+mod browser_integration;
 mod dependabot;
 mod diagnostics;
 mod error;
@@ -54,10 +55,26 @@ mod tray;
 use state::AppState;
 
 pub use agent_progress::run_agent_progress_hook;
+pub use browser_integration::run_native_host;
 pub use mcp_server::run_mcp_server;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let browser_start = browser_integration::enqueue_args(&args);
+    let mut context = tauri::generate_context!();
+    if browser_start == Some(false) {
+        if let Some(window) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|window| window.label == "main")
+        {
+            window.visible = false;
+            window.focus = false;
+        }
+    }
     let builder = tauri::Builder::default();
     // Single-instance lock, release builds only: a second launch defers to the
     // running instance, whose callback brings the window back (incl. restoring
@@ -67,15 +84,24 @@ pub fn run() {
     // through the store). Dev is exempt on purpose: the lock keys on the shared
     // `com.thebguy.gitdesktop` identifier, and dev+prod / two dev builds
     // (parallel-worktree testing) must keep coexisting. Keep this the FIRST
-    // plugin registered so the check runs before any other init. Only the
-    // explicit Explorer folder command is forwarded; other launches just focus.
+    // plugin registered so the check runs before any other init. Recognized browser
+    // handoffs are validated and queued; explicit Explorer folder opens are
+    // dispatched on Windows; ordinary second launches only focus.
     #[cfg(all(desktop, not(debug_assertions)))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-        tray::show_main_window(app);
-        #[cfg(windows)]
-        shell_open::open_from_args(app, argv.into_iter());
-        #[cfg(not(windows))]
-        let _ = argv;
+        match browser_integration::enqueue_args(&argv) {
+            Some(foreground) => {
+                if foreground {
+                    tray::show_main_window(app);
+                }
+                let _ = tauri::Emitter::emit(app, "browser-integration-ready", ());
+            }
+            None => {
+                tray::show_main_window(app);
+                #[cfg(windows)]
+                shell_open::open_from_args(app, argv.into_iter());
+            }
+        }
     }));
     // Interpolating the id straight into JS source is safe only because
     // `instance_id::read` enforces `[a-z0-9-]{1,32}`. The leading newline keeps us
@@ -188,6 +214,11 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(store_lock_commands::StoreLockState::default())
         .invoke_handler(tauri::generate_handler![
+            browser_integration::browser_integration_status,
+            browser_integration::browser_integration_settings,
+            browser_integration::browser_integration_install,
+            browser_integration::browser_integration_remove,
+            browser_integration::browser_integration_take,
             diagnostics::record_diagnostic_event,
             diagnostics::create_diagnostic_report,
             diagnostics::save_diagnostic_report,
@@ -197,6 +228,7 @@ pub fn run() {
             agent_progress::agent_progress_set_scope,
             agent_progress::agent_progress_set_auto_tracking,
             agent_progress::agent_progress_read,
+            agent_progress::agent_progress_open_codex_session,
             agent_progress::agent_progress_active,
             agent_progress::agent_progress_recent_repositories,
             tray::tray_set_merge_requests,
@@ -772,6 +804,7 @@ pub fn run() {
             dependabot::dependabot_delete,
             link_preview::fetch_link_preview,
             hosted_image::github_hosted_image,
+            hosted_image::gitlab_hosted_image,
             hosted_image::github_hosted_image_cancel,
             github::insights::gh_community_insights,
             github::insights::gh_repo_traffic,
@@ -924,7 +957,7 @@ pub fn run() {
             #[cfg(desktop)]
             repo_windows::repo_window_set_parked,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application")
         .run(|app, event| {
             // A Dock click (or a Finder relaunch) on a close-to-tray-hidden window must

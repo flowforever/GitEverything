@@ -4,11 +4,8 @@ import {
   CaretRightIcon,
   EyeIcon,
   EyeSlashIcon,
-  FilesIcon,
   FunnelIcon,
-  ListBulletsIcon,
   StackIcon,
-  TreeStructureIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -32,9 +29,21 @@ import {
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import {
+  FileListLayoutToggle,
+  FileListScopeIcon,
+} from "@/components/file-list-layout-toggle";
+import {
+  FileTreeDirectoryActions,
+  FileTreeFolderGlyph,
+  FileTreeGuides,
+  FileTreeName,
+  fileTreeMaxDepth,
+  fileTreeRowClass,
+  fileTreeRowStyle,
+} from "@/components/file-tree-row";
 import { InfoNote } from "@/components/info-note";
 import { usePanelPortalContainer } from "@/components/panel-portal";
-import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -53,6 +62,7 @@ import {
 import { AgentActivityStrip } from "@/features/agent-progress/ActivityIndicators";
 import {
   fileActivityMarks,
+  openCodexActivitySession,
   useWorktreeActivity,
 } from "@/features/agent-progress/activity";
 import {
@@ -63,6 +73,7 @@ import { useRetryFocusRescue } from "@/features/conversations/ConversationListPa
 import { restingDiffMessage } from "@/features/diff/diff-resting-message";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { FileHistoryDialog } from "@/features/history/FileHistoryDialog";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { type ConflictSides, conflictSides } from "@/lib/git/conflict";
 import { markNeedsConfirm } from "@/lib/git/conflict-parse";
 import { SIDES_READ_CHUNK } from "@/lib/git/conflict-prefilter";
@@ -116,7 +127,7 @@ import { type SelectedFile, useUiStore } from "@/lib/stores/ui";
 import { ignoreToast, toastError } from "@/lib/toast";
 import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
-import { AllWorkingFiles } from "./AllWorkingFiles";
+import { AllWorkingFiles, type InventoryExpansion } from "./AllWorkingFiles";
 import { mergePinnedIndexes } from "./BranchSwitcherRows";
 import {
   bulkRowTargets,
@@ -187,6 +198,7 @@ import {
 } from "./submodule-row";
 import { STATUS_READ_FAILED_REASON } from "./sync-controls-state";
 import { useOpenSubmoduleAsRepo } from "./useOpenSubmoduleAsRepo";
+import { workingFileScope } from "./working-file-scope";
 
 /** The pathspecs that unstage one entry — a staged rename is "delete old path +
  *  add new path", so both halves are needed or the old path's deletion stays
@@ -502,6 +514,7 @@ function buildChangeRows(
   // mode swaps each section's flat run for a compacted directory tree; the
   // filter has already been applied, so folder counts describe what's listed.
   const flatRows: FlatRow[] = [];
+  let maxTreeDepth = 0;
   function pushSection(
     section: "staged" | "unstaged",
     sectionEntries: FileEntry[],
@@ -509,21 +522,30 @@ function buildChangeRows(
     if (sectionEntries.length === 0) return;
     const staged = section === "staged";
     flatRows.push({ type: "header", section, count: sectionEntries.length });
+    // The indent step stays stable even if deep folders/sections are collapsed.
+    const uncollapsedRows = flattenPathTree(
+      sectionEntries,
+      (e) => e.path,
+      new Set(),
+    );
+    if (treeMode) {
+      maxTreeDepth = Math.max(maxTreeDepth, fileTreeMaxDepth(uncollapsedRows));
+    }
     // Before the view-mode branch, so a collapsed section hides in both modes.
     if (collapsedSections.has(section)) return;
     if (!treeMode) {
-      for (const entry of sectionEntries)
-        flatRows.push({ type: "file", entry, staged });
+      for (const row of uncollapsedRows)
+        if (row.kind === "leaf")
+          flatRows.push({ type: "file", entry: row.item, staged });
       return;
     }
     const collapsed = sectionCollapsed(collapsedFolders, section);
     // A rename is placed by its NEW path; the old one is only the label's left
     // half, and the row's identity is the new path everywhere else too.
-    for (const row of flattenPathTree(
-      sectionEntries,
-      (e) => e.path,
-      collapsed,
-    )) {
+    const treeRows = collapsed.size
+      ? flattenPathTree(sectionEntries, (e) => e.path, collapsed)
+      : uncollapsedRows;
+    for (const row of treeRows) {
       if (row.kind === "folder") {
         flatRows.push({
           type: "folder",
@@ -565,6 +587,7 @@ function buildChangeRows(
     unstagedEntries,
     stagedEntries,
     flatRows,
+    maxTreeDepth,
     navRows,
     navFileKeys,
     advanceEligible,
@@ -578,8 +601,10 @@ export function ChangesPanel({
   previewPath,
   onFollowHighlight,
   onBrowseRows,
+  toolbarEnd,
 }: {
   repoPath: string;
+  toolbarEnd?: ReactNode;
   previewPath?: string | null;
   onFollowHighlight?: (highlight: AgentFollowHighlight | null) => void;
   onBrowseRows?: (repoPath: string, rows: SelectedFile[]) => void;
@@ -663,8 +688,33 @@ export function ChangesPanel({
   // onto the shown file: that commit's cursor change must not scroll the list,
   // which would carry the row out from under a press still in progress.
   const [focusCursorMove, setFocusCursorMove] = useState<object>(() => ({}));
-  const [allFilesRepo, setAllFilesRepo] = useState<string | null>(null);
-  const allFiles = active && allFilesRepo === repoPath;
+  // Decide once for each checkout on its first successful status read while
+  // Changes is visible. A later status refresh must never override a user
+  // choice or unexpectedly swap the list under their cursor.
+  const [fileScopes, setFileScopes] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
+  const [inventoryExpansion, setInventoryExpansion] = useState<
+    ReadonlyMap<string, InventoryExpansion>
+  >(new Map());
+  const rememberedScope = fileScopes.get(repoPath);
+  const initialScope =
+    status.data && !status.isPlaceholderData && !status.isError
+      ? status.data.entries.length === 0
+      : undefined;
+  const resolvedScope = workingFileScope(
+    rememberedScope,
+    initialScope,
+    previewPath != null,
+  );
+  const allFiles = active && resolvedScope === true;
+  if (
+    active &&
+    resolvedScope !== undefined &&
+    rememberedScope !== resolvedScope
+  ) {
+    setFileScopes(new Map(fileScopes).set(repoPath, resolvedScope));
+  }
   const [filterText, setFilterText] = useState("");
   const [activeKinds, setActiveKinds] = useState<Set<FilterKind>>(new Set());
   const [stashesOpen, setStashesOpen] = useState(false);
@@ -820,7 +870,8 @@ export function ChangesPanel({
       selectedFile &&
       checkoutEvents.some(
         (event) =>
-          event.timestamp === lastReported &&
+          event.status !== "pending" &&
+          event.timestamp > Date.now() - 15_000 &&
           event.paths.includes(selectedFile.path),
       )
     ) {
@@ -911,6 +962,7 @@ export function ChangesPanel({
     unstagedEntries,
     stagedEntries,
     flatRows,
+    maxTreeDepth,
     navRows,
     navFileKeys,
     advanceEligible,
@@ -2112,6 +2164,59 @@ export function ChangesPanel({
     if (nextKey !== null) focusRow(nextKey);
   }
 
+  // Bulk directory operations never close the Staged/Changes sections.
+  function toggleAllDirectories() {
+    const collapsing = flatRows.some(
+      (row) => row.type === "folder" && !row.collapsed,
+    );
+    const next = new Set<string>();
+    if (collapsing) {
+      for (const [section, files] of [
+        ["staged", stagedEntries],
+        ["unstaged", unstagedEntries],
+      ] as const) {
+        for (const row of flattenPathTree(
+          files,
+          (entry) => entry.path,
+          new Set(),
+        )) {
+          if (row.kind === "folder") next.add(`${section}:${row.path}`);
+        }
+      }
+    }
+    setCollapsedFolders(next);
+    if (collapsing)
+      setSelectedKeys((previous) => pruneHiddenKeys(previous, [...next]));
+    setActiveFolderKey(null);
+  }
+
+  function revealSelectedFile() {
+    if (!selectedFile) return;
+    const section = selectedFile.staged ? "staged" : "unstaged";
+    const key = keyOf(selectedFile.path, selectedFile.staged);
+    setCollapsedSections((previous) => {
+      const next = new Set(previous);
+      next.delete(section);
+      return next;
+    });
+    setCollapsedFolders(
+      (previous) =>
+        new Set(
+          [...previous].filter((folder) => {
+            const prefix = `${section}:`;
+            return (
+              !folder.startsWith(prefix) ||
+              !selectedFile.path.startsWith(`${folder.slice(prefix.length)}/`)
+            );
+          }),
+        ),
+    );
+    setFilterText("");
+    setActiveKinds(new Set());
+    setActiveFolderKey(null);
+    focusRow(key);
+  }
+
   // Clicking a folder both toggles it and parks the cursor there.
   function handleFolderActivate(row: FolderRow) {
     toggleFolder(row.section, row.path, true);
@@ -3096,8 +3201,8 @@ export function ChangesPanel({
             row.count === 1 ? "file" : "files"
           }, ${row.collapsed ? "collapsed" : "expanded"}`}
           tabIndex={rowKeyOf(row) === tabStopKey ? 0 : -1}
-          className="flex cursor-pointer items-center gap-1 py-1 pr-2 text-xs text-muted-foreground hover:bg-muted/60"
-          style={{ paddingLeft: 8 + row.depth * 12 }}
+          className={cn(fileTreeRowClass(false), "cursor-pointer")}
+          style={fileTreeRowStyle(row.depth, maxTreeDepth)}
           onClick={() => handleFolderActivate(row)}
           onKeyDown={(e) => {
             // Chords pass to the window listener (the commit shortcut).
@@ -3108,15 +3213,12 @@ export function ChangesPanel({
             }
           }}
         >
-          {row.collapsed ? (
-            <CaretRightIcon className="size-3 shrink-0" />
-          ) : (
-            <CaretDownIcon className="size-3 shrink-0" />
-          )}
-          <PathText
-            path={row.label}
+          <FileTreeGuides depth={row.depth} maxDepth={maxTreeDepth} />
+          <FileTreeFolderGlyph expanded={!row.collapsed} />
+          <FileTreeName
+            label={row.label}
             title={row.path}
-            className="min-w-0 flex-1"
+            className="font-medium"
           />
           {visibility.ruleFor(row.path, true) && (
             <EyeSlashIcon
@@ -3154,13 +3256,100 @@ export function ChangesPanel({
         }
         tabStop={keyOf(row.entry.path, row.staged) === tabStopKey}
         treeDisplay={treeMode}
-        indentPx={treeMode ? (row.depth ?? 0) * 12 : undefined}
+        treeDepth={treeMode ? row.depth : undefined}
+        maxTreeDepth={maxTreeDepth}
         onSelect={handleSelect}
         onToggle={handleToggle}
         onOpen={openRow}
       />
     );
   };
+
+  const renderToolbar = (treeActions: ReactNode) => (
+    <>
+      <div
+        role="group"
+        aria-label={t("Working changes")}
+        className="review-workbench-files-toolbar flex h-7 shrink-0 min-w-0 items-center gap-1 border-b px-0.5"
+      >
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="shrink-0 rounded-sm"
+                role="switch"
+                aria-label={t("All files")}
+                aria-checked={allFiles}
+                onClick={() => {
+                  recordDiagnostic(
+                    allFiles
+                      ? "file_scope_changes_started"
+                      : "file_scope_all_started",
+                  );
+                  if (allFiles) onPreview?.(null);
+                  setFileScopes((previous) =>
+                    new Map(previous).set(repoPath, !allFiles),
+                  );
+                  recordDiagnostic("file_scope_selected");
+                }}
+              >
+                <FileListScopeIcon allFiles={allFiles} />
+              </Button>
+            }
+          />
+          <TooltipContent>
+            {t(allFiles ? "Show changes only" : "Show all files")}
+          </TooltipContent>
+        </Tooltip>
+        <FileListLayoutToggle
+          ref={viewToggleRef}
+          tree={treeMode}
+          onToggle={toggleViewMode}
+        />
+        {treeActions}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant={visibility.showHidden ? "secondary" : "ghost"}
+                role="switch"
+                aria-label={t("Show hidden files")}
+                aria-checked={visibility.showHidden}
+                disabled={!visibility.ready}
+                onClick={visibility.toggleShowHidden}
+              >
+                {visibility.showHidden ? (
+                  <EyeIcon aria-hidden />
+                ) : (
+                  <EyeSlashIcon aria-hidden />
+                )}
+              </Button>
+            }
+          />
+          <TooltipContent>
+            {t(
+              visibility.showHidden ? "Hide hidden files" : "Show hidden files",
+            )}
+          </TooltipContent>
+        </Tooltip>
+        {toolbarEnd}
+      </div>
+      <AgentActivityStrip
+        events={checkoutEvents}
+        changed={changedPaths}
+        following={following}
+        onFollowChange={setFollowing}
+        highlight={highlight}
+        onOpenDiff={openActivityDiff}
+        onOpenCodexSession={(sessionId) => {
+          void openCodexActivitySession(repoPath, sessionId).catch(toastError);
+        }}
+      />
+    </>
+  );
 
   // Calm fade as data replaces the loading skeleton (runs once on mount; a
   // one-shot opacity fade is the existing tw-animate-css idiom, lighter than
@@ -3187,114 +3376,39 @@ export function ChangesPanel({
         />
         <span ref={markerLandingEl} tabIndex={-1} className="outline-none" />
 
-        <div className="flex items-center gap-1.5 border-b px-2 py-1.5">
-          <span className="mr-auto pl-1 text-xs font-semibold">
-            Working changes
-          </span>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant={!treeMode ? "secondary" : "ghost"}
-                  aria-label={t("Flat")}
-                  aria-pressed={!treeMode}
-                  onClick={() => {
-                    if (treeMode) toggleViewMode();
-                  }}
-                >
-                  <ListBulletsIcon aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("Flat")}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  ref={viewToggleRef}
-                  size="icon-xs"
-                  variant={treeMode ? "secondary" : "ghost"}
-                  aria-label={t("Directory tree view")}
-                  aria-pressed={treeMode}
-                  onClick={() => {
-                    if (!treeMode) toggleViewMode();
-                  }}
-                >
-                  <TreeStructureIcon aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("Tree")}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant={allFiles ? "secondary" : "ghost"}
-                  role="switch"
-                  aria-label={t("All files")}
-                  aria-checked={allFiles}
-                  onClick={() => {
-                    if (allFiles) onPreview?.(null);
-                    setAllFilesRepo(allFiles ? null : repoPath);
-                  }}
-                >
-                  <FilesIcon aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent>{t("All files")}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant={visibility.showHidden ? "secondary" : "ghost"}
-                  role="switch"
-                  aria-label={t("Show hidden files")}
-                  aria-checked={visibility.showHidden}
-                  disabled={!visibility.ready}
-                  onClick={visibility.toggleShowHidden}
-                >
-                  {visibility.showHidden ? (
-                    <EyeIcon aria-hidden />
-                  ) : (
-                    <EyeSlashIcon aria-hidden />
-                  )}
-                </Button>
-              }
-            />
-            <TooltipContent>
-              {t(
-                visibility.showHidden
-                  ? "Hide hidden files"
-                  : "Show hidden files",
+        {!allFiles &&
+          renderToolbar(
+            <FileTreeDirectoryActions
+              tree={treeMode}
+              hasFolders={flatRows.some((row) => row.type === "folder")}
+              canCollapse={flatRows.some(
+                (row) => row.type === "folder" && !row.collapsed,
               )}
-            </TooltipContent>
-          </Tooltip>
-        </div>
-        <AgentActivityStrip
-          events={checkoutEvents}
-          changed={changedPaths}
-          following={following}
-          onFollowChange={setFollowing}
-          highlight={highlight}
-          onOpenDiff={openActivityDiff}
-        />
+              onToggle={toggleAllDirectories}
+              canReveal={
+                !!selectedFile &&
+                visibleEntries.some((entry) => entry.path === selectedFile.path)
+              }
+              onReveal={revealSelectedFile}
+            />,
+          )}
         {allFiles ? (
           <AllWorkingFiles
             key={repoPath}
             repoPath={repoPath}
+            header={renderToolbar}
             entries={entries}
             activityMarks={activityMarks}
+            statFor={statFor}
             visibility={visibility}
             tree={treeMode}
             mayStage={!mutating && !statusRefreshFailed}
             chosenPath={previewPath ?? selectedFile?.path ?? null}
+            autoRevealPath={previewPath}
+            expansion={inventoryExpansion.get(repoPath)}
+            onExpansionChange={(next) =>
+              setInventoryExpansion((old) => new Map(old).set(repoPath, next))
+            }
             onPreview={(path) => {
               clearSelectedFile();
               onPreview?.(path);
@@ -3774,7 +3888,7 @@ function VirtualizedChangeList({
     estimateSize: (i) => {
       const r = flatRows[i];
       if (r.type === "file") return 28;
-      if (r.type === "folder") return 24;
+      if (r.type === "folder") return 28;
       // The "Changes" header carries a top gap only when it follows the staged
       // section; bake that into the estimate so the first paint never overlaps.
       return r.section === "unstaged" && hasStaged ? 40 : 32;
@@ -3891,7 +4005,7 @@ function VirtualizedChangeList({
         // opens) records which row/header was hit.
         <div
           ref={setListEl}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="@container/review-file-tree min-h-0 flex-1 overflow-y-auto"
           onKeyDown={onListKeyDown}
           onFocus={onListFocus}
           onFocusCapture={onListFocusIn}

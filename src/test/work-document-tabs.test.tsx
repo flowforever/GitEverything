@@ -23,6 +23,7 @@ import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { hasLiveHandler } from "@/lib/hotkeys/handler-registry";
 import { dispatchAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -849,6 +850,99 @@ it("keeps one remote project color across clones, MR numbers, and layouts", asyn
     expect(chip(/Review 41/)).not.toHaveClass("is-current");
     expect(tab(/Review 23000/)).toHaveAttribute("aria-selected", "true");
   }
+});
+
+it("groups repository and MR tabs by exact remote identity in all layouts", async () => {
+  const a = { ...FIRST, repoPath: "/grouping/a", title: "Group A first" };
+  const b = {
+    ...a,
+    repoFullName: "other/repo",
+    repoPath: "/grouping/b",
+    title: "Group B",
+  };
+  const port = {
+    ...a,
+    host: "git.test:9443",
+    repoPath: "/grouping/port",
+    title: "Port MR",
+  };
+  const upper = {
+    ...a,
+    repoFullName: "Team/repo",
+    repoPath: "/grouping/upper",
+    title: "Case MR",
+  };
+  const second = { ...a, number: 8, title: "Group A second" };
+  const clone = "/grouping/clone";
+  const origin = (doc: typeof a) => ({
+    provider: "gitlab" as const,
+    authority: doc.host,
+    host: doc.host.split(":")[0],
+    path: doc.repoFullName,
+  });
+  vi.mocked(repoOriginPath).mockImplementation(async (path) => {
+    return origin(
+      path === b.repoPath
+        ? b
+        : path === port.repoPath
+          ? port
+          : path === upper.repoPath
+            ? upper
+            : a,
+    );
+  });
+  for (const document of [a, b, port, upper, second]) {
+    store().openPr({
+      kind: "remote",
+      ref: String(document.number),
+      repoPath: document.repoPath,
+      repoName: document.repoName,
+      section: "conversation",
+      document,
+    });
+  }
+  store().openRepo({ root: a.repoPath, name: "A checkout" });
+  store().openRepo({ root: clone, name: "A clone" });
+  store().openSettings();
+  const { container, rerender } = render(<WorkDocumentBar />);
+  const renderedIds = () =>
+    Array.from(container.querySelectorAll("[data-work-document]"), (node) =>
+      node.getAttribute("data-work-document"),
+    );
+  const expected = [
+    repositoryDocumentId({ repoPath: a.repoPath }),
+    repositoryDocumentId({ repoPath: clone }),
+    documentId(a),
+    documentId(second),
+    documentId(b),
+    documentId(port),
+    documentId(upper),
+  ];
+  for (const layout of ["horizontal", "vertical", "compact"] as const) {
+    rerender(
+      <WorkDocumentBar
+        vertical={layout !== "horizontal"}
+        collapsed={layout === "compact"}
+      />,
+    );
+    await waitFor(() => expect(renderedIds()).toEqual(expected));
+    expect(screen.getAllByRole("tab").at(-1)).toHaveAccessibleName("Settings");
+  }
+  // A changed remote must not leave the clone assigned to its old group.
+  act(() => {
+    queryClient.setQueryData(["repo", clone, "work-tab-origin"], origin(b));
+  });
+  await waitFor(() =>
+    expect(renderedIds()).toEqual([
+      expected[0],
+      expected[2],
+      expected[3],
+      expected[1],
+      expected[4],
+      expected[5],
+      expected[6],
+    ]),
+  );
 });
 
 describe("vertical work tabs", () => {

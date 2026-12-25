@@ -354,14 +354,12 @@ it("keeps a clean All files preview read-only through both viewport modes", asyn
   ).toBeEnabled();
   expect(gitDiffFile).not.toHaveBeenCalled();
   await userEvent.click(
-    screen.getByRole("switch", { name: "Fit file height" }),
+    screen.getByRole("radio", { name: "Continuous files" }),
   );
   expect(
     await screen.findByRole("region", { name: "Continuous file changes" }),
   ).toBeVisible();
-  await userEvent.click(
-    screen.getByRole("switch", { name: "Fit file height" }),
-  );
+  await userEvent.click(screen.getByRole("radio", { name: "Single file" }));
   expect(
     await screen.findByRole("region", { name: "File changes" }),
   ).toBeVisible();

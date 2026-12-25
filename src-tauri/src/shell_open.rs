@@ -27,7 +27,17 @@ impl ShellOpen {
 
 #[cfg(any(target_os = "macos", windows))]
 fn open_folder(app: &AppHandle, path: String) {
-    if app.state::<ShellOpen>().offer(path) {
+    let accepted = app.state::<ShellOpen>().offer(path);
+    let diagnostic = if accepted {
+        crate::diagnostics::DiagnosticEvent::ShellFolderReceived
+    } else {
+        crate::diagnostics::DiagnosticEvent::ShellFolderRejected
+    };
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::diagnostics::record_diagnostic_event(handle, diagnostic).await;
+    });
+    if accepted {
         crate::tray::show_main_window(app);
         let _ = app.emit_to("main", "shell-open-folder", ());
     }

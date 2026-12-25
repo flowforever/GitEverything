@@ -8,7 +8,7 @@ Configure a supported provider or a signed-in CLI in **Settings → AI**. The **
 
 ![MCP servers configuration with import and add controls](../assets/screenshots/core-settings-mcp.webp)
 
-![Automation triggers and drafts](../assets/screenshots/core-settings-automations.webp)
+![Automatic review triggers and the draft PR review setting](../assets/screenshots/core-settings-automations.webp)
 
 ![Add a reusable prompt in Slash Commands](../assets/screenshots/core-settings-slash.webp)
 

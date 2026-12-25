@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, type Ref, useContext } from "react";
 import { createPortal } from "react-dom";
-import { PathText } from "@/components/path-text";
+import { DiffFilePath } from "./DiffFilePath";
+import "./diff-toolbar.css";
 
 // Boot-path file: the lazy wrappers' Suspense fallback renders from here, so it
 // must not import DiffSurface, DiffViewer or diff-rows (DiffSurfaceLazy.tsx
@@ -47,12 +48,9 @@ export function DiffPathRow({
   return (
     <div
       data-diff-path-row
-      className="flex items-center justify-between gap-2 border-b px-3 py-1.5"
+      className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
     >
-      <PathText
-        path={filePath}
-        className="flex-1 font-mono text-xs text-muted-foreground"
-      />
+      <DiffFilePath path={filePath} />
       {host ? (
         createPortal(
           <>

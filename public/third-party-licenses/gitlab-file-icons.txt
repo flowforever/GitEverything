@@ -1,0 +1,63 @@
+GitLab file-type and folder icons: @gitlab/svgs 3.177.0
+Source: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/tree/main/packages/gitlab-svgs
+Package: https://registry.npmjs.org/@gitlab/svgs/-/svgs-3.177.0.tgz
+Integrity (npm SRI): sha512-alW/TByxP0M1izbGogM/HrbHsPNOo/nKG5YeXqOZwvv9OPzX7Kl8IibhCxrGEkgqfWLggHHM8r4XXLffIYAWNg==
+
+The file names/extensions are from package/src/file_icon_map.js.
+The 188 file-type SVGs are the published, individual package/dist/file_icons/file_icons/*.svg
+assets, stored byte-for-byte as base64 data URLs in the generated data module; folder and
+folder-open are the neutral GitLab product symbols from package/dist/icons.svg.
+Upstream builds the file-type assets using material-icon-theme 5.40.0.
+Source: https://github.com/material-extensions/vscode-material-icon-theme/tree/v5.40.0
+License: https://raw.githubusercontent.com/material-extensions/vscode-material-icon-theme/v5.40.0/LICENSE
+
+Copyright (c) 2011-present GitLab Inc.
+
+With regard to the GitLab Software:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+For all third party components incorporated into the GitLab Software, those
+components are licensed under the original license provided by the owner of the
+applicable component.
+
+# License
+
+Third-party trademarks contained in this directory remain the property of their respective owners and are subject to the terms of any licenses imposed by such owners.
+
+The MIT License (MIT)
+Copyright (c) 2025 Material Extensions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

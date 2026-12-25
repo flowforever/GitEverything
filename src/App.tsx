@@ -15,6 +15,7 @@ import { AutomationResultDialog } from "@/features/automations/AutomationResultD
 import { ExploreScreen } from "@/features/explore/ExploreScreen";
 import { HelpScreen } from "@/features/help/HelpScreen";
 import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
+import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import {
   closeDocumentTab,
@@ -27,6 +28,7 @@ import {
 } from "@/features/mywork/WorkDocumentBar";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { RepoNotificationsDialogHost } from "@/features/notifications/RepoNotificationsDialog";
+import { useRegisteredPackageCatalog } from "@/features/pulls/definition/registered-package-catalog";
 import { useRepoWindows } from "@/features/repo-windows/useRepoWindows";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { TabPanel } from "@/features/repository/TabPanel";
@@ -139,6 +141,9 @@ function App() {
   const gitInstalled = useGitInstalled();
   const queryClient = useQueryClient();
   const settings = useSettings();
+  useRegisteredPackageCatalog(
+    isTauri() ? settings.data?.recentRepos : undefined,
+  );
   const saveSettings = useSaveSettings();
   const applyTheme = useApplyTheme();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -157,6 +162,11 @@ function App() {
     !dialogOpen &&
       moving !== closeableTab &&
       repoWindows.moving !== closeableTab,
+  );
+  useBrowserMrHandoff(
+    gitInstalled.isSuccess && settings.isSuccess,
+    dialogOpen || shortcutsOpen || paletteOpen || documentConnection !== null,
+    settings.data?.recentRepos,
   );
   useClipboardMergeRequest(
     gitInstalled.isSuccess &&
@@ -460,7 +470,7 @@ function App() {
     >
       {/* The window chrome is outside the page's scrollable panels. Clip the
           page frame without making it a scroll container that focus can shift. */}
-      <div className="fixed inset-0 flex min-w-0 flex-col overflow-clip">
+      <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
         {layout.vertical && (
           <VerticalWorkTitleBar
             native={titleBar}
@@ -474,7 +484,13 @@ function App() {
             dockDragActive={dragActive}
           />
         )}
-        <div className={layout.vertical ? "flex min-h-0 flex-1" : "contents"}>
+        <div
+          className={
+            layout.vertical
+              ? "gd-desktop-frame flex min-h-0 flex-1"
+              : "contents"
+          }
+        >
           {(workTabsVisible || titleBar || layout.vertical) && (
             <WorkDocumentBar
               bindings={workTabBindings}
@@ -502,7 +518,7 @@ function App() {
           )}
           {/* Keep page-local paint layers below the sidebar flyouts. */}
           <div
-            className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
+            className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
           >
             {sourceDocument?.sourceSnapshot && sourceTabId && (
               <RepositorySourcePanel
@@ -558,7 +574,12 @@ function App() {
                   aria-labelledby="work-tab-settings"
                   className="flex min-h-0 flex-1 flex-col"
                 >
-                  <SettingsScreen />
+                  <SettingsScreen
+                    layoutPicker={{
+                      mode: layout.mode,
+                      onSelect: layout.selectMode,
+                    }}
+                  />
                 </div>
               )}
               {view === "help" && <HelpScreen />}

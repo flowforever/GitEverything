@@ -1,18 +1,28 @@
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
 import { Button } from "@/components/ui/button";
+import { DiffFilePath } from "@/features/diff/DiffFilePath";
+import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import {
   type DiffFindHandle,
   DiffTextSearch,
 } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedCode } from "@/features/diff/HighlightedCode";
+import { SvgViewToggle } from "@/features/diff/ImageDiff";
 import { MarkdownSourcePreview } from "@/features/diff/MarkdownSourcePreview";
 import { isMarkdownPath } from "@/features/diff/markdown-preview";
+import { SourceImagePreview } from "@/features/diff/SourceImagePreview";
+import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
+import { DEFINITION_FILE_RE } from "@/features/pulls/definition/review-definition-types";
+import { useDefinitionSourceLanding } from "@/features/pulls/definition/use-definition-source-landing";
 import type { FileBytes } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries/workingtree";
 import { useT } from "@/lib/i18n/runtime";
 import { isAppError } from "@/lib/tauri/invoke";
+import { useIsDark } from "@/lib/use-is-dark";
 
 const RASTER_MIMES = new Set([
   "image/png",
@@ -23,6 +33,15 @@ const RASTER_MIMES = new Set([
 // The native read already limits bytes to 20 MB and checks raster dimensions.
 // Keep syntax highlighting bounded independently to protect the webview.
 const MAX_HIGHLIGHT_CHARS = 200_000;
+const SourceEditor = lazy(() => import("@/features/pulls/PrSourceEditor"));
+function needsVirtualSource(text: string) {
+  if (text.length > MAX_HIGHLIGHT_CHARS) return true;
+  let lines = 1;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\n" && ++lines > 2000) return true;
+  }
+  return false;
+}
 
 function toPreview(data: FileBytes | null | undefined, path: string) {
   if (data?.base64 == null || data.tooLarge) return null;
@@ -55,21 +74,33 @@ function toPreview(data: FileBytes | null | undefined, path: string) {
 function sourceLanguage(path: string, text: string) {
   if (text.length > MAX_HIGHLIGHT_CHARS) return null;
   const lang = diffLang(path);
-  // Whole-file preview uses highlight.js; these identifiers route to
-  // Shiki in inline diffs, so use their closest whole-file grammars.
-  if (lang === "tsx") return "typescript";
-  if (lang === "jsx") return "javascript";
-  if (lang === "mdx") return "markdown";
   return lang ?? null;
 }
 
 function FileSource({ path, text }: { path: string; text: string }) {
   const t = useT();
+  const isDark = useIsDark();
+  const large = useMemo(() => needsVirtualSource(text), [text]);
+  if (large)
+    return (
+      <div className="h-[65vh] min-h-40">
+        <Suspense fallback={<LazyPanelFallback name="file source" />}>
+          <SourceEditor
+            path={path}
+            text={text}
+            importLinks={false}
+            isDark={isDark}
+            onReady={() => undefined}
+          />
+        </Suspense>
+      </div>
+    );
   return text.length ? (
     <HighlightedCode
       path={path}
       content={text}
       language={sourceLanguage(path, text)}
+      lineNumbers
       findSource
     />
   ) : (
@@ -84,22 +115,43 @@ export function WorktreeFilePreview({
   path,
   embedded = false,
   revision = null,
+  symbolChangedPaths,
 }: {
   repoPath: string;
   path: string;
   embedded?: boolean;
   revision?: string | null;
+  symbolChangedPaths?: readonly string[];
 }) {
   const t = useT();
   const file = useFileAtRev(repoPath, revision, path, true);
   const { data } = file;
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const preview = useMemo(() => toPreview(data, path), [data, path]);
+  const svg = preview?.kind === "image" && preview.source !== undefined;
+  const [svgTextPath, setSvgTextPath] = useState<string | null>(null);
+  const svgText = svg && svgTextPath === path;
   const image =
-    preview?.kind === "image" && failedImage !== preview.src ? preview : null;
+    preview?.kind === "image" && failedImage !== preview.src && !svgText
+      ? preview
+      : null;
   const source = preview?.kind === "text" ? preview.text : preview?.source;
   const contentRef = useRef<HTMLDivElement>(null);
+  useDefinitionSourceLanding(
+    contentRef,
+    repoPath,
+    path,
+    revision,
+    source,
+    file.isSuccess && !file.isPlaceholderData && !file.isFetching,
+  );
   const find = useRef<DiffFindHandle>(null);
+  const headerHost = useContext(DiffPathControlsHost);
+  const [markdownHost, setMarkdownHost] = useState<HTMLSpanElement | null>(
+    null,
+  );
+  const symbolSource =
+    symbolChangedPaths !== undefined && DEFINITION_FILE_RE.test(path);
   const searchable = !image && Boolean(source?.length);
   const firstRead = file.isPending && file.errorUpdateCount === 0;
   const readFailed = file.errorUpdateCount > 0 || file.isError;
@@ -114,6 +166,34 @@ export function WorktreeFilePreview({
         : data === null
           ? "This file is no longer in this worktree."
           : "Preview unavailable for this file type.";
+  const controls = (
+    <div className="flex shrink-0 items-center gap-1">
+      {svg && (
+        <SvgViewToggle
+          image={!!image}
+          onChange={(next) => {
+            setSvgTextPath(next ? null : path);
+            if (next) setFailedImage(null);
+          }}
+        />
+      )}
+      {searchable && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t("Find in file")}
+          title={t("Find in file")}
+          onClick={() => find.current?.show()}
+        >
+          <MagnifyingGlassIcon aria-hidden />
+        </Button>
+      )}
+      {preview?.kind === "text" && isMarkdownPath(path) && (
+        <span ref={setMarkdownHost} className="flex items-center" />
+      )}
+    </div>
+  );
   return (
     <section
       aria-label={t("Read-only file preview")}
@@ -123,34 +203,15 @@ export function WorktreeFilePreview({
           : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       }
     >
-      {(!embedded || searchable) && (
+      {headerHost ? (
+        createPortal(controls, headerHost)
+      ) : (
         <header
-          className={
-            embedded
-              ? "flex shrink-0 justify-end border-b px-3 py-1"
-              : "flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
-          }
+          data-diff-path-row
+          className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1"
         >
-          {!embedded && (
-            <div className="min-w-0">
-              <p className="break-all font-mono text-sm">{path}</p>
-              <p className="text-xs text-muted-foreground">
-                {t("Read-only file preview")}
-              </p>
-            </div>
-          )}
-          {searchable && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("Find in file")}
-              title={t("Find in file")}
-              onClick={() => find.current?.show()}
-            >
-              <MagnifyingGlassIcon aria-hidden />
-            </Button>
-          )}
+          <DiffFilePath path={path} />
+          {controls}
         </header>
       )}
       {searchable && (
@@ -161,19 +222,39 @@ export function WorktreeFilePreview({
           contentRef={contentRef}
         />
       )}
+      {symbolSource && (
+        <ReviewDefinitionNavigation
+          contentRef={contentRef}
+          changedPaths={symbolChangedPaths}
+          scope={{
+            repoPath,
+            number: 0,
+            headSha: JSON.stringify([revision, file.dataUpdatedAt, path]),
+            lens: "origin",
+            path,
+            enabled:
+              file.isSuccess && !file.isPlaceholderData && !!source && !image,
+            comparisonSupported: false,
+            local: { new: revision ?? "worktree" },
+          }}
+        />
+      )}
       <div
         ref={contentRef}
+        data-diff-file-path={
+          !file.isFetching && !file.isPlaceholderData ? path : undefined
+        }
+        data-diff-head-sha={revision ?? undefined}
+        data-diff-content-side={symbolSource ? "new" : undefined}
         className={embedded ? "min-w-0" : "min-h-0 flex-1 overflow-auto"}
       >
         {image ? (
-          <div className="flex min-h-0 items-start justify-center p-4">
-            <img
-              alt={path}
-              className="h-auto max-h-[65vh] w-auto max-w-full object-contain"
-              onError={() => setFailedImage(image.src)}
-              src={image.src}
-            />
-          </div>
+          <SourceImagePreview
+            key={image.src}
+            alt={path}
+            src={image.src}
+            onError={() => setFailedImage(image.src)}
+          />
         ) : preview?.kind === "text" && isMarkdownPath(path) ? (
           <MarkdownSourcePreview
             key={JSON.stringify([repoPath, path])}
@@ -182,6 +263,7 @@ export function WorktreeFilePreview({
             repoPath={repoPath}
             rev={revision}
             refreshKey={file.dataUpdatedAt}
+            toolbarHost={markdownHost}
           >
             <FileSource path={path} text={preview.text} />
           </MarkdownSourcePreview>

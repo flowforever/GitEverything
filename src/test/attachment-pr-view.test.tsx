@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { LinkedIssuesField } from "@/features/pulls/LinkedIssuesField";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
@@ -49,6 +50,7 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { useConfirm } from "@/lib/stores/confirm";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId } from "@/lib/stores/work-documents";
+import { stubCanvas } from "./canvas-stub";
 
 vi.mock("@tauri-apps/plugin-opener", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tauri-apps/plugin-opener")>()),
@@ -268,13 +270,17 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function mount(options: { windowTitleSuffix?: string } = {}) {
+function mount(
+  options: { windowTitleSuffix?: string; withConfirmHost?: boolean } = {},
+) {
+  const { withConfirmHost, ...viewOptions } = options;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <RemotePrView repoPath={REPO} number={7} {...options} />
+      <RemotePrView repoPath={REPO} number={7} {...viewOptions} />
+      {withConfirmHost && <ConfirmDialogHost />}
     </QueryClientProvider>,
   );
   return client;
@@ -420,10 +426,10 @@ it.each(
       expect(screen.getByText("Updated same revision")).toBeVisible();
 
       fireEvent.click(button("Changes (1)"));
-      const heightSwitch = await screen.findByRole("switch", {
-        name: "Fit file height",
+      const heightSwitch = await screen.findByRole("radio", {
+        name: fitHeight ? "Continuous files" : "Single file",
       });
-      if ((heightSwitch.getAttribute("aria-checked") === "true") !== fitHeight)
+      if (heightSwitch.getAttribute("aria-checked") !== "true")
         fireEvent.click(heightSwitch);
       const paneName = fitHeight ? "Continuous file changes" : "File changes";
       const changedPane = await screen.findByRole("region", {
@@ -688,6 +694,156 @@ describe("RemotePrView MR-wide search", () => {
       useUiStore.setState(before, true);
     }
   });
+  it("keeps minimized terms across Review sections and clears them when accepting a new head", async () => {
+    stubCanvas();
+    const before = useUiStore.getState();
+    const path = "src/search.txt";
+    const head = "1".repeat(40);
+    const details = {
+      ...pr(),
+      body: "needle token",
+      headSha: head,
+      gitlabDiffRefs: {
+        baseSha: "a".repeat(40),
+        startSha: "a".repeat(40),
+        headSha: head,
+      },
+      files: [{ path, additions: 1, deletions: 0 }],
+    };
+    vi.mocked(forgePrView).mockResolvedValue(details);
+    const newHead = "2".repeat(40);
+    const newRefs = {
+      baseSha: "b".repeat(40),
+      startSha: "b".repeat(40),
+      headSha: newHead,
+    };
+    vi.mocked(forgePrDiff).mockImplementation(
+      (_repo, _num, _lens, comparison) =>
+        Promise.resolve(
+          `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -0,0 +${comparison?.headSha === newHead ? 9 : 1} @@\n+needle token\n`,
+        ),
+    );
+    const doc = {
+      host: "gitlab.com",
+      repoFullName: "owner/repo",
+      number: 7,
+      title: pr().title,
+      repoPath: REPO,
+      repoName: "repo",
+      url: pr().url,
+    };
+    const id = documentId(doc);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const highlights = new Map<string, Set<Range>>();
+    vi.stubGlobal("Highlight", class extends Set<Range> {});
+    vi.stubGlobal("CSS", {
+      ...globalThis.CSS,
+      highlights,
+      escape: (value: string) => value,
+    });
+    vi.stubGlobal("innerWidth", 1400);
+    const painted = () =>
+      [...(highlights.get("gd-diff-find") ?? [])].map((range) =>
+        range.toString(),
+      );
+    try {
+      useUiStore.setState({
+        view: "repo",
+        repoPath: REPO,
+        repoTab: "pulls",
+        selectedPr: { kind: "remote", id: "7" },
+        workDocuments: { documents: [doc], activeId: id },
+      });
+      render(
+        <QueryClientProvider client={client}>
+          <ReviewDocumentPanels focused={id} moving={null} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText("needle token");
+      const nav = within(
+        screen.getByRole("navigation", { name: "Review sections" }),
+      );
+      for (const query of ["needle", "token"]) {
+        act(() => {
+          expect(dispatchAction("search-pr-changes")).toBe(true);
+        });
+        const dialog = await screen.findByRole("dialog", {
+          name: "Search MR changes",
+        });
+        fireEvent.change(within(dialog).getByRole("searchbox"), {
+          target: { value: query },
+        });
+        await within(dialog).findByText("1 matching line in 1 file");
+        fireEvent.click(
+          within(dialog).getByRole("button", { name: "Minimize search" }),
+        );
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("dialog", { name: "Search MR changes" }),
+          ).toBeNull(),
+        );
+      }
+      await waitFor(() =>
+        expect(painted()).toEqual(expect.arrayContaining(["needle", "token"])),
+      );
+      await userEvent.click(nav.getByRole("button", { name: /^Changes/ }));
+      await screen.findByRole(
+        "group",
+        { name: "Diff of src/search.txt" },
+        { timeout: 5000 },
+      );
+      await waitFor(() =>
+        expect(painted()).toEqual(expect.arrayContaining(["needle", "token"])),
+      );
+      fireEvent.click(
+        nav.getByRole("button", { name: "Close search: needle" }),
+      );
+      await waitFor(() => {
+        expect(painted()).toContain("token");
+        expect(painted()).not.toContain("needle");
+      });
+      act(() =>
+        client.setQueryData(prDetailsOptions(REPO, 7, "origin").queryKey, {
+          ...details,
+          headSha: newHead,
+          gitlabDiffRefs: newRefs,
+          body: "next head",
+        }),
+      );
+      const load = await screen.findByRole("button", {
+        name: "Load new changes",
+      });
+      fireEvent.click(load);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Restore search: token" }),
+        ).toBeNull(),
+      );
+      expect(painted()).toEqual([]);
+      act(() => {
+        expect(dispatchAction("search-pr-changes")).toBe(true);
+      });
+      const fresh = await screen.findByRole("dialog", {
+        name: "Search MR changes",
+      });
+      expect(within(fresh).getByRole("searchbox")).toHaveValue("");
+      fireEvent.change(within(fresh).getByRole("searchbox"), {
+        target: { value: "token" },
+      });
+      expect(
+        await within(fresh).findByRole("button", {
+          name: /src\/search.txt.*After line 9/,
+        }),
+      ).toBeVisible();
+    } finally {
+      cleanup();
+      client.clear();
+      vi.unstubAllGlobals();
+      useUiStore.setState(before, true);
+    }
+  });
 });
 
 describe("RemotePrView header disclosure", () => {
@@ -794,14 +950,25 @@ describe("RemotePrView header disclosure", () => {
       name: "Open locally",
     });
     expect(openLocally.nextElementSibling).toContainElement(button("MR Link"));
-    const metadata = navigation.nextElementSibling as HTMLElement;
-    expect(metadata).toHaveClass("review-workbench-nav-meta");
+    const metadata = navigation.querySelector(
+      ".review-workbench-nav-meta",
+    ) as HTMLElement;
+    expect(metadata).toBeVisible();
+    expect(metadata.parentElement).toBe(navigation);
+    expect(metadata.nextElementSibling).toContainElement(openLocally);
+    expect(navigation.nextElementSibling).not.toHaveClass(
+      "review-workbench-nav-meta",
+    );
     expect(metadata).toHaveTextContent("@someone");
     expect(metadata).toHaveTextContent("feat");
     expect(metadata).toHaveTextContent("main");
+    expect(openLocally).not.toHaveTextContent("Open locally");
+    expect(openLocally).toHaveAttribute("title", "Open locally");
+    expect(button("MR Link")).not.toHaveTextContent("MR Link");
+    expect(button("MR Link")).toHaveAttribute("title", "Open MR in browser");
     for (const name of ["Copy source branch name", "Copy target branch name"]) {
       expect(within(metadata).getByRole("button", { name })).toBeVisible();
-      expect(within(navigation).queryByRole("button", { name })).toBeNull();
+      expect(within(navigation).getByRole("button", { name })).toBeVisible();
     }
     const scroller = header.closest('[data-slot="scroll-area-viewport"]');
     expect(scroller).not.toBeNull();
@@ -2758,6 +2925,35 @@ const expectHeld = (el: HTMLElement) => {
   expect(el).toHaveAttribute("aria-disabled", "true");
   expect(el).toHaveAccessibleDescription(ATTACHING);
 };
+
+it("opens the MR Close confirmation in a bounded static centered dialog", async () => {
+  mount({ withConfirmHost: true });
+  await screen.findByText("Merge request seven", undefined, { timeout: 3000 });
+  await userEvent.click(button("Close"));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Close merge request #7?",
+  });
+  expect(dialog).toHaveClass("inset-0", "m-auto", "h-fit");
+  expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+  for (const offset of [
+    "top-1/2",
+    "left-1/2",
+    "-translate-x-1/2",
+    "-translate-y-1/2",
+    "data-open:zoom-in-95",
+  ]) {
+    expect(dialog).not.toHaveClass(offset);
+  }
+  expect(
+    within(dialog).getByText(/Everyone watching is notified/),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("button", { name: "Close merge request" }),
+  ).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(useConfirm.getState().request).toBeNull());
+  expect(closePr).not.toHaveBeenCalled();
+});
 
 describe("a stage in flight holds every post of the pull request draft", () => {
   it("with no stage in flight, the riding Close is not held and opens its confirmation", async () => {

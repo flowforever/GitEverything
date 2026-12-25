@@ -1,14 +1,15 @@
 /* The compact review rail and Conversation-only workbench chrome.
    Keep code monospaced and use the application's semantic statuses. */
 .review-workbench {
-  --review-base: var(--workbench-base, var(--background));
-  --review-panel: var(--workbench-rail, var(--card));
-  --review-raised: var(--workbench-raised, var(--muted));
-  background: var(--review-base);
+  --review-base: var(--ge-surface, var(--workbench-base, var(--background)));
+  --review-panel: var(--ge-surface, var(--workbench-rail, var(--card)));
+  --review-raised: var(--ge-subtle, var(--workbench-raised, var(--muted)));
+  background: var(--ge-shell, var(--review-base));
 }
 
 .review-workbench-header {
-  border-bottom: 1px solid var(--border);
+  background: var(--review-panel);
+  border-radius: var(--ge-panel-radius, 0.75rem);
 }
 
 .review-workbench-crumb {
@@ -56,11 +57,13 @@
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  height: var(--mr-review-nav-height, 28px);
+  height: var(--mr-review-nav-height, 36px);
   min-width: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--border);
-  padding-inline: 0.625rem;
+  /* Extreme widths scroll in one row instead of clipping actions or wrapping. */
+  overflow: auto hidden;
+  scrollbar-width: none;
+  padding-inline: 0.375rem;
+  background: var(--ge-shell, var(--review-base));
   container-type: inline-size;
   color: var(--muted-foreground);
   font-family: var(--font-sans);
@@ -68,17 +71,20 @@
   white-space: nowrap;
 }
 
+/* Segments are seats on one soft rail, not a row of boxed buttons. Keep
+   the existing labels and focus/keyboard behavior, including narrow scrolling. */
 .review-workbench-nav-tabs {
   display: flex;
   flex: 0 1 auto;
-  min-width: 0;
-  align-items: stretch;
-  height: 24px;
+  min-width: 2.5rem;
+  align-items: center;
+  height: var(--ge-toolbar-height, 32px);
   overflow: auto hidden;
   scrollbar-width: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--background);
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--review-raised);
 }
 
 .review-workbench-tab {
@@ -88,35 +94,22 @@
   gap: 0.25rem;
   padding-inline: 0.5rem;
   border: 0;
-  border-radius: 0;
-  color: var(--foreground);
-  font-weight: 600;
+  border-radius: calc(var(--ge-control-radius, 0.5rem) - 2px);
+  color: var(--muted-foreground);
+  font-weight: 500;
   cursor: pointer;
 }
 
-.review-workbench-tab + .review-workbench-tab {
-  border-inline-start: 1px solid var(--border);
-}
-
-.review-workbench-tab:first-child {
-  border-start-start-radius: 5px;
-  border-end-start-radius: 5px;
-}
-
-.review-workbench-tab:last-child {
-  border-start-end-radius: 5px;
-  border-end-end-radius: 5px;
-}
-
 .review-workbench-tab:focus-visible {
-  outline: 1px solid var(--ring);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
 .review-workbench-tab[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--review-panel);
   color: var(--primary);
-  box-shadow: inset 0 -2px var(--primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--ge-line, var(--border));
 }
 
 .review-workbench-tab-count {
@@ -132,26 +125,35 @@
 }
 
 .review-workbench-panes {
-  --mr-review-nav-height: 40px;
-  --mr-review-file-header-height: 28px;
+  --mr-review-nav-height: calc(var(--ge-toolbar-height, 32px) + 4px);
+  --mr-review-file-header-height: var(--ge-toolbar-height, 32px);
 }
 
 .review-workbench-chat-header {
-  height: var(--mr-review-nav-height, 40px);
+  height: var(--mr-review-nav-height, 36px);
+  border-color: var(--ge-line, var(--border));
+}
+
+.review-workbench-panes
+  > [aria-label="MR chat pane"]:not([data-chat-collapsed]) {
+  padding-inline: 0.25rem 0.375rem;
+  background: var(--ge-shell, var(--review-base));
+}
+
+.ge-review-chat-panel {
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--review-panel);
 }
 
 .review-workbench-nav-meta {
   display: flex;
-  flex: none;
-  min-width: 0;
-  height: 31px;
+  flex: 1 1 0;
+  min-width: 1.5rem;
   align-items: center;
-  gap: 0.5rem;
-  padding-inline: 0.625rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--review-panel);
+  justify-content: flex-end;
+  gap: 0.375rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -168,14 +170,9 @@
 }
 
 .review-workbench-link-group {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-}
-
-.review-workbench-link-group > :nth-child(2) {
-  border-inline-start: 1px solid var(--border);
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
+  gap: 0.125rem;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--review-raised);
 }
 
 .review-workbench-nav-author,
@@ -187,12 +184,46 @@
 }
 
 .review-workbench-nav-author {
-  max-width: 8rem;
-  color: var(--foreground);
+  flex: none;
+  max-width: min(8rem, 28%);
+}
+
+.review-workbench-nav-author,
+.review-workbench-nav-author-full,
+.review-workbench-nav-branch-target > span:first-child {
+  color: var(--primary);
+}
+
+.review-workbench-nav-branches {
+  flex: 0 1 auto;
 }
 
 .review-workbench-nav-branches .review-workbench-branch {
   padding-block: 0.125rem;
+}
+
+/* The current/source branch takes the remaining width. Keep the target and
+   author readable while long source names truncate first; all copy buttons
+   retain their own width. */
+.review-workbench-nav-branches .review-workbench-nav-branch-source {
+  flex: 1 1 auto;
+  min-width: 2.125rem;
+}
+
+.review-workbench-nav-branches .review-workbench-nav-branch-target {
+  flex: none;
+  max-width: min(11rem, 46%);
+}
+
+.review-workbench-nav-branch-full {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.review-workbench-nav-branch-full > span:first-child,
+.review-workbench-nav-author-full {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .review-workbench-mr-link {
@@ -214,15 +245,6 @@
 @container (max-width: 520px) {
   .review-workbench-tab {
     padding-inline: 0.3rem;
-  }
-
-  .review-workbench-mr-link > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
@@ -293,7 +315,6 @@
   border-radius: 6px;
 }
 
-.review-workbench-panes > [aria-label="MR chat pane"],
 .review-workbench-panes aside[aria-label="File list"] {
   background: var(--review-panel);
 }
@@ -304,32 +325,11 @@
   padding-inline-end: 0.375rem;
 }
 
-.review-workbench-panes [role="treeitem"][aria-selected="true"] {
-  box-shadow: inset 2px 0 var(--primary);
-  color: var(--primary);
-}
-
 .review-workbench-file-controls {
-  min-height: 2.625rem;
+  min-height: var(--mr-review-file-header-height);
+  padding-block: 1px;
+  border-color: var(--ge-line, var(--border));
   background: var(--review-base);
-}
-
-.review-workbench-file-switch {
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 2px;
-  background: var(--review-raised);
-  font-family: var(--font-sans);
-}
-
-.review-workbench-file-switch button {
-  border-radius: 4px;
-}
-
-.review-workbench-file-switch button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--primary);
 }
 
 .review-workbench-diff {
@@ -363,7 +363,7 @@
     )
     [data-review-compact-file-header]:not([inert] *)
     [data-diff-path-row] {
-    min-height: 2.625rem;
+    min-height: var(--mr-review-file-header-height);
     padding-inline-end: 11.5rem;
   }
 }
@@ -417,6 +417,169 @@
   }
 }
 
+/* A neutral reading canvas; cards use the theme's base/raised surfaces. */
+.review-conversation-content {
+  --conversation-canvas: color-mix(
+    in oklch,
+    var(--review-base) 85%,
+    var(--review-raised)
+  );
+  --conversation-surface: var(--review-panel);
+  --conversation-header: color-mix(
+    in oklch,
+    var(--review-base) 45%,
+    var(--review-raised)
+  );
+  background: var(--conversation-canvas);
+}
+
+.conversation-description,
+.conversation-code-thread {
+  min-width: 0;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--conversation-surface, var(--card));
+}
+
+.conversation-description-header {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--ge-panel-radius, 0.75rem) var(--ge-panel-radius, 0.75rem)
+    0 0;
+  background: var(--conversation-header, var(--muted));
+}
+
+.conversation-description:has([aria-expanded="false"])
+  .conversation-description-header {
+  border-radius: var(--ge-panel-radius, 0.75rem);
+}
+
+.conversation-description-body:not([hidden]) {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-top: 1px solid var(--border);
+}
+
+.conversation-description-markdown .markdown-body,
+.conversation-comment-body .markdown-body {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.conversation-description-markdown .markdown-body :is(h1, h2, h3) {
+  border: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  margin-block: 0.875rem 0.375rem;
+}
+
+.conversation-description-markdown .markdown-body :is(h1, h2, h3):first-child {
+  margin-block-start: 0;
+}
+
+.conversation-description-markdown .markdown-body h1 {
+  font-size: 1.125rem;
+}
+
+.conversation-description-markdown .markdown-body h2 {
+  font-size: 1rem;
+}
+
+.conversation-description-markdown .markdown-body h3 {
+  font-size: 0.9375rem;
+}
+
+.conversation-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--conversation-surface, var(--card));
+  padding: 0.125rem;
+  font-size: 0.75rem;
+}
+
+.conversation-scope button {
+  cursor: pointer;
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.conversation-scope button[aria-pressed="true"] {
+  color: var(--primary);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.conversation-scope button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.conversation-author-role {
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0.0625rem 0.375rem;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.conversation-code-thread [data-discussion-row] {
+  margin: 0;
+  min-width: 0;
+}
+
+.conversation-code-thread [data-discussion-row] > * {
+  margin-block: 0;
+}
+
+.conversation-code-thread [data-discussion-row="reply"] {
+  border-top: 1px solid var(--border);
+}
+
+.conversation-code-thread [data-discussion-file-header] {
+  border-bottom: 1px solid var(--border);
+  min-height: 1.75rem;
+  background: var(--conversation-surface, var(--card));
+  font-size: 0.75rem;
+}
+
+.conversation-code-excerpt {
+  padding: 0.625rem 0.75rem 0;
+  min-width: 0;
+}
+
+.conversation-thread-editor {
+  border-top: 1px solid var(--border);
+  padding: 0.625rem 0.75rem;
+}
+
+.conversation-thread-footer {
+  min-height: 1.75rem;
+  border-top: 1px solid var(--border);
+  padding: 0.125rem 0.5rem;
+  background: var(--conversation-header, var(--muted));
+  border-radius: 0 0 var(--ge-panel-radius, 0.75rem)
+    var(--ge-panel-radius, 0.75rem);
+}
+
+/* Preserve aspect ratio and intrinsic size; full-resolution viewing lives in
+   the portalled image lightbox, outside this inline reading surface. */
+[data-conversation-image-preview] img {
+  max-width: min(100%, 42rem);
+  max-height: min(18rem, 32vh);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.25rem;
+  vertical-align: middle;
+}
+
 /* One rail connects comments and provider events; this list never owns scroll. */
 .discussion-timeline {
   --timeline-indent: 2.75rem;
@@ -442,7 +605,7 @@
   inset-block: 0;
   inset-inline-start: calc(var(--timeline-node) / 2);
   width: 1px;
-  background: color-mix(in oklch, var(--muted-foreground) 36%, var(--border));
+  background: var(--border);
   content: "";
 }
 
@@ -469,7 +632,7 @@
   height: var(--timeline-node);
   place-items: center;
   border-radius: 50%;
-  background: var(--review-base);
+  background: var(--conversation-canvas, var(--review-base));
 }
 
 .discussion-timeline [data-timeline-event-icon] {
@@ -488,27 +651,56 @@
   padding: 0;
   place-items: center;
   border-radius: 50%;
-  background: var(--review-raised);
+  background: var(--conversation-canvas, var(--review-base));
 }
 
 .discussion-timeline [data-discussion-card] {
   position: relative;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: color-mix(in oklch, var(--review-panel) 35%, var(--review-base));
-  padding: 0.375rem 0.625rem 0.5rem;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--conversation-surface, var(--card));
 }
 
-.discussion-timeline [data-discussion-card] > p:first-child {
-  font-size: 0.8125rem;
+.discussion-timeline [data-discussion-card] > * {
+  margin-block: 0;
 }
 
 .discussion-timeline
-  [data-discussion-card]
-  > p:first-child
-  > span:nth-child(2) {
+  :is([data-discussion-card], [data-discussion-row="root"])
+  > [data-discussion-header] {
+  min-height: 2rem;
+  padding: 0.375rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--conversation-header, var(--muted));
+  border-radius: 0.5rem 0.5rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.discussion-timeline [data-discussion-row="reply"] > [data-discussion-header] {
+  padding: 0.375rem 0.75rem 0;
+}
+
+.discussion-timeline [data-discussion-header] > span:first-of-type,
+.discussion-timeline [data-discussion-header] > .font-medium {
   font-weight: 600;
+}
+
+.discussion-timeline .conversation-comment-body {
+  padding: 0.5rem 0.75rem 0.625rem;
+  min-width: 0;
+}
+
+.discussion-timeline [data-discussion-row="reply"] .conversation-comment-body {
+  padding-inline-start: 2.5rem;
+}
+
+.discussion-timeline [data-conversation-event-time] {
+  margin-inline-start: auto;
+}
+
+.discussion-timeline .conversation-event-separator {
+  display: none;
 }
 
 .discussion-timeline li:has([data-timeline-event-icon]) {
@@ -580,52 +772,11 @@
 }
 
 /* Keep the height control beside the file-view switch in the sticky header. */
-.review-workbench-follow {
-  flex: none;
-  gap: 0.275rem;
-  color: var(--muted-foreground);
+.review-workbench-height-modes[aria-disabled="true"] {
+  opacity: 0.5;
 }
-.review-workbench-follow-track {
-  position: relative;
-  inline-size: 1.25rem;
-  block-size: 0.75rem;
-  border-radius: 1rem;
-  background: var(--muted);
-  border: 1px solid var(--border);
-}
-.review-workbench-follow-track::after {
-  position: absolute;
-  content: "";
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  inset-block-start: 1px;
-  inset-inline-start: 1px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-}
-.review-workbench-follow[aria-checked="true"] {
-  color: var(--primary);
-  background: var(--accent);
-}
-.review-workbench-follow[aria-checked="true"] .review-workbench-follow-track {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-.review-workbench-follow[aria-checked="true"]
-  .review-workbench-follow-track::after {
-  inset-inline-start: auto;
-  inset-inline-end: 1px;
-  background: var(--primary-foreground);
-}
-@container review-diff (max-width: 660px) {
-  .review-workbench-follow-label {
-    display: none;
-  }
-}
-@container review-diff (max-width: 410px) {
-  .review-workbench-follow {
-    padding-inline: 0.25rem;
-  }
+.review-workbench-height-modes [aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .review-continuous-flow {
@@ -668,7 +819,7 @@
   gap: 0.5rem;
   padding-inline: 0.625rem;
   background: var(--review-panel);
-  border-block-end: 1px solid var(--border);
+  border-block-end: 1px solid var(--ge-line, var(--border));
 }
 .review-continuous-file-header::before {
   content: "";
@@ -775,7 +926,7 @@
 }
 
 .review-workbench-conversation-pipeline {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ge-line, var(--border));
   padding: 0.125rem 1rem;
 }
 
@@ -798,7 +949,7 @@
 }
 
 .review-workbench-conversation-stack:not(:empty) {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ge-line, var(--border));
   padding: 0.125rem 1rem;
 }
 

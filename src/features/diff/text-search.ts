@@ -14,16 +14,20 @@ export function literalSearchPattern(
 export interface DiffTextMatch {
   range?: Range;
   cell: HTMLElement;
-  reveal?: () => void | (() => void);
+  reveal?: (scroll: boolean) => void | (() => void);
+  sourceMatch?: { editor: SourceEditor; from: number; to: number };
 }
 
 const BLOCKED =
   '[inert],[hidden],[aria-hidden="true"],[data-diff-line-widget],.diff-line-widget';
 const MAX_MATCHES = 10_000;
 
+export type SourceFindRange = { from: number; to: number; active: boolean };
+
 type SourceEditor = {
   text: string;
-  reveal: (from: number, to: number) => void | (() => void);
+  reveal: (from: number, to: number, scroll: boolean) => void | (() => void);
+  highlight?: (ranges: SourceFindRange[]) => void;
 };
 
 const sourceEditors = new WeakMap<HTMLElement, SourceEditor>();
@@ -41,9 +45,13 @@ export function registerFindSource(element: HTMLElement, editor: SourceEditor) {
 const SOURCE_SELECTOR = "[data-find-source], [data-find-source-editor]";
 export type DiffFindScope = "diff" | "review" | "source";
 
-export function revealDiffMatch(match: DiffTextMatch | undefined) {
+export function revealDiffMatch(
+  match: DiffTextMatch | undefined,
+  scroll: boolean,
+) {
   if (!match) return;
-  if (match.reveal) return match.reveal();
+  if (match.reveal) return match.reveal(scroll);
+  if (!scroll) return;
   if (
     !match.range?.getBoundingClientRect ||
     !match.cell.closest(SOURCE_SELECTOR)
@@ -79,49 +87,64 @@ export function findDiffText(
   query: string,
   matchCase: boolean,
   scope: DiffFindScope = "diff",
+  allVisible = false,
 ) {
   const pattern = literalSearchPattern(query, matchCase);
   const matches: DiffTextMatch[] = [];
   if (!pattern || host.closest(BLOCKED)) return { matches, capped: false };
   const columns = host.closest(".gd-diff-columns");
   const reviewBlocks = "p,li,pre,td,h1,h2,h3,h4,blockquote";
+  const findPane = host.closest("[data-find-isolated]");
+  const inFindPane = (node: HTMLElement) =>
+    node.closest("[data-find-isolated]") === findPane;
   const isCurrent = (node: HTMLElement) =>
+    inFindPane(node) &&
     !node.closest(BLOCKED) &&
-    node.closest('[data-flow-current="false"]') === null;
+    (allVisible || node.closest('[data-flow-current="false"]') === null);
   const sources = Array.from(
     host.querySelectorAll<HTMLElement>(SOURCE_SELECTOR),
-  ).filter(isCurrent);
+  );
+  if (host.matches(SOURCE_SELECTOR)) sources.unshift(host);
+  const currentSources = sources.filter(isCurrent);
   const sourceOnly =
     scope === "source" ||
     (scope === "diff" &&
-      (sources.length > 0 ||
+      (currentSources.length > 0 ||
         Array.from(
           host.querySelectorAll<HTMLElement>("[data-find-file-preview]"),
         ).some(isCurrent)));
 
-  const blocks = sourceOnly
-    ? sources.flatMap((source) =>
-        source.dataset.findSource === "rendered"
-          ? Array.from(
-              source.querySelectorAll<HTMLElement>(
-                "p,li,pre,td,th,h1,h2,h3,h4,h5,h6,blockquote",
-              ),
-            ).filter(
-              (block) =>
-                !block.querySelector(
-                  "p,li,pre,td,th,h1,h2,h3,h4,h5,h6,blockquote",
-                ),
-            )
-          : [source],
-      )
-    : host.querySelectorAll<HTMLElement>(
-        scope === "review"
-          ? reviewBlocks
-          : ".diff-line-content-raw, .diff-line-syntax-raw",
-      );
+  const sourceBlocks = currentSources.flatMap((source) =>
+    source.dataset.findSource === "rendered"
+      ? Array.from(
+          source.querySelectorAll<HTMLElement>(
+            "p,li,pre,td,th,h1,h2,h3,h4,h5,h6,blockquote",
+          ),
+        ).filter(
+          (block) =>
+            !block.querySelector("p,li,pre,td,th,h1,h2,h3,h4,h5,h6,blockquote"),
+        )
+      : [source],
+  );
+  const baseBlocks = host.querySelectorAll<HTMLElement>(
+    scope === "review"
+      ? reviewBlocks
+      : ".diff-line-content-raw, .diff-line-syntax-raw",
+  );
+  const blocks =
+    allVisible && scope !== "source"
+      ? [
+          ...sourceBlocks,
+          ...Array.from(baseBlocks).filter(
+            (block) => !block.closest(SOURCE_SELECTOR),
+          ),
+        ]
+      : sourceOnly
+        ? sourceBlocks
+        : baseBlocks;
   for (const code of blocks) {
     const editor = sourceEditors.get(code);
-    if (sourceOnly && editor) {
+    if ((sourceOnly || allVisible) && editor) {
       pattern.lastIndex = 0;
       for (
         let match = pattern.exec(editor.text);
@@ -131,7 +154,11 @@ export function findDiffText(
         if (matches.length === MAX_MATCHES) return { matches, capped: true };
         const from = match.index;
         const to = from + match[0].length;
-        matches.push({ cell: code, reveal: () => editor.reveal(from, to) });
+        matches.push({
+          cell: code,
+          reveal: (scroll) => editor.reveal(from, to, scroll),
+          sourceMatch: { editor, from, to },
+        });
       }
       continue;
     }
@@ -145,7 +172,7 @@ export function findDiffText(
         ))
     )
       continue;
-    if (code.closest(BLOCKED)) continue;
+    if (code.closest(BLOCKED) || !inFindPane(code)) continue;
     if (columns && code.closest(".gd-diff-columns") !== columns) continue;
     const nodes: { node: Text; start: number; end: number }[] = [];
     let text = "";
@@ -155,7 +182,7 @@ export function findDiffText(
         node.parentElement?.closest(
           "[data-no-newline-at-end-of-file-symbol]",
         ) ||
-        (sourceOnly &&
+        ((sourceOnly || allVisible) &&
           node.parentElement?.closest(`${BLOCKED},button,[role="toolbar"]`))
       )
         continue;
@@ -214,6 +241,73 @@ function paintHighlights() {
   CSS.highlights.set("gd-diff-find-current", current);
 }
 
+// Merge overlapping ranges from independent owners. Active local Find
+// wins over passive matches, but neither owner erases the other's marks.
+const paintedSources = new Map<SourceEditor, SourceFindRange[]>();
+function mergeSourceRanges(ranges: SourceFindRange[]) {
+  const boundaries: { at: number; all: number; active: number }[] = [];
+  for (const { from, to, active } of ranges) {
+    boundaries.push({ at: from, all: 1, active: active ? 1 : 0 });
+    boundaries.push({ at: to, all: -1, active: active ? -1 : 0 });
+  }
+  boundaries.sort((a, b) => a.at - b.at);
+  const merged: SourceFindRange[] = [];
+  let all = 0;
+  let active = 0;
+  let prev = 0;
+  for (const point of boundaries) {
+    if (all > 0 && point.at > prev) {
+      const prior = merged.at(-1);
+      if (prior?.to === prev && prior.active === active > 0)
+        prior.to = point.at;
+      else merged.push({ from: prev, to: point.at, active: active > 0 });
+    }
+    all += point.all;
+    active += point.active;
+    prev = point.at;
+  }
+  return merged;
+}
+
+function paintSourceHighlights() {
+  const editors = new Map<SourceEditor, SourceFindRange[]>();
+  for (const { matches, active } of owners.values()) {
+    for (const [index, match] of matches.entries()) {
+      const source = match.sourceMatch;
+      if (!source?.editor.highlight) continue;
+      const ranges = editors.get(source.editor) ?? [];
+      ranges.push({
+        from: source.from,
+        to: source.to,
+        active: index === active,
+      });
+      editors.set(source.editor, ranges);
+    }
+  }
+  for (const editor of paintedSources.keys()) {
+    if (!editors.has(editor)) {
+      editor.highlight?.([]);
+      paintedSources.delete(editor);
+    }
+  }
+  for (const [editor, ranges] of editors) {
+    const merged = mergeSourceRanges(ranges);
+    const prior = paintedSources.get(editor);
+    if (
+      prior?.length === merged.length &&
+      merged.every(
+        (item, index) =>
+          item.from === prior[index].from &&
+          item.to === prior[index].to &&
+          item.active === prior[index].active,
+      )
+    )
+      continue;
+    paintedSources.set(editor, merged);
+    editor.highlight?.(merged);
+  }
+}
+
 export function highlightDiffMatches(
   owner: string,
   matches: DiffTextMatch[],
@@ -221,6 +315,7 @@ export function highlightDiffMatches(
 ) {
   owners.set(owner, { matches, active });
   paintHighlights();
+  paintSourceHighlights();
   const match = matches[active];
   const cell = match?.range ? match.cell : undefined;
   cell?.classList.add("gd-diff-find-current");
@@ -228,5 +323,6 @@ export function highlightDiffMatches(
     cell?.classList.remove("gd-diff-find-current");
     owners.delete(owner);
     paintHighlights();
+    paintSourceHighlights();
   };
 }

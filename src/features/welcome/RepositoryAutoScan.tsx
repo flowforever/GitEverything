@@ -202,7 +202,10 @@ export function RepositoryAutoScan() {
           setShowResults(open);
         }}
       >
-        <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[48rem]">
+        <DialogContent
+          staticPosition
+          className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[48rem]"
+        >
           <DialogHeader className="shrink-0 border-b px-5 py-4">
             <DialogTitle className="pr-8">{t("Auto Scan results")}</DialogTitle>
             <DialogDescription className="break-all pr-8">

@@ -82,11 +82,11 @@ export function NavRail({
                 aria-current={active ? "page" : undefined}
                 onClick={() => onSelect(item.id)}
                 className={cn(
-                  "block w-full px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "block w-full rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   variant === "settings" &&
                     "flex min-h-8 items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-[13px]",
                   variant === "settings" && active
-                    ? "border-primary/25 bg-primary/12 font-semibold text-primary"
+                    ? "border-transparent bg-primary/10 font-semibold text-primary"
                     : active
                       ? item.destructive
                         ? "bg-destructive/10 font-medium text-destructive"

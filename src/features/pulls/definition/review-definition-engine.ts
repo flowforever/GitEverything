@@ -1,13 +1,17 @@
 import ts from "typescript";
+import { focusDeclaredExport, focusExplicitReExport } from "./focus-export";
+import { focusImportedSymbol, type ImportRoute } from "./focus-import";
 import {
   DEFINITION_FILE_RE,
   type ReviewDefinitionInput,
   type ReviewDefinitionResult,
 } from "./review-definition-types";
+import { createSourceMapping } from "./review-source-mapping";
 
 import {
   bareWorkspacePackage,
   isWorkspaceManifest,
+  MAX_DEFINITION_WORKSPACE_MANIFESTS,
   resolveWorkspaceModule,
 } from "./review-workspace-resolution";
 
@@ -74,8 +78,110 @@ function packageImportAt(
   return { packageName, specifier };
 }
 
+/**
+ * The checker can establish a lexical binding or an explicitly declared
+ * this-member without resolving unrelated imports. Only accept a unique
+ * declaration in this exact file that agrees with the language-service target.
+ */
+function provenLocalTarget(
+  program: ts.Program | undefined,
+  filePath: string,
+  offset: number,
+  targets: ReviewDefinitionResult["targets"],
+) {
+  const file = program?.getSourceFile(filePath);
+  if (!program || !file || targets.length !== 1) return false;
+  function identifierAt(node: ts.Node): ts.Identifier | undefined {
+    if (offset < node.getStart(file) || offset >= node.getEnd())
+      return undefined;
+    return ts.isIdentifier(node) ? node : node.forEachChild(identifierAt);
+  }
+  const identifier = identifierAt(file);
+  if (!identifier) return false;
+  const symbol = program.getTypeChecker().getSymbolAtLocation(identifier);
+  const declarations = symbol?.declarations;
+  if (!declarations || declarations.length !== 1) return false;
+  const declaration = declarations[0];
+  if (declaration.getSourceFile() !== file) return false;
+  const name = (declaration as ts.NamedDeclaration).name;
+  if (!name || !ts.isIdentifier(name)) return false;
+  const target = targets[0];
+  const pos = file.getLineAndCharacterOfPosition(name.getStart(file));
+  if (
+    target.path !== relative(filePath) ||
+    target.line !== pos.line + 1 ||
+    target.column !== pos.character
+  )
+    return false;
+
+  if (
+    ts.isPropertyAccessExpression(identifier.parent) &&
+    identifier.parent.name === identifier
+  ) {
+    // A property reached through an inferred/imported object is provisional.
+    // Only a direct member of the enclosing class on this is independent of
+    // unresolved heritage; inherited members still take the complete path.
+    if (identifier.parent.expression.kind !== ts.SyntaxKind.ThisKeyword)
+      return false;
+    if (
+      !ts.isPropertyDeclaration(declaration) &&
+      !ts.isMethodDeclaration(declaration)
+    )
+      return false;
+    let scope: ts.Node | undefined = identifier.parent;
+    while (scope && !ts.isClassLike(scope)) scope = scope.parent;
+    return !!scope && declaration.parent === scope;
+  }
+
+  if (
+    !ts.isVariableDeclaration(declaration) &&
+    !ts.isParameter(declaration) &&
+    !ts.isBindingElement(declaration) &&
+    !ts.isFunctionDeclaration(declaration)
+  )
+    return false;
+  if (ts.isQualifiedName(identifier.parent)) return false;
+  // File-level declarations in scripts can merge with other scripts. Limit
+  // the shortcut to function scopes and external modules.
+  let scope: ts.Node | undefined = declaration.parent;
+  while (scope && scope !== file) {
+    if (ts.isFunctionLike(scope)) return true;
+    scope = scope.parent;
+  }
+  return ts.isExternalModule(file);
+}
+
 export function resolveReviewDefinition(
   input: ReviewDefinitionInput,
+): ReviewDefinitionResult {
+  const focused = focusImportedSymbol(input);
+  if (focused) {
+    const result = resolveSnapshotDefinition(focused, focused.importedExport);
+    // The narrowed consumer never supplies a target in its synthetic source.
+    // On uncertainty, do not substitute a different package: fall back to
+    // the complete immutable snapshot program.
+    const targets = result.targets.filter(
+      (target) => target.path !== input.path,
+    );
+    if (
+      focused.importedExport.moduleOnly ||
+      result.read.length ||
+      targets.length ||
+      result.missingConfigPackages?.length ||
+      result.workspacePackageUnavailable ||
+      result.unresolvedPackageImport
+    )
+      return {
+        ...result,
+        targets,
+      };
+  }
+  return resolveSnapshotDefinition(input);
+}
+
+function resolveSnapshotDefinition(
+  input: ReviewDefinitionInput,
+  focusedImport?: ImportRoute,
 ): ReviewDefinitionResult {
   const read = new Set<string>();
   const targets: ReviewDefinitionResult["targets"] = [];
@@ -112,6 +218,46 @@ export function resolveReviewDefinition(
   if (line !== input.lineText || input.column >= line.length)
     return { read: [], targets };
 
+  const host = {
+    directoryExists: (path: string) =>
+      directories.has(path.replace(/\/$/, "") || "/"),
+    fileExists,
+    readFile: load,
+    useCaseSensitiveFileNames: () => true,
+  };
+  let packageCatalog:
+    | { roots: Map<string, string[]>; complete: boolean }
+    | undefined;
+  function workspaceCatalog() {
+    if (packageCatalog) return packageCatalog;
+    const roots = new Map<string, string[]>();
+    const manifests = input.paths.filter(isWorkspaceManifest);
+    let complete = manifests.length <= MAX_DEFINITION_WORKSPACE_MANIFESTS;
+    if (complete) {
+      for (const path of manifests) {
+        const body = load(absolute(path));
+        if (body === undefined) {
+          complete = false;
+          continue;
+        }
+        try {
+          const name = JSON.parse(body)?.name;
+          if (typeof name !== "string") continue;
+          const locations = roots.get(name) ?? [];
+          locations.push(absolute(path.slice(0, path.lastIndexOf("/") + 1)));
+          roots.set(name, locations);
+        } catch {
+          complete = false;
+        }
+      }
+    }
+    packageCatalog = { roots, complete };
+    return packageCatalog;
+  }
+  const sourceMapping = createSourceMapping(input.paths, host, (name) => {
+    const catalog = workspaceCatalog();
+    return catalog.complete ? (catalog.roots.get(name) ?? []) : [];
+  });
   const defaults: ts.CompilerOptions = {
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
@@ -134,24 +280,8 @@ export function resolveReviewDefinition(
   let options = defaults;
   if (configPath !== undefined) {
     const config = absolute(configPath);
-    const text = load(config);
-    if (text !== undefined) {
-      const parsed = ts.parseConfigFileTextToJson(config, text);
-      if (parsed.error) return { read: [...read], targets };
-      const result = ts.parseJsonConfigFileContent(
-        parsed.config,
-        {
-          readFile: load,
-          fileExists,
-          readDirectory: () => [],
-          useCaseSensitiveFileNames: true,
-        },
-        config.slice(0, config.lastIndexOf("/")),
-        defaults,
-        config,
-      );
-      options = result.options;
-    }
+    const result = sourceMapping.parseConfig(config, defaults);
+    if (result) options = result.options;
   }
   // This is a read-only in-memory project. Do not load plugins, typings from the
   // developer machine, or default-library files not tracked in this snapshot.
@@ -163,37 +293,27 @@ export function resolveReviewDefinition(
     plugins: [],
     noEmit: true,
   };
-  const host = {
-    directoryExists: (path: string) =>
-      directories.has(path.replace(/\/$/, "") || "/"),
-    fileExists,
-    readFile: load,
-    useCaseSensitiveFileNames: () => true,
-  };
-  let workspacePackages: Map<string, string[]> | undefined;
-  function packageRoots() {
-    if (workspacePackages) return workspacePackages;
-    workspacePackages = new Map();
-    const manifests = input.paths.filter(isWorkspaceManifest);
-    // Do not choose a supposedly unique package from a truncated catalog.
-    if (manifests.length > 32) return workspacePackages;
-    const loaded = manifests.map(
-      (path) => [path, load(absolute(path))] as const,
-    );
-    if (loaded.some(([, body]) => body === undefined)) return workspacePackages;
-    for (const [path, body] of loaded) {
-      if (body === undefined) continue;
-      try {
-        const name = JSON.parse(body)?.name;
-        if (typeof name !== "string") continue;
-        const roots = workspacePackages.get(name) ?? [];
-        roots.push(absolute(path.slice(0, path.lastIndexOf("/") + 1)));
-        workspacePackages.set(name, roots);
-      } catch {
-        // A malformed package.json cannot resolve exports in this snapshot.
-      }
+  const requestedExports = new Map<string, string>();
+  const focusedRoutes = new Map<string, ImportRoute>();
+  let moduleTarget: string | undefined;
+  if (focusedImport) focusedRoutes.set(absolute(input.path), focusedImport);
+  function followFocusedRoute(
+    result: ts.ResolvedModuleWithFailedLookupLocations,
+    containing: string,
+    specifier: string,
+  ) {
+    const route = focusedRoutes.get(containing);
+    const next = result.resolvedModule?.resolvedFileName;
+    // A reached module is only narrowed for this single exact symbol chain.
+    if (
+      route?.specifier === specifier &&
+      next &&
+      next !== absolute(input.path)
+    ) {
+      if (route.moduleOnly) moduleTarget = next;
+      else requestedExports.set(next, route.exportName);
     }
-    return workspacePackages;
+    return result;
   }
   const service = ts.createLanguageService({
     ...host,
@@ -202,9 +322,23 @@ export function resolveReviewDefinition(
     getScriptVersion: () => "0",
     getScriptSnapshot: (path) => {
       const text = load(path);
-      return text === undefined
-        ? undefined
-        : ts.ScriptSnapshot.fromString(text);
+      if (text === undefined) return undefined;
+      // Module navigation needs the exact resolved blob, not its dependencies.
+      // The target text is still read and displayed unmodified.
+      if (path === moduleTarget)
+        return ts.ScriptSnapshot.fromString("export {};");
+      const requested = requestedExports.get(path);
+      if (requested !== undefined) {
+        const narrowed = focusExplicitReExport(path, text, requested);
+        if (narrowed) {
+          focusedRoutes.set(path, narrowed.next);
+          return ts.ScriptSnapshot.fromString(narrowed.text);
+        }
+        const declared = focusDeclaredExport(path, text, requested);
+        if (declared !== undefined)
+          return ts.ScriptSnapshot.fromString(declared);
+      }
+      return ts.ScriptSnapshot.fromString(text);
     },
     getCurrentDirectory: () => root,
     getDefaultLibFileName: () => "/lib.d.ts",
@@ -216,7 +350,7 @@ export function resolveReviewDefinition(
           name,
           containing,
           opts,
-          host,
+          sourceMapping.host,
           undefined,
           undefined,
           mode,
@@ -227,25 +361,82 @@ export function resolveReviewDefinition(
           (direct.resolvedModule &&
             !direct.resolvedModule.resolvedFileName.includes("/node_modules/"))
         )
-          return direct;
+          return followFocusedRoute(
+            sourceMapping.redirect(direct),
+            containing,
+            name,
+          );
+        const catalog = workspaceCatalog();
+        const locations = catalog.roots.get(pkg);
+        // An internal package with missing source (or an incomplete inventory)
+        // must not fall back to an identically named, unrelated checkout.
+        if (!catalog.complete) return { resolvedModule: undefined };
+        if (!locations)
+          return followFocusedRoute(
+            sourceMapping.redirect(direct),
+            containing,
+            name,
+          );
         const workspace = resolveWorkspaceModule(
           name,
           root,
-          packageRoots().get(pkg) ?? [],
+          locations,
           opts,
-          host,
+          sourceMapping.host,
           mode,
         );
-        return workspace?.resolvedModule ? workspace : direct;
+        return followFocusedRoute(
+          sourceMapping.redirect(workspace ?? { resolvedModule: undefined }),
+          containing,
+          name,
+        );
       }),
   });
   let unresolvedPackageImport: ReviewDefinitionResult["unresolvedPackageImport"];
+  let workspacePackageUnavailable: ReviewDefinitionResult["workspacePackageUnavailable"];
   try {
     const definitions =
       service.getDefinitionAtPosition(
         absolute(input.path),
         start + input.column,
       ) ?? [];
+    if (focusedImport?.moduleOnly) {
+      if (moduleTarget) {
+        const path = relative(moduleTarget);
+        const text = path === null ? undefined : load(moduleTarget);
+        if (path !== null && text !== undefined) {
+          targets.push({
+            path,
+            line: 1,
+            column: 0,
+            name: focusedImport.specifier,
+          });
+        }
+      } else if (!read.size) {
+        const packageName = bareWorkspacePackage(focusedImport.specifier);
+        if (packageName && !focusedImport.specifier.startsWith("node:")) {
+          const catalog = workspaceCatalog();
+          if (catalog.roots.has(packageName))
+            workspacePackageUnavailable = "internal";
+          else if (!catalog.complete)
+            workspacePackageUnavailable = "incomplete";
+          else
+            unresolvedPackageImport = {
+              packageName,
+              specifier: focusedImport.specifier,
+            };
+        }
+      }
+      return {
+        read: [...read],
+        targets: read.size ? [] : targets,
+        ...(sourceMapping.missingConfigPackages.size
+          ? { missingConfigPackages: [...sourceMapping.missingConfigPackages] }
+          : {}),
+        ...(workspacePackageUnavailable ? { workspacePackageUnavailable } : {}),
+        ...(unresolvedPackageImport ? { unresolvedPackageImport } : {}),
+      };
+    }
     for (const def of definitions) {
       const path = relative(def.fileName);
       if (path === null || !paths.has(path)) continue;
@@ -263,12 +454,30 @@ export function resolveReviewDefinition(
         name: def.name,
       });
     }
-    if (!targets.length && !read.size)
-      unresolvedPackageImport = packageImportAt(
+    if (
+      read.size &&
+      provenLocalTarget(
+        service.getProgram(),
+        absolute(input.path),
+        start + input.column,
+        targets,
+      )
+    )
+      return { read: [], targets };
+    if (!targets.length && !read.size) {
+      const imported = packageImportAt(
         service.getProgram(),
         absolute(input.path),
         start + input.column,
       );
+      if (imported) {
+        const catalog = workspaceCatalog();
+        if (catalog.roots.has(imported.packageName))
+          workspacePackageUnavailable = "internal";
+        else if (!catalog.complete) workspacePackageUnavailable = "incomplete";
+        else unresolvedPackageImport = imported;
+      }
+    }
   } finally {
     service.dispose();
   }
@@ -276,6 +485,10 @@ export function resolveReviewDefinition(
   return {
     read: [...read],
     targets: read.size ? [] : targets,
+    ...(sourceMapping.missingConfigPackages.size
+      ? { missingConfigPackages: [...sourceMapping.missingConfigPackages] }
+      : {}),
+    ...(workspacePackageUnavailable ? { workspacePackageUnavailable } : {}),
     ...(unresolvedPackageImport ? { unresolvedPackageImport } : {}),
   };
 }

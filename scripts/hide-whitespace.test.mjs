@@ -1023,12 +1023,17 @@ function rosterSites(rel, text) {
   return sites;
 }
 
+const SEARCH_PATCH = "src/features/repository/repo-keyword-search.ts";
+
 function pinRoster(files) {
   let calls = 0;
+  let searchCalls = 0;
   let keys = 0;
   for (const [rel, text] of files) {
     if (rel.startsWith("src/lib/git/api/")) continue;
-    calls += rosterSites(rel, text).length;
+    const sites = rosterSites(rel, text).length;
+    if (rel === SEARCH_PATCH) searchCalls += sites;
+    else calls += sites;
     const masked = maskNonCode(text, rel.endsWith(".tsx"));
     for (const m of masked.matchAll(/queryKey: \[/g)) {
       const open = m.index + "queryKey: ".length;
@@ -1042,9 +1047,32 @@ function pinRoster(files) {
   }
   if (calls !== 6)
     throw new Error(`expected 6 view-diff fetch sites, found ${calls}`);
+  if (searchCalls !== 2)
+    throw new Error(
+      `expected 2 keyword search fetch sites, found ${searchCalls}`,
+    );
   if (keys !== 6)
     throw new Error(`expected 6 file-diff key literals, found ${keys}`);
 }
+
+// Search-only reads deliberately use a complete patch; the display preference
+// remains independent. Keep both search fetches in the same guarded roster,
+// and pin their explicit mode separately from the six displayed/cached diffs.
+function pinSearchPatchMode(text) {
+  const search = bodyOf(text, "function readPatch(", false);
+  once(search, "const hide = false;");
+  assert.equal(rosterSites("repo-keyword-search.ts", search).length, 2);
+}
+
+test("keyword search reads and validates complete patches irrespective of display mode", () => {
+  const text = source(SEARCH_PATCH);
+  pinSearchPatchMode(text);
+  red(
+    pinSearchPatchMode,
+    swap(text, "const hide = false;", "const hide = true;"),
+    "the search ignores whitespace-only edits",
+  );
+});
 
 test("every view-diff fetch rides readViewDiff and keys on the mode", () => {
   const files = srcFiles();
@@ -1066,9 +1094,9 @@ test("every view-diff fetch rides readViewDiff and keys on the mode", () => {
     pinRoster,
     new Map(files).set(
       wtv,
-      `${view}\nexport const extra = () => readViewDiff(false, (iw) => gitDiffFile("r", "p", false, false, iw));\n`,
+      `${view}\nexport const extra = (hide) => readViewDiff(hide, (iw) => gitDiffFile("r", "p", false, false, iw));\n`,
     ),
-    "a seventh fetch site",
+    "a seventh view fetch site",
   );
   red(
     pinRoster,
@@ -1114,7 +1142,7 @@ test("every fetch site: the mode goes first and the flag reaches the api", () =>
       controls++;
     }
   }
-  assert.equal(controls, 6);
+  assert.equal(controls, 8);
   const wtv = "src/features/sessions/WorktreeChangesView.tsx";
   assert.throws(
     () =>

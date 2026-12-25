@@ -27,12 +27,11 @@ function sideLine(row: Element, side: "old" | "new") {
   return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
-export function readReviewDefinitionPosition(
+export function readReviewDefinitionContext(
   host: HTMLElement,
   node: Node,
-  offset: number,
   localIdentity?: string,
-): ReviewDefinitionPosition | null {
+) {
   const element = node instanceof Element ? node : node.parentElement;
   const island = element?.closest<HTMLElement>(code);
   const marker = island?.closest<HTMLElement>("[data-diff-file-path]");
@@ -50,7 +49,7 @@ export function readReviewDefinitionPosition(
   const cell = island.closest(
     '[data-side="old"],[data-side="new"],.diff-line-old-content,.diff-line-new-content',
   );
-  const side =
+  const side: "old" | "new" =
     cell?.getAttribute("data-side") === "old" ||
     cell?.classList.contains("diff-line-old-content") ||
     (row && !cell && sideLine(row, "new") === null)
@@ -62,8 +61,29 @@ export function readReviewDefinitionPosition(
         marker.dataset.diffOldFilePath ??
         shownPath)
       : (marker.dataset.diffAfterPath ?? shownPath);
-  if (!path) return null;
+  if (!path || (row && sideLine(row, side) === null)) return null;
   if (island.classList.contains("cm-line")) return null;
+  return {
+    island,
+    row,
+    path,
+    shownPath,
+    side,
+    paintedHead,
+    paintedBefore: marker.dataset.diffBeforeRevision,
+  };
+}
+
+export function readReviewDefinitionPosition(
+  host: HTMLElement,
+  node: Node,
+  offset: number,
+  localIdentity?: string,
+): ReviewDefinitionPosition | null {
+  const context = readReviewDefinitionContext(host, node, localIdentity);
+  if (!context) return null;
+  const { island, row, path, shownPath, side, paintedHead, paintedBefore } =
+    context;
   const prefix = document.createRange();
   prefix.selectNodeContents(island);
   prefix.setEnd(node, offset);
@@ -84,6 +104,6 @@ export function readReviewDefinitionPosition(
     lineText,
     side,
     paintedHead,
-    paintedBefore: marker.dataset.diffBeforeRevision,
+    paintedBefore,
   };
 }

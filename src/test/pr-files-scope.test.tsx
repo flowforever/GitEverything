@@ -118,17 +118,20 @@ describe("MR file scope", () => {
   it("uses icon controls to switch layout independently of file scope", async () => {
     const user = userEvent.setup();
     await mount();
-    const flat = screen.getByRole("button", { name: "Flat" });
-    const tree = screen.getByRole("button", { name: "Tree" });
+    const layout = screen.getByRole("button", { name: "Switch to flat list" });
     const scope = screen.getByRole("button", {
       name: "File scope: MR changes",
     });
-    expect(flat.textContent).toBe("");
-    expect(tree.textContent).toBe("");
-    expect(tree).toHaveAttribute("aria-pressed", "true");
+    expect(layout.textContent).toBe("");
+    expect(
+      screen.queryByRole("button", { name: "Switch to folder tree" }),
+    ).toBeNull();
 
-    await user.click(flat);
-    expect(flat).toHaveAttribute("aria-pressed", "true");
+    await user.click(layout);
+    expect(screen.getByRole("button", { name: "Switch to folder tree" })).toBe(
+      layout,
+    );
+    expect(layout).toHaveFocus();
     expect(scope).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("treeitem", { name: "src" })).toBeNull();
     expect(
@@ -137,7 +140,7 @@ describe("MR file scope", () => {
     expect(snapshot).not.toHaveBeenCalled();
 
     await user.click(scope);
-    expect(flat).toHaveAttribute("aria-pressed", "true");
+    expect(layout).toHaveAccessibleName("Switch to folder tree");
     const unchanged = await screen.findByRole("treeitem", {
       name: /src\/context.ts/,
     });
@@ -146,8 +149,9 @@ describe("MR file scope", () => {
       await screen.findByRole("region", { name: "Source of src/context.ts" }),
     ).toBeVisible();
 
-    await user.click(tree);
-    expect(tree).toHaveAttribute("aria-pressed", "true");
+    layout.focus();
+    await user.keyboard("{Enter}");
+    expect(layout).toHaveAccessibleName("Switch to flat list");
     expect(scope).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("treeitem", { name: "src" })).toHaveAttribute(
       "aria-expanded",
@@ -170,7 +174,9 @@ describe("MR file scope", () => {
       await screen.findByRole("menuitem", { name: "Copy file path" }),
     );
     expect(await navigator.clipboard.readText()).toBe("src/changed.ts");
-    await user.click(screen.getByRole("button", { name: "Flat" }));
+    await user.click(
+      screen.getByRole("button", { name: "Switch to flat list" }),
+    );
     await user.click(
       screen.getByRole("button", { name: "File scope: MR changes" }),
     );
@@ -222,9 +228,21 @@ describe("MR file scope", () => {
       name: "File scope: MR changes",
     });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "changes",
+    );
+    expect(toggle).not.toHaveClass("bg-secondary");
+    expect(toggle).not.toHaveClass("bg-background");
     expect(snapshot).not.toHaveBeenCalled();
     expect(screen.queryByRole("treeitem", { name: /context.ts/ })).toBeNull();
     await user.click(toggle);
+    expect(toggle.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "all",
+    );
+    expect(toggle).not.toHaveClass("bg-secondary");
+    expect(toggle).not.toHaveClass("bg-background");
     await expandSourceFolder();
 
     const context = await screen.findByRole("treeitem", { name: /context.ts/ });

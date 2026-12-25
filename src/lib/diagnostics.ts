@@ -1,7 +1,82 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
-// Only event codes cross this boundary, never an error or event payload.
+// Only allowlisted event codes and bounded telemetry cross this boundary;
+// never an error message, file path, source code or API payload.
 type DiagnosticEvent =
+  | "agent_activity_read_failed"
+  | "agent_activity_read_empty"
+  | "agent_activity_read_files"
+  | "agent_activity_read_observed"
+  | "agent_activity_read_session_only"
+  | "agent_session_open_started"
+  | "agent_session_open_succeeded"
+  | "agent_session_open_failed"
+  | "file_scope_changes_started"
+  | "file_scope_all_started"
+  | "file_scope_selected"
+  | "file_scope_blocked"
+  | "file_tree_expand_started"
+  | "file_tree_collapse_started"
+  | "file_tree_reveal_started"
+  | "file_tree_reveal_missing"
+  | "file_tree_updated"
+  | "repo_sidebar_collapse_started"
+  | "repo_sidebar_expand_started"
+  | "repo_sidebar_saved"
+  | "repo_sidebar_save_failed"
+  | "work_layout_horizontal_started"
+  | "work_layout_vertical_started"
+  | "work_layout_compact_started"
+  | "work_layout_saved"
+  | "work_layout_save_failed"
+  | "file_height_single_started"
+  | "file_height_continuous_started"
+  | "file_height_saved"
+  | "file_height_storage_failed"
+  | "diff_toolbar_full_started"
+  | "diff_toolbar_diff_started"
+  | "diff_toolbar_selection_requested"
+  | "diff_toolbar_syntax_started"
+  | "diff_toolbar_syntax_saved"
+  | "diff_toolbar_syntax_failed"
+  | "diff_toolbar_options_started"
+  | "diff_toolbar_options_opened"
+  | "diff_toolbar_layout_started"
+  | "diff_toolbar_layout_saved"
+  | "diff_toolbar_layout_failed"
+  | "diff_toolbar_whitespace_started"
+  | "diff_toolbar_whitespace_saved"
+  | "diff_toolbar_whitespace_failed"
+  | "diff_toolbar_copy_started"
+  | "diff_toolbar_copy_succeeded"
+  | "diff_toolbar_copy_failed"
+  | "source_image_zoom_started"
+  | "source_image_zoom_opened"
+  | "source_svg_text_started"
+  | "source_svg_image_started"
+  | "source_svg_view_selected"
+  | "file_find_open_started"
+  | "file_find_opened"
+  | "file_find_open_blocked"
+  | "source_caret_focus_started"
+  | "source_caret_focus_ready"
+  | "conversation_image_preview_started"
+  | "conversation_image_preview_opened"
+  | "conversation_description_collapse_started"
+  | "conversation_description_expand_started"
+  | "conversation_description_toggled"
+  | "conversation_description_copy_started"
+  | "conversation_description_copy_succeeded"
+  | "conversation_description_copy_failed"
+  | "conversation_discussions_started"
+  | "conversation_activity_started"
+  | "conversation_scope_selected"
+  | "conversation_thread_collapse_started"
+  | "conversation_thread_expand_started"
+  | "conversation_thread_toggled"
+  | "conversation_thread_copy_started"
+  | "conversation_thread_copy_succeeded"
+  | "conversation_thread_copy_failed"
   | "update_available"
   | "update_not_available"
   | "update_check_failed"
@@ -14,9 +89,184 @@ type DiagnosticEvent =
   | "release_notes_api_failed"
   | "release_notes_feed_loaded"
   | "release_notes_feed_failed"
-  | "ui_error";
+  | "ui_error"
+  | "browser_hosts_api_loaded"
+  | "browser_hosts_api_failed"
+  | "browser_mr_api_loaded"
+  | "browser_mr_api_failed"
+  | "browser_handoff_cancelled"
+  | "browser_install_started"
+  | "browser_install_succeeded"
+  | "browser_install_failed"
+  | "browser_remove_started"
+  | "browser_remove_succeeded"
+  | "browser_remove_failed"
+  | "browser_settings_started"
+  | "browser_settings_succeeded"
+  | "browser_settings_failed"
+  | "browser_handoff_started"
+  | "browser_handoff_succeeded"
+  | "browser_handoff_failed"
+  | "shell_folder_received"
+  | "shell_folder_rejected"
+  | "shell_folder_open_started"
+  | "shell_folder_open_requested"
+  | "shell_folder_open_not_requested"
+  | "shell_folder_open_failed"
+  | "shell_folder_api_failed"
+  | "browser_status_loaded"
+  | "browser_status_failed"
+  | "browser_copy_started"
+  | "browser_copy_succeeded"
+  | "browser_copy_failed"
+  | "gitlab_attachment_api_loaded"
+  | "gitlab_attachment_api_failed"
+  | "gitlab_attachment_api_refused"
+  | "gitlab_attachment_api_too_large"
+  | "gitlab_attachment_api_not_image";
 
 export function recordDiagnostic(event: DiagnosticEvent) {
   if (!isTauri()) return;
   void invoke("record_diagnostic_event", { event }).catch(() => undefined);
+}
+
+const navigationModes = [
+  "definition",
+  "import",
+  "references",
+  "quick_open",
+  "peek",
+] as const;
+const navigationStages = [
+  "hover",
+  "start",
+  "snapshot",
+  "read",
+  "resolve",
+  "worker",
+  "source",
+  "result",
+  "api_listing",
+  "api_file",
+  "api_comparison",
+  "api_settings",
+  "api_package_source",
+] as const;
+const navigationOutcomes = [
+  "started",
+  "progress",
+  "success",
+  "failed",
+  "partial",
+  "cancelled",
+] as const;
+const navigationReasons = [
+  "timeout",
+  "file_limit",
+  "manifest_limit",
+  "char_limit",
+  "round_limit",
+  "no_progress",
+  "snapshot_unavailable",
+  "snapshot_mismatch",
+  "unsupported",
+  "worker_failed",
+  "read_failed",
+  "no_definition",
+  "no_references",
+  "workspace_package_unavailable",
+  "external_source_unavailable",
+  "source_picker",
+  "unknown",
+] as const;
+
+export type NavigationDiagnostic = {
+  mode: (typeof navigationModes)[number];
+  stage: (typeof navigationStages)[number];
+  outcome: (typeof navigationOutcomes)[number];
+  reason?: (typeof navigationReasons)[number];
+  elapsedMs?: number;
+  reads?: number;
+  manifests?: number;
+  chars?: number;
+  rounds?: number;
+  targets?: number;
+};
+
+function bounded(value: number | undefined, max: number) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(0, Math.floor(value)))
+    : undefined;
+}
+
+/**
+ * Record a navigation action or an aggregate API stage, never a file-by-file
+ * payload. Explicitly project known fields so an object with extra properties
+ * cannot leak source text or repository paths into the native IPC.
+ */
+export function recordNavigationDiagnostic(diagnostic: NavigationDiagnostic) {
+  if (!isTauri()) return;
+  const { mode, stage, outcome, reason } = diagnostic;
+  if (
+    !navigationModes.includes(mode) ||
+    !navigationStages.includes(stage) ||
+    !navigationOutcomes.includes(outcome) ||
+    (reason !== undefined && !navigationReasons.includes(reason))
+  )
+    return;
+  const navigation = {
+    mode,
+    stage,
+    outcome,
+    reason,
+    elapsed_ms: bounded(diagnostic.elapsedMs, 3_600_000),
+    reads: bounded(diagnostic.reads, 16_384),
+    manifests: bounded(diagnostic.manifests, 16_384),
+    chars: bounded(diagnostic.chars, 20_000_000),
+    rounds: bounded(diagnostic.rounds, 1024),
+    targets: bounded(diagnostic.targets, 16_384),
+  };
+  void invoke("record_diagnostic_event", { event: { navigation } }).catch(
+    () => undefined,
+  );
+}
+
+/** One aggregate per Markdown image loading pass, not one record per image. */
+export function recordMarkdownImageDiagnostic(
+  stage: "start" | "result" | "cancelled",
+  elapsedMs: number,
+  total: number,
+  loaded: number,
+) {
+  if (!isTauri()) return;
+  const markdown_image = {
+    stage,
+    elapsed_ms: bounded(elapsedMs, 3_600_000),
+    total: bounded(total, 16_384),
+    loaded: bounded(loaded, 16_384),
+  };
+  void invoke("record_diagnostic_event", { event: { markdown_image } }).catch(
+    () => undefined,
+  );
+}
+
+const previewStages = ["switch", "read", "resize"] as const;
+const previewModes = ["raw", "preview", "old", "diff"] as const;
+const previewOutcomes = ["started", "success", "failed", "too_large"] as const;
+/** Fixed schema; no repository data or Markdown bytes cross IPC. */
+export function recordMarkdownPreviewDiagnostic(
+  stage: (typeof previewStages)[number],
+  mode: (typeof previewModes)[number],
+  outcome: (typeof previewOutcomes)[number],
+) {
+  if (
+    !isTauri() ||
+    !previewStages.includes(stage) ||
+    !previewModes.includes(mode) ||
+    !previewOutcomes.includes(outcome)
+  )
+    return;
+  void invoke("record_diagnostic_event", {
+    event: { markdown_preview: { stage, mode, outcome } },
+  }).catch(() => undefined);
 }

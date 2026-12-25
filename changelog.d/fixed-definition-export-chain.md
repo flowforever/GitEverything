@@ -1,0 +1,1 @@
+- Open import paths directly at their resolved module and follow explicit imported names, re-exports, and unique directly exported declarations without loading unrelated modules. Distinguish unavailable or unsupported snapshot blobs from failed API requests in navigation diagnostics.

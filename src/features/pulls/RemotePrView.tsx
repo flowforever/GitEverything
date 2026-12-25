@@ -19,7 +19,6 @@ import {
   PencilSimpleIcon,
   RobotIcon,
   SparkleIcon,
-  UserIcon,
   WarningIcon,
   XCircleIcon,
   XIcon,
@@ -114,6 +113,7 @@ import {
   type DiffFindHandle,
   DiffTextSearch,
 } from "@/features/diff/DiffTextSearch";
+import { PersistentReviewSearchHighlights } from "@/features/diff/PersistentReviewSearchHighlights";
 import { AssigneesPopover } from "@/features/issues/IssueMetaPickers";
 import {
   ReviewJiraProvider,
@@ -329,6 +329,7 @@ import { useRetained } from "@/lib/use-retained";
 import { cn } from "@/lib/utils";
 import { ChecksRollup } from "./ChecksRollup";
 import { LinkedIssuesField } from "./LinkedIssuesField";
+import { MergePrDialog } from "./MergePrDialog";
 import { mergeStripArm } from "./merge-strip-arm";
 import { parseMrChatIdentity } from "./mr-chat/context";
 import { MrChatPane } from "./mr-chat/MrChatPane";
@@ -342,7 +343,12 @@ import { PendingReviewStrip } from "./PendingReviewStrip";
 import { PrActivityFeed, usePrThreadClaims } from "./PrActivityFeed";
 import { PrCommitDetail } from "./PrCommitDetail";
 import { usePrFollowFileContent } from "./PrContinuousFiles";
-import { PrDiffSearch, type PrDiffSearchHandle } from "./PrDiffSearch";
+import { PrConversationDescription } from "./PrConversationDescription";
+import {
+  type MinimizedReviewSearch,
+  PrDiffSearch,
+  type PrDiffSearchHandle,
+} from "./PrDiffSearch";
 import {
   blockedMergeLine,
   gitlabBlockedLine,
@@ -361,17 +367,14 @@ import {
   plainCheckoutTarget,
 } from "./PrWorktreeCheckout";
 import { prSectionAnswered } from "./pr-section-answered";
-import {
-  MergePrDialog,
-  MrTimeTracking,
-  PrFilesPane,
-} from "./RemotePrViewParts";
+import { MrTimeTracking, PrFilesPane } from "./RemotePrViewParts";
 import {
   DISCARD_RESOLVE_CONFIRM,
   ResolveRemotePrView,
 } from "./ResolveRemotePrView";
 import { ReviewComposer } from "./ReviewComposer";
 import { ReviewersPopover, userRefHint } from "./ReviewersPopover";
+import { ReviewNavMetadata } from "./ReviewNavMetadata";
 import { ReviewOpenLocally } from "./ReviewOpenLocally";
 import { ReviewThreadsBlock, type SuggestionApply } from "./ReviewThreads";
 import { repoReviewDocument } from "./repo-review-document";
@@ -3640,6 +3643,50 @@ export function RemotePrView({
   // survives an arm swap and the hold dims whichever arm the held PR showed.
   const chatCodeHostRef = useRef<HTMLDivElement>(null);
   const reviewSearchRef = useRef<HTMLDivElement>(null);
+  const reviewSearchKey = JSON.stringify([
+    repoPath,
+    lens,
+    shownNumber,
+    visibleComparisonKey,
+    fileHeadSha,
+  ]);
+  const [persistentSearch, setPersistentSearch] = useState<{
+    key: string;
+    searches: readonly MinimizedReviewSearch[];
+  }>({ key: reviewSearchKey, searches: [] });
+  const searchTerms =
+    persistentSearch.key === reviewSearchKey ? persistentSearch.searches : [];
+  const unchangedScope = useMemo(() => {
+    if (
+      !pr ||
+      pr.filesUnknown ||
+      pr.filesTruncated ||
+      !fileHeadSha ||
+      !FULL_OID_RE.test(fileHeadSha)
+    )
+      return null;
+    const excluded = new Set(fileSections.keys());
+    for (const file of chatChangedFiles) {
+      excluded.add(file.path);
+      if (file.oldPath) excluded.add(file.oldPath);
+    }
+    return {
+      repoPath,
+      number: shownNumber,
+      headSha: fileHeadSha,
+      lens,
+      excluded,
+    };
+  }, [
+    pr,
+    fileHeadSha,
+    fileSections,
+    chatChangedFiles,
+    repoPath,
+    shownNumber,
+    lens,
+  ]);
+
   const pageFind = useRef<DiffFindHandle>(null);
   const allFind = useRef<PrDiffSearchHandle>(null);
   const reviewFindTrigger = useRef<HTMLButtonElement>(null);
@@ -3685,6 +3732,20 @@ export function RemotePrView({
                   }
                 />
               )}
+              {reviewKeyboardActive &&
+                !detailsStale &&
+                searchTerms.length > 0 && (
+                  <PersistentReviewSearchHighlights
+                    contentRef={reviewSearchRef}
+                    scope={
+                      section === "files" ||
+                      (section === "commits" && selectedCommitOid)
+                        ? "diff"
+                        : "review"
+                    }
+                    searches={searchTerms}
+                  />
+                )}
               <div ref={reviewSearchRef} className="contents">
                 <SuppressNestedDiffSearch>
                   <ReviewComparisonContext
@@ -4788,10 +4849,15 @@ export function RemotePrView({
         {/* MR-wide search is independent of the current Review section. */}
         <PrDiffSearch
           ref={allFind}
+          selectionHostRef={reviewSearchRef}
           showTrigger={false}
           returnFocusRef={reviewFindTrigger}
           onReturnToPage={(seed) => pageFind.current?.show(seed)}
-          key={`${repoPath}:${lens}:${shownNumber}:${visibleComparisonKey ?? fileHeadSha ?? ""}`}
+          key={reviewSearchKey}
+          unchangedScope={unchangedScope}
+          onMinimizedSearchesChange={(searches) =>
+            setPersistentSearch({ key: reviewSearchKey, searches })
+          }
           sections={fileSections}
           enabled={
             isSelectedPr && !detailsStale && hold.interactive && !diffStale
@@ -4819,7 +4885,10 @@ export function RemotePrView({
               );
               return false;
             }
-            if (!pr.files.some((file) => file.path === match.path)) {
+            if (
+              match.source !== "unchanged" &&
+              !pr.files.some((file) => file.path === match.path)
+            ) {
               toast.info(
                 "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
               );
@@ -4827,10 +4896,19 @@ export function RemotePrView({
             }
             void chatFiles.onOpenFile(
               `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
-              match.side,
+              match.source === "unchanged" ? undefined : match.side,
             );
             return true;
           }}
+        />
+        <ReviewNavMetadata
+          author={
+            pr.author
+              ? `${provider === "bitbucket" ? "" : "@"}${displayLogin(pr.author).replace(/^@/, "")}`
+              : undefined
+          }
+          source={pr.headRefName}
+          target={pr.baseRefName}
         />
         <div className="review-workbench-nav-actions">
           {chatIdentity && provider && !detailsStale && (
@@ -4851,13 +4929,17 @@ export function RemotePrView({
           <div className="review-workbench-link-group">
             <Button
               variant="ghost"
-              size="xs"
+              size="icon-xs"
               className="review-workbench-mr-link"
-              title={`Open this ${prNoun} in your browser`}
+              aria-label={t(provider === "gitlab" ? "MR Link" : "PR Link")}
+              title={t(
+                provider === "gitlab"
+                  ? "Open MR in browser"
+                  : "Open PR in browser",
+              )}
               onClick={() => openUrl(pr.url)}
             >
-              <ArrowSquareOutIcon data-icon="inline-start" />
-              <span>{provider === "gitlab" ? "MR Link" : "PR Link"}</span>
+              <ArrowSquareOutIcon aria-hidden />
             </Button>
             {pr.url && (
               <CopyIconButton
@@ -4873,25 +4955,6 @@ export function RemotePrView({
         </div>
         <div ref={setChatExpandHost} className="review-workbench-chat-toggle" />
       </nav>
-      <div className="review-workbench-nav-meta">
-        {pr.author && (
-          <span
-            className="review-workbench-nav-author"
-            title={displayLogin(pr.author)}
-          >
-            <UserIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">
-              {provider === "bitbucket" ? "" : "@"}
-              {displayLogin(pr.author).replace(/^@/, "")}
-            </span>
-          </span>
-        )}
-        <span className="review-workbench-nav-branches font-mono">
-          <ReviewBranchCopy branch={pr.headRefName} kind="source" />
-          <ArrowRightIcon aria-label="into" className="size-3 shrink-0" />
-          <ReviewBranchCopy branch={pr.baseRefName} kind="target" />
-        </span>
-      </div>
       <DegradedListNotice
         noun={`this ${prNoun}`}
         degraded={!retainedDocument && detailPane === "content-degraded"}
@@ -5681,30 +5744,11 @@ export function RemotePrView({
             {conversationChrome}
             <div
               key={hold.shownKey}
-              className="space-y-4 px-4 py-3 font-sans sm:px-6"
+              className="review-conversation-content min-w-0 space-y-4 px-4 py-3 font-sans sm:px-6"
             >
-              <div className="group space-y-1.5 border-b pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <h3 className="text-base font-semibold">
-                      {t("Description")}
-                    </h3>
-                    {pr.body.trim() ? (
-                      <Markdown
-                        refs={mentions.refs}
-                        hostedImages={hostedImagesFor(
-                          mentions.refs?.repoPath,
-                          mentions.ghHost,
-                        )}
-                      >
-                        {pr.body}
-                      </Markdown>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No description provided.
-                      </p>
-                    )}
-                  </div>
+              <PrConversationDescription
+                body={() => pr.body}
+                actions={
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
@@ -5748,6 +5792,25 @@ export function RemotePrView({
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                }
+              >
+                <div className="conversation-description-markdown">
+                  {pr.body.trim() ? (
+                    <Markdown
+                      compactImages
+                      refs={mentions.refs}
+                      hostedImages={hostedImagesFor(
+                        mentions.refs?.repoPath,
+                        mentions.ghHost,
+                      )}
+                    >
+                      {pr.body}
+                    </Markdown>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No description provided.
+                    </p>
+                  )}
                 </div>
                 {canReact && (
                   // The counts are a read and stay; only the toggles hold, and the
@@ -5764,7 +5827,7 @@ export function RemotePrView({
                     }
                   />
                 )}
-              </div>
+              </PrConversationDescription>
               {/* Bitbucket-only PR tasks checklist, between the description and the
                   threads. Gated on the flag, and lands with the feed below it. */}
               {canTasks && feedReady && (
@@ -6464,7 +6527,7 @@ export function RemotePrView({
         {({ onCollapse }) => (
           <Suspense
             fallback={
-              <aside className="h-full w-full min-w-0 border-l">
+              <aside className="ge-review-chat-panel h-full w-full min-w-0">
                 <LazyPanelFallback name="MR chat" />
               </aside>
             }

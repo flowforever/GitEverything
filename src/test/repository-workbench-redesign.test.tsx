@@ -2,10 +2,20 @@ import { afterEach, describe, expect, it } from "vitest";
 import { repoReviewDocument } from "@/features/pulls/repo-review-document";
 import { mergeWorktreeFiles } from "@/features/repository/AllWorkingFiles";
 import { readRepoWorkbenchPins } from "@/features/repository/RepoWorkbenchTabs";
+import { workingFileScope } from "@/features/repository/working-file-scope";
 
 const repo = "/tmp/workbench";
 describe("repository workbench", () => {
   afterEach(() => localStorage.removeItem("gitdesktop:repo-workbench-pins"));
+
+  it("initializes clean checkouts in All files and keeps explicit scope through refresh", () => {
+    expect(workingFileScope(undefined, undefined, false)).toBeUndefined();
+    expect(workingFileScope(undefined, true, false)).toBe(true);
+    expect(workingFileScope(undefined, false, false)).toBe(false);
+    expect(workingFileScope(false, true, false)).toBe(false);
+    expect(workingFileScope(true, false, false)).toBe(true);
+    expect(workingFileScope(false, false, true)).toBe(true);
+  });
 
   it("uses a GitLab project namespace and web port for stable Review identity", () => {
     expect(

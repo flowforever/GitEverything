@@ -124,6 +124,24 @@ function repoBody(body: string) {
 }
 
 describe("the viewer opens the candidate the body shows", () => {
+  it("bounds conversation image previews without changing the original viewer source", async () => {
+    const { container } = render(
+      wrap(
+        <Markdown compactImages>
+          {"![Large image](https://example.com/large.png)"}
+        </Markdown>,
+      ),
+    );
+    const el = img(container);
+    expect(el.closest("[data-conversation-image-preview]")).toBeVisible();
+    openShown(el, "https://example.com/large.png");
+    const viewer = await screen.findByRole("dialog", { name: "Large image" });
+    expect(
+      viewer.querySelector("img")?.closest("[data-conversation-image-preview]"),
+    ).toBeNull();
+    expect(await viewerSrc()).toBe("https://example.com/large.png");
+  });
+
   it("a plain srcset-only image opens the density it shows", async () => {
     const { container } = render(
       wrap(

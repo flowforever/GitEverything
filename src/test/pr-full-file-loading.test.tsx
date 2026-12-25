@@ -180,9 +180,41 @@ describe("full file comparison loading and identical versions", () => {
       expect(rendered.querySelector("td.diff-line-old-content") !== null).toBe(
         mode === "split",
       );
+      expect(rendered.querySelector("[data-unchanged-split]") !== null).toBe(
+        mode === "split",
+      );
+      expect(
+        screen.queryByRole("separator", {
+          name: "Resize old and new diff panes",
+        }),
+      ).not.toBeInTheDocument();
       expect(screen.queryByText("No changes to show")).toBeNull();
     },
   );
+
+  it("keeps the resize divider for files with real changes in Split Full file", async () => {
+    comparison.mockResolvedValueOnce({
+      ...pair("export const value = 1;\n"),
+      after: pair("export const value = 2;\n").after,
+      patch: [
+        `diff --git a/${PATH} b/${PATH}`,
+        `--- a/${PATH}`,
+        `+++ b/${PATH}`,
+        "@@ -1 +1 @@",
+        "-export const value = 1;",
+        "+export const value = 2;",
+        "",
+      ].join("\n"),
+    });
+    mountComparison("split");
+    const rendered = await screen.findByRole("group", {
+      name: `Diff of ${PATH}`,
+    });
+    expect(rendered.querySelector("[data-unchanged-split]")).toBeNull();
+    expect(
+      screen.getByRole("separator", { name: "Resize old and new diff panes" }),
+    ).toBeInTheDocument();
+  });
 
   it("renders the last line of a locale-sized identical file beyond the preview cap", async () => {
     const text = `export default {\n${Array.from({ length: 450 }, (_, index) => `  "entry-${index}": "Directory integration ${index}",`).join("\n")}\n};\n`;

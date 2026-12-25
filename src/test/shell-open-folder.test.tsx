@@ -7,6 +7,7 @@ const bridge = vi.hoisted(() => ({
   listen: vi.fn(),
   open: vi.fn(),
   unlisten: vi.fn(),
+  diagnostic: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -14,6 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => true,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: bridge.listen }));
+vi.mock("@/lib/diagnostics", () => ({ recordDiagnostic: bridge.diagnostic }));
 vi.mock("@/features/repository/useOpenRepoByPath", () => ({
   useOpenRepoByPath: () => bridge.open,
 }));
@@ -59,5 +61,39 @@ describe("opening a folder from the system", () => {
     await waitFor(() => expect(bridge.unlisten).toHaveBeenCalledTimes(1));
     callback();
     expect(bridge.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a declined checkout open without leaking the selected folder", async () => {
+    bridge.invoke.mockResolvedValueOnce("/private/not-a-repository");
+    bridge.open.mockResolvedValueOnce(false);
+    renderHook(() => useShellOpenFolder(true));
+    await waitFor(() =>
+      expect(bridge.diagnostic.mock.calls).toEqual([
+        ["shell_folder_open_started"],
+        ["shell_folder_open_not_requested"],
+      ]),
+    );
+  });
+
+  it("logs a failed bridge call without exposing its error payload", async () => {
+    bridge.invoke.mockRejectedValueOnce(new Error("private path"));
+    renderHook(() => useShellOpenFolder(true));
+    await waitFor(() =>
+      expect(bridge.diagnostic).toHaveBeenCalledExactlyOnceWith(
+        "shell_folder_api_failed",
+      ),
+    );
+    expect(bridge.open).not.toHaveBeenCalled();
+  });
+
+  it("records an accepted open request", async () => {
+    bridge.invoke.mockResolvedValueOnce("/repo");
+    renderHook(() => useShellOpenFolder(true));
+    await waitFor(() =>
+      expect(bridge.diagnostic.mock.calls).toEqual([
+        ["shell_folder_open_started"],
+        ["shell_folder_open_requested"],
+      ]),
+    );
   });
 });

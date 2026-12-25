@@ -10,6 +10,10 @@ Check whether you are in the GitLab **My Works** inbox or a repository's own **M
 
 Check the version and channel in **Settings → About**. No reminder is shown when your installed stable version is current. Use **Check for updates** to distinguish no new release from a failed check. If the check fails, verify access to GitHub Releases and its download service or use the [official stable installer](https://github.com/flowforever/GitEverything/releases/latest). Do not replace the stable app with a preview to test the stable updater.
 
+## Dialog clarity
+
+Modal confirmations, such as merging or closing a merge request, stay centered and size themselves to their content. Longer content is scrollable within the dialog; larger review and history windows keep their intended size. Search palettes stay pinned near the top while filtering. Dialog text and controls do not scale when opening, though the background may still be intentionally blurred.
+
 ## Reporting problems
 
 When reporting a problem to the fork maintainer through an existing channel, include the version, operating system, relevant forge, and minimal reproduction steps. Remove account names, tokens, private paths, and proprietary data from logs and screenshots.

@@ -1,9 +1,4 @@
-import {
-  CaretDownIcon,
-  CodeIcon,
-  FolderOpenIcon,
-  GitBranchIcon,
-} from "@phosphor-icons/react";
+import { CodeIcon, FolderOpenIcon, GitBranchIcon } from "@phosphor-icons/react";
 import { isTauri } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -39,6 +34,7 @@ import {
   resolveTarget,
   sameCheckout,
 } from "@/lib/git/worktree-default-path";
+import { useT } from "@/lib/i18n/runtime";
 import { refuseWhileOffline } from "@/lib/offline-writes";
 import type { RecentRepo } from "@/lib/settings/api";
 import { reviewOriginKey } from "@/lib/settings/review-checkouts";
@@ -173,6 +169,7 @@ function creationDestination(
 }
 
 export function ReviewOpenLocally(props: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] =
@@ -361,11 +358,17 @@ export function ReviewOpenLocally(props: Props) {
   return (
     <DropdownMenu open={open} onOpenChange={menuChanged}>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="xs" disabled={busy} />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            disabled={busy}
+            aria-label={t("Open locally")}
+            title={t("Open locally")}
+          />
+        }
       >
-        <FolderOpenIcon data-icon="inline-start" />
-        Open locally
-        <CaretDownIcon className="size-3" aria-hidden />
+        <FolderOpenIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

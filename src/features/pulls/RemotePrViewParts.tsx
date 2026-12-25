@@ -2,10 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ClockIcon,
-  FilesIcon,
   FolderOpenIcon,
-  ListBulletsIcon,
-  TreeStructureIcon,
 } from "@phosphor-icons/react";
 import {
   type ComponentProps,
@@ -21,29 +18,18 @@ import {
 } from "react";
 import { DetailRailRow } from "@/components/detail-rail";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import {
+  FileListLayoutToggle,
+  FileListScopeIcon,
+} from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   DegradedListNotice,
   useRetryFocusRescue,
@@ -54,6 +40,7 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
+import { DiffFileViewToggle } from "@/features/diff/DiffFileViewToggle";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import {
   DiffContent,
@@ -78,6 +65,7 @@ import {
   lineComposerOpen,
 } from "@/features/diff/whitespace-mode";
 import { TimeTrackingControls } from "@/features/issues/RemoteIssueViewParts";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import {
   classifyHeaderOnlyDiff,
@@ -96,10 +84,9 @@ import type { RemoteLens, ReviewThreadOut } from "@/lib/git/types";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
-import { ACT_PENDING_REASON } from "@/lib/offline-writes";
 import type { ReviewDraft } from "@/lib/pulls/review-drafts";
 import { useUiStore } from "@/lib/stores/ui";
-import { cn } from "@/lib/utils";
+import { DefinitionSourceOpenContext } from "./definition/open-unchanged-source";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
 import {
   type DiffThreadWiring,
@@ -275,6 +262,27 @@ export function PrFilesPane({
   const t = useT();
   const diffEntity = `${lens ?? ""}#${number ?? ""}`;
   const scopeKey = JSON.stringify([repoPath, diffEntity, blameRev ?? null]);
+  const [definitionRequest, setDefinitionRequest] =
+    useState<MrChatFileNavigationRequest>();
+  const definitionSequence = useRef(0);
+  const effectiveNavigationRequest =
+    navigationRequest ??
+    (definitionRequest?.repoPath === repoPath &&
+    definitionRequest?.number === number &&
+    definitionRequest?.lens === (lens ?? "origin") &&
+    definitionRequest?.headSha === blameRev
+      ? definitionRequest
+      : undefined);
+  const consumeNavigation = (id: string) => {
+    if (id.startsWith("definition:")) {
+      setDefinitionRequest((previous) =>
+        previous?.id === id ? undefined : previous,
+      );
+    } else {
+      setDefinitionRequest(undefined);
+      onNavigationConsumed?.(id);
+    }
+  };
   const discussionExpansion = useInlineDiscussionExpansion(scopeKey);
   const [quickOpenKey, setQuickOpenKey] = useState<string | null>(null);
   const quickOpenBinding = useEffectiveBindings().get("review-quick-open");
@@ -511,12 +519,17 @@ export function PrFilesPane({
           ? LAYOUT_COMPOSER_HELD
           : undefined;
   function toggleFileScope() {
+    recordDiagnostic(
+      scope.allFiles ? "file_scope_changes_started" : "file_scope_all_started",
+    );
     if (
       !interactionEnabled ||
       lineComposerOpen() ||
       (!snapshotReady && !scope.allFiles)
-    )
+    ) {
+      recordDiagnostic("file_scope_blocked");
       return;
+    }
     useUiStore.getState().noteUserInteraction();
     const path =
       scope.allFiles && scope.sourcePath
@@ -525,6 +538,7 @@ export function PrFilesPane({
     if (path)
       history.visit({ path, kind: "change", allFiles: !scope.allFiles });
     else setEmptyScope({ key: scopeKey, allFiles: !scope.allFiles });
+    recordDiagnostic("file_scope_selected");
   }
   function setFileMode(full: boolean, path = shownPath) {
     if (!path || !interactionEnabled || !showFileViewToggle) return;
@@ -801,37 +815,20 @@ export function PrFilesPane({
         keyboard={keyboard}
         disabled={!interactionEnabled || !fileReadReady}
       />
-      <ButtonGroup
-        className="review-workbench-file-switch"
-        aria-label="File view"
-      >
-        <DisabledReasonButton
-          variant={fullFile ? "ghost" : "secondary"}
-          size="xs"
-          aria-pressed={!fullFile}
-          disabled={!interactionEnabled}
-          reason={interactionReason}
-          onClick={() => setFileMode(false)}
-        >
-          Diff
-        </DisabledReasonButton>
-        <DisabledReasonButton
-          variant={fullFile ? "secondary" : "ghost"}
-          size="xs"
-          aria-pressed={fullFile}
-          disabled={fullFileReason !== undefined}
-          reason={fullFileReason}
-          onClick={() => setFileMode(true)}
-        >
-          Full file
-        </DisabledReasonButton>
-      </ButtonGroup>
+      <DiffFileViewToggle
+        full={fullFile}
+        onChange={setFileMode}
+        disabled={!interactionEnabled}
+        reason={interactionReason}
+        fullDisabled={fullFileReason !== undefined}
+        fullReason={fullFileReason}
+      />
     </div>
   );
   const continuousBody = continuous && (
     <>
       <PrChatFileNavigation
-        request={navigationRequest}
+        request={effectiveNavigationRequest}
         scope={{
           repoPath: repoPath ?? "",
           number: number ?? 0,
@@ -847,7 +844,7 @@ export function PrFilesPane({
         canExpandFull={fullFileReason === undefined}
         onNavigate={(visit) => navigateFile(visit, { instant: true })}
         onExpandFull={() => setFileMode(true)}
-        onConsumed={onNavigationConsumed}
+        onConsumed={consumeNavigation}
       />
       {flowRows.length === 0 ? (
         <DiffPlaceholder message="Select a file to see its changes" />
@@ -1050,12 +1047,12 @@ export function PrFilesPane({
         allFiles={scope.allFiles}
         layout={fileListLayout}
         sourceLabel={sourceLabel}
-        header={
+        header={(treeActions) => (
           <div className="review-workbench-files-toolbar flex min-w-0 flex-1 items-center gap-1">
             <DisabledReasonButton
-              variant={scope.allFiles ? "secondary" : "outline"}
+              variant="ghost"
               size="icon-xs"
-              className="review-workbench-scope shrink-0 rounded-sm"
+              className="shrink-0 rounded-sm"
               aria-label={`File scope: ${scope.allFiles ? "All files" : changesLabel}`}
               aria-pressed={scope.allFiles}
               title={`${scope.allFiles ? "All files" : changesLabel} · ${scope.allFiles ? `Show ${changesLabel}` : "Show all files"}`}
@@ -1075,10 +1072,7 @@ export function PrFilesPane({
               }
               onClick={toggleFileScope}
             >
-              <FilesIcon
-                aria-hidden
-                weight={scope.allFiles ? "fill" : "regular"}
-              />
+              <FileListScopeIcon allFiles={scope.allFiles} />
             </DisabledReasonButton>
             <Button
               size="icon-xs"
@@ -1094,48 +1088,15 @@ export function PrFilesPane({
             >
               <FolderOpenIcon aria-hidden />
             </Button>
-            <span
-              role="group"
-              aria-label={t("File list layout")}
-              className="inline-flex shrink-0 items-center gap-1"
-            >
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant={
-                        fileListLayout === "flat" ? "secondary" : "ghost"
-                      }
-                      aria-label={t("Flat")}
-                      aria-pressed={fileListLayout === "flat"}
-                      onClick={() => changeFileListLayout("flat")}
-                    >
-                      <ListBulletsIcon aria-hidden />
-                    </Button>
-                  }
-                />
-                <TooltipContent>{t("Flat")}</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-xs"
-                      variant={
-                        fileListLayout === "tree" ? "secondary" : "ghost"
-                      }
-                      aria-label={t("Tree")}
-                      aria-pressed={fileListLayout === "tree"}
-                      onClick={() => changeFileListLayout("tree")}
-                    >
-                      <TreeStructureIcon aria-hidden />
-                    </Button>
-                  }
-                />
-                <TooltipContent>{t("Tree")}</TooltipContent>
-              </Tooltip>
-            </span>
+            <FileListLayoutToggle
+              tree={fileListLayout === "tree"}
+              onToggle={() =>
+                changeFileListLayout(
+                  fileListLayout === "tree" ? "flat" : "tree",
+                )
+              }
+            />
+            {treeActions}
             <span className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1">
               <span
                 role="group"
@@ -1188,7 +1149,7 @@ export function PrFilesPane({
               />
             </span>
           </div>
-        }
+        )}
         notice={
           scope.allFiles && snapshot.data === undefined ? (
             <div
@@ -1222,7 +1183,7 @@ export function PrFilesPane({
       <main className="review-workbench-diff @container/review-diff relative flex min-h-0 min-w-0 flex-1 flex-col">
         {!continuous && showFileViewToggle && (
           <div
-            className="review-workbench-file-controls flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1"
+            className="review-workbench-file-controls flex min-w-0 shrink-0 items-center gap-2 border-b px-2.5"
             data-review-combine-controls={
               !continuous && !fullFile ? "" : undefined
             }
@@ -1238,21 +1199,58 @@ export function PrFilesPane({
             <div className="ml-auto">{fileActions()}</div>
           </div>
         )}
-        <ReviewDefinitionNavigation
-          contentRef={contentRef}
-          quickOpen={quickOpenKey === scopeKey}
-          closeQuickOpen={() => setQuickOpenKey(null)}
-          changedPaths={files.map((file) => file.path)}
-          scope={{
-            repoPath: repoPath ?? "",
-            number: number ?? 0,
-            headSha: blameRev ?? "",
-            lens: lens ?? "origin",
-            path: shownPath,
-            enabled: !importDisabled && !composerOpen,
-            comparisonSupported,
+        <DefinitionSourceOpenContext.Provider
+          value={{
+            open: (target) => {
+              if (
+                !repoPath ||
+                number === undefined ||
+                !blameRev ||
+                !snapshotReady ||
+                changesIncomplete ||
+                navigationRequest ||
+                target.repoPath !== repoPath ||
+                target.sha !== blameRev ||
+                changedPaths.has(target.path)
+              )
+                return false;
+              setDefinitionRequest({
+                id: `definition:${++definitionSequence.current}`,
+                repoPath,
+                number,
+                lens: lens ?? "origin",
+                headSha: blameRev,
+                path: target.path,
+                line: target.line,
+                kind: "source",
+                side: "new",
+              });
+              return true;
+            },
           }}
-        />
+        >
+          <ReviewDefinitionNavigation
+            contentRef={contentRef}
+            quickOpen={quickOpenKey === scopeKey}
+            closeQuickOpen={() => setQuickOpenKey(null)}
+            changedPaths={files.map((file) => file.path)}
+            scope={{
+              repoPath: repoPath ?? "",
+              number: number ?? 0,
+              headSha: blameRev ?? "",
+              lens: lens ?? "origin",
+              path: shownPath,
+              // Unchanged source panes settle through their own immutable marker,
+              // rather than waiting on the selected changed file's patch.
+              enabled:
+                interactionEnabled &&
+                snapshotReady &&
+                (shownSource || fileReadReady) &&
+                !composerOpen,
+              comparisonSupported,
+            }}
+          />
+        </DefinitionSourceOpenContext.Provider>
         {continuous ? (
           continuousBody
         ) : (
@@ -1261,7 +1259,7 @@ export function PrFilesPane({
             className="review-workbench-code min-h-0 flex-1"
           >
             <PrChatFileNavigation
-              request={navigationRequest}
+              request={effectiveNavigationRequest}
               scope={{
                 repoPath: repoPath ?? "",
                 number: number ?? 0,
@@ -1281,7 +1279,7 @@ export function PrFilesPane({
               canExpandFull={fullFileReason === undefined}
               onNavigate={navigateFile}
               onExpandFull={() => setFileMode(true)}
-              onConsumed={onNavigationConsumed}
+              onConsumed={consumeNavigation}
             />
             <FileSlots
               slots={diffSlots}
@@ -2024,147 +2022,6 @@ function MissingGitLabPatch({
         </PrFileContextMarker>
       )}
     </div>
-  );
-}
-
-/** Merge-confirm dialog. Presentational — the parent keeps the merge mutation
- *  (so its `busy` flag stays accurate) and passes `pending` + `onConfirm`. */
-export function MergePrDialog({
-  open,
-  onClose,
-  number,
-  host,
-  prNoun,
-  headRefName,
-  baseRefName,
-  strategyLabel,
-  deleteBranch,
-  onDeleteBranchChange,
-  headIsDefault,
-  deletionBlocked,
-  pending,
-  heldReason,
-  onConfirm,
-  auto = false,
-  stackNotice,
-  confirmLabel,
-}: {
-  open: boolean;
-  onClose: () => void;
-  number: number;
-  /** Provider name ("GitHub" / "GitLab" / "Bitbucket") — where the merge happens. */
-  host: string;
-  /** "pull request" / "merge request". */
-  prNoun: string;
-  headRefName: string;
-  baseRefName: string;
-  strategyLabel: string;
-  deleteBranch: boolean;
-  onDeleteBranchChange: (v: boolean) => void;
-  /** Head is the repo's default branch — every forge refuses to delete it, so
-   *  the delete-branch option is hidden entirely. */
-  headIsDefault: boolean;
-  /** A branch rule blocks deleting the head — the option shows but is disabled. */
-  deletionBlocked: boolean;
-  pending: boolean;
-  /** Holds the confirm with this reason (offline) while the dialog stays open. */
-  heldReason?: string;
-  onConfirm: () => void;
-  /** Arms merge-when-pipeline-succeeds instead of merging now (GitLab-only) —
-   *  reframes the copy + confirm button; the delete-branch checkbox rides the arm. */
-  auto?: boolean;
-  /** Extra scope this merge takes with it, shown above the options. Absent =
-   *  nothing extra to disclose: unstacked, a host whose stacked merges don't
-   *  cascade, or nothing still open below. Present is usually a cascading stack,
-   *  but can also be a hedge — that stack membership couldn't be confirmed. */
-  stackNotice?: string;
-  /** Overrides the confirm button's label so a stacked merge can name how many
-   *  PRs it lands. Absent = the strategy label, unchanged. */
-  confirmLabel?: string;
-}) {
-  const t = useT();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="pr-8">
-            {auto ? "Auto-merge" : "Merge"} {prNoun} #{number}?
-          </DialogTitle>
-          <DialogDescription>
-            {auto ? (
-              <>
-                {strategyLabel} when the pipeline passes — merges{" "}
-                <span className="font-mono break-all">{headRefName}</span> into{" "}
-                <span className="font-mono break-all">{baseRefName}</span> on{" "}
-                {host} once the running pipeline succeeds. This cannot be easily
-                undone once it merges.
-              </>
-            ) : (
-              <>
-                {strategyLabel} — merges{" "}
-                <span className="font-mono break-all">{headRefName}</span> into{" "}
-                <span className="font-mono break-all">{baseRefName}</span> on{" "}
-                {host}. This cannot be easily undone.
-              </>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {/* A stacked merge lands more than the PR on screen — say so above the
-            options, never only on the confirm button. */}
-        {stackNotice && <p className="text-xs text-warning">{stackNotice}</p>}
-        {/* Deleting the head after merge is offered only when it's actually
-            possible: never for the default branch (hidden — the forge refuses),
-            and disabled with a reason when a branch rule blocks its deletion. */}
-        {!headIsDefault && (
-          <label
-            className={cn(
-              "flex items-start gap-2 text-xs text-muted-foreground",
-              deletionBlocked
-                ? "cursor-not-allowed opacity-70"
-                : "cursor-pointer",
-            )}
-          >
-            <Checkbox
-              checked={deleteBranch && !deletionBlocked}
-              disabled={deletionBlocked}
-              onCheckedChange={(checked) =>
-                onDeleteBranchChange(checked === true)
-              }
-            />
-            <span className="min-w-0">
-              Delete <span className="font-mono break-all">{headRefName}</span>{" "}
-              on the remote after merging
-              {deletionBlocked && (
-                <span className="text-warning">
-                  {" "}
-                  — protected by a branch rule
-                </span>
-              )}
-            </span>
-          </label>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t("Cancel")}
-          </Button>
-          {/* The running write outranks the hold, and having its own reason keeps
-              the button aria-disabled through either flip. */}
-          <DisabledReasonButton
-            disabled={pending || heldReason !== undefined}
-            reason={pending ? ACT_PENDING_REASON : heldReason}
-            onClick={onConfirm}
-          >
-            {pending && <Spinner data-icon="inline-start" />}
-            {auto ? "Enable auto-merge" : (confirmLabel ?? strategyLabel)}
-          </DisabledReasonButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

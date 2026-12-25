@@ -2,7 +2,7 @@
 
 Open **Settings** from the gear, the command palette, or **⌘,** on macOS / **Ctrl+,** on Windows and Linux. All entry points share one Settings tab, including links that go directly to a section. When you switch work tabs, Settings stays open and remembers its section. Close it from the tab or with **⌘W / Ctrl+W** while it is active. If you tab to the close button of an inactive Settings tab and press Enter, focus returns to the selected work tab. Switching away or closing still prompts if there are unsaved changes. The section rail sits directly beneath the app tab bar. The breadcrumb names the selected section without a repeated page heading.
 
-The fixed sidebar groups all sections under **Application**, **Git & tools**, **AI & automation**, and **Help**. If AI features are hidden, the AI group is hidden too. Appearance changes (theme, language, and zoom) apply immediately; staged changes such as keyboard bindings show a bottom **Save changes** / **Discard** bar.
+The fixed sidebar groups all sections under **Application**, **Git & tools**, **AI & automation**, and **Help**. If AI features are hidden, the AI group is hidden too. Appearance changes (theme, language, zoom and workspace layout) apply immediately; staged changes such as keyboard bindings show a bottom **Save changes** / **Discard** bar.
 
 ![General settings and the settings sidebar](../assets/screenshots/core-settings-general.webp)
 
@@ -16,13 +16,17 @@ The fixed sidebar groups all sections under **Application**, **Git & tools**, **
 
 ![In-app keyboard shortcut overlay](../assets/screenshots/shortcuts-readable.webp)
 
+## Workspace layout
+
+In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**, **Expanded vertical tabs**, or **Compact vertical tabs**. This updates the same saved preference as the title-bar layout button. Open tabs, current selections and the expanded rail width are retained.
+
 ## Interface language
 
 In **Settings → Appearance → Interface language**, select **System**, **English**, or **简体中文**. The interface updates once the preference saves; no restart is needed. System selects Simplified Chinese where supported and otherwise uses English. Untranslated app strings stay in English, and the app does not translate native system dialogs, code, branch names, comments, or tool output.
 
 Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. The first group uses identical white and neutral surfaces. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Status colors and the meaning of diff additions and deletions are unchanged.
 
-![Appearance settings with immediate-apply controls](../assets/screenshots/core-settings-appearance.webp)
+![Appearance settings with the theme, Workspace layout, language and zoom controls](../assets/screenshots/core-settings-appearance.webp)
 
 ## Keyboard shortcuts
 
@@ -46,7 +50,7 @@ A missing CLI login affects its forge features, but the GitEverything stable upd
 
 In **Settings → About → Diagnostic logs**, choose **Last 2 hours**, **Last 24 hours**, or a **Custom range** in local time. Select **Generate log report** and review the plain text, then copy it or save a `.txt` file. You can attach the file to a GitHub issue yourself. GitEverything never uploads or attaches it automatically.
 
-The desktop app retains up to 30 days of selected startup, update, and UI-error events, subject to a storage limit. The report includes timestamps in UTC, app version, platform, and event codes, without raw error messages, credentials, paths, or code and chat content.
+The desktop app retains up to 30 days of selected startup, update, UI-error, and code-navigation events, subject to a storage limit. For Go to Definition, Find References, Quick Open, and Peek, diagnostic records include operation and stage codes, outcomes and failure categories, and bounded timing and read counts when available. The report includes timestamps in UTC, app version, and platform. It contains no raw error messages, credentials, paths, repository or symbol names, API request/response bodies, code, or chat content. Reproduce a navigation failure before generating the report so it includes the latest attempt.
 
 ## Work tab navigation
 
@@ -59,6 +63,37 @@ Click the keyboard icon in the title bar, or press **Cmd+/ / Ctrl+/**, to see cu
 In **Settings → Agent integrations**, choose **Connect** for Codex or Claude Code. Review the configuration path and the proposed hooks before confirming. Existing hooks are kept. In Codex, review and trust the installed hook in **Settings → Hooks** (desktop) or `/hooks` (CLI). You can specify a custom Codex Home if the agent uses one. The connection shows the last event only after an opted-in local repository receives real activity. Choose a tracking mode below before running an edit; **Disconnect** removes only the GitEverything hook entries. Automatic setup requires the agent and GitEverything on the same machine. Codex setup is available on macOS, Windows, and Linux. Claude Code setup is available on macOS and Linux.
 
 Under **Tracked repositories**, turn on **Automatically track added repositories** to see edits in your GitEverything repositories and their linked worktrees, including repositories added later. Removing a repository excludes it unless another checkout from that same Git worktree group is still listed. The switch is off by default; turning it off restores your previous manual selections. An edit event never adds a repository.
+
+## Browser Integration
+
+On macOS and Windows, choose **Settings → Browser Integration → Install** for
+Chrome or Edge. GitEverything prepares the local extension directory, registers
+the native host, copies its path and attempts to open the browser's extension
+page. Enable **Developer mode**, choose **Load unpacked**, and select that
+folder. No browser store account is needed; a managed browser may block
+unpacked extensions. GitEverything does not change browser security policies.
+
+Configured GitLab hosts are enabled by default. The prepared extension asks
+for permission for those exact hosts at setup, and connects automatically after
+**Load unpacked**. Visit an MR or switch back to an already open MR tab to sync
+it to GitEverything; no extension popup action is needed. **Open MR in
+GitEverything** still supports manual handoff. Turn individual hosts off in
+Settings. **Automatically open GitLab MRs** is on by default and brings
+GitEverything to the foreground. Enable **Open in background** to avoid switching
+apps. MR URLs are canonicalized and sent only to the
+local app. No tokens, cookies, page text, source files, or unrelated browsing
+history are collected. Non-default service ports are not supported.
+
+After upgrading an older extension or adding a GitLab host, choose **Update
+extension**, then reload it in the browser and allow the browser's requested
+permissions. Older installations with no selected hosts adopt the new defaults
+when the extension is updated; an existing nonempty selection is preserved.
+The first update from the old extension also adopts foreground opening; you can
+enable background opening again.
+Click **Refresh** in Settings to check the last native host contact.
+**Disconnect** revokes GitEverything's native host
+authorization; remove the extension separately in the browser. The extension
+cannot silently install itself or bypass enterprise policies.
 
 ## Jira connections
 

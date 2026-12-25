@@ -3,14 +3,18 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
+import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
+import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
@@ -20,6 +24,10 @@ import {
 } from "./review-definition-position";
 import { DEFINITION_FILE_RE } from "./review-definition-types";
 import { SourceRevisionPicker } from "./SourceRevisionPicker";
+import {
+  usePeekDefinitionHover,
+  useReviewDefinitionHover,
+} from "./use-definition-hover";
 import {
   type DefinitionScope,
   type ReviewDefinitionPreview,
@@ -105,7 +113,7 @@ function DefinitionPreview({
       {item.name} · {item.path}:{item.line}
     </option>
   );
-  const lines = target.text.split(/\r?\n/);
+  const lines = useMemo(() => target.text.split(/\r?\n/), [target.text]);
   const [page, setPage] = useState(
     () => initial.current?.page ?? Math.floor((target.line - 1) / 350),
   );
@@ -122,6 +130,12 @@ function DefinitionPreview({
       !DEFINITION_FILE_RE.test(target.path)
     )
       return;
+    const start = Date.now();
+    recordNavigationDiagnostic({
+      mode: "peek",
+      stage: "worker",
+      outcome: "started",
+    });
     let worker: Worker;
     try {
       worker = new Worker(
@@ -130,16 +144,47 @@ function DefinitionPreview({
       );
     } catch {
       setSymbolError(true);
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "worker",
+        outcome: "failed",
+        reason: "worker_failed",
+        elapsedMs: Date.now() - start,
+      });
       return;
     }
     worker.onmessage = ({ data }) => {
-      if (data.error) setSymbolError(true);
-      else {
+      if (data.error) {
+        setSymbolError(true);
+        recordNavigationDiagnostic({
+          mode: "peek",
+          stage: "worker",
+          outcome: "failed",
+          reason: "worker_failed",
+          elapsedMs: Date.now() - start,
+        });
+      } else {
         setSymbols(data.symbols);
         setScannedPath(target.path);
+        recordNavigationDiagnostic({
+          mode: "peek",
+          stage: "worker",
+          outcome: "success",
+          elapsedMs: Date.now() - start,
+          targets: data.symbols.length,
+        });
       }
     };
-    worker.onerror = () => setSymbolError(true);
+    worker.onerror = () => {
+      setSymbolError(true);
+      recordNavigationDiagnostic({
+        mode: "peek",
+        stage: "worker",
+        outcome: "failed",
+        reason: "worker_failed",
+        elapsedMs: Date.now() - start,
+      });
+    };
     worker.postMessage({
       kind: "symbols",
       path: target.path,
@@ -171,7 +216,10 @@ function DefinitionPreview({
   const back = useRef<HTMLButtonElement>(null);
   const language = diffLang(target.path);
   const scroll = useRef<HTMLDivElement>(null);
+  usePeekDefinitionHover(scroll, target.path);
   const pendingScroll = useRef(true);
+  const [drawerFocused, setDrawerFocused] = useState(true);
+  const findRanges = usePagedSourceFind(scroll, lines, 350, page, setPage);
   useLayoutEffect(() => {
     const saved = initial.current;
     if (saved && scroll.current) {
@@ -217,14 +265,20 @@ function DefinitionPreview({
   return (
     <section
       ref={drawer}
+      data-find-isolated
       style={result.references ? { width: `min(100%, ${width}px)` } : undefined}
       aria-label={result.references ? "Find References" : "Definition"}
       className={cn(
         "ph-no-capture absolute inset-y-0 right-0 z-20 flex min-h-0 flex-col bg-background",
         result.references ? "border-l shadow-lg" : "left-0",
       )}
+      onFocusCapture={() => setDrawerFocused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setDrawerFocused(false);
+      }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
           event.stopPropagation();
           close();
@@ -411,6 +465,12 @@ function DefinitionPreview({
           )}
         </div>
       )}
+      <DiffTextSearch
+        key={target.path}
+        contentRef={scroll}
+        scope="source"
+        activePane={!result.references || drawerFocused}
+      />
       <div
         ref={scroll}
         onScroll={(event) => {
@@ -465,6 +525,7 @@ function DefinitionPreview({
             <div
               key={i}
               data-peek-line={i + 1}
+              data-paged-source-line={i}
               ref={i + 1 === location ? selected : undefined}
               data-definition-line={i + 1 === location ? location : undefined}
               className={
@@ -480,6 +541,7 @@ function DefinitionPreview({
               <span data-peek-content>
                 <HighlightedLine
                   content={line}
+                  findRanges={findRanges.get(i)}
                   language={
                     language === "tsx"
                       ? "typescript"
@@ -518,6 +580,7 @@ export function ReviewDefinitionNavigation({
   closeQuickOpen?: () => void;
 }) {
   const navigation = useReviewDefinition(scope);
+  useReviewDefinitionHover(contentRef, scope, !!navigation.preview);
   const viewStates = useRef(new WeakMap<ReviewDefinitionPreview, ViewState>());
   const [menu, setMenu] = useState<Menu | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -539,7 +602,23 @@ export function ReviewDefinitionNavigation({
       host,
       scope.local ? scope.headSha : undefined,
     );
-    if (!position || !DEFINITION_FILE_RE.test(position.path)) return;
+    if (
+      !position ||
+      position.shownPath !== scope.path ||
+      position.paintedHead !== scope.headSha ||
+      !DEFINITION_FILE_RE.test(position.path)
+    ) {
+      // Only an explicit modifier-click is a navigation attempt; ordinary
+      // context menus and pointer activity should not generate diagnostics.
+      if (!contextMenu)
+        recordNavigationDiagnostic({
+          mode: "definition",
+          stage: "result",
+          outcome: "cancelled",
+          reason: position ? "snapshot_mismatch" : "unsupported",
+        });
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     origin.current = event.target.closest<HTMLElement>("[data-diff-file-path]");

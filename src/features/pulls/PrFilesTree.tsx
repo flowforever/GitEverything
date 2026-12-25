@@ -1,8 +1,3 @@
-import {
-  CaretDownIcon,
-  CaretRightIcon,
-  FolderIcon,
-} from "@phosphor-icons/react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   type CSSProperties,
@@ -17,6 +12,16 @@ import {
 } from "react";
 import { DetailRail } from "@/components/detail-rail";
 import { DiffStatSlot } from "@/components/diff-stat";
+import {
+  FileTreeDirectoryActions,
+  FileTreeFileGlyph,
+  FileTreeFolderGlyph,
+  FileTreeGuides,
+  FileTreeName,
+  fileTreeMaxDepth,
+  fileTreeRowClass,
+  fileTreeRowStyle,
+} from "@/components/file-tree-row";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
@@ -35,7 +40,6 @@ import {
   pathBasename,
 } from "@/lib/path-tree";
 import { cn } from "@/lib/utils";
-import { ReviewFileIcon } from "./ReviewFileIcon";
 
 export type PrTreeFile =
   | {
@@ -109,7 +113,7 @@ export function PrFilesTree({
   className?: string;
   repoPath?: string;
   blameRev?: string;
-  header?: ReactNode;
+  header?: ReactNode | ((treeActions: ReactNode) => ReactNode);
   notice?: ReactNode;
   allFiles?: boolean;
   layout?: PrFileListLayout;
@@ -142,6 +146,11 @@ export function PrFilesTree({
   const allRows = useMemo(
     () => flattenPathTree(files, (file) => file.path, new Set<string>()),
     [files],
+  );
+  const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
+  const statStyle = useMemo(
+    () => reviewFileStatStyle(files, binaryPaths),
+    [files, binaryPaths],
   );
   const rows = useMemo(
     () =>
@@ -177,33 +186,47 @@ export function PrFilesTree({
   const focusIndex = activeIndex === -1 ? 0 : activeIndex;
   const virtual = rows.length > 200;
 
+  const findRevealTarget = useCallback(
+    (path: string) =>
+      allRows.find(
+        (row) =>
+          row.kind === "leaf" &&
+          row.item.path === path &&
+          !(row.item.sourceOnly && row.item.undecodable),
+      ),
+    [allRows],
+  );
+  const revealPath = useCallback(
+    (path: string) => {
+      pendingReveal.current = null;
+      pendingFocus.current = null;
+      const target = findRevealTarget(path);
+      if (!target) return;
+      if (layout === "tree") {
+        setFolders((previous) => {
+          const expanded = new Map(previous.expanded);
+          for (
+            let separator = path.indexOf("/");
+            separator !== -1;
+            separator = path.indexOf("/", separator + 1)
+          )
+            expanded.set(path.slice(0, separator), true);
+          return { ...previous, expanded };
+        });
+      }
+      const key = rowKey(target);
+      pendingReveal.current = { key, allFiles };
+      setCursor({ selectedPath: effectivePath, key });
+    },
+    [allFiles, effectivePath, findRevealTarget, layout],
+  );
+
   useLayoutEffect(() => {
     if (!revealRequest || Object.is(lastRevealId.current, revealRequest.id))
       return;
     lastRevealId.current = revealRequest.id;
-    pendingReveal.current = null;
-    pendingFocus.current = null;
-    const target = allRows.find(
-      (row) =>
-        row.kind === "leaf" &&
-        row.item.path === revealRequest.path &&
-        !(row.item.sourceOnly && row.item.undecodable),
-    );
-    if (!target) return;
-    setFolders((previous) => {
-      const expanded = new Map(previous.expanded);
-      for (
-        let separator = revealRequest.path.indexOf("/");
-        separator !== -1;
-        separator = revealRequest.path.indexOf("/", separator + 1)
-      )
-        expanded.set(revealRequest.path.slice(0, separator), true);
-      return { ...previous, expanded };
-    });
-    const key = rowKey(target);
-    pendingReveal.current = { key, allFiles };
-    setCursor({ selectedPath: effectivePath, key });
-  }, [allFiles, allRows, effectivePath, revealRequest]);
+    revealPath(revealRequest.path);
+  }, [revealPath, revealRequest]);
 
   function rememberCursor(row: FileTreeRow) {
     setCursor({ selectedPath: effectivePath, key: rowKey(row) });
@@ -332,12 +355,6 @@ export function PrFilesTree({
         : layout === "flat"
           ? row.item.path
           : pathBasename(row.item.path);
-    const dot = label.lastIndexOf(".");
-    const suffix =
-      row.kind === "leaf" && dot > 0 && label.length - dot <= 10
-        ? label.slice(dot)
-        : "";
-    const depth = Math.min(row.depth, 4);
     return (
       <Tooltip key={rowKey(row)}>
         <TooltipTrigger
@@ -359,16 +376,8 @@ export function PrFilesTree({
                 row.kind === "leaf" && !unreadable ? row.item.path : undefined
               }
               tabIndex={index === focusIndex ? 0 : -1}
-              className={cn(
-                "relative flex h-7 w-full min-w-0 items-center gap-1.5 whitespace-nowrap px-2 text-left font-sans text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-                selected
-                  ? "rounded-md bg-primary/10 font-semibold text-primary"
-                  : "text-foreground hover:bg-muted/60",
-              )}
-              style={{
-                paddingInlineStart: `calc(8px + min(${depth * 10}px, 9cqi))`,
-                ...style,
-              }}
+              className={fileTreeRowClass(selected)}
+              style={{ ...fileTreeRowStyle(row.depth, maxDepth), ...style }}
               onFocus={() => rememberCursor(row)}
               onMouseEnter={
                 row.kind === "leaf" && !row.item.sourceOnly && onHoverPath
@@ -379,45 +388,19 @@ export function PrFilesTree({
                 row.kind === "folder" ? toggleFolder(row) : activate(row)
               }
             >
-              {Array.from({ length: depth }, (_, level) => (
-                <span
-                  key={`guide-${level}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 border-s border-border/60"
-                  style={{
-                    insetInlineStart: `calc(10px + min(${level * 10}px, ${(level * 9) / depth}cqi))`,
-                  }}
-                />
-              ))}
+              <FileTreeGuides depth={row.depth} maxDepth={maxDepth} />
               {row.kind === "folder" ? (
                 <>
-                  {expanded ? (
-                    <CaretDownIcon
-                      aria-hidden="true"
-                      className="size-3 shrink-0 text-muted-foreground"
-                    />
-                  ) : (
-                    <CaretRightIcon
-                      aria-hidden="true"
-                      className="size-3 shrink-0 text-muted-foreground"
-                    />
-                  )}
-                  <FolderIcon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
-                  />
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {label}
-                  </span>
+                  <FileTreeFolderGlyph expanded={expanded} />
+                  <FileTreeName label={label} className="font-medium" />
                   {containsChanges && <span className="sr-only">Changes</span>}
                 </>
               ) : (
                 <>
-                  <span
-                    aria-hidden="true"
-                    className="size-3 shrink-0 @max-[220px]/review-file-tree:hidden"
+                  <FileTreeFileGlyph
+                    path={row.item.path}
+                    tree={layout === "tree"}
                   />
-                  <ReviewFileIcon path={row.item.path} />
                   <span className="sr-only">
                     {layout === "tree"
                       ? row.item.path.slice(
@@ -427,24 +410,12 @@ export function PrFilesTree({
                       : null}
                     <span>{label}</span>
                   </span>
-                  <span
-                    aria-hidden="true"
-                    data-file-tree-name
-                    className="flex min-w-0 flex-1"
-                  >
-                    <span className="min-w-0 truncate">
-                      {suffix ? label.slice(0, -suffix.length) : label}
-                    </span>
-                    {suffix && (
-                      <span className="max-w-[45%] shrink-0 truncate">
-                        {suffix}
-                      </span>
-                    )}
-                  </span>
+                  <FileTreeName label={label} />
                   <PrFileStatus
                     file={row.item}
                     isBinary={binaryPaths?.has(row.item.path) ?? false}
                     sourceLabel={sourceLabel}
+                    statStyle={statStyle}
                   />
                 </>
               )}
@@ -493,13 +464,38 @@ export function PrFilesTree({
     </FileRowActions>
   );
 
+  const hasFolders = allRows.some((row) => row.kind === "folder");
+  const canCollapse = rows.some(
+    (row) => row.kind === "folder" && folderExpanded(folders, row.path),
+  );
+  const actions = (
+    <FileTreeDirectoryActions
+      tree={layout === "tree"}
+      hasFolders={hasFolders}
+      canCollapse={canCollapse}
+      onToggle={() => {
+        pendingReveal.current = null;
+        pendingFocus.current = null;
+        setFolders({
+          allFiles,
+          defaultCollapsed: canCollapse,
+          expanded: new Map(),
+        });
+      }}
+      canReveal={!!effectivePath && !!findRevealTarget(effectivePath)}
+      onReveal={() => {
+        if (effectivePath) revealPath(effectivePath);
+      }}
+    />
+  );
+
   return (
     <DetailRail
       ariaLabel={allFiles ? "All files" : "Changed files"}
       role="tree"
       className={cn("min-w-0", className)}
       defaultWidth={defaultWidth}
-      header={header}
+      header={typeof header === "function" ? header(actions) : header}
       headerClassName="flex-1 pl-0"
     >
       {notice}
@@ -518,16 +514,19 @@ function PrFileStatus({
   file,
   isBinary,
   sourceLabel,
+  statStyle,
 }: {
   file: PrTreeFile;
   isBinary: boolean;
   sourceLabel: string;
+  statStyle: CSSProperties;
 }) {
   const t = useT();
   return (
     <span
       data-file-tree-status
-      className="w-[10.2ch] shrink-0 text-right tabular-nums"
+      className="shrink-0 text-right tabular-nums"
+      style={statStyle}
     >
       {file.sourceOnly && (
         <span className="sr-only">
@@ -556,7 +555,9 @@ function PrFileStatus({
           format={reviewFileCount}
           className={cn(
             "w-full min-w-0 text-right",
-            !file.sourceOnly && !isBinary && "grid grid-cols-2",
+            !file.sourceOnly &&
+              !isBinary &&
+              "grid grid-cols-[var(--review-stat-added)_var(--review-stat-deleted)] gap-x-1",
           )}
         />
       )}
@@ -571,6 +572,26 @@ const compactFileCount = new Intl.NumberFormat("en", {
 
 function reviewFileCount(count: number) {
   return count < 10000 ? String(count) : compactFileCount.format(count);
+}
+
+function reviewFileStatStyle(
+  files: PrTreeFile[],
+  binaryPaths?: ReadonlySet<string>,
+): CSSProperties {
+  let added = 3;
+  let deleted = 3;
+  for (const file of files) {
+    if (file.sourceOnly || file.statsUnknown || binaryPaths?.has(file.path))
+      continue;
+    // One extra character for the sign; the entire list shares column widths.
+    added = Math.max(added, reviewFileCount(file.additions).length + 1);
+    deleted = Math.max(deleted, reviewFileCount(file.deletions).length + 1);
+  }
+  return {
+    width: `calc(${added + deleted}ch + 0.25rem)`,
+    "--review-stat-added": `${added}ch`,
+    "--review-stat-deleted": `${deleted}ch`,
+  } as CSSProperties;
 }
 
 /** Large repository trees keep only the viewport and roving tab stop mounted. */

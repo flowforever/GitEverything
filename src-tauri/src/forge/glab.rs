@@ -975,6 +975,48 @@ pub async fn run_glab_api_for_repo_host(
     require_success(run_glab_raw_scoped(None, &argv, strip, timeout).await?)
 }
 
+/// A bounded binary API read, scoped like the repo-host JSON runner. Do not
+/// surface stderr: it can contain request URLs and response bodies.
+pub(crate) async fn read_upload_api(
+    hostname: &str,
+    endpoint: &str,
+    cap: usize,
+    timeout: Duration,
+) -> AppResult<Option<Vec<u8>>> {
+    use tokio::io::AsyncReadExt;
+    if !is_addressable_host(hostname) || !endpoint.starts_with("projects/") {
+        return Err(AppError::InvalidArgument("invalid upload endpoint".into()));
+    }
+    let host = RepoHost::Resolved(hostname.to_string());
+    let strip = repo_token_vars_to_strip_for(&host).await;
+    let mut cmd = Command::new(glab_bin().await?);
+    crate::agent::sanitize_child_env(&mut cmd);
+    configure_child_env(&mut cmd, strip);
+    cmd.args(["api", "--hostname", hostname, "--method", "GET", endpoint])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    let work = async {
+        let mut child = cmd.spawn()?;
+        let stdout = child.stdout.take().ok_or_else(|| std::io::Error::other("upload stdout unavailable"))?;
+        let mut bytes = Vec::new();
+        stdout.take((cap as u64) + 1).read_to_end(&mut bytes).await?;
+        if bytes.len() > cap {
+            return Ok(None); // Drop kills the process without buffering further.
+        }
+        if !child.wait().await?.success() {
+            return Err(AppError::Glab("upload read failed".into()));
+        }
+        Ok(Some(bytes))
+    };
+    tokio::time::timeout(timeout, work)
+        .await
+        .map_err(|_| AppError::Timeout(timeout.as_secs()))?
+}
+
 /// A non-zero exit turned into an error carrying glab's stderr.
 fn require_success(out: GlabOutput) -> AppResult<GlabOutput> {
     if out.code != 0 {

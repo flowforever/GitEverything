@@ -14,7 +14,10 @@ activity from Codex and Claude Code.
 ## What you can do
 
 - **Review GitLab MRs across projects.** Open a review from My Works, a
-  notification, or an MR link. See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
+  notification, or an MR link. On macOS and Windows, install the local Chrome or Edge
+  integration to automatically open MRs from configured GitLab sites after
+  local extension setup, without a browser store.
+  See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
   Open Review tabs refresh in place; load a changed GitLab comparison when you're ready.
   Find TS/JS references in the selected diff and open dependencies in a read-only Repo tab pinned to the source commit.
@@ -22,11 +25,17 @@ activity from Codex and Claude Code.
 - **Watch an AI coding session from the worktree.** See files Codex or Claude
   Code is editing. Follow latest opens each Git-confirmed file in turn and
   briefly highlights changed lines, so you can watch a multi-file edit without
-  clicking through the list.
+  clicking through the list. Open the associated Codex session from the activity
+  strip; the tray also catches recently completed edits.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
-  Customize the top-row Tools menu, and use Full file to see context around
+  Open a checkout directly from Finder Services or the Windows Explorer folder menu.
+  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance.
+  Floating vertical navigation, native interface typography, and compact review
+  toolbars keep the workbench focused on your code. Customize the top-row
+  Tools menu, and use Full file to see context around
   supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging between files.
+  Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
   Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
 - **Keep feedback with the review.** MR AI Chat keeps its conversation with the
@@ -34,7 +43,21 @@ activity from Codex and Claude Code.
 
 ![GitEverything Changes follows two files after a sample Codex edit](user-manual/assets/demos/follow-latest.gif)
 
-*GitEverything 0.15.62 interface with sample hook events and diff data.*
+*Actual GitEverything interface with synthetic Codex edit events, Git-confirmed file changes and their diffs.*
+
+## Workspace layouts
+
+Use **Settings → Appearance → Workspace layout** to switch between Horizontal,
+Expanded vertical and Compact vertical tabs. The following screenshots are actual
+GitEverything views using synthetic repository and MR data.
+
+**Expanded vertical tabs**
+
+![My Works with expanded floating navigation, work queues, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+
+**Compact vertical tabs**
+
+![My Works with the compact icon rail and the same grouped merge requests](user-manual/assets/readme/workspace-compact.webp)
 
 ## Install
 

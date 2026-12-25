@@ -8,11 +8,10 @@
 
 ## 先选入口
 
-**My Works** 的 GitLab MR 列表显示**流水线**和**审批要求**。状态以图标和短文字呈现，窗口较窄时显示在 MR 标题下方。短横线表示 GitLab 没有提供该状态，或该 MR 没有流水线，不表示失败或未满足。
+**My Works** 的 GitLab MR 列表用图标和短文字显示**流水线**。窗口较窄时，流水线状态显示在 MR 标题下方。短横线表示 GitLab 没有提供状态，或该 MR 没有流水线。
 
 如果当前 GitLab 账号已审批，或近期留下的评论中有单独一行 LGTM，MR 编号旁显示
-**我已审查**。**审批要求**单独显示整个 MR 的正式审批要求是否满足；
-评论不会改变这一状态。
+**我已审查**。正式审批要求仍可在 MR 详情查看，LGTM 评论不计入正式审批。
 
 - **My Works**：跨 GitLab 项目看自己的 MR、团队标签、提到我的内容、待办和 Issue。用 **Watch MR** 添加配置过的 GitLab 主机上的 MR 链接。My Works 可以用 **Author**、**Label** 筛选已加载的列表；没找到很早的 MR 时，可以从链接直接打开。
 - 在搜索框前用 **打开／已合并／已关闭** 切换 MR 状态。**已关闭**只显示未合并就关闭的 MR，包括个人队列里符合条件的关注项；不影响 Issue 或待办队列。
@@ -20,7 +19,9 @@
 
 Repo 中的 **Mine** 是分配给我或请求我评审，不等于「我发起的」。GitHub 特有的团队评审、评审分组与 Fork/Upstream 范围只在该平台或仓库支持时显示。不要用一个项目的筛选按钮推断另一个平台的设置有问题。
 
-**My Works** 和 **Repo → Merge Requests** 都会在 MR 标题下显示实际的 **目标分支**。两边的 GitLab 列表都显示流水线、审批要求、个人审查标记和更新时间；Repo 列表仍只显示当前项目。目标分支缺失时不会猜测为仓库默认分支。
+**My Works** 和 **Repo → Merge Requests** 都在最后的**更新时间**列显示目标分支，放在时间下方。没有分支数据时不显示。Repo 列表仍只显示当前项目。
+
+![Repo Merge Requests 列表中的作者、状态、更新时间与目标分支](../assets/screenshots/core-merge-requests.webp)
 
 仓库有本地拉取请求时才显示 **Local** 分组。没有本地记录时，远端列表直接显示，平台名称不再是折叠按钮。仍可通过 **New → Local pull request…** 新建本地草稿。
 
@@ -28,7 +29,7 @@ Repo 中的 **Mine** 是分配给我或请求我评审，不等于「我发起�
 
 从 Repo 列表、**通知**、关联 Issue 或分支打开 GitLab MR，都会进入独立的 **Review Page**；已打开时聚焦原标签，不重复创建。仓库的 **Merge Requests** 保留列表，不再嵌入 GitLab MR 详情。若缺少该 MR 对应的本地仓库，应用会引导选择或克隆。GitHub、Bitbucket 和本地 PR 仍使用各自的仓库内详情流程。
 
-如果复制了来自已配置 GitLab 主机的 MR 链接，启动或切回应用时可自动打开，但**不会加入 Watch MR**。可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。
+如果复制了来自已配置 GitLab 主机的 MR 链接，启动或切回应用时可自动打开，但**不会加入 Watch MR**。可在 **Settings → General** 关闭剪贴板自动打开。系统拒绝剪贴板访问时，可以从列表手动打开；只有需要持续关注时才用 **Watch MR**。 macOS 和 Windows 也可在 **设置 → 浏览器集成** 安装 Chrome 或 Edge 本地插件，从已授权 GitLab MR 页面自动打开或复用 Tab，默认唤醒 GitEverything 到前台并切换到对应 Tab，也可选择后台打开。未连接本地 clone 时点击 MR Tab 选择，不会自动 clone。
 
 下一步：[Review Page 与 AI Chat](review.md)
 

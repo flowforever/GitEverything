@@ -1,0 +1,1 @@
+- Go to Definition now opens a uniquely resolved unchanged file directly in All files at the verified current revision, selects its file row and reveals the definition line; incompatible revisions and ambiguous results stay in Peek.

@@ -1,0 +1,1 @@
+- Go to Definition opens internal workspace packages from the selected snapshot without asking you to choose a different repository or branch. If an internal definition cannot be resolved, GitEverything says so instead of offering an external source.

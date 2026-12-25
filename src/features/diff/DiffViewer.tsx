@@ -1,5 +1,6 @@
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
 import "./agent-follow-lines.css";
+import { DiffFileViewToggle } from "./DiffFileViewToggle";
 import { DiffPathControlsHost } from "./DiffPathRow";
 import "@/features/pulls/review-workbench.css";
 import {
@@ -29,7 +30,6 @@ import { toast } from "sonner";
 import { DiffColumns } from "@/components/diff-columns";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { InfoNote } from "@/components/info-note";
-import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -117,6 +117,7 @@ import {
   shortenLongLines,
   stagingContentMaxLines,
 } from "./cap-diff";
+import { DiffFilePath } from "./DiffFilePath";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
 import { DiffPlaceholder } from "./DiffPlaceholder";
 import {
@@ -169,6 +170,7 @@ import { FileSlots, useFileSlots } from "./file-slot";
 import { ImagePanes, isSvgDiffPath, SvgViewToggle } from "./ImageDiff";
 import {
   canPreviewMarkdown,
+  chooseMarkdownPreview,
   type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
@@ -572,6 +574,11 @@ function RepoChangesViewport({
               <WorktreeFilePreview
                 repoPath={repoPath}
                 path={previewPath}
+                symbolChangedPaths={
+                  row.path === active
+                    ? entries.map((entry) => entry.path)
+                    : undefined
+                }
                 embedded
               />
             );
@@ -624,14 +631,11 @@ function LocalDiffToolbar({
     <div
       data-diff-path-row
       className={cn(
-        "flex items-center justify-between gap-2 border-b px-3 py-1.5",
+        "flex shrink-0 items-center justify-between gap-2 border-b px-2.5",
         selection && "bg-primary/10",
       )}
     >
-      <PathText
-        path={path}
-        className="flex-1 font-mono text-xs text-muted-foreground"
-      />
+      <DiffFilePath path={path} />
       {children}
     </div>
   );
@@ -1450,7 +1454,7 @@ function WorkingTreeDiff({
     shownView !== null && canPreviewMarkdown(file.path, repoPath, workingRevs);
   const svgMode = shownView !== null && isSvgDiffPath(file.path);
   const svgImageOn = svgMode && svgImage;
-  const previewOn = (canPreview && mdView === "preview") || svgImageOn;
+  const previewOn = (canPreview && mdView !== "raw") || svgImageOn;
   useFocusOnControlsSwap(previewOn, controlsRef);
   // Swapping between the staging view and the whole-file fallback (the file
   // turned empty, header-only or binary, or back) unmounts the toolbar control
@@ -1513,7 +1517,8 @@ function WorkingTreeDiff({
   // owns the cluster, and the global listener has no dialog guard.
   useHotkeyAction(
     "toggle-markdown-preview",
-    () => setMdView((v) => (v === "raw" ? "preview" : "raw")),
+    () =>
+      chooseMarkdownPreview(mdView === "raw" ? "preview" : "raw", setMdView),
     interactive && canPreview && selection === null && discard === null,
   );
   // This toolbar's own registration, like the picker's: with no hunk view
@@ -1674,6 +1679,12 @@ function WorkingTreeDiff({
       ref={paneRef}
       className="@container/staging-pane flex h-full flex-col"
       data-local-diff-shell={embedded || undefined}
+      data-diff-file-path={
+        interactive && !kept && !diff.isPlaceholderData && !diff.isFetching
+          ? file.path
+          : undefined
+      }
+      data-repo-search-staging={file.staged ? "staged" : "unstaged"}
     >
       {/* The selection actions take over this row rather than opening one of
         their own: a row that mounts below the toolbar pushes the whole diff
@@ -1795,7 +1806,11 @@ function WorkingTreeDiff({
           ) : (
             <>
               {canPreview && (
-                <MarkdownViewToggle view={mdView} onChange={setMdView} />
+                <MarkdownViewToggle
+                  view={mdView}
+                  onChange={setMdView}
+                  revs={workingRevs}
+                />
               )}
               {svgMode && (
                 <SvgViewToggle image={svgImage} onChange={setSvgImage} />
@@ -1902,6 +1917,7 @@ function WorkingTreeDiff({
             filePath={file.path}
             oldPath={shownView.oldPath}
             revs={workingRevs}
+            view={mdView}
           />
         ) : (
           <>
@@ -3458,31 +3474,14 @@ function StagingDiffView({
     >
       {toolbar && canShowFullFile && onFullFile
         ? createPortal(
-            <div role="group" aria-label="File view" className="flex gap-0.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={!fullContext ? "secondary" : "ghost"}
-                disabled={!interactive || readsBusy}
-                aria-pressed={!fullContext}
-                onClick={() => {
-                  setExpanded(false);
-                  onFullFile(false);
-                }}
-              >
-                Diff
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={fullContext ? "secondary" : "ghost"}
-                disabled={!interactive || readsBusy}
-                aria-pressed={fullContext}
-                onClick={() => onFullFile(true)}
-              >
-                Full file
-              </Button>
-            </div>,
+            <DiffFileViewToggle
+              full={fullContext}
+              disabled={!interactive || readsBusy}
+              onChange={(full) => {
+                if (!full) setExpanded(false);
+                onFullFile(full);
+              }}
+            />,
             toolbar,
           )
         : null}

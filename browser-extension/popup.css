@@ -1,0 +1,7 @@
+:root { color-scheme: light dark; font: 13px system-ui, sans-serif; }
+body { width: 300px; margin: 0; padding: 14px; }
+h1 { font-size: 16px; margin: 0 0 10px; }
+p { margin: 8px 0; overflow-wrap: anywhere; }
+button { display: block; width: 100%; padding: 8px; margin-top: 8px; font: inherit; border: 1px solid #999; border-radius: 6px; cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+.hint { font-size: 11px; opacity: .8; }

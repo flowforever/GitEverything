@@ -45,6 +45,7 @@ import {
   useSlotRead,
   useSlotWidget,
 } from "@/features/diff/file-slot";
+import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { CommitFilesRail } from "@/features/history/CommitFilesRail";
 import { JiraRefRow } from "@/features/issues/JiraRefRow";
 import {
@@ -55,9 +56,19 @@ import {
   useCommitLineAnchors,
 } from "@/features/pulls/CommitComments";
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
+import {
+  DefinitionSourceOpenContext,
+  useDefinitionSourceOpening,
+} from "@/features/pulls/definition/open-unchanged-source";
+import type { PrDiffSearchHandle } from "@/features/pulls/PrDiffSearch";
 import { usePrCapabilities } from "@/features/pulls/usePrCapabilities";
 import { isConflictedEntry } from "@/features/repository/bulk-row-targets";
 import { PROMOTION_BLOCKS_CHECKOUT } from "@/features/repository/checkout-copy";
+import { RepoKeywordSearch } from "@/features/repository/RepoKeywordSearch";
+import {
+  type RepoSearchSnapshot,
+  repoSearchKey,
+} from "@/features/repository/repo-keyword-search";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { clipTitleFromText } from "@/lib/clip-title";
 import { copyText } from "@/lib/clipboard";
@@ -174,6 +185,20 @@ export function CommitDetailView({
 }) {
   const details = useCommitDetails(repoPath, hash);
   const files = useCommitFiles(repoPath, hash);
+  const commitSearchRef = useRef<HTMLDivElement>(null);
+  const commitGlobalFind = useRef<PrDiffSearchHandle>(null);
+  const commitSearchSnapshot = useMemo<RepoSearchSnapshot | null>(
+    () =>
+      !files.isPlaceholderData && files.data
+        ? {
+            kind: "commit",
+            repoPath,
+            hash,
+            paths: files.data.map((file) => file.path),
+          }
+        : null,
+    [repoPath, hash, files.data, files.isPlaceholderData],
+  );
   // Batch-resolve commit-author avatars (GitHub-only; deduped by react-query).
   useCommitAuthorAvatarIndex(repoPath);
   const [sourceChoice, setSourceChoice] = useState<{
@@ -185,6 +210,18 @@ export function CommitDetailView({
     sourceChoice?.scope === sourceScope ? sourceChoice.path : null;
   const pickSource = (path: string | null) =>
     setSourceChoice(path ? { scope: sourceScope, path } : null);
+  const definitionOpening = useDefinitionSourceOpening((target) => {
+    if (
+      target.repoPath !== repoPath ||
+      target.sha !== hash ||
+      !files.isSuccess ||
+      files.isPlaceholderData ||
+      files.data.some((file) => file.path === target.path)
+    )
+      return false;
+    pickSource(target.path);
+    return true;
+  });
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   // Reset the manual selection when a different commit is shown — a render
   // -time state adjustment, not an effect.
@@ -704,17 +741,23 @@ export function CommitDetailView({
   return shell(
     <>
       <div
-        className="flex min-h-0 flex-1 flex-col"
+        className="ge-commit-detail flex min-h-0 flex-1 flex-col"
         aria-busy={Boolean(staleDim)}
       >
-        <header className="flex flex-col gap-1 border-b px-4 py-3">
-          <h2 className={cn("text-sm font-medium", PLACEHOLDER_FADE, staleDim)}>
+        <header data-repo-search-toolbar className="ge-commit-header">
+          <h2
+            className={cn(
+              "ge-commit-subject text-sm font-medium",
+              PLACEHOLDER_FADE,
+              staleDim,
+            )}
+          >
             {commit.subject}
           </h2>
           {commit.body && (
             <p
               className={cn(
-                "max-h-24 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground",
+                "ge-commit-body max-h-24 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground",
                 PLACEHOLDER_FADE,
                 staleDim,
               )}
@@ -726,7 +769,7 @@ export function CommitDetailView({
             slot and the lane is pulled left by that slot inside a clip box, so a
             line-starting item's separator never paints and none ends a line.
             The clip box's 4px pad keeps focus rings inside it. */}
-          <div className="-m-1 overflow-hidden p-1">
+          <div className="ge-commit-meta -m-1 min-w-0 overflow-hidden p-1">
             <div className="-ml-5 flex flex-wrap items-center gap-y-1 text-xs text-muted-foreground">
               <span
                 className={cn(
@@ -795,6 +838,26 @@ export function CommitDetailView({
                 </button>
               </span>
               <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+                {commitSearchSnapshot && (
+                  <div className="flex min-w-0 items-center">
+                    <RepoKeywordSearch
+                      key={repoSearchKey(commitSearchSnapshot)}
+                      searchRef={commitGlobalFind}
+                      snapshot={commitSearchSnapshot}
+                      enabled={!stale}
+                      contentRef={commitSearchRef}
+                      onNavigate={(match) => {
+                        if (match.source === "unchanged")
+                          pickSource(match.path);
+                        else {
+                          pickSource(null);
+                          setSelectedPath(match.path);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+
                 <DiffStat
                   added={totalAdded}
                   deleted={totalDeleted}
@@ -899,7 +962,7 @@ export function CommitDetailView({
           <div
             inert={details.isPlaceholderData}
             className={cn(
-              "empty:hidden",
+              "ge-commit-links empty:hidden",
               PLACEHOLDER_FADE,
               details.isPlaceholderData && "opacity-80",
             )}
@@ -942,50 +1005,69 @@ export function CommitDetailView({
           <main
             ref={diffRegion}
             aria-busy={diffBusy}
-            className={cn("min-w-0 flex-1", PLACEHOLDER_FADE, diffDim)}
+            className={cn(
+              "min-w-0 flex min-h-0 flex-1 flex-col",
+              PLACEHOLDER_FADE,
+              diffDim,
+            )}
             // Move as well as enter: a pointer resting here while the commit
             // changes must still arm the new one before it reaches a line.
             onPointerEnter={armDiff}
             onPointerMove={armDiff}
             onFocusCapture={armDiff}
           >
-            {sourcePath ? (
-              <WorktreeFilePreview
-                key={sourceScope + sourcePath}
-                repoPath={repoPath}
-                revision={hash}
-                path={sourcePath}
-                embedded
-              />
-            ) : (
-              <FileSlots slots={diffSlots} target={diffTarget}>
-                {(view) =>
-                  view.kind === "file" ? (
-                    <CommitFileDiffSlot
+            <DefinitionSourceOpenContext.Provider value={definitionOpening}>
+              <RepoGlobalFindContext
+                value={(seed) => commitGlobalFind.current?.show(seed) ?? false}
+              >
+                <div ref={commitSearchRef} className="min-h-0 min-w-0 flex-1">
+                  {sourcePath ? (
+                    <WorktreeFilePreview
+                      key={sourceScope + sourcePath}
                       repoPath={repoPath}
-                      hash={hash}
-                      renderedHash={renderedHash}
-                      path={view.file}
-                      enabled={diffEnabledFor(view.file)}
-                      stale={stale}
-                      comments={comments.data}
-                      commentsReady={commentsReady}
-                      // A null list path keeps every file's comments in the
-                      // list, so no slot may draw them inline then.
-                      anchorsOn={commentsReady && selectedPathProp !== null}
-                      commentRefs={commentRefs}
-                      providerKey={providerKey}
-                      remoteSections={remoteSections}
-                      remoteDiffReady={remoteDiff.isSuccess}
-                      changedPaths={files.data?.map((file) => file.path) ?? []}
-                      reportRead={diffSlots.reportRead}
+                      revision={hash}
+                      symbolChangedPaths={
+                        files.data?.map((file) => file.path) ?? []
+                      }
+                      path={sourcePath}
+                      embedded
                     />
                   ) : (
-                    <DiffPlaceholder message="Select a file to see its changes" />
-                  )
-                }
-              </FileSlots>
-            )}
+                    <FileSlots slots={diffSlots} target={diffTarget}>
+                      {(view) =>
+                        view.kind === "file" ? (
+                          <CommitFileDiffSlot
+                            repoPath={repoPath}
+                            hash={hash}
+                            renderedHash={renderedHash}
+                            path={view.file}
+                            enabled={diffEnabledFor(view.file)}
+                            stale={stale}
+                            comments={comments.data}
+                            commentsReady={commentsReady}
+                            // A null list path keeps every file's comments in the
+                            // list, so no slot may draw them inline then.
+                            anchorsOn={
+                              commentsReady && selectedPathProp !== null
+                            }
+                            commentRefs={commentRefs}
+                            providerKey={providerKey}
+                            remoteSections={remoteSections}
+                            remoteDiffReady={remoteDiff.isSuccess}
+                            changedPaths={
+                              files.data?.map((file) => file.path) ?? []
+                            }
+                            reportRead={diffSlots.reportRead}
+                          />
+                        ) : (
+                          <DiffPlaceholder message="Select a file to see its changes" />
+                        )
+                      }
+                    </FileSlots>
+                  )}
+                </div>
+              </RepoGlobalFindContext>
+            </DefinitionSourceOpenContext.Provider>
           </main>
         </DetailRailRow>
 
@@ -1183,6 +1265,7 @@ function CommitFileDiffSlot({
         filePath={path}
         diff={diff}
         repoPath={repoPath}
+        anchorCommit={hash}
         imageRevs={{ old: `${hash}~1`, new: hash }}
         contentRevs={{ oldRev: `${hash}~1`, newRev: hash }}
         lineAnchors={lineAnchors}

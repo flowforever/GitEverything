@@ -16,6 +16,8 @@ export function CopyIconButton({
   label,
   toast,
   className,
+  onCopyStart,
+  onCopyResult,
 }: {
   /** What to copy; a getter defers building an expensive string to click time. */
   text: string | (() => string);
@@ -24,6 +26,8 @@ export function CopyIconButton({
   /** Success toast shown once the copy lands. */
   toast: string;
   className?: string;
+  onCopyStart?: () => void;
+  onCopyResult?: (ok: boolean) => void;
 }) {
   return (
     <Button
@@ -34,7 +38,12 @@ export function CopyIconButton({
       className={cn("text-muted-foreground", className)}
       onClick={(e) => {
         e.stopPropagation();
-        copyText(typeof text === "function" ? text() : text, toast);
+        onCopyStart?.();
+        const result = copyText(
+          typeof text === "function" ? text() : text,
+          toast,
+        );
+        if (onCopyResult) void result.then(onCopyResult);
       }}
     >
       {/* aria-hidden: the button's aria-label names the control; the SVG is

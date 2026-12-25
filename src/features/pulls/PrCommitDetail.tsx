@@ -1,5 +1,5 @@
 import { CopyIcon } from "@phosphor-icons/react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DetailRailRow } from "@/components/detail-rail";
 import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
@@ -25,14 +25,17 @@ import {
   useSlotRead,
   useSlotWidget,
 } from "@/features/diff/file-slot";
+import { isMarkdownPath } from "@/features/diff/markdown-preview";
 import { CommitFilesRail } from "@/features/history/CommitFilesRail";
 import { ReviewJiraText } from "@/features/issues/ReviewJiraLinks";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { copyText } from "@/lib/clipboard";
+import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import { sectionIsBinary, splitUnifiedDiff } from "@/lib/git/diff-split";
 import {
   useCommitComments,
+  useCommitParents,
   useObjectsPresent,
   usePrCommitDiff,
 } from "@/lib/git/queries";
@@ -119,6 +122,26 @@ export function PrCommitDetail({
     [sections],
   );
 
+  // The ordinary forge commit patch compares one parent. Do not guess a merge
+  // parent or substitute a working branch. Only read parents for Markdown.
+  const readParent =
+    commitPresent.data === true &&
+    files.some((file) => isMarkdownPath(file.path));
+  const parents = useCommitParents(repoPath, readParent ? commit.oid : null);
+  useEffect(() => {
+    if (readParent && parents.isFetching)
+      recordMarkdownPreviewDiagnostic("read", "old", "started");
+  }, [readParent, parents.isFetching]);
+  useEffect(() => {
+    if (readParent && !parents.isFetching && !parents.isPending)
+      recordMarkdownPreviewDiagnostic(
+        "read",
+        "old",
+        parents.isError ? "failed" : "success",
+      );
+  }, [readParent, parents.isFetching, parents.isPending, parents.isError]);
+  const previous =
+    parents.data?.length === 1 ? parents.data[0].hash : undefined;
   const [sourceChoice, setSourceChoice] = useState<{
     scope: string;
     path: string;
@@ -190,27 +213,27 @@ export function PrCommitDetail({
         focusHost.current = node;
       }}
       tabIndex={-1}
-      className="flex h-full flex-col outline-none"
+      className="ge-commit-detail flex h-full min-h-0 flex-col outline-none"
     >
-      <header className="space-y-1 border-b px-4 py-3">
+      <header className="ge-commit-header ge-commit-header-remote">
         <Button
           variant="ghost"
           size="sm"
           onClick={onBack}
           aria-label="Back to commits"
-          className="-ml-2 h-7 text-muted-foreground hover:text-foreground"
+          className="ge-commit-back h-7 justify-self-start text-muted-foreground hover:text-foreground"
         >
           ‹ Commits
         </Button>
-        <h2 className="text-sm font-medium">
+        <h2 className="ge-commit-subject text-sm font-medium">
           <ReviewJiraText text={commit.headline} />
         </h2>
         {commit.messageBody && (
-          <pre className="max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+          <pre className="ge-commit-body max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
             <ReviewJiraText text={commit.messageBody} />
           </pre>
         )}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="ge-commit-meta flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="flex size-4 items-center justify-center rounded-full bg-muted text-[9px] uppercase">
             {commit.author.slice(0, 1)}
           </span>
@@ -311,6 +334,7 @@ export function PrCommitDetail({
                           key={sourceScope + sourcePath}
                           repoPath={repoPath}
                           revision={commit.oid}
+                          symbolChangedPaths={files.map((file) => file.path)}
                           path={sourcePath}
                           embedded
                         />
@@ -336,6 +360,7 @@ export function PrCommitDetail({
                                     ? commit.oid
                                     : undefined
                                 }
+                                previewOldRev={previous}
                                 reportRead={diffSlots.reportRead}
                               />
                             ) : (
@@ -384,6 +409,7 @@ function PrCommitFileDiffSlot({
   provider,
   lens,
   previewRev,
+  previewOldRev,
   reportRead,
 }: {
   repoPath: string;
@@ -395,6 +421,7 @@ function PrCommitFileDiffSlot({
   provider: "github" | "gitlab" | "bitbucket";
   lens: RemoteLens;
   previewRev: string | undefined;
+  previewOldRev?: string;
   reportRead: (read: SlotRead) => void;
 }) {
   // The patch is in memory: never a placeholder, never pending.
@@ -450,6 +477,7 @@ function PrCommitFileDiffSlot({
       isError={false}
       repoPath={repoPath}
       previewRev={previewRev}
+      previewOldRev={previewOldRev}
       anchorCommit={sha}
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}

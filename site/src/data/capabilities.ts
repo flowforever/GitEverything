@@ -37,6 +37,11 @@ export const GROUP_ORDER = [
 
 export const capabilities: Capability[] = [
   {
+    group: "Pull requests & review",
+    label:
+      "Automatically open configured GitLab MRs from a local Chrome or Edge extension",
+  },
+  {
     group: "Admin & settings",
     label: "See skipped-version release notes before updating",
   },
@@ -55,7 +60,13 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Repository & workspace",
-    label: "Watch local Codex and Claude Code file activity per worktree",
+    label:
+      "Floating vertical navigation, compact review toolbars, and direct workspace layout selection",
+  },
+  {
+    group: "Repository & workspace",
+    label:
+      "Watch local Codex and Claude Code file activity per worktree and open recorded Codex sessions",
   },
   {
     group: "Pull requests & review",
@@ -129,7 +140,7 @@ export const capabilities: Capability[] = [
   {
     group: "Diffs & staging",
     label:
-      "Raw ⇄ Preview toggle on markdown & MDX diffs — read the change as rendered prose, repository images included",
+      "Raw ⇄ Preview on Markdown & MDX diffs — render New or Old, or compare both versions side by side when available, repository images included",
     highlight: true,
   },
   {
@@ -140,6 +151,11 @@ export const capabilities: Capability[] = [
     group: "Diffs & staging",
     label:
       "Flat list ⇄ compacted directory tree in the Changes panel — collapsible folders, keyboard-first",
+  },
+  {
+    group: "Diffs & staging",
+    label:
+      "GitLab file-type icons with neutral open and closed folder outlines across Changes",
   },
   {
     group: "Diffs & staging",
@@ -345,7 +361,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Find TypeScript and JavaScript references and open pinned dependency definitions from review, commit, and working diffs",
+      "Find TypeScript and JavaScript references, reveal unchanged definition files, and open pinned dependency definitions from review, commit, and working diffs",
   },
   {
     group: "Pull requests & review",
@@ -355,7 +371,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Review discussion timeline — inline diff context, system event filter & LGTM comments",
+      "Review conversation with collapsible description, threaded code context, compact image previews and activity filters",
   },
   {
     group: "Pull requests & review",
@@ -403,7 +419,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "All files toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews",
+      "File-scope icon toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews (Markdown opens rendered by default)",
   },
   {
     group: "Pull requests & review",
@@ -667,7 +683,7 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
-      "My works — five GitLab categories in a sidebar, repository-grouped MRs, Open / Merged / Closed filters, author, pipeline and approval requirements, shared personal review marks in the list and MR detail, native Todos and complete MR detail tabs",
+      "My works — five GitLab categories in a sidebar, repository-grouped MRs, Open / Merged / Closed filters, author, pipeline and target branch, shared personal review marks in the list and MR detail, native Todos and complete MR detail tabs",
     ai: false,
     highlight: true,
   },
@@ -685,6 +701,12 @@ export const capabilities: Capability[] = [
     group: "Repository & workspace",
     label:
       "Repositories chooser with a full-height searchable list, pinned local checkouts, per-repository worktree menus, and separate checkout tabs",
+    ai: false,
+  },
+  {
+    group: "Repository & workspace",
+    label:
+      "Open a selected local checkout from Finder Services or Windows Explorer's folder context menu",
     ai: false,
   },
   {
@@ -802,6 +824,10 @@ export const capabilities: Capability[] = [
     group: "Repository & workspace",
     label:
       "Narrow windows & split-screen layouts — down to 640px at 100% zoom, with a collapsible sidebar and diff file list",
+  },
+  {
+    group: "Repository & workspace",
+    label: "One-click flat list or folder tree in Changes, History and Review",
   },
   {
     group: "Repository & workspace",

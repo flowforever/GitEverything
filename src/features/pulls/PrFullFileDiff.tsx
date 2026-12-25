@@ -19,6 +19,7 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
+import { DiffFilePath } from "@/features/diff/DiffFilePath";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import type { DiffLineAnchor } from "@/features/diff/DiffSurface";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
@@ -467,9 +468,9 @@ export function PrFullFileDiff({
           role="group"
           aria-label="File path"
           tabIndex={0}
-          className="shrink-0 overflow-x-auto border-b px-3 py-1.5 font-mono text-xs whitespace-nowrap text-muted-foreground"
+          className="ge-file-list-toolbar flex min-w-0 shrink-0 items-center border-b px-2.5"
         >
-          {path}
+          <DiffFilePath path={path} />
         </div>
       )}
       {!ready && (

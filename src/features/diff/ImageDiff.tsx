@@ -5,7 +5,8 @@ import {
   renderableImageMime,
 } from "@/components/markdown/markdown-images";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { recordDiagnostic } from "@/lib/diagnostics";
+import "./diff-toolbar.css";
 import { useRetryFocusRescue } from "@/features/conversations/ConversationListPanel";
 import { formatBytes } from "@/lib/format-bytes";
 import type { FileBytes } from "@/lib/git/api";
@@ -28,24 +29,34 @@ export function SvgViewToggle({
 }) {
   const t = useT();
   return (
-    <ButtonGroup aria-label={t("SVG view")}>
+    <div role="group" aria-label={t("SVG view")} className="diff-toolbar-group">
       <Button
         size="xs"
-        variant={image ? "ghost" : "secondary"}
+        variant="ghost"
+        className="diff-toolbar-segment"
         aria-pressed={!image}
-        onClick={() => onChange(false)}
+        onClick={() => {
+          recordDiagnostic("source_svg_text_started");
+          onChange(false);
+          recordDiagnostic("source_svg_view_selected");
+        }}
       >
         {t("Text")}
       </Button>
       <Button
         size="xs"
-        variant={image ? "secondary" : "ghost"}
+        variant="ghost"
+        className="diff-toolbar-segment"
         aria-pressed={image}
-        onClick={() => onChange(true)}
+        onClick={() => {
+          recordDiagnostic("source_svg_image_started");
+          onChange(true);
+          recordDiagnostic("source_svg_view_selected");
+        }}
       >
         {t("Image")}
       </Button>
-    </ButtonGroup>
+    </div>
   );
 }
 

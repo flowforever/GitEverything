@@ -594,7 +594,11 @@ describe("changed-file full source", () => {
       fileDiffLookup: (path) => patch(path).text,
     });
     const full = screen.getByRole("button", { name: "Full file" });
-    const height = screen.getByRole("switch", { name: "Fit file height" });
+    const height = screen.getByRole("radiogroup", { name: "Fit file height" });
+    const single = within(height).getByRole("radio", { name: "Single file" });
+    const continuousRadio = within(height).getByRole("radio", {
+      name: "Continuous files",
+    });
     const header = full.closest("[data-review-file-header]");
     expect(header).toContainElement(height);
     const options = await screen.findByRole("button", { name: "Diff options" });
@@ -606,11 +610,14 @@ describe("changed-file full source", () => {
     expect(
       full.compareDocumentPosition(height) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(height).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(height);
+    expect(single).toHaveAttribute("aria-checked", "true");
+    expect(continuousRadio).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(single);
+    expect(toggle).not.toHaveBeenCalled();
+    await userEvent.click(continuousRadio);
     expect(toggle).toHaveBeenCalledTimes(1);
     view.update({ continuous: { ...continuous, follow: true } });
-    const newHeight = screen.getByRole("switch", { name: "Fit file height" });
+    const newHeight = screen.getByRole("radio", { name: "Continuous files" });
     expect(newHeight).toHaveAttribute("aria-checked", "true");
     expect(newHeight).toHaveFocus();
   });

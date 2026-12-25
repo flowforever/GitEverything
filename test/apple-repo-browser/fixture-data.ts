@@ -1,0 +1,317 @@
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { AgentFileEvent } from "@/features/agent-progress/activity";
+import type {
+  CommitSummary,
+  FileEntry,
+  ForgeImplemented,
+  ForgeStatus,
+  PrInfo,
+} from "@/lib/git/types";
+import type { UserWorktree } from "@/lib/git/worktree";
+import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import type { RepoTab } from "@/lib/stores/ui";
+import { installTransport } from "@/lib/transport";
+
+export const params = new URLSearchParams(location.search);
+export const initialTab: RepoTab =
+  params.get("mode") === "changes"
+    ? "changes"
+    : params.get("mode") === "pulls"
+    ? "pulls"
+    : params.get("mode") === "worktrees"
+      ? "worktrees"
+      : params.get("mode") === "history"
+        ? "history"
+        : "tags";
+export const repo = "/synthetic/orbit-ui/.worktrees/nav";
+const mainRepo = "/synthetic/orbit-ui";
+export const settings = { ...DEFAULT_SETTINGS, autoCheckUpdates: false };
+const now = Date.now();
+const names = ["Maya", "Sam", "Nora", "Alex"];
+const hashes = [
+  "a13b92e",
+  "6d1ea77",
+  "43c42b9",
+  "b18f39d",
+  "a96e77c",
+  "53d8b0e",
+  "2d9c81e",
+  "e6a20c3",
+].map((prefix) => prefix.padEnd(40, "1"));
+const subjects = [
+  "Resolve workspace entry against source mapping",
+  "Add regression for unbuilt packages",
+  "Merge feature/file-tree into master",
+  "Preserve search state across tabs",
+  "Fix highlighting in unchanged files",
+  "Improve package definition navigation",
+  "Refine Markdown preview toolbar",
+  "Simplify local workspace index",
+];
+const commits: CommitSummary[] = hashes.map((hash, i) => ({
+  hash,
+  subject: subjects[i],
+  author: names[i % names.length],
+  authorEmail: "",
+  date: new Date(now - (i + 1) * 3600000).toISOString(),
+  tags: i === 2 ? ["v1.8.2"] : [],
+  isMerge: i === 2,
+}));
+const tagRows = commits.map((commit, i) => ({
+  name: "v1.8." + (8 - i),
+  target: commit.hash,
+  subject: commit.subject,
+  date: commit.date,
+  annotated: false,
+}));
+const trees: UserWorktree[] = [
+  [repo, "feat/nav", false],
+  ["/synthetic/orbit-ui/.worktrees/search", "feat/search", false],
+  ["/synthetic/orbit-ui/.worktrees/markdown", "feat/markdown", false],
+  [mainRepo, "master", true],
+].map(([path, branch, isMain], i) => ({
+  path: String(path),
+  branch: String(branch),
+  isMain: Boolean(isMain),
+  head: hashes[i],
+  isDetached: false,
+  isLocked: false,
+  lockReason: "",
+  lastActivityMs: now - (i + 1) * 60000,
+  headCommitMs: now - (i + 1) * 3600000,
+}));
+const forge: ForgeStatus = {
+  provider: "gitlab",
+  host: "git.example.test",
+  login: "maya",
+  repo: "team/orbit-ui",
+  installed: true,
+  authenticated: true,
+  capabilities: {
+    pullRequests: true,
+    draftPrs: true,
+    issues: true,
+    labels: true,
+    milestones: true,
+    reactions: true,
+    discussions: true,
+    stars: true,
+    ci: true,
+    webhooks: true,
+    approvals: true,
+    securityFindings: true,
+  },
+  implemented: { pullRequests: true } as ForgeImplemented,
+};
+const prs: PrInfo[] = subjects.map((title, i) => ({
+  number: 142 - i,
+  url: "https://git.example.test/team/orbit-ui/-/merge_requests/" + (142 - i),
+  title,
+  baseRefName: i === 2 ? "release/next" : "master",
+  headRefName: "feat/" + (i + 1),
+  isDraft: false,
+  state: "OPEN",
+  author: { login: names[i % names.length] },
+  labels: [],
+  createdAt: new Date(now - 3600000).toISOString(),
+  updatedAt: new Date(now - (i + 1) * 60000).toISOString(),
+  headSha: hashes[i],
+}));
+export const demoPaths = ["src/navigation/resolve.ts", "src/navigation/source-map.ts"] as const;
+const files = [
+  { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
+  { path: demoPaths[1], added: 4, deleted: 2, isBinary: false },
+];
+const entries: FileEntry[] = files.map(({ path }) => ({
+  path, staged: null, unstaged: "modified",
+}));
+const status = {
+  branch: {
+    name: "feat/nav",
+    oid: hashes[0],
+    detached: false,
+    upstream: "origin/feat/nav",
+    ahead: 0,
+    behind: 0,
+    upstreamGone: false,
+    upstreamRemote: "origin",
+    upstreamBranch: "feat/nav",
+    pushNameMismatch: false,
+    upstreamIsRemoteDefault: false,
+    pushRemote: "origin",
+    pushBranch: "feat/nav",
+  },
+  entries: params.has("docs") && initialTab === "changes" ? entries : [],
+};
+// These records simulate backend observations, not the frontend's follow
+// behavior. The real useFollowLatest hook must select and highlight each file.
+const codex = {
+  provider: "codex" as const,
+  sessionId: "11111111-2222-4333-8444-555555555555",
+  toolUseId: "synthetic-tool",
+  worktreePath: repo,
+  paths: [],
+  status: "pending" as const,
+  timestamp: now,
+};
+let events: AgentFileEvent[] = params.has("docs") && initialTab === "changes"
+  ? [codex]
+  : [
+      { ...codex, paths: [demoPaths[0]] },
+      ...(params.has("docs") && initialTab === "worktrees"
+        ? [{ ...codex, provider: "claude" as const, sessionId: "synthetic-claude", worktreePath: trees[1].path, paths: ["src/search/index.ts"] }]
+        : []),
+    ];
+export function confirmDemoEdit(path: string) {
+  if (!params.has("docs") || !demoPaths.some((candidate) => candidate === path))
+    throw new Error("Unknown documentation edit");
+  events = [
+    ...events.filter((event) => event.paths[0] !== path && event.paths.length > 0),
+    { ...codex, paths: [path], toolUseId: path, status: "observed", timestamp: Date.now() },
+  ];
+}
+function sourceLines(file: string) {
+  const sourceMap = file === demoPaths[1];
+  const name = sourceMap ? "mapPackageSource" : "resolvePackage";
+  return [
+    'import { join } from "./path";',
+    '',
+    'export interface PackageEntry {',
+    '  name: string;',
+    '  root: string;',
+    '  source?: string;',
+    '}',
+    '',
+    'export function ' + name + '(entry: PackageEntry) {',
+    '  const base = entry.root;',
+    '  const output = join(base, "es/index.js");',
+    '  return output;',
+    '}',
+    '',
+    'export function isWorkspace(entry: PackageEntry) {',
+    '  return entry.root.length > 0;',
+    '}',
+    '',
+    'export function normalizeName(name: string) {',
+    '  return name.trim().toLowerCase();',
+    '}',
+  ];
+}
+function updatedSource(file: string) {
+  const lines = sourceLines(file);
+  lines.splice(10, 2,
+    '  const source = entry.source ?? "src/index.ts";',
+    '  const candidate = join(base, source);',
+    '  if (isWorkspace(entry)) return candidate;',
+    '  return join(base, "es/index.js");',
+  );
+  return lines;
+}
+function fileDiff(file: string) {
+  const before = sourceLines(file), after = updatedSource(file);
+  const lines = [
+    "diff --git a/" + file + " b/" + file,
+    "--- a/" + file,
+    "+++ b/" + file,
+    "@@ -1," + before.length + " +1," + after.length + " @@",
+    ...before.slice(0, 10).map((line) => " " + line),
+    ...before.slice(10, 12).map((line) => "-" + line),
+    ...after.slice(10, 14).map((line) => "+" + line),
+    ...before.slice(12).map((line) => " " + line),
+  ];
+  return { filePath: file, text: lines.join("\n") + "\n", isBinary: false, isTruncated: false };
+}
+
+// All backend reads stay within this synthetic fixture. Writes and unknown
+// production commands fail closed; the desktop app's Tauri plugin stores never
+// reach the host machine.
+mockWindows("main");
+mockIPC(
+  (command, args) => {
+    if (command === "plugin:store|load") return 1;
+    if (command === "plugin:store|get")
+      return (args as { key?: string })?.key === "settings"
+        ? [settings, true]
+        : [null, false];
+    if (command === "plugin:store|reload") return undefined;
+    throw new Error("Unsupported synthetic plugin command: " + command);
+  },
+  { shouldMockEvents: true },
+);
+installTransport({
+  async invoke<T>(command: string, payload?: unknown): Promise<T> {
+    const args = payload as { filePath?: string; hash?: string; rev?: string | null };
+    switch (command) {
+      case "forge_status":
+        return forge as T;
+      case "forge_pr_list_page":
+        return { rows: prs, capped: false } as T;
+      case "gitlab_work_mr_statuses":
+        return prs.map((pr, i) => ({
+          url: pr.url,
+          pipelineStatus: i === 2 ? "running" : "success",
+          approved: false,
+          myReview: i === 1 ? "lgtm" : null,
+        })) as T;
+      case "git_list_tags":
+        return tagRows as T;
+      case "git_worktree_list_user":
+        return trees as T;
+      case "git_status":
+        return status as T;
+      case "git_log":
+        return commits as T;
+      case "git_working_line_stats":
+        return { staged: [], unstaged: files } as T;
+      case "git_diff_file":
+      case "git_commit_file_diff":
+        return fileDiff(args.filePath ?? demoPaths[0]) as T;
+      case "git_file_base64": {
+        const file = args.filePath ?? demoPaths[0];
+        const content = (args.rev === null ? updatedSource(file) : sourceLines(file)).join("\n") + "\n";
+        return { base64: btoa(content), mime: null, size: content.length, tooLarge: false } as T;
+      }
+      case "git_commit_details": {
+        const commit = commits.find(({ hash }) => hash === args.hash) ?? commits[0];
+        return { ...commit, body: "Resolve source entries directly when generated output is absent.", committerDate: commit.date } as T;
+      }
+      case "git_commit_files":
+        return files as T;
+      case "git_commit_on_remote":
+        return false as T;
+      case "read_repo_ai_ignore":
+      case "git_filter_ai_ignored":
+      case "git_ai_ignore_verdicts":
+      case "git_list_untracked":
+        return [] as T;
+      case "git_list_tracked":
+        return demoPaths.map((path) => ({ path, undecodable: false })) as T;
+      case "read_repo_syntax":
+        return null as T;
+      case "git_unpushed_count":
+        return {
+          count: 0,
+          basis: "remotes",
+          defaultBranch: "master",
+          headOid: hashes[0],
+        } as T;
+      case "git_repo_identity":
+        return mainRepo as T;
+      case "git_branches":
+      case "git_remote_branches":
+      case "git_remotes":
+        return [] as T;
+      case "agent_progress_settings":
+        return { scopeRoots: [repo], providers: [] } as T;
+      case "agent_progress_active":
+        return events as T;
+      case "agent_progress_read":
+        return { scopeEnabled: true, events } as T;
+      case "record_diagnostic_event":
+      case "record_diagnostic":
+        return undefined as T;
+      default:
+        throw new Error("Unsupported synthetic repository command: " + command);
+    }
+  },
+});

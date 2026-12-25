@@ -141,7 +141,7 @@ const SITES = [
   },
   {
     file: "src/features/diff/MarkdownPreview.tsx",
-    component: "MarkdownDocPreview",
+    component: "MarkdownSinglePreview",
     // A failed read resets to pending on each refetch, so the ladder pends on
     // a first read only and the error arm reads the failure the view kept.
     inputs: {
@@ -1221,6 +1221,9 @@ const FILE_AT_REV_GATES = {
       failure:
         "activeQ.error ?? (activeQ.isPending && activeQ.errorUpdateCount > 0 && lastFailure?.key === readKey ? lastFailure.error : null)",
       pending: "activeQ.isPending && failure === null",
+      oldFirstRead: "oldQ.isPending && oldQ.errorUpdateCount === 0",
+      newFirstRead: "newQ.isPending && newQ.errorUpdateCount === 0",
+      comparisonPending: "!snapshot && (oldFirstRead || newFirstRead)",
     },
   },
 };
@@ -1288,23 +1291,35 @@ test("file-at-rev reads pend on a first read only", () => {
   }
 });
 
-test("Markdown preview reports its settle before every return", () => {
+test("each Markdown preview arm reports its settle before every return", () => {
   const file = "src/features/diff/MarkdownPreview.tsx";
   const { raw, masked } = load(file);
-  const body = componentBody(file, masked, "MarkdownDocPreview");
-  const nested = nestedFunctions(masked, body);
-  const report = calls(masked, "useReportPaneSettled", body);
-  assert.equal(
-    report.length,
-    1,
-    `${file}: expected one useReportPaneSettled( call`,
-  );
-  const first = componentReturns(masked, body, nested)[0];
-  assert.ok(first, `${file}: MarkdownDocPreview has no return`);
-  assert.ok(
-    report[0].start < first.at,
-    `${file}: line ${lineOf(raw, first.at)} returns before the settle report`,
-  );
+  const arms = [
+    ["MarkdownSinglePreview", "(!hasNew && !hasOld) || !pending"],
+    ["MarkdownVerifiedSingle", "true"],
+    ["MarkdownComparePreview", "!comparisonPending"],
+  ];
+  for (const [component, expected] of arms) {
+    const body = componentBody(file, masked, component);
+    const nested = nestedFunctions(masked, body);
+    const report = calls(masked, "useReportPaneSettled", body);
+    assert.equal(
+      report.length,
+      1,
+      `${file}: expected one useReportPaneSettled( call in ${component}`,
+    );
+    assert.equal(
+      squash(raw.slice(report[0].open + 1, report[0].close)),
+      squash(expected),
+      `${file}: ${component} reports the actual settle gate`,
+    );
+    const first = componentReturns(masked, body, nested)[0];
+    assert.ok(first, `${file}: ${component} has no return`);
+    assert.ok(
+      report[0].start < first.at,
+      `${file}: line ${lineOf(raw, first.at)} returns before the settle report`,
+    );
+  }
 });
 
 test("Branch compare holds the skeleton over an empty placeholder list", () => {

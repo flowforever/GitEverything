@@ -578,7 +578,15 @@ describe("My works background lists", () => {
     show({ background: false });
     const row = await screen.findByRole("option", { name: /mine work item/ });
     expect(within(row).getByText("@alice")).toBeVisible();
-    expect(within(row).getByTitle("Target branch: release/next")).toBeVisible();
+    const branch = within(row).getByTitle("Target branch: release/next");
+    expect(branch).toBeVisible();
+    expect(
+      branch.closest('[data-slot="work-updated"]')?.querySelector("time"),
+    ).toBeVisible();
+    expect(screen.queryByText("Approval requirements")).not.toBeInTheDocument();
+    expect(
+      within(row).queryByTitle(/^Approval requirements:/),
+    ).not.toBeInTheDocument();
     expect(within(row).getByText("Team Blue")).toBeVisible();
     expect(within(row).getByText("needs review")).toBeVisible();
     expect(

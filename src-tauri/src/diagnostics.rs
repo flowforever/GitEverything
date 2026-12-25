@@ -23,6 +23,85 @@ static STORE_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticEvent {
+    AgentActivityReadFailed,
+    AgentActivityReadEmpty,
+    AgentActivityReadFiles,
+    AgentActivityReadObserved,
+    AgentActivityReadSessionOnly,
+    AgentSessionOpenStarted,
+    AgentSessionOpenSucceeded,
+    AgentSessionOpenFailed,
+    AgentTrayActivityShown,
+    AgentTrayActivityCleared,
+    AgentTrayMenuFailed,
+    AgentTrayReadFailed,
+    AgentTrayIconFailed,
+    FileScopeChangesStarted,
+    FileScopeAllStarted,
+    FileScopeSelected,
+    FileScopeBlocked,
+    FileTreeExpandStarted,
+    FileTreeCollapseStarted,
+    FileTreeRevealStarted,
+    FileTreeRevealMissing,
+    FileTreeUpdated,
+    RepoSidebarCollapseStarted,
+    RepoSidebarExpandStarted,
+    RepoSidebarSaved,
+    RepoSidebarSaveFailed,
+    WorkLayoutHorizontalStarted,
+    WorkLayoutVerticalStarted,
+    WorkLayoutCompactStarted,
+    WorkLayoutSaved,
+    WorkLayoutSaveFailed,
+    FileHeightSingleStarted,
+    FileHeightContinuousStarted,
+    FileHeightSaved,
+    FileHeightStorageFailed,
+    DiffToolbarFullStarted,
+    DiffToolbarDiffStarted,
+    DiffToolbarSelectionRequested,
+    DiffToolbarSyntaxStarted,
+    DiffToolbarSyntaxSaved,
+    DiffToolbarSyntaxFailed,
+    DiffToolbarOptionsStarted,
+    DiffToolbarOptionsOpened,
+    DiffToolbarLayoutStarted,
+    DiffToolbarLayoutSaved,
+    DiffToolbarLayoutFailed,
+    DiffToolbarWhitespaceStarted,
+    DiffToolbarWhitespaceSaved,
+    DiffToolbarWhitespaceFailed,
+    DiffToolbarCopyStarted,
+    DiffToolbarCopySucceeded,
+    DiffToolbarCopyFailed,
+    SourceImageZoomStarted,
+    SourceImageZoomOpened,
+    SourceSvgTextStarted,
+    SourceSvgImageStarted,
+    SourceSvgViewSelected,
+    FileFindOpenStarted,
+    FileFindOpened,
+    FileFindOpenBlocked,
+    SourceCaretFocusStarted,
+    SourceCaretFocusReady,
+    ConversationImagePreviewStarted,
+    ConversationImagePreviewOpened,
+    ConversationDescriptionCollapseStarted,
+    ConversationDescriptionExpandStarted,
+    ConversationDescriptionToggled,
+    ConversationDescriptionCopyStarted,
+    ConversationDescriptionCopySucceeded,
+    ConversationDescriptionCopyFailed,
+    ConversationDiscussionsStarted,
+    ConversationActivityStarted,
+    ConversationScopeSelected,
+    ConversationThreadCollapseStarted,
+    ConversationThreadExpandStarted,
+    ConversationThreadToggled,
+    ConversationThreadCopyStarted,
+    ConversationThreadCopySucceeded,
+    ConversationThreadCopyFailed,
     AppStarted,
     UpdateAvailable,
     UpdateNotAvailable,
@@ -37,11 +116,127 @@ pub enum DiagnosticEvent {
     ReleaseNotesFeedLoaded,
     ReleaseNotesFeedFailed,
     UiError,
+    BrowserHostsApiLoaded,
+    BrowserHostsApiFailed,
+    BrowserMrApiLoaded,
+    BrowserMrApiFailed,
+    BrowserHandoffCancelled,
+    BrowserInstallStarted,
+    BrowserInstallSucceeded,
+    BrowserInstallFailed,
+    BrowserRemoveStarted,
+    BrowserRemoveSucceeded,
+    BrowserRemoveFailed,
+    BrowserSettingsStarted,
+    BrowserSettingsSucceeded,
+    BrowserSettingsFailed,
+    BrowserHandoffStarted,
+    BrowserHandoffSucceeded,
+    BrowserHandoffFailed,
+    ShellFolderReceived,
+    ShellFolderRejected,
+    ShellFolderOpenStarted,
+    ShellFolderOpenRequested,
+    ShellFolderOpenNotRequested,
+    ShellFolderOpenFailed,
+    ShellFolderApiFailed,
+    BrowserStatusLoaded,
+    BrowserStatusFailed,
+    BrowserCopyStarted,
+    BrowserCopySucceeded,
+    BrowserCopyFailed,
+    GitlabAttachmentApiLoaded,
+    GitlabAttachmentApiFailed,
+    GitlabAttachmentApiRefused,
+    GitlabAttachmentApiTooLarge,
+    GitlabAttachmentApiNotImage,
+    MarkdownImage(MarkdownImageDiagnostic),
+    MarkdownPreview(MarkdownPreviewDiagnostic),
+    Navigation(NavigationDiagnostic),
 }
 
 impl DiagnosticEvent {
     fn code(self) -> &'static str {
         match self {
+            Self::AgentActivityReadFailed => "agent_activity.read_failed",
+            Self::AgentActivityReadEmpty => "agent_activity.read_empty",
+            Self::AgentActivityReadFiles => "agent_activity.read_files",
+            Self::AgentActivityReadObserved => "agent_activity.read_observed",
+            Self::AgentActivityReadSessionOnly => "agent_activity.read_session_only",
+            Self::AgentSessionOpenStarted => "agent_activity.session_open_started",
+            Self::AgentSessionOpenSucceeded => "agent_activity.session_open_succeeded",
+            Self::AgentSessionOpenFailed => "agent_activity.session_open_failed",
+            Self::AgentTrayActivityShown => "agent_activity.tray_shown",
+            Self::AgentTrayActivityCleared => "agent_activity.tray_cleared",
+            Self::AgentTrayMenuFailed => "agent_activity.tray_menu_failed",
+            Self::AgentTrayReadFailed => "agent_activity.tray_read_failed",
+            Self::AgentTrayIconFailed => "agent_activity.tray_icon_failed",
+            Self::FileScopeChangesStarted => "file_scope.changes_started",
+            Self::FileScopeAllStarted => "file_scope.all_started",
+            Self::FileScopeSelected => "file_scope.selected",
+            Self::FileScopeBlocked => "file_scope.blocked",
+            Self::FileTreeExpandStarted => "file_tree.expand_started",
+            Self::FileTreeCollapseStarted => "file_tree.collapse_started",
+            Self::FileTreeRevealStarted => "file_tree.reveal_started",
+            Self::FileTreeRevealMissing => "file_tree.reveal_missing",
+            Self::FileTreeUpdated => "file_tree.updated",
+            Self::RepoSidebarCollapseStarted => "repo_sidebar.collapse_started",
+            Self::RepoSidebarExpandStarted => "repo_sidebar.expand_started",
+            Self::RepoSidebarSaved => "repo_sidebar.saved",
+            Self::RepoSidebarSaveFailed => "repo_sidebar.save_failed",
+            Self::WorkLayoutHorizontalStarted => "work_layout.horizontal_started",
+            Self::WorkLayoutVerticalStarted => "work_layout.vertical_started",
+            Self::WorkLayoutCompactStarted => "work_layout.compact_started",
+            Self::WorkLayoutSaved => "work_layout.saved",
+            Self::WorkLayoutSaveFailed => "work_layout.save_failed",
+            Self::FileHeightSingleStarted => "file_height.single_started",
+            Self::FileHeightContinuousStarted => "file_height.continuous_started",
+            Self::FileHeightSaved => "file_height.saved",
+            Self::FileHeightStorageFailed => "file_height.storage_failed",
+            Self::DiffToolbarFullStarted => "diff_toolbar.full_started",
+            Self::DiffToolbarDiffStarted => "diff_toolbar.diff_started",
+            Self::DiffToolbarSelectionRequested => "diff_toolbar.selection_requested",
+            Self::DiffToolbarSyntaxStarted => "diff_toolbar.syntax_started",
+            Self::DiffToolbarSyntaxSaved => "diff_toolbar.syntax_saved",
+            Self::DiffToolbarSyntaxFailed => "diff_toolbar.syntax_failed",
+            Self::DiffToolbarOptionsStarted => "diff_toolbar.options_started",
+            Self::DiffToolbarOptionsOpened => "diff_toolbar.options_opened",
+            Self::DiffToolbarLayoutStarted => "diff_toolbar.layout_started",
+            Self::DiffToolbarLayoutSaved => "diff_toolbar.layout_saved",
+            Self::DiffToolbarLayoutFailed => "diff_toolbar.layout_failed",
+            Self::DiffToolbarWhitespaceStarted => "diff_toolbar.whitespace_started",
+            Self::DiffToolbarWhitespaceSaved => "diff_toolbar.whitespace_saved",
+            Self::DiffToolbarWhitespaceFailed => "diff_toolbar.whitespace_failed",
+            Self::DiffToolbarCopyStarted => "diff_toolbar.copy_started",
+            Self::DiffToolbarCopySucceeded => "diff_toolbar.copy_succeeded",
+            Self::DiffToolbarCopyFailed => "diff_toolbar.copy_failed",
+            Self::SourceImageZoomStarted => "source.image_zoom_started",
+            Self::SourceImageZoomOpened => "source.image_zoom_opened",
+            Self::SourceSvgTextStarted => "source.svg_text_started",
+            Self::SourceSvgImageStarted => "source.svg_image_started",
+            Self::SourceSvgViewSelected => "source.svg_view_selected",
+            Self::FileFindOpenStarted => "file_find.open_started",
+            Self::FileFindOpened => "file_find.opened",
+            Self::FileFindOpenBlocked => "file_find.open_blocked",
+            Self::SourceCaretFocusStarted => "source.caret_focus_started",
+            Self::SourceCaretFocusReady => "source.caret_focus_ready",
+            Self::ConversationImagePreviewStarted => "conversation.image_preview_started",
+            Self::ConversationImagePreviewOpened => "conversation.image_preview_opened",
+            Self::ConversationDescriptionCollapseStarted => "conversation.description_collapse_started",
+            Self::ConversationDescriptionExpandStarted => "conversation.description_expand_started",
+            Self::ConversationDescriptionToggled => "conversation.description_toggled",
+            Self::ConversationDescriptionCopyStarted => "conversation.description_copy_started",
+            Self::ConversationDescriptionCopySucceeded => "conversation.description_copy_succeeded",
+            Self::ConversationDescriptionCopyFailed => "conversation.description_copy_failed",
+            Self::ConversationDiscussionsStarted => "conversation.discussions_started",
+            Self::ConversationActivityStarted => "conversation.activity_started",
+            Self::ConversationScopeSelected => "conversation.scope_selected",
+            Self::ConversationThreadCollapseStarted => "conversation.thread_collapse_started",
+            Self::ConversationThreadExpandStarted => "conversation.thread_expand_started",
+            Self::ConversationThreadToggled => "conversation.thread_toggled",
+            Self::ConversationThreadCopyStarted => "conversation.thread_copy_started",
+            Self::ConversationThreadCopySucceeded => "conversation.thread_copy_succeeded",
+            Self::ConversationThreadCopyFailed => "conversation.thread_copy_failed",
             Self::AppStarted => "app.started",
             Self::UpdateAvailable => "updater.update_available",
             Self::UpdateNotAvailable => "updater.no_update",
@@ -56,7 +251,202 @@ impl DiagnosticEvent {
             Self::ReleaseNotesFeedLoaded => "updater.release_notes_feed_loaded",
             Self::ReleaseNotesFeedFailed => "updater.release_notes_feed_failed",
             Self::UiError => "ui.error",
+            Self::BrowserHostsApiLoaded => "browser.hosts_api_loaded",
+            Self::BrowserHostsApiFailed => "browser.hosts_api_failed",
+            Self::BrowserMrApiLoaded => "browser.mr_api_loaded",
+            Self::BrowserMrApiFailed => "browser.mr_api_failed",
+            Self::BrowserHandoffCancelled => "browser.handoff_cancelled",
+            Self::BrowserInstallStarted => "browser.install_started",
+            Self::BrowserInstallSucceeded => "browser.install_succeeded",
+            Self::BrowserInstallFailed => "browser.install_failed",
+            Self::BrowserRemoveStarted => "browser.remove_started",
+            Self::BrowserRemoveSucceeded => "browser.remove_succeeded",
+            Self::BrowserRemoveFailed => "browser.remove_failed",
+            Self::BrowserSettingsStarted => "browser.settings_started",
+            Self::BrowserSettingsSucceeded => "browser.settings_succeeded",
+            Self::BrowserSettingsFailed => "browser.settings_failed",
+            Self::BrowserHandoffStarted => "browser.handoff_started",
+            Self::BrowserHandoffSucceeded => "browser.handoff_succeeded",
+            Self::BrowserHandoffFailed => "browser.handoff_failed",
+            Self::ShellFolderReceived => "shell_folder.received",
+            Self::ShellFolderRejected => "shell_folder.rejected",
+            Self::ShellFolderOpenStarted => "shell_folder.open_started",
+            Self::ShellFolderOpenRequested => "shell_folder.open_requested",
+            Self::ShellFolderOpenNotRequested => "shell_folder.open_not_requested",
+            Self::ShellFolderOpenFailed => "shell_folder.open_failed",
+            Self::ShellFolderApiFailed => "shell_folder.api_failed",
+            Self::BrowserStatusLoaded => "browser.status_loaded",
+            Self::BrowserStatusFailed => "browser.status_failed",
+            Self::BrowserCopyStarted => "browser.copy_started",
+            Self::BrowserCopySucceeded => "browser.copy_succeeded",
+            Self::BrowserCopyFailed => "browser.copy_failed",
+            Self::GitlabAttachmentApiLoaded => "gitlab_attachment.api_loaded",
+            Self::GitlabAttachmentApiFailed => "gitlab_attachment.api_failed",
+            Self::GitlabAttachmentApiRefused => "gitlab_attachment.api_refused",
+            Self::GitlabAttachmentApiTooLarge => "gitlab_attachment.api_too_large",
+            Self::GitlabAttachmentApiNotImage => "gitlab_attachment.api_not_image",
+            Self::MarkdownImage(_) => "markdown_image",
+            Self::MarkdownPreview(_) => "markdown_preview",
+            Self::Navigation(_) => "navigation",
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownImageStage {
+    Start,
+    Result,
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkdownImageDiagnostic {
+    stage: MarkdownImageStage,
+    elapsed_ms: u32,
+    total: u32,
+    loaded: u32,
+}
+
+impl MarkdownImageDiagnostic {
+    fn bounded(mut self) -> Self {
+        self.elapsed_ms = self.elapsed_ms.min(3_600_000);
+        self.total = self.total.min(16_384);
+        self.loaded = self.loaded.min(self.total);
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewStage {
+    Switch,
+    Read,
+    Resize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewMode {
+    Raw,
+    Preview,
+    Old,
+    Diff,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MarkdownPreviewOutcome {
+    Started,
+    Success,
+    Failed,
+    TooLarge,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkdownPreviewDiagnostic {
+    stage: MarkdownPreviewStage,
+    mode: MarkdownPreviewMode,
+    outcome: MarkdownPreviewOutcome,
+}
+
+/// All strings in navigation diagnostics are fixed schema codes, and the only
+/// optional payloads are bounded numeric counts/timing. This is not an API
+/// request/response log; never accept raw errors, source or repository details.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationMode {
+    Definition,
+    Import,
+    References,
+    QuickOpen,
+    Peek,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationStage {
+    Hover,
+    Start,
+    Snapshot,
+    Read,
+    Resolve,
+    Worker,
+    Source,
+    Result,
+    ApiListing,
+    ApiFile,
+    ApiComparison,
+    ApiSettings,
+    ApiPackageSource,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationOutcome {
+    Started,
+    Progress,
+    Success,
+    Failed,
+    Partial,
+    Cancelled,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum NavigationReason {
+    Timeout,
+    FileLimit,
+    ManifestLimit,
+    CharLimit,
+    RoundLimit,
+    NoProgress,
+    SnapshotUnavailable,
+    SnapshotMismatch,
+    Unsupported,
+    WorkerFailed,
+    ReadFailed,
+    NoDefinition,
+    NoReferences,
+    WorkspacePackageUnavailable,
+    ExternalSourceUnavailable,
+    SourcePicker,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NavigationDiagnostic {
+    mode: NavigationMode,
+    stage: NavigationStage,
+    outcome: NavigationOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<NavigationReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elapsed_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reads: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    manifests: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chars: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rounds: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<u32>,
+}
+
+impl NavigationDiagnostic {
+    fn bounded(mut self) -> Self {
+        self.elapsed_ms = self.elapsed_ms.map(|v| v.min(3_600_000));
+        self.reads = self.reads.map(|v| v.min(16_384));
+        self.manifests = self.manifests.map(|v| v.min(16_384));
+        self.chars = self.chars.map(|v| v.min(20_000_000));
+        self.rounds = self.rounds.map(|v| v.min(1024));
+        self.targets = self.targets.map(|v| v.min(16_384));
+        self
     }
 }
 
@@ -92,7 +482,14 @@ fn write(path: &Path, records: &[Record]) -> io::Result<()> {
     let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(dir)?;
     let mut replacement = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(&mut replacement, records).map_err(io::Error::other)?;
+    let bytes = serde_json::to_vec(records).map_err(io::Error::other)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Diagnostic store too large",
+        ));
+    }
+    replacement.write_all(&bytes)?;
     replacement.flush()?;
     replacement.persist(path).map_err(|error| error.error)?;
     Ok(())
@@ -105,6 +502,28 @@ fn clean(records: &mut Vec<Record>, now: i64) {
     records.drain(..excess);
 }
 
+// The existing record cap alone is not enough once navigation events carry
+// structured counters. Keep the most recent records and enforce the byte cap
+// before persisting so a busy session cannot make its own store unreadable.
+fn bound_bytes(records: &mut Vec<Record>) -> io::Result<()> {
+    let mut size = serde_json::to_vec(records).map_err(io::Error::other)?.len() as u64;
+    if size <= MAX_BYTES {
+        return Ok(());
+    }
+    let mut excess = 0;
+    for record in records.iter() {
+        if size <= MAX_BYTES {
+            break;
+        }
+        size = size.saturating_sub(
+            serde_json::to_vec(record).map_err(io::Error::other)?.len() as u64 + 1,
+        );
+        excess += 1;
+    }
+    records.drain(..excess);
+    Ok(())
+}
+
 fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<Vec<Record>> {
     let _guard = STORE_LOCK
         .lock()
@@ -114,7 +533,15 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
     clean(&mut records, now);
     let mut changed = old_len != records.len();
     if let Some(event) = event {
-        let duplicate = event != DiagnosticEvent::AppStarted
+        let event = match event {
+            DiagnosticEvent::Navigation(details) => DiagnosticEvent::Navigation(details.bounded()),
+            DiagnosticEvent::MarkdownImage(details) => DiagnosticEvent::MarkdownImage(details.bounded()),
+            event => event,
+        };
+        // Distinct user navigation attempts and aggregate API outcomes should
+        // remain distinguishable even when repeated within thirty seconds.
+        // Keep the original coalescing behaviour for other event types.
+        let duplicate = !matches!(event, DiagnosticEvent::AppStarted | DiagnosticEvent::Navigation(_) | DiagnosticEvent::MarkdownImage(_) | DiagnosticEvent::MarkdownPreview(_))
             && records.iter().rev().take_while(|r| r.at >= now - 30_000).any(|r| r.event == event);
         if !duplicate {
             records.push(Record { at: now, event });
@@ -125,6 +552,7 @@ fn access(path: &Path, now: i64, event: Option<DiagnosticEvent>) -> io::Result<V
         }
     }
     if changed {
+        bound_bytes(&mut records)?;
         write(path, &records)?;
     }
     Ok(records)
@@ -156,13 +584,47 @@ fn render_report(
         format_timestamp(start_ms),
         format_timestamp(end_ms)
     );
-    let mut count = 0;
-    for r in records.iter().filter(|r| (start_ms..=end_ms).contains(&r.at)) {
-        let _ = writeln!(text, "{}  {}", format_timestamp(r.at), r.event.code());
-        count += 1;
+    const TRUNCATED: &str = "Older events omitted at the diagnostic report size limit.\n";
+    let mut lines = Vec::new();
+    let mut size = text.len() + TRUNCATED.len();
+    let mut truncated = false;
+    for r in records.iter().rev().filter(|r| (start_ms..=end_ms).contains(&r.at)) {
+        let mut line = format!("{}  {}", format_timestamp(r.at), r.event.code());
+        if let DiagnosticEvent::Navigation(details) = r.event {
+            // Serialization is only the fixed schema above; never format raw
+            // errors or an opaque request/response string into a report.
+            let json = serde_json::to_string(&details.bounded())
+                .map_err(|_| "Could not render navigation diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        if let DiagnosticEvent::MarkdownImage(details) = r.event {
+            let json = serde_json::to_string(&details.bounded())
+                .map_err(|_| "Could not render image diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        if let DiagnosticEvent::MarkdownPreview(details) = r.event {
+            let json = serde_json::to_string(&details)
+                .map_err(|_| "Could not render Markdown preview diagnostics.")?;
+            line.push(' ');
+            line.push_str(&json);
+        }
+        line.push('\n');
+        if (size + line.len()) as u64 > MAX_BYTES {
+            truncated = true;
+            break;
+        }
+        size += line.len();
+        lines.push(line);
     }
-    if count == 0 {
+    if truncated {
+        text.push_str(TRUNCATED);
+    } else if lines.is_empty() {
         text.push_str("No diagnostic events in this range.\n");
+    }
+    for line in lines.iter().rev() {
+        text.push_str(line);
     }
     Ok(text)
 }
@@ -276,10 +738,278 @@ mod tests {
     }
 
     #[test]
+    fn agent_activity_report_contains_only_allowlisted_codes() {
+        let codes = ["agent_activity_read_files", "agent_activity_read_session_only", "agent_activity_read_observed", "agent_activity_read_failed", "agent_session_open_started", "agent_session_open_succeeded", "agent_tray_activity_shown", "agent_tray_activity_cleared"];
+        let records: Vec<_> = codes.iter().map(|code| Record { at: NOW, event: serde_json::from_value(serde_json::json!(code)).unwrap() }).collect();
+        let report = render_report(&records, "0.15.104", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("agent_activity.read_session_only"));
+        assert!(report.contains("agent_activity.tray_shown"));
+        assert!(report.contains("agent_activity.session_open_succeeded"));
+        assert!(serde_json::from_str::<DiagnosticEvent>(r#"{"agent_activity_read_files":{"path":"secret"}}"#).is_err());
+    }
+
+    #[test]
+    fn browser_handoff_report_has_only_allowlisted_codes() {
+        let event = serde_json::from_str::<DiagnosticEvent>(r#""browser_handoff_failed""#).unwrap();
+        let report = render_report(&[Record { at: NOW, event }], "0.15.103", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("browser.handoff_failed"));
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"browser_handoff_failed":{"url":"private"}})).is_err());
+    }
+
+    #[test]
+    fn shell_folder_report_has_only_allowlisted_codes() {
+        let codes = [
+            ("shell_folder_received", "shell_folder.received"),
+            ("shell_folder_rejected", "shell_folder.rejected"),
+            ("shell_folder_open_started", "shell_folder.open_started"),
+            ("shell_folder_open_requested", "shell_folder.open_requested"),
+            ("shell_folder_open_not_requested", "shell_folder.open_not_requested"),
+            ("shell_folder_open_failed", "shell_folder.open_failed"),
+            ("shell_folder_api_failed", "shell_folder.api_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(code, _)| Record {
+            at: NOW,
+            event: serde_json::from_value(serde_json::json!(code)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.107", NOW - 1, NOW, NOW).unwrap();
+        for (code, rendered) in codes {
+            assert!(report.contains(rendered));
+            assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(code): {"path": "private"}})).is_err());
+        }
+    }
+
+    #[test]
     fn diagnostic_schema_refuses_unstructured_text() {
         assert!(serde_json::from_str::<DiagnosticEvent>(r#""token=value""#).is_err());
         assert!(serde_json::from_str::<Record>(
             r#"{"at":1,"event":"ui_error","payload":"personal data"}"#
         ).is_err());
     }
+
+    #[test]
+    fn compact_toolbar_report_has_only_allowlisted_events() {
+        let codes = [
+            ("source_image_zoom_started", "source.image_zoom_started"),
+            ("source_image_zoom_opened", "source.image_zoom_opened"),
+            ("source_svg_text_started", "source.svg_text_started"),
+            ("source_svg_image_started", "source.svg_image_started"),
+            ("source_svg_view_selected", "source.svg_view_selected"),
+            ("file_find_open_started", "file_find.open_started"),
+            ("file_find_opened", "file_find.opened"),
+            ("file_find_open_blocked", "file_find.open_blocked"),
+            ("source_caret_focus_started", "source.caret_focus_started"),
+            ("source_caret_focus_ready", "source.caret_focus_ready"),
+            ("diff_toolbar_copy_started", "diff_toolbar.copy_started"),
+            ("diff_toolbar_copy_succeeded", "diff_toolbar.copy_succeeded"),
+            ("diff_toolbar_copy_failed", "diff_toolbar.copy_failed"),
+            ("diff_toolbar_full_started", "diff_toolbar.full_started"),
+            ("diff_toolbar_diff_started", "diff_toolbar.diff_started"),
+            ("diff_toolbar_selection_requested", "diff_toolbar.selection_requested"),
+            ("diff_toolbar_syntax_started", "diff_toolbar.syntax_started"),
+            ("diff_toolbar_syntax_saved", "diff_toolbar.syntax_saved"),
+            ("diff_toolbar_syntax_failed", "diff_toolbar.syntax_failed"),
+            ("diff_toolbar_options_started", "diff_toolbar.options_started"),
+            ("diff_toolbar_options_opened", "diff_toolbar.options_opened"),
+            ("diff_toolbar_layout_started", "diff_toolbar.layout_started"),
+            ("diff_toolbar_layout_saved", "diff_toolbar.layout_saved"),
+            ("diff_toolbar_layout_failed", "diff_toolbar.layout_failed"),
+            ("diff_toolbar_whitespace_started", "diff_toolbar.whitespace_started"),
+            ("diff_toolbar_whitespace_saved", "diff_toolbar.whitespace_saved"),
+            ("diff_toolbar_whitespace_failed", "diff_toolbar.whitespace_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.104", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"diff_toolbar_syntax_started":{"language":"private"}})).is_err());
+    }
+
+    #[test]
+    fn conversation_diagnostics_report_only_allowlisted_events() {
+        let codes = [
+            ("conversation_image_preview_started", "conversation.image_preview_started"),
+            ("conversation_image_preview_opened", "conversation.image_preview_opened"),
+            ("conversation_description_collapse_started", "conversation.description_collapse_started"),
+            ("conversation_description_expand_started", "conversation.description_expand_started"),
+            ("conversation_description_toggled", "conversation.description_toggled"),
+            ("conversation_description_copy_started", "conversation.description_copy_started"),
+            ("conversation_description_copy_succeeded", "conversation.description_copy_succeeded"),
+            ("conversation_description_copy_failed", "conversation.description_copy_failed"),
+            ("conversation_discussions_started", "conversation.discussions_started"),
+            ("conversation_activity_started", "conversation.activity_started"),
+            ("conversation_scope_selected", "conversation.scope_selected"),
+            ("conversation_thread_collapse_started", "conversation.thread_collapse_started"),
+            ("conversation_thread_expand_started", "conversation.thread_expand_started"),
+            ("conversation_thread_toggled", "conversation.thread_toggled"),
+            ("conversation_thread_copy_started", "conversation.thread_copy_started"),
+            ("conversation_thread_copy_succeeded", "conversation.thread_copy_succeeded"),
+            ("conversation_thread_copy_failed", "conversation.thread_copy_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.67", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"conversation_description_toggled":{"body":"private"}})).is_err());
+    }
+
+    #[test]
+    fn file_controls_report_only_allowlisted_modes_and_outcomes() {
+        let codes = [
+            ("file_scope_changes_started", "file_scope.changes_started"),
+            ("file_scope_all_started", "file_scope.all_started"),
+            ("file_scope_selected", "file_scope.selected"),
+            ("file_scope_blocked", "file_scope.blocked"),
+            ("file_tree_expand_started", "file_tree.expand_started"),
+            ("file_tree_collapse_started", "file_tree.collapse_started"),
+            ("file_tree_reveal_started", "file_tree.reveal_started"),
+            ("file_tree_reveal_missing", "file_tree.reveal_missing"),
+            ("file_tree_updated", "file_tree.updated"),
+            ("repo_sidebar_collapse_started", "repo_sidebar.collapse_started"),
+            ("repo_sidebar_expand_started", "repo_sidebar.expand_started"),
+            ("repo_sidebar_saved", "repo_sidebar.saved"),
+            ("repo_sidebar_save_failed", "repo_sidebar.save_failed"),
+            ("work_layout_horizontal_started", "work_layout.horizontal_started"),
+            ("work_layout_vertical_started", "work_layout.vertical_started"),
+            ("work_layout_compact_started", "work_layout.compact_started"),
+            ("work_layout_saved", "work_layout.saved"),
+            ("work_layout_save_failed", "work_layout.save_failed"),
+            ("file_height_single_started", "file_height.single_started"),
+            ("file_height_continuous_started", "file_height.continuous_started"),
+            ("file_height_saved", "file_height.saved"),
+            ("file_height_storage_failed", "file_height.storage_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(event, _)| Record {
+            at: NOW - 1,
+            event: serde_json::from_value(serde_json::json!(event)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.67", NOW - 2, NOW, NOW).unwrap();
+        for (_, code) in codes {
+            assert!(report.contains(code));
+        }
+        assert!(serde_json::from_value::<DiagnosticEvent>(
+            serde_json::json!({"work_layout_compact_started":{"path":"private"}})
+        ).is_err());
+    }
+
+    #[test]
+    fn markdown_image_report_uses_only_bounded_fields() {
+        let value = serde_json::json!({"markdown_image":{"stage":"result","elapsed_ms":4000000,"total":20000,"loaded":20001}});
+        let event: DiagnosticEvent = serde_json::from_value(value).unwrap();
+        let DiagnosticEvent::MarkdownImage(details) = event else { panic!("wrong event"); };
+        assert_eq!(details.bounded().total, 16384);
+        assert_eq!(details.bounded().loaded, 16384);
+        assert_eq!(details.bounded().elapsed_ms, 3600000);
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"markdown_image":{"stage":"result","elapsed_ms":1,"total":1,"loaded":0,"url":"private"}})).is_err());
+    }
+
+    #[test]
+    fn markdown_preview_schema_rejects_user_content() {
+        let event: DiagnosticEvent = serde_json::from_value(serde_json::json!({
+            "markdown_preview": {"stage":"read","mode":"diff","outcome":"failed"}
+        })).unwrap();
+        let report = render_report(&[Record { at: NOW, event }], "0.15", NOW - 20, NOW, NOW).unwrap();
+        assert!(report.contains(r#"markdown_preview {"stage":"read","mode":"diff","outcome":"failed"}"#));
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"markdown_preview":{"stage":"read","mode":"diff","outcome":"failed","path":"private"}})).is_err());
+    }
+
+    fn navigation_event() -> DiagnosticEvent {
+        serde_json::from_value(serde_json::json!({
+            "navigation": {
+                "mode": "definition",
+                "stage": "result",
+                "outcome": "failed",
+                "reason": "file_limit",
+                "elapsed_ms": 999999999_u32,
+                "reads": 49,
+                "manifests": 12,
+                "chars": 1_250_400,
+                "rounds": 10,
+                "targets": 0
+            }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn navigation_logs_preserve_attempts_and_export_typed_failure_details() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        // Legacy unit-string records still deserialize after the schema update.
+        fs::write(
+            &path,
+            format!(r#"[{{"at":{},"event":"ui_error"}}]"#, NOW - 10),
+        )
+        .unwrap();
+        assert_eq!(access(&path, NOW - 1, Some(navigation_event())).unwrap().len(), 2);
+        let records = access(&path, NOW, Some(navigation_event())).unwrap();
+        assert_eq!(records.len(), 3);
+        let report = render_report(&records, "0.15", NOW - 20, NOW, NOW).unwrap();
+        assert_eq!(report.matches("navigation {").count(), 2);
+        assert!(report.contains("ui.error"));
+        assert!(report.contains(r#""mode":"definition""#));
+        assert!(report.contains(r#""reason":"file_limit""#));
+        assert!(report.contains(r#""elapsed_ms":3600000"#));
+        assert!(report.contains(r#""reads":49"#));
+        assert!(!report.contains("999999999"));
+    }
+
+    #[test]
+    fn hover_navigation_stage_keeps_only_typed_affordance_outcome() {
+        let event: DiagnosticEvent = serde_json::from_value(serde_json::json!({
+            "navigation": {"mode":"definition","stage":"hover","outcome":"success"}
+        })).unwrap();
+        assert_eq!(event.code(), "navigation");
+    }
+
+    #[test]
+    fn import_navigation_uses_same_bounded_schema() {
+        let event = serde_json::from_value::<DiagnosticEvent>(serde_json::json!({
+            "navigation": {"mode":"import","stage":"result","outcome":"failed","reason":"no_definition","reads":21,"targets":0}
+        })).unwrap();
+        assert_eq!(event.code(), "navigation");
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"navigation":{"mode":"import","stage":"result","outcome":"failed","specifier":"private"}})).is_err());
+    }
+
+    #[test]
+    fn navigation_schema_rejects_paths_raw_errors_and_unknown_codes() {
+        for value in [
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","path":"/secret"}}),
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","reason":"error details /secret"}}),
+            serde_json::json!({"navigation":{"mode":"company/project","stage":"result","outcome":"failed"}}),
+            serde_json::json!({"navigation":{"mode":"definition","stage":"result","outcome":"failed","reads":"/secret"}}),
+        ] {
+            assert!(serde_json::from_value::<DiagnosticEvent>(value).is_err());
+        }
+    }
+
+    #[test]
+    fn structured_navigation_storage_respects_byte_cap_and_retains_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        let mut records: Vec<_> = (0..MAX_RECORDS as i64)
+            .map(|i| Record { at: NOW - MAX_RECORDS as i64 + i, event: navigation_event() })
+            .collect();
+        let before = records.len();
+        bound_bytes(&mut records).unwrap();
+        assert!(records.len() < before);
+        assert_eq!(records.last().unwrap().at, NOW - 1);
+        write(&path, &records).unwrap();
+        assert!(fs::metadata(&path).unwrap().len() <= MAX_BYTES);
+        let stored = access(&path, NOW, Some(navigation_event())).unwrap();
+        assert_eq!(stored.last().unwrap().at, NOW);
+        assert!(fs::metadata(&path).unwrap().len() <= MAX_BYTES);
+        assert_eq!(read(&path).unwrap().len(), stored.len());
+        let report = render_report(&stored, "0.15", NOW - MAX_RECORDS as i64, NOW, NOW).unwrap();
+        assert!(report.len() as u64 <= MAX_BYTES);
+        assert!(report.contains(&format_timestamp(NOW)));
+    }
+
 }

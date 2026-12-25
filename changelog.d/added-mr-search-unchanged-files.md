@@ -1,0 +1,1 @@
+- MR-wide search can include unchanged text files at the exact MR head, with bounded scanning and incomplete-result notices. Minimize multiple independent searches into the Review toolbar, restore their queries and results, and keep matching text highlighted while browsing the same MR.

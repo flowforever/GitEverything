@@ -3,6 +3,10 @@ import { literalSearchPattern } from "../diff/text-search.ts";
 export interface PrDiffSearchMatch {
   path: string;
   side: "old" | "new";
+  source?: "unchanged";
+  staged?: boolean;
+  query?: string;
+  matchCase?: boolean;
   line: number;
   column: number;
   text: string;

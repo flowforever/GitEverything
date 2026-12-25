@@ -20,6 +20,7 @@ import {
   hostedWebUrl,
   IMAGE_CAPTION_REASON,
   imageFate,
+  isGitLabUploadUrl,
   isRepoRelativeImageUrl,
   isSvgDocument,
   keepsShownImage,
@@ -229,6 +230,7 @@ test("captions name the image and give the owner-approved reason", () => {
     webMissing: "Not available from GitHub",
     webSignedOut: "Sign in to GitHub CLI to load it",
     webFailed: "Couldn't load from GitHub",
+    gitlabFailed: "Couldn't load from GitLab (check access or server support)",
   });
   assert.equal(OPEN_ON_GITHUB, "Open on GitHub");
   assert.equal(repoDocBaseDir("README.md"), "");
@@ -946,4 +948,16 @@ test("runCapped under a wide limit starts everything, and an empty list resolves
   const empty = harness(0, 4);
   await flush();
   assert.equal(empty.done(), true);
+});
+
+test("GitLab project upload paths are owned by the GitLab loader only", () => {
+  const path = "/uploads/0123456789abcdef0123456789abcdef/shot.png";
+  assert.equal(isGitLabUploadUrl(path), true);
+  assert.equal(
+    isGitLabUploadUrl("https://gitlab.example/-/project/10" + path),
+    true,
+  );
+  assert.equal(isGitLabUploadUrl("//evil.example" + path), false);
+  assert.equal(isGitLabUploadUrl(path + "?query"), false);
+  assert.equal(isGitLabUploadUrl("/uploads/not-a-secret/shot.png"), false);
 });

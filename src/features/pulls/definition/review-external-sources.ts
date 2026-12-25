@@ -149,7 +149,10 @@ export async function readRegisteredGitPackageSources({
         const candidates = tree.paths
           .filter(
             ({ undecodable, path }) =>
-              !undecodable && DEFINITION_FILE_RE.test(path),
+              !undecodable &&
+              !/(?:^|\/)node_modules\//.test(path) &&
+              (DEFINITION_FILE_RE.test(path) ||
+                /(?:^|\/)(?:[jt]sconfig[^/]*|package)\.json$/i.test(path)),
           )
           .slice(0, MAX_EXTERNAL_FILES);
         let chars = 0;

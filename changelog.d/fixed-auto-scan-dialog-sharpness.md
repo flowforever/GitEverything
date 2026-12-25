@@ -1,0 +1,1 @@
+- Keep text in Auto Scan results sharp by removing the popup’s scaling animation and transform-based positioning.

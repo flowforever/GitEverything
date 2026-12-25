@@ -37,26 +37,29 @@ export function RepoHeader({
 
   return (
     // The named container drives the compact layout of the branch and badges.
-    <header className="gd-workspace-toolbar @container/repo-header flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-2">
-      <RepoWorktreeMenu
-        compactHeaderLabel={navigation != null}
-        repoPath={repoPath}
-        repoName={repoNameFromPath(repoPath)}
-        showLabel
-        onSelectPath={(path) => {
-          const preserveChanges = useUiStore.getState().repoTab === "changes";
-          void openWorktree(path, undefined, {
-            tab: preserveChanges ? "changes" : undefined,
-          });
-        }}
-      />
-      <BranchSwitcher
-        key={repoPath}
-        repoPath={repoPath}
-        canSwitchBranch={canSwitchBranch}
-      />
-      <BranchJiraBadge repoPath={repoPath} />
-      {navigation ?? <div className="flex-1" />}
+    <header className="gd-workspace-toolbar ge-repo-toolbar @container/repo-header flex min-w-0 shrink-0 items-center gap-1.5">
+      {navigation}
+      <div className="ge-repo-context flex min-w-0 shrink items-center gap-1">
+        <RepoWorktreeMenu
+          compactHeaderLabel={navigation != null}
+          repoPath={repoPath}
+          repoName={repoNameFromPath(repoPath)}
+          showLabel
+          onSelectPath={(path) => {
+            const preserveChanges = useUiStore.getState().repoTab === "changes";
+            void openWorktree(path, undefined, {
+              tab: preserveChanges ? "changes" : undefined,
+            });
+          }}
+        />
+        <BranchSwitcher
+          key={repoPath}
+          repoPath={repoPath}
+          canSwitchBranch={canSwitchBranch}
+        />
+        <BranchJiraBadge repoPath={repoPath} />
+      </div>
+      {navigation == null && <div className="flex-1" />}
       <SyncControls repoPath={repoPath} renderTools={tools} />
       <ActivityDock />
       <Button

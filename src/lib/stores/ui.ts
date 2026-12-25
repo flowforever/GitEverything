@@ -135,6 +135,7 @@ export type SettingsPanel =
   | "keyboard"
   | "accounts"
   | "jira"
+  | "browser-integration"
   | "git"
   | "editor"
   | "terminal"
@@ -343,6 +344,7 @@ export interface UiState {
     target: string | MrDocument,
     closeDocumentId?: string,
   ) => Promise<void>;
+  addBackgroundWorkDocument: (document: MrDocument) => void;
   closeWorkDocument: (id: string) => void;
   updateWorkDocument: (
     id: string,
@@ -1026,6 +1028,21 @@ export const useUiStore = create<UiState>()((set, get) => {
         };
       });
     },
+    addBackgroundWorkDocument: (document) => {
+      const id = documentId(document);
+      set((state) => {
+        if (
+          state.workDocuments.documents.some(
+            (entry) => documentId(entry) === id,
+          )
+        )
+          return state;
+        const next = openDocument(state.workDocuments, document);
+        return {
+          workDocuments: { ...next, activeId: state.workDocuments.activeId },
+        };
+      });
+    },
     activateWorkDocument: async (target, closeDocumentId) => {
       if (
         interceptSettingsLeave(() =>
@@ -1243,6 +1260,8 @@ export const useUiStore = create<UiState>()((set, get) => {
               (entry) => repositoryDocumentId(entry) === id,
             );
           const savedLocation = saved?.viewState;
+          // New Repo details open Changes; an explicit deep link takes
+          // precedence and switching back to an open tab restores its location.
           const repoTab = opts?.tab ?? savedLocation?.repoTab ?? "changes";
           const location = savedLocation && {
             ...savedLocation,

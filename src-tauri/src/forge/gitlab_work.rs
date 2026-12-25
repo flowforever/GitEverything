@@ -820,7 +820,7 @@ pub async fn gitlab_work_recent_for_tray(
     fold_results_ordered(pages, true)
 }
 
-fn clipboard_mr_url(text: &str, hosts: &[String]) -> Option<String> {
+pub(crate) fn clipboard_mr_url(text: &str, hosts: &[String]) -> Option<String> {
     if text.len() > 2048 {
         return None;
     }

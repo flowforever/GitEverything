@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PrContinuousFiles } from "@/features/pulls/PrContinuousFiles";
 import { WorktreeFilePreview } from "@/features/repository/WorktreeFilePreview";
 import { type FileBytes, gitFileBase64 } from "@/lib/git/api/workingtree";
 
@@ -44,6 +46,22 @@ function show(path: string, embedded = false) {
 afterEach(() => vi.mocked(gitFileBase64).mockReset());
 
 describe("Changes All files worktree preview", () => {
+  it("shows accurate line numbers in unchanged Repo source", async () => {
+    const source = "first\n\nthird";
+    vi.mocked(gitFileBase64).mockResolvedValueOnce(bytes(source));
+    const { container } = show("docs/example.txt", true);
+    await screen.findByRole("button", { name: "Find in file" });
+    expect(
+      container.querySelector("[data-source-line-numbers]")?.textContent,
+    ).toBe("1\n2\n3");
+    expect(container.querySelector("pre")?.textContent).toBe(source);
+    const pre = container.querySelector("pre") as HTMLPreElement;
+    pre.focus();
+    expect(pre).toHaveFocus();
+    fireEvent.keyDown(pre, { key: "ArrowRight" });
+    expect(document.getSelection()?.focusOffset).toBe(1);
+  });
+
   it("finds and advances through matches only in the selected unchanged file", async () => {
     const user = userEvent.setup();
     vi.mocked(gitFileBase64)
@@ -77,6 +95,7 @@ describe("Changes All files worktree preview", () => {
       bytes("# Topic\n\n**needle**"),
     );
     show("docs/README.md", true);
+    await user.click(await screen.findByRole("button", { name: "Source" }));
     await user.click(
       await screen.findByRole("button", { name: "Find in file" }),
     );
@@ -89,7 +108,7 @@ describe("Changes All files worktree preview", () => {
     expect(await screen.findByText("1 of 1")).toBeVisible();
   });
 
-  it("switches embedded Markdown from source to preview without another worktree read", async () => {
+  it("defaults embedded Markdown to preview and switches to source without another worktree read", async () => {
     const user = userEvent.setup();
     vi.mocked(gitFileBase64).mockResolvedValueOnce(
       bytes("# Project notes\n\n**Example**\n\n<script>doNotRun()</script>"),
@@ -98,10 +117,8 @@ describe("Changes All files worktree preview", () => {
     const view = show(path, true);
     const source = await screen.findByRole("button", { name: "Source" });
     const pane = screen.getByRole("region", { name: "Read-only file preview" });
-    expect(source).toHaveAttribute("aria-pressed", "true");
-    expect(pane.querySelector("pre")).toHaveTextContent("# Project notes");
-
-    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(source).toHaveAttribute("aria-pressed", "false");
+    expect(pane.querySelector("pre")).toBeNull();
     expect(
       await screen.findByRole("heading", { name: "Project notes" }),
     ).toBeVisible();
@@ -151,13 +168,76 @@ describe("Changes All files worktree preview", () => {
 
     open("README.md");
     expect(pane).not.toHaveTextContent("const start");
-    expect(await within(pane).findByText("# Project notes")).toHaveClass(
-      "hljs-section",
-    );
+    expect(
+      await within(pane).findByRole("heading", { name: "Project notes" }),
+    ).toBeVisible();
 
     open("LICENSE");
     expect(await within(pane).findByText("plain text")).toBeVisible();
   });
+
+  it.each([false, true])(
+    "puts the unchanged Markdown search and mode buttons in the actual file header (continuous: %s)",
+    async (follow) => {
+      const user = userEvent.setup();
+      const path = "docs/README.md";
+      vi.mocked(gitFileBase64).mockResolvedValue(
+        bytes("# Project notes\n\n**needle**"),
+      );
+      function Fixture() {
+        const scroll = useRef<HTMLDivElement>(null);
+        return (
+          <PrContinuousFiles
+            rows={[{ path, temporary: true }]}
+            active={path}
+            jump={null}
+            follow={follow}
+            enabled
+            scrollRef={scroll}
+            onVisible={() => undefined}
+            onClosePreview={() => undefined}
+            renderFile={() => (
+              <WorktreeFilePreview repoPath={repo} path={path} embedded />
+            )}
+          />
+        );
+      }
+      const { container } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixture />
+        </QueryClientProvider>,
+      );
+      const rendered = await screen.findByRole("heading", {
+        name: "Project notes",
+      });
+      const header = container.querySelector<HTMLElement>(
+        "[data-review-file-header]",
+      );
+      if (!header) throw new Error("Missing file header");
+      expect(
+        within(header).getByRole("button", { name: "Preview" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      const search = within(header).getByRole("button", {
+        name: "Find in file",
+      });
+      expect(container.querySelectorAll("header")).toHaveLength(1);
+      expect(container.querySelector("[data-diff-path-row]")).toBeNull();
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      await user.click(search);
+      await user.type(screen.getByRole("searchbox"), "needle");
+      expect(await screen.findByText("1 of 1")).toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      expect(search).toHaveFocus();
+      expect(rendered).toBeVisible();
+      await user.click(within(header).getByRole("button", { name: "Source" }));
+      expect(container.querySelector("pre")).toHaveTextContent(
+        "# Project notes",
+      );
+      expect(container.querySelectorAll("header")).toHaveLength(1);
+      expect(gitFileBase64).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("uses native MIME for raster and displays SVG solely in a data image", async () => {
     const svg =
@@ -176,9 +256,15 @@ describe("Changes All files worktree preview", () => {
       `data:image/svg+xml;base64,${btoa(svg)}`,
     );
     const pane = screen.getByRole("region");
-    expect(pane.querySelector("svg, iframe, object, script")).toBeNull();
+    expect(
+      pane.querySelector("svg:not([aria-hidden=true]), iframe, object, script"),
+    ).toBeNull();
 
-    fireEvent.error(image);
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(pane.querySelector("[data-source-line-numbers]")).not.toBeNull();
+    expect(pane.querySelector("pre")?.textContent).toEqual(svg);
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
+    fireEvent.error(await screen.findByRole("img", { name: "icon.svg" }));
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(pane.querySelector("pre")?.textContent).toEqual(svg);
     expect(pane.querySelector("script")).toBeNull();

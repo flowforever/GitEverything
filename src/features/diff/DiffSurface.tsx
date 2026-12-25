@@ -11,7 +11,12 @@ import {
   type MultiSelectState,
   SplitSide,
 } from "@git-diff-view/react";
-import { FileIcon, GearSixIcon } from "@phosphor-icons/react";
+import {
+  ColumnsIcon,
+  FileIcon,
+  RowsIcon,
+  SlidersHorizontalIcon,
+} from "@phosphor-icons/react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   Fragment,
@@ -54,6 +59,7 @@ import {
   refreshFailed,
 } from "@/features/conversations/remote-section-state";
 import { PrChangesNav } from "@/features/pulls/PrChangesNav";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { decodeBase64Utf8 } from "@/lib/git/api";
 import {
   classifyHeaderOnlyDiff,
@@ -97,6 +103,7 @@ import {
   realLineCount,
   shortenLongLines,
 } from "./cap-diff";
+import "./diff-toolbar.css";
 import { DiffErrorBoundary } from "./DiffErrorBoundary";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
 import {
@@ -150,6 +157,7 @@ import {
 import { useLineComposerOpen } from "./line-composer-store";
 import {
   canPreviewMarkdown,
+  chooseMarkdownPreview,
   type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
@@ -353,14 +361,26 @@ export function useDiffViewMode(
         : "unified";
   const write = (value: DiffViewMode) => {
     if (splitDisabled) return;
+    if (value === effective) return;
+    recordDiagnostic("diff_toolbar_layout_started");
     if (scope !== null) {
       setChoice({ scope, mode: value });
+      recordDiagnostic("diff_toolbar_layout_saved");
       return;
     }
-    if (!settings.data) return;
+    if (!settings.data) {
+      recordDiagnostic("diff_toolbar_layout_failed");
+      return;
+    }
     void saveSettings
       .mutateAsync({ ...settings.data, diffViewMode: value })
-      .catch(toastError);
+      .then(
+        () => recordDiagnostic("diff_toolbar_layout_saved"),
+        (error) => {
+          recordDiagnostic("diff_toolbar_layout_failed");
+          toastError(error);
+        },
+      );
   };
   return { effective, write };
 }
@@ -1425,6 +1445,9 @@ function RenderedDiff({
       headSha:
         deferredFileContent === undefined ? undefined : paintedContext.headSha,
       versions: deferredFileContent?.versions,
+      unchanged:
+        typeof deferredFileContent?.old === "string" &&
+        deferredFileContent.old === deferredFileContent.new,
     }),
     [
       builtDiffFile,
@@ -1860,6 +1883,7 @@ function RenderedDiff({
       {inSlot && <span ref={rowsProbeRef} hidden />}
       <DiffColumns
         mode={viewMode}
+        unchanged={paintedModel.unchanged}
         focusIdentity={JSON.stringify([
           paintedModel.path,
           paintedModel.headSha,
@@ -2066,11 +2090,13 @@ export function DiffOptionsSheet({
     <Popover
       onOpenChange={(open) => {
         if (!open) return;
+        recordDiagnostic("diff_toolbar_options_started");
         setHeld({
           whitespace: whitespaceComposerOpen(),
           layout: lineComposerOpen(),
         });
         whitespace?.onOpen?.();
+        recordDiagnostic("diff_toolbar_options_opened");
       }}
     >
       <PopoverTrigger
@@ -2088,11 +2114,11 @@ export function DiffOptionsSheet({
             size="icon-xs"
             aria-label={label}
             title={label}
-            className="relative"
+            className="diff-toolbar-trigger relative"
           />
         }
       >
-        <GearSixIcon aria-hidden />
+        <SlidersHorizontalIcon aria-hidden className="size-3.5" />
         {marked && (
           <span
             aria-hidden
@@ -2102,7 +2128,7 @@ export function DiffOptionsSheet({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-64"
+        className="diff-toolbar-popup w-64 gap-2 p-2"
         // Mouse-open must not scroll the sticky header away to focus a menu radio.
         initialFocus={
           inStickyHeader
@@ -2110,14 +2136,20 @@ export function DiffOptionsSheet({
             : undefined
         }
       >
-        <PopoverHeader>
-          <PopoverTitle>Diff options</PopoverTitle>
+        <PopoverHeader className="px-1">
+          <PopoverTitle className="flex items-center gap-1.5 text-xs">
+            <SlidersHorizontalIcon
+              aria-hidden
+              className="size-3.5 text-muted-foreground"
+            />
+            Diff options
+          </PopoverTitle>
         </PopoverHeader>
         {whitespace !== undefined && (
           <>
             <LabeledGroup label="Whitespace">
               <div
-                className="flex items-center gap-2"
+                className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted"
                 title={wsHold.wrapperTitle}
               >
                 <span
@@ -2162,10 +2194,16 @@ export function DiffOptionsSheet({
         {/* The caption names the radiogroup itself, with no wrapping group:
             a group named the same would announce it twice. */}
         <div className="space-y-2">
-          <Label id={displayId}>Diff display</Label>
+          <Label
+            id={displayId}
+            className="px-1 text-[11px] text-muted-foreground"
+          >
+            Diff display
+          </Label>
           {/* readOnly on the group as well while a composer holds both radios:
               it is what states the hold (aria-readonly) to assistive tech. */}
           <RadioGroup
+            className="gap-1"
             aria-labelledby={displayId}
             readOnly={held.layout}
             value={mode}
@@ -2176,7 +2214,12 @@ export function DiffOptionsSheet({
             }}
           >
             <div
-              className="flex items-center gap-2"
+              className={cn(
+                "flex items-center gap-2 rounded-md px-2 py-1.5",
+                mode === "unified"
+                  ? "bg-accent text-primary"
+                  : "hover:bg-muted",
+              )}
               title={unifiedHold.wrapperTitle}
             >
               <span
@@ -2195,13 +2238,20 @@ export function DiffOptionsSheet({
               </span>
               <Label
                 htmlFor={unifiedId}
-                className={cn(held.layout && "opacity-50")}
+                className={cn(
+                  "flex flex-1 items-center gap-1.5",
+                  held.layout && "opacity-50",
+                )}
               >
+                <RowsIcon aria-hidden className="size-4" />
                 Unified
               </Label>
             </div>
             <div
-              className="flex items-center gap-2"
+              className={cn(
+                "flex items-center gap-2 rounded-md px-2 py-1.5",
+                mode === "split" ? "bg-accent text-primary" : "hover:bg-muted",
+              )}
               title={splitHold.wrapperTitle}
             >
               <span
@@ -2223,8 +2273,12 @@ export function DiffOptionsSheet({
               </span>
               <Label
                 htmlFor={splitId}
-                className={cn((splitDisabled || held.layout) && "opacity-50")}
+                className={cn(
+                  "flex flex-1 items-center gap-1.5",
+                  (splitDisabled || held.layout) && "opacity-50",
+                )}
               >
+                <ColumnsIcon aria-hidden className="size-4" />
                 Split
               </Label>
             </div>
@@ -2259,6 +2313,7 @@ export function DiffSurface({
   lineAnchors,
   lineWidget,
   stagingSide,
+  anchorCommit,
   externalChangeNavigation,
 }: {
   filePath: string;
@@ -2273,6 +2328,8 @@ export function DiffSurface({
   lineWidget?: LineWidget;
   /** See {@link DiffContent}'s prop of the same name. */
   stagingSide?: StagingSide;
+  /** Exact commit owning this read, never attached to a placeholder. */
+  anchorCommit?: string;
 }) {
   return (
     <DiffContent
@@ -2291,6 +2348,7 @@ export function DiffSurface({
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}
       stagingSide={stagingSide}
+      anchorCommit={diff.isPlaceholderData ? undefined : anchorCommit}
       externalChangeNavigation={externalChangeNavigation}
       whitespaceControl
     />
@@ -2314,6 +2372,7 @@ export function DiffContent({
   committedImagePreview,
   contentRevs,
   previewRev,
+  previewOldRev,
   dataIsPlaceholder,
   lineAnchors,
   lineWidget,
@@ -2352,6 +2411,8 @@ export function DiffContent({
    *  Feeds ONLY the preview toggle/pane — never content-mode highlighting
    *  (silently-capped forge patches would mis-map tokens) and never image revs. */
   previewRev?: string;
+  /** Verified before snapshot, solely for Markdown preview. */
+  previewOldRev?: string;
   /** True while `data` is another query key's retained result (placeholder). Content
    *  mode token-maps whole-file reads at the CURRENT revs onto `data`'s hunks, so a
    *  placeholder pairing would highlight the wrong lines — the preview pane and image
@@ -2450,11 +2511,25 @@ export function DiffContent({
   // Preview's rev source: the diff's own pair where there is one, else the
   // new-side-only `previewRev`. Deliberately not merged into `contentRevs` — a
   // previewRev host has no old side and must not light up content mode.
-  const previewRevs: DiffContentRevs | undefined =
-    contentRevs ??
-    (previewRev === undefined ? undefined : { newRev: previewRev });
+  const verifiedPreview =
+    !dataIsPlaceholder &&
+    fileContent?.versions?.before &&
+    fileContent?.versions?.after
+      ? fileContent
+      : undefined;
+  const previewRevs: DiffContentRevs | undefined = verifiedPreview
+    ? {
+        oldRev: verifiedPreview.versions?.before?.revision,
+        newRev: verifiedPreview.versions?.after?.revision,
+      }
+    : (contentRevs ??
+      (previewRev === undefined
+        ? undefined
+        : { newRev: previewRev, oldRev: previewOldRev }));
   const canPreview =
-    showsToolbar && canPreviewMarkdown(filePath, repoPath, previewRevs);
+    showsToolbar &&
+    !dataIsPlaceholder &&
+    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const canSwitchSvg =
     isSvgDiffPath(filePath) &&
     !isPending &&
@@ -2464,7 +2539,7 @@ export function DiffContent({
     !data.isBinary &&
     Boolean((repoPath && imageRevs) || committedImagePreview);
   const svgImageOn = canSwitchSvg && svgImage;
-  const previewOn = (canPreview && mdView === "preview") || svgImageOn;
+  const previewOn = (canPreview && mdView !== "raw") || svgImageOn;
   // Each capture node records whether it held focus in its own ref cleanup,
   // which runs before that node's removal: never React's deletion order between
   // siblings, nor a blur event that removal may not fire.
@@ -2556,7 +2631,8 @@ export function DiffContent({
   );
   useHotkeyAction(
     "toggle-markdown-preview",
-    () => setMdView((v) => (v === "raw" ? "preview" : "raw")),
+    () =>
+      chooseMarkdownPreview(mdView === "raw" ? "preview" : "raw", setMdView),
     interactive && canPreview,
   );
   // Every whitespace flip this pane owns goes through here: an open line
@@ -2640,7 +2716,11 @@ export function DiffContent({
         )}
         {canPreview && (
           <span className="contents" ref={captureHeldRef}>
-            <MarkdownViewToggle view={mdView} onChange={setMdView} />
+            <MarkdownViewToggle
+              view={mdView}
+              onChange={setMdView}
+              revs={previewRevs ?? {}}
+            />
           </span>
         )}
         {canSwitchSvg && (
@@ -2743,7 +2823,9 @@ export function DiffContent({
   // The old side's whole-file reads follow the diff's own pairing. A placeholder
   // never lends its `oldPath`: it is another key's diff (another commit's, for
   // the same path), while the revs already name the new selection.
-  const oldSidePath = dataIsPlaceholder ? filePath : (data.oldPath ?? filePath);
+  const oldSidePath = dataIsPlaceholder
+    ? filePath
+    : (data.oldPath ?? sectionOldFilePath(data.text) ?? filePath);
 
   // Error + fetching (a reconnect's resumed read) is unsettled: no notice. A
   // settled error says it failed, with Retry; a park (alone, or over an error)
@@ -2957,8 +3039,10 @@ export function DiffContent({
             <MarkdownDocPreview
               repoPath={repoPath}
               filePath={filePath}
-              oldPath={oldSidePath}
+              oldPath={verifiedPreview?.versions?.before?.path ?? oldSidePath}
+              snapshot={verifiedPreview}
               revs={previewRevs}
+              view={mdView}
             />
           </span>
         ) : (

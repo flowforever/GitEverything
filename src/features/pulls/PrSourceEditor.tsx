@@ -7,9 +7,30 @@ import CodeMirror, {
 } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useState } from "react";
 import { registerFindSource } from "@/features/diff/text-search";
+import { recordDiagnostic } from "@/lib/diagnostics";
+import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { scanCodeImports, supportsCodeImports } from "./code-import-languages";
 import { PR_CODE_IMPORT_MAX_CHARS } from "./pr-code-imports";
 
+// Keep the DOM non-editable, but give CodeMirror focus when the user clicks its
+// text. Its own read-only state, selection drawing and keyboard commands
+// handle virtualized source caret placement without writing to the document.
+const caretFocus = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    if (
+      event.button === 0 &&
+      !hasChordModifier(event) &&
+      !(event.target instanceof Element && event.target.closest("a,button"))
+    ) {
+      if (!view.hasFocus) {
+        recordDiagnostic("source_caret_focus_started");
+        view.focus();
+        recordDiagnostic("source_caret_focus_ready");
+      }
+    }
+    return false;
+  },
+});
 const findMark = StateEffect.define<DecorationSet>();
 const findMarks = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -42,9 +63,10 @@ export default function PrSourceEditor({
       !importLinks ||
       !supportsCodeImports(path) ||
       text.length > PR_CODE_IMPORT_MAX_CHARS
-        ? [findMarks]
+        ? [findMarks, caretFocus]
         : [
             findMarks,
+            caretFocus,
             EditorView.decorations.of(
               Decoration.set(
                 scanCodeImports(text, path).map((item) =>
@@ -74,25 +96,33 @@ export default function PrSourceEditor({
     // CodeMirror normalizes line endings; match against its actual offsets.
     return registerFindSource(editor.dom, {
       text: text.replace(/\r\n?/g, "\n"),
-      reveal(from, to) {
-        if (!editor.dom.isConnected || to > editor.state.doc.length) return;
+      highlight(ranges) {
+        if (!editor.dom.isConnected) return;
         editor.dispatch({
-          effects: [
-            findMark.of(
-              Decoration.set([
-                Decoration.mark({ class: "gd-file-find-editor-current" }).range(
-                  from,
-                  to,
+          effects: findMark.of(
+            Decoration.set(
+              ranges
+                .filter((range) => range.to <= editor.state.doc.length)
+                .map((range) =>
+                  Decoration.mark({
+                    class: range.active
+                      ? "gd-file-find-editor-current"
+                      : "gd-file-find-editor-match",
+                  }).range(range.from, range.to),
                 ),
-              ]),
             ),
-            EditorView.scrollIntoView(from, { y: "center", x: "nearest" }),
-          ],
+          ),
         });
-        return () => {
-          if (editor.dom.isConnected)
-            editor.dispatch({ effects: findMark.of(Decoration.none) });
-        };
+      },
+      reveal(from, to, scroll) {
+        if (!scroll || !editor.dom.isConnected || to > editor.state.doc.length)
+          return;
+        editor.dispatch({
+          effects: EditorView.scrollIntoView(from, {
+            y: "center",
+            x: "nearest",
+          }),
+        });
       },
     });
   }, [editor, text]);
@@ -106,6 +136,8 @@ export default function PrSourceEditor({
       height="100%"
       extensions={extensions}
       basicSetup={{
+        lineNumbers: true,
+        drawSelection: true,
         foldGutter: false,
         highlightActiveLine: false,
         highlightActiveLineGutter: false,

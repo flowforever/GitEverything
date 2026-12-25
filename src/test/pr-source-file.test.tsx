@@ -12,8 +12,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorState, EditorView } from "@uiw/react-codemirror";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import {
   type DiffFindHandle,
   DiffTextSearch,
@@ -115,12 +116,25 @@ function mountSource(overrides: Partial<Props> = {}, searchable = false) {
       };
     },
   };
+  function PreviewHost({ children }: { children: ReactNode }) {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <header data-review-file-header>
+          <div ref={setHost} />
+        </header>
+        <DiffPathControlsHost value={host}>{children}</DiffPathControlsHost>
+      </>
+    );
+  }
   const view = render(<PrSourceFile {...props} />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>
         <DiffPaneHold value={hold}>
           {searchable ? (
             <ReviewChangesSearch>{children}</ReviewChangesSearch>
+          ) : props.hideHeading ? (
+            <PreviewHost>{children}</PreviewHost>
           ) : (
             children
           )}
@@ -137,6 +151,30 @@ function mountSource(overrides: Partial<Props> = {}, searchable = false) {
 }
 
 describe("read-only MR source", () => {
+  it("shows source line numbers without polluting the selected source or find text", async () => {
+    const text = "const first = 0;\n\nconst third = 0;";
+    readFile.mockResolvedValueOnce(fileBytes(text));
+    mountSource({}, true);
+    await waitFor(() =>
+      expect(sourceRegion().querySelector("pre")?.textContent).toBe(text),
+    );
+    const gutter = sourceRegion().querySelector("[data-source-line-numbers]");
+    expect(gutter?.textContent).toBe("1\n2\n3");
+    const pre = sourceRegion().querySelector("pre") as HTMLPreElement;
+    pre.focus();
+    expect(pre).toHaveFocus();
+    fireEvent.keyDown(pre, { key: "ArrowRight" });
+    expect(document.getSelection()?.focusOffset).toBe(1);
+
+    expect(gutter).toHaveAttribute("aria-hidden", "true");
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Find in review section" }),
+    );
+    await user.type(screen.getByRole("searchbox"), "3");
+    expect(await screen.findByText("No matches")).toBeVisible();
+  });
+
   it("uses the existing Review find bar for an unchanged source file only", async () => {
     const user = userEvent.setup();
     readFile.mockResolvedValueOnce(fileBytes("const needle = 'needle';"));
@@ -195,15 +233,12 @@ describe("read-only MR source", () => {
       );
       mountSource({ path, hideHeading, lens: "upstream" });
       const source = await screen.findByRole("button", { name: "Source" });
-      expect(source).toHaveAttribute("aria-pressed", "true");
-      expect(
-        screen.queryByRole("heading", { name: "Review notes" }),
-      ).toBeNull();
-      expect(sourceRegion().querySelector("pre")).toHaveTextContent(
-        "# Review notes",
-      );
-
-      await user.click(screen.getByRole("button", { name: "Preview" }));
+      expect(source).toHaveAttribute("aria-pressed", "false");
+      expect(sourceRegion().querySelector("pre")).toBeNull();
+      if (hideHeading)
+        expect(source.closest("header")).toHaveAttribute(
+          "data-review-file-header",
+        );
       expect(
         await screen.findByRole("heading", { name: "Review notes" }),
       ).toBeVisible();
@@ -216,6 +251,10 @@ describe("read-only MR source", () => {
       expect(sourceRegion().querySelector("pre")).toHaveTextContent(
         "# Review notes",
       );
+      await user.click(screen.getByRole("button", { name: "Preview" }));
+      expect(
+        await screen.findByRole("heading", { name: "Review notes" }),
+      ).toBeVisible();
       expect(readFile).toHaveBeenCalledExactlyOnceWith(
         REPO,
         HEAD,
@@ -235,7 +274,9 @@ describe("read-only MR source", () => {
     );
     const view = mountSource({ lens: "upstream" });
 
-    expect(screen.getByText(PATH)).toBeVisible();
+    expect(screen.getByRole("group", { name: "File path" })).toHaveTextContent(
+      PATH,
+    );
     expect(screen.getByText("No MR changes")).toBeVisible();
     expect(view.settled()).toBe(false);
     expect(view.reportRead).toHaveBeenLastCalledWith({
@@ -437,6 +478,14 @@ describe("read-only MR source", () => {
       source.querySelector("img,script,iframe,object,svg[onload]"),
     ).toBeNull();
     expect(view.settled()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
+    const image = await screen.findByRole("img", {
+      name: "assets/vector.svg at MR head",
+    });
+    expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(source.querySelector("script,iframe,object,svg[onload]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+    expect(source.querySelector("[data-source-line-numbers]")).not.toBeNull();
   });
 
   it("uses a read-only virtualized plain editor for large source", async () => {
@@ -451,6 +500,23 @@ describe("read-only MR source", () => {
     expect(editor).toHaveAttribute("tabindex", "0");
     const cm = EditorView.findFromDOM(editor);
     expect(cm?.state.facet(EditorState.readOnly)).toBe(true);
+    if (!cm) throw new Error("Missing source editor");
+    // Its cursor is selectable without making the DOM content editable.
+    cm.focus();
+    cm.dispatch({ selection: { anchor: 3 } });
+    expect(editor).toHaveFocus();
+    fireEvent.keyDown(editor, { key: "ArrowRight" });
+    expect(cm.state.selection.main.head).toBe(4);
+    fireEvent.keyDown(editor, { key: "ArrowLeft", shiftKey: true });
+    expect(
+      cm.state.sliceDoc(
+        cm.state.selection.main.from,
+        cm.state.selection.main.to,
+      ),
+    ).toBe("s");
+    fireEvent.keyDown(editor, { key: "Delete" });
+    fireEvent.keyDown(editor, { key: "x" });
+    expect(cm.state.doc.toString()).toBe(content);
     expect(editor.querySelectorAll(".cm-line").length).toBeLessThan(500);
     expect(editor.querySelector(".hljs-keyword")).toBeNull();
     expect(view.settled()).toBe(true);

@@ -35,6 +35,10 @@ import {
   stagedSourceState,
   subscribeAttachments,
 } from "@/lib/attachments/store";
+import {
+  recordDiagnostic,
+  recordMarkdownImageDiagnostic,
+} from "@/lib/diagnostics";
 import { type FileBytes, forgeRepoUrl } from "@/lib/git/api";
 import {
   fileAtRevOptions,
@@ -47,6 +51,7 @@ import type {
   HostedImageUnavailable,
 } from "@/lib/hosted-images/api";
 import {
+  gitlabImageOptions,
   holdHostedRead,
   hostedImageOptions,
   reconnectStore,
@@ -91,6 +96,7 @@ import {
   type ImageFailure,
   type ImageOwnSrc,
   imageFate,
+  isGitLabUploadUrl,
   isRepoRelativeImageUrl,
   keepsShownImage,
   LEADING_SEPARATOR,
@@ -490,8 +496,11 @@ export interface MarkdownRepoImages {
  * Out of reach by design: CSS fetches (`url()`, `image-set()`) in `style`
  * attributes, `<style>` and SVG presentation attributes need a CSS parser.
  */
-function neutralizeImages(host: string | null): (node: Element) => void {
-  const owns = (v: string) => ownsImageUrl(v, host);
+function neutralizeImages(
+  host: string | null,
+  gitlab = false,
+): (node: Element) => void {
+  const owns = (v: string) => ownsImageUrl(v, host, gitlab);
   return (node) => neutralizeImageNode(node, owns);
 }
 
@@ -861,7 +870,11 @@ function forgeSignIn(
     "forge-status",
   ]);
   if (status === undefined) return "";
-  return `${status.authenticated ? "in" : "out"}:${status.login ?? ""}`;
+  const gitlab =
+    status.provider === "gitlab"
+      ? `:${status.host ?? ""}:${status.repo ?? ""}`
+      : "";
+  return `${status.authenticated ? "in" : "out"}:${status.login ?? ""}${gitlab}`;
 }
 
 /** Each rendered body's budget under its refresh key, keyed on the body's
@@ -929,11 +942,12 @@ function loadRepoImages(
   staged: { source: StagedImageSource; text: string } | null,
   hosted: {
     host: string;
+    gitlab?: boolean;
     read: (url: string) => Promise<HostedImage>;
   } | null,
 ) {
   const host = hosted?.host ?? null;
-  const owns: Owns = (v) => ownsImageUrl(v, host);
+  const owns: Owns = (v) => ownsImageUrl(v, host, hosted?.gitlab);
   const outcomes = new Map<string, ImageOutcome>();
   // A name the render's own staged source holds, and its text references by the
   // `](NAME)` rule the chips and the post count, shows that local image and is
@@ -948,7 +962,10 @@ function loadRepoImages(
   };
   // A hosted URL's read key, or null for any other value.
   const webKeyOf = (raw: string): string | null => {
-    const url = hostedWebUrl(undefined, raw, undefined, owns);
+    const url =
+      hosted?.gitlab && isGitLabUploadUrl(raw)
+        ? normalizeHref(raw)
+        : hostedWebUrl(undefined, raw, undefined, owns);
     return url === null || !owns(url) ? null : WEB_KEY + url;
   };
   const outcomeOf = (raw: string): ImageOutcome | undefined => {
@@ -992,6 +1009,12 @@ function loadRepoImages(
     for (const w of ready) apply(w.unit);
   };
   const paths = [...new Set(waiting.flatMap((w) => w.paths))];
+  const gitlabPaths = hosted?.gitlab
+    ? paths.filter((path) => path.startsWith(WEB_KEY))
+    : [];
+  const started = performance.now();
+  if (gitlabPaths.length > 0)
+    recordMarkdownImageDiagnostic("start", 0, gitlabPaths.length, 0);
   void runCapped(paths, REPO_IMAGE_MAX_IN_FLIGHT, isCancelled, async (path) => {
     // A path an earlier run under this key admitted still passes: its re-read
     // isn't charged again, and its verdict stands.
@@ -1028,20 +1051,38 @@ function loadRepoImages(
           : { reason: "readFailed" };
     }
     settle(path, outcome);
+  }).then(() => {
+    if (gitlabPaths.length > 0) {
+      const loaded = gitlabPaths.filter((path) => {
+        const outcome = outcomes.get(path);
+        return outcome && "url" in outcome;
+      }).length;
+      recordMarkdownImageDiagnostic(
+        isCancelled() ? "cancelled" : "result",
+        performance.now() - started,
+        gitlabPaths.length,
+        loaded,
+      );
+    }
   });
 
   // Charged to the body's budget under its read key, like a repository read.
   async function hostedOutcome(key: string): Promise<ImageOutcome> {
     if (hosted === null) return WEB_FAILED;
+    const failed: ImageOutcome = hosted.gitlab
+      ? { reason: "gitlabFailed" }
+      : WEB_FAILED;
     let result: HostedImage;
     try {
       result = await hosted.read(key.slice(WEB_KEY.length));
     } catch {
-      return WEB_FAILED;
+      return failed;
     }
     const { bytes } = result;
     if (bytes === null)
-      return HOSTED_UNAVAILABLE[result.unavailable ?? "failed"];
+      return hosted.gitlab
+        ? failed
+        : HOSTED_UNAVAILABLE[result.unavailable ?? "failed"];
     const size = bytes.base64 === null ? 0 : decodedByteLength(bytes.base64);
     if (!budget.admit(size, key)) return OVER_BUDGET;
     // An empty path: the backend ships sniffed rasters only, never SVG.
@@ -1072,10 +1113,13 @@ export function Markdown({
   stagedImages,
   hostedImages,
   flowcharts,
+  compactImages = false,
 }: {
   children: string;
   className?: string;
   flowcharts?: { diagramLabel: string; sourceNotice: string };
+  /** Reading-sized image previews in review conversations; existing lightbox stays original resolution. */
+  compactImages?: boolean;
   /** Forge context that linkifies `#N` / `!N` / `@user` and routes a click on
    *  one in-app. Omitted (or before forge status resolves) the body renders
    *  exactly as it did without the extension. */
@@ -1096,8 +1140,16 @@ export function Markdown({
   const followReviewMrLink = useContext(ReviewMrLinkContext);
   const jira = useContext(ReviewJiraLinks);
   const jiraResolveSite = jira?.resolveSite;
-  const hostedRepo = hostedImages?.repoPath;
-  const hostedHost = hostedImages?.host;
+  const gitlabRepo =
+    repoImages === undefined &&
+    refs?.provider === "gitlab" &&
+    refs.lens === "origin"
+      ? refs.repoPath
+      : undefined;
+  const hostedRepo = hostedImages?.repoPath ?? gitlabRepo;
+  const hostedHost =
+    hostedImages?.host ?? (gitlabRepo === undefined ? undefined : "gitlab");
+  const gitlabHosted = gitlabRepo !== undefined && hostedImages === undefined;
   // Only a render with the source watches the cache; its snapshot changes only
   // when the repo's sign-in does.
   const hostedSignIn = useSyncExternalStore(
@@ -1170,7 +1222,7 @@ export function Markdown({
   // rebuilding the object each render can't re-parse every body.
   // biome-ignore lint/correctness/useExhaustiveDependencies: hljsVersion is an intentional rebuild trigger, and `refs` is deliberately tracked by its primitives
   const html = useMemo(() => {
-    const neutralize = neutralizeImages(hostedHost ?? null);
+    const neutralize = neutralizeImages(hostedHost ?? null, gitlabHosted);
     setActiveMarkdownRefs(refs ?? null);
     try {
       const raw = md.parse(children, { async: false }) as string;
@@ -1200,6 +1252,7 @@ export function Markdown({
     refs?.repoPath,
     refs?.lens,
     hostedHost,
+    gitlabHosted,
   ]);
   // React <=19.2 diffs `dangerouslySetInnerHTML` by the WRAPPER OBJECT's
   // identity, not the string inside (probed live: commitUpdate re-set an
@@ -1271,16 +1324,15 @@ export function Markdown({
         ? null
         : {
             host: hostedHost,
+            gitlab: gitlabHosted,
             read: async (url: string) => {
-              const options = hostedImageOptions(
-                hostedRepo,
-                hostedHost,
-                url,
-                sourceAt,
-              );
+              const scope = gitlabHosted ? webSource : hostedHost;
+              const options = gitlabHosted
+                ? gitlabImageOptions(hostedRepo, scope, url)
+                : hostedImageOptions(hostedRepo, hostedHost, url, sourceAt);
               // Held from before the first fetch through the re-ask, so another
               // walk letting the key go never cancels a read this one awaits.
-              const release = holdHostedRead(queryClient, hostedHost, url);
+              const release = holdHostedRead(queryClient, scope, url);
               holds.add(release);
               try {
                 // Bytes stand (assets are immutable), and so does a verdict
@@ -1326,6 +1378,7 @@ export function Markdown({
     hostedHost,
     hostedSignIn,
     hostedReconnects,
+    gitlabHosted,
   ]);
 
   // The preview card's own state, deliberately apart from the click path's
@@ -1544,12 +1597,14 @@ export function Markdown({
     const imgs = lightboxImagesIn(root);
     const index = imgs.indexOf(img);
     if (index < 0) return;
+    if (compactImages) recordDiagnostic("conversation_image_preview_started");
     closeCardNow();
     const owns: Owns = (v) => ownsImageUrl(v, hostedHost ?? null);
     setLightbox({
       images: imgs.map((i) => toLightboxImage(i, owns)),
       index,
     });
+    if (compactImages) recordDiagnostic("conversation_image_preview_opened");
   }
 
   /** Drop the card and every intent behind it — the open one, a pending hover
@@ -2076,6 +2131,7 @@ export function Markdown({
     <>
       <div
         ref={bodyRef}
+        data-conversation-image-preview={compactImages || undefined}
         onClick={onClick}
         onAuxClick={onAuxClick}
         onKeyDown={onKeyDown}

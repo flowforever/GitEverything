@@ -20,6 +20,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -39,6 +40,7 @@ import { BranchDiffView } from "@/features/compare/BranchDiffView";
 import { ComparePanel } from "@/features/compare/ComparePanel";
 import { DiffPlaceholder } from "@/features/diff/DiffPlaceholder";
 import { DiffRestingFallback } from "@/features/diff/DiffRestingFallback";
+import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
 import { BlameDialog } from "@/features/history/BlameDialog";
@@ -51,7 +53,12 @@ import { LocalIssueView } from "@/features/issues/LocalIssueView";
 import { RemoteIssueView } from "@/features/issues/RemoteIssueView";
 import { ProjectsBoardPanel } from "@/features/projects/ProjectsBoardPanel";
 import { CreateLocalPrDialog } from "@/features/pulls/CreateLocalPrDialog";
+import {
+  DefinitionSourceOpenContext,
+  useDefinitionSourceOpening,
+} from "@/features/pulls/definition/open-unchanged-source";
 import { LocalPrView } from "@/features/pulls/LocalPrView";
+import type { PrDiffSearchHandle } from "@/features/pulls/PrDiffSearch";
 import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { useCleanupResolveWorktrees } from "@/features/pulls/useCleanupResolveWorktrees";
@@ -65,6 +72,7 @@ import { FindingsPanel } from "@/features/security-findings/FindingsPanel";
 import { TagDetailView } from "@/features/tags/TagDetailView";
 import { TagsPanel } from "@/features/tags/TagsPanel";
 import { appDisplayName } from "@/lib/app-display-name";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import {
   forgeFeatureReady,
   repoKeys,
@@ -101,14 +109,21 @@ import {
 import { useContainerWidth } from "@/lib/use-container-width";
 import { cn } from "@/lib/utils";
 import { ChangesPanel } from "./ChangesPanel";
+import { useWorkingPathVisibility } from "./hidden-working-paths";
 import { InsightsPanel } from "./insights/InsightsPanel";
 import { OpRecoveryBanner } from "./OpRecoveryBanner";
 import { PrCreateBanner } from "./PrCreateBanner";
 import { PublishPendingBanner } from "./PublishPendingBanner";
 import { RepoHeader } from "./RepoHeader";
+import { RepoKeywordSearch } from "./RepoKeywordSearch";
 import { RepositoryMenu } from "./RepositoryMenu";
 import { RepoWorkbenchTabs } from "./RepoWorkbenchTabs";
 import { RepoWorktreesPage } from "./RepoWorktreesPage";
+import {
+  type RepoSearchSnapshot,
+  repoSearchKey,
+  worktreeEntry,
+} from "./repo-keyword-search";
 import { repositorySidebarWidth } from "./repository-sidebar-width";
 import { secondaryTabRows } from "./secondary-tabs";
 import { TabPanel } from "./TabPanel";
@@ -248,6 +263,35 @@ export function RepositoryView({
   const [followHighlight, setFollowHighlight] =
     useState<AgentFollowHighlight | null>(null);
   const status = useRepoStatus(repoPath ?? "");
+  const definitionVisibility = useWorkingPathVisibility(
+    repoPath ?? "",
+    repoTab === "changes",
+  );
+  const definitionOpening = useDefinitionSourceOpening((target) => {
+    if (
+      target.repoPath !== repoPath ||
+      target.sha !== "worktree" ||
+      definitionVisibility.ruleFor(target.path) ||
+      !status.isSuccess ||
+      status.isPlaceholderData ||
+      status.data.entries.some(
+        (entry) => entry.path === target.path || entry.origPath === target.path,
+      )
+    )
+      return false;
+    useUiStore.getState().selectFile(null);
+    setFilePreview({ repo: target.repoPath, path: target.path });
+    return true;
+  });
+  const worktreeSearchRef = useRef<HTMLDivElement>(null);
+  const worktreeGlobalFind = useRef<PrDiffSearchHandle>(null);
+  const worktreeSnapshot = useMemo<RepoSearchSnapshot | null>(
+    () =>
+      repoPath && status.data && !status.isPlaceholderData
+        ? { kind: "worktree", repoPath, status: status.data }
+        : null,
+    [repoPath, status.data, status.isPlaceholderData],
+  );
   const alias = useRepoAlias(repoPath);
   // The write-capable agent is an AI feature — hide its tab when AI is hidden.
   const aiEnabled = useAiEnabled();
@@ -321,10 +365,12 @@ export function RepositoryView({
   // GitLab reviews belong to their own document, even if a snapshot has a selection.
   const embedsRemotePr =
     detailOnly || (!!gh.data?.provider && gh.data.provider !== "gitlab");
-  const listOnly =
+  const pullListOnly =
     !detailOnly &&
     repoTab === "pulls" &&
     (selectedPr === null || (selectedPr.kind === "remote" && !embedsRemotePr));
+  const tagListOnly = !detailOnly && repoTab === "tags" && selectedTag === null;
+  const listOnly = pullListOnly || tagListOnly;
   const fullPanel =
     repoTab === "worktrees" || repoTab === "projects" || repoTab === "insights";
   const hasSidebar = !detailOnly && !fullPanel && !listOnly;
@@ -378,6 +424,9 @@ export function RepositoryView({
   function setSidebarCollapsed(next: boolean): boolean {
     const current = settings.data;
     if (!current || current.sidebarCollapsed === next) return false;
+    recordDiagnostic(
+      next ? "repo_sidebar_collapse_started" : "repo_sidebar_expand_started",
+    );
     // Focus sitting in the sidebar (or in flight to it, mid hand-off) is about
     // to be hidden (the panels) or unmounted (this mode's toggle, the rail), so
     // it can't be re-homed until the new mode has rendered its own toggle — arm
@@ -398,22 +447,26 @@ export function RepositoryView({
     // Awaited in a detached chain rather than a per-call onError: react-query
     // drops per-call callbacks once the observer has no listeners, and this
     // writer must keep reporting `changed` synchronously to its callers.
-    void saveSettings.mutateAsync(updated).catch(() => {
-      // Only roll back if this call's change is still the latest: otherwise a
-      // late-failing earlier write would stomp a newer successful one (two
-      // fast presses where the first write rejects after the second lands).
-      const latest = queryClient.getQueryData<AppSettings>(
-        settingsKeys.settings,
-      );
-      if (latest?.sidebarCollapsed !== next) return;
-      if (
-        handoffRef.current ||
-        sidebarRef.current?.contains(document.activeElement)
-      ) {
-        refocusToggleRef.current = !next;
-      }
-      queryClient.setQueryData(settingsKeys.settings, current);
-    });
+    void saveSettings
+      .mutateAsync(updated)
+      .then(() => recordDiagnostic("repo_sidebar_saved"))
+      .catch(() => {
+        recordDiagnostic("repo_sidebar_save_failed");
+        // Only roll back if this call's change is still the latest: otherwise a
+        // late-failing earlier write would stomp a newer successful one (two
+        // fast presses where the first write rejects after the second lands).
+        const latest = queryClient.getQueryData<AppSettings>(
+          settingsKeys.settings,
+        );
+        if (latest?.sidebarCollapsed !== next) return;
+        if (
+          handoffRef.current ||
+          sidebarRef.current?.contains(document.activeElement)
+        ) {
+          refocusToggleRef.current = !next;
+        }
+        queryClient.setQueryData(settingsKeys.settings, current);
+      });
     return true;
   }
 
@@ -650,7 +703,42 @@ export function RepositoryView({
                 <RepoHeader
                   repoPath={repoPath}
                   tools={tools}
-                  navigation={navigation}
+                  navigation={
+                    <>
+                      {navigation}
+                      {worktreeSnapshot && (
+                        <RepoKeywordSearch
+                          key={repoSearchKey(worktreeSnapshot)}
+                          searchRef={worktreeGlobalFind}
+                          snapshot={worktreeSnapshot}
+                          enabled={repoTab === "changes" && !status.isError}
+                          contentRef={worktreeSearchRef}
+                          onNavigate={(match) => {
+                            const entry = worktreeEntry(
+                              worktreeSnapshot,
+                              match,
+                            );
+                            if (match.source === "unchanged") {
+                              useUiStore.getState().selectFile(null);
+                              setFilePreview({
+                                repo: repoPath,
+                                path: match.path,
+                              });
+                            } else if (entry) {
+                              setFilePreview(null);
+                              useUiStore.getState().selectFile({
+                                path: match.path,
+                                staged: match.staged === true,
+                                untracked:
+                                  entry.unstaged === "untracked" &&
+                                  !match.staged,
+                              });
+                            }
+                          }}
+                        />
+                      )}
+                    </>
+                  }
                 />
               )}
               repoPath={repoPath}
@@ -679,13 +767,18 @@ export function RepositoryView({
       {/* Outside every TabPanel: a hidden tab's <Activity> pauses effects, and
           the log must follow HEAD for readers on whichever tab is shown. */}
       <StatusLogSync key={repoPath} repoPath={repoPath} />
-      <div ref={splitRef} className="repo-workbench-split flex min-h-0 flex-1">
+      <div
+        ref={splitRef}
+        className="repo-workbench-split flex min-h-0 flex-1"
+        data-repo-tab={repoTab}
+      >
         <aside
           ref={sidebarRef}
           data-repository-split-rail={canResize ? "" : undefined}
           style={canResize ? { width: sidebarWidth } : undefined}
           className={cn(
-            "relative shrink-0 flex-col border-r",
+            "relative shrink-0 flex-col",
+            !detailOnly && "ge-repo-list-pane",
             detailOnly || fullPanel ? "hidden" : "flex",
             listOnly
               ? "w-full"
@@ -694,10 +787,10 @@ export function RepositoryView({
                 : "w-[clamp(288px,32vw,384px)]",
           )}
         >
-          {hasSidebar && (
+          {hasSidebar && (sidebarCollapsed || repoTab !== "changes") && (
             <div
               className={cn(
-                "flex min-h-8 shrink-0 items-center border-b px-1",
+                "ge-repo-list-toolbar flex shrink-0 items-center px-1",
                 sidebarCollapsed ? "justify-center" : "justify-end",
               )}
             >
@@ -721,6 +814,13 @@ export function RepositoryView({
               <ChangesPanel
                 repoPath={repoPath}
                 active={changesActive}
+                toolbarEnd={
+                  hasSidebar && !sidebarCollapsed && repoTab === "changes"
+                    ? sidebarToggleButton(
+                        "ml-auto inline-grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring",
+                      )
+                    : undefined
+                }
                 onFollowHighlight={setFollowHighlight}
                 onBrowseRows={updateBrowseRows}
                 previewPath={
@@ -739,9 +839,11 @@ export function RepositoryView({
               <ComparePanel repoPath={repoPath} />
             </TabPanel>
             <TabPanel
-              active={!detailOnly && (listOnly || sidebarTabActive("pulls"))}
+              active={
+                !detailOnly && (pullListOnly || sidebarTabActive("pulls"))
+              }
             >
-              <PullRequestsPanel repoPath={repoPath} listOnly={listOnly} />
+              <PullRequestsPanel repoPath={repoPath} listOnly={pullListOnly} />
             </TabPanel>
             <TabPanel active={sidebarTabActive("issues")}>
               <IssuesPanel repoPath={repoPath} />
@@ -773,8 +875,8 @@ export function RepositoryView({
                 active={sidebarTabActive("findings")}
               />
             </TabPanel>
-            <TabPanel active={sidebarTabActive("tags")}>
-              <TagsPanel repoPath={repoPath} />
+            <TabPanel active={tagListOnly || sidebarTabActive("tags")}>
+              <TagsPanel repoPath={repoPath} listOnly={tagListOnly} />
             </TabPanel>
             <TabPanel active={sidebarTabActive("insights")}>
               <InsightsPanel
@@ -833,6 +935,7 @@ export function RepositoryView({
         <main
           className={cn(
             "min-w-0 flex-1",
+            !detailOnly && !fullPanel && "ge-repo-detail-pane",
             repoTab === "worktrees" && !detailOnly && "flex min-h-0 flex-col",
             listOnly && "hidden",
           )}
@@ -844,19 +947,33 @@ export function RepositoryView({
             {/* The reveal lands ~300 ms after the fallback commits (react-dom's
                 fallback throttle), so the fallback must equal DiffViewer's
                 settled empty state or first open lands in two steps. */}
-            <Suspense fallback={<DiffRestingFallback repoPath={repoPath} />}>
-              <DiffViewer
-                repoPath={repoPath}
-                followHighlight={followHighlight}
-                browsingRows={
-                  browseRows?.repoPath === repoPath ? browseRows.rows : null
+            <DefinitionSourceOpenContext.Provider value={definitionOpening}>
+              <RepoGlobalFindContext
+                value={(seed) =>
+                  worktreeGlobalFind.current?.show(seed) ?? false
                 }
-                previewPath={
-                  filePreview?.repo === repoPath ? filePreview.path : null
-                }
-                onClosePreview={() => setFilePreview(null)}
-              />
-            </Suspense>
+              >
+                <div ref={worktreeSearchRef} className="h-full min-h-0 min-w-0">
+                  <Suspense
+                    fallback={<DiffRestingFallback repoPath={repoPath} />}
+                  >
+                    <DiffViewer
+                      repoPath={repoPath}
+                      followHighlight={followHighlight}
+                      browsingRows={
+                        browseRows?.repoPath === repoPath
+                          ? browseRows.rows
+                          : null
+                      }
+                      previewPath={
+                        filePreview?.repo === repoPath ? filePreview.path : null
+                      }
+                      onClosePreview={() => setFilePreview(null)}
+                    />
+                  </Suspense>
+                </div>
+              </RepoGlobalFindContext>
+            </DefinitionSourceOpenContext.Provider>
           </TabPanel>
           <TabPanel active={repoTab === "history"}>
             {deferredCommitHash ? (
@@ -982,7 +1099,7 @@ export function RepositoryView({
               />
             )}
           </TabPanel>
-          <TabPanel active={repoTab === "tags"}>
+          <TabPanel active={repoTab === "tags" && !tagListOnly}>
             {deferredTag ? (
               <TagDetailView repoPath={repoPath} tag={deferredTag.tag} />
             ) : (

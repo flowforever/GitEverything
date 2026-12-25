@@ -17,9 +17,11 @@ import {
 } from "@/features/agent-progress/ActivityIndicators";
 import {
   type AgentFileEvent,
+  codexActivitySessions,
   fileActivityMarks,
   followableFiles,
   latestWorktreeActivityMs,
+  openCodexActivitySession,
   recentWorktreesFirst,
   useWorktreeActivity,
 } from "@/features/agent-progress/activity";
@@ -80,6 +82,91 @@ it("distinguishes an edit in progress, Git evidence, and overlapping sessions", 
       changed,
     ).get("src/app.ts"),
   ).toBe("uncertain");
+});
+
+it("shows a shell-observed Git change without claiming confirmed authorship", () => {
+  const observed = { ...patch, status: "observed" as const };
+  const changed = new Set(["src/app.ts"]);
+  expect(fileActivityMarks([observed], changed).get("src/app.ts")).toBe(
+    "observed",
+  );
+  expect(fileActivityMarks([observed], new Set()).has("src/app.ts")).toBe(
+    false,
+  );
+  expect(followableFiles([observed], changed, 99, 101)).toMatchObject([
+    { path: "src/app.ts", timestamp: 100 },
+  ]);
+  expect(
+    followableFiles(
+      [observed, { ...observed, sessionId: "other" }],
+      changed,
+      99,
+      101,
+    ),
+  ).toEqual([]);
+  render(<AgentFileMark mark="observed" />);
+  expect(screen.getByText("Observed Git change")).toBeVisible();
+});
+
+it("opens the exact Codex session even when no file activity has matched", async () => {
+  const older = "01234567-89ab-cdef-0123-456789abcdef";
+  const newer = "01234567-89ab-cdef-0123-456789abcdea";
+  const events: AgentFileEvent[] = [
+    { ...patch, sessionId: older, paths: [], status: "uncertain" },
+    {
+      ...patch,
+      sessionId: newer,
+      paths: [],
+      status: "uncertain",
+      timestamp: 101,
+    },
+    {
+      ...patch,
+      sessionId: newer,
+      paths: [],
+      status: "uncertain",
+      timestamp: 102,
+    },
+    {
+      ...patch,
+      sessionId: "new?prompt=unsafe",
+      paths: [],
+      status: "uncertain",
+    },
+    {
+      ...patch,
+      sessionId: older,
+      provider: "claude",
+      paths: [],
+      status: "uncertain",
+    },
+  ];
+  expect(codexActivitySessions(events)).toEqual([newer, older]);
+  invoke.mockResolvedValue(undefined);
+  const open = vi.fn((id: string) =>
+    openCodexActivitySession(patch.worktreePath, id),
+  );
+  render(
+    <AgentActivityStrip
+      events={events}
+      changed={new Set()}
+      onOpenCodexSession={open}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Codex + Claude Code"));
+  const buttons = screen.getAllByRole("button", { name: /Open Codex session/ });
+  expect(buttons).toHaveLength(2);
+  await user.click(buttons[0]);
+  expect(invoke).toHaveBeenCalledWith("agent_progress_open_codex_session", {
+    repoPath: patch.worktreePath,
+    sessionId: newer,
+  });
+  await user.click(buttons[1]);
+  expect(invoke).toHaveBeenCalledWith("agent_progress_open_codex_session", {
+    repoPath: patch.worktreePath,
+    sessionId: older,
+  });
 });
 
 it("keeps the before-write path in an expandable activity strip, not in stage controls", async () => {

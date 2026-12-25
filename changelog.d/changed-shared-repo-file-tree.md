@@ -1,0 +1,1 @@
+- Match the Repo Changes and All Files lists to the MR file tree, including file icons, directory order, selection, expand and collapse, and locating the current file; open clean checkouts in All Files by default.

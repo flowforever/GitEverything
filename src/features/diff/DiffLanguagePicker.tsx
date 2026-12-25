@@ -1,3 +1,4 @@
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { useSaveSettings, useSettings } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 import { useEffectiveSyntax } from "@/lib/syntax/queries";
@@ -36,25 +37,38 @@ export function DiffLanguagePicker({
 
   function setLang(lang: string) {
     if (!settings.data) return;
+    recordDiagnostic("diff_toolbar_syntax_started");
     void saveSettings
       .mutateAsync({
         ...settings.data,
         syntaxMap: { ...settings.data.syntaxMap, [ext]: lang },
       })
-      .catch(toastError);
+      .then(
+        () => recordDiagnostic("diff_toolbar_syntax_saved"),
+        (error) => {
+          recordDiagnostic("diff_toolbar_syntax_failed");
+          toastError(error);
+        },
+      );
   }
 
   function clearLang() {
     if (!settings.data) return;
     const next = { ...settings.data.syntaxMap };
     delete next[ext];
-    void saveSettings
-      .mutateAsync({ ...settings.data, syntaxMap: next })
-      .catch(toastError);
+    recordDiagnostic("diff_toolbar_syntax_started");
+    void saveSettings.mutateAsync({ ...settings.data, syntaxMap: next }).then(
+      () => recordDiagnostic("diff_toolbar_syntax_saved"),
+      (error) => {
+        recordDiagnostic("diff_toolbar_syntax_failed");
+        toastError(error);
+      },
+    );
   }
 
   return (
     <LanguagePicker
+      compact
       value={current}
       onValueChange={setLang}
       customLanguages={effective.customLanguages}

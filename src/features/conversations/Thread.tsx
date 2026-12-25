@@ -110,9 +110,16 @@ export function Thread({
   disabledReason,
   mentions,
   timeline = false,
+  discussionRow,
+  authorRole,
+  beforeBody,
 }: {
   thread: PrThreadOut;
   timeline?: boolean;
+  /** Conversation-only styling for the root or replies within a code discussion. */
+  discussionRow?: "root" | "reply";
+  authorRole?: "Author" | "Reviewer";
+  beforeBody?: ReactNode;
   onQuote?: () => void;
   /** Overrides how the (non-editing, non-minimized) body is rendered. Absent =
    *  the default `<Markdown>` render, byte-identical to before — issues and
@@ -176,8 +183,12 @@ export function Thread({
     <div
       className="group space-y-1"
       data-discussion-card={timeline || undefined}
+      data-discussion-row={discussionRow}
     >
-      <p className="flex min-w-0 items-center gap-2 text-xs">
+      <p
+        data-discussion-header
+        className="flex min-w-0 flex-wrap items-center gap-2 text-xs"
+      >
         {timeline ? (
           <span className="discussion-timeline-avatar">
             <AuthorAvatar
@@ -185,7 +196,7 @@ export function Thread({
               avatarUrl={thread.authorAvatarUrl}
             />
           </span>
-        ) : (
+        ) : discussionRow === "root" ? null : (
           <AuthorAvatar
             login={thread.author}
             avatarUrl={thread.authorAvatarUrl}
@@ -194,6 +205,9 @@ export function Thread({
         <span className="font-medium">
           {thread.author ? displayLogin(thread.author) : "unknown"}
         </span>
+        {authorRole && (
+          <span className="conversation-author-role">{t(authorRole)}</span>
+        )}
         {thread.state && (
           <Badge variant="secondary">{thread.state.toLowerCase()}</Badge>
         )}
@@ -295,83 +309,91 @@ export function Thread({
           </>
         )}
       </p>
-      {editing ? (
-        <CommentEditor
-          ariaLabel="Edit comment"
-          value={draft}
-          onChange={setDraft}
-          canSubmit={
-            !!draft.trim() && draft.trim() !== thread.body.trim() && !editHeld
-          }
-          onSubmit={() => {
-            // Return BEFORE closing: a held save must keep the draft on screen
-            // rather than swallow it.
-            if (editHeld) return;
-            onSaveEdit?.(draft.trim());
-            setEditing(false);
-          }}
-          onCancel={() => {
-            setDraft("");
-            setEditing(false);
-          }}
-          textareaClassName="max-h-48 min-h-16 resize-y font-mono"
-          mentions={mentions}
-          hostedImages={hostedImagesFor(
-            mentions?.refs?.repoPath,
-            mentions?.ghHost,
-          )}
-        />
-      ) : minimized && !expanded ? (
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          Show hidden comment
-        </button>
-      ) : (
-        <>
-          {minimized && (
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
-              className="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Hide comment
-            </button>
-          )}
-          {thread.body.trim() &&
-            (renderBody ? (
-              renderBody(thread.body)
-            ) : (
-              <Markdown
-                refs={mentions?.refs}
-                hostedImages={hostedImagesFor(
-                  mentions?.refs?.repoPath,
-                  mentions?.ghHost,
-                )}
-                // Only the optimistic row of a post carries its token, so no
-                // other body can reach the user's local images.
-                stagedImages={
-                  thread.postToken === undefined
-                    ? undefined
-                    : { postToken: thread.postToken }
-                }
+      {beforeBody}
+      <div
+        className={
+          timeline || discussionRow ? "conversation-comment-body" : "contents"
+        }
+      >
+        {editing ? (
+          <CommentEditor
+            ariaLabel="Edit comment"
+            value={draft}
+            onChange={setDraft}
+            canSubmit={
+              !!draft.trim() && draft.trim() !== thread.body.trim() && !editHeld
+            }
+            onSubmit={() => {
+              // Return BEFORE closing: a held save must keep the draft on screen
+              // rather than swallow it.
+              if (editHeld) return;
+              onSaveEdit?.(draft.trim());
+              setEditing(false);
+            }}
+            onCancel={() => {
+              setDraft("");
+              setEditing(false);
+            }}
+            textareaClassName="max-h-48 min-h-16 resize-y font-mono"
+            mentions={mentions}
+            hostedImages={hostedImagesFor(
+              mentions?.refs?.repoPath,
+              mentions?.ghHost,
+            )}
+          />
+        ) : minimized && !expanded ? (
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Show hidden comment
+          </button>
+        ) : (
+          <>
+            {minimized && (
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               >
-                {thread.body}
-              </Markdown>
-            ))}
-        </>
-      )}
-      {onToggleReaction && !editing && (
-        <ReactionBar
-          reactions={reactions ?? []}
-          disabled={reactionsHeld}
-          reason={reactionsReason}
-          held={reactionPickerHeld}
-          onToggle={onToggleReaction}
-        />
-      )}
+                Hide comment
+              </button>
+            )}
+            {thread.body.trim() &&
+              (renderBody ? (
+                renderBody(thread.body)
+              ) : (
+                <Markdown
+                  compactImages={timeline || discussionRow !== undefined}
+                  refs={mentions?.refs}
+                  hostedImages={hostedImagesFor(
+                    mentions?.refs?.repoPath,
+                    mentions?.ghHost,
+                  )}
+                  // Only the optimistic row of a post carries its token, so no
+                  // other body can reach the user's local images.
+                  stagedImages={
+                    thread.postToken === undefined
+                      ? undefined
+                      : { postToken: thread.postToken }
+                  }
+                >
+                  {thread.body}
+                </Markdown>
+              ))}
+          </>
+        )}
+        {onToggleReaction && !editing && (
+          <ReactionBar
+            reactions={reactions ?? []}
+            disabled={reactionsHeld}
+            reason={reactionsReason}
+            held={reactionPickerHeld}
+            onToggle={onToggleReaction}
+          />
+        )}
+      </div>
     </div>
   );
 }

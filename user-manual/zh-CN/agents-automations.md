@@ -8,7 +8,7 @@
 
 ![MCP servers 配置中的导入与添加入口](../assets/screenshots/core-settings-mcp.webp)
 
-![Automations 的触发条件和草稿](../assets/screenshots/core-settings-automations.webp)
+![Automations 的评审触发条件与草稿 PR 评审设置](../assets/screenshots/core-settings-automations.webp)
 
 ![Slash Commands 中添加可复用命令](../assets/screenshots/core-settings-slash.webp)
 

@@ -406,14 +406,17 @@ describe("PullRequestsPanel (real panel)", () => {
       { url, pipelineStatus: "success", approved: false, myReview: "lgtm" },
     ]);
     renderPanel(true);
+    const branch = await screen.findByTitle("Target branch: release/next");
+    expect(branch).toBeVisible();
     expect(
-      await screen.findByTitle("Target branch: release/next"),
+      branch.closest('[data-slot="work-updated"]')?.querySelector("time"),
     ).toBeVisible();
     expect(screen.queryByText("feature/source")).not.toBeInTheDocument();
     expect(await screen.findByText("Reviewed by me")).toBeVisible();
+    expect(screen.queryByText("Approval requirements")).not.toBeInTheDocument();
     expect(
-      screen.getAllByTitle("Approval requirements: Not met").length,
-    ).toBeGreaterThan(0);
+      screen.queryByTitle(/^Approval requirements:/),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByTitle("Pipeline: Passed").length).toBeGreaterThan(0);
   });
 

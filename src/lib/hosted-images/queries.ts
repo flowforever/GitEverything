@@ -4,8 +4,9 @@ import {
   type QueryClient,
   queryOptions,
 } from "@tanstack/react-query";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import type { FileBytes } from "@/lib/git/api";
-import { ghHostedImage, type HostedImage } from "./api";
+import { ghHostedImage, glabHostedImage, type HostedImage } from "./api";
 
 /** A read's answer plus the source key it was asked under (client-only, never
  *  from Rust): the key of the walk whose query function ran it, so a joined or
@@ -187,5 +188,43 @@ export function seedHostedImage(
     bytes,
     unavailable: null,
     askedUnder: null,
+  });
+}
+
+/** GitLab attachment secrets are project scoped: never share cached image bytes
+ * between repos or sign-ins. The cache key passed to the hold uses that scope. */
+export function gitlabImageOptions(
+  repoPath: string,
+  scope: string,
+  url: string,
+) {
+  return queryOptions({
+    queryKey: hostedImageKey(scope, url),
+    queryFn: async ({ signal }): Promise<HostedImageRead> => {
+      try {
+        const result = await glabHostedImage(repoPath, url, signal);
+        if (!signal.aborted) {
+          recordDiagnostic(
+            result.bytes?.base64
+              ? "gitlab_attachment_api_loaded"
+              : result.bytes?.tooLarge
+                ? "gitlab_attachment_api_too_large"
+                : result.bytes
+                  ? "gitlab_attachment_api_not_image"
+                  : result.unavailable === "refused"
+                    ? "gitlab_attachment_api_refused"
+                    : "gitlab_attachment_api_failed",
+          );
+        }
+        return { ...result, askedUnder: scope };
+      } catch (error) {
+        if (!signal.aborted) recordDiagnostic("gitlab_attachment_api_failed");
+        throw error;
+      }
+    },
+    staleTime: (query) =>
+      query.state.data?.bytes ? Infinity : HOSTED_VERDICT_FRESH_MS,
+    gcTime: HOSTED_IMAGE_GC_MS,
+    retry: false,
   });
 }

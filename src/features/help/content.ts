@@ -88,8 +88,9 @@ Requests**, and **Worktrees** above the content. **Tools** groups additional
 views and shows their shortcuts. Every command is directly clickable; searching
 filters across all groups. Use **Customize…** in the fixed footer to pin and reorder
 views and actions you use most. The same Code & history group lets you pin
-**Open in editor**, **Open in terminal**, and **View history**. Unpinned tools
-stay in Tools.
+**Open in editor**, **Open in terminal**, and **View history**. The pinned editor
+action is a compact icon with its full label on hover; VS Code uses its own icon.
+Unpinned tools stay in Tools.
 
 The sidebar can still be collapsed in list-and-detail views with the button
 at the end of the toolbar or {{kbd:toggle-sidebar}}. The tabs stay visible.
@@ -99,15 +100,20 @@ Unchanged files in **All files** also have a right-click menu for applicable fil
 actions. Commit details use the same Flat and Tree layouts and can browse the
 exact commit with **All files** when the commit is local.
 
-In **Changes**, use **Flat** or **Tree** independently of **All files**.
-Use **Source / Preview** to switch between source and rendered Markdown when
-you open an unchanged Markdown file in Repo or MR Changes.
+In **Changes**, click the layout icon to switch between Flat and Tree.
+It shows the current layout; the separate file scope icon switches between
+Changes only and All files without a selected background. In Repo Changes, All
+files starts with directories collapsed except the current file’s ancestors;
+manual expansion is kept for this checkout, and filtering reveals matching
+paths. Collapse the sidebar with the rightmost file-toolbar icon.
+Unchanged Markdown opens in **Preview** by default in Repo, Commit, or MR
+Changes. Use **Source / Preview** in the file header to switch. Exceptionally
+large Markdown and explicit line navigation use Source.
 Turn All files on to browse tracked and unignored untracked files alongside
 the current Git status. Select unchanged files for read-only syntax-highlighted
 code and Markdown source, plain text, or a PNG, JPEG, GIF, WebP, or SVG
 preview. Changed files open their diff.
 
-The **Flat**, **Tree**, and **All files** controls use toolbar icons.
 Right-click a file or folder to hide it from the list, and use the eye icon to
 reveal and unhide hidden paths. Linked worktrees share these display rules.
 **Stage all** skips hidden files even while they are shown. Hiding does not
@@ -145,6 +151,16 @@ Unknown commit times are shown last. In long lists, scroll to the bottom or
 select **Show more worktrees** to reveal the next batch without changing the order.
 Select a row to open that checkout.
 Internal agent-session worktrees stay hidden, and the list does not prune.
+
+## Open from the system folder menu
+
+With the installed stable app, right-click one folder in Finder and select
+**Services → Open in GitEverything**. If hidden, enable the service under
+**System Settings → Keyboard → Keyboard Shortcuts → Services**. In Windows
+Explorer, choose **Open in GitEverything** (under **Show more options** on
+Windows 11 if hidden). The containing checkout opens, including a linked
+worktree. The action does not initialize a repository or switch branches.
+Folders outside a Git checkout show an error.
 
 ## Scan a local folder
 
@@ -375,7 +391,7 @@ items missing. Existing rows remain available if a refresh fails.
 
 The grouped tabs switch between **Conversation**, **Commits**, **Changes** and
 **Review**. **Changes** shows the changed-file count when the full list is known.
-The toolbar also shows the author, branches and link to the forge. **Changes** keeps the code visible without the request header. Switch to
+The toolbar keeps the author and branches on the same row as the section tabs and search. The source branch truncates first; the author and target branch use the current theme accent. A narrow pane exposes the full names and both copy actions under **Author and branches**. Local-open and browser-link actions use icons with accessible labels. **Changes** keeps the code visible without the request header. Switch to
 **Conversation** for request details and actions. They scroll together with
 the discussion while the toolbar stays visible. When open, the AI chat stays
 docked at the right. Collapsing it frees the full width; use the chat icon at
@@ -395,6 +411,23 @@ your watch list. If your OS asks for clipboard access, allow it to use this
 feature. Turn it off under **Settings → General → Open GitLab MR links from the
 clipboard**.
 
+On macOS and Windows, **Settings → Browser Integration** can prepare the local
+Chrome or Edge plugin and register its native host. Enable **Developer mode** on
+the browser extensions page, choose **Load unpacked**, and select the prepared
+directory and allow the browser permissions for the configured GitLab hosts.
+The plugin connects and automatically opens matching MRs; no popup action is
+needed. The hosts are enabled by default and can be turned off in Settings.
+When adding a host or updating the extension, use **Update extension** and
+reload it in the browser.
+**Open MR in GitEverything** is also available in the popup. Automatic sync
+brings GitEverything forward and opens or reuses the matching review tab by
+default, without adding it to Watch MR or changing checkouts. Enable **Open in
+background** if you prefer not to switch apps. A missing local checkout is connected only when you
+select the tab. The extension sends only the canonical MR link to the native
+app. Disable automatic sync or disconnect the browser in Settings; remove its
+extension separately in the browser. Browser organization policies may forbid
+local extensions; this setup does not alter those policies.
+
 **Repositories** keeps Open repository, Clone, Create, and Auto Scan in a
 compact toolbar. Its **User guide** menu item opens the online manual.
 Use {{kbd:focus-filter}} to search by name, owner, or local path. The row's action
@@ -412,10 +445,10 @@ use for that remote. **Review default** marks that row; without a choice, the
 first matching checkout in recent-open order is used.
 
 **Reviewed by me** marks your approval or recent comment with an LGTM line
-in My Works and GitLab MR Detail. **Approval requirements** shows the MR's
-formal status separately. The GitLab MR list also shows **Pipeline**. In a
-narrow window the icon-and-text statuses move under the title. A dash means the status
-is unavailable, not failed or unapproved.
+in My Works and GitLab MR Detail. Formal **Approval requirements** remain in
+MR Detail. My Works and Repo Merge Requests show the target branch below the
+timestamp in **Updated**. In a narrow window, **Pipeline** moves under the MR
+title. A dash means the pipeline status is unavailable.
 
 On macOS, work tabs share the title bar with the window controls. My Works and
 Repositories stay fixed while the page scrolls; the selected MR widens and
@@ -426,8 +459,11 @@ a repository or Review tab and choose **Close Tab**. A normal click only switche
 tabs. Change the shortcut in **Settings → Keyboard**.
 
 In all three layouts, a repository name and MR numbers for the same remote
-share a path-based color. The current tab also shows a tinted background and
-border. Local-only repositories keep the default color.
+share a path-based color. The current project tab shows a tinted background.
+Vertical and Compact layouts use a softly tinted floating sidebar, while
+Horizontal keeps tabs in the title bar. The workbench uses system interface
+type with monospaced source code. Switching screens replaces the old view
+without overlapping text. Local-only repositories stay neutral.
 
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
 tab strip. Selecting the same MR again focuses its window. Use **Move to Main
@@ -447,7 +483,7 @@ destination is reused only after its origin is verified. When no matching checko
 is found, choose an existing one or clone the project to continue. Opening a
 detail tab does not check out a branch.
 
-Switch tabs to keep several MRs available. The pinned **My works** tab keeps the
+Switch tabs to keep several MRs available. Open tabs for the same remote repository stay together, with repository pages before their MR tabs, in all three layouts. The pinned **My works** tab keeps the
 home filter and scroll position. The adjacent pinned **Repositories** tab opens
 the repository chooser while keeping your MR tabs open. Detail tabs retain their section and selected
 diff, and unfinished comments remain attached to their own MR. Closing a tab
@@ -592,6 +628,8 @@ menu item appears only when you have it, greyed out while your access is being c
     label: "Changes, diffs & commits",
     body: `# Changes, diffs & commits
 
+New Repo details open **Changes**. Clean checkouts initially show **All files**, while dirty checkouts show changes; refreshes keep the selected scope. Repository file lists share the Review tree’s file icons, compact directories, sorting, directory controls, and reveal-current-file action.
+
 The **Changes** tab ({{kbd:tab-changes}}) lists your modified files, split into
 **Staged** (included in the next commit) and **Changes** (not yet staged).
 
@@ -723,8 +761,10 @@ the last list up, with a line above it saying it couldn't refresh.
 
 ## The diff viewer
 
-**Fit file height** is shared with MR Changes. On gives continuous scrolling
-with sticky file headers; off gives the current file its own code scroll area.
+The two **Fit file height** icons are shared with MR Changes. Choose
+**Continuous files** for continuous scrolling with sticky file headers, or
+**Single file** for a code scroll area within the current file. Hover over an
+icon or focus it with the keyboard for its description.
 Keep scrolling at an edge to change files. If trackpad momentum takes you to
 the edge, pause and swipe again. Stop or reverse before switching to spring back. **Diff** / **Full file** is remembered per staged or unstaged
 file while browsing; staging controls still apply to their original side.
@@ -757,26 +797,27 @@ press shows the neighboring file; press again to open it.
   **Show in Explorer** opens the nearest folder that still exists. When a non-image
   binary file and a symbolic link trade places, local diffs show both the binary side's
   size line and the link's text, as do pull requests where a link became a binary file.
-- **Markdown preview** — markdown and MDX diffs add a **Raw / Preview** toggle to the
-  diff toolbar. **Preview** renders the file's new version as formatted prose
-  (headings, tables, highlighted code fences), so a docs change reads the way it will
-  ship, and frontmatter (an unbroken leading \`---\` or \`+++\` block) stays out of the
-  render. Images stored in the repository render from the version being previewed.
-  MDX renders approximately: components and expressions appear as plain text.
-  **Raw** stays the default for every file. The toggle appears on the working tree,
-  commit details, stashes, an agent session's worktree changes, a file's history, and
-  branch compare — on those a deleted file previews its last version instead. A pull
-  request's **Changes** tab (and a commit drilled into from its **Commits** tab) offers it
-  once the PR's commits are available locally, after **Checkout** or a fetch that brought
-  them in; those read the new version alone, so a file the PR deletes shows
-  **Nothing to preview**. *Toggle Markdown preview* in the command palette
-  (palette-only by default — bind a key in **Settings → Keyboard**) flips it too.
+- **Markdown preview** — Markdown and MDX diffs offer a single **Raw / New / Old / Diff** group
+  in the file toolbar. New renders the new document at full width. Where
+  both exact versions are available, use **Old** for the previous version or
+  **Diff** for an aligned side-by-side rendered comparison. Changes are tinted
+  red and green, the columns scroll together, and the divider can be dragged or
+  resized with the arrow keys while focused. Complex blocks may compare as a
+  whole. A deleted file defaults to its previous version if available. Images
+  load from the selected snapshot; MDX remains an approximate text preview.
+  A single available revision offers only that revision. **Raw** remains the
+  default file view; *Toggle Markdown preview* in the command palette flips it
+  too. Unchanged Markdown defaults to **Preview** and has **Source / Preview** in its file header. Read-only
+  source previews show line numbers and long lines scroll horizontally. Click to
+  position the caret, use arrow keys and Shift-selection, and copy without editing. SVG can
+  switch Text / Image, and image previews show dimensions, transparency and
+  fullscreen zoom.
 - Very large diffs are capped (with a **Show full diff** escape hatch) so a huge file
   never freezes the view.
 - Files that look **generated or minified** (one enormous line — bundles, source maps,
   \`.tsbuildinfo\`) show a placeholder instead of freezing the view — **Show diff anyway**
   renders a safely shortened version.
-- **Diff options** — the gear in the diff toolbar opens one sheet for the diff's view
+- **Diff options** — the sliders icon in the diff toolbar opens one sheet for the diff's view
   settings: **Hide whitespace changes** and the **Unified** or **Split** layout. Each
   change applies at once, and the sheet stays open while the diff it sits on stays in
   view; {{key:escape}} or a click outside closes it. *Use unified or split diff* in the command
@@ -1751,13 +1792,14 @@ In a GitLab review, direct MR links and same-project \`!42\` references open
 separate Review tabs, or focus the existing view. Other projects on the same
 host use their default Review clone; without a matching clone, the link opens
 in your browser. The selected Review tab widens and scrolls into the visible rail.
-The **MR Link** toolbar button opens the current MR in your browser. Use its adjacent copy icon for the MR URL. To share a specific posted comment, choose **Copy link** from its **⋯** menu in Conversation or an expanded inline discussion.
+The **MR Link** external-link toolbar icon opens the current MR in your browser. Use its adjacent copy icon for the MR URL. To share a specific posted comment, choose **Copy link** from its **⋯** menu in Conversation or an expanded inline discussion.
 
-In **Changes**, choose the **Flat** or **Tree** icon to list paths or group
-them by folder. The leftmost icon switches between changed files and **All
+In **Changes**, click the layout icon to switch between a flat path list
+and folders. The icon shows the current layout. The leftmost icon switches between changed files and **All
 files** without changing the layout; hover it to see the current scope.
-Right-click a file to copy its repository-relative path. Up/down arrows move
-between changed files, skipping unchanged source files.
+File types use GitLab icons; neutral open and closed folder shapes show the
+expanded state. Right-click a file to copy its repository-relative path.
+Up/down arrows move between changed files, skipping unchanged source files.
 In Tree view, the list
 expands the selected file's parents and scrolls it into view. Left/right arrows
 beside those controls move back and forward through visited files, restoring the
@@ -1806,7 +1848,8 @@ read from that message. Finish or cancel an open line-comment draft before switc
 Full file. Both file-scope and file-view toggles are also available from the
 command palette while Changes is active. In continuous Changes, the view toggle
 and up/down arrows sit in the active file’s sticky header, after the line counts.
-The syntax language picker and **Diff options** sit at the end of that row.
+The compact syntax language picker and **Diff options** sit at the end of that row.
+The file modes use icons with hover labels; the copy icon beside a path copies its full repository-relative path.
 The arrows jump between change blocks in the current file only, including in
 Full file view. Use the separate arrows in the file list to switch files. File
 and change navigation are also available from the command palette.
@@ -1814,7 +1857,8 @@ and change navigation are also available from the command palette.
 **Find in diff** uses {{kbd:focus-filter}} while a text diff is visible. Search
 the displayed code on both sides, check the match count, and use {{key:enter}} /
 {{key:shift+enter}} or the up/down buttons to step through matches. **Aa** matches
-case; {{key:escape}} closes the find bar. Expand nearby context or switch to
+case; {{key:escape}} closes the find bar. Highlights remain while you scroll;
+loading more content does not jump back to a match. Expand nearby context or switch to
 **Full file** to search code beyond the partial patch.
 
 The Review toolbar search opens the current page find box. Choose **Search entire MR**
@@ -1825,11 +1869,17 @@ open that file, reveal it in the tree and scroll to its **Before** or **After**
 line. {{key:down}} / {{key:up}} select a result; {{key:enter}} opens it. An
 incomplete file list or missing diffs are called out. Results show the first
 500 matching lines, with the full matching-line count; narrow the query to see
-more. **Find in diff** and **Search MR changes** also appear in the command
+more. Turn on **Include unchanged files** to also search text in the exact MR
+head. Large searches run in bounded batches, and unavailable files are
+reported as incomplete. Selecting a result or clicking the minus button
+minimizes that search into the toolbar. The shortcut opens a fresh search;
+each chip restores its own query, scope, results and position, or closes with
+X. Minimized queries highlight visible MR text without moving the viewport.
+**Find in diff** and **Search MR changes** also appear in the command
 palette, and can have separate bindings under **Settings → Keyboard**.
 
-In **Changes**, turn **Fit file height** on for continuous scrolling with sticky
-headings and gaps between files. With it off, the file toolbar stays fixed
+In **Changes**, choose the **Continuous files** icon for continuous scrolling
+with sticky headings and gaps between files. Choose **Single file** to keep the file toolbar fixed
 above the code scrollbar. In both **Diff** and **Full file**, keep scrolling
 at the top or bottom of the code to go to the adjacent file.
 A continued push at the edge shifts the code and file toolbar slightly before
@@ -1841,8 +1891,7 @@ before the switch makes the viewer spring back. The next file opens at the top; 
 previous file opens at the bottom. Only the active
 file header shows all review controls; each file remembers Diff or Full file for
 the same MR revision. In **All files**, opening an unchanged file inserts a
-read-only preview; close it from its header. It isn't part of the MR patch or
-MR-wide search.
+read-only preview; close it from its header. It isn't part of the MR patch.
 
 Focus the code area and use {{key:space}} for the next change or
 {{key:shift+space}} for the previous one. At the last or first change, the next
@@ -1917,7 +1966,9 @@ to open its target at the request's head commit and reveal it in the tree.
 Supported languages are JavaScript/TypeScript, Python, Go, Rust, Java/Kotlin,
 C/C++, C#, PHP, Ruby, Swift and Dart. Vue/Svelte script blocks and Astro
 frontmatter support their JavaScript/TypeScript imports. Relative paths, module
-roots and supported project configuration come from the same snapshot.
+roots and supported project configuration come from the same snapshot. Missing
+workspace package build entries use the same TypeScript source mapping as
+Go to definition, including declaration-only layouts.
 When a package or namespace has several source files, choose a file from the
 searchable list; arrow keys move the selection and Enter opens it. Unchanged
 targets switch the sidebar to **All files**. Standard libraries and dependencies
@@ -1928,7 +1979,7 @@ draft before following an import.
 For TS, JS, TSX and JSX in Review, Cmd-click on macOS or Ctrl-click on
 Windows/Linux on a code symbol, or use **Go to definition** from its context
 menu. It reads the selected revision, not your checkout. Old-side lookup
-requires a verified GitLab comparison. Follow another definition from Peek on
+requires a verified GitLab comparison. Confirmed same-file definitions do not\nneed unrelated dependencies to load. Follow another definition from Peek on
 the same revision, or step back and forward through the Peek history. Use
 **Back to review** to return to the original diff without discarding it.
 Use **Quick Open** ({{kbd:review-quick-open}}) for changed files or any file in
@@ -1938,15 +1989,23 @@ field to find declarations in the current JS/TS file.
 Right-click a TS/JS symbol and select **Find References** to open semantic matches
 from the selected MR side in Peek. Results are grouped by changed and unchanged
 files. GitEverything analyzes on demand; it can follow imports between workspace
-packages when the snapshot includes their source and configuration. A partial
+packages when the snapshot includes their source and configuration. Missing
+build outputs can resolve to source using the TypeScript output layout and
+inherited configuration, without running a build. An explicit child config
+with declaration-only output and inclusion can identify source even if its
+shared external build config is unavailable; references remain partial. A partial
 results notice means some files or dependencies could not be analyzed. When npm locks a dependency to a Git commit, the app can use the pinned
 source from already-added repositories without scanning other folders or
 reading an external clone’s working copy. The same reference pane is available
 in Commit Changes and Repo Changes; its header identifies the selected side.
 
-**Go to definition** opens another repository’s source at the exact file and
-line in its own read-only Repo tab. If GitEverything cannot verify the source,
-choose an added repository and try **Use matching version tag**, or select
+**Go to definition** opens workspace package definitions in Peek from the
+current revision. Missing internal source never opens a repository or branch
+picker. Added repositories are indexed for npm packages in the background.
+For a dependency locked to the public npm registry, GitEverything can match
+registry metadata and a local version tag before opening the exact file and
+line in a read-only Repo tab. If it cannot verify the external source, choose an added
+repository and try **Use matching version tag**, or select
 **Branch**, **Tag**, or **Commit**. The tab is pinned to the resulting commit.
 Tag matches and manual choices help you read source; they are not evidence for
 verified references.
@@ -2081,9 +2140,12 @@ appear, the funnel's **Mine** and **Author** rows name what it can't filter by
 already loaded. A GitHub token without **read:org** can't list your teams, so the
 **My teams** row says so and hands you the \`gh auth refresh -s read:org\` that fixes it.
 
-The Conversation tab is a single **date-sorted activity feed** — reviews, comments,
-pushed commits, and events all interleaved oldest-to-newest. Use **Discussion only**
-to hide system events. Comments attached to a line show a short diff above the
+The **Conversation** tab has a full-width Description card with a copy icon and
+collapse control. Discussion cards group the author, timestamp, code context,
+comments and replies; system events remain compact. Use **Discussion only**
+to hide system events and **All activity** to restore them. Large inline images
+are constrained to a reading-sized preview; select an unlinked image to open its
+full-resolution viewer, with fit and 100% modes. Comments attached to a line show a short diff above the
 comment when its revision can be verified. **LGTM** appends a line to an existing
 draft without sending, or posts a plain comment when the box is empty. It does not
 approve the request. Every entry carries a **relative timestamp** (e.g. *2 days ago*), and hovering it reveals the exact local
@@ -2195,8 +2257,9 @@ the repository, or GitLab CLI 1.91 or newer; Bitbucket has no image attachments.
 GitHub CLI sign-in types, attaching needs GitHub CLI 2.103.2 or newer, and the app says so
 when you post. Where they aren't available, the button stays visible, disabled, and says
 why. An image file dropped on the window isn't attached; the app reminds you to paste it or
-use **Attach image**. An image posted to GitLab shows here as its alt text with a note that
-it can't load in this view; GitLab shows the picture itself. On GitHub.com and GitHub
+use **Attach image**. GitLab Discussion images load inline using your existing GitLab CLI sign-in on
+servers supporting the project upload download API (GitLab 17.4 or newer).
+An unavailable or oversized attachment shows a short reason. On GitHub.com and GitHub
 Enterprise Cloud, an attached image that GitHub hosts at a \`user-attachments\` link loads
 through your GitHub CLI sign-in, so it shows in a private repository too. That covers issue
 and pull request descriptions, comments, review threads, discussions and release notes, both
@@ -2598,7 +2661,16 @@ in a terminal) and the app recognizes repositories on that host
 automatically. Its issues, CI pipelines, and
 releases work too (see their sections below).
 
-In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search still covers changes only.
+In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search covers changes by default.
+
+In Repo **Changes**, use **Search working changes** or the global-search
+shortcut {{kbd:show-in-explorer}} to search staged and unstaged patches.
+In **History**, **Search commit changes** uses the selected commit. Enable
+**Include unchanged files** to include unchanged tracked text files. Large
+searches are scanned in batches, and incomplete coverage is reported. Open a
+result at its matching line; the mutable working copy is checked again before
+navigation. Minimized searches retain their options and results, and highlight
+visible code. Switching checkout or commit retires its former searches.
 
 The repository’s **Merge Requests** list highlights the current status filter
 (**Open**, **Merged**, or **Closed**) and marks it with a check.
@@ -4751,7 +4823,7 @@ another work tab leaves Settings open, and closing or switching away still check
 unsaved changes. Close the active Settings tab with {{kbd:work-close-review}}.
 The sidebar groups
 sections into Application, Git & tools{{ai}}, AI & automation{{/ai}}, and Help. Appearance
-changes such as theme, language, and zoom apply immediately. Leaving Settings with
+changes such as theme, language, zoom and workspace layout apply immediately. Leaving Settings with
 unsaved changes asks to save or discard first, whether you close the Settings tab or leave through
 {{key:escape}}, the command palette, a shortcut, a notification, or by opening a
 repository. A move made while a save is still writing waits for it and continues once it
@@ -4781,7 +4853,10 @@ Sections:
   with **Try again** and **Reload** available if a view crashes. If changes made offline
   are still waiting to send, quitting from the tray or closing the window with the tray
   option off asks before discarding them.
-- **Appearance** — **Interface language** switches the desktop interface between
+- **Appearance** — **Workspace layout** selects **Horizontal tabs**,
+  **Expanded vertical tabs**, or **Compact vertical tabs** without closing tabs.
+  It is the same saved preference as the title-bar layout button, so the selected
+  setting always matches that button. **Interface language** switches the desktop interface between
   **System**, **English**, and **简体中文** without a restart. Untranslated app strings
   stay in English; repository data, comments, and tool output are unchanged.
   The ten **Light themes** share white surfaces and differ by accent color.
@@ -4906,7 +4981,7 @@ Sections:
 
 ## Local Agent integrations
 
-In **Settings → Agent integrations**, connect Codex or Claude Code and select repositories manually, or switch on **Automatically track added repositories** to include the repositories in your GitEverything list and their linked worktrees. The switch is off by default, and turning it off restores your manual selections. Events outside the list do not add repositories. Review and trust the Codex hook in Codex first. **Worktrees** shows activity per checkout; **Changes** distinguishes edits in progress from matching Git changes. Repository tabs show a static editing indicator. Expand the activity in **Changes** to open a verified file diff. **Follow latest** is on by default and opens newly confirmed files one at a time, with a short pause between them. The open working-tree diff briefly emphasizes its added and deleted lines, without animating unchanged lines or changing the meaning of the diff colours. Click, scroll, or use the keyboard to stop the current sequence without turning off **Follow latest**. The next new batch follows automatically; use the switch to turn it off. Source code and prompts stay on the same machine. On macOS and Windows, left-click or right-click the tray icon to open the same menu. Select an editing worktree to open its **Changes**. The menu also groups newly created open GitLab MRs from **My Merge Requests** and **Team Merge Requests**; choose **24h** for 24 hours, three days, or one week. A dot only means an active edit. The MR time filter and **Open GitEverything** remain available even when there are no entries. Automatic setup on Windows is available for Codex.
+In **Settings → Agent integrations**, connect Codex or Claude Code and select repositories manually, or switch on **Automatically track added repositories** to include the repositories in your GitEverything list and their linked worktrees. The switch is off by default, and turning it off restores your manual selections. Events outside the list do not add repositories. Review and trust the Codex hook in Codex first. **Worktrees** shows activity per checkout; **Changes** distinguishes edits in progress from matching Git changes. Repository tabs show a static editing indicator. Expand the activity in **Changes** to open a verified file diff or use **Open Codex session** to open the recorded conversation in Codex. Shell-observed changes are labelled separately from an agent-reported edit. **Follow latest** is on by default and opens newly confirmed files one at a time, with a short pause between them. The open working-tree diff briefly emphasizes its added and deleted lines, without animating unchanged lines or changing the meaning of the diff colours. Click, scroll, or use the keyboard to stop the current sequence without turning off **Follow latest**. The next new batch follows automatically; use the switch to turn it off. Source code and prompts stay on the same machine. On macOS and Windows, left-click or right-click the tray icon to open the same menu. Select an editing worktree to open its **Changes**. The menu also groups newly created open GitLab MRs from **My Merge Requests** and **Team Merge Requests**; choose **24h** for 24 hours, three days, or one week. A dot means an active edit or an edit reported or observed within the last 15 seconds. The MR time filter and **Open GitEverything** remain available even when there are no entries. Automatic setup on Windows is available for Codex.
 
 ## Staying up to date
 

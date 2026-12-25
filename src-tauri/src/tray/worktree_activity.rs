@@ -100,14 +100,15 @@ fn recent_mrs(app: &AppHandle) -> (u8, MergeRequestGroups) {
 fn menu(app: &AppHandle, rows: &MenuRows, generation: u64) -> tauri::Result<Menu<tauri::Wry>> {
     let mut menu = MenuBuilder::new(app);
     if rows.active() {
-        menu = menu.item(&tauri::menu::MenuItem::new(app, "Editing worktrees", false, None::<&str>)?);
+        menu = menu.item(&tauri::menu::MenuItem::new(app, "Agent worktree activity", false, None::<&str>)?);
     }
     for (index, row) in rows.worktrees.iter().enumerate() {
         let count = row.file_count;
         let files = if count == 1 { "file" } else { "files" };
         menu = menu.text(
             format!("worktree-{generation}-{index}"),
-            format!("{} · {} · {count} {files}", row.project, row.worktree),
+            format!("{} · {} · {count} {files} · {}", row.project, row.worktree,
+                if row.editing { "Editing" } else { "Recent activity" }),
         );
     }
     let range_label = match rows.days {
@@ -272,33 +273,41 @@ pub(super) fn setup(app: &AppHandle) -> tauri::Result<()> {
     tauri::async_runtime::spawn(async move {
         let mut generation = 0u64;
         let mut activity_badge = false;
+        let mut badge_error_logged = false;
+        let mut menu_error_logged = false;
+        let mut read_error_logged = false;
         loop {
-            let mut rows = tauri::async_runtime::spawn_blocking(active_tray_worktrees)
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default();
+            let read = tauri::async_runtime::spawn_blocking(active_tray_worktrees)
+                .await.ok().and_then(Result::ok);
+            if read.is_some() {
+                read_error_logged = false;
+            } else if !read_error_logged {
+                read_error_logged = true;
+                let _ = crate::diagnostics::record_diagnostic_event(app.clone(), crate::diagnostics::DiagnosticEvent::AgentTrayReadFailed).await;
+            }
+            let mut rows = read.unwrap_or_default();
             rows.truncate(ROW_LIMIT);
             let (days, mrs) = recent_mrs(&app);
             let rows = MenuRows { worktrees: rows, mrs, days };
+            let editing = rows.active();
             let Some(changed) = current.lock().ok().map(|state| state.1 != rows)
             else {
                 break;
             };
             if changed {
                 let next = generation.wrapping_add(1);
-                if let Ok(native_menu) = menu(&app, &rows, next) {
-                    if tray.set_menu(Some(native_menu)).is_ok() {
-                        if let Ok(mut state) = current.lock() {
-                            *state = (next, rows);
-                        }
-                        generation = next;
+                let updated = menu(&app, &rows, next).is_ok_and(|native_menu| tray.set_menu(Some(native_menu)).is_ok());
+                if updated {
+                    if let Ok(mut state) = current.lock() {
+                        *state = (next, rows);
                     }
+                    generation = next;
+                    menu_error_logged = false;
+                } else if !menu_error_logged {
+                    menu_error_logged = true;
+                    let _ = crate::diagnostics::record_diagnostic_event(app.clone(), crate::diagnostics::DiagnosticEvent::AgentTrayMenuFailed).await;
                 }
             }
-            let editing = current.lock().ok()
-                .map(|state| state.1.active())
-                .unwrap_or_default();
             if activity_badge != editing {
                 if let Some(icon) = if editing { &active } else { &original } {
                     #[cfg(target_os = "macos")]
@@ -307,6 +316,13 @@ pub(super) fn setup(app: &AppHandle) -> tauri::Result<()> {
                     let result = tray.set_icon(Some(icon.clone()));
                     if result.is_ok() {
                         activity_badge = editing;
+                        badge_error_logged = false;
+                        let event = if editing { crate::diagnostics::DiagnosticEvent::AgentTrayActivityShown }
+                            else { crate::diagnostics::DiagnosticEvent::AgentTrayActivityCleared };
+                        let _ = crate::diagnostics::record_diagnostic_event(app.clone(), event).await;
+                    } else if !badge_error_logged {
+                        badge_error_logged = true;
+                        let _ = crate::diagnostics::record_diagnostic_event(app.clone(), crate::diagnostics::DiagnosticEvent::AgentTrayIconFailed).await;
                     }
                 } else {
                     activity_badge = editing;
@@ -323,7 +339,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_worktree_edits_activate_badge() {
+    fn only_worktree_activity_activates_badge() {
         let mrs = MergeRequestGroups {
             mine: vec![MergeRequestRow {
                 url: "https://git.example/team/repo/-/merge_requests/10".into(),
@@ -346,6 +362,7 @@ mod tests {
                             project: "repo".into(),
                             worktree: "branch".into(),
                             file_count: 1,
+                            editing: true,
                         }]
                     } else {
                         vec![]

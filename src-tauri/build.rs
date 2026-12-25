@@ -1,5 +1,6 @@
 //! Build script for Tauri application.
 fn main() {
+    println!("cargo:rerun-if-env-changed=GITDESKTOP_FORK_STABLE");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=native/finder-service.m");
         cc::Build::new()

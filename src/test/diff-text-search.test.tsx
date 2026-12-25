@@ -1,11 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiffColumns } from "@/components/diff-columns";
 import { DiffPaneHold } from "@/features/diff/diff-pane-hold";
-import { findDiffText } from "@/features/diff/text-search";
+import {
+  findDiffText,
+  highlightDiffMatches,
+  registerFindSource,
+} from "@/features/diff/text-search";
 import { isMac } from "@/lib/hotkeys/binding";
 import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { loadSettings } from "@/lib/settings/api";
@@ -111,6 +121,21 @@ afterEach(() => {
 });
 
 describe("find in the shared diff", () => {
+  it("prefills find from a selected line in the active diff", async () => {
+    render(wrap(<Code text="pick this token" />));
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText("pick this token"));
+    document.getSelection()?.addRange(range);
+    try {
+      await find();
+      expect(await screen.findByRole("searchbox")).toHaveValue(
+        "pick this token",
+      );
+    } finally {
+      document.getSelection()?.removeAllRanges();
+    }
+  });
+
   it("searches the current file without opening or counting a nested suggestion diff", async () => {
     render(
       wrap(
@@ -211,6 +236,72 @@ describe("find in the shared diff", () => {
     expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
   });
 
+  it("keeps manual scrolling when lazy content changes the match list", async () => {
+    const view = render(wrap(<Code />));
+    await find();
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "needle" } });
+    await screen.findByText("1 of 3");
+    const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    expect(scroll).toHaveBeenCalled();
+    scroll.mockClear();
+
+    // Scrolling can mount another diff or replace syntax spans in the viewport.
+    view.rerender(wrap(<Code text="needle needle" />));
+    await screen.findByText("1 of 4");
+    expect(highlights.get("gd-diff-find")?.size).toBe(4);
+    expect(scroll).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByText("2 of 4")).toBeVisible();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    scroll.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(screen.getByText("1 of 4")).toBeVisible();
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("reveals one match again on explicit navigation even when it wraps to itself", async () => {
+    render(wrap(<Code text="unique" />));
+    await find();
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "unique" } });
+    await screen.findByText("1 of 1");
+    const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scroll.mockClear();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes a virtual source highlight without requesting another scroll", async () => {
+    render(wrap(<div data-testid="virtual-source" />));
+    const editor = screen.getByTestId("virtual-source");
+    const reveal = vi.fn();
+    const unregister = registerFindSource(editor, {
+      text: "needle needle",
+      reveal,
+    });
+    try {
+      await find();
+      const input = screen.getByRole("searchbox");
+      fireEvent.change(input, { target: { value: "needle" } });
+      await screen.findByText("1 of 2");
+      expect(reveal).toHaveBeenLastCalledWith(0, 6, true);
+      reveal.mockClear();
+
+      // A sibling lazy-mount re-scans the source but cannot move its viewport.
+      await act(async () => {
+        editor.parentElement?.append(document.createElement("div"));
+      });
+      await waitFor(() => expect(reveal).toHaveBeenCalled());
+      expect(reveal.mock.calls.every((call) => call[2] === false)).toBe(true);
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(reveal).toHaveBeenLastCalledWith(7, 13, true);
+    } finally {
+      await act(async () => unregister());
+    }
+  });
+
   it("leaves the filter shortcut alone while a diff slot is held", async () => {
     render(wrap(<Code />, false));
     await find();
@@ -241,4 +332,41 @@ it("searches visible review prose once per leaf without matching hidden or edita
   const { matches } = findDiffText(container, "needle", false, "review");
   expect(matches).toHaveLength(1);
   expect(matches[0]?.range?.toString()).toBe("Needle");
+});
+
+it("keeps independent source find owners and prioritizes the active match", () => {
+  const { container } = render(<div data-testid="registered-source" />);
+  const source = screen.getByTestId("registered-source");
+  const highlight = vi.fn();
+  const unregister = registerFindSource(source, {
+    text: "needle",
+    reveal: vi.fn(),
+    highlight,
+  });
+  const first = highlightDiffMatches(
+    "first-owner",
+    findDiffText(container, "need", false, "source").matches,
+    -1,
+  );
+  const second = highlightDiffMatches(
+    "second-owner",
+    findDiffText(container, "edle", false, "source").matches,
+    0,
+  );
+  try {
+    expect(highlight).toHaveBeenLastCalledWith([
+      { from: 0, to: 2, active: false },
+      { from: 2, to: 6, active: true },
+    ]);
+    second();
+    expect(highlight).toHaveBeenLastCalledWith([
+      { from: 0, to: 4, active: false },
+    ]);
+    first();
+    expect(highlight).toHaveBeenLastCalledWith([]);
+  } finally {
+    first();
+    second();
+    unregister();
+  }
 });

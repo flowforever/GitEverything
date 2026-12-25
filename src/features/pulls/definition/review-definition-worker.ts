@@ -4,7 +4,7 @@ import {
 } from "./review-definition-engine";
 import type { ReviewDefinitionInput } from "./review-definition-types";
 
-import { resolveReviewReferences } from "./review-reference-engine";
+import { resolveReviewReferenceRequest } from "./review-reference-engine";
 
 type SymbolRequest = { kind: "symbols"; path: string; text: string };
 
@@ -18,7 +18,7 @@ self.onmessage = ({
         : {
             result:
               data.mode === "references"
-                ? { read: [], ...resolveReviewReferences(data) }
+                ? resolveReviewReferenceRequest(data)
                 : resolveReviewDefinition(data),
           },
     );

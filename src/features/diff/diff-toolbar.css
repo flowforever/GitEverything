@@ -1,0 +1,168 @@
+/* One compact toolbar geometry for the working tree, commit diff, and review.
+   The lazy fallback imports this sheet as well, so no header jump occurs
+   when the content chunk finishes loading. */
+[data-diff-path-row] {
+  min-block-size: var(--ge-toolbar-height, 32px);
+  padding-block: 1px;
+  padding-inline: 0.625rem;
+  border-color: var(--ge-line, var(--border));
+}
+
+/* File tree and comparison pane share a hairline / toolbar baseline.
+   The floating rail's resize grip stays visible outside its edge. */
+.ge-detail-row {
+  gap: 0.5rem;
+  padding-inline: 0.375rem;
+  background: var(--ge-shell, var(--background));
+}
+
+.ge-file-list-rail {
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--ge-surface, var(--card));
+}
+
+.ge-file-list-toolbar {
+  height: var(--ge-toolbar-height, 32px);
+  border-color: var(--ge-line, var(--border));
+}
+
+.ge-detail-row > main {
+  min-width: 0;
+  border: 1px solid var(--ge-line, var(--border));
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--ge-surface, var(--card));
+}
+
+/* Shared compact controls, with soft wells and separate selected segments. */
+.diff-toolbar-group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid transparent;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  background: var(--ge-subtle, var(--muted));
+  font-family: var(--font-sans);
+}
+
+.diff-toolbar-group .diff-toolbar-segment {
+  block-size: 20px;
+  min-block-size: 20px;
+  border-radius: calc(var(--ge-control-radius, 0.5rem) - 2px);
+  color: var(--muted-foreground);
+  background: transparent;
+  padding-inline: 6px;
+}
+
+.diff-toolbar-group .diff-toolbar-icon {
+  inline-size: 24px;
+  padding-inline: 0;
+}
+
+.diff-toolbar-group .diff-toolbar-segment[aria-pressed="true"],
+.diff-toolbar-group .diff-toolbar-segment[aria-checked="true"] {
+  color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 13%, var(--background));
+  border-color: color-mix(in oklch, var(--primary) 25%, var(--border));
+}
+
+.diff-toolbar-group
+  .diff-toolbar-segment:hover:not([aria-disabled="true"]):not(
+    [aria-pressed="true"]
+  ):not([aria-checked="true"]) {
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.diff-toolbar-group .diff-toolbar-segment:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.diff-toolbar-trigger {
+  block-size: 24px;
+  border-radius: var(--ge-control-radius, 0.5rem);
+  color: var(--muted-foreground);
+}
+
+.diff-toolbar-trigger[data-popup-open] {
+  color: var(--primary);
+  background: var(--accent);
+}
+
+/* Avoid the scaled popover animation that can blur native WebView text. */
+.diff-toolbar-popup {
+  animation: none;
+  border-radius: var(--ge-panel-radius, 0.75rem);
+}
+
+/* A commit's identity is part of the code context. On a wide pane, keep its
+   subject, author, hash and actions together while allowing the full message
+   and any Jira links to occupy their own readable lines. Narrow panes retain
+   normal wrapping, not inaccessible ellipses or hidden actions. */
+.ge-commit-detail {
+  container: ge-commit-detail / inline-size;
+}
+
+.ge-commit-header {
+  display: grid;
+  flex: none;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin-inline: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--ge-panel-radius, 0.75rem);
+  background: var(--ge-surface, var(--card));
+}
+
+.ge-commit-subject {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ge-commit-body {
+  grid-column: 1 / -1;
+}
+
+.ge-commit-links {
+  grid-column: 1 / -1;
+}
+
+@container ge-commit-detail (min-width: 48rem) {
+  .ge-commit-header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  }
+
+  .ge-commit-header:not(.ge-commit-header-remote) .ge-commit-subject {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ge-commit-header:not(.ge-commit-header-remote) .ge-commit-meta {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: min(48cqw, 36rem);
+  }
+
+  .ge-commit-header-remote {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .ge-commit-header-remote .ge-commit-back {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .ge-commit-header-remote .ge-commit-subject {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .ge-commit-header-remote .ge-commit-meta {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}

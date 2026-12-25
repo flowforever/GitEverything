@@ -155,7 +155,9 @@ const EXCLUDED = [
   {
     file: "src/features/diff/MarkdownPreview.tsx",
     snippet: "repoImages=",
-    reason: "a repository document (repoImages arm)",
+    count: 3,
+    reason:
+      "repository snapshots: fetched single, verified single, aligned comparison cells (repoImages arms)",
   },
   {
     file: "src/features/diff/MarkdownSourcePreview.tsx",

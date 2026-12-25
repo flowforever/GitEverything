@@ -60,6 +60,50 @@ function renderRow(over: Partial<RowProps> = {}) {
 
 const PLAIN = { ctrlOrMeta: false, shift: false };
 
+describe("FileRow shared Review presentation", () => {
+  it("uses the Review file glyph, compact row and focus styling while keeping stage actions", () => {
+    const { row } = renderRow({
+      selected: true,
+      active: true,
+      treeDisplay: true,
+      treeDepth: 1,
+    });
+    expect(row).toHaveClass("h-7", "bg-primary/10");
+    const glyph = row.querySelector("[data-review-file-icon]");
+    expect(glyph).toHaveAttribute("data-review-file-icon", "typescript");
+    expect(glyph?.previousElementSibling).not.toHaveClass(
+      "@max-[220px]/review-file-tree:hidden",
+    );
+    expect(row.querySelectorAll("[data-file-tree-guide]")).toHaveLength(1);
+    const name = row.querySelector("[data-file-tree-name]");
+    expect(name).toHaveTextContent("app.ts");
+    expect(name).toHaveClass("truncate");
+    expect(name?.children).toHaveLength(0);
+    expect(name).toHaveAttribute("title", ENTRY.path);
+    expect(
+      screen.getByRole("button", { name: "Stage src/app.ts" }),
+    ).toBeVisible();
+  });
+  it("tail-truncates the full flat rename label without losing its tooltip", () => {
+    const entry = {
+      ...ENTRY,
+      path: "src/new-long-file-name.ts",
+      origPath: "src/from-long-file-name.ts",
+    };
+    const { row } = renderRow({ entry, kind: "renamed", treeDisplay: false });
+    const name = row.querySelector("[data-file-tree-name]");
+    const label = `${entry.origPath} → ${entry.path}`;
+    expect(name).toHaveTextContent(label);
+    expect(name).toHaveAttribute("title", label);
+    expect(name).toHaveClass("truncate");
+    expect(name?.children).toHaveLength(0);
+    expect(row).toHaveAccessibleName(
+      /src\/from-long-file-name.ts.*src\/new-long-file-name.ts/,
+    );
+    expect(row.querySelectorAll("[data-file-tree-guide]")).toHaveLength(0);
+  });
+});
+
 describe("FileRow double-click", () => {
   it("A5: a double-click opens the row once; its two clicks still select", async () => {
     const { props, row, user } = renderRow();

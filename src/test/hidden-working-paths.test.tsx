@@ -166,7 +166,8 @@ describe("Working changes view-only hide rules", () => {
     expect(screen.getByRole("button", { name: "docs-other" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show hidden" }));
     const revealed = await screen.findByRole("button", {
-      name: /docs.*Hidden in Changes|Hidden in Changes.*docs/,
+      name: /^(docs.*Hidden in Changes|Hidden in Changes.*docs)$/,
+      expanded: false,
     });
     fireEvent.contextMenu(revealed);
     fireEvent.click(

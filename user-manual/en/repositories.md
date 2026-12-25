@@ -35,6 +35,8 @@ Check the path in **Repositories**, especially when several checkouts have the s
 
 Click **Auto Scan** at the top of **Repositories** and pick a local folder. GitEverything searches that folder and its subfolders for main worktrees with their own `.git` directory. Results show each new checkout’s name and path. Linked worktrees, Git metadata pointers, bare repositories, and already registered checkouts are omitted. Separate clones still appear as separate rows. Choose **Add all** to register all results, or select specific rows and choose **Add selected**. To see linked checkouts, open the repository’s **Worktrees** page. Adding does not open any repository tabs. If a checkout cannot be added, it remains selected for retry. When the list is almost full, choose a smaller batch so existing repositories are not removed.
 
+The results dialog opens at its final size. Scroll inside it to view longer lists.
+
 Scanning is local and read-only. It skips symbolic links and Git's internal storage. If paths cannot be read or the scan reaches a limit, results are marked as incomplete. Choose a smaller folder to continue.
 
 ## Explore
@@ -49,6 +51,6 @@ Open **Repositories → Explore repositories** and choose a connected forge. Sea
 
 ## Open a folder from Finder or Explorer
 
-On macOS, right-click one folder in Finder and choose **Services → Open in GitEverything**. If the action is hidden, enable it under **System Settings → Keyboard → Keyboard Shortcuts → Services**. On Windows, right-click a folder in File Explorer and choose **Open in GitEverything**. On Windows 11, look under **Show more options** if it is not in the first menu.
+With the installed stable desktop app, on macOS, right-click one folder in Finder and choose **Services → Open in GitEverything**. If the action is hidden, enable it under **System Settings → Keyboard → Keyboard Shortcuts → Services**. On Windows, right-click a folder in File Explorer and choose **Open in GitEverything**. On Windows 11, look under **Show more options** if it is not in the first menu.
 
 A folder inside a repo opens the checkout that contains it, including a linked Worktree. GitEverything does not change branches, create a repo, or scan subfolders. If the folder is outside a Git checkout, it reports that it is not a repository.

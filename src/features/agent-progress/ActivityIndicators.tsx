@@ -1,10 +1,15 @@
-import { CheckIcon, RobotIcon } from "@phosphor-icons/react";
+import {
+  ArrowSquareOutIcon,
+  CheckIcon,
+  RobotIcon,
+} from "@phosphor-icons/react";
 import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 import {
   type AgentFileEvent,
+  codexActivitySessions,
   type FileActivityMark,
   providerName,
   recentAgentFiles,
@@ -31,14 +36,18 @@ export function AgentFileMark({ mark }: { mark?: FileActivityMark }) {
       ? t("Editing")
       : mark === "reported"
         ? t("Agent reported · Git change")
-        : t("Source unconfirmed");
+        : mark === "observed"
+          ? t("Observed Git change")
+          : t("Source unconfirmed");
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 text-[10px] font-medium",
         mark === "editing" ? "text-primary" : "text-muted-foreground",
       )}
-      title={label}
+      title={
+        mark === "observed" ? t("Git change during agent activity") : label
+      }
     >
       {mark === "editing" && <ActiveEditDot />}
       {label}
@@ -53,6 +62,7 @@ export function AgentActivityStrip({
   highlight,
   onFollowChange,
   onOpenDiff,
+  onOpenCodexSession,
 }: {
   events: AgentFileEvent[];
   changed: ReadonlySet<string>;
@@ -60,6 +70,7 @@ export function AgentActivityStrip({
   highlight?: { path: string; timestamp: number };
   onFollowChange?: (value: boolean) => void;
   onOpenDiff?: (path: string) => void;
+  onOpenCodexSession?: (sessionId: string) => void;
 }) {
   const t = useT();
   if (!events.length) return null;
@@ -69,6 +80,7 @@ export function AgentActivityStrip({
   const sessions = new Set(events.map((e) => `${e.provider}:${e.sessionId}`))
     .size;
   const recent = recentAgentFiles(events, changed);
+  const codexSessions = codexActivitySessions(events);
   const active = events.some((event) => event.status === "pending");
   return (
     <details
@@ -133,6 +145,28 @@ export function AgentActivityStrip({
             </Button>
           )}
         </div>
+        {onOpenCodexSession && codexSessions.length > 0 && (
+          <div className="flex flex-col items-start gap-0.5">
+            {codexSessions.map((sessionId) => (
+              <Button
+                key={sessionId}
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="max-w-full justify-start px-0 text-primary"
+                onClick={() => onOpenCodexSession(sessionId)}
+              >
+                <ArrowSquareOutIcon aria-hidden />
+                {t("Open Codex session")}
+                {codexSessions.length > 1 && (
+                  <span className="font-mono text-muted-foreground">
+                    {sessionId.slice(-8)}
+                  </span>
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
         {recent.length ? (
           recent.map(({ path, mark, hasDiff }) => (
             <div

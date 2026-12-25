@@ -19,6 +19,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { ensureBuiltinShikiLang } from "@/features/diff/shiki-highlighter";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { gitObjectsPresent } from "@/lib/git/api";
 import {
@@ -119,11 +120,21 @@ afterEach(() => {
     .forEach((node) => node.remove());
 });
 
-type HarnessProps = { head?: string; enabled?: boolean; firstLine?: number };
-function Harness({ head = HEAD, enabled = true, firstLine = 1 }: HarnessProps) {
+type HarnessProps = {
+  head?: string;
+  enabled?: boolean;
+  firstLine?: number;
+  imports?: string;
+};
+function Harness({
+  head = HEAD,
+  enabled = true,
+  firstLine = 1,
+  imports = IMPORTS,
+}: HarnessProps) {
   const [path, setPath] = useState<string | null>(ENTRY);
   const text =
-    path === ENTRY ? IMPORTS : 'export const next = "changed target";';
+    path === ENTRY ? imports : 'export const next = "changed target";';
   const lines = text.split("\n");
   return (
     <>
@@ -199,6 +210,9 @@ describe("MR import navigation", () => {
   });
 
   it("opens an unchanged import at MR head and reveals only its ancestors in All files", async () => {
+    // Preload the real grammar: this navigation test must not click an anchor
+    // detached by the asynchronous fallback-to-TextMate markup upgrade.
+    await ensureBuiltinShikiLang("tsx");
     mount();
     await userEvent.click(
       await screen.findByRole("link", { name: "./context" }),
@@ -222,7 +236,11 @@ describe("MR import navigation", () => {
     expect(screen.getByLabelText("Selected MR change")).toHaveTextContent(
       ENTRY,
     );
-    await userEvent.click(await screen.findByRole("link", { name: "./next" }));
+    // The held diff may still contain its own ./next anchor; activate the
+    // link within the exact source preview rather than querying globally.
+    await userEvent.click(
+      await within(source).findByRole("link", { name: "./next" }),
+    );
     await waitFor(() =>
       expect(screen.getByLabelText("Selected MR change")).toHaveTextContent(
         "src/next.ts",
@@ -271,6 +289,36 @@ describe("MR import navigation", () => {
       "src/lib/alias.ts",
       "origin",
     );
+  });
+
+  it("opens the tracked workspace entry from the actual decorated MR import link", async () => {
+    const packagePath = "packages/sdk/src/index.ts";
+    const imports = `${IMPORTS}\nimport { total } from "@demo/sdk";`;
+    const fixtures: Record<string, string> = {
+      "packages/sdk/package.json":
+        '{"name":"@demo/sdk","type":"module","main":"es/index.js","module":"es/index.js","types":"es/index.d.ts"}',
+      "packages/sdk/tsconfig.json":
+        '{"extends":"@demo/build/src/typescript/tsconfig.json","compilerOptions":{"rootDir":"src","declarationDir":"es","declaration":true,"emitDeclarationOnly":true},"include":["src/**/*.ts"],"exclude":["**/__tests__/**"]}',
+      [packagePath]: "export function total() { return 42; }",
+    };
+    snapshot.mockResolvedValue([
+      ...listing,
+      ...Object.keys(fixtures).map((path) => ({ path, undecodable: false })),
+    ]);
+    bytes.mockImplementation(async (_repo, _head, path) =>
+      fileBytes(fixtures[path] ?? (path === ENTRY ? imports : "{}")),
+    );
+    mount({ imports });
+    await userEvent.click(
+      await screen.findByRole("link", { name: "@demo/sdk" }),
+    );
+    expect(
+      await screen.findByRole("region", { name: `Source of ${packagePath}` }),
+    ).toHaveTextContent("return 42");
+    expect(bytes).toHaveBeenCalledWith("/repo", HEAD, packagePath, "origin");
+    expect(
+      screen.getByRole("button", { name: "File scope: All files" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("supports the same links in complete before/after views", async () => {

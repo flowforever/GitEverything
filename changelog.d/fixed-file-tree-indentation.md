@@ -1,0 +1,1 @@
+- Align file and folder nesting and thin directory guides in MR, Commit and Repo Changes, truncate long names at the end, and remove the selected-row edge stripe, and keep added/deleted counts closely aligned.

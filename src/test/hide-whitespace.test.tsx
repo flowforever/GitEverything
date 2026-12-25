@@ -876,6 +876,35 @@ describe("the Diff options sheet", () => {
     await waitFor(() => expect(modeWrites()).toEqual(["split"]));
   });
 
+  it("the read-only diff entry renders its verified exact Markdown pair", async () => {
+    render(
+      <DiffContent
+        filePath="new/guide.md"
+        repoPath="/repo"
+        data={diffOf(
+          "diff --git a/old/guide.md b/new/guide.md\n--- a/old/guide.md\n+++ b/new/guide.md\n@@ -1 +1 @@\n-# Previous\n+# Current\n",
+          "new/guide.md",
+        )}
+        fileContent={{
+          old: "# Previous",
+          new: "# Current",
+          versions: {
+            before: { path: "old/guide.md", revision: "a".repeat(40) },
+            after: { path: "new/guide.md", revision: "b".repeat(40) },
+          },
+        }}
+        isPending={false}
+        isError={false}
+      />,
+      { wrapper: wrap(newClient(false)) },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Markdown Diff" }));
+    expect(screen.getByRole("heading", { name: "Previous" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Current" })).toBeVisible();
+  });
+
   it("a read-only host withholds the layout flip in Markdown preview", async () => {
     render(
       <DiffContent

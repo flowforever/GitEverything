@@ -252,10 +252,17 @@ export function diffShellViolations(surfaceRaw, imageRaw, rowRaw) {
   const rowLiterals = pathRow === null ? [] : occurrences(rowRaw, ROW, pathRow);
   need(
     rowLiterals.length === 1 &&
-      /^border-b px-3 py-1\.5"\s*>\s*<PathText\s+path=\{filePath\}/.test(
+      /^border-b px-3 py-1\.5"\s*>\s*<DiffFilePath\s+path=\{filePath\}/.test(
         rowRaw.slice(rowLiterals[0]),
       ),
-    "DiffPathRow renders one path-row literal with PathText naming its file",
+    "DiffPathRow renders one path-row literal with DiffFilePath naming its file",
+  );
+
+  const sharedFilePath = read("src/features/diff/DiffFilePath.tsx");
+  need(
+    /<PathText\s+path=\{path\}/.test(sharedFilePath) &&
+      /<CopyIconButton\s+text=\{path\}/.test(sharedFilePath),
+    "DiffFilePath preserves the same complete path for display and copy",
   );
 
   // Part of (a), so it fails pre-fix too. The landing body (pending,
