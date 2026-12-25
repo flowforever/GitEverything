@@ -1,0 +1,1 @@
+- Browser integration connects automatically after local Chrome or Edge extension setup. Configured GitLab hosts are enabled by default, with exact-host browser permissions provided at installation and automatic foreground MR sync without a second popup action.

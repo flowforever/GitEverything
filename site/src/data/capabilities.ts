@@ -38,7 +38,8 @@ export const GROUP_ORDER = [
 export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
-    label: "Open authorized GitLab MRs from a local Chrome or Edge extension",
+    label:
+      "Automatically open configured GitLab MRs from a local Chrome or Edge extension",
   },
   {
     group: "Admin & settings",

@@ -7,21 +7,20 @@ import { installTransport } from "@/lib/transport";
 const native = vi.hoisted(() => ({
   copy: vi.fn(),
   log: vi.fn(),
-  hosts: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
 vi.mock("@/lib/clipboard", () => ({ writeClipboard: native.copy }));
 vi.mock("@/lib/diagnostics", () => ({ recordDiagnostic: native.log }));
-vi.mock("@/lib/git/api/gitlab-work", () => ({ gitlabWorkHosts: native.hosts }));
 
 let status = {
   supported: true,
+  knownHosts: ["git.example.test"],
   config: {
     chrome: false,
     edge: false,
-    hosts: [] as string[],
+    hosts: ["git.example.test"],
     automatic: true,
-    background: true,
+    background: false,
   },
   chromeRegistered: false,
   edgeRegistered: false,
@@ -33,15 +32,14 @@ let commands: Array<{ command: string; args?: Record<string, unknown> }>;
 beforeEach(() => {
   vi.clearAllMocks();
   native.copy.mockResolvedValue(undefined);
-  native.hosts.mockResolvedValue(["git.example.test"]);
   status = {
     ...status,
     config: {
       chrome: false,
       edge: false,
-      hosts: [],
+      hosts: ["git.example.test"],
       automatic: true,
-      background: true,
+      background: false,
     },
     chromeRegistered: false,
     edgeRegistered: false,
@@ -89,7 +87,7 @@ beforeEach(() => {
   });
 });
 
-it("guides local installation and requires explicit host selection", async () => {
+it("guides automatic connection and preserves manual host disable", async () => {
   render(
     <QueryClientProvider
       client={
@@ -115,14 +113,19 @@ it("guides local installation and requires explicit host selection", async () =>
     args: { browser: "chrome" },
   });
   const host = await screen.findByRole("switch", { name: "git.example.test" });
-  expect(host).toHaveAttribute("aria-checked", "false");
+  expect(host).toHaveAttribute("aria-checked", "true");
+  expect(
+    screen.getByRole("switch", { name: "Open in background" }),
+  ).toHaveAttribute("aria-checked", "false");
   fireEvent.click(host);
   await waitFor(() =>
     expect(commands).toContainEqual({
       command: "browser_integration_settings",
-      args: { hosts: ["git.example.test"], automatic: true, background: true },
+      args: { hosts: [], automatic: true, background: false },
     }),
   );
+  await waitFor(() => expect(host).toHaveAttribute("aria-checked", "false"));
+  fireEvent.click(host);
   await waitFor(() => expect(host).toHaveAttribute("aria-checked", "true"));
   fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   await waitFor(() =>

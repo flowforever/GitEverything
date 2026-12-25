@@ -399,11 +399,15 @@ clipboard**.
 On macOS and Windows, **Settings → Browser Integration** can prepare the local
 Chrome or Edge plugin and register its native host. Enable **Developer mode** on
 the browser extensions page, choose **Load unpacked**, and select the prepared
-directory. Select configured **GitLab hosts** in Settings; on each site's MR,
-open the extension popup to grant that origin permission for automatic sync.
+directory and allow the browser permissions for the configured GitLab hosts.
+The plugin connects and automatically opens matching MRs; no popup action is
+needed. The hosts are enabled by default and can be turned off in Settings.
+When adding a host or updating the extension, use **Update extension** and
+reload it in the browser.
 **Open MR in GitEverything** is also available in the popup. Automatic sync
-opens or reuses a tab in the background by default, without adding it to Watch
-MR or changing checkouts. A missing local checkout is connected only when you
+brings GitEverything forward and opens or reuses the matching review tab by
+default, without adding it to Watch MR or changing checkouts. Enable **Open in
+background** if you prefer not to switch apps. A missing local checkout is connected only when you
 select the tab. The extension sends only the canonical MR link to the native
 app. Disable automatic sync or disconnect the browser in Settings; remove its
 extension separately in the browser. Browser organization policies may forbid
