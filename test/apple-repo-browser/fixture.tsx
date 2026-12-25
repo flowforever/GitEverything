@@ -62,11 +62,24 @@ if (docs) {
     }),
   );
   const store = useUiStore.getState();
-  store.openRepo({ root: repo, name: "orbit-ui" });
-  store.setRepoTab(initialTab);
-  if (initialTab === "changes") {
-    store.selectFile({ path: demoPaths[1], staged: false, untracked: false });
-  }
+  // The production view transition applies its own tab/selection reset.
+  // Set the requested tab atomically and select the file only after landing.
+  store.openRepo(
+    { root: repo, name: "orbit-ui" },
+    {
+      tab: initialTab,
+      onApplied: () => {
+        if (initialTab === "changes") {
+          useUiStore.getState().selectFile({
+            path: demoPaths[1],
+            staged: false,
+            untracked: false,
+          });
+        }
+        document.documentElement.dataset.docsOpenApplied = "true";
+      },
+    },
+  );
   // CDP dispatches only a synthetic backend observation. Production hooks
   // own selection, Git status confirmation and activity highlighting.
   window.addEventListener("docs-confirm-edit", (event) => {
@@ -80,9 +93,15 @@ if (docs) {
 function Fixture() {
   const tab = useUiStore((state) => state.repoTab);
   const commit = useUiStore((state) => state.selectedCommitHash);
+  const selectedFile = useUiStore((state) => state.selectedFile);
   const [highlight, setHighlight] = useState<AgentFollowHighlight | null>(null);
   return (
-    <main className="repo-workbench flex h-full min-h-0 flex-col">
+    <main
+      className="repo-workbench flex h-full min-h-0 flex-col"
+      data-docs-repo-tab={docs ? tab : undefined}
+      data-docs-selected-file={docs ? selectedFile?.path ?? "" : undefined}
+      data-docs-selected-commit={docs ? commit ?? "" : undefined}
+    >
       <RepoWorkbenchTabs
         repoPath={repo}
         tab={tab}

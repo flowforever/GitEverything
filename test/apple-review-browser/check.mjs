@@ -465,6 +465,34 @@ try {
     }
   }
 
+  // A timeout should distinguish the actual store initialization from a tab
+  // selector or render failure. This browser loads only local synthetic data.
+  async function waitForDocumentation(fn, description, timeout = 30000) {
+    try {
+      return await until(fn, description, timeout);
+    } catch (error) {
+      const observed = await evaluate(`(() => {
+        const root = document.getElementById("root");
+        const tabs = [...document.querySelectorAll("[data-work-document]")].map(el => ({
+          kind: el.getAttribute("data-document-kind"),
+          label: el.querySelector('button[role="tab"]')?.getAttribute("aria-label"),
+          selected: el.querySelector('button[role="tab"]')?.getAttribute("aria-selected"),
+        }));
+        return {
+          url: location.pathname + location.search,
+          initialization: root?.dataset.fixtureInit ?? null,
+          activeMr: root?.dataset.fixtureActiveMr ?? null,
+          repository: root?.dataset.fixtureRepository ?? null,
+          mrCount: root?.dataset.fixtureMrCount ?? null,
+          chatReady: !!document.querySelector(".review-workbench-chat-header"),
+          conversationReady: !!document.querySelector(".review-conversation-content"),
+          tabs,
+        };
+      })()`);
+      throw new Error(`${error.message}; observed fixture: ${JSON.stringify(observed)}`, { cause: error });
+    }
+  }
+
   // Opt-in documentation captures only after the normal geometry checks pass.
   // The real shell replaces the ordinary fixture's size-only rail. The pages
   // use synthetic local data; no forge requests or chat submissions are made.
@@ -487,8 +515,9 @@ try {
       });
       const result = await send("Page.navigate", { url });
       assert.ok(!result.errorText, result.errorText);
-      await until(
+      await waitForDocumentation(
         () => evaluate(`location.href === ${JSON.stringify(url)} &&
+          document.getElementById("root")?.dataset.fixtureInit === "ready" &&
           !!document.querySelector('[data-document-kind="repository"]') &&
           document.querySelectorAll('[data-document-kind="mr"]').length === 2 &&
           !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
@@ -544,7 +573,8 @@ try {
       });
       const result = await send("Page.navigate", { url });
       assert.ok(!result.errorText, result.errorText);
-      await until(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+      await waitForDocumentation(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+        document.getElementById("root")?.dataset.fixtureInit === "ready" &&
         !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
         document.body.innerText.includes("Resolve package sources") &&
         document.querySelector(".review-conversation-content")?.innerText.includes("Resolve workspace packages against the source snapshot") &&

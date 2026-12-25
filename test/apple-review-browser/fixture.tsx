@@ -37,6 +37,7 @@ import { branchRulesOptions, sharedBranchRulesOptions } from "@/lib/branch-rules
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
 import { queryClient } from "@/lib/query-client";
 import { useUiStore } from "@/lib/stores/ui";
+import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
 import { commitTheme } from "@/lib/theme";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -113,25 +114,6 @@ if (documentation) {
       queuesCollapsed: false,
     }),
   );
-  const store = useUiStore.getState();
-  store.openRepo({ root: repoPath, name: "project" });
-  for (const [number, title] of [
-    [38, "Refine document preview"],
-    [42, "Resolve package sources"],
-  ] as const) {
-    store.openPr({
-      kind: "remote",
-      ref: String(number),
-      repoPath,
-      repoName: "project",
-      section: conversation ? "conversation" : "files",
-      document: {
-        ...identity,
-        number, title, repoPath, repoName: "project",
-        url: `https://git.example.test/team/project/-/merge_requests/${number}`,
-      },
-    });
-  }
 }
 const files = [
   { path: "src/navigation/resolve.ts", additions: 1, deletions: 1 },
@@ -404,14 +386,83 @@ function Fixture() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing fixture mount");
-createRoot(root).render(
-  conversation ? (
-    <QueryClientProvider client={client}>
-      <DocumentationFrame>
-        <RemotePrView repoPath={repoPath} number={identity.number} />
-      </DocumentationFrame>
-    </QueryClientProvider>
-  ) : (
-    <Fixture />
-  ),
-);
+
+// View transitions land asynchronously in Chromium. Do not fire the next
+// navigation until the production store acknowledges the preceding update.
+async function initializeDocumentation(shell: HTMLElement) {
+  shell.dataset.fixtureInit = "open-repository";
+  await new Promise<void>((onApplied) => {
+    useUiStore.getState().openRepo(
+      { root: repoPath, name: "project" },
+      { onApplied },
+    );
+  });
+  for (const [number, title] of [
+    [38, "Refine document preview"],
+    [42, "Resolve package sources"],
+  ] as const) {
+    shell.dataset.fixtureInit = `open-mr-${number}`;
+    await new Promise<void>((onApplied) => {
+      useUiStore.getState().openPr({
+        kind: "remote",
+        ref: String(number),
+        repoPath,
+        repoName: "project",
+        section: conversation ? "conversation" : "files",
+        document: {
+          ...identity,
+          number,
+          title,
+          repoPath,
+          repoName: "project",
+          url: `https://git.example.test/team/project/-/merge_requests/${number}`,
+        },
+        onApplied,
+      });
+    });
+  }
+  const state = useUiStore.getState();
+  const selected = state.workDocuments.activeId === documentId(identity);
+  const hasRepository = state.workDocuments.repositories?.some(
+    (repo) => repositoryDocumentId(repo) === repositoryDocumentId({ repoPath }),
+  );
+  const mrCount = state.workDocuments.documents.length;
+  shell.dataset.fixtureActiveMr = selected ? "42" : "unexpected";
+  shell.dataset.fixtureRepository = String(!!hasRepository);
+  shell.dataset.fixtureMrCount = String(mrCount);
+  if (
+    !selected ||
+    !hasRepository ||
+    mrCount !== 2 ||
+    state.selectedPr?.kind !== "remote" ||
+    state.selectedPr.id !== String(identity.number)
+  ) {
+    throw new Error("Documentation navigation did not select the intended MR");
+  }
+  shell.dataset.fixtureInit = "ready";
+}
+
+function mountFixture(shell: HTMLElement) {
+  createRoot(shell).render(
+    conversation ? (
+      <QueryClientProvider client={client}>
+        <DocumentationFrame>
+          <RemotePrView repoPath={repoPath} number={identity.number} />
+        </DocumentationFrame>
+      </QueryClientProvider>
+    ) : (
+      <Fixture />
+    ),
+  );
+}
+
+if (documentation) {
+  void initializeDocumentation(root)
+    .then(() => mountFixture(root))
+    .catch(() => {
+      root.dataset.fixtureInit = "failed";
+      console.error("Documentation navigation failed");
+    });
+} else {
+  mountFixture(root);
+}

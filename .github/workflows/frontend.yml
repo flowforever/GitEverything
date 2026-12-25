@@ -87,6 +87,7 @@ jobs:
       - name: Validate desktop, repository and review geometry in Chrome
         env:
           CHROME_BIN: google-chrome
+          VITE_GITDESKTOP_FORK_STABLE: "1"
           GE_VISUAL_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
           GE_DESKTOP_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
           GE_DESKTOP_REUSE: "1"

@@ -218,6 +218,29 @@ try {
   const docsOutput = process.env.APPLE_REPO_DOCS_DIR;
   if (docsOutput) {
     await mkdir(docsOutput, { recursive: true });
+    async function untilDocs(fn, what, timeout = 20000) {
+      try {
+        return await until(fn, what, timeout);
+      } catch (error) {
+        const state = await evaluate(`(() => {
+          const main = document.querySelector("[data-docs-repo-tab]");
+          return {
+            title: document.title,
+            location: location.href,
+            openApplied: document.documentElement.dataset.docsOpenApplied,
+            tab: main?.dataset.docsRepoTab,
+            selectedFile: main?.dataset.docsSelectedFile,
+            selectedCommit: main?.dataset.docsSelectedCommit,
+            diffFile: document.querySelector("[data-diff-file-path]")?.getAttribute("data-diff-file-path"),
+            follow: document.querySelector("[data-agent-follow-highlight]")?.textContent,
+            summary: document.querySelector("summary[data-agent-follow-control]")?.textContent,
+            body: document.body?.innerText.slice(0, 500),
+          };
+        })()`).catch(() => null);
+        console.error("Docs capture state:", JSON.stringify(state));
+        throw error;
+      }
+    }
     const capture = async (name) => {
       const shot = await send("Page.captureScreenshot", { format: "png" });
       await writeFile(path.join(docsOutput, name + ".png"), Buffer.from(shot.data, "base64"));
@@ -232,18 +255,23 @@ try {
       const selector = mode === "changes" ? '[data-diff-file-path]' : expected[mode];
       const url = fixture + "?docs=1&mode=" + mode;
       await send("Page.navigate", { url });
-      await until(
-        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(${JSON.stringify(selector)})`),
+      await untilDocs(
+        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && document.documentElement.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)})`),
         "docs " + mode,
       );
       if (mode === "history") {
         await evaluate('document.querySelector(".ge-history-row").click()');
-        await until(() => evaluate('!!document.querySelector("[data-mr-review-scroller]")'), "selected commit diff");
+        await untilDocs(() => evaluate('!!document.querySelector("[data-mr-review-scroller]")'), "selected commit diff");
       }
       if (mode === "changes") {
-        // Open the actual activity details via its control; no fake labels.
+        // Before opening activity, wait for the landed selection, its actual
+        // rendered diff, and the asynchronous agent query's summary.
+        await untilDocs(
+          () => evaluate(`document.querySelector("[data-docs-selected-file]")?.dataset.docsSelectedFile === "src/navigation/source-map.ts" && !!document.querySelector('[data-diff-file-path="src/navigation/source-map.ts"]') && !!document.querySelector("summary[data-agent-follow-control]")`),
+          "landed file and activity summary",
+        );
         await evaluate('document.querySelector("summary[data-agent-follow-control]").click()');
-        await until(() => evaluate('!!document.querySelector("[data-agent-follow-control][aria-checked=true]")'), "follow enabled");
+        await untilDocs(() => evaluate('!!document.querySelector("[data-agent-follow-control][aria-checked=true]")'), "follow enabled");
         // Allow the real diff and agent activity initial state to settle.
         await delay(350);
       }
@@ -251,7 +279,7 @@ try {
       if (mode === "changes") {
         for (const [index, file] of ["src/navigation/resolve.ts", "src/navigation/source-map.ts"].entries()) {
           await evaluate(`window.dispatchEvent(new CustomEvent("docs-confirm-edit", {detail: ${JSON.stringify(file)}}))`);
-          await until(() => evaluate(`document.querySelector("[data-agent-follow-highlight]")?.textContent.includes(${JSON.stringify(file.split("/").at(-1))}) && !!document.querySelector('[data-diff-file-path="' + ${JSON.stringify(file)} + '"]') && !!document.querySelector("[data-agent-follow-lines]")`), "confirmed follow " + file, 15000);
+          await untilDocs(() => evaluate(`document.querySelector("[data-agent-follow-highlight]")?.textContent.includes(${JSON.stringify(file.split("/").at(-1))}) && !!document.querySelector('[data-diff-file-path="' + ${JSON.stringify(file)} + '"]') && !!document.querySelector("[data-agent-follow-lines]")`), "confirmed follow " + file, 15000);
           await capture("repo-follow-" + (index + 1));
           // The production hook holds each highlight for 2500ms before
           // opening its queued successor. Don't inject a shorter fake hold.
