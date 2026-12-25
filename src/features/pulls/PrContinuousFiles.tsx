@@ -692,6 +692,9 @@ function ReviewFileHeader({
           {row.sideLabel}
         </span>
       )}
+      {current && row.temporary && (
+        <div ref={attachHeader} className="review-continuous-header-controls" />
+      )}
       {row.temporary ? (
         <>
           <span className="text-xs text-muted-foreground">
