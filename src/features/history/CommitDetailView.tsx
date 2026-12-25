@@ -56,6 +56,10 @@ import {
   useCommitLineAnchors,
 } from "@/features/pulls/CommitComments";
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
+import {
+  DefinitionSourceOpenContext,
+  useDefinitionSourceOpening,
+} from "@/features/pulls/definition/open-unchanged-source";
 import type { PrDiffSearchHandle } from "@/features/pulls/PrDiffSearch";
 import { usePrCapabilities } from "@/features/pulls/usePrCapabilities";
 import { isConflictedEntry } from "@/features/repository/bulk-row-targets";
@@ -206,6 +210,18 @@ export function CommitDetailView({
     sourceChoice?.scope === sourceScope ? sourceChoice.path : null;
   const pickSource = (path: string | null) =>
     setSourceChoice(path ? { scope: sourceScope, path } : null);
+  const definitionOpening = useDefinitionSourceOpening((target) => {
+    if (
+      target.repoPath !== repoPath ||
+      target.sha !== hash ||
+      !files.isSuccess ||
+      files.isPlaceholderData ||
+      files.data.some((file) => file.path === target.path)
+    )
+      return false;
+    pickSource(target.path);
+    return true;
+  });
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   // Reset the manual selection when a different commit is shown — a render
   // -time state adjustment, not an effect.
@@ -997,54 +1013,58 @@ export function CommitDetailView({
             onPointerMove={armDiff}
             onFocusCapture={armDiff}
           >
-            <RepoGlobalFindContext
-              value={(seed) => commitGlobalFind.current?.show(seed) ?? false}
-            >
-              <div ref={commitSearchRef} className="min-h-0 min-w-0 flex-1">
-                {sourcePath ? (
-                  <WorktreeFilePreview
-                    key={sourceScope + sourcePath}
-                    repoPath={repoPath}
-                    revision={hash}
-                    symbolChangedPaths={
-                      files.data?.map((file) => file.path) ?? []
-                    }
-                    path={sourcePath}
-                    embedded
-                  />
-                ) : (
-                  <FileSlots slots={diffSlots} target={diffTarget}>
-                    {(view) =>
-                      view.kind === "file" ? (
-                        <CommitFileDiffSlot
-                          repoPath={repoPath}
-                          hash={hash}
-                          renderedHash={renderedHash}
-                          path={view.file}
-                          enabled={diffEnabledFor(view.file)}
-                          stale={stale}
-                          comments={comments.data}
-                          commentsReady={commentsReady}
-                          // A null list path keeps every file's comments in the
-                          // list, so no slot may draw them inline then.
-                          anchorsOn={commentsReady && selectedPathProp !== null}
-                          commentRefs={commentRefs}
-                          providerKey={providerKey}
-                          remoteSections={remoteSections}
-                          remoteDiffReady={remoteDiff.isSuccess}
-                          changedPaths={
-                            files.data?.map((file) => file.path) ?? []
-                          }
-                          reportRead={diffSlots.reportRead}
-                        />
-                      ) : (
-                        <DiffPlaceholder message="Select a file to see its changes" />
-                      )
-                    }
-                  </FileSlots>
-                )}
-              </div>
-            </RepoGlobalFindContext>
+            <DefinitionSourceOpenContext.Provider value={definitionOpening}>
+              <RepoGlobalFindContext
+                value={(seed) => commitGlobalFind.current?.show(seed) ?? false}
+              >
+                <div ref={commitSearchRef} className="min-h-0 min-w-0 flex-1">
+                  {sourcePath ? (
+                    <WorktreeFilePreview
+                      key={sourceScope + sourcePath}
+                      repoPath={repoPath}
+                      revision={hash}
+                      symbolChangedPaths={
+                        files.data?.map((file) => file.path) ?? []
+                      }
+                      path={sourcePath}
+                      embedded
+                    />
+                  ) : (
+                    <FileSlots slots={diffSlots} target={diffTarget}>
+                      {(view) =>
+                        view.kind === "file" ? (
+                          <CommitFileDiffSlot
+                            repoPath={repoPath}
+                            hash={hash}
+                            renderedHash={renderedHash}
+                            path={view.file}
+                            enabled={diffEnabledFor(view.file)}
+                            stale={stale}
+                            comments={comments.data}
+                            commentsReady={commentsReady}
+                            // A null list path keeps every file's comments in the
+                            // list, so no slot may draw them inline then.
+                            anchorsOn={
+                              commentsReady && selectedPathProp !== null
+                            }
+                            commentRefs={commentRefs}
+                            providerKey={providerKey}
+                            remoteSections={remoteSections}
+                            remoteDiffReady={remoteDiff.isSuccess}
+                            changedPaths={
+                              files.data?.map((file) => file.path) ?? []
+                            }
+                            reportRead={diffSlots.reportRead}
+                          />
+                        ) : (
+                          <DiffPlaceholder message="Select a file to see its changes" />
+                        )
+                      }
+                    </FileSlots>
+                  )}
+                </div>
+              </RepoGlobalFindContext>
+            </DefinitionSourceOpenContext.Provider>
           </main>
         </DetailRailRow>
 

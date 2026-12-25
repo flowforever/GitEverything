@@ -19,7 +19,7 @@ For supported text diffs, click **Full file** to reveal all unchanged lines arou
 
 Right-click a TS/JS code symbol in the diff and choose **Find References**. The right pane labels the source as **HEAD**, **Index**, or **Working copy**, depending on which side you clicked. Choose a reference to read it in Peek without leaving Changes. The analysis is read-only and can report partial results.
 
-Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
+Use **Go to definition** in the same menu. A uniquely resolved unchanged file at the displayed revision opens in **All files**, with its row selected and the definition line revealed. Other local results use Peek; cross-repository results use a pinned, read-only Repo tab. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
 Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the working copy. The shared resolver can map unbuilt workspace declaration entries from an explicit child TypeScript project layout even when a shared build config is unavailable; references remain partial.
 

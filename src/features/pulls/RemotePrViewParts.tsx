@@ -83,6 +83,7 @@ import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import type { ReviewDraft } from "@/lib/pulls/review-drafts";
 import { useUiStore } from "@/lib/stores/ui";
+import { DefinitionSourceOpenContext } from "./definition/open-unchanged-source";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
 import {
   type DiffThreadWiring,
@@ -258,6 +259,27 @@ export function PrFilesPane({
   const t = useT();
   const diffEntity = `${lens ?? ""}#${number ?? ""}`;
   const scopeKey = JSON.stringify([repoPath, diffEntity, blameRev ?? null]);
+  const [definitionRequest, setDefinitionRequest] =
+    useState<MrChatFileNavigationRequest>();
+  const definitionSequence = useRef(0);
+  const effectiveNavigationRequest =
+    navigationRequest ??
+    (definitionRequest?.repoPath === repoPath &&
+    definitionRequest?.number === number &&
+    definitionRequest?.lens === (lens ?? "origin") &&
+    definitionRequest?.headSha === blameRev
+      ? definitionRequest
+      : undefined);
+  const consumeNavigation = (id: string) => {
+    if (id.startsWith("definition:")) {
+      setDefinitionRequest((previous) =>
+        previous?.id === id ? undefined : previous,
+      );
+    } else {
+      setDefinitionRequest(undefined);
+      onNavigationConsumed?.(id);
+    }
+  };
   const discussionExpansion = useInlineDiscussionExpansion(scopeKey);
   const [quickOpenKey, setQuickOpenKey] = useState<string | null>(null);
   const quickOpenBinding = useEffectiveBindings().get("review-quick-open");
@@ -797,7 +819,7 @@ export function PrFilesPane({
   const continuousBody = continuous && (
     <>
       <PrChatFileNavigation
-        request={navigationRequest}
+        request={effectiveNavigationRequest}
         scope={{
           repoPath: repoPath ?? "",
           number: number ?? 0,
@@ -813,7 +835,7 @@ export function PrFilesPane({
         canExpandFull={fullFileReason === undefined}
         onNavigate={(visit) => navigateFile(visit, { instant: true })}
         onExpandFull={() => setFileMode(true)}
-        onConsumed={onNavigationConsumed}
+        onConsumed={consumeNavigation}
       />
       {flowRows.length === 0 ? (
         <DiffPlaceholder message="Select a file to see its changes" />
@@ -1171,27 +1193,58 @@ export function PrFilesPane({
             <div className="ml-auto">{fileActions()}</div>
           </div>
         )}
-        <ReviewDefinitionNavigation
-          contentRef={contentRef}
-          quickOpen={quickOpenKey === scopeKey}
-          closeQuickOpen={() => setQuickOpenKey(null)}
-          changedPaths={files.map((file) => file.path)}
-          scope={{
-            repoPath: repoPath ?? "",
-            number: number ?? 0,
-            headSha: blameRev ?? "",
-            lens: lens ?? "origin",
-            path: shownPath,
-            // Unchanged source panes settle through their own immutable marker,
-            // rather than waiting on the selected changed file's patch.
-            enabled:
-              interactionEnabled &&
-              snapshotReady &&
-              (shownSource || fileReadReady) &&
-              !composerOpen,
-            comparisonSupported,
+        <DefinitionSourceOpenContext.Provider
+          value={{
+            open: (target) => {
+              if (
+                !repoPath ||
+                number === undefined ||
+                !blameRev ||
+                !snapshotReady ||
+                changesIncomplete ||
+                navigationRequest ||
+                target.repoPath !== repoPath ||
+                target.sha !== blameRev ||
+                changedPaths.has(target.path)
+              )
+                return false;
+              setDefinitionRequest({
+                id: `definition:${++definitionSequence.current}`,
+                repoPath,
+                number,
+                lens: lens ?? "origin",
+                headSha: blameRev,
+                path: target.path,
+                line: target.line,
+                kind: "source",
+                side: "new",
+              });
+              return true;
+            },
           }}
-        />
+        >
+          <ReviewDefinitionNavigation
+            contentRef={contentRef}
+            quickOpen={quickOpenKey === scopeKey}
+            closeQuickOpen={() => setQuickOpenKey(null)}
+            changedPaths={files.map((file) => file.path)}
+            scope={{
+              repoPath: repoPath ?? "",
+              number: number ?? 0,
+              headSha: blameRev ?? "",
+              lens: lens ?? "origin",
+              path: shownPath,
+              // Unchanged source panes settle through their own immutable marker,
+              // rather than waiting on the selected changed file's patch.
+              enabled:
+                interactionEnabled &&
+                snapshotReady &&
+                (shownSource || fileReadReady) &&
+                !composerOpen,
+              comparisonSupported,
+            }}
+          />
+        </DefinitionSourceOpenContext.Provider>
         {continuous ? (
           continuousBody
         ) : (
@@ -1200,7 +1253,7 @@ export function PrFilesPane({
             className="review-workbench-code min-h-0 flex-1"
           >
             <PrChatFileNavigation
-              request={navigationRequest}
+              request={effectiveNavigationRequest}
               scope={{
                 repoPath: repoPath ?? "",
                 number: number ?? 0,
@@ -1220,7 +1273,7 @@ export function PrFilesPane({
               canExpandFull={fullFileReason === undefined}
               onNavigate={navigateFile}
               onExpandFull={() => setFileMode(true)}
-              onConsumed={onNavigationConsumed}
+              onConsumed={consumeNavigation}
             />
             <FileSlots
               slots={diffSlots}

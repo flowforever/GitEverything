@@ -15,6 +15,7 @@ import { isMarkdownPath } from "@/features/diff/markdown-preview";
 import { SourceImagePreview } from "@/features/diff/SourceImagePreview";
 import { ReviewDefinitionNavigation } from "@/features/pulls/definition/ReviewDefinitionNavigation";
 import { DEFINITION_FILE_RE } from "@/features/pulls/definition/review-definition-types";
+import { useDefinitionSourceLanding } from "@/features/pulls/definition/use-definition-source-landing";
 import type { FileBytes } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries/workingtree";
 import { useT } from "@/lib/i18n/runtime";
@@ -134,6 +135,14 @@ export function WorktreeFilePreview({
       : null;
   const source = preview?.kind === "text" ? preview.text : preview?.source;
   const contentRef = useRef<HTMLDivElement>(null);
+  useDefinitionSourceLanding(
+    contentRef,
+    repoPath,
+    path,
+    revision,
+    source,
+    file.isSuccess && !file.isPlaceholderData && !file.isFetching,
+  );
   const find = useRef<DiffFindHandle>(null);
   const symbolSource =
     symbolChangedPaths !== undefined && DEFINITION_FILE_RE.test(path);

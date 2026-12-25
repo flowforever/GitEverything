@@ -17,7 +17,7 @@ Commit and stash diffs use the same gutter marker: the first change is marked by
 
 Right-click a TS/JS symbol in a commit’s code diff and choose **Find References**. The right pane reads the selected commit or its parent, not the current checkout. Select a result to open it in Peek.
 
-Use **Go to definition** in the same menu for Peek or a pinned, read-only Repo tab when crossing repositories. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
+Use **Go to definition** in the same menu. A uniquely resolved unchanged file at the displayed revision opens in **All files**, with its row selected and the definition line revealed. Other local results use Peek; cross-repository results use a pinned, read-only Repo tab. Internal workspace packages use the current revision without a repository or branch picker. The [Review guide](review.md) explains how to choose an external source and version.
 
 Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the selected commit. The shared resolver can map unbuilt workspace declaration entries from an explicit child TypeScript project layout even when a shared build config is unavailable; references remain partial.
 
