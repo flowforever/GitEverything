@@ -119,6 +119,7 @@ export function MrChatPane({
       ref={attach}
       role="group"
       aria-label="MR chat pane"
+      data-chat-collapsed={collapsed || undefined}
       tabIndex={-1}
       className={cn(
         "relative flex h-full min-h-0 min-w-0 shrink-0 flex-col outline-none",

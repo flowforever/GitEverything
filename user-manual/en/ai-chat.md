@@ -1,6 +1,6 @@
 # MR AI Chat
 
-![The Codex-style MR chat composer showing installed skills](../assets/screenshots/mr-chat-codex-composer.png)
+![MR AI Chat beside the code diff, with available agent harnesses](../assets/screenshots/mr-chat-harness.webp)
 
 In a GitLab **Review Page**, select **Review** to open that MR's AI Chat. Customize the review prompt, ask about the MR or selected code, and follow recognized file references back to the review. Collapse the right-hand chat to free the whole column.
 

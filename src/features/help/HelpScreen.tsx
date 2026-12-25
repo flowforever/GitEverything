@@ -45,7 +45,7 @@ export function HelpScreen() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b px-3 py-2">
+      <header className="flex min-h-9 items-center gap-2 px-3 py-1">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -57,19 +57,22 @@ export function HelpScreen() {
         <span className="text-sm font-medium">User guide</span>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3">
         <NavRail
           ariaLabel="Guide sections"
           groups={railGroups}
           activeId={active.id}
           onSelect={setSectionId}
-          className="w-44 overflow-y-auto border-r p-2"
+          className="gd-section-rail w-44 overflow-y-auto p-2 sm:w-52"
         />
         {/* key remounts the scroll area so a new section starts at the top.
             overflow-hidden contains the content's natural height (vendored Root
             is `relative`-only) so a long guide page can't leak a window scrollbar. */}
-        <ScrollArea key={active.id} className="min-h-0 flex-1 overflow-hidden">
-          <main className="mx-auto w-full max-w-2xl p-6">
+        <ScrollArea
+          key={active.id}
+          className="gd-help-surface min-h-0 min-w-0 flex-1 overflow-hidden"
+        >
+          <main className="w-full min-w-0 px-4 py-5 sm:px-6">
             <Markdown>{body}</Markdown>
           </main>
         </ScrollArea>

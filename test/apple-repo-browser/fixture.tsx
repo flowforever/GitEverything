@@ -1,0 +1,201 @@
+// Install the offline synthetic backend before feature modules can read IPC.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  confirmDemoEdit,
+  demoPaths,
+  initialTab,
+  params,
+  repo,
+  settings,
+} from "./fixture-data";
+import "@/App.css";
+import "@/features/repository/repo-workbench.css";
+import { PanelPortalBoundary } from "@/components/panel-portal";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
+import { DiffViewer } from "@/features/diff/DiffViewer";
+import { CommitDetailView } from "@/features/history/CommitDetailView";
+import { HistoryPanel } from "@/features/history/HistoryPanel";
+import {
+  VerticalWorkTitleBar,
+  WorkDocumentBar,
+} from "@/features/mywork/WorkDocumentBar";
+import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
+import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
+import { ChangesPanel } from "@/features/repository/ChangesPanel";
+import { RepoHeader } from "@/features/repository/RepoHeader";
+import { RepoWorkbenchTabs } from "@/features/repository/RepoWorkbenchTabs";
+import { RepoWorktreesPage } from "@/features/repository/RepoWorktreesPage";
+import { TagsPanel } from "@/features/tags/TagsPanel";
+import { queryClient } from "@/lib/query-client";
+import { settingsKeys } from "@/lib/settings/queries";
+import { useUiStore } from "@/lib/stores/ui";
+import { commitTheme } from "@/lib/theme";
+
+const docs = params.has("docs");
+const client = docs
+  ? queryClient
+  : new QueryClient({ defaultOptions: { queries: { retry: false } } });
+client.setQueryData(settingsKeys.settings, settings);
+useUiStore.setState({
+  repoPath: repo,
+  repoName: "orbit-ui",
+  repoTab: initialTab,
+});
+localStorage.setItem(
+  "gitdesktop:repo-workbench-pins-v2",
+  JSON.stringify(["tags", "history"]),
+);
+document.documentElement.dataset.appBrand = "giteverything";
+if (params.has("dark")) document.documentElement.classList.add("dark");
+if (docs) {
+  commitTheme(settings);
+  localStorage.setItem(
+    "giteverything.work-tab-layout",
+    JSON.stringify({
+      vertical: true,
+      railCollapsed: params.get("layout") === "compact",
+      railWidth: 216,
+      queuesCollapsed: false,
+    }),
+  );
+  const store = useUiStore.getState();
+  // The production view transition applies its own tab/selection reset.
+  // Set the requested tab atomically and select the file only after landing.
+  store.openRepo(
+    { root: repo, name: "orbit-ui" },
+    {
+      tab: initialTab,
+      onApplied: () => {
+        if (initialTab === "changes") {
+          useUiStore.getState().selectFile({
+            path: demoPaths[1],
+            staged: false,
+            untracked: false,
+          });
+        }
+        document.documentElement.dataset.docsOpenApplied = "true";
+      },
+    },
+  );
+  // CDP dispatches only a synthetic backend observation. Production hooks
+  // own selection, Git status confirmation and activity highlighting.
+  window.addEventListener("docs-confirm-edit", (event) => {
+    confirmDemoEdit((event as CustomEvent<string>).detail);
+    void client.invalidateQueries({
+      queryKey: ["agent-progress", "events", repo],
+    });
+  });
+}
+
+function Fixture() {
+  const tab = useUiStore((state) => state.repoTab);
+  const commit = useUiStore((state) => state.selectedCommitHash);
+  const selectedFile = useUiStore((state) => state.selectedFile);
+  const [highlight, setHighlight] = useState<AgentFollowHighlight | null>(null);
+  return (
+    <main
+      className="repo-workbench flex h-full min-h-0 flex-col"
+      data-docs-repo-tab={docs ? tab : undefined}
+      data-docs-selected-file={docs ? selectedFile?.path ?? "" : undefined}
+      data-docs-selected-commit={docs ? commit ?? "" : undefined}
+    >
+      <RepoWorkbenchTabs
+        repoPath={repo}
+        tab={tab}
+        onSelect={(next) => useUiStore.getState().setRepoTab(next)}
+        showAutomation={false}
+        tools={[{ tab: "tags", label: "Tags", binding: null }]}
+        taskRunning={false}
+        repositoryActions={{
+          groups: [],
+          onToolsOpenChange: () => undefined,
+          openAutomations: () => undefined,
+          openAutomationHistory: () => undefined,
+        }}
+        renderHeader={(tools, navigation) => (
+          <RepoHeader repoPath={repo} tools={tools} navigation={navigation} />
+        )}
+      />
+      <section className="repo-workbench-split flex min-h-0 flex-1">
+        {tab === "changes" ? (
+          <>
+            <aside className="ge-repo-list-pane flex min-h-0 w-80 shrink-0 flex-col">
+              <ChangesPanel
+                repoPath={repo}
+                active
+                onFollowHighlight={setHighlight}
+              />
+            </aside>
+            <div className="min-h-0 min-w-0 flex-1">
+              <DiffViewer repoPath={repo} followHighlight={highlight} />
+            </div>
+          </>
+        ) : tab === "pulls" ? (
+          <aside className="ge-repo-list-pane flex min-h-0 w-full flex-col">
+            <PullRequestsPanel repoPath={repo} listOnly />
+          </aside>
+        ) : tab === "worktrees" ? (
+          <RepoWorktreesPage repoPath={repo} />
+        ) : tab === "history" ? (
+          <>
+            <aside className="ge-repo-list-pane flex min-h-0 w-[45%] flex-col">
+              <HistoryPanel repoPath={repo} />
+            </aside>
+            {docs && commit && (
+              <div className="min-h-0 min-w-0 flex-1">
+                <CommitDetailView repoPath={repo} hash={commit} />
+              </div>
+            )}
+          </>
+        ) : (
+          <aside className="ge-repo-list-pane flex min-h-0 w-full flex-col">
+            <TagsPanel repoPath={repo} listOnly />
+          </aside>
+        )}
+      </section>
+    </main>
+  );
+}
+function DocsShell() {
+  const layout = useWorkTabLayout();
+  return (
+    <PanelPortalBoundary>
+      <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
+        <VerticalWorkTitleBar
+          native={false}
+          collapsed={layout.railCollapsed}
+          title="GitEverything"
+          bindings={new Map()}
+          onSwitchLayout={layout.cycleLayout}
+          dockDragActive={false}
+        />
+        <div className="gd-desktop-frame flex min-h-0 flex-1">
+          <WorkDocumentBar
+            vertical={true}
+            collapsed={layout.railCollapsed}
+            railWidth={layout.railWidth}
+            onResizeRail={layout.setRailWidth}
+            onSwitchLayout={layout.cycleLayout}
+            showWorkQueues={false}
+            queuesCollapsed={layout.queuesCollapsed}
+            onToggleQueues={layout.toggleQueues}
+          />
+          <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
+            <Fixture />
+          </div>
+        </div>
+      </div>
+    </PanelPortalBoundary>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={client}>
+    <TooltipProvider>
+      {docs ? <DocsShell /> : <Fixture />}
+    </TooltipProvider>
+  </QueryClientProvider>,
+);

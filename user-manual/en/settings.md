@@ -2,7 +2,7 @@
 
 Open **Settings** from the gear, the command palette, or **⌘,** on macOS / **Ctrl+,** on Windows and Linux. All entry points share one Settings tab, including links that go directly to a section. When you switch work tabs, Settings stays open and remembers its section. Close it from the tab or with **⌘W / Ctrl+W** while it is active. If you tab to the close button of an inactive Settings tab and press Enter, focus returns to the selected work tab. Switching away or closing still prompts if there are unsaved changes. The section rail sits directly beneath the app tab bar. The breadcrumb names the selected section without a repeated page heading.
 
-The fixed sidebar groups all sections under **Application**, **Git & tools**, **AI & automation**, and **Help**. If AI features are hidden, the AI group is hidden too. Appearance changes (theme, language, and zoom) apply immediately; staged changes such as keyboard bindings show a bottom **Save changes** / **Discard** bar.
+The fixed sidebar groups all sections under **Application**, **Git & tools**, **AI & automation**, and **Help**. If AI features are hidden, the AI group is hidden too. Appearance changes (theme, language, zoom and workspace layout) apply immediately; staged changes such as keyboard bindings show a bottom **Save changes** / **Discard** bar.
 
 ![General settings and the settings sidebar](../assets/screenshots/core-settings-general.webp)
 
@@ -16,13 +16,17 @@ The fixed sidebar groups all sections under **Application**, **Git & tools**, **
 
 ![In-app keyboard shortcut overlay](../assets/screenshots/shortcuts-readable.webp)
 
+## Workspace layout
+
+In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**, **Expanded vertical tabs**, or **Compact vertical tabs**. This updates the same saved preference as the title-bar layout button. Open tabs, current selections and the expanded rail width are retained.
+
 ## Interface language
 
 In **Settings → Appearance → Interface language**, select **System**, **English**, or **简体中文**. The interface updates once the preference saves; no restart is needed. System selects Simplified Chinese where supported and otherwise uses English. Untranslated app strings stay in English, and the app does not translate native system dialogs, code, branch names, comments, or tool output.
 
 Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. The first group uses identical white and neutral surfaces. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Status colors and the meaning of diff additions and deletions are unchanged.
 
-![Appearance settings with immediate-apply controls](../assets/screenshots/core-settings-appearance.webp)
+![Appearance settings with the theme, Workspace layout, language and zoom controls](../assets/screenshots/core-settings-appearance.webp)
 
 ## Keyboard shortcuts
 

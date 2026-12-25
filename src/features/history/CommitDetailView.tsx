@@ -741,20 +741,23 @@ export function CommitDetailView({
   return shell(
     <>
       <div
-        className="flex min-h-0 flex-1 flex-col"
+        className="ge-commit-detail flex min-h-0 flex-1 flex-col"
         aria-busy={Boolean(staleDim)}
       >
-        <header
-          data-repo-search-toolbar
-          className="flex flex-col gap-1 border-b px-4 py-3"
-        >
-          <h2 className={cn("text-sm font-medium", PLACEHOLDER_FADE, staleDim)}>
+        <header data-repo-search-toolbar className="ge-commit-header">
+          <h2
+            className={cn(
+              "ge-commit-subject text-sm font-medium",
+              PLACEHOLDER_FADE,
+              staleDim,
+            )}
+          >
             {commit.subject}
           </h2>
           {commit.body && (
             <p
               className={cn(
-                "max-h-24 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground",
+                "ge-commit-body max-h-24 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground",
                 PLACEHOLDER_FADE,
                 staleDim,
               )}
@@ -766,7 +769,7 @@ export function CommitDetailView({
             slot and the lane is pulled left by that slot inside a clip box, so a
             line-starting item's separator never paints and none ends a line.
             The clip box's 4px pad keeps focus rings inside it. */}
-          <div className="-m-1 overflow-hidden p-1">
+          <div className="ge-commit-meta -m-1 min-w-0 overflow-hidden p-1">
             <div className="-ml-5 flex flex-wrap items-center gap-y-1 text-xs text-muted-foreground">
               <span
                 className={cn(
@@ -959,7 +962,7 @@ export function CommitDetailView({
           <div
             inert={details.isPlaceholderData}
             className={cn(
-              "empty:hidden",
+              "ge-commit-links empty:hidden",
               PLACEHOLDER_FADE,
               details.isPlaceholderData && "opacity-80",
             )}

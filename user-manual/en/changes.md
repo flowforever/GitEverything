@@ -2,9 +2,9 @@
 
 In Tree view, file and folder icons align at each displayed directory level, including compacted paths. Indentation and thin directory guides adapt to the pane width. Long names truncate at the end; hover a row for the full path. The selected file is highlighted without a heavy edge stripe.
 
-![Changes with a code diff and the collapsed Commit footer](../assets/screenshots/core-changes.webp)
+![Changes with a file selection, line-level staging and a code diff](../assets/screenshots/core-changes.webp)
 
-![Editor, terminal and history shortcuts in the Tools menu](../assets/screenshots/changes-tools-01543.webp)
+![History, Explorer and terminal shortcuts in the Tools menu](../assets/screenshots/changes-tools-01543.webp)
 
 Under **Tools → Code & history**, open the current checkout in your configured editor or terminal, or select **View history**. With no editor configured, choose **Show in Explorer** instead. These actions are available even when the current worktree has local changes.
 

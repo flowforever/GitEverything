@@ -26,7 +26,7 @@ Review actions use the same rounded controls as the repository toolbar. **Checko
 
 The grouped tabs are always at the top of the Review Page. **Changes** (previously **Files**) shows the changed-file count when the full list is known.
 
-The Review toolbar puts the author, source branch, and target branch beside the section tabs and search, before the icon-only local-open and browser-link actions. As space shrinks, the source branch name truncates first; the author and target branch use the current theme accent. Hover to see full branch names, or select **Author and branches** in a narrow pane to see and copy them without a second toolbar row.
+The compact Review toolbar puts the author, source branch, and target branch beside the section tabs and search, before the icon-only local-open and browser-link actions. As space shrinks, the source branch name truncates first; the author and target branch use the current theme accent. Hover to see full branch names, or select **Author and branches** in a narrow pane to see and copy them without a second toolbar row. The file-tree and code-view headers use aligned, compact controls; line numbers, syntax colors and semantic diff colors stay unchanged.
 
 - **Conversation**: read the description and metadata, then the discussion timeline below it. Assignees, reviewers, and labels are always visible. Assignee and reviewer names appear without outlines; select the field label to edit when permitted. Request actions share the top row with the repository and request number; scroll the buttons sideways in a narrow pane. Pipeline Status has its own row above Stack. Labels use the same rounded, color-coded style as My Works. If a merge is blocked, the reason appears directly below the branch names, even when the pipeline has passed. The header warns about conflicts without showing a clean confirmation. Click the Stack summary anywhere to show or hide its members. Use the copy icon beside either branch to copy its full name. Hide non-discussion events if needed. Inline threads include a diff excerpt when the referenced revision can be verified. For supported file types, excerpts and suggested changes use syntax colors while keeping their `+`/`−` markers. To highlight a Markdown code block in a comment, specify its language after the opening backticks.
   In a GitLab MR, **Reviewed by me** beside the request number marks your own
@@ -117,7 +117,9 @@ Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (node
 
 When an unchanged text file from **All files** is active in **Changes**, the Review search icon or **Cmd/Ctrl+F** searches only that file. Markdown search follows **Source** or **Preview**. **Search entire MR** searches changed files by default.
 
-![Search matches inside the current Review section](../assets/screenshots/review-keyboard-search.webp)
+![Search across the MR’s changed files](../assets/screenshots/review-keyboard-search.webp)
+
+![A minimized search stays in the MR toolbar while reviewing code](../assets/screenshots/review-minimized-search.webp)
 
 In the **Changes** tab of a GitLab MR on origin, supported binary images show directly in Diff. Added or deleted images show only their available side. Choose **Text** or **Image** for SVG. An unavailable or oversized image shows a message instead of an empty viewer.
 

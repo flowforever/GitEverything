@@ -213,27 +213,27 @@ export function PrCommitDetail({
         focusHost.current = node;
       }}
       tabIndex={-1}
-      className="flex h-full flex-col outline-none"
+      className="ge-commit-detail flex h-full min-h-0 flex-col outline-none"
     >
-      <header className="space-y-1 border-b px-4 py-3">
+      <header className="ge-commit-header ge-commit-header-remote">
         <Button
           variant="ghost"
           size="sm"
           onClick={onBack}
           aria-label="Back to commits"
-          className="-ml-2 h-7 text-muted-foreground hover:text-foreground"
+          className="ge-commit-back h-7 justify-self-start text-muted-foreground hover:text-foreground"
         >
           ‹ Commits
         </Button>
-        <h2 className="text-sm font-medium">
+        <h2 className="ge-commit-subject text-sm font-medium">
           <ReviewJiraText text={commit.headline} />
         </h2>
         {commit.messageBody && (
-          <pre className="max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
+          <pre className="ge-commit-body max-h-24 overflow-y-auto font-mono text-xs whitespace-pre-wrap text-muted-foreground">
             <ReviewJiraText text={commit.messageBody} />
           </pre>
         )}
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="ge-commit-meta flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="flex size-4 items-center justify-center rounded-full bg-muted text-[9px] uppercase">
             {commit.author.slice(0, 1)}
           </span>

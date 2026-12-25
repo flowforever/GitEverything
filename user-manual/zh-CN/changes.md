@@ -2,9 +2,9 @@
 
 目录树中，同一显示层级的文件与文件夹图标对齐（包括合并显示的目录路径）。缩进与细目录引导线随面板宽度调整。名称超长时仅在末尾显示省略号，悬停可查看完整路径。选中文件使用背景高亮，不再显示左侧粗线。
 
-![Changes 中的代码差异和收起的提交表单](../assets/screenshots/core-changes.webp)
+![Changes 中的文件选择、按行暂存与代码 Diff](../assets/screenshots/core-changes.webp)
 
-![Tools 中的编辑器、终端和历史入口](../assets/screenshots/changes-tools-01543.webp)
+![Tools 中的历史、文件管理器和终端入口](../assets/screenshots/changes-tools-01543.webp)
 
 在 **工具 → 代码与历史** 可以用已配置的编辑器打开当前工作树、在终端打开，或选择 **查看历史**。未配置编辑器时会显示 **在文件管理器中显示**。即使有未提交的改动，这些操作也能使用，且始终针对当前标签页的工作树。
 

@@ -29,7 +29,10 @@ activity from Codex and Claude Code.
   strip; the tray also catches recently completed edits.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
-  Customize the top-row Tools menu, and use Full file to see context around
+  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance.
+  Floating vertical navigation, native interface typography, and compact review
+  toolbars keep the workbench focused on your code. Customize the top-row
+  Tools menu, and use Full file to see context around
   supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging between files.
   Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
@@ -39,7 +42,21 @@ activity from Codex and Claude Code.
 
 ![GitEverything Changes follows two files after a sample Codex edit](user-manual/assets/demos/follow-latest.gif)
 
-*GitEverything 0.15.62 interface with sample hook events and diff data.*
+*Actual GitEverything interface with synthetic Codex edit events, Git-confirmed file changes and their diffs.*
+
+## Workspace layouts
+
+Use **Settings → Appearance → Workspace layout** to switch between Horizontal,
+Expanded vertical and Compact vertical tabs. The following screenshots are actual
+GitEverything views using synthetic repository and MR data.
+
+**Expanded vertical tabs**
+
+![My Works with expanded floating navigation, work queues, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+
+**Compact vertical tabs**
+
+![My Works with the compact icon rail and the same grouped merge requests](user-manual/assets/readme/workspace-compact.webp)
 
 ## Install
 

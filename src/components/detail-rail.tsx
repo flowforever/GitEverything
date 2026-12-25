@@ -14,6 +14,7 @@ import {
 import { usePanelActive } from "@/components/panel-portal";
 import { ResizeSeparator } from "@/components/resize-separator";
 import { Button } from "@/components/ui/button";
+import "@/features/diff/diff-toolbar.css";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import type { AppSettings } from "@/lib/settings/api";
@@ -29,6 +30,8 @@ import { cn } from "@/lib/utils";
 // Below this the surrounding pane can't hold the 288px rail plus a diff wide
 // enough to read, so the rail is forced to its strip whatever the preference.
 const RAIL_MIN_CONTAINER_PX = 512;
+// The row's two 6px insets and 8px gap belong to the shell, not the diff.
+const DETAIL_ROW_GUTTER_PX = 20;
 
 // Names the landmark when the caller's own label belongs to a list role nested
 // inside it — one name per element, or landmark navigation announces it twice.
@@ -46,7 +49,7 @@ const RailWidthContext = createContext<number | null>(null);
 export function DetailRailRow({ children }: { children: ReactNode }) {
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   return (
-    <div ref={measureRef} className="flex min-h-0 min-w-0 flex-1">
+    <div ref={measureRef} className="ge-detail-row flex min-h-0 min-w-0 flex-1">
       <RailWidthContext value={width}>{children}</RailWidthContext>
     </div>
   );
@@ -84,7 +87,7 @@ export function DetailRail({
   const setWidth = useDiffLayoutStore((s) => s.setFileRailWidth);
   const maxWidth =
     rowWidth !== null && rowWidth > 0
-      ? Math.min(560, Math.max(0, rowWidth - 224))
+      ? Math.min(560, Math.max(0, rowWidth - 224 - DETAIL_ROW_GUTTER_PX))
       : 560;
   const minWidth = Math.min(160, maxWidth);
   const width = Math.round(
@@ -185,13 +188,13 @@ export function DetailRail({
         ref={railRef}
         aria-label={role ? LANDMARK_LABEL : ariaLabel}
         className={cn(
-          "gd-workspace-list-rail flex w-7 shrink-0 flex-col items-center border-r",
+          "gd-workspace-list-rail ge-file-list-rail flex w-7 shrink-0 flex-col items-center",
           className,
         )}
       >
-        {/* Same h-7 box as the expanded header strip, so the button doesn't
+        {/* Same toolbar box as the expanded header strip, so the button doesn't
             shift vertically as the rail toggles. */}
-        <div className="flex h-7 shrink-0 items-center">
+        <div className="ge-file-list-toolbar flex shrink-0 items-center">
           <Button
             ref={toggleRef}
             type="button"
@@ -216,12 +219,12 @@ export function DetailRail({
       id={railId}
       aria-label={role ? LANDMARK_LABEL : ariaLabel}
       className={cn(
-        "gd-workspace-list-rail relative flex min-w-0 shrink-0 flex-col border-r",
+        "gd-workspace-list-rail ge-file-list-rail relative flex min-w-0 shrink-0 flex-col",
         className,
       )}
       style={{ width }}
     >
-      <div className="flex h-7 shrink-0 items-center justify-end gap-2 border-b px-0.5">
+      <div className="ge-file-list-toolbar flex shrink-0 items-center justify-end gap-2 border-b px-0.5">
         {/* `pl-2.5` on top of the row's `px-0.5` puts the header's text column on
             the same 12px inset as the `px-3` rows below it. */}
         {header ? (

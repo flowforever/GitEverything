@@ -449,8 +449,11 @@ a repository or Review tab and choose **Close Tab**. A normal click only switche
 tabs. Change the shortcut in **Settings → Keyboard**.
 
 In all three layouts, a repository name and MR numbers for the same remote
-share a path-based color. The current tab also shows a tinted background and
-border. Local-only repositories keep the default color.
+share a path-based color. The current project tab shows a tinted background.
+Vertical and Compact layouts use a softly tinted floating sidebar, while
+Horizontal keeps tabs in the title bar. The workbench uses system interface
+type with monospaced source code. Switching screens replaces the old view
+without overlapping text. Local-only repositories stay neutral.
 
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
 tab strip. Selecting the same MR again focuses its window. Use **Move to Main
@@ -4810,7 +4813,7 @@ another work tab leaves Settings open, and closing or switching away still check
 unsaved changes. Close the active Settings tab with {{kbd:work-close-review}}.
 The sidebar groups
 sections into Application, Git & tools{{ai}}, AI & automation{{/ai}}, and Help. Appearance
-changes such as theme, language, and zoom apply immediately. Leaving Settings with
+changes such as theme, language, zoom and workspace layout apply immediately. Leaving Settings with
 unsaved changes asks to save or discard first, whether you close the Settings tab or leave through
 {{key:escape}}, the command palette, a shortcut, a notification, or by opening a
 repository. A move made while a save is still writing waits for it and continues once it
@@ -4840,7 +4843,10 @@ Sections:
   with **Try again** and **Reload** available if a view crashes. If changes made offline
   are still waiting to send, quitting from the tray or closing the window with the tray
   option off asks before discarding them.
-- **Appearance** — **Interface language** switches the desktop interface between
+- **Appearance** — **Workspace layout** selects **Horizontal tabs**,
+  **Expanded vertical tabs**, or **Compact vertical tabs** without closing tabs.
+  It is the same saved preference as the title-bar layout button, so the selected
+  setting always matches that button. **Interface language** switches the desktop interface between
   **System**, **English**, and **简体中文** without a restart. Untranslated app strings
   stay in English; repository data, comments, and tool output are unchanged.
   The ten **Light themes** share white surfaces and differ by accent color.

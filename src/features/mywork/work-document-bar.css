@@ -36,7 +36,7 @@
   flex: 0 0 1px;
   height: 23px;
   margin-inline: 2px;
-  background: var(--border);
+  background: transparent;
 }
 
 .work-titlebar-rail {
@@ -126,8 +126,8 @@
   gap: 4px;
   min-width: 0;
   padding: 0 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--workbench-base, var(--background));
+  border-bottom: 0;
+  background: var(--ge-shell);
 }
 
 .work-vertical-chrome-title {
@@ -146,20 +146,28 @@
   align-self: stretch;
 }
 
-.work-vertical-tabs {
+.work-document-strip.work-vertical-tabs {
   display: flex;
-  flex: 0 0 min(var(--work-rail-width, 256px), max(144px, calc(100% - 360px)));
+  flex: 0 0 min(var(--work-rail-width, 256px), max(144px, calc(100% - 380px)));
   flex-direction: column;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border-inline-end: 1px solid var(--border);
-  background: color-mix(in oklab, var(--muted) 48%, var(--background));
+  margin: 6px 9px 10px 10px;
+  border: 0;
+  border-radius: var(--ge-rail-radius);
+  background: linear-gradient(
+    160deg,
+    var(--ge-rail-tint),
+    var(--sidebar) 48%,
+    var(--ge-rail-tint-end)
+  );
+  box-shadow: var(--ge-rail-shadow);
 }
 
 .work-vertical-tabs[data-collapsed] {
   z-index: 2;
-  flex-basis: 48px;
+  flex-basis: 58px;
   overflow: visible;
 }
 
@@ -220,7 +228,7 @@
   background: transparent;
   margin: 0 0 5px 9px;
   padding: 6px 0 5px;
-  border-block: 1px solid var(--border);
+  border-block: 1px solid var(--ge-line);
 }
 
 .work-sidebar-queues .work-queue-button {
@@ -243,13 +251,13 @@
 }
 
 .work-vertical-tabs .work-titlebar-document.is-current {
-  height: auto;
-  min-height: 38px;
+  height: 32px;
+  min-height: 32px;
 }
 
 .work-vertical-tabs .work-titlebar-document.is-current [role="tab"] {
-  min-height: 36px;
-  padding-block: 4px;
+  min-height: 32px;
+  padding-block: 2px;
 }
 
 .work-vertical-tabs[data-collapsed]
@@ -270,10 +278,10 @@
 
 .work-compact-mr-id {
   display: block;
-  max-width: 32px;
+  max-width: 42px;
   overflow: hidden;
   color: var(--foreground);
-  font-size: 10px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: center;
@@ -282,7 +290,7 @@
 }
 
 .work-compact-mr-id[data-wide] {
-  font-size: 8.5px;
+  font-size: 10px;
 }
 
 .work-titlebar-document.is-current .work-compact-mr-id {
@@ -427,11 +435,78 @@
 }
 
 .work-titlebar-document.is-current[data-repo-color] {
-  border-color: color-mix(in oklab, var(--work-tab-project) 52%, var(--border));
+  border-color: transparent;
   background: color-mix(
     in oklab,
-    var(--work-tab-project) 12%,
-    var(--background)
+    var(--work-tab-project) 11%,
+    var(--ge-surface)
   );
   color: var(--foreground);
+}
+
+/* Floating navigation retains the same accessible tabs, scrolling, resizer,
+   context menus and drag regions. Only its chrome is recessed from the workbench. */
+.work-titlebar-tabs:not([data-vertical]) {
+  border: 0;
+  background: var(--ge-shell);
+}
+
+.work-document-strip:not([data-vertical]) .work-titlebar-rail {
+  border-radius: var(--ge-panel-radius);
+  background: var(--ge-subtle);
+  padding-inline: 4px;
+}
+
+.work-document-strip .work-document-pill {
+  border-radius: var(--ge-control-radius);
+}
+
+.work-vertical-fixed-row > .work-document-pill.is-current {
+  border-color: transparent;
+  background: var(--ge-rail-selected);
+  color: var(--ge-rail-selected-fg);
+}
+
+.work-document-strip:not([data-vertical]) .work-titlebar-document.is-current {
+  background: var(--ge-surface);
+  border-color: var(--ge-line);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+}
+
+.work-vertical-tabs .work-titlebar-document.is-current {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--primary) 9%, var(--ge-surface));
+}
+
+.work-vertical-tabs[data-collapsed] .work-titlebar-document {
+  background: color-mix(in oklab, var(--ge-surface) 45%, transparent);
+}
+
+.work-vertical-tabs[data-collapsed] .work-titlebar-document.is-current {
+  background: color-mix(in oklab, var(--primary) 13%, var(--ge-surface));
+}
+
+.work-vertical-tabs[data-collapsed] .work-vertical-fixed {
+  padding-inline: 5px;
+}
+
+.work-vertical-tabs[data-collapsed] .work-vertical-scroll {
+  padding-inline: 5px;
+}
+
+.work-titlebar-document [role="tab"] {
+  border-radius: var(--ge-control-radius);
+}
+
+.work-queue-flyout {
+  border-color: var(--ge-line);
+  border-radius: var(--ge-panel-radius);
+  box-shadow: var(--ge-popup-shadow);
+}
+
+@media (width < 560px) {
+  .work-vertical-tabs {
+    margin-inline: 5px;
+    margin-block-start: 3px;
+  }
 }

@@ -1,0 +1,677 @@
+// Exercise the production Tailwind stylesheet and real Base UI portal geometry
+// in Chromium; jsdom cannot detect viewport-height stretching or clipping.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { build } from "vite";
+
+const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
+// A persistent output directory makes it possible to reuse a successful
+// production build if the browser runtime itself is unavailable.
+const savedDist = process.env.GE_REVIEW_FIXTURE_DIST;
+const dist = savedDist ? path.resolve(savedDist) : path.join(scratch, "dist");
+let server;
+let chrome;
+let socket;
+
+async function until(fn, what, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await fn();
+    if (value) return value;
+    await delay(50);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+// Only localhost test fixtures are served; refuse any path outside the build.
+const mime = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+};
+try {
+  if (process.env.GE_REVIEW_REUSE === "1") {
+    assert.ok(savedDist, "GE_REVIEW_REUSE needs GE_REVIEW_FIXTURE_DIST");
+    await readFile(path.join(dist, "test/apple-review-browser/fixture.html"));
+  } else {
+    await build({
+      base: "./",
+      build: {
+        outDir: dist,
+        emptyOutDir: !savedDist,
+        copyPublicDir: false,
+        rolldownOptions: {
+          input: path.resolve("test/apple-review-browser/fixture.html"),
+        },
+      },
+    });
+    if (savedDist) console.log(`Saved review fixture build: ${dist}`);
+  }
+
+  server = createServer(async (req, res) => {
+    try {
+      const requested = new URL(req.url, "http://127.0.0.1").pathname;
+      const file = path.resolve(dist, "." + decodeURIComponent(requested));
+      if (!file.startsWith(dist + path.sep)) throw new Error("outside build");
+      const bytes = await readFile(file);
+      res.writeHead(200, {
+        "content-type": mime[path.extname(file)] ?? "application/octet-stream",
+      });
+      res.end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const fixture = `http://127.0.0.1:${server.address().port}/test/apple-review-browser/fixture.html`;
+
+  // The Ubuntu frontend runner has Google Chrome; CHROME_BIN also supports a
+  // locally installed Chromium/headless-shell binary.
+  chrome = spawn(
+    process.env.CHROME_BIN || "google-chrome",
+    [
+      "--headless",
+      "--no-sandbox",
+      "--no-zygote",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-proxy-server",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${path.join(scratch, "profile")}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+  let browserError;
+  let stderr = "";
+  chrome.on("error", (error) => {
+    browserError = error;
+  });
+  chrome.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-16384);
+  });
+  const debuggerUrl = await until(() => {
+    if (browserError) throw browserError;
+    if (chrome.exitCode !== null) throw new Error(`Chrome exited: ${stderr}`);
+    return stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1];
+  }, "Chrome DevTools");
+  const targets = await (
+    await fetch(`http://${new URL(debuggerUrl).host}/json/list`)
+  ).json();
+  const page = targets.find((target) => target.type === "page");
+  assert.ok(page, "Chrome did not start a test page");
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let id = 0;
+  const requests = new Map();
+  socket.addEventListener("message", ({ data }) => {
+    const reply = JSON.parse(data);
+    const request = requests.get(reply.id);
+    if (!request) return;
+    requests.delete(reply.id);
+    if (reply.error) request.reject(new Error(JSON.stringify(reply.error)));
+    else request.resolve(reply.result);
+  });
+  function send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const next = ++id;
+      const timeout = setTimeout(() => {
+        requests.delete(next);
+        reject(new Error(`CDP timed out: ${method}`));
+      }, 15000);
+      requests.set(next, {
+        resolve: (value) => {
+          clearTimeout(timeout);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        },
+      });
+      socket.send(JSON.stringify({ id: next, method, params }));
+    });
+  }
+  async function evaluate(expression) {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+    return result.value;
+  }
+
+  const measure = `(() => {
+    const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
+    const rail = document.querySelector(".ge-file-list-toolbar");
+    const nav = document.querySelector(".review-workbench-nav");
+    const file = [...document.querySelectorAll("[data-review-file-header], [data-diff-path-row]")].find(e => e.getBoundingClientRect().height > 0);
+    const code = document.querySelector("[data-mr-review-scroller]");
+    if (!rail || !nav || !file || !code) return null;
+    const buttons = [...file.querySelectorAll("button")].filter(e => e.getBoundingClientRect().width > 0).map(e => {
+      const r = rect(e); const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      return { label:e.getAttribute("aria-label") || e.title || e.textContent, ...r, hit:e.disabled || e.getAttribute("aria-disabled") === "true" || e.contains(hit) };
+    });
+    const visibleRows = new Set([...code.querySelectorAll("tr[data-line]")].map(e => e.getBoundingClientRect()).filter(r => r.height > 0 && r.bottom <= innerHeight && r.y >= Math.max(rect(code).y,0)).map(r => Math.round(r.y)));
+    return { visibleRows:visibleRows.size, rail:rect(rail), nav:rect(nav), file:rect(file), code:rect(code), visibleCodeHeight:Math.min(rect(code).bottom,innerHeight)-Math.max(rect(code).y,0), buttons, bodyWidth:document.body.scrollWidth, viewport:innerWidth, diffRows:code.querySelectorAll("tr[data-line]").length };
+  })()`;
+  const output = process.env.GE_REVIEW_SCREENSHOT_DIR;
+  if (output) await mkdir(output, { recursive: true });
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+  ]) {
+    for (const mode of ["mr", "shared"]) {
+      for (const layout of ["vertical", "compact"]) {
+        for (const theme of ["light", "dark"]) {
+          const url = fixture + `?mode=${mode}&layout=${layout}&theme=${theme}`;
+          await send("Emulation.setDeviceMetricsOverride", {
+            width,
+            height,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          const result = await send("Page.navigate", { url });
+          assert.ok(!result.errorText, result.errorText);
+          await until(
+            () =>
+              evaluate(
+                `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded"`,
+              ),
+            url,
+          );
+          const box = await until(
+            async () => {
+              const observed = await evaluate(measure);
+              return observed?.diffRows > 0 && observed;
+            },
+            `rendered diff: ${url}`,
+            30000,
+          );
+          if (output) {
+            const capture = await send("Page.captureScreenshot", {
+              format: "png",
+            });
+            await writeFile(
+              path.join(
+                output,
+                `review-${mode}-${layout}-${theme}-${width}.png`,
+              ),
+              Buffer.from(capture.data, "base64"),
+            );
+          }
+          assert.ok(
+            Math.abs(box.rail.y - box.file.y) <= 2,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            Math.abs(box.rail.height - box.file.height) <= 2,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.file.height <= 34 && box.nav.height <= 36,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.file.right <= width + 1 && box.bodyWidth <= width + 1,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.visibleCodeHeight >= height * 0.65,
+            JSON.stringify(box),
+          );
+          assert.ok(
+            box.buttons.every(
+              (b) =>
+                b.x >= box.file.x - 1 &&
+                b.right <= box.file.right + 1 &&
+                b.y >= box.file.y - 1 &&
+                b.bottom <= box.file.bottom + 1 &&
+                b.hit,
+            ),
+            JSON.stringify(box),
+          );
+          console.log(
+            `${width}x${height} ${mode} ${layout} ${theme}: nav=${box.nav.height}px header=${box.file.height}px rail=${box.rail.height}px code=${box.visibleCodeHeight}px visibleRows=${box.visibleRows} controls=${box.buttons.length}`,
+          );
+        }
+      }
+    }
+  }
+  // Stress the same production controls with a docked chat and two independently
+  // minimized global searches. Keep the ordinary no-chat assertions above intact.
+  const clickLabel = async (label) => {
+    const selector = `button[aria-label=${JSON.stringify(label)}]`;
+    await until(
+      () => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`),
+      label,
+    );
+    await evaluate(
+      `(() => { const control = document.querySelector(${JSON.stringify(selector)}); control.scrollIntoView({block:"nearest",inline:"nearest"}); control.click(); })()`,
+    );
+  };
+  for (const [width, height] of [
+    [1440, 1000],
+    [1024, 768],
+  ]) {
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=docked&layout=${layout}&theme=light`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await until(
+        () =>
+          evaluate(
+            `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && !!document.querySelector(".review-workbench-chat-header")`,
+          ),
+        `docked chat: ${url}`,
+        30000,
+      );
+      const baseline = await until(
+        async () => {
+          const observed = await evaluate(measure);
+          return observed?.diffRows > 0 && observed;
+        },
+        "docked code before searches",
+        30000,
+      );
+      for (const [index, query] of ["workspace", "package"].entries()) {
+        await clickLabel("Search");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('input[type="search"][aria-label="Search MR changes"]')`,
+            ),
+          "search input",
+        );
+        await evaluate(
+          `document.querySelector('input[type="search"][aria-label="Search MR changes"]').focus()`,
+        );
+        await send("Input.insertText", { text: query });
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector('input[type="search"][aria-label="Search MR changes"]')?.value === ${JSON.stringify(query)}`,
+            ),
+          `query ${query}`,
+        );
+        await clickLabel("Minimize search");
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector("[data-minimized-count]")?.dataset.minimizedCount === "${index + 1}"`,
+            ),
+          `retained search ${query}`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `!document.querySelector('input[type="search"][aria-label="Search MR changes"]')`,
+            ),
+          "search dialog closed",
+        );
+      }
+      const box = await evaluate(measure);
+      const assembly = await evaluate(`(() => {
+        const nav = document.querySelector(".review-workbench-nav");
+        const meta = nav.querySelector(".review-workbench-nav-meta");
+        const rect = e => e.getBoundingClientRect();
+        const navBox = rect(nav);
+        const chat = document.querySelector(".review-workbench-chat-header");
+        const inspectText = e => e && {text:e.textContent,width:e.clientWidth,fullWidth:e.scrollWidth};
+        const source = inspectText(meta.querySelector(".review-workbench-nav-branch-source > span:first-child"));
+        const target = inspectText(meta.querySelector(".review-workbench-nav-branch-target > span:first-child"));
+        const author = inspectText(meta.querySelector(".review-workbench-nav-author > span:last-child"));
+        // At a narrower viewport the existing toolbar can scroll horizontally
+        // instead of wrapping. Test every essential control in its visible seat.
+        const controls = [...nav.querySelectorAll("button")];
+        const reachable = controls.map(e => {
+          e.scrollIntoView({block:"nearest",inline:"nearest"});
+          const r = rect(e), hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {label:e.getAttribute("aria-label") || e.textContent, ok:r.width>0 && r.y>=navBox.y-1 && r.bottom<=navBox.bottom+1 && (e.disabled || e.getAttribute("aria-disabled") === "true" || e.contains(hit))};
+        });
+        nav.scrollLeft = 0;
+        nav.querySelector(".review-workbench-nav-tabs").scrollLeft = 0;
+        return { compact:meta.hasAttribute("data-compact"), source,target,author, reachable, chatTop:rect(chat).y, chatHeight:rect(chat).height, overflow:!!nav.querySelector('button[aria-label="More minimized searches"]') };
+      })()`);
+      if (output) {
+        const capture = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(output, `review-docked-${layout}-${width}.png`),
+          Buffer.from(capture.data, "base64"),
+        );
+      }
+      assert.ok(
+        Math.abs(assembly.chatTop - box.nav.y) <= 2 &&
+          Math.abs(assembly.chatHeight - box.nav.height) <= 2,
+        JSON.stringify(assembly),
+      );
+      assert.ok(
+        box.nav.height <= 36 &&
+          box.file.height <= 34 &&
+          Math.abs(box.file.y - box.rail.y) <= 2,
+        JSON.stringify(box),
+      );
+      assert.ok(
+        Math.abs(box.visibleCodeHeight - baseline.visibleCodeHeight) <= 2 &&
+          Math.abs(box.visibleRows - baseline.visibleRows) <= 1 &&
+          box.visibleCodeHeight >= height * 0.65,
+        JSON.stringify({ baseline, box }),
+      );
+      assert.ok(
+        box.bodyWidth <= width + 1 && box.file.right <= width + 1,
+        JSON.stringify(box),
+      );
+      for (const label of [
+        "Conversation",
+        "Commits",
+        "Changes (4)",
+        "Review",
+        "Search",
+        "Open locally",
+        "MR Link",
+        "Copy MR Link",
+      ]) {
+        assert.ok(
+          assembly.reachable.some((c) => c.label === label && c.ok),
+          JSON.stringify(assembly),
+        );
+      }
+      assert.ok(
+        assembly.reachable.every((c) => c.ok),
+        JSON.stringify(assembly),
+      );
+      if (assembly.compact) {
+        await clickLabel("Author and branches");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label="Copy source branch name"]')`,
+            ),
+          "full branch metadata",
+        );
+        assert.ok(
+          await evaluate(
+            `document.querySelector(".review-workbench-nav-branch-full > span:first-child")?.textContent === "feat/workspace-navigation/resolver-and-package-source-mapping" && !!document.querySelector('button[aria-label="Copy target branch name"]')`,
+          ),
+          "compact metadata preserves branch and copy actions",
+        );
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+      } else {
+        assert.ok(
+          assembly.source &&
+            assembly.target &&
+            assembly.author &&
+            assembly.target.width >= assembly.target.fullWidth - 1 &&
+            assembly.author.width >= assembly.author.fullWidth - 1,
+          JSON.stringify(assembly),
+        );
+        // The source can fit in wide contexts; if constrained it is the only
+        // inline label permitted to truncate before the compact popover takes over.
+      }
+      if (assembly.overflow) {
+        await clickLabel("More minimized searches");
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label^="Restore search:"]')`,
+            ),
+          "overflow search restore",
+        );
+      }
+      for (const term of ["workspace", "package"]) {
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('button[aria-label="Restore search: ${term}"]')`,
+            ),
+          `retained ${term}`,
+        );
+      }
+      console.log(
+        `${width}x${height} docked ${layout}: nav=${box.nav.height}px chat=${assembly.chatHeight}px file=${box.file.height}px code=${box.visibleCodeHeight}px visibleRows=${baseline.visibleRows}->${box.visibleRows} metadata=${assembly.compact ? "compact" : "inline"} overflow=${assembly.overflow}`,
+      );
+    }
+  }
+
+  // A timeout should distinguish the actual store initialization from a tab
+  // selector or render failure. This browser loads only local synthetic data.
+  async function waitForDocumentation(fn, description, timeout = 30000) {
+    try {
+      return await until(fn, description, timeout);
+    } catch (error) {
+      const observed = await evaluate(`(() => {
+        const root = document.getElementById("root");
+        const tabs = [...document.querySelectorAll("[data-work-document]")].map(el => ({
+          kind: el.getAttribute("data-document-kind"),
+          label: el.querySelector('button[role="tab"]')?.getAttribute("aria-label"),
+          selected: el.querySelector('button[role="tab"]')?.getAttribute("aria-selected"),
+        }));
+        return {
+          url: location.pathname + location.search,
+          initialization: root?.dataset.fixtureInit ?? null,
+          activeMr: root?.dataset.fixtureActiveMr ?? null,
+          repository: root?.dataset.fixtureRepository ?? null,
+          mrCount: root?.dataset.fixtureMrCount ?? null,
+          chatReady: !!document.querySelector(".review-workbench-chat-header"),
+          conversationReady: !!document.querySelector(".review-conversation-content"),
+          tabs,
+        };
+      })()`);
+      throw new Error(`${error.message}; observed fixture: ${JSON.stringify(observed)}`, { cause: error });
+    }
+  }
+
+  // Opt-in documentation captures only after the normal geometry checks pass.
+  // The real shell replaces the ordinary fixture's size-only rail. The pages
+  // use synthetic local data; no forge requests or chat submissions are made.
+  const docs = process.env.GE_REVIEW_DOCS_SCREENSHOT_DIR;
+  if (docs) {
+    await mkdir(docs, { recursive: true });
+    const capture = async (name) => {
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(docs, name + ".png"), Buffer.from(image.data, "base64"));
+    };
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=docked&layout=${layout}&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await waitForDocumentation(
+        () => evaluate(`location.href === ${JSON.stringify(url)} &&
+          document.getElementById("root")?.dataset.fixtureInit === "ready" &&
+          !!document.querySelector('[data-document-kind="repository"]') &&
+          document.querySelectorAll('[data-document-kind="mr"]').length === 2 &&
+          !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+          !!document.querySelector(".review-workbench-chat-header")`),
+        "documentation shell " + layout,
+        30000,
+      );
+      const box = await until(async () => {
+        const observed = await evaluate(measure);
+        return observed?.diffRows > 0 && observed;
+      }, "documentation code", 30000);
+      assert.ok(
+        Math.abs(box.rail.y - box.file.y) <= 2 &&
+          Math.abs(box.rail.height - box.file.height) <= 2 &&
+          box.file.height <= 34 && box.nav.height <= 36 &&
+          box.file.right <= 1441 && box.bodyWidth <= 1441 &&
+          box.visibleCodeHeight >= 650 &&
+          box.buttons.every((button) => button.hit),
+        JSON.stringify(box),
+      );
+      await capture(`mr-changes-${layout}`);
+      // Actual search interaction (do not select a fixture-only navigation result).
+      await evaluate('document.querySelector(".review-workbench-nav button[aria-label=Search]").click()');
+      await until(() => evaluate('!!document.querySelector(\'input[aria-label="Search MR changes"]\')'), "documentation global search");
+      await evaluate('document.querySelector(\'input[aria-label="Search MR changes"]\').focus()');
+      await send("Input.insertText", { text: "workspace" });
+      await until(() => evaluate('document.querySelector(\'input[aria-label="Search MR changes"]\')?.value === "workspace"'), "documentation search term");
+      await until(() => evaluate('!!document.querySelector(\'button[aria-label*="workspace"]\')'), "documentation search results");
+      await capture(`mr-global-search-${layout}`);
+      await clickLabel("Minimize search");
+      await until(() => evaluate('!!document.querySelector(\'button[aria-label="Restore search: workspace"]\') && !document.querySelector(\'input[aria-label="Search MR changes"]\')'), "documentation retained search");
+      await capture(`mr-minimized-search-${layout}`);
+      // Exercise the real AI agent picker without selecting an agent or sending data.
+      await clickLabel("Agent");
+      await until(() => evaluate('!!document.querySelector(\'[role="listbox"]\') && [...document.querySelectorAll(\'[role="option"]\')].some(e => e.textContent.includes("Codex"))'), "documentation agent picker");
+      await capture(`mr-chat-agent-picker-${layout}`);
+    }
+  }
+
+
+  // Independent opt-in: the full production RemotePrView, not an imitation of
+  // its Conversation content. Withhold capture when any required text is missing.
+  const conversationDocs = process.env.GE_REVIEW_CONVERSATION_SCREENSHOT_DIR;
+  if (conversationDocs) {
+    await mkdir(conversationDocs, { recursive: true });
+    for (const layout of ["vertical", "compact"]) {
+      const url = fixture + `?mode=conversation&layout=${layout}&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      await waitForDocumentation(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+        document.getElementById("root")?.dataset.fixtureInit === "ready" &&
+        !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+        document.body.innerText.includes("Resolve package sources") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("Resolve workspace packages against the source snapshot") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("The workspace fallback is much clearer now.") &&
+        document.querySelector(".review-conversation-content")?.innerText.includes("Added the fallback check") &&
+        !!document.querySelector('[aria-label="Leave a comment"]') &&
+        !document.querySelector(".review-conversation-content [role=alert]")`),
+        "fully rendered production Conversation " + layout,
+        30000,
+      );
+      const body = await evaluate("document.body.innerText");
+      assert.doesNotMatch(body, /Couldn.t load|Failed to load|Could not load|Unexpected fixture command|Retry refresh/i);
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(conversationDocs, `mr-conversation-${layout}.png`), Buffer.from(image.data, "base64"));
+    }
+  }
+
+
+  // Extra manual figures use the real MR view and the same offline read
+  // contract as Conversation. Do not start an AI run or open a model catalog.
+  const extraDocs = process.env.GE_REVIEW_EXTRA_DOCS_SCREENSHOT_DIR ?? docs;
+  if (extraDocs) {
+    await mkdir(extraDocs, { recursive: true });
+    for (const [mode, filename] of [
+      ["inline-discussion", "review-discussion-01543.png"],
+      ["ai-review", "review-ai-pickers.png"],
+    ]) {
+      const url = fixture + `?mode=${mode}&layout=vertical&theme=light&docs=1`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 1000,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
+      assert.ok(!result.errorText, result.errorText);
+      const sceneReady = mode === "inline-discussion"
+        ? `(() => {
+            const card = document.querySelector("[data-review-inline-discussion]");
+            const marker = document.querySelector('button[aria-label^="Collapse discussion on new line 13"][aria-expanded="true"]');
+            const bounds = card?.getBoundingClientRect();
+            return !!marker && !!card?.querySelector('button[data-thread-id="fixture-inline-discussion"][aria-expanded="true"]') &&
+              card.innerText.includes("Keep this lookup on the selected workspace snapshot.") &&
+              card.innerText.includes("Agreed. This also covers unbuilt internal packages.") &&
+              !!bounds && bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight;
+          })()`
+        : `(() => {
+            const panel = [...document.querySelectorAll("[data-confirm-host]")].find(el =>
+              el.querySelector('[data-slot="select-trigger"]')?.textContent.includes("Ollama (local)") &&
+              [...el.querySelectorAll("input")].some(input => input.value === "qwen3-coder:30b"));
+            const visible = el => {
+              const r = el?.getBoundingClientRect();
+              return !!r && r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
+            };
+            const buttons = panel ? [...panel.querySelectorAll("button")] : [];
+            return visible(panel?.querySelector('[data-slot="select-trigger"]')) &&
+              visible([...(panel?.querySelectorAll("input") ?? [])].find(input => input.value === "qwen3-coder:30b")) &&
+              buttons.some(b => b.textContent.trim() === "Review" && visible(b)) &&
+              buttons.some(b => b.textContent.trim() === "Security audit" && visible(b));
+          })()`;
+      await waitForDocumentation(() => evaluate(`location.href === ${JSON.stringify(url)} &&
+        document.getElementById("root")?.dataset.fixtureInit === "ready" &&
+        !!document.querySelector('[data-document-kind="mr"] button[aria-selected="true"][aria-label^="!42"]') &&
+        !!document.querySelector('[data-review-section="${mode === "inline-discussion" ? "files" : "review"}"][aria-pressed="true"]') &&
+        (${sceneReady})`),
+        "fully rendered manual figure " + mode,
+        30000,
+      );
+      const body = await evaluate("document.body.innerText");
+      assert.doesNotMatch(body, /Couldn.t load|Failed to load|Could not load|Unexpected fixture command|Retry refresh/i);
+      await evaluate("document.fonts.ready.then(() => true)");
+      await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(extraDocs, filename), Buffer.from(image.data, "base64"));
+    }
+  }
+
+  console.log(
+    "Review and shared diff geometry and pointer reachability passed.",
+  );
+} finally {
+  socket?.close();
+  if (chrome && chrome.exitCode === null) {
+    chrome.kill();
+    await Promise.race([
+      new Promise((resolve) => chrome.once("exit", resolve)),
+      delay(1500),
+    ]);
+  }
+  server?.closeAllConnections();
+  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 3,
+    retryDelay: 150,
+  });
+}

@@ -1108,12 +1108,12 @@ export function MyWorkScreen({
         "my-work-queues shrink-0",
         verticalTabs
           ? "work-sidebar-queues"
-          : "w-32 overflow-y-auto overscroll-y-contain border-r px-2 py-5 sm:w-[12rem] sm:px-3 lg:w-[15.625rem] lg:py-6",
+          : "w-32 overflow-y-auto overscroll-y-contain px-2 py-3 sm:w-[12rem] sm:px-3 lg:w-[15.625rem] lg:py-4",
       )}
     >
       <p
         className={cn(
-          "px-2.5 font-mono text-[10px] font-semibold tracking-wide text-muted-foreground uppercase",
+          "px-2.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase",
           verticalTabs ? "pb-2" : "pb-3 sm:pb-4",
         )}
       >
@@ -1164,10 +1164,10 @@ export function MyWorkScreen({
         ? active && !queuePicker && queueHost && createPortal(queues, queueHost)
         : queues}
       <section
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-3 pt-3 sm:px-5 sm:pt-4 lg:px-6"
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-3 py-3 sm:px-5 lg:px-6"
         aria-label={t("My Work")}
       >
-        <h1 className="sr-only">My Work</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t("My Work")}</h1>
         <header
           className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2"
           role="group"
@@ -2097,9 +2097,7 @@ function MyWorkRow({
       className={cn(
         showMrStatuses ? WORK_MR_ROW_COLUMNS : WORK_ROW_COLUMNS,
         "min-h-[52px] w-full items-center gap-2 border-b px-3 py-1.5 text-left text-xs",
-        active
-          ? "work-row-current bg-accent text-accent-foreground shadow-[inset_3px_0_var(--color-ring)]"
-          : "hover:bg-muted/60",
+        active ? "work-row-current" : "hover:bg-muted/60",
       )}
     >
       <span className="flex min-w-0 items-start gap-2.5">

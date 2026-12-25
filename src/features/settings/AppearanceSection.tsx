@@ -35,6 +35,10 @@ import { useZoom } from "@/lib/zoom/use-zoom";
 import { resetZoom, stepZoom } from "@/lib/zoom/zoom";
 import { LanguagePreferenceRow } from "./LanguagePreferenceRow";
 import { SettingsGroup, SettingsRow } from "./SettingsLayout";
+import {
+  WorkTabLayoutPicker,
+  type WorkTabLayoutPickerProps,
+} from "./WorkTabLayoutPicker";
 
 // The buttons sit in plain wrapper spans, so ButtonGroup's data-slot border
 // collapse never engages: each child after the first overlaps its neighbour's
@@ -46,7 +50,11 @@ const GROUP_FOLLOWER = "relative -ml-px focus-within:z-10";
  * by this control (not the bulk Save bar), mirroring `diffViewMode`: it persists
  * and applies the class immediately, so picking a theme previews it live.
  */
-export function AppearanceSection() {
+export function AppearanceSection({
+  layoutPicker,
+}: {
+  layoutPicker?: WorkTabLayoutPickerProps;
+} = {}) {
   const t = useT();
   const settings = useSettings();
   const applyTheme = useApplyTheme();
@@ -67,7 +75,7 @@ export function AppearanceSection() {
       <SettingsGroup title={t("Theme")}>
         <SettingsRow
           control={
-            <div className="w-68">
+            <div className="w-68 max-w-full">
               <Select
                 items={THEME_ORDER.map((value) => ({
                   value,
@@ -134,6 +142,7 @@ export function AppearanceSection() {
           )}
         </SettingsRow>
       </SettingsGroup>
+      {layoutPicker && <WorkTabLayoutPicker {...layoutPicker} />}
       <SettingsGroup title={t("Interface")}>
         <LanguagePreferenceRow />
         <InterfaceZoomRow />

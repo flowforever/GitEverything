@@ -20,6 +20,8 @@ Before the search box, choose **Open**, **Merged**, or **Closed** to filter an M
 
 **My Works** and **Repo → Merge Requests** show the target branch below the timestamp in **Updated**, when the branch is available. The repository list still shows only the selected project.
 
+![Repository Merge Requests with author, status, updated timestamp and target branch](../assets/screenshots/core-merge-requests.webp)
+
 **Local** appears only when the repository has local pull requests. Otherwise, the provider list stays open under a plain label. Use **New → Local pull request…** even when the Local section is hidden.
 
 ## Open from a row or a link

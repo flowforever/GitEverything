@@ -21,6 +21,8 @@ Repo 中的 **Mine** 是分配给我或请求我评审，不等于「我发起�
 
 **My Works** 和 **Repo → Merge Requests** 都在最后的**更新时间**列显示目标分支，放在时间下方。没有分支数据时不显示。Repo 列表仍只显示当前项目。
 
+![Repo Merge Requests 列表中的作者、状态、更新时间与目标分支](../assets/screenshots/core-merge-requests.webp)
+
 仓库有本地拉取请求时才显示 **Local** 分组。没有本地记录时，远端列表直接显示，平台名称不再是折叠按钮。仍可通过 **New → Local pull request…** 新建本地草稿。
 
 ## 从列表进评审

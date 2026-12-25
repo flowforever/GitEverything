@@ -1187,9 +1187,7 @@ export function WorkDocumentBar({
                           tab.kind === "repository" && "work-tab-project-key",
                           vertical && collapsed
                             ? "sr-only"
-                            : vertical && selected === id
-                              ? "line-clamp-2"
-                              : "min-w-0 truncate",
+                            : "min-w-0 truncate",
                         )}
                       >
                         {title}
@@ -1578,10 +1576,6 @@ export function VerticalWorkTitleBar({
           data-tauri-drag-region=""
         />
       )}
-      <WorkLayoutButton
-        current={collapsed ? "compact" : "vertical"}
-        onClick={onSwitchLayout}
-      />
       <div
         className="work-vertical-chrome-title"
         title={title}
@@ -1600,6 +1594,10 @@ export function VerticalWorkTitleBar({
         </span>
       )}
       <TitleBarUpdateReminder />
+      <WorkLayoutButton
+        current={collapsed ? "compact" : "vertical"}
+        onClick={onSwitchLayout}
+      />
       <button
         type="button"
         className="work-titlebar-more"

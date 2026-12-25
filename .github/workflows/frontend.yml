@@ -30,6 +30,9 @@ on:
       - "src/**"
       - "scripts/**" # the Node-suites step reads these
       - "test/modal-layout-browser/**" # real dialog geometry regression
+      - "test/desktop-layout-browser/**"
+      - "test/apple-repo-browser/**"
+      - "test/apple-review-browser/**"
       - "index.html"
       - "vite.config.ts"
       - "vitest.config.ts"
@@ -78,6 +81,43 @@ jobs:
 
       - name: Validate modal geometry in Chrome
         run: node test/modal-layout-browser/check.mjs
+
+      # The same installed Chrome exercises real components with local synthetic
+      # data. Keep captures for comparing the implemented layout with its design.
+      - name: Validate desktop, repository and review geometry in Chrome
+        env:
+          CHROME_BIN: google-chrome
+          VITE_GITDESKTOP_FORK_STABLE: "1"
+          GE_VISUAL_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
+          GE_DESKTOP_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
+          GE_DESKTOP_REUSE: "1"
+          APPLE_REPO_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
+          APPLE_REPO_REUSE: "1"
+          GE_REVIEW_FIXTURE_DIST: ${{ runner.temp }}/giteverything-fixtures
+          GE_REVIEW_REUSE: "1"
+          GE_DESKTOP_CAPTURE_DIR: ${{ runner.temp }}/giteverything-visuals/desktop
+          APPLE_REPO_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/repo
+          GE_REVIEW_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/review
+          GE_DESKTOP_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/desktop
+          APPLE_REPO_DOCS_DIR: ${{ runner.temp }}/giteverything-visuals/docs/repo
+          GE_REVIEW_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/review
+          GE_REVIEW_CONVERSATION_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/conversation
+        run: |
+          node test/desktop-layout-browser/build-all.mjs
+          status=0
+          node test/desktop-layout-browser/check.mjs || status=1
+          node test/apple-repo-browser/check.mjs || status=1
+          node test/apple-review-browser/check.mjs || status=1
+          exit "$status"
+
+      - name: Retain synthetic visual checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-visual-checks
+          path: ${{ runner.temp }}/giteverything-visuals
+          if-no-files-found: warn
+          retention-days: 7
 
       # Check-only (biome ci never writes); `pnpm lint` locally is --write.
       - name: Lint and format check

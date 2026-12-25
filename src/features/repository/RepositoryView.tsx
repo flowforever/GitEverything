@@ -365,10 +365,12 @@ export function RepositoryView({
   // GitLab reviews belong to their own document, even if a snapshot has a selection.
   const embedsRemotePr =
     detailOnly || (!!gh.data?.provider && gh.data.provider !== "gitlab");
-  const listOnly =
+  const pullListOnly =
     !detailOnly &&
     repoTab === "pulls" &&
     (selectedPr === null || (selectedPr.kind === "remote" && !embedsRemotePr));
+  const tagListOnly = !detailOnly && repoTab === "tags" && selectedTag === null;
+  const listOnly = pullListOnly || tagListOnly;
   const fullPanel =
     repoTab === "worktrees" || repoTab === "projects" || repoTab === "insights";
   const hasSidebar = !detailOnly && !fullPanel && !listOnly;
@@ -765,13 +767,18 @@ export function RepositoryView({
       {/* Outside every TabPanel: a hidden tab's <Activity> pauses effects, and
           the log must follow HEAD for readers on whichever tab is shown. */}
       <StatusLogSync key={repoPath} repoPath={repoPath} />
-      <div ref={splitRef} className="repo-workbench-split flex min-h-0 flex-1">
+      <div
+        ref={splitRef}
+        className="repo-workbench-split flex min-h-0 flex-1"
+        data-repo-tab={repoTab}
+      >
         <aside
           ref={sidebarRef}
           data-repository-split-rail={canResize ? "" : undefined}
           style={canResize ? { width: sidebarWidth } : undefined}
           className={cn(
-            "relative shrink-0 flex-col border-r",
+            "relative shrink-0 flex-col",
+            !detailOnly && "ge-repo-list-pane",
             detailOnly || fullPanel ? "hidden" : "flex",
             listOnly
               ? "w-full"
@@ -783,7 +790,7 @@ export function RepositoryView({
           {hasSidebar && (sidebarCollapsed || repoTab !== "changes") && (
             <div
               className={cn(
-                "flex min-h-8 shrink-0 items-center border-b px-1",
+                "ge-repo-list-toolbar flex shrink-0 items-center px-1",
                 sidebarCollapsed ? "justify-center" : "justify-end",
               )}
             >
@@ -832,9 +839,11 @@ export function RepositoryView({
               <ComparePanel repoPath={repoPath} />
             </TabPanel>
             <TabPanel
-              active={!detailOnly && (listOnly || sidebarTabActive("pulls"))}
+              active={
+                !detailOnly && (pullListOnly || sidebarTabActive("pulls"))
+              }
             >
-              <PullRequestsPanel repoPath={repoPath} listOnly={listOnly} />
+              <PullRequestsPanel repoPath={repoPath} listOnly={pullListOnly} />
             </TabPanel>
             <TabPanel active={sidebarTabActive("issues")}>
               <IssuesPanel repoPath={repoPath} />
@@ -866,8 +875,8 @@ export function RepositoryView({
                 active={sidebarTabActive("findings")}
               />
             </TabPanel>
-            <TabPanel active={sidebarTabActive("tags")}>
-              <TagsPanel repoPath={repoPath} />
+            <TabPanel active={tagListOnly || sidebarTabActive("tags")}>
+              <TagsPanel repoPath={repoPath} listOnly={tagListOnly} />
             </TabPanel>
             <TabPanel active={sidebarTabActive("insights")}>
               <InsightsPanel
@@ -926,6 +935,7 @@ export function RepositoryView({
         <main
           className={cn(
             "min-w-0 flex-1",
+            !detailOnly && !fullPanel && "ge-repo-detail-pane",
             repoTab === "worktrees" && !detailOnly && "flex min-h-0 flex-col",
             listOnly && "hidden",
           )}
@@ -1089,7 +1099,7 @@ export function RepositoryView({
               />
             )}
           </TabPanel>
-          <TabPanel active={repoTab === "tags"}>
+          <TabPanel active={repoTab === "tags" && !tagListOnly}>
             {deferredTag ? (
               <TagDetailView repoPath={repoPath} tag={deferredTag.tag} />
             ) : (
