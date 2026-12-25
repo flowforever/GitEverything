@@ -35,7 +35,10 @@ import {
   stagedSourceState,
   subscribeAttachments,
 } from "@/lib/attachments/store";
-import { recordMarkdownImageDiagnostic } from "@/lib/diagnostics";
+import {
+  recordDiagnostic,
+  recordMarkdownImageDiagnostic,
+} from "@/lib/diagnostics";
 import { type FileBytes, forgeRepoUrl } from "@/lib/git/api";
 import {
   fileAtRevOptions,
@@ -1110,10 +1113,13 @@ export function Markdown({
   stagedImages,
   hostedImages,
   flowcharts,
+  compactImages = false,
 }: {
   children: string;
   className?: string;
   flowcharts?: { diagramLabel: string; sourceNotice: string };
+  /** Reading-sized image previews in review conversations; existing lightbox stays original resolution. */
+  compactImages?: boolean;
   /** Forge context that linkifies `#N` / `!N` / `@user` and routes a click on
    *  one in-app. Omitted (or before forge status resolves) the body renders
    *  exactly as it did without the extension. */
@@ -1591,12 +1597,14 @@ export function Markdown({
     const imgs = lightboxImagesIn(root);
     const index = imgs.indexOf(img);
     if (index < 0) return;
+    if (compactImages) recordDiagnostic("conversation_image_preview_started");
     closeCardNow();
     const owns: Owns = (v) => ownsImageUrl(v, hostedHost ?? null);
     setLightbox({
       images: imgs.map((i) => toLightboxImage(i, owns)),
       index,
     });
+    if (compactImages) recordDiagnostic("conversation_image_preview_opened");
   }
 
   /** Drop the card and every intent behind it — the open one, a pending hover
@@ -2123,6 +2131,7 @@ export function Markdown({
     <>
       <div
         ref={bodyRef}
+        data-conversation-image-preview={compactImages || undefined}
         onClick={onClick}
         onAuxClick={onAuxClick}
         onKeyDown={onKeyDown}

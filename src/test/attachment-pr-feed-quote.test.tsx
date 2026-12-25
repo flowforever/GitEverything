@@ -206,6 +206,17 @@ describe("Discussion timeline", () => {
     const before = within(timeline).getAllByRole("listitem");
     expect(before).toHaveLength(4);
     expect(before[0]).toHaveTextContent("Please test the discount.");
+    expect(before[0]).toHaveTextContent("Unresolved");
+    expect(screen.getByText("1 unresolved")).toBeVisible();
+    const rootRow = before[0].querySelector('[data-discussion-row="root"]');
+    expect(rootRow).toBeVisible();
+    expect(rootRow?.querySelector("[data-discussion-header]")).toBeVisible();
+    expect(
+      rootRow?.querySelector("[data-discussion-file-header]"),
+    ).toBeVisible();
+    expect(
+      rootRow?.querySelector("[data-conversation-image-preview]"),
+    ).toBeVisible();
     // A highlighted line splits into tokens; check its complete visible text.
     expect(before[0]).toHaveTextContent("return subtotal;");
     expect(before[0]).toHaveTextContent("sumItems(items);");
@@ -220,15 +231,19 @@ describe("Discussion timeline", () => {
     ).toBeTruthy();
     expect(before[1]).toHaveTextContent("hosted words");
     expect(before[2]).toHaveTextContent("pushed 1 commit");
-    const toggle = screen.getByRole("switch", { name: "Discussion only" });
+    const toggle = screen.getByRole("button", { name: "Discussion only" });
+    const all = screen.getByRole("button", { name: "All activity" });
+    expect(all).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(all).toHaveAttribute("aria-pressed", "false");
     expect(within(timeline).getAllByRole("listitem")).toHaveLength(3);
     expect(
       screen.queryByRole("button", { name: "pushed 1 commit" }),
     ).toBeNull();
     expect(excerpt).toBeVisible();
-    fireEvent.click(toggle);
+    fireEvent.click(all);
+    expect(all).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByRole("button", { name: "pushed 1 commit" }),
     ).toBeVisible();

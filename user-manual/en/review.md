@@ -35,6 +35,14 @@ The Review toolbar puts the author, source branch, and target branch beside the 
 - **Commits**: inspect changes commit by commit. **Changes**: use the file list and diff, switch changed/all files, and open relevant file context without checking out a different branch. Added and deleted text files open in **Unified** (inline); selecting **Split** in **Diff options** for one of these files does not change your saved layout.
 - **LGTM** adds a line to a nonempty comment draft, or posts a comment directly if the draft is empty. It is not GitLab **Approve**.
 
+The **Description** card is full width and can be collapsed with the caret; its
+copy icon copies the Markdown. In **Discussion**, each code thread groups the
+author, file and line, diff, comments and replies. Use **Discussion only** to
+hide system events and **All activity** to restore them. Large images in
+Description and Discussion stay within a compact preview; selecting an
+unlinked image opens the full-resolution viewer and its fit / 100% toggle.
+Linked images retain their link destination.
+
 In Conversation, selecting **Close** opens a centered confirmation with the MR number and an explanation. Select **Cancel** to leave the MR open, or **Close merge request** to close it. The prompt can scroll in a short window.
 
 In Conversation, open **Labels** and type in **Search labels** to filter by name. Scroll the results to reach more labels. Filtering preserves your selections; changes apply when you close the picker.

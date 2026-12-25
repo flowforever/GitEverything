@@ -451,8 +451,12 @@ export function TimelineEventRow({
           />
         )}
         {parseableDate(event.date) && (
-          <span className="shrink-0 text-muted-foreground/80">
-            · <RelativeTime date={event.date} />
+          <span
+            data-conversation-event-time
+            className="shrink-0 text-muted-foreground/80"
+          >
+            <span className="conversation-event-separator">· </span>
+            <RelativeTime date={event.date} />
           </span>
         )}
       </div>
@@ -526,8 +530,12 @@ export function PushedCommitsRow({
             pushed {n} commit{n === 1 ? "" : "s"}
           </button>
           {headerDate && parseableDate(headerDate) && (
-            <span className="shrink-0 text-muted-foreground/80">
-              · <RelativeTime date={headerDate} />
+            <span
+              data-conversation-event-time
+              className="shrink-0 text-muted-foreground/80"
+            >
+              <span className="conversation-event-separator">· </span>
+              <RelativeTime date={headerDate} />
             </span>
           )}
         </div>

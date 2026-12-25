@@ -366,7 +366,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "Review discussion timeline — inline diff context, system event filter & LGTM comments",
+      "Review conversation with collapsible description, threaded code context, compact image previews and activity filters",
   },
   {
     group: "Pull requests & review",
