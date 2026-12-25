@@ -182,7 +182,16 @@ function Fixture({
                 <td data-line-new-num="2">2</td>
                 <td className="diff-line-new-content diff-line-content-raw">
                   <div data-template data-testid="new-code">
-                    {displayed}
+                    {splitSymbol ? (
+                      <>
+                        {displayed.slice(0, displayed.indexOf("total"))}
+                        <span data-testid="symbol-left">to</span>
+                        <span>tal</span>
+                        {displayed.slice(displayed.indexOf("total") + 5)}
+                      </>
+                    ) : (
+                      displayed
+                    )}
                   </div>
                 </td>
               </tr>
@@ -1354,7 +1363,9 @@ it.each([
     moveWithDefinitionModifier(code);
     await waitFor(() =>
       expect(
-        [...highlights.get("gd-definition-candidate")!][0].toString(),
+        Array.from(
+          highlights.get("gd-definition-candidate") ?? [],
+        )[0]?.toString(),
       ).toBe("total"),
     );
     expect(run.mock.calls.length).toBe(readsBeforeHover);
@@ -1486,13 +1497,17 @@ describe("primary-modifier definition candidate underline", () => {
     expect(highlights.has(name)).toBe(false);
     pressDefinitionModifier();
     await waitFor(() => {
-      expect([...highlights.get(name)!][0].toString()).toBe("total");
+      expect(Array.from(highlights.get(name) ?? [])[0]?.toString()).toBe(
+        "total",
+      );
     });
     expect(worker).not.toHaveBeenCalled();
     offset = displayed.indexOf("result") + 2;
     moveWithDefinitionModifier(code);
     await waitFor(() => {
-      expect([...highlights.get(name)!][0].toString()).toBe("result");
+      expect(Array.from(highlights.get(name) ?? [])[0]?.toString()).toBe(
+        "result",
+      );
     });
     expect(
       navigationDiagnostic.mock.calls.filter(
@@ -1553,7 +1568,9 @@ describe("primary-modifier definition candidate underline", () => {
     moveWithDefinitionModifier(node);
     await waitFor(() =>
       expect(
-        [...highlights.get("gd-definition-candidate")!][0].toString(),
+        Array.from(
+          highlights.get("gd-definition-candidate") ?? [],
+        )[0]?.toString(),
       ).toBe("total"),
     );
     view.rerender(fixture(false));

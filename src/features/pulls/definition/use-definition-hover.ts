@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useLayoutEffect } from "react";
+import { type RefObject, useCallback, useEffect } from "react";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
 import { isModClick } from "@/lib/hotkeys/binding";
 import { readReviewDefinitionContext } from "./review-definition-position";
@@ -184,7 +184,10 @@ function useHoverRange(
   enabled: boolean,
   read: CandidateReader,
 ) {
-  useLayoutEffect(() => {
+  // The navigation component may be rendered before its content-ref sibling.
+  // A passive effect runs after both refs have attached, unlike a layout effect
+  // on the earlier sibling.
+  useEffect(() => {
     const host = ref.current;
     if (!host || !enabled) return;
     let pointer: Pointer | null = null;
@@ -356,7 +359,7 @@ export function useReviewDefinitionHover(
   preview: boolean,
 ) {
   // React 19 effect event would be invalid in dependency lists; use an explicit
-  // stable callback keyed by paint identity so stale panes clear synchronously.
+  // stable callback keyed by paint identity so stale panes clear on scope changes.
   const { enabled, path, headSha } = scope;
   const local = !!scope.local;
   const read = useCallback(
