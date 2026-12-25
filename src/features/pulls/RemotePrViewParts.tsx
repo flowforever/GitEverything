@@ -2,7 +2,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ClockIcon,
-  FilesIcon,
   FolderOpenIcon,
 } from "@phosphor-icons/react";
 import {
@@ -19,7 +18,10 @@ import {
 } from "react";
 import { DetailRailRow } from "@/components/detail-rail";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
-import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
+import {
+  FileListLayoutToggle,
+  FileListScopeIcon,
+} from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,6 +65,7 @@ import {
   lineComposerOpen,
 } from "@/features/diff/whitespace-mode";
 import { TimeTrackingControls } from "@/features/issues/RemoteIssueViewParts";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import {
   classifyHeaderOnlyDiff,
@@ -516,12 +519,17 @@ export function PrFilesPane({
           ? LAYOUT_COMPOSER_HELD
           : undefined;
   function toggleFileScope() {
+    recordDiagnostic(
+      scope.allFiles ? "file_scope_changes_started" : "file_scope_all_started",
+    );
     if (
       !interactionEnabled ||
       lineComposerOpen() ||
       (!snapshotReady && !scope.allFiles)
-    )
+    ) {
+      recordDiagnostic("file_scope_blocked");
       return;
+    }
     useUiStore.getState().noteUserInteraction();
     const path =
       scope.allFiles && scope.sourcePath
@@ -530,6 +538,7 @@ export function PrFilesPane({
     if (path)
       history.visit({ path, kind: "change", allFiles: !scope.allFiles });
     else setEmptyScope({ key: scopeKey, allFiles: !scope.allFiles });
+    recordDiagnostic("file_scope_selected");
   }
   function setFileMode(full: boolean, path = shownPath) {
     if (!path || !interactionEnabled || !showFileViewToggle) return;
@@ -1041,9 +1050,9 @@ export function PrFilesPane({
         header={(treeActions) => (
           <div className="review-workbench-files-toolbar flex min-w-0 flex-1 items-center gap-1">
             <DisabledReasonButton
-              variant={scope.allFiles ? "secondary" : "outline"}
+              variant="ghost"
               size="icon-xs"
-              className="review-workbench-scope shrink-0 rounded-sm"
+              className="shrink-0 rounded-sm"
               aria-label={`File scope: ${scope.allFiles ? "All files" : changesLabel}`}
               aria-pressed={scope.allFiles}
               title={`${scope.allFiles ? "All files" : changesLabel} · ${scope.allFiles ? `Show ${changesLabel}` : "Show all files"}`}
@@ -1063,10 +1072,7 @@ export function PrFilesPane({
               }
               onClick={toggleFileScope}
             >
-              <FilesIcon
-                aria-hidden
-                weight={scope.allFiles ? "fill" : "regular"}
-              />
+              <FileListScopeIcon allFiles={scope.allFiles} />
             </DisabledReasonButton>
             <Button
               size="icon-xs"

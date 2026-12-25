@@ -1,7 +1,9 @@
-import { FilesIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { FileListLayoutToggle } from "@/components/file-list-layout-toggle";
+import {
+  FileListLayoutToggle,
+  FileListScopeIcon,
+} from "@/components/file-list-layout-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -13,6 +15,7 @@ import {
   PrFilesTree,
   type PrTreeFile,
 } from "@/features/pulls/PrFilesTree";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { gitListFilesAtCommit } from "@/lib/git/api/workingtree";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import type { DiffStatEntry, PathListingEntry } from "@/lib/git/types";
@@ -78,6 +81,14 @@ export function CommitFilesRail({
     !!effectivePath && !files.some((file) => file.path === effectivePath);
   if (sourceSelected && allFilesScope !== scope) setAllFilesScope(scope);
   const allFiles = allFilesScope === scope || sourceSelected;
+  const [sourceReveal, setSourceReveal] = useState<{
+    scope: string;
+    path: string | null;
+    id: number;
+  }>({ scope, path: null, id: 0 });
+  const revealPath = sourceSelected ? effectivePath : null;
+  if (sourceReveal.scope !== scope || sourceReveal.path !== revealPath)
+    setSourceReveal({ scope, path: revealPath, id: sourceReveal.id + 1 });
   const canList = available && FULL_OID_RE.test(hash);
   const snapshot = useQuery({
     queryKey: ["repo", repoPath, "commit-inventory", hash],
@@ -111,6 +122,17 @@ export function CommitFilesRail({
       effectivePath={effectivePath}
       layout={layout}
       allFiles={showingAll}
+      revealRequest={
+        sourceReveal.path &&
+        sourceReveal.scope === scope &&
+        rows.some(
+          (file) =>
+            file.path === sourceReveal.path &&
+            !(file.sourceOnly && file.undecodable),
+        )
+          ? { path: sourceReveal.path, id: sourceReveal.id }
+          : undefined
+      }
       binaryPaths={binaryPaths}
       onHoverPath={onHoverPath}
       className={className}
@@ -128,22 +150,28 @@ export function CommitFilesRail({
                 <Button
                   type="button"
                   size="icon-xs"
-                  variant={showingAll ? "secondary" : "ghost"}
+                  variant="ghost"
                   aria-label={allFilesLabel}
                   aria-pressed={showingAll}
                   disabled={!canList}
                   onClick={() => {
+                    recordDiagnostic(
+                      showingAll
+                        ? "file_scope_changes_started"
+                        : "file_scope_all_started",
+                    );
                     onSource(null);
                     setAllFilesScope(showingAll ? null : scope);
+                    recordDiagnostic("file_scope_selected");
                   }}
                 >
-                  <FilesIcon />
+                  <FileListScopeIcon allFiles={showingAll} />
                 </Button>
               }
             />
             <TooltipContent>
               {canList
-                ? allFilesLabel
+                ? t(showingAll ? "Show changes only" : "Show all files")
                 : t("All files requires a local copy of this commit")}
             </TooltipContent>
           </Tooltip>

@@ -72,6 +72,7 @@ import { FindingsPanel } from "@/features/security-findings/FindingsPanel";
 import { TagDetailView } from "@/features/tags/TagDetailView";
 import { TagsPanel } from "@/features/tags/TagsPanel";
 import { appDisplayName } from "@/lib/app-display-name";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import {
   forgeFeatureReady,
   repoKeys,
@@ -421,6 +422,9 @@ export function RepositoryView({
   function setSidebarCollapsed(next: boolean): boolean {
     const current = settings.data;
     if (!current || current.sidebarCollapsed === next) return false;
+    recordDiagnostic(
+      next ? "repo_sidebar_collapse_started" : "repo_sidebar_expand_started",
+    );
     // Focus sitting in the sidebar (or in flight to it, mid hand-off) is about
     // to be hidden (the panels) or unmounted (this mode's toggle, the rail), so
     // it can't be re-homed until the new mode has rendered its own toggle — arm
@@ -441,22 +445,26 @@ export function RepositoryView({
     // Awaited in a detached chain rather than a per-call onError: react-query
     // drops per-call callbacks once the observer has no listeners, and this
     // writer must keep reporting `changed` synchronously to its callers.
-    void saveSettings.mutateAsync(updated).catch(() => {
-      // Only roll back if this call's change is still the latest: otherwise a
-      // late-failing earlier write would stomp a newer successful one (two
-      // fast presses where the first write rejects after the second lands).
-      const latest = queryClient.getQueryData<AppSettings>(
-        settingsKeys.settings,
-      );
-      if (latest?.sidebarCollapsed !== next) return;
-      if (
-        handoffRef.current ||
-        sidebarRef.current?.contains(document.activeElement)
-      ) {
-        refocusToggleRef.current = !next;
-      }
-      queryClient.setQueryData(settingsKeys.settings, current);
-    });
+    void saveSettings
+      .mutateAsync(updated)
+      .then(() => recordDiagnostic("repo_sidebar_saved"))
+      .catch(() => {
+        recordDiagnostic("repo_sidebar_save_failed");
+        // Only roll back if this call's change is still the latest: otherwise a
+        // late-failing earlier write would stomp a newer successful one (two
+        // fast presses where the first write rejects after the second lands).
+        const latest = queryClient.getQueryData<AppSettings>(
+          settingsKeys.settings,
+        );
+        if (latest?.sidebarCollapsed !== next) return;
+        if (
+          handoffRef.current ||
+          sidebarRef.current?.contains(document.activeElement)
+        ) {
+          refocusToggleRef.current = !next;
+        }
+        queryClient.setQueryData(settingsKeys.settings, current);
+      });
     return true;
   }
 
@@ -772,7 +780,7 @@ export function RepositoryView({
                 : "w-[clamp(288px,32vw,384px)]",
           )}
         >
-          {hasSidebar && (
+          {hasSidebar && (sidebarCollapsed || repoTab !== "changes") && (
             <div
               className={cn(
                 "flex min-h-8 shrink-0 items-center border-b px-1",
@@ -799,6 +807,13 @@ export function RepositoryView({
               <ChangesPanel
                 repoPath={repoPath}
                 active={changesActive}
+                toolbarEnd={
+                  hasSidebar && !sidebarCollapsed && repoTab === "changes"
+                    ? sidebarToggleButton(
+                        "ml-auto inline-grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring",
+                      )
+                    : undefined
+                }
                 onFollowHighlight={setFollowHighlight}
                 onBrowseRows={updateBrowseRows}
                 previewPath={

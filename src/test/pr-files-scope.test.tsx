@@ -228,9 +228,21 @@ describe("MR file scope", () => {
       name: "File scope: MR changes",
     });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "changes",
+    );
+    expect(toggle).not.toHaveClass("bg-secondary");
+    expect(toggle).not.toHaveClass("bg-background");
     expect(snapshot).not.toHaveBeenCalled();
     expect(screen.queryByRole("treeitem", { name: /context.ts/ })).toBeNull();
     await user.click(toggle);
+    expect(toggle.querySelector("[data-file-scope-icon]")).toHaveAttribute(
+      "data-file-scope-icon",
+      "all",
+    );
+    expect(toggle).not.toHaveClass("bg-secondary");
+    expect(toggle).not.toHaveClass("bg-background");
     await expandSourceFolder();
 
     const context = await screen.findByRole("treeitem", { name: /context.ts/ });
