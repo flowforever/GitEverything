@@ -5747,7 +5747,7 @@ export function RemotePrView({
               className="review-conversation-content min-w-0 space-y-4 px-4 py-3 font-sans sm:px-6"
             >
               <PrConversationDescription
-                body={pr.body}
+                body={() => pr.body}
                 actions={
                   <DropdownMenu>
                     <DropdownMenuTrigger

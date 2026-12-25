@@ -10,7 +10,7 @@ export function PrConversationDescription({
   actions,
   children,
 }: {
-  body: string;
+  body: string | (() => string);
   actions: ReactNode;
   children: ReactNode;
 }) {
