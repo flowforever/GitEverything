@@ -195,6 +195,7 @@ pub struct MarkdownPreviewDiagnostic {
 #[serde(rename_all = "snake_case")]
 enum NavigationMode {
     Definition,
+    Import,
     References,
     QuickOpen,
     Peek,
@@ -665,6 +666,15 @@ mod tests {
         assert!(report.contains(r#""elapsed_ms":3600000"#));
         assert!(report.contains(r#""reads":49"#));
         assert!(!report.contains("999999999"));
+    }
+
+    #[test]
+    fn import_navigation_uses_same_bounded_schema() {
+        let event = serde_json::from_value::<DiagnosticEvent>(serde_json::json!({
+            "navigation": {"mode":"import","stage":"result","outcome":"failed","reason":"no_definition","reads":21,"targets":0}
+        })).unwrap();
+        assert_eq!(event.code(), "navigation");
+        assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"navigation":{"mode":"import","stage":"result","outcome":"failed","specifier":"private"}})).is_err());
     }
 
     #[test]

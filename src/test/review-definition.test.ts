@@ -268,6 +268,37 @@ describe("unbuilt workspace and external package source mapping", () => {
       })[0]?.path,
     ).toBe("packages/sdk/src/math.ts");
   });
+  it("uses explicit child declaration layout even if an external config package is missing", () => {
+    const repository = fixture("packages/sdk/");
+    repository["packages/sdk/tsconfig.json"] = JSON.stringify({
+      extends: "@test/build/src/typescript/tsconfig.json",
+      compilerOptions: {
+        rootDir: "src",
+        declarationDir: "es",
+        declaration: true,
+        emitDeclarationOnly: true,
+      },
+      include: ["src/**/*.ts"],
+      exclude: ["**/__tests__/**"],
+    });
+    expect(
+      resolve("apps/web/main.ts", consumer, "total", repository)[0]?.path,
+    ).toBe("packages/sdk/src/math.ts");
+    repository["packages/sdk/tsconfig.json"] = JSON.stringify({
+      extends: "@test/build/src/typescript/tsconfig.json",
+      compilerOptions: {
+        rootDir: "src",
+        declarationDir: "es",
+        declaration: true,
+        emitDeclarationOnly: true,
+      },
+      include: ["src/**/*.ts"],
+    });
+    expect(resolve("apps/web/main.ts", consumer, "total", repository)).toEqual(
+      [],
+    );
+  });
+
   it("does not guess a source excluded by tsconfig", () => {
     const repository = fixture("packages/sdk/");
     repository["packages/sdk/tsconfig.json"] = JSON.stringify({

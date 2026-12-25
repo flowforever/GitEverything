@@ -1,0 +1,1 @@
+- MR import links resolve unbuilt workspace package entries from tracked source using the same TypeScript output mapping as Go to Definition and Find References. Explicit declaration-only layouts can resolve without the shared external build config; navigation diagnostics include direct import attempts and incomplete coverage.

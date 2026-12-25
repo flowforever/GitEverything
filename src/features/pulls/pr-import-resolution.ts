@@ -1,13 +1,24 @@
+import { MAX_DEFINITION_WORKSPACE_MANIFESTS } from "./definition/review-definition-types";
+
+export type ImportResolutionLimit =
+  | "manifest_limit"
+  | "file_limit"
+  | "char_limit"
+  | "workspace_package_unavailable"
+  | "external_source_unavailable";
+
 export interface PrImportResolutionOptions {
   sourcePath: string;
   specifier: string;
   paths: ReadonlySet<string>;
   readText: (path: string) => Promise<string | null>;
+  onLimit?: (reason: ImportResolutionLimit) => void;
 }
 
-const MAX_READS = 48;
+const MAX_READS = MAX_DEFINITION_WORKSPACE_MANIFESTS + 32;
+const MAX_METADATA_CHARS = 1_500_000;
 const MAX_CONFIG_DEPTH = 8;
-const MAX_PACKAGE_MANIFESTS = 32;
+const MAX_PACKAGE_MANIFESTS = MAX_DEFINITION_WORKSPACE_MANIFESTS;
 const MAX_JSON_CHARS = 256_000;
 const EXTENSIONS = [
   ".ts",
@@ -203,6 +214,7 @@ export async function resolvePrImport({
   specifier,
   paths,
   readText,
+  onLimit,
 }: PrImportResolutionOptions): Promise<string | null> {
   const source = normalize(sourcePath);
   if (
@@ -253,23 +265,133 @@ export async function resolvePrImport({
   if (BUILTINS.has(packageName)) return null;
 
   let reads = 0;
+  let metadataChars = 0;
+  const metadata = new Map<string, string>();
   const jsonCache = new Map<string, Promise<JsonObject | null>>();
   function readJson(path: string): Promise<JsonObject | null> {
     const cached = jsonCache.get(path);
     if (cached) return cached;
-    if (!paths.has(path) || excludedPath(path) || reads >= MAX_READS)
+    if (!paths.has(path) || excludedPath(path)) return Promise.resolve(null);
+    if (reads >= MAX_READS) {
+      onLimit?.("file_limit");
       return Promise.resolve(null);
+    }
     reads++;
     const pending = (async () => {
       try {
         const text = await readText(path);
-        return text === null ? null : parseJsonc(text);
+        if (text === null) return null;
+        if (
+          text.length > MAX_JSON_CHARS ||
+          metadataChars + text.length > MAX_METADATA_CHARS
+        ) {
+          onLimit?.("char_limit");
+          return null;
+        }
+        metadataChars += text.length;
+        metadata.set(path, text);
+        return parseJsonc(text);
       } catch {
         return null;
       }
     })();
     jsonCache.set(path, pending);
     return pending;
+  }
+
+  type PackageEntry = { path: string; body: JsonObject };
+  let catalogPromise: Promise<Map<string, PackageEntry[]> | null> | undefined;
+  function catalog() {
+    catalogPromise ??= (async () => {
+      const root = await readJson("package.json");
+      const workspaces = root?.workspaces;
+      const declared = Array.isArray(workspaces)
+        ? workspaces
+        : object(workspaces)?.packages;
+      const patterns = Array.isArray(declared)
+        ? declared
+            .filter((entry): entry is string => typeof entry === "string")
+            .slice(0, 64)
+        : null;
+      const manifests = [...paths]
+        .filter((path) => {
+          if (path !== "package.json" && !path.endsWith("/package.json"))
+            return false;
+          if (excludedPath(path)) return false;
+          if (!patterns || path === "package.json") return true;
+          const dir = directory(path);
+          return (
+            patterns.some(
+              (pattern) =>
+                !pattern.startsWith("!") && workspaceGlob(pattern, dir),
+            ) &&
+            !patterns.some(
+              (pattern) =>
+                pattern.startsWith("!") && workspaceGlob(pattern.slice(1), dir),
+            )
+          );
+        })
+        .sort();
+      if (manifests.length > MAX_PACKAGE_MANIFESTS) {
+        onLimit?.("manifest_limit");
+        return null;
+      }
+      if (
+        manifests.length >
+        MAX_READS - reads + Number(jsonCache.has("package.json"))
+      ) {
+        onLimit?.("file_limit");
+        return null;
+      }
+      const result = new Map<string, PackageEntry[]>();
+      for (let index = 0; index < manifests.length; index += 8) {
+        const batch = manifests.slice(index, index + 8);
+        const bodies = await Promise.all(batch.map(readJson));
+        for (let offset = 0; offset < batch.length; offset++) {
+          const body = bodies[offset];
+          if (!body) {
+            onLimit?.("workspace_package_unavailable");
+            return null;
+          }
+          if (typeof body.name !== "string") continue;
+          const entries = result.get(body.name) ?? [];
+          entries.push({ path: batch[offset], body });
+          result.set(body.name, entries);
+        }
+      }
+      return result;
+    })();
+    return catalogPromise;
+  }
+
+  async function configTarget(
+    origin: string,
+    ref: string,
+  ): Promise<string | undefined> {
+    let target: string | null = null;
+    if (ref.startsWith(".")) target = join(origin, ref);
+    else if (!ref.startsWith("/")) {
+      const match = /^(@[^/]+\/[^/]+|[^@./][^/]*)(?:\/(.*))?$/.exec(ref);
+      if (match) {
+        const entries = (await catalog())?.get(match[1]);
+        if (entries?.length === 1) {
+          const root = directory(entries[0].path);
+          const entry =
+            match[2] ||
+            (typeof entries[0].body.tsconfig === "string"
+              ? entries[0].body.tsconfig
+              : "tsconfig.json");
+          target = join(root, entry);
+          if (target !== null && root && !target.startsWith(`${root}/`))
+            target = null;
+        }
+      }
+    }
+    return target === null
+      ? undefined
+      : [target, `${target}.json`, `${target}/tsconfig.json`].find(
+          (candidate) => paths.has(candidate) && !excludedPath(candidate),
+        );
   }
 
   async function config(
@@ -283,14 +405,17 @@ export async function resolvePrImport({
     const branch = new Set(seen).add(path);
     const origin = directory(path);
     let inherited: Config = {};
-    if (typeof body.extends === "string" && body.extends.startsWith(".")) {
-      const parent = join(origin, body.extends);
-      if (parent !== null) {
-        const found = [parent, `${parent}.json`].find((candidate) =>
-          paths.has(candidate),
-        );
-        if (found) inherited = await config(found, depth + 1, branch);
-      }
+    for (const ref of (Array.isArray(body.extends)
+      ? body.extends
+      : [body.extends]
+    ).slice(0, MAX_CONFIG_DEPTH)) {
+      if (typeof ref !== "string") continue;
+      const found = await configTarget(origin, ref);
+      if (found)
+        inherited = {
+          ...inherited,
+          ...(await config(found, depth + 1, branch)),
+        };
     }
     const options = object(body.compilerOptions);
     if (!options) return inherited;
@@ -363,80 +488,154 @@ export async function resolvePrImport({
 
   if (scoped && (segments.length < 2 || segments[0].length < 2 || !segments[1]))
     return null;
-  const root = await readJson("package.json");
-  const workspaces = root?.workspaces;
-  const declared = Array.isArray(workspaces)
-    ? workspaces
-    : object(workspaces)?.packages;
-  const patterns = Array.isArray(declared)
-    ? declared
-        .filter((entry): entry is string => typeof entry === "string")
-        .slice(0, 64)
-    : null;
-  const manifests = [...paths]
-    .filter((path) => {
-      if (path !== "package.json" && !path.endsWith("/package.json"))
-        return false;
-      if (excludedPath(path)) return false;
-      if (!patterns || path === "package.json") return true;
-      const dir = directory(path);
-      return (
-        patterns.some(
-          (pattern) => !pattern.startsWith("!") && workspaceGlob(pattern, dir),
-        ) &&
-        !patterns.some(
-          (pattern) =>
-            pattern.startsWith("!") && workspaceGlob(pattern.slice(1), dir),
-        )
-      );
-    })
-    .sort();
-  if (
-    manifests.length > MAX_PACKAGE_MANIFESTS ||
-    manifests.length > MAX_READS - reads + Number(jsonCache.has("package.json"))
-  )
+  const workspace = await catalog();
+  const matches = workspace?.get(packageName);
+  if (!workspace || matches?.length !== 1) {
+    if (matches && matches.length > 1)
+      onLimit?.("workspace_package_unavailable");
     return null;
-  const matches: { path: string; body: JsonObject }[] = [];
-  for (const path of manifests) {
-    const body = await readJson(path);
-    if (body?.name === packageName) matches.push({ path, body });
   }
-  if (matches.length !== 1) return null;
+  const verifiedWorkspace = workspace;
   const manifest = matches[0];
   const packageRoot = directory(manifest.path);
   const subpath = segments.slice(scoped ? 2 : 1).join("/");
   if (subpath.split("/").some((part) => part === ".." || part === "."))
     return null;
+  // Reuse the same snapshot-only TypeScript output-to-source mapper used
+  // by Go to Definition and Find References. Only config metadata is fetched;
+  // the source listing proves project membership without loading its bodies.
+  const rootPrefix = "/snapshot/";
+  let tracked: string[] | undefined;
+  const dirs = new Set<string>();
+  let mapper:
+    | ReturnType<
+        typeof import("./definition/review-source-mapping").createSourceMapping
+      >
+    | undefined;
+  let wanted = new Set<string>();
+  async function mapping() {
+    const { createSourceMapping } = await import(
+      "./definition/review-source-mapping"
+    );
+    wanted = new Set();
+    if (!tracked) {
+      tracked = [...paths].filter((path) => !excludedPath(path));
+      for (const path of tracked)
+        for (let parent = directory(path); ; parent = directory(parent)) {
+          dirs.add(rootPrefix + parent);
+          if (!parent) break;
+        }
+    }
+    return createSourceMapping(
+      tracked,
+      {
+        fileExists: (path) =>
+          path.startsWith(rootPrefix) &&
+          paths.has(path.slice(rootPrefix.length)) &&
+          !excludedPath(path),
+        directoryExists: (path) =>
+          path === "/snapshot" ||
+          dirs.has(path.replace(/\/$/, "")) ||
+          dirs.has(path),
+        readFile: (path) => {
+          if (!path.startsWith(rootPrefix)) return undefined;
+          const relative = path.slice(rootPrefix.length);
+          if (
+            relative.endsWith(".json") &&
+            paths.has(relative) &&
+            !excludedPath(relative) &&
+            !jsonCache.has(relative)
+          )
+            wanted.add(relative);
+          return metadata.get(relative);
+        },
+        useCaseSensitiveFileNames: () => true,
+      },
+      (name) =>
+        (verifiedWorkspace.get(name) ?? []).map(
+          ({ path }) =>
+            rootPrefix + (directory(path) ? `${directory(path)}/` : ""),
+        ),
+    );
+  }
+  async function packagePath(path: string | null): Promise<string | null> {
+    if (
+      path === null ||
+      excludedPath(path) ||
+      (packageRoot &&
+        path !== packageRoot &&
+        !path.startsWith(`${packageRoot}/`))
+    )
+      return null;
+    const direct = resolvePath(path);
+    if (direct) return direct;
+    for (let round = 0; round <= MAX_CONFIG_DEPTH; round++) {
+      mapper ??= await mapping();
+      const emittedJs = path.match(/\.([cm]?)js$/);
+      const outputPaths = emittedJs
+        ? [path, path.replace(/\.[cm]?js$/, `.d.${emittedJs[1]}ts`)]
+        : EXTENSIONS.some((extension) => path.endsWith(extension)) ||
+            /\.d\.[cm]?ts$/.test(path)
+          ? [path]
+          : [path, `${path}/index`].flatMap((stem) =>
+              [".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"].map(
+                (extension) => stem + extension,
+              ),
+            );
+      const sources = [
+        ...new Set(
+          outputPaths
+            .map((output) => mapper?.sourceFor(rootPrefix + output))
+            .filter((source): source is string => !!source),
+        ),
+      ];
+      if (wanted.size) {
+        await Promise.all(
+          [...wanted].slice(0, Math.max(0, MAX_READS - reads)).map(readJson),
+        );
+        if (
+          reads >= MAX_READS &&
+          [...wanted].some((name) => !jsonCache.has(name))
+        ) {
+          onLimit?.("file_limit");
+          return null;
+        }
+        mapper = undefined;
+        continue;
+      }
+      if (sources.length !== 1 || !sources[0].startsWith(rootPrefix)) {
+        if (mapper.missingConfigPackages.size)
+          onLimit?.("external_source_unavailable");
+        return null;
+      }
+      return sources[0].slice(rootPrefix.length);
+    }
+    return null;
+  }
   const entry = (value: unknown) =>
     typeof value === "string" &&
     !value.startsWith("/") &&
     !/^[\w+.-]+:/.test(value)
-      ? resolvePath(join(packageRoot, value))
-      : null;
+      ? packagePath(join(packageRoot, value))
+      : Promise.resolve(null);
   if (!subpath) {
-    const sourceEntry = entry(manifest.body.source);
+    const sourceEntry = await entry(manifest.body.source);
     if (sourceEntry) return sourceEntry;
   }
 
-  function exportTarget(
+  async function exportTarget(
     value: unknown,
     captured: string,
     depth = 0,
-  ): string | null {
+  ): Promise<string | null> {
     if (depth >= MAX_CONFIG_DEPTH) return null;
     if (typeof value === "string") {
       if (!value.startsWith("./")) return null;
-      const target = join(packageRoot, value.replace("*", captured));
-      if (
-        target === null ||
-        (packageRoot && !target.startsWith(`${packageRoot}/`))
-      )
-        return null;
-      return resolvePath(target);
+      return packagePath(join(packageRoot, value.replace("*", captured)));
     }
     if (Array.isArray(value)) {
       for (const candidate of value.slice(0, 16)) {
-        const target = exportTarget(candidate, captured, depth + 1);
+        const target = await exportTarget(candidate, captured, depth + 1);
         if (target) return target;
       }
     } else {
@@ -452,7 +651,7 @@ export async function resolvePrImport({
           "require",
           "types",
         ]) {
-          const target = exportTarget(
+          const target = await exportTarget(
             conditions[condition],
             captured,
             depth + 1,
@@ -462,6 +661,7 @@ export async function resolvePrImport({
     }
     return null;
   }
+
   if (Object.hasOwn(manifest.body, "exports")) {
     const exports = manifest.body.exports;
     const mapping = object(exports);
@@ -476,10 +676,12 @@ export async function resolvePrImport({
     }
     return subpath ? null : exportTarget(exports, "");
   }
-  if (subpath) return resolvePath(join(packageRoot, subpath));
+  if (subpath) return packagePath(join(packageRoot, subpath));
   return (
-    entry(manifest.body.module) ??
-    entry(manifest.body.main) ??
+    (await entry(manifest.body.module)) ??
+    (await entry(manifest.body.main)) ??
+    (await entry(manifest.body.types)) ??
+    (await entry(manifest.body.typings)) ??
     resolvePath(join(packageRoot, "index"))
   );
 }
