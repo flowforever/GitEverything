@@ -45,3 +45,4 @@ search sessions.
 The file toolbar uses compact icon buttons for **Diff / Full file** and **Single file / Continuous files** where available. Hover over the icons to identify the current mode. Use the copy icon beside the file path to copy the complete repository-relative path; the compact language picker and sliders icon open Syntax and Diff options.
 Unchanged text files show source line numbers; rendered Markdown and images do not have a source gutter.
 Source previews remain read-only. Code uses fixed line numbers and horizontal scrolling; Markdown retains rendered preview, raster images show on a transparency grid with dimensions and fullscreen zoom, and SVG can switch between inert image and text.
+Click text to position the source caret. Arrow keys, Home/End and Shift-selection work normally; copy selected code without changing the file.

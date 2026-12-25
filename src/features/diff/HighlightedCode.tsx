@@ -15,6 +15,8 @@ import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import "./code-highlight.css";
 import { diffLang } from "./diff-lang";
+import { useSourceCaret } from "./source-caret";
+import "./source-caret.css";
 import {
   ensureBuiltinShikiLang,
   highlightShikiSource,
@@ -122,12 +124,28 @@ export function HighlightedCode({
     }
     return Array.from({ length: count }, (_, index) => index + 1).join("\n");
   }, [content, lineNumbers]);
+  const caret = useSourceCaret(lineNumbers, path, content);
+  const caretProps = lineNumbers
+    ? {
+        ref: caret.preRef,
+        tabIndex: 0,
+        "data-source-trailing-newline": /[\r\n]$/.test(content)
+          ? ""
+          : undefined,
+        onFocus: caret.onFocus,
+        onBlur: caret.onBlur,
+        onMouseDown: caret.onMouseDown,
+        onMouseUp: caret.onMouseUp,
+        onKeyDown: caret.onKeyDown,
+      }
+    : {};
   const base = lineNumbers
     ? "gd-numbered-source-code min-w-max flex-1 py-3 pr-3 pl-2 font-mono text-xs leading-relaxed whitespace-pre"
     : "p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-break-word";
   const code =
     markup === null ? (
       <pre
+        {...caretProps}
         className={cn(base, className)}
         data-find-source={findSource ? "" : undefined}
       >
@@ -136,13 +154,17 @@ export function HighlightedCode({
     ) : (
       // highlight.js output of a local file's text, themed + scoped to .gd-code.
       <pre
+        {...caretProps}
         className={cn("gd-code", base, className)}
         data-find-source={findSource ? "" : undefined}
         dangerouslySetInnerHTML={markup}
       />
     );
   return lineNumbers ? (
-    <div className="flex min-w-max items-stretch">
+    <div
+      ref={caret.containerRef}
+      className="relative flex min-w-max items-stretch"
+    >
       <div
         aria-hidden="true"
         data-source-line-numbers=""
@@ -151,6 +173,13 @@ export function HighlightedCode({
         {lineLabels}
       </div>
       {code}
+      <span
+        ref={caret.caretRef}
+        data-source-caret=""
+        className="gd-source-caret"
+        aria-hidden="true"
+        hidden
+      />
     </div>
   ) : (
     code

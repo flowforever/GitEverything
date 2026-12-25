@@ -1,0 +1,1 @@
+- Source previews now support normal caret placement, keyboard navigation and selection while keeping file content immutable; remove the redundant visible read-only caption.

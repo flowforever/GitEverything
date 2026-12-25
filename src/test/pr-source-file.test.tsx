@@ -146,6 +146,12 @@ describe("read-only MR source", () => {
     );
     const gutter = sourceRegion().querySelector("[data-source-line-numbers]");
     expect(gutter?.textContent).toBe("1\n2\n3");
+    const pre = sourceRegion().querySelector("pre") as HTMLPreElement;
+    pre.focus();
+    expect(pre).toHaveFocus();
+    fireEvent.keyDown(pre, { key: "ArrowRight" });
+    expect(document.getSelection()?.focusOffset).toBe(1);
+
     expect(gutter).toHaveAttribute("aria-hidden", "true");
     const user = userEvent.setup();
     await user.click(
@@ -479,6 +485,23 @@ describe("read-only MR source", () => {
     expect(editor).toHaveAttribute("tabindex", "0");
     const cm = EditorView.findFromDOM(editor);
     expect(cm?.state.facet(EditorState.readOnly)).toBe(true);
+    if (!cm) throw new Error("Missing source editor");
+    // Its cursor is selectable without making the DOM content editable.
+    cm.focus();
+    cm.dispatch({ selection: { anchor: 3 } });
+    expect(editor).toHaveFocus();
+    fireEvent.keyDown(editor, { key: "ArrowRight" });
+    expect(cm.state.selection.main.head).toBe(4);
+    fireEvent.keyDown(editor, { key: "ArrowLeft", shiftKey: true });
+    expect(
+      cm.state.sliceDoc(
+        cm.state.selection.main.from,
+        cm.state.selection.main.to,
+      ),
+    ).toBe("s");
+    fireEvent.keyDown(editor, { key: "Delete" });
+    fireEvent.keyDown(editor, { key: "x" });
+    expect(cm.state.doc.toString()).toBe(content);
     expect(editor.querySelectorAll(".cm-line").length).toBeLessThan(500);
     expect(editor.querySelector(".hljs-keyword")).toBeNull();
     expect(view.settled()).toBe(true);
