@@ -152,6 +152,16 @@ select **Show more worktrees** to reveal the next batch without changing the ord
 Select a row to open that checkout.
 Internal agent-session worktrees stay hidden, and the list does not prune.
 
+## Open from the system folder menu
+
+With the installed stable app, right-click one folder in Finder and select
+**Services → Open in GitEverything**. If hidden, enable the service under
+**System Settings → Keyboard → Keyboard Shortcuts → Services**. In Windows
+Explorer, choose **Open in GitEverything** (under **Show more options** on
+Windows 11 if hidden). The containing checkout opens, including a linked
+worktree. The action does not initialize a repository or switch branches.
+Folders outside a Git checkout show an error.
+
 ## Scan a local folder
 
 In **Repositories**, choose **Auto Scan** and pick a folder. The scan checks

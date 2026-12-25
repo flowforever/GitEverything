@@ -706,6 +706,12 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
+      "Open a selected local checkout from Finder Services or Windows Explorer's folder context menu",
+    ai: false,
+  },
+  {
+    group: "Repository & workspace",
+    label:
       "Recent activity shows local repositories with tracked AI edits in the last four hours",
     ai: true,
   },

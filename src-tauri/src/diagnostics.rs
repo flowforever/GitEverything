@@ -133,6 +133,13 @@ pub enum DiagnosticEvent {
     BrowserHandoffStarted,
     BrowserHandoffSucceeded,
     BrowserHandoffFailed,
+    ShellFolderReceived,
+    ShellFolderRejected,
+    ShellFolderOpenStarted,
+    ShellFolderOpenRequested,
+    ShellFolderOpenNotRequested,
+    ShellFolderOpenFailed,
+    ShellFolderApiFailed,
     BrowserStatusLoaded,
     BrowserStatusFailed,
     BrowserCopyStarted,
@@ -261,6 +268,13 @@ impl DiagnosticEvent {
             Self::BrowserHandoffStarted => "browser.handoff_started",
             Self::BrowserHandoffSucceeded => "browser.handoff_succeeded",
             Self::BrowserHandoffFailed => "browser.handoff_failed",
+            Self::ShellFolderReceived => "shell_folder.received",
+            Self::ShellFolderRejected => "shell_folder.rejected",
+            Self::ShellFolderOpenStarted => "shell_folder.open_started",
+            Self::ShellFolderOpenRequested => "shell_folder.open_requested",
+            Self::ShellFolderOpenNotRequested => "shell_folder.open_not_requested",
+            Self::ShellFolderOpenFailed => "shell_folder.open_failed",
+            Self::ShellFolderApiFailed => "shell_folder.api_failed",
             Self::BrowserStatusLoaded => "browser.status_loaded",
             Self::BrowserStatusFailed => "browser.status_failed",
             Self::BrowserCopyStarted => "browser.copy_started",
@@ -740,6 +754,28 @@ mod tests {
         let report = render_report(&[Record { at: NOW, event }], "0.15.103", NOW - 1, NOW, NOW).unwrap();
         assert!(report.contains("browser.handoff_failed"));
         assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({"browser_handoff_failed":{"url":"private"}})).is_err());
+    }
+
+    #[test]
+    fn shell_folder_report_has_only_allowlisted_codes() {
+        let codes = [
+            ("shell_folder_received", "shell_folder.received"),
+            ("shell_folder_rejected", "shell_folder.rejected"),
+            ("shell_folder_open_started", "shell_folder.open_started"),
+            ("shell_folder_open_requested", "shell_folder.open_requested"),
+            ("shell_folder_open_not_requested", "shell_folder.open_not_requested"),
+            ("shell_folder_open_failed", "shell_folder.open_failed"),
+            ("shell_folder_api_failed", "shell_folder.api_failed"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(code, _)| Record {
+            at: NOW,
+            event: serde_json::from_value(serde_json::json!(code)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.107", NOW - 1, NOW, NOW).unwrap();
+        for (code, rendered) in codes {
+            assert!(report.contains(rendered));
+            assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(code): {"path": "private"}})).is_err());
+        }
     }
 
     #[test]

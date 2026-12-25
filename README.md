@@ -29,6 +29,7 @@ activity from Codex and Claude Code.
   strip; the tray also catches recently completed edits.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
+  Open a checkout directly from Finder Services or the Windows Explorer folder menu.
   Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance.
   Floating vertical navigation, native interface typography, and compact review
   toolbars keep the workbench focused on your code. Customize the top-row

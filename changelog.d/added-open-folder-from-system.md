@@ -1,0 +1,1 @@
+- Open a repository or linked worktree directly from the macOS Finder or Windows File Explorer folder context menu.

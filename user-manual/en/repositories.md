@@ -49,3 +49,8 @@ Open **Repositories → Explore repositories** and choose a connected forge. Sea
 
 **Cmd+F / Ctrl+F** focuses the repository filter. Use **↑ / ↓** to highlight a row and **Enter** to open it, or **Shift+Enter** to open its main workspace. The list shows this distinction once a row is highlighted.
 
+## Open a folder from Finder or Explorer
+
+With the installed stable desktop app, on macOS, right-click one folder in Finder and choose **Services → Open in GitEverything**. If the action is hidden, enable it under **System Settings → Keyboard → Keyboard Shortcuts → Services**. On Windows, right-click a folder in File Explorer and choose **Open in GitEverything**. On Windows 11, look under **Show more options** if it is not in the first menu.
+
+A folder inside a repo opens the checkout that contains it, including a linked Worktree. GitEverything does not change branches, create a repo, or scan subfolders. If the folder is outside a Git checkout, it reports that it is not a repository.

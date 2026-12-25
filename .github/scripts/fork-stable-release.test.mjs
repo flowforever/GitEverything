@@ -69,6 +69,21 @@ test("stable installer config includes the repository license and notice on ever
   }
 });
 
+test("stable menu registration is platform-specific and ships real source files", () => {
+  const mac = configFor("0.15.0", pubkey, "macos");
+  const windows = configFor("0.15.0", pubkey, "windows");
+  const linux = configFor("0.15.0", pubkey, "linux");
+  assert.equal(mac.bundle.macOS.infoPlist, "native/FinderInfo.plist");
+  assert.equal(windows.bundle.windows.nsis.installerHooks, "windows/folder-menu.nsh");
+  assert.equal(mac.bundle.windows, undefined);
+  assert.equal(windows.bundle.macOS, undefined);
+  assert.equal(linux.bundle.macOS, undefined);
+  assert.equal(linux.bundle.windows, undefined);
+  const source = new URL("../../src-tauri/", import.meta.url);
+  assert.match(readFileSync(new URL(mac.bundle.macOS.infoPlist, source), "utf8"), /NSServices/);
+  assert.match(readFileSync(new URL(windows.bundle.windows.nsis.installerHooks, source), "utf8"), /NSIS_HOOK_POSTUNINSTALL/);
+});
+
 test("manifest binds every platform to an immutable fork-version tag", () => {
   const manifest = manifestFor("0.15.0", signatures, date);
   assert.equal(Object.keys(manifest.platforms).length, 8);

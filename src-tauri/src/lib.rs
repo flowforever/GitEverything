@@ -44,6 +44,8 @@ mod review_windows;
 #[cfg(desktop)]
 mod repo_windows;
 mod secrets;
+#[cfg(desktop)]
+mod shell_open;
 mod sessions;
 mod state;
 mod store_lock;
@@ -83,7 +85,8 @@ pub fn run() {
     // `com.thebguy.gitdesktop` identifier, and dev+prod / two dev builds
     // (parallel-worktree testing) must keep coexisting. Keep this the FIRST
     // plugin registered so the check runs before any other init. Recognized browser
-    // handoffs are validated and queued; ordinary second launches only focus.
+    // handoffs are validated and queued; explicit Explorer folder opens are
+    // dispatched on Windows; ordinary second launches only focus.
     #[cfg(all(desktop, not(debug_assertions)))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
         match browser_integration::enqueue_args(&argv) {
@@ -93,7 +96,11 @@ pub fn run() {
                 }
                 let _ = tauri::Emitter::emit(app, "browser-integration-ready", ());
             }
-            None => tray::show_main_window(app),
+            None => {
+                tray::show_main_window(app);
+                #[cfg(windows)]
+                shell_open::open_from_args(app, argv.into_iter());
+            }
         }
     }));
     // Interpolating the id straight into JS source is safe only because
@@ -111,7 +118,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .manage(review_windows::ReviewWindows::default())
-        .manage(repo_windows::RepoWindows::default());
+        .manage(repo_windows::RepoWindows::default())
+        .manage(shell_open::ShellOpen::default());
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(nav_guard::init())
@@ -137,6 +145,13 @@ pub fn run() {
         )
         .setup(|app| {
             diagnostics::start(app.handle());
+            #[cfg(windows)]
+            shell_open::open_from_args(
+                app.handle(),
+                std::env::args_os().map(|arg| arg.into_string().unwrap_or_default()),
+            );
+            #[cfg(target_os = "macos")]
+            shell_open::register_finder_service(app.handle());
             // Desktop-only auto-updater (GitHub Releases). No-op on mobile.
             #[cfg(desktop)]
             {
@@ -937,6 +952,8 @@ pub fn run() {
             repo_windows::repo_window_read_return,
             #[cfg(desktop)]
             repo_windows::repo_window_finish,
+            #[cfg(desktop)]
+            shell_open::take_shell_open_folder,
             #[cfg(desktop)]
             repo_windows::repo_window_set_parked,
         ])

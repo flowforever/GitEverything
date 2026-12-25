@@ -33,6 +33,7 @@ import { useRepoWindows } from "@/features/repo-windows/useRepoWindows";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { TabPanel } from "@/features/repository/TabPanel";
 import { usePickAndOpenRepo } from "@/features/repository/useOpenRepoByPath";
+import { useShellOpenFolder } from "@/features/repository/useShellOpenFolder";
 import { ReviewDocumentPanels } from "@/features/review-windows/ReviewDocumentPanels";
 import { useReviewWindows } from "@/features/review-windows/useReviewWindows";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
@@ -268,6 +269,7 @@ function App() {
 
   // Drop a repo folder anywhere on the window to open it.
   useRepoDrop();
+  useShellOpenFolder(gitInstalled.isSuccess);
 
   // Keep pr-sync (auto re-review) automations firing for recent repos that
   // AREN'T the one currently open — the active repo's own poller covers it, but
