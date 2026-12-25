@@ -414,7 +414,7 @@ export const capabilities: Capability[] = [
   {
     group: "Pull requests & review",
     label:
-      "File-scope icon toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews",
+      "File-scope icon toggle — browse the request's complete commit tree, with marked changed directories, unchanged files and read-only source previews (Markdown opens rendered by default)",
   },
   {
     group: "Pull requests & review",

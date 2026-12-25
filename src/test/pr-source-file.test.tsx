@@ -12,8 +12,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorState, EditorView } from "@uiw/react-codemirror";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import {
   type DiffFindHandle,
   DiffTextSearch,
@@ -115,12 +116,25 @@ function mountSource(overrides: Partial<Props> = {}, searchable = false) {
       };
     },
   };
+  function PreviewHost({ children }: { children: ReactNode }) {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <header data-review-file-header>
+          <div ref={setHost} />
+        </header>
+        <DiffPathControlsHost value={host}>{children}</DiffPathControlsHost>
+      </>
+    );
+  }
   const view = render(<PrSourceFile {...props} />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>
         <DiffPaneHold value={hold}>
           {searchable ? (
             <ReviewChangesSearch>{children}</ReviewChangesSearch>
+          ) : props.hideHeading ? (
+            <PreviewHost>{children}</PreviewHost>
           ) : (
             children
           )}
@@ -219,15 +233,12 @@ describe("read-only MR source", () => {
       );
       mountSource({ path, hideHeading, lens: "upstream" });
       const source = await screen.findByRole("button", { name: "Source" });
-      expect(source).toHaveAttribute("aria-pressed", "true");
-      expect(
-        screen.queryByRole("heading", { name: "Review notes" }),
-      ).toBeNull();
-      expect(sourceRegion().querySelector("pre")).toHaveTextContent(
-        "# Review notes",
-      );
-
-      await user.click(screen.getByRole("button", { name: "Preview" }));
+      expect(source).toHaveAttribute("aria-pressed", "false");
+      expect(sourceRegion().querySelector("pre")).toBeNull();
+      if (hideHeading)
+        expect(source.closest("header")).toHaveAttribute(
+          "data-review-file-header",
+        );
       expect(
         await screen.findByRole("heading", { name: "Review notes" }),
       ).toBeVisible();
@@ -240,6 +251,10 @@ describe("read-only MR source", () => {
       expect(sourceRegion().querySelector("pre")).toHaveTextContent(
         "# Review notes",
       );
+      await user.click(screen.getByRole("button", { name: "Preview" }));
+      expect(
+        await screen.findByRole("heading", { name: "Review notes" }),
+      ).toBeVisible();
       expect(readFile).toHaveBeenCalledExactlyOnceWith(
         REPO,
         HEAD,

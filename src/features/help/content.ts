@@ -106,8 +106,9 @@ Changes only and All files without a selected background. In Repo Changes, All
 files starts with directories collapsed except the current file’s ancestors;
 manual expansion is kept for this checkout, and filtering reveals matching
 paths. Collapse the sidebar with the rightmost file-toolbar icon.
-Use **Source / Preview** to switch between source and rendered Markdown when
-you open an unchanged Markdown file in Repo or MR Changes.
+Unchanged Markdown opens in **Preview** by default in Repo, Commit, or MR
+Changes. Use **Source / Preview** in the file header to switch. Exceptionally
+large Markdown and explicit line navigation use Source.
 Turn All files on to browse tracked and unignored untracked files alongside
 the current Git status. Select unchanged files for read-only syntax-highlighted
 code and Markdown source, plain text, or a PNG, JPEG, GIF, WebP, or SVG
@@ -793,7 +794,7 @@ press shows the neighboring file; press again to open it.
   load from the selected snapshot; MDX remains an approximate text preview.
   A single available revision offers only that revision. **Raw** remains the
   default file view; *Toggle Markdown preview* in the command palette flips it
-  too. Unchanged Markdown files retain their **Source / Preview** modes. Read-only
+  too. Unchanged Markdown defaults to **Preview** and has **Source / Preview** in its file header. Read-only
   source previews show line numbers and long lines scroll horizontally. Click to
   position the caret, use arrow keys and Shift-selection, and copy without editing. SVG can
   switch Text / Image, and image previews show dimensions, transparency and

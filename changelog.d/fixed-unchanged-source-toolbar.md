@@ -1,0 +1,1 @@
+- Unchanged files in Repo, Commit, and MR Changes no longer reserve separate search and Markdown toolbar rows. Markdown opens in Preview by default, with Source available in the file header and exact-line navigation switching to source.

@@ -442,6 +442,48 @@ describe("chat navigation through the shared MR file pane", () => {
       "origin",
     );
   });
+  it("opens a pinned Markdown search result at its exact source line", async () => {
+    Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+    const md = "docs/notes.md";
+    snapshot.mockResolvedValue([...listing, { path: md, undecodable: false }]);
+    vi.mocked(gitPrSnapshotFile).mockImplementation(
+      async (_repo, _head, path) =>
+        bytes(path === md ? "# Title\n**unique needle**\n" : "other"),
+    );
+    render(<FilesHarness />, { wrapper: wrapper() });
+    await screen.findByRole("group", { name: "Diff of src/entry.ts" });
+    fireEvent.click(screen.getByRole("button", { name: "Search MR changes" }));
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "unique needle" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Include unchanged files/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /docs\/notes.md.*Head line 2/,
+      }),
+    );
+    const region = await screen.findByRole("region", {
+      name: "Source of docs/notes.md",
+    });
+    const marker = region.querySelector("[data-diff-file-path]");
+    await waitFor(() => {
+      expect(region.querySelector("pre[data-find-source]")).toHaveTextContent(
+        "**unique needle**",
+      );
+      expect(marker).toHaveFocus();
+    });
+    expect(marker).toHaveAttribute("data-diff-head-sha", HEAD);
+    expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(toast.info).not.toHaveBeenCalledWith(
+      expect.stringContaining("is not present"),
+    );
+  });
+
   it("reveals unchanged files in All files and preserves the visit in file history", async () => {
     render(<FilesHarness />, { wrapper: wrapper() });
     await userEvent.click(

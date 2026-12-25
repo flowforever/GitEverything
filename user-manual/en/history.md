@@ -35,6 +35,8 @@ In a changed Markdown file, the compact **Raw / New / Old / Diff** group directl
 
 The file-scope button changes glyphs between Changes only and All files rather than keeping a selected background.
 
+Unchanged Markdown opens in **Preview** by default; the file header contains **Source / Preview** and **Find in file**. Exceptionally large Markdown and explicit line navigation use Source.
+
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
 The selected commit's **Search commit changes** control or **Cmd/Ctrl+Shift+F**

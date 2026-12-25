@@ -28,7 +28,7 @@ import {
   gitStatus,
 } from "@/lib/git/api";
 import type { RepoStatus } from "@/lib/git/types";
-import { loadSettings } from "@/lib/settings/api";
+import { loadSettings, saveSettingsMerged } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -90,6 +90,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView ??= () => undefined;
   Range.prototype.getBoundingClientRect ??= () => new DOMRect();
   vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+  vi.mocked(saveSettingsMerged).mockImplementation(async (settings) => {
+    vi.mocked(loadSettings).mockResolvedValue(settings);
+    return settings;
+  });
   vi.mocked(gitStatus).mockResolvedValue(status());
   vi.mocked(gitDiffFile).mockImplementation(async (_repo, file, staged) =>
     patch(file, staged ? 1 : 7, staged ? "staged needle" : "unstaged needle"),
@@ -235,6 +239,45 @@ it("searches actual Repo Changes, preserving staged and unstaged sides and openi
     await screen.findByRole("button", { name: "Restore search: needle" }),
   ).toBeVisible();
   vi.unstubAllGlobals();
+});
+
+it("opens an exact unchanged Markdown search result in Source despite Preview default", async () => {
+  const md = "notes.md";
+  vi.mocked(gitListFilesAtCommit).mockResolvedValue(
+    [path, md].map((path) => ({ path, undecodable: false })),
+  );
+  const original = vi.mocked(gitFileBase64).getMockImplementation();
+  vi.mocked(gitFileBase64).mockImplementation(async (...args) =>
+    args[2] === md
+      ? bytes("# Title\n**needle**\n")
+      : (original?.(...args) ?? bytes("")),
+  );
+  wrap(<WorktreeHarness />);
+  const dialog = await typed("Search working changes");
+  await dialog.findByText("2 matching lines in 1 file");
+  fireEvent.click(
+    dialog.getByRole("checkbox", { name: /Include unchanged files/ }),
+  );
+  fireEvent.click(
+    await dialog.findByRole("button", { name: /notes.md.*Head line 2/ }),
+  );
+  const marker = await waitFor(() => {
+    const node = document.querySelector<HTMLElement>(
+      '[data-diff-file-path="notes.md"]',
+    );
+    expect(node).not.toBeNull();
+    return node as HTMLElement;
+  });
+  await waitFor(() => {
+    expect(marker.querySelector("pre[data-find-source]")).toHaveTextContent(
+      "**needle**",
+    );
+    expect(marker).toHaveFocus();
+  });
+  expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 it("lands an exact staged line in the actual worktree staging renderer", async () => {

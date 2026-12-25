@@ -1,8 +1,10 @@
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
 import { Button } from "@/components/ui/button";
 import { DiffFilePath } from "@/features/diff/DiffFilePath";
+import { DiffPathControlsHost } from "@/features/diff/DiffPathRow";
 import {
   type DiffFindHandle,
   DiffTextSearch,
@@ -135,6 +137,10 @@ export function WorktreeFilePreview({
   const source = preview?.kind === "text" ? preview.text : preview?.source;
   const contentRef = useRef<HTMLDivElement>(null);
   const find = useRef<DiffFindHandle>(null);
+  const headerHost = useContext(DiffPathControlsHost);
+  const [markdownHost, setMarkdownHost] = useState<HTMLSpanElement | null>(
+    null,
+  );
   const symbolSource =
     symbolChangedPaths !== undefined && DEFINITION_FILE_RE.test(path);
   const searchable = !image && Boolean(source?.length);
@@ -151,6 +157,34 @@ export function WorktreeFilePreview({
         : data === null
           ? "This file is no longer in this worktree."
           : "Preview unavailable for this file type.";
+  const controls = (
+    <div className="flex shrink-0 items-center gap-1">
+      {svg && (
+        <SvgViewToggle
+          image={!!image}
+          onChange={(next) => {
+            setSvgTextPath(next ? null : path);
+            if (next) setFailedImage(null);
+          }}
+        />
+      )}
+      {searchable && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t("Find in file")}
+          title={t("Find in file")}
+          onClick={() => find.current?.show()}
+        >
+          <MagnifyingGlassIcon aria-hidden />
+        </Button>
+      )}
+      {preview?.kind === "text" && isMarkdownPath(path) && (
+        <span ref={setMarkdownHost} className="flex items-center" />
+      )}
+    </div>
+  );
   return (
     <section
       aria-label={t("Read-only file preview")}
@@ -160,40 +194,15 @@ export function WorktreeFilePreview({
           : "flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       }
     >
-      {(!embedded || searchable || svg) && (
+      {headerHost ? (
+        createPortal(controls, headerHost)
+      ) : (
         <header
-          className={
-            embedded
-              ? "flex shrink-0 justify-end border-b px-3 py-1"
-              : "flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3"
-          }
+          data-diff-path-row
+          className="flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1"
         >
-          {!embedded && (
-            <div className="min-w-0">
-              <DiffFilePath path={path} />
-            </div>
-          )}
-          {svg && (
-            <SvgViewToggle
-              image={!!image}
-              onChange={(next) => {
-                setSvgTextPath(next ? null : path);
-                if (next) setFailedImage(null);
-              }}
-            />
-          )}
-          {searchable && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t("Find in file")}
-              title={t("Find in file")}
-              onClick={() => find.current?.show()}
-            >
-              <MagnifyingGlassIcon aria-hidden />
-            </Button>
-          )}
+          <DiffFilePath path={path} />
+          {controls}
         </header>
       )}
       {searchable && (
@@ -245,6 +254,7 @@ export function WorktreeFilePreview({
             repoPath={repoPath}
             rev={revision}
             refreshKey={file.dataUpdatedAt}
+            toolbarHost={markdownHost}
           >
             <FileSource path={path} text={preview.text} />
           </MarkdownSourcePreview>
