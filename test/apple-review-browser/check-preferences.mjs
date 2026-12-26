@@ -356,20 +356,41 @@ try {
         const r=card?.querySelector('[data-markdown-change]')?.getBoundingClientRect();
         return {path:card?.dataset.reviewFlowPath, top:card.getBoundingClientRect().top-host.getBoundingClientRect().top, visible:!!r&&r.top>70&&r.bottom<innerHeight-5};
       })()`);
-      assert.ok(anchor.path === "README.md" && Math.abs(anchor.top)<15 && anchor.visible, `Markdown tree jump remains aligned: ${layout} ${JSON.stringify(anchor)}`);
+      assert.ok(
+        anchor.path === "README.md" &&
+          Math.abs(anchor.top) < 15 &&
+          anchor.visible,
+        `Markdown tree jump remains aligned: ${layout} ${JSON.stringify(anchor)}`,
+      );
     }
 
     // Fresh user intent must release the explicit tree-jump lock even
     // during its bounded settling interval. A real wheel within README
     // must scroll naturally instead of snapping back to its header.
-    const wheelWithin = await evaluate(`(() => { const h=document.querySelector('[data-mr-review-flow]'); const r=h.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,deltaX:0,deltaY:80}; })()`);
-    await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelWithin });
-    const wheelReleased = () => evaluate(`(() => {const c=document.querySelector('[data-flow-current="true"]'),h=document.querySelector('[data-mr-review-flow]');return c?.dataset.reviewFlowPath==="README.md" && c.getBoundingClientRect().top-h.getBoundingClientRect().top < -30;})()`);
+    const wheelWithin = await evaluate(
+      `(() => { const h=document.querySelector('[data-mr-review-flow]'); const r=h.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,deltaX:0,deltaY:80}; })()`,
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      ...wheelWithin,
+    });
+    const wheelReleased = () =>
+      evaluate(
+        `(() => {const c=document.querySelector('[data-flow-current="true"]'),h=document.querySelector('[data-mr-review-flow]');return c?.dataset.reviewFlowPath==="README.md" && c.getBoundingClientRect().top-h.getBoundingClientRect().top < -30;})()`,
+      );
     await until(wheelReleased, "fresh wheel released the tree header lock");
     await delay(350);
     assert.ok(await wheelReleased(), "released header does not snap back");
-    await evaluate(`document.querySelector('button[data-path="README.md"]').click()`);
-    await until(() => evaluate(`(() => {const c=document.querySelector('[data-flow-current="true"]'),h=document.querySelector('[data-mr-review-flow]'),r=c?.querySelector('[data-markdown-change]')?.getBoundingClientRect();return c?.dataset.reviewFlowPath==="README.md" && Math.abs(c.getBoundingClientRect().top-h.getBoundingClientRect().top)<15 && !!r&&r.top>70&&r.bottom<innerHeight-5;})()`), "reselected Markdown header and visible change");
+    await evaluate(
+      `document.querySelector('button[data-path="README.md"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `(() => {const c=document.querySelector('[data-flow-current="true"]'),h=document.querySelector('[data-mr-review-flow]'),r=c?.querySelector('[data-markdown-change]')?.getBoundingClientRect();return c?.dataset.reviewFlowPath==="README.md" && Math.abs(c.getBoundingClientRect().top-h.getBoundingClientRect().top)<15 && !!r&&r.top>70&&r.bottom<innerHeight-5;})()`,
+        ),
+      "reselected Markdown header and visible change",
+    );
     await delay(200);
     if (output) {
       const shot = await send("Page.captureScreenshot", { format: "png" });
@@ -424,6 +445,10 @@ try {
       const rect=host.getBoundingClientRect();
       return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,deltaX:0,deltaY:target.getBoundingClientRect().top-rect.top-4};
     })()`);
+    // A slower renderer exposes the race between lazy neighboring body
+    // hydration, the sticky file selection, and the viewport anchor. Keep
+    // the same real wheel and visibility/read-budget assertions under load.
+    await send("Emulation.setCPUThrottlingRate", { rate: 4 });
     await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheel });
     try {
       await until(
@@ -462,15 +487,19 @@ try {
       return {path:card.dataset.reviewFlowPath,relative:card.getBoundingClientRect().top-viewport.top,visible,rows:card.querySelectorAll('tr[data-line]').length};
     })()`);
     assert.ok(landed.visible && landed.rows > 0, JSON.stringify(landed));
-    await delay(300);
-    const settledAnchor = await evaluate(
-      `(() => {const card=document.querySelector('[data-flow-current="true"]');const host=document.querySelector('[data-mr-review-flow]');return {path:card.dataset.reviewFlowPath,relative:card.getBoundingClientRect().top-host.getBoundingClientRect().top};})()`,
-    );
-    assert.equal(settledAnchor.path, landed.path);
-    assert.ok(
-      Math.abs(settledAnchor.relative - landed.relative) < 4,
-      JSON.stringify({ landed, settledAnchor }),
-    );
+    for (let frame = 0; frame < 6; frame++) {
+      await delay(50);
+      const settledAnchor = await evaluate(
+        `(() => {const card=document.querySelector('[data-flow-current="true"]');const host=document.querySelector('[data-mr-review-flow]');const viewport=host.getBoundingClientRect();return {path:card.dataset.reviewFlowPath,relative:card.getBoundingClientRect().top-viewport.top,visible:[...card.querySelectorAll('tr[data-line]')].some(row=>{const r=row.getBoundingClientRect();return r.top>=viewport.top&&r.bottom<=viewport.bottom;})};})()`,
+      );
+      assert.equal(settledAnchor.path, landed.path);
+      assert.ok(
+        settledAnchor.visible &&
+          Math.abs(settledAnchor.relative - landed.relative) < 4,
+        JSON.stringify({ landed, settledAnchor }),
+      );
+    }
+    await send("Emulation.setCPUThrottlingRate", { rate: 1 });
     console.log(
       "real wheel",
       layout,

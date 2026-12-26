@@ -175,6 +175,22 @@
   animation: ge-glass-exit var(--ge-motion-popup-out) ease-out both;
   pointer-events: none;
 }
+/* Base UI keeps the portal mounted during the exit animation. No descendant
+   (including a select item with its own pointer-events rule) may intercept
+   input once its menu is logically closed. */
+:root
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"]
+  )[data-closed]
+  * {
+  pointer-events: none !important;
+}
 :root [data-slot$="-content"][data-side="bottom"] {
   --ge-popup-animation: ge-glass-bottom;
   background-position: top;
