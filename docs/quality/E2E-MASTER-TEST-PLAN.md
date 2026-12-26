@@ -25,7 +25,7 @@
 | L4 | 真正打包安装、升级、卸载、签名与健康检查 | 每周 / release candidate |
 | L5 | 物理设备/OS 原生验收（Mac 触控板、Finder、Windows Explorer 等） | 影响功能的版本发布前，尽可能每周 |
 
-L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 WebDriver 方案或经过实测的适配器：直接 tauri-driver 与跨平台嵌入式 test-only WebDriver 能力不同，特别是 macOS。测试专用 instrumentation 不能进入正式包，正式 installer E2E 独立验证。没有 runner、未实测 OS 原生 UI 或物理触控板时明确 blocked/partial，不能算 pass。参考 [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/)。
+L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 WebDriver 方案或经过实测的适配器：直接 tauri-driver 与跨平台嵌入式 test-only WebDriver 能力不同，特别是 macOS。测试专用 instrumentation 不能进入正式包，正式 installer E2E 独立验证。没有 runner、未实测 OS 原生 UI 或物理触控板时明确 blocked/partial，不能算 pass。参考 [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/)。 Windows 原生测试由 GitHub hosted runner 上的官方 tauri-driver 与匹配 WebView2 的 Microsoft Edge WebDriver 驱动，原生目录选择器通过 UI Automation 操作真实可见控件，测试仅允许专用临时 checkout 并核验 Git index、working file 和 HEAD。参考 [Tauri WebDriver CI](https://v2.tauri.app/develop/tests/webdriver/ci/)。macOS 原生测试另用独立测试专用嵌入式 WebDriver，须明确隔离测试 plugin 与正式安装包。
 
 ## 3. Fixture 与隔离环境
 
@@ -223,7 +223,7 @@ Case schema 示例：
 | e2e-schedule-audit | daily due 后约 2h + PR/Push | 记录实际预期 run 是否存在/异常状态/超时；不得无 run 当 success，明确补跑 | 健康检查 |
 | release-candidate | 现有 signed-release workflow 的预发布 Gate 或 exact-SHA valid run reuse | planner 选中的精确 commit；全量 required 测试、三平台、必要 physical case，验证证据与 source SHA | 不修改既有四小时签名发版规则 |
 
-GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支缺 workflow 文件也不能运行，公开仓库长期不活跃会停用。故选择非整点，保留 manual dispatch 并核验实际 run。独立 Actions audit + PR/Push 查最近状态；如果 Actions 整体不触发，内部 audit 无法保证及时报警，因此发布前必须再次核对近期证据，漏跑需明确补跑，不能默认为绿。[GitHub schedule 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支缺 workflow 文件也不能运行，公开仓库长期不活跃会停用。故选择非整点，保留 manual dispatch 并核验实际 run。独立 Actions audit + PR/Push 查最近状态；首次部署（#343，2026-12-26 13:21:19 UTC）之前的预期时段标记 not-due，而非 missing 或 passed；首个有效时段超过宽限期后仍无实际 Run 必须报错；如果 Actions 整体不触发，内部 audit 无法保证及时报警，因此发布前必须再次核对近期证据，漏跑需明确补跑，不能默认为绿。[GitHub schedule 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
 建议 YAML 入口（实现示意，不是已经部署的代码）：
 
@@ -285,3 +285,18 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 插件新增特有负测：签名与旧版/撤销、registry/version/provider conflict、permission scope、WASM guest 无限循环独立于允许的 host API stall、Native Adapter 超时与权限真实验证、取消/disable 后 late result 丢弃、所有窗口不重复 activation、插件崩溃 Raw Diff/Core 仍可操作、迁移后原用户配置和已保存 Review/Agent Session 不丢、第三方 GitHub/npm/local 安装不执行不可信脚本。
 
 **最终交付准入：** 复用同一整套长期 E2E 计划；所有新增插件和现有功能经过真实入口、全量回归、完整 CI、跨平台 native、升级/回滚、物理必要验证和性能对照，才发布完整插件平台。从第一项新功能开始，每次开发持续维护这套规范，而不是项目结束时再补。
+
+
+### Windows hosted native driver evidence (2026-12-26)
+
+- #346 的首次真实 Windows Actions（run 51953948439）成功编译原生应用，但启动 WebDriver session 失败（DevToolsActivePort 不存在，0 个 native 子断言通过）；这一日志不能单独证明产品启动故障。上游 [Wry #1782](https://github.com/tauri-apps/wry/issues/1782) 与 [runner-images #14738](https://github.com/actions/runner-images/issues/14738) 记录了相似 WebView2 自动化限制。
+- 另建不带签名、独立标识及测试 profile 的临时 Git Worktree，采用 [Tauri 官方支持的嵌入式 W3C WebDriver](https://tauri.app/develop/tests/webdriver/)，仅注入固定版本的 WebDriver crate、注册点及 ACL manifest；验证旧依赖身份不被替换，记录 exact SHA、差异、依赖及测试二进制摘要，原产品 checkout 不可被改动。验证测试服务器仅在 fixture app 的本机 loopback 监听。
+- 不降级系统 WebView2，不修改系统安全策略，不把调试服务器、Mock 功能或其权限带入实际发布包。即使真实 GUI + Git index 子断言通过，也仅属于 instrumented native subcheck，不能替代正式签名安装包/真实设备回归。
+
+
+- 第二次 Windows 托管验证（run 51957450756）证实嵌入式驱动与固定依赖能正常编译；但 app 启动时 HTTP plugin 初始化报 unknown path（exit 101），仍未获得 native 子断言通过证据。测试运行器改用 Tauri 自带的专用 appDirectoriesOverride，保留 Windows 原 Known Folder 环境；从实际 Path API 读回隔离路径再继续。没有改动正式产品或系统目录设置。
+- 同次 Linux 托管测试发现 GTK Home 过渡动画使 OCR 文件夹行坐标在两帧间移动约 19px，旧坐标点击到标题；修复为验证文字和窗口几何坐标稳定后才操作，并保留实际 breadcrumb 与 Git 元数据断言。
+
+- Windows run 51960635399 已真实启动 WebView2 并验证隔离 appData（GE-APP-001 partial passed）。实际失败截图明确显示系统 Open repository 文件夹选择器已经打开，但 UI Automation desktop-root Children 探测未找到窗口；这不是产品未打开 picker 的证据。改为按已证明 loopback server 对应的精确原生进程 PID/可执行文件、可见 HWND、对话框 class 与标题筛选，然后从该 HWND 获取真实 UIA 控件。仍验证实际输入的 fixture 路径、对话框关闭以及真实 checkout/index/HEAD；保留窗口与控件诊断。Linux 同一 run 的实际 GTK picker 和 Git 子断言已经通过。Windows picker 尚须下一次实际运行证明。
+
+- Windows run 51962913713 的真实文件选择器 HWND 和进程已正确识别；实际控件日志显示 Folder 的原生 Edit HWND（UIA 1152 被报告为 Pane）、Select Folder 的原生 Button HWND（UIA 1 同样被报告为 Pane）。UIA 类型过滤导致等待输入框失败；不计为完整 picker/checkout 通过。测试改为选择唯一、真实、可见启用、同进程且属于同一验证对话框的 native Edit ID 1152 和 Button ID 1；通过有超时的真实 Windows 控件消息输入并核对 exact fixture 路径，然后触发原生按钮，仍须真实窗口关闭、正确 checkout/Changes、真实 index/HEAD/工作文件一致。保留截图及真实控件诊断，未改产品、系统安全或实际用户数据。

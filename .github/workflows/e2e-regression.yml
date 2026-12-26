@@ -138,8 +138,44 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  native-windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Set native Windows artifact directory
+        shell: pwsh
+        run: '"GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-windows-evidence" >> $env:GITHUB_ENV'
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare Python overlay guard
+        run: python -m py_compile scripts/e2e-prepare-embedded.py
+      - name: Actual WebView2 GUI plus isolated Git index
+        shell: pwsh
+        run: scripts/e2e-native-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-windows-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
   baseline-readiness:
-    needs: [renderer, contract, native-linux]
+    needs: [renderer, contract, native-linux, native-windows]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     steps:
@@ -155,9 +191,11 @@ jobs:
           RENDERER_RESULT: ${{ needs.renderer.result }}
           CONTRACT_RESULT: ${{ needs.contract.result }}
           NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
+          NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
         run: |
           test "$RENDERER_RESULT" = success
           test "$CONTRACT_RESULT" = success
           test "$NATIVE_LINUX_RESULT" = success
+          test "$NATIVE_WINDOWS_RESULT" = success
           node scripts/e2e-source-identity.mjs
           node scripts/check-e2e-catalog.mjs --require-complete

@@ -155,8 +155,25 @@ def visible_text(window, label, name, region):
 
 def click_text(window, label, name, region, clicks=1):
     focus_window(window)
-    target = wait(lambda: visible_text(window, label, name, region), "unique visible text " + label)
+    # GTK animates the breadcrumb and header after Home navigation. An OCR
+    # result during this animation was 19px above the settled checkout row
+    # (observed failed native-picker-checkout/failure screenshots); clicking
+    # that stale point hit the header. Require several settled observations.
+    last = None
+    since = 0.0
+    def settled_text():
+        nonlocal last, since
+        current = visible_text(window, label, name, region)
+        geometry = tuple(window_geometry(window))
+        observed = (current, geometry)
+        now = time.monotonic()
+        if current is None or observed != last:
+            last, since = observed, now
+            return None
+        return current if now - since >= .45 else None
+    target = wait(settled_text, "stable unique visible text " + label)
     assert native_window() == window, "Native dialog changed"
+    print("Stable native target", label, target, flush=True)
     subprocess.run(["xdotool", "mousemove", "--sync", str(target[0]), str(target[1]),
                     "click", "--repeat", str(clicks), "--delay", "100", "1"],
                    check=True, timeout=10)

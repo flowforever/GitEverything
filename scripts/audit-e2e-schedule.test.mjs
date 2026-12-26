@@ -21,3 +21,19 @@ test("within grace window, audit prior due slot rather than mislabeling a not-ye
   assert.equal(check[0].due, "2026-12-25T18:17:00.000Z");
   assert.equal(check[1].due, "2026-12-19T19:47:00.000Z");
 });
+
+test("initial deployment does not report missing historical runs or manufacture a pass", () => {
+  const checks = evaluateSchedules([], Date.parse("2026-12-26T13:30:00Z"));
+  assert.deepEqual(checks.map((x) => x.result), ["not-due", "not-due"]);
+  assert.deepEqual(checks.map((x) => x.firstDue), ["2026-12-26T18:17:00.000Z", "2026-12-26T19:47:00.000Z"]);
+  assert.ok(checks.every((x) => x.runId === null));
+});
+test("once grace has elapsed the first real scheduled occurrence must exist", () => {
+  const checks = evaluateSchedules([], Date.parse("2026-12-26T20:18:00Z"));
+  assert.deepEqual(checks.map((x) => x.result), ["missing", "not-due"]);
+  assert.deepEqual(evaluateSchedules([], now).map((x) => x.result), ["missing", "missing"]);
+});
+test("pre-activation runs cannot establish scheduled readiness", () => {
+  const old = [run("daily", "2026-12-25T18:25:00Z"), run("weekly", "2026-12-19T20:00:00Z")];
+  assert.deepEqual(evaluateSchedules(old, Date.parse("2026-12-26T13:35:00Z")).map((x) => x.result), ["not-due", "not-due"]);
+});

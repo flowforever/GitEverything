@@ -1,13 +1,54 @@
 {
   "schema_version": 1,
-  "state": "awaiting-release-and-complete-regression-evidence",
+  "state": "release-verified-complete-regression-evidence-pending",
   "integrated_pull_request": 340,
   "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
   "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
   "replay_equivalent_local_commit": "235f5fefd81cf43a11e69dbe31ea7609d11955a9",
-  "release_tag": null,
-  "release_sha": null,
-  "package_digests": [],
+  "release_tag": "fork-v0.15.111",
+  "release_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "package_digests": [
+    {
+      "name": "BUILD.json",
+      "bytes": 915,
+      "digest": "sha256:052fc60d0d7c29fd99d10564c254fed6d6f0e42df0e237b8a5e2f11380fd9980"
+    },
+    {
+      "name": "fork-stable.json",
+      "bytes": 5437,
+      "digest": "sha256:12f47bb7253084f8ea445af1588aa3ed90cde012a26881fb4df6785ad603d00a"
+    },
+    {
+      "name": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+      "bytes": 106289656,
+      "digest": "sha256:cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2"
+    },
+    {
+      "name": "GitDesktop-Flowforever-linux-x86_64.AppImage.sig",
+      "bytes": 452,
+      "digest": "sha256:cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f"
+    },
+    {
+      "name": "GitDesktop-Flowforever-macos-universal.dmg",
+      "bytes": 54890104,
+      "digest": "sha256:5051a476ff35929b09aca12c2ddecd91b7780d84319fb026abc2ded2fdef0d83"
+    },
+    {
+      "name": "GitDesktop-Flowforever-macos-universal.dmg.sig",
+      "bytes": 452,
+      "digest": "sha256:0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c"
+    },
+    {
+      "name": "GitDesktop-Flowforever-windows-x86_64.exe",
+      "bytes": 20805855,
+      "digest": "sha256:c2a39084d1592c0a514ec2c2b710b895c1e2caebdc625547d8ee2e2bde3325ea"
+    },
+    {
+      "name": "GitDesktop-Flowforever-windows-x86_64.exe.sig",
+      "bytes": 464,
+      "digest": "sha256:9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719"
+    }
+  ],
   "integration_ci": {
     "head_sha": "2c89683da34f36491adf0f34ea60ce9932d45289",
     "status": "passed",
@@ -25,12 +66,12 @@
     "rust_attempt": 2
   },
   "baseline_gates": {
-    "catalog_mapping": "45 named contract subchecks configured; complete coverage pending",
-    "full_contract_and_renderer": "not-verified",
-    "native_packaged_physical": "not-verified",
+    "catalog_mapping": "326 named contract subchecks, 80 current Cases partly mapped; full coverage pending",
+    "full_contract_and_renderer": "initial foundation exact product: 5682/5682 component tests and five real Chromium suites passed, full case coverage pending",
+    "native_packaged_physical": "Linux native 4 partial subchecks passed; Windows draft pending hosted CI; macOS and packaged/physical tests pending",
     "migration_rollback": "not-verified",
     "performance": "not-verified",
-    "daily_weekly_workflows": "not-deployed"
+    "daily_weekly_workflows": "deployed by #343, actual scheduled daily/weekly evidence pending"
   },
   "known_regressions": [
     {
@@ -114,16 +155,18 @@
   "prior_release_candidate": {
     "version": "0.15.111",
     "workflow_run_id": 51937517067,
-    "status": "dispatched-not-yet-published; does not contain #345",
+    "status": "failed-unpublished-stale-master-protection",
     "merged_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
     "tree": "cd8b25225eb8eded57adf8db37733089f3245711"
   },
   "candidate_release": {
-    "version": null,
-    "workflow_run_id": null,
-    "status": "awaiting-next-eligible-stable-release",
+    "version": "0.15.111",
+    "workflow_run_id": 51945923364,
+    "status": "public-stable-package-and-updater-signature-validation-passed",
     "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
-    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+    "publish_job_id": 160627786253,
+    "validate_job_id": 160627566126
   },
   "latest_correction_ci": {
     "pr": 345,
@@ -137,5 +180,32 @@
     ],
     "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
     "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "release_published_at": "2026-12-26T13:13:20Z",
+  "foundation": {
+    "pr": 343,
+    "merged_sha": "a5de3b4135c1e96ab0b66c21e49e8f840aee4049",
+    "tree": "72ec4be99b2a0dfee3657aa69817fad76d44731f",
+    "tested_merge_ref": "973ad626c2b3e9190508d128ec6b9de2d7bf2854",
+    "regression_run_id": 51948858739,
+    "full_vitest": {
+      "passed": 5682,
+      "total": 5682
+    },
+    "renderer_suites_passed": 5,
+    "native_linux_partial": {
+      "job_id": 160615967846,
+      "artifact_id": 17912871219,
+      "checks_passed": 4
+    },
+    "changelog_run_id": 51950378370
+  },
+  "private_expanded_contract_evidence": {
+    "source_sha": "ba7639419a6f3460cf0901ff7fe6599960bdd297",
+    "product_equivalent": true,
+    "cases_partially_mapped": 80,
+    "named_assertions_passed": 326,
+    "actual_selected_tests_passed": 1516,
+    "scope": "partial subchecks only; this branch must repeat actual hosted execution"
   }
 }
