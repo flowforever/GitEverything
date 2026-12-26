@@ -97,6 +97,7 @@ vi.mock("@/features/mywork/MyWorkScreen", () => ({
   MyWorkScreen: () => null,
 }));
 vi.mock("@/features/mywork/WorkDocumentBar", () => ({
+  HELP_WORK_TAB_ID: "help",
   SETTINGS_WORK_TAB_ID: "settings",
   useCloseActiveWorkTabShortcut: vi.fn(),
   WorkDocumentBar: () => null,
@@ -187,6 +188,30 @@ async function openSettingsFromRepositories(
   );
   await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
 }
+
+describe("App Help entry", () => {
+  it("opens User guide from the real repositories menu as a named retained workspace panel", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(
+      screen.getByRole("button", { name: "More repository actions" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "User guide" }),
+    );
+    const panel = document.getElementById("work-help-panel");
+    expect(panel).toBeVisible();
+    expect(panel).toHaveAttribute("role", "tabpanel");
+    expect(panel).toHaveAttribute("aria-labelledby", "work-tab-help");
+    act(() => useUiStore.getState().openRepositories());
+    expect(panel).not.toBeVisible();
+    act(() => useUiStore.getState().openHelp());
+    expect(document.getElementById("work-help-panel")).toBe(panel);
+    expect(panel).toBeVisible();
+    act(() => useUiStore.getState().closeHelp());
+    expect(document.getElementById("work-help-panel")).toBeNull();
+  });
+});
 
 describe("App self-update removal", () => {
   it("reads the installed version without checking releases on launch or later", async () => {

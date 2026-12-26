@@ -117,7 +117,11 @@ function Fixture() {
                   collapsed={layout.railCollapsed}
                   title=""
                   workspaceHeaderKey={
-                    page === "mywork" || page === "repositories" ? page : null
+                    page === "mywork" ||
+                    page === "repositories" ||
+                    page === "help"
+                      ? page
+                      : null
                   }
                   onWorkspaceHeaderHost={setTitlebarHost}
                   bindings={new Map()}
@@ -163,7 +167,9 @@ function Fixture() {
                       }}
                     />
                   ) : page === "help" ? (
-                    <HelpScreen />
+                    <HelpScreen
+                      titlebarHost={layout.vertical ? titlebarHost : null}
+                    />
                   ) : (
                     <WelcomeScreen
                       titlebarHost={layout.vertical ? titlebarHost : null}

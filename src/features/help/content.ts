@@ -30,28 +30,32 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   {
     id: "getting-started",
     label: "Getting started",
-    body: `# Welcome to GitDesktop
+    body: `# Welcome to GitEverything
 
-GitDesktop is a desktop Git client{{ai}} with AI built in{{/ai}}: GitHub Desktop-style
+GitEverything is a desktop Git client{{ai}} with AI built in{{/ai}}: GitHub Desktop-style
 fundamentals — status, staging, branches, history, diffs, sync — plus the full
 pull-request lifecycle, GitHub Actions, issues, discussions, releases, repository
 insights{{ai}}, and write-capable AI agent sessions{{/ai}}, all in one app.
 
-A few things worth knowing up front:
+## Connect your tools
 
-- **Git is required.** GitDesktop drives your system \`git\`, so anything it does is
+- **Git is required.** GitEverything drives your system \`git\`, so anything it does is
   standard Git you could do on the command line.
 - **GitHub features use the GitHub CLI (\`gh\`).** Pull requests, issues, discussions,
   Actions, and repository settings appear once \`gh\` is installed and you've signed in —
   from inside the app (**Settings → Accounts**, or the **Sign in** button right on the
   Pull Requests / Issues tabs), or from a terminal with \`gh auth login\`. There's no
-  separate GitDesktop sign-in, and the app never stores your tokens. Plain Git
+  separate GitEverything sign-in for GitHub; its credentials are managed by the CLI. Plain Git
   (clone/fetch/pull/push) works against any remote without GitHub.
-- **GitHub Enterprise works too.** GitDesktop follows \`gh\`, which detects each repo's
+- **GitHub Enterprise works too.** GitEverything follows \`gh\`, which detects each repo's
   host from its remote — so sign in to your Enterprise server with
   \`gh auth login --hostname your.github.example\` and its repos get the same PR, issue,
   and Actions features. **Settings → Accounts** lists every signed-in host and lets you
   switch the active account per host.
+- **GitLab and self-managed GitLab.** Install the GitLab CLI (\`glab\`) and connect your
+  host under **Settings → Accounts**. My works brings together assigned, reviewed,
+  watched and team merge requests from your connected hosts. Repo pages also
+  work with GitLab independently of My works.
 - **Bitbucket Cloud.** Connect in **Settings → Accounts** with an **Atlassian
   API token** (created at id.atlassian.com, used with your Atlassian account email) —
   the token is stored in your OS keychain. Then browse & clone your repositories, and
@@ -79,7 +83,7 @@ Use the **Repositories** page's buttons or the command palette — wherever you 
 
 On macOS, the menu bar mirrors these: **File → New / Open / Clone Repository…** plus
 an **Open Recent** list of your last ten repos, with **Settings…** in the
-**GitDesktop** menu. Menu items work from any screen.
+**GitEverything** menu. Menu items work from any screen.
 
 ## Finding your way around
 
@@ -207,7 +211,7 @@ the left panel (or in the collapsed rail); full-width views have no toggle.
   **Fork** is for repositories outside your own space. It doesn't come up on a
   **GitHub** repository you own personally, since the in-app fork always lands under
   your own account (organization repositories stay forkable), or on a **Bitbucket**
-  repository in a workspace you belong to, which GitDesktop reads from your workspaces
+  repository in a workspace you belong to, which GitEverything reads from your workspaces
   on the host. GitLab's fork page asks where the fork should go, so the item stays
   offered on any project, including your own.
 - **Insights** (analytics), **manage files**, **submodules**, the **remote URL**,
@@ -268,7 +272,7 @@ contributors, language makeup, activity, traffic), open **Insights** from the me
 The app remembers each window's **position and size** across launches, including which
 monitor it was on. Your layout is saved as you arrange the window, so an unexpected
 shutdown doesn't lose it. The window goes down to a narrow, split-screen width (the
-floor grows with your interface zoom), so GitDesktop can sit beside your editor on
+floor grows with your interface zoom), so GitEverything can sit beside your editor on
 half a screen. See **Settings → About** for the current coordinates.`,
   },
   {
@@ -312,7 +316,7 @@ Selecting a result opens a detail pane with its **description**, **stars**, **la
 and **last-updated** time, plus a **README preview** (loaded when you open the result).
 From here:
 
-- **Clone** — pick a folder to clone into; GitDesktop opens the repo once it finishes.
+- **Clone** — pick a folder to clone into; GitEverything opens the repo once it finishes.
 - **Fork** — create a fork of the repository. On **GitHub** and **GitLab** it lands
   under your own account; on **Bitbucket** the host picks the destination workspace.
   The fork is created in the background, and you'll be told how it went even if you've
@@ -382,7 +386,7 @@ minute while the app is active.
 Open **Watched merge requests** in the dialog to stop watching a saved link.
 
 The filter narrows the loaded title, repository or number. Use the arrow keys and
-{{key:Enter}} in the MR filter to open a row. Todo rows also support arrow-key
+{{key:enter}} in the MR filter to open a row. Todo rows also support arrow-key
 navigation. **Refresh** reloads the background work lists. A note appears when a
 page limit or an unreachable instance may leave
 items missing. Existing rows remain available if a refresh fails.
@@ -429,7 +433,7 @@ extension separately in the browser. Browser organization policies may forbid
 local extensions; this setup does not alter those policies.
 
 **Repositories** keeps Open repository, Clone, Create, and Auto Scan in a
-compact toolbar. Its **User guide** menu item opens the online manual.
+compact toolbar. **User guide** opens a searchable in-app Help tab. **Online manual** opens the website in your selected language.
 Use {{kbd:focus-filter}} to search by name, owner, or local path. The row's action
 menu also opens its worktrees. **All worktrees** opens a checkout directly, without switching the main checkout's branch.
 
@@ -480,7 +484,7 @@ same MR selects its existing tab. Details use the same complete review, editing,
 merge and local Git capabilities as the repository view, with the same permission
 checks and confirmations.
 
-GitDesktop verifies the matching local repository and can use a worktree already
+GitEverything verifies the matching local repository and can use a worktree already
 holding the MR branch. It also checks known repository locations when a checkout
 is missing from the saved list. An existing repository at the MR's clone
 destination is reused only after its origin is verified. When no matching checkout
@@ -589,7 +593,7 @@ menu item appears only when you have it, greyed out while your access is being c
   request/response payloads, with one-click **re-send**. A hook GitLab auto-disabled
   after failures shows a **disabled** badge.
 - **Danger zone** — **rename** (name + path) and **transfer** to a new namespace
-  (GitDesktop updates your local \`origin\` remote automatically for both),
+  (GitEverything updates your local \`origin\` remote automatically for both),
   **archive / unarchive**, **change visibility**, and **delete**. The Owner-only
   actions disable with an explanation when you're a Maintainer.
 
@@ -621,7 +625,7 @@ menu item appears only when you have it, greyed out while your access is being c
 - **Webhooks** — create, edit, and delete webhooks with a payload URL, an active toggle,
   and an event checklist. Bitbucket has no delivery-log API, so there's no deliveries
   view.
-- **Danger zone** — **rename** (this changes the repository's URL slug; GitDesktop
+- **Danger zone** — **rename** (this changes the repository's URL slug; GitEverything
   updates your local \`origin\` remote automatically), **change visibility**
   (public / private), **transfer** (a link out to Bitbucket, which handles transfers on
   the web), and **delete**. Bitbucket has no archive, so that action isn't shown. Your
@@ -757,7 +761,7 @@ the last list up, with a line above it saying it couldn't refresh.
   Windows-reserved device name (below), and a repository that replaced a tracked file,
   which Git deletes outright, commits included — the confirm says so whenever one is
   present. On a large working tree that can take a while,
-  and another GitDesktop action started meanwhile waits for it: if the discard is still
+  and another GitEverything action started meanwhile waits for it: if the discard is still
   going after ten seconds, that action stops with *A discard is still running — try
   again when it finishes.* rather than landing partway through. On Windows, if any new
   file Git lists sits behind a junction or other link, or has a path part ending in a dot,
@@ -1127,12 +1131,12 @@ The branch name in the header opens the **branch switcher** ({{kbd:show-branches
   lost work** (see *Stash*).
 - **Keep a branch local.** Tick **Keep local** in a branch's context menu, or toggle the
   current branch with *Turn Keep local on or off for the current branch* in the command
-  palette, and GitDesktop{{ai}} and its MCP server{{/ai}} won't push or publish it. Push,
+  palette, and GitEverything{{ai}} and its MCP server{{/ai}} won't push or publish it. Push,
   Publish branch, force push, creating a pull request, publishing a local pull request and
   publishing the repository are held with the reason, the branch's row shows a **kept
   local** chip, and its menu's push and publish items read **(kept local)**. Resolving a
   hosted pull request's conflicts won't push a kept-local branch either: when the pull
-  request's head branch is marked here, GitDesktop won't start or finish the resolve. Any
+  request's head branch is marked here, GitEverything won't start or finish the resolve. Any
   local branch can be marked, the current and default branch included; marking one that's
   already on a remote stops further pushes, and unticking the item lifts the mark. A
   kept-local branch's menu also offers **Block terminal pushes too…**, which opens a dialog
@@ -1142,7 +1146,7 @@ The branch name in the header opens the **branch switcher** ({{kbd:show-branches
   it's installed the menu item reads **Terminal push guard (on)…** and the dialog offers
   **Remove hook**.
   When the clone already has a pre-push hook file of its own, keeps its hooks in a custom
-  folder, or uses a hook manager, GitDesktop doesn't add one and shows the check to paste
+  folder, or uses a hook manager, GitEverything doesn't add one and shows the check to paste
   into your own hook instead (put it above anything else in the hook that reads the
   pushed refs); if a hook from an earlier install is still in the clone, that dialog
   offers **Remove hook** too.
@@ -1276,7 +1280,7 @@ The branch name in the header opens the **branch switcher** ({{kbd:show-branches
   already has (as of the last fetch) just pushes and starts tracking it. Otherwise the
   list stays open while the push runs, so you can keep switching and browsing, and the
   branch's row shows a spinner naming where the push is going: **Preparing to push to
-  _…_** while GitDesktop checks whether the push creates the branch there, **Publishing
+  _…_** while GitEverything checks whether the push creates the branch there, **Publishing
   to _…_** only when it does, and **Pushing to _…_** otherwise. A push from the sync bar
   may not name one, since git's own push settings decide where it lands.
   {{kbd:push-to-origin}} is the keyboard shortcut for pushing to **origin** specifically:
@@ -1331,7 +1335,7 @@ it first, so a resolution you've already staged can't be swept out of the operat
 **Recover lost work** (in the branch ⋮ menu, or the command palette) opens the
 **Recoverable** tab in the stashes dialog, whose title reads **Recover lost work** there
 and **Stashes** on the other tab. Its **Deleted branches** list shows each branch you
-deleted in GitDesktop with its short commit id, when it was deleted, and a **Keep local**
+deleted in GitEverything with its short commit id, when it was deleted, and a **Keep local**
 tag if it was kept local; arrow keys walk it, and **Restore branch** re-creates the
 selected one at that commit without checking it out. A row whose commit Git has removed
 says it can't be restored and offers **Remove from list**. A row whose name is in use
@@ -1354,7 +1358,7 @@ saying it couldn't refresh and a **Retry**. One that fails to load says why and 
 **Retry**.
 
 **Operation history** (in the branch ⋮ menu, or the command palette) opens a
-journal of the *risky* operations GitDesktop runs: local PR merges and local PR branch
+journal of the *risky* operations GitEverything runs: local PR merges and local PR branch
 updates, cherry-picks, history edits, interactive rebases, and a rebase pull that drops
 commits. Each is recorded with the exact branch and commit it started from, and whether
 it finished, failed, is paused on conflicts, is still pending, or **ended outside the app**
@@ -1414,7 +1418,7 @@ deletion, allowed merge methods, require-PR, and force-push blocking. They're en
 inside the app, can be shared with your team via a committed file, and can be imported
 from a repo's GitHub branch-protection rules. The same dialog keeps a **Promotion
 branches** list: a pull request from a branch you name there carries work onward rather
-than catching up, so GitDesktop stops offering to update it from its base. That applies
+than catching up, so GitEverything stops offering to update it from its base. That applies
 to the repository's own pull requests — one from a fork keeps the update offer even if
 its branch shares the name. The branch switcher reads the same list: on a branch named
 there, **Update from _the default branch_** is withheld from the menus and the shortcut,
@@ -1487,7 +1491,7 @@ sits in the collapsed "Archived" section, and filter text can hide the rest.
 A repository you leave from one of its linked worktrees reopens in that worktree:
 pick it from the **Repositories** page, the header's repository
 switcher, or *File → Open Recent* on macOS and you land back where you were.
-Leaving from the main workspace is remembered the same way, and GitDesktop keeps
+Leaving from the main workspace is remembered the same way, and GitEverything keeps
 track across restarts. A row that will reopen a worktree shows that worktree's
 folder name with a tree icon under its path; hover it for the way back to main.
 {{key:shift}}-click the row or press {{key:shift+enter}} to open the main
@@ -1557,7 +1561,7 @@ push action and its outgoing commit count; an actual push shows progress on
 - On a branch marked **Keep local** (see *Branches & compare*), **Push**, **Publish
   branch** and force push are held with the reason, and so are the Push menu's items;
   {{kbd:push}} says why instead of pushing.{{ai}} A checked-out agent-session branch is
-  never pushed or published by GitDesktop: its push buttons are held the same way.{{/ai}}
+  never pushed or published by GitEverything: its push buttons are held the same way.{{/ai}}
 - A push to a **mirror remote** (one set up with \`remote.<name>.mirror\`), including a tag
   push and deleting a branch or tag there, is refused with the reason before Git runs,
   since a mirror push can remove branches on that remote. So is a push of a branch into
@@ -1568,7 +1572,7 @@ push action and its outgoing commit count; an actual push shows progress on
 A repo with no remote gets **Publish repository…** in the sync bar, and in the panel that
 stands in for the forge tabs until a remote exists. On **GitHub** the dialog opens with an
 **Owner** select above the name: your own account first, then your organizations (up to
-100). Whichever you pick is where the repository is created — GitDesktop then adds it as
+100). Whichever you pick is where the repository is created — GitEverything then adds it as
 \`origin\` and pushes the current branch. Organizations that don't let you create
 repositories stay in the list, disabled, with **Can't create repositories** on the row.
 
@@ -1599,7 +1603,7 @@ in its worktrees.
 
 ## Stash and reapply
 
-When a **Pull** would overwrite uncommitted changes, git refuses it — and GitDesktop offers
+When a **Pull** would overwrite uncommitted changes, git refuses it — and GitEverything offers
 **Stash and reapply**: your changes are set aside in the stash (untracked files included),
 the pull runs, then they come back on top of it. If reapplying them hits conflicts, the
 banner in **Changes** says so, the conflicted files appear there to resolve as usual, and
@@ -1622,15 +1626,15 @@ uncommitted changes would otherwise block the operation.
 
 Ignored files are handled differently. When a pull that merges or fast-forwards, a merge,
 or an update of the branch you're on would replace a file Git ignores (a private config
-or local build output, say), GitDesktop stops before touching your branch or files and
+or local build output, say), GitEverything stops before touching your branch or files and
 names the files in the way (the first few, with a count of the rest): move them aside,
-then run it again. No stash prompt appears for this, because the stash GitDesktop makes
+then run it again. No stash prompt appears for this, because the stash GitEverything makes
 leaves ignored files where they are.
 
 ## Safer pull with rebase
 
 The Pull menu's caret offers **Pull with rebase**, which replays your local commits on top
-of the upstream's. Before it runs, GitDesktop checks whether the upstream's history was
+of the upstream's. Before it runs, GitEverything checks whether the upstream's history was
 rewritten past commits that are still on your branch, which is the case where Git's own
 fork-point rule replays them away with no conflict to stop it. When there are any, the pull
 stops, names those commits, and asks whether to keep or drop them: keeping replays them on
@@ -1653,7 +1657,7 @@ touches \`upstream\`, so this is how a fork sees the source repo's new commits.)
 
 ## Auto-fetch
 
-By default, GitDesktop quietly fetches in the background so the ahead/behind counts stay
+By default, GitEverything quietly fetches in the background so the ahead/behind counts stay
 current without pressing **Fetch**. It runs on an interval while the window is focused, once
 more when you return to the app or open a repo, and again right after you **merge a pull
 request** so the merge shows up locally without a manual Fetch. It only updates your view of the remote
@@ -1665,7 +1669,7 @@ when the repo was last fetched. Turn it off, or change the interval, under
 ## Safer force push
 
 If your local history was rewritten (for example, after amending a commit that was
-already pushed), GitDesktop detects the divergence and turns Push into a **confirmed
+already pushed), GitEverything detects the divergence and turns Push into a **confirmed
 force push using \`--force-with-lease --force-if-includes\`** — which refuses to overwrite
 work someone else pushed unless your branch already includes it, even when auto-fetch has
 already updated your view of the remote. On a Git older than 2.30, or a branch with no
@@ -1724,7 +1728,7 @@ disabled, saying so, until every conflict is resolved. When one side of a confli
 a file, the editor names the removal instead of showing regions, and the same whole-file
 accept actions choose between keeping the file and taking the deletion; when you've edited
 the surviving file yourself, **Mark resolved** keeps that edit. A file you resolved outside
-GitDesktop (its conflict markers gone, but Git still listing it as conflicted) offers
+GitEverything (its conflict markers gone, but Git still listing it as conflicted) offers
 **Mark resolved** too, staging it exactly as it is on disk, and so does one you emptied,
 deleted while both sides still have a version of it, or left with markers the editor can't
 split into regions. **Mark resolved** asks before staging a file that still has conflict
@@ -1734,7 +1738,7 @@ these as **Mark conflict resolved**. Staging a conflicted file any other way (it
 while markers remain, and always asks for a file it can't check: a binary or very large
 file, or one it can't read. A file too large to show, or a binary one, offers **Mark
 resolved** in its pane once you've resolved it on disk: it stages the file exactly as it is
-on disk and always asks first, because GitDesktop can't check it for conflict markers.
+on disk and always asks first, because GitEverything can't check it for conflict markers.
 **Mark conflict resolved** in the command palette works there too.
 
 {{ai}}## Resolve conflicts with AI
@@ -1781,7 +1785,7 @@ that runs the sign-in in-app, and if a session **expired or was revoked** it bec
 instead of a dead end. When GitHub's **API rate limit** is in effect, the tab says so,
 with the time access resumes when GitHub reports it; your sign-in is untouched, so
 there's nothing to reconnect. GitLab does the same when its CLI names the limit.) While a
-GitHub limit is in effect, GitDesktop holds back most of the requests the limit covers
+GitHub limit is in effect, GitEverything holds back most of the requests the limit covers
 until it lifts, and most actions that need one say so. When a token is within a week of
 expiring, a quiet **dismissible notice** at the top of this tab (and the Issues tab)
 reminds you to reconnect before it lapses.
@@ -1907,7 +1911,7 @@ effort beside the composer. A new CLI session receives the **MR link**. Every
 message carries the viewed file's paths and exact commits: **Before** and **After**
 for diffs, or the head version for a source preview. File contents are read on demand.
 MR descriptions and whole diffs are not repeated
-with each message. GitDesktop's MCP tools are mounted for Claude, Codex, Copilot
+with each message. GitEverything's MCP tools are mounted for Claude, Codex, Copilot
 and OpenCode to query the bound checkout and selected remote.
 
 Its session picker
@@ -1975,13 +1979,11 @@ workspace package build entries use the same TypeScript source mapping as
 Go to definition, including declaration-only layouts.
 When a package or namespace has several source files, choose a file from the
 searchable list; arrow keys move the selection and Enter opens it. Unchanged
-targets switch the sidebar to **All files**. Standard libraries and dependencies
-outside the request's repository cannot be opened here. An unresolved import
+targets switch the sidebar to **All files**. For verified external JavaScript/TypeScript dependencies, source navigation can open an added repository (see **Code navigation**). Standard library declarations or dependencies without available source may remain unresolved. An unresolved import
 leaves the current file open and shows a message. Finish an open line-comment
 draft before following an import.
 
-For TS, JS, TSX and JSX in Review, Cmd-click on macOS or Ctrl-click on
-Windows/Linux on a code symbol, or use **Go to definition** from its context
+For TS, JS, TSX and JSX in Review, hold {{key:mod}} and click a code symbol, or use **Go to definition** from its context
 menu. It reads the selected revision, not your checkout. Old-side lookup
 requires a verified GitLab comparison. Confirmed same-file definitions do not\nneed unrelated dependencies to load. Follow another definition from Peek on
 the same revision, or step back and forward through the Peek history. Use
@@ -2094,7 +2096,7 @@ when that's refused. A worktree that already contains the pull request's tip rep
 "Worktree already up to date." and is left as it is. If the two histories have diverged,
 updating asks first (**Reset this worktree to the PR?**, or **…the MR?** on GitLab),
 listing the commits that resetting would discard (the newest 20, with a note when there
-are more), and noting when its uncommitted changes would go too. When GitDesktop can
+are more), and noting when its uncommitted changes would go too. When GitEverything can
 locate the worktree's folder, the success message offers **Open worktree**, which
 switches to it right away. The new worktree shows up in **Worktrees…** like any other.
 
@@ -2114,7 +2116,7 @@ requested: me**, **My teams**) alongside searchable **author** and **label** row
 showing how many of the loaded rows it covers, with long lists scrolling inside the
 popup. On **GitHub** and **GitLab** the filtering happens on the server, across the
 whole repository you're currently viewing. On a very large GitLab repository a filter
-can need more of the list than GitDesktop searches, and the list says so rather than
+can need more of the list than GitEverything searches, and the list says so rather than
 guessing. Type any author or label name and the funnel offers to filter by exactly
 that, whether or not the list has shown it. Several picks within one group widen the
 list (any of them matches), while picks in different groups narrow it. The **Mine**
@@ -2273,7 +2275,7 @@ reason, with an **Open on GitHub** link unless the image is itself a link.
 Those references are links once a body is rendered. On **GitHub** and **GitLab**, a
 **#123** in a description, comment, review thread,{{ai}} AI review,{{/ai}} or release note opens that
 pull request or issue right here in the app — GitHub numbers issues and pull requests in
-one sequence, so GitDesktop works out which of the two you meant and takes you to the
+one sequence, so GitEverything works out which of the two you meant and takes you to the
 matching tab (a body you're viewing under a fork's other remote opens the item on the
 forge instead, so the number always lands where it belongs); on GitLab, **#123** is an
 issue and **!123** a merge request. **@user** opens that person's profile in your
@@ -2288,13 +2290,13 @@ code block stays plain text everywhere.
 Web and **mailto:** links get a card of their own. Pause the pointer on a link in
 any rendered body, or land on it with Tab, and the card names where it goes right
 away: a web link's domain and full URL, or the address a **mailto:** link would
-write to. Esc dismisses it, the same as a reference card. For a web link GitDesktop
+write to. Esc dismisses it, the same as a reference card. For a web link GitEverything
 then fills in the page's title, description, and image where the site publishes
 them. That lookup is **Fetch link previews** under **Settings → General**, on by
 default; turn it off and the cards show the destination alone. Pages on private or
 local network addresses are never fetched.
 
-In a description, comment, or other body GitDesktop renders with its repository
+In a description, comment, or other body GitEverything renders with its repository
 in view, a link written relative to that repository opens on **GitHub**,
 **GitLab**, or **Bitbucket** in your browser, with its card naming the path and
 the forge. Anywhere a link can't be opened (one leading outside the repository,
@@ -2318,7 +2320,7 @@ with \`main\`** when the forge (or the local prediction below) finds none; where
 can answer, it says the conflicts can't be checked. When a pull request no longer merges
 cleanly into its base, the strip says so, naming the base branch. On a hosted pull
 request that status stays on one line: a line too long for the panel is cut short; hover
-it to read the rest. Whenever GitDesktop can work out
+it to read the rest. Whenever GitEverything can work out
 **which files clash**, it lists them right under that sentence — up to five paths, then
 *and N more* (hover it for the rest). **GitHub** and **GitLab** answer that question
 themselves; while a forge is still working it out the strip keeps reading **Checking for
@@ -2331,7 +2333,7 @@ empty checks list there means *never ran*, not *passed*. In the list, **GitHub**
 **GitLab** rows carry a **Conflicts** chip (icon plus the word) on open pull requests,
 so you can spot a conflicting one without opening it.
 
-On a hosted pull request, **Resolve conflicts** settles it right here. GitDesktop
+On a hosted pull request, **Resolve conflicts** settles it right here. GitEverything
 merges the base branch into the pull request's **head** branch in an
 **isolated worktree** (your own branch and working tree are untouched, the same way a
 local PR's merge works; see *Local PRs* below) and
@@ -2367,7 +2369,7 @@ the head up to date on the forge — a merge of the base into it. GitHub runs th
 update as a background job, so the strip switches to **GitHub is updating this branch from
 \`main\`…** — controls disabled, the reason on hover — and holds there until a fresh
 comparison shows the head caught up, which is when the confirmation arrives. If GitHub
-is still working by the time GitDesktop stops watching, a notice says so and the strip
+is still working by the time GitEverything stops watching, a notice says so and the strip
 falls back to whatever the mergeability read is reporting by then — usually **Couldn't
 determine mergeability.** with a **Retry**, since GitHub leaves the answer undecided
 while it works and the mergeability check has stopped asking by then. The caret
@@ -2396,7 +2398,7 @@ A pull request can merge cleanly and still be refused, and the strip names the r
 on both **GitHub** and **GitLab**.
 
 On **GitHub** the refusal is the base branch's rules going unmet, and the line names
-what is outstanding: **Merge is blocked — waiting on: build, fragment.** GitDesktop
+what is outstanding: **Merge is blocked — waiting on: build, fragment.** GitEverything
 asks GitHub what that branch requires and matches it against the checks on this pull
 request, counting a context as outstanding when it has never reported, or when its most
 recent run failed, was cancelled, is still running, or has gone stale. Four are named,
@@ -2422,7 +2424,7 @@ pull request never loses the route to updating it — except on a promotion pull
 request, where the update stays withheld for the same reason as above.
 
 **Merge** stays available throughout. Whoever holds bypass permission on those rules
-can merge anyway, and nothing GitDesktop can read from here says whether you're one of
+can merge anyway, and nothing GitEverything can read from here says whether you're one of
 them — so the button stays live and the call stays yours. If the forge does refuse the
 merge, the notice carries that same line beside the forge's own words. **Bitbucket**
 publishes no mergeability of its own, so no blocked line arms there.
@@ -2441,11 +2443,11 @@ things follow from that (**GitHub** only — the fork model here is GitHub's):
 - **Push follow-up commits to the contributor's branch.** When you've committed on top
   of a fork pull request's head locally, publishing that branch would put a stray copy
   in your own repository. When the branch's history shows it's that pull request's
-  work, GitDesktop offers to push your commits to its **branch on the fork** instead,
+  work, GitEverything offers to push your commits to its **branch on the fork** instead,
   wiring up the remote it needs — the pull request picks them up. That takes the contributor's
   *Allow edits by maintainers*; without it the offer says so, and publishing to your
   own remote anyway is still one click away. When publishing asks first, its prompt opens
-  while GitDesktop looks for that pull request and holds **Publish** for up to 10
+  while GitEverything looks for that pull request and holds **Publish** for up to 10
   seconds; the offer takes the prompt's place as soon as the pull request turns up. A
   **Publish** pressed after those 10 seconds, before the pull request turns up, goes
   ahead without the offer, and so does a publish whose check itself fails (for example
@@ -2480,7 +2482,7 @@ Bitbucket don't expose that hunk, so their cards show the line chip alone. Revie
 \`\`\`suggestion blocks render as a **Suggested change** diff — the anchored lines against
 the proposed replacement (a labeled block of just the replacement where the originals
 can't be recovered). That block gets an **Apply** button on **GitHub, GitLab, and
-Bitbucket** PRs alike — GitDesktop's
+Bitbucket** PRs alike — GitEverything's
 local answer to GitHub's *Commit suggestion* (which has no public API): it writes the
 change straight to your **working tree**, first verifying the target lines still match what
 the reviewer saw (it refuses honestly if the file has drifted) and preserving the file's
@@ -2516,7 +2518,7 @@ range. From there you can:
 A **Review in progress** bar shows the pending count with **Submit review…** and
 **Discard**. Submitting opens a dialog to choose a **verdict** — **Comment**, **Approve**,
 or **Request changes**. All three always show: one that isn't usable yet stays on screen,
-disabled, and names what it's waiting on — *available once GitDesktop connects to GitLab*
+disabled, and names what it's waiting on — *available once GitEverything connects to GitLab*
 (or Bitbucket) — so you can see the option exists and what makes it work.
 **Request changes** requires a summary. Submit posts all your pending drafts as one batch
 review (it works with no drafts too, for a plain verdict + summary). **Submit review…** and
@@ -2587,7 +2589,7 @@ The same **Generate** button is on the **Edit** dialog too, so you can
 write or regenerate an existing PR's title and description at any time — including for pull
 requests from forks. The Create dialog also has an optional collapsed **Notes for
 reviewers** field below the description — it pre-fills from any notes an agent (or another
-MCP client with write access) deposited for the head branch via the GitDesktop MCP, and
+MCP client with write access) deposited for the head branch via the GitEverything MCP, and
 you can edit or clear it. When you create the PR, the notes post as its **first
 conversation comment** (under a *🗒️ Notes for reviewers* header, from your own account)
 before any automated review runs, and that review reads them as context; on GitHub and
@@ -2665,7 +2667,7 @@ in a terminal) and the app recognizes repositories on that host
 automatically. Its issues, CI pipelines, and
 releases work too (see their sections below).
 
-In **All files**, open an unchanged text file to search its current contents with **Cmd/Ctrl+F**. Markdown search follows the selected **Source** or **Preview** view. MR-wide search covers changes by default.
+In **All files**, open an unchanged text file to search its current contents with {{kbd:find-in-diff}}. Markdown search follows the selected **Source** or **Preview** view. MR-wide search covers changes by default; see **Global search** for scope, saved searches and highlights.
 
 In Repo **Changes**, use **Search working changes** or the global-search
 shortcut {{kbd:show-in-explorer}} to search staged and unstaged patches.
@@ -2709,7 +2711,7 @@ stack: one that navigates as a unit and **merges bottom-up as a single operation
 this repository's own pull requests can chain — a **fork** pull request never joins a
 stack — and where a repository has more open pull requests than fit one page, it won't
 guess at a chain it can't see whole. When one of those holds it back, a short note sits
-where the offer would: too many open pull requests to scan, stack state GitDesktop couldn't
+where the offer would: too many open pull requests to scan, stack state GitEverything couldn't
 read, or a fork pull request targeting this branch. (GitLab finds stacked merge requests on its own and
 Bitbucket has no stacks, so this is GitHub-only.)
 
@@ -2744,7 +2746,7 @@ has no labels or review-request events, so those don't appear. Its **CI checks**
 from the PR head commit's build statuses — name, state, and a **link out** to each status;
 Bitbucket exposes no fetchable job logs, so these don't peek inline the way GitHub Actions
 and GitLab pipeline jobs do. Bitbucket publishes no mergeability field either, so a
-conflict here is **predicted locally** — GitDesktop merges your fetched copies of the two
+conflict here is **predicted locally** — GitEverything merges your fetched copies of the two
 branches in memory and labels the strip as a local prediction — and **Resolve conflicts**
 then works just as it does elsewhere (see *Conflicts with the base branch* above). That
 same local prediction stands in anywhere the forge answer is missing, including a GitHub
@@ -2759,7 +2761,7 @@ written into the repo. When you're ready, **promote** a local PR to a real pull 
 on GitHub or Bitbucket, or a merge request on GitLab, in one click, history preserved.
 On a GitHub or GitLab repo the description and comment box complete **@** mentions and
 **#** references (**!** merge requests too on GitLab) like the hosted ones, and render
-them as links you can click through. Rename a branch in GitDesktop (in the app or through
+them as links you can click through. Rename a branch in GitEverything (in the app or through
 its MCP server) and open local PRs whose head or base used the old name follow it.
 The create dialog counts the commits the merge would bring in. When the head branch is
 already in the base it says **Nothing to merge** and holds **Create**. Merged and closed
@@ -2798,7 +2800,7 @@ first. A promotion PR keeps the Approve-then-Merge route. **Resolve pull request
 conflicts** in the command palette ({{kbd:command-palette}}) does the same for the
 selected local PR.
 
-If a merge does hit conflicts, GitDesktop runs it in an **isolated worktree** —
+If a merge does hit conflicts, GitEverything runs it in an **isolated worktree** —
 your branch and working tree are left untouched, so you don't need a clean tree (unless
 you're merging into the branch you're currently on). The PR view opens a **resolve
 surface** with the conflicted files and the in-app conflict editor (see *Syncing &
@@ -2819,11 +2821,11 @@ On any PR (GitHub, or a GitLab MR), run a streamed **code review** or a focused
 **security audit** of its changes
 using your chosen review model, and optionally post the result as a comment. A general
 review builds on **soft context** where it exists: your prior review of the PR, findings
-other AI reviewers (Copilot, CodeRabbit) left, and **GitDesktop's own earlier comments on
-the PR** — replies GitDesktop itself posted inside review threads included — so on a re-review it treats a finding
+other AI reviewers (Copilot, CodeRabbit) left, and **GitEverything's own earlier comments on
+the PR** — replies GitEverything itself posted inside review threads included — so on a re-review it treats a finding
 it already refuted or marked fixed as resolved instead of raising it cold. It also reads
 any **Notes for reviewers** the author left — deposited per branch by an agent through the
-GitDesktop MCP, or typed into the Create PR dialog and posted as the PR's first comment —
+GitEverything MCP, or typed into the Create PR dialog and posted as the PR's first comment —
 as first-class grounding context, so a deliberate, documented decision isn't re-flagged.
 Those notes reach **every** review of a GitHub or GitLab PR: the automated ones, and the
 code reviews and security audits you start yourself. Any of this context can also be **held
@@ -2891,7 +2893,7 @@ tools so that, instead of relying on the prompt's truncated summary, it pulls th
 diff**, reads any file at any ref, searches the repo, runs history, and reads the
 PR's existing comments and threads — so big PRs stop hedging about the part they couldn't
 see. It works two ways depending on your review model. **CLI agent models** (Claude,
-Copilot, opencode) get the tools through GitDesktop attaching to the run as a **read-only
+Copilot, opencode) get the tools through GitEverything attaching to the run as a **read-only
 MCP server**. **HTTP/API models** (Anthropic, OpenAI, Google AI Studio,
 OpenAI-compatible, OpenRouter, Ollama) get a **native, read-only tool loop**
 instead — with **no review workspace to prepare**, so those reviews start instantly
@@ -2910,13 +2912,13 @@ click to turn on agentic review for full coverage. A couple of caveats: each too
 call, so agentic runs are slower and pricier than a one-shot review; and small local models
 (some Ollama models) may not support tool calling — the review fails with a clear message
 suggesting you turn agentic off or pick another model. (Codex reviews already explore the
-repo on their own but can't attach the GitDesktop tools, so they get the file-exploration
+repo on their own but can't attach the GitEverything tools, so they get the file-exploration
 framing without the PR tools.) When an agentic run finishes, the panel shows only its
 final review; the exploration narration it streamed along the way is tucked under a
 collapsible **Thought process** disclosure below the review (and saved with it in
 *Previous reviews*).
 
-Every AI-posted review is **clearly machine-authored**: a branded GitDesktop header and
+Every AI-posted review is **clearly machine-authored**: a branded GitEverything header and
 footer on the comment, and on a **local PR** a "GitDesktop" bot author with a robot avatar.
 On **GitLab**, add a project or group access token in **Settings → Accounts** (see
 *Settings & updates*) and your AI reviews post as the real **GitLab project bot** rather
@@ -3068,7 +3070,7 @@ read-only, and require direct network or VPN access and trusted TLS.
 GitEverything fetches accessible projects and refreshes the local catalog every six
 hours while running. Reviews open recognized Jira keys without repository setup.
 When a key matches multiple sites, the matching global default wins; otherwise the
-text stays plain. Click a ticket key or press {{key:Enter}} to open Jira in the
+text stays plain. Click a ticket key or press {{key:enter}} to open Jira in the
 browser. Hover over or focus the key to preview the formatted description. The
 description scrolls within the card. Drag the bottom-right handle to resize.
 Existing repository issue lists
@@ -3117,7 +3119,7 @@ it.
 
 **Referenced issues follow your work.** When a **branch name**, a commit's message (in the
 commit detail view), or a pull request's title or description mentions one of the linked
-project's issue keys (e.g. \`PROJ-123\`), GitDesktop shows a compact **referenced Jira
+project's issue keys (e.g. \`PROJ-123\`), GitEverything shows a compact **referenced Jira
 issues** row there. Click a key to jump to that issue in the **Jira** section of the Issues
 tab. Only the **linked project's** key is matched — no other project and no generic key
 pattern.
@@ -3192,7 +3194,7 @@ The switch is for this visit only (nothing is saved), and the command palette ca
 **Restore card** on an archived card's own menu puts it back on the board, in place and
 with no prompt, since archiving was the step that asked. The card stops being archived as
 you click, and stays that way: GitHub's own read of it can lag by a few seconds, so
-GitDesktop keeps the answer the write gave rather than asking again. Under a saved view
+GitEverything keeps the answer the write gave rather than asking again. Under a saved view
 the card is back straight away too, and the next refresh settles whether that view's
 filter keeps it. **Remove from project…** is still there too, and still confirms. Four
 rows would change what the card IS: **Move to**, **Position**, **Edit draft…** and
@@ -3249,7 +3251,7 @@ date, and how long ago it was posted. A project with no updates shows no strip a
 Click the strip, or press {{key:enter}} or {{key:space}} on it, to fold out the history
 below it, newest first. Each entry carries its status, who posted it, when, its start and
 target dates, and its note rendered as Markdown. {{key:up}} and {{key:down}} move
-between entries and {{key:home}} and {{key:end}} reach the first and last. GitDesktop
+between entries and {{key:home}} and {{key:end}} reach the first and last. GitEverything
 reads the newest 25; when there are more, the history ends with **Older updates are on
 GitHub**. The history starts folded each time you pick a project.
 
@@ -3306,7 +3308,7 @@ there too.
 The **⋯** menu beside **Project** looks after the project itself:
 
 - **New project…** creates one under this repository's owner and puts it on screen. It
-  is linked to this repository whenever GitDesktop could read the repository; the dialog
+  is linked to this repository whenever GitEverything could read the repository; the dialog
   names the repository it links to, or says the project will be created unlinked under the
   owner's account. It starts with a single table view and GitHub's default fields. A
   repository with no projects offers **New project…** in place of the board.
@@ -3436,7 +3438,7 @@ iteration when an iteration field places it, stopping at the first and last.
 {{key:alt+shift+left}} and {{key:alt+shift+right}} move the target date alone, never to
 before the start; an item placed by an iteration can't be resized that way. On the title
 cell these keys say to move to the timeline first. The bar moves as you press and the
-toolbar shows the write on its way; hold the keys down and GitDesktop keeps saving to
+toolbar shows the write on its way; hold the keys down and GitEverything keeps saving to
 catch up with the bar. A very long hold can stop short of it, and then the roadmap
 refreshes to show the dates GitHub saved. A write GitHub refuses puts the dates back and
 says why. When a shift can't happen (no dates to move, a sign-in or access that can't
@@ -3595,7 +3597,7 @@ organization doesn't let you set its fields; a move across a selection takes onl
 issues it can. An ungrouped board has no columns to move between, so its cards carry
 no **Move to** section, and a card whose contents you can't see carries none either.
 
-{{ai}}An agent connected to GitDesktop's MCP server can read this repository's boards too.
+{{ai}}An agent connected to GitEverything's MCP server can read this repository's boards too.
 With remote writes allowed it can add, move, archive and restore cards, set their fields,
 edit drafts and post status updates (see *Agent sessions*).
 
@@ -3619,9 +3621,9 @@ outside the columns cancels the drag without writing anything, and letting go on
 card's own place changes nothing.
 
 Hold the keys down and the board keeps up: the cards move as fast as you press, and
-GitDesktop writes where the card finally rests rather than every step it passed through.
+GitEverything writes where the card finally rests rather than every step it passed through.
 The card holds its new spot until GitHub's answer is known. GitHub sometimes reports a
-failure for a move it did make, so while the board is on screen GitDesktop reads it again
+failure for a move it did make, so while the board is on screen GitEverything reads it again
 before saying anything: a move that landed stays where you put it with no message, and one
 GitHub refused goes back, with a message saying why. It goes back with that message too
 if no fresh read arrives in time, or straight away once no view on screen can check the
@@ -3736,7 +3738,7 @@ part in GitHub Discussions for the repo. (Discussions must be enabled on the rep
   the thread**.
 - **Create a discussion**, or **create an issue from a discussion** when a thread turns
   into actionable work (the new issue links back to it).
-- If GitDesktop can see that your GitHub sign-in can't write discussions, the
+- If GitEverything can see that your GitHub sign-in can't write discussions, the
   discussion list, the New discussion dialog, and the thread all say so up front and
   offer an in-app reconnect (or a copyable refresh command) before a write fails.
 - A discussion you're reading stays on screen if a background refresh fails, with a line
@@ -3822,7 +3824,7 @@ Actions workflow runs (needs \`gh\` + a GitHub remote). **GitLab pipelines** sho
   fork pull request — says so in the run, and **Approve and run** (it confirms first)
   releases it. The same offer appears above the pull request's checks list,
   and in the command palette with no default shortcut. Run approval is a GitHub feature,
-  so GitDesktop offers it there only — there's no approval action on GitLab or Bitbucket
+  so GitEverything offers it there only — there's no approval action on GitLab or Bitbucket
   pipelines.
 - **Run workflow…** manually dispatches a workflow (one with a \`workflow_dispatch\`
   trigger) on a branch you choose. The workflow's \`workflow_dispatch\` inputs show as
@@ -3997,7 +3999,7 @@ The tab fetches when you open it — use the refresh button for the current stat
     label: "Bitbucket repositories",
     body: `# Bitbucket repositories
 
-GitDesktop works with **Bitbucket Cloud** repositories. Connect once in **Settings →
+GitEverything works with **Bitbucket Cloud** repositories. Connect once in **Settings →
 Accounts**: create an **Atlassian API token** at id.atlassian.com, then enter your
 Atlassian **account email** (not your Bitbucket username) and the token. It needs the
 five read scopes \`read:user:bitbucket\`, \`read:workspace:bitbucket\`,
@@ -4016,7 +4018,7 @@ Once connected:
 
 - **Clone browser** — the **Clone repository** dialog ({{kbd:clone-repository}}) gains a
   **Bitbucket** tab that lists your repositories to filter and clone. (Cloning a private
-  repo uses your system git credentials, e.g. Git Credential Manager — GitDesktop doesn't
+  repo uses your system git credentials, e.g. Git Credential Manager — GitEverything doesn't
   inject the API token into git.)
 - **Pull requests** — the **Pull Requests** tab lists a Bitbucket repo's PRs; open one to
   read its **diff**, **comments**, and **build statuses**, and to act on it: **comment**,
@@ -4062,7 +4064,7 @@ Once connected:
 - **Publish a local repo** — a repo with no remote can be published to Bitbucket. From
   the sync bar's **Publish repository…** (or the not-ready panel), pick **Bitbucket**,
   choose a **workspace**, give it a name (which becomes the URL slug), and optionally a
-  description, website, and private/public — GitDesktop creates the repo, adds it as
+  description, website, and private/public — GitEverything creates the repo, adds it as
   \`origin\`, and pushes the current branch. (Bitbucket has no topics, so there's no topics
   field.)
 - **Repository settings** — for a repo you **admin**, **Tools → Repository
@@ -4284,13 +4286,13 @@ and tells you when a pick needs a container session — with Codex it points you
 **mid-session** — the picker appears in a running session's reply box too, and a new choice
 applies from your next turn.
 
-**The other direction — GitDesktop *as* a server.** At the bottom of the panel, **Use
-GitDesktop as an MCP server** lets any external MCP client (Claude Desktop, Cursor, Claude
+**The other direction — GitEverything *as* a server.** At the bottom of the panel, **Use
+GitEverything as an MCP server** lets any external MCP client (Claude Desktop, Cursor, Claude
 Code) use *this* repo's tools. **Reads are always on and are the default**: status, log,
 diffs, blame, branches, file history/read, PRs, issues, CI logs, labels, milestones,
 releases, a PR's full timeline, and **project boards** (their fields, cards, saved views
 and status updates). The PR, issue, and CI tools work
-across **GitHub, GitLab, and Bitbucket** — they route through GitDesktop's forge layer and
+across **GitHub, GitLab, and Bitbucket** — they route through GitEverything's forge layer and
 dispatch by the repo's remote (Bitbucket covers PRs and pipelines, but not issues — its
 native tracker is deprecated). The project tools are GitHub-only and reach this
 repository's linked projects, then its owner's, resolved from the **origin** remote. If the
@@ -4302,7 +4304,7 @@ embeds its absolute path), and on Windows a dedicated update-safe \`gitdesktop-m
 (so running servers never block app updates).
 **Copy** the snippet and paste it into your client's config, or hit **Write to
 .mcp.json** to merge the \`gitdesktop\` entry into the open repo's \`.mcp.json\` for you —
-existing servers are preserved, and you're asked before an existing GitDesktop entry is
+existing servers are preserved, and you're asked before an existing GitEverything entry is
 replaced. Or **install it globally** for **Claude Code** or **Copilot** — a per-client row
 for each adds the \`gitdesktop\` entry to that client's user config (so it's in *every*
 project, no per-repo file) via the client's own CLI, with a project-aware \`--repo\` so the
@@ -4318,7 +4320,7 @@ absolute paths for portable \`\${GITDESKTOP_BIN:-gitdesktop-mcp}\` / \`\${CLAUDE
 ones a teammate can commit (they point \`GITDESKTOP_BIN\` at their own launcher, or keep
 \`gitdesktop-mcp\` on their PATH), and **Allow write tools** adds \`--allow-write\` so an agent
 can also **create**, **comment on**, set the **status** of, and **approve** *this repo's*
-local PRs — and create, comment on, and set the status of its **local issues** — GitDesktop's
+local PRs — and create, comment on, and set the status of its **local issues** — GitEverything's
 own app-data review artifacts (nothing is pushed).
 
 To make the bare launcher command actually resolve in a terminal (so the **Shareable
@@ -4375,13 +4377,13 @@ publish its branch. A branch marked **Keep local** is refused the same way: push
 force-push and pull-request creation won't publish it, and none of the three pushes to a
 remote configured as a mirror.
 
-The server also exposes GitDesktop's own **AI generation recipes** (always on, no flag):
+The server also exposes GitEverything's own **AI generation recipes** (always on, no flag):
 \`generate_commit_message\`, \`generate_pr_description\`, and \`generate_branch_name\` each hand
 the agent the *same* fully assembled context and prompt the in-app feature builds — the
 staged or branch diff (with the same low-value-file budgeting), recent commit subjects as a
 style reference, your repo and global instructions, and \`.aiignore\` filtering. The tools
 don't call a model; the agent completes the returned prompt with its own inference, so you
-can trigger GitDesktop's generation from any client. The same three recipes are also exposed
+can trigger GitEverything's generation from any client. The same three recipes are also exposed
 as native **MCP prompts** (\`commit-message\`, \`pr-description\`, \`branch-name\`) — the
 slash-command-like primitive many clients surface — each handing your model the assembled
 prompt to complete.
@@ -4437,7 +4439,7 @@ for that session alone (the Options badge counts it only when it differs from yo
 in Best-of-N every arm shares the pick). Isolation is settled when the session starts, so it
 never changes under a running agent — start a new session to switch; a running session shows
 the mode it got as a chip beside its branch in the header. Choose **Container** and
-GitDesktop checks readiness right there — Docker or Podman installed, the engine running, the
+GitEverything checks readiness right there — Docker or Podman installed, the engine running, the
 agent image built — and keeps **Send** disabled until it is, naming what's missing (the
 composer says so outside the popover too, so a disabled **Send** is never a mystery). The
 states **Settings → AI** can fix — no container runtime, or the agent image not built yet —
@@ -4449,7 +4451,7 @@ the worktree by convention.
 A repo can also layer **extra tools** into the agent container: commit a
 \`.gitdesktop/agent.Dockerfile\` (it must start
 \`FROM gitdesktop-agent:latest\`), and — after you review and confirm it in
-**Settings → AI** — GitDesktop builds it into a per-repo image this repo's container
+**Settings → AI** — GitEverything builds it into a per-repo image this repo's container
 sessions then run in.
 
 ## Finishing up
@@ -4469,7 +4471,7 @@ across restarts, split into **Active** and **Kept** tabs with search.
     ai: true,
     body: `# AI & automations
 
-GitDesktop uses AI for commit messages, branch names, PR titles/descriptions, issue and
+GitEverything uses AI for commit messages, branch names, PR titles/descriptions, issue and
 release drafts, PR reviews, CI debugging, and agent sessions. It's entirely optional and
 configured in **Settings → AI**.
 
@@ -4517,7 +4519,7 @@ selections override these defaults, and existing conversations keep their choice
 that isn't \`localhost\` (a box on your network, or a self-hosted endpoint), enter its URL in
 Settings → AI and add its host to the **Allowed hosts** list — or click **Allow host** on the
 prompt that appears next to a not-yet-permitted URL. Built-in providers and \`localhost\` are
-always allowed; every other host must be on your list, which GitDesktop checks before each AI
+always allowed; every other host must be on your list, which GitEverything checks before each AI
 request so it never reaches a server you didn't authorize.
 
 ## Generation
@@ -4595,7 +4597,7 @@ results are posted as a comment, commit results open from their notification row
 **Automation history** whatever your **Notify on** choice for **Automation results** is.
 **Review draft PRs when created** (off by default) controls draft handling:
 left off, a draft PR gets its automated first review when it's marked ready for review, not
-at creation — marking it ready **in GitDesktop** always fires that first review, while a
+at creation — marking it ready **in GitEverything** always fires that first review, while a
 draft readied elsewhere is picked up by the background catch-up poller within its window.
 
 - **Branch conditions.** Each enabled action can be scoped to branches: *only these branches*
@@ -4670,9 +4672,9 @@ the small programs Git runs at points like *before commit* or *before push*. Whe
   shell{{/ai}}. It covers this clone only, and \`git push --no-verify\` skips it. Once
   installed it's listed here like any other pre-push hook, so editing, disabling or
   deleting it here changes the guard too. While it's active, its row reads **Managed by
-  GitDesktop**, and **Save**, **Disable** and **Delete** on it ask first.
+  GitEverything**, and **Save**, **Disable** and **Delete** on it ask first.
 - If your repo uses a hook manager — **husky**, **pre-commit**, or **lefthook** —
-  GitDesktop detects it, opens its config, and can run the right install/update command
+  GitEverything detects it, opens its config, and can run the right install/update command
   for you.`,
   },
   {
@@ -4681,11 +4683,11 @@ the small programs Git runs at points like *before commit* or *before push*. Whe
     body: `# Tasks
 
 Save your own scripts — a release or build flow, say — and run them from inside
-GitDesktop, without dropping to a terminal. Open the **Tasks** tab from the **More ▾**
+GitEverything, without dropping to a terminal. Open the **Tasks** tab from the **More ▾**
 tab menu, or from the command palette ({{kbd:command-palette}}).
 
 - **Turn it on first.** Running scripts is off until you enable it — the Tasks tab has an
-  **Enable task running** button. Your saved tasks live in GitDesktop's own data on this
+  **Enable task running** button. Your saved tasks live in GitEverything's own data on this
   machine and are **never read from a repository**, so opening or cloning a repo can never
   add or run one.
 - **Add a task.** Give it a name, an optional one-line description, and pick an
@@ -4736,7 +4738,7 @@ tab menu, or from the command palette ({{kbd:command-palette}}).
     label: "Keyboard & navigation",
     body: `# Keyboard & navigation
 
-GitDesktop is built to be driven from the keyboard. The shortcuts below show your current
+GitEverything is built to be driven from the keyboard. The shortcuts below show your current
 bindings (formatted for your platform) — rebind any of them in **Settings → Keyboard**.
 
 - **Command palette — {{kbd:command-palette}}.** Search and run any action available right
@@ -4815,6 +4817,215 @@ or key — {{kbd:focus-filter}} jumps to the filter while the section is open. M
 actions (creating issues/releases, repository settings, stash views{{ai}}, most agent
 commands{{/ai}}) are palette-only until you bind a key. Defaults match GitHub Desktop
 where there's an equivalent.`,
+  },
+
+  {
+    id: "worktrees",
+    label: "Worktrees",
+    body: `# Worktrees
+
+Use Git Worktrees to keep multiple branches checked out in separate directories.
+**Repositories → All worktrees** discovers linked checkouts of added repositories;
+the main checkout is listed separately under Repositories. Select a row to open that
+checkout directly. The global All worktrees list sorts by HEAD commit time; the Repo Worktrees
+view sorts by the latest observed Git or agent activity.
+Auto Scan finds main checkouts only; it does not add each linked Worktree as another
+repository.
+
+## Manage checkouts
+
+- Open **Worktrees** in a Repo tab to list its checkouts, current branches and status.
+- Choose **New worktree** to create a checkout or **Manage** to inspect available
+  Worktree management actions. Use the row menu to open it in your editor or terminal or copy its path.
+- Switch between checkouts without changing the branch in the main workspace.
+- Remove an unused linked Worktree from its row menu. Review the confirmation before
+  deleting it: removal can discard uncommitted and ignored files in that directory.
+  This does not delete its branch. The primary, current, locked and busy Worktrees
+  remain protected; switch away or unlock before removing one.
+
+{{ai}}## Follow local coding agents
+
+Connect Codex or Claude Code under **Settings → Agent integrations**. Select repos
+manually or enable **Automatically track added repositories**. Trust the Codex hook
+in Codex when requested. You can watch activity in a Worktree's **Changes** panel,
+open a confirmed file diff, or use **Open Codex session** when the original
+conversation is available. Agent-reported edits and shell-observed changes are
+identified separately.
+
+**Follow latest** starts enabled and follows newly confirmed files one by one.
+Manual scrolling, clicking or keyboard navigation pauses the current sequence;
+turn off the switch to stop following subsequent edits. Current additions and
+deletions are briefly emphasized. On macOS/Windows the tray also lists recent
+Worktree activity and new GitLab MRs. Its active-edit mark covers detected or
+reported edits during the last 15 seconds. Activity may not be available when
+the agent hook is not connected or the edit cannot be matched to a tracked
+checkout. Activity tracking keeps prompts and source code on the same machine.
+{{/ai}}`,
+  },
+  {
+    id: "code-navigation",
+    label: "Code navigation",
+    body: `# Code navigation
+
+Navigate code while reviewing without checking out another branch or editing the
+file. MR Changes, Commit Changes and Repo Changes provide the same entry points
+where the displayed source supports them.
+
+## Go to definition and Find References
+
+- Hold {{key:mod}} and hover a candidate code symbol; click it or choose
+  **Go to definition** from the context menu. JavaScript, JSX, TypeScript and TSX
+  support semantic definition and reference lookup, including local variables.
+- **Find References** from the context menu opens the reference drawer. Its results
+  are grouped by changed and unchanged files. Drag its edge to resize it.
+- Navigate from the original diff into unchanged source, including line numbers
+  and caret positioning. The selected file is revealed in the file tree. Follow
+  another definition and use the navigation history to return to your review.
+- **Quick Open** ({{kbd:review-quick-open}}) finds files in the current review revision;
+  append a line number after a colon to jump directly there.
+
+The resolver uses the exact displayed revision. An old-side MR lookup requires
+a verified comparison. It does not silently read the live checkout instead.
+Clickable import paths are supported for several other languages; semantic
+reference lookup is currently limited to JS/TS.
+
+## Monorepos and packages
+
+Workspace package names, TypeScript path aliases, project references, package
+entries and inherited TypeScript configuration can connect source across the
+same repository. When a package declares an unbuilt output such as
+\`es/index.js\` or \`es/index.d.ts\`, the resolver can map it to source using its
+configuration and available source files, without a build. Internal workspace
+navigation never needs an external Repo/Branch picker.
+
+Added Repositories are indexed for npm package names. For an external dependency,
+the app uses locked version and source evidence when available. A verified
+Git commit or unique matching version tag can open a read-only Repo tab pinned
+to that commit. If source cannot be verified, choose an added repository and
+a matching version tag, branch, tag or commit. Manual source selection is for
+reading; it does not prove semantic references across repositories.
+
+## When lookup is incomplete
+
+A missing dependency, unsupported source format, unavailable revision or
+bounded-analysis limit can leave no definition or partial references. A partial
+result is not a complete reference inventory. See **Troubleshooting** for
+navigation logs; report the symptom with app version and language, rather than
+uploading your source.`,
+  },
+  {
+    id: "global-search",
+    label: "Search files and code",
+    body: `# Search files and code
+
+Search a filename, code within a file, or the current review or checkout.
+
+## File and in-file search
+
+- Use the file list filter for paths. Switch between Changes and All files to
+  include unchanged files. Use the file-tree toolbar to expand/collapse directories
+  or reveal the current file.
+- **Find in file** ({{kbd:find-in-diff}}) highlights the query in the displayed text,
+  including unchanged source. Selected text prefills the search where supported.
+  Use the next/previous controls to move to a match. Markdown search follows the
+  selected Source or Preview view.
+
+## Global keyword search
+
+Open global search with {{kbd:search-pr-changes}} in MR Changes or Repo Changes.
+By default, it searches the current changed-file list. Enable **Include unchanged
+files** to search tracked text outside that list. In an MR, unchanged-file search
+reads the exact head snapshot rather than your working copy. Repo search reads
+the current checkout, checking mutable results again before navigation. Large
+searches run in batches and may report partial coverage.
+
+Select a match to jump to the file and matching line. Minimize a search to keep
+its results and options while reading code, and restore it from the saved search
+chip without rerunning it. Open another global search with the same shortcut to
+create an independent search. Multiple minimized searches can coexist and mark
+matching visible text without forcing you back to a match. Close the search to
+remove its highlights. Changing the checkout or review revision retires searches
+tied to the former snapshot.`,
+  },
+  {
+    id: "integrations",
+    label: "Browser & Jira integration",
+    body: `# Browser & Jira integration
+
+## Open GitLab MRs from a browser
+
+On macOS and Windows, open **Settings → Browser Integration** to prepare the
+Chrome or Edge extension and register its local native host. On the browser's
+extensions page enable Developer mode, choose Load unpacked, select the
+prepared directory and grant the requested site permissions. Browser policies
+may prevent local extension installation; GitEverything does not bypass them.
+
+Connected GitLab hosts are enabled by default. Once installed, the extension
+automatically sends matching MR links to GitEverything, opens or reuses the
+MR tab and brings the app forward. No extra popup action is required.
+**Open in background** is optional. **Open MR in GitEverything** in the browser
+popup also opens a matching link manually. When updating the extension or adding
+a host, use **Update extension** and reload the extension in the browser.
+
+Only the canonical MR link is sent to the local app; browser cookies, tokens and
+page contents are not sent. You can turn host sync off or disconnect the browser
+in Settings, and remove the extension separately in the browser.
+
+## Jira connections
+
+Go to **Settings → Jira connections**. Jira Cloud uses a site URL, email and
+API token; Jira Data Center uses an HTTPS base URL and personal access token.
+Choose **Test and save**. Jira credentials are encrypted locally and persist across
+restarts. If upgrading from the older Keychain storage, re-enter the token once;
+Jira no longer reads or modifies that old Keychain record.
+
+The app indexes accessible projects and refreshes the local catalog every six
+hours while running. Hover over or focus a recognized ticket in an MR title or
+discussion to preview its formatted description; click the ticket to open Jira.
+Resize the preview by its bottom-right handle. A ticket matching multiple
+sites uses the matching global default; without a match the text stays plain.
+A linked repo can also show project issues in its Issues view. Data Center
+project and issue views are read-only and need network or VPN access and
+trusted TLS. Disconnecting removes that connection's saved credential.`,
+  },
+  {
+    id: "troubleshooting",
+    label: "Troubleshooting & diagnostics",
+    body: `# Troubleshooting & diagnostics
+
+## Refresh or reconnect
+
+- {{kbd:refresh-current-page}} refreshes the current MR Detail, My Works queue
+  or Repo page without reloading the application. Check connection and status
+  filters if an expected MR is missing.
+- In **Settings → Accounts**, reconnect an expired GitHub or GitLab CLI session.
+  Reconnecting cannot clear a host API rate limit. For Jira, test the connection
+  in **Settings → Jira connections** rather than reconnecting the GitLab account.
+- If the browser extension cannot open a matching MR, check the connected host,
+  extension version and website permissions under Browser Integration.
+
+## Check for updates
+
+**Settings → About** shows the installed app version, component health and checks
+for updates on entry. **Check for updates** retries. Stable builds check at
+launch and the selected interval (four hours by default), including catch-up
+after sleep. In the title bar choose **Update available** and expand **View
+release notes** to read changes through the offered version. Release notes load
+separately from the signed update package.
+
+## Export diagnostic logs
+
+Open **Settings → About → Diagnostic logs**. Choose the last two hours, last day,
+or custom range and generate a report. Preview it before copying or saving the
+text file. Logs are bounded, stored locally for up to 30 days and never uploaded
+automatically. They include selected UI and API operation outcomes such as
+definition/reference lookup, browser handoff and update checks.
+
+For a failed lookup, report the visible message, the installed version, the
+language and whether you were reading MR, Commit or Repo Changes. For agent
+activity, include whether the hook is connected and the checkout is tracked.
+Share the smallest relevant reviewed time range rather than source files,
+credentials or private repository data.`,
   },
   {
     id: "settings",
@@ -4926,7 +5137,7 @@ Sections:
   pull-request list itself switches to **Open**, **Merged**, or **Closed** to match the
   PR's current state, so one merged since the event still arrives selected. A failed
   create's entry opens that repository's pull-request list. When the
-  checkout an entry points to has been removed, GitDesktop opens another copy of
+  checkout an entry points to has been removed, GitEverything opens another copy of
   that repository when it knows one; with none left it says so and changes
   nothing.{{ai}} A review still running shows
   a live **elapsed timer** so you can see how long it's taken. When an
@@ -4953,7 +5164,7 @@ Sections:
   a *rate limited* badge instead, with no Reconnect since signing in again can't lift
   it; select the badge for GitHub's message and, on the active account, when access
   resumes if GitHub reports it. A GitLab host gets the same badge when \`glab\` names
-  the limit. GitDesktop also **warns before a token lapses**: a
+  the limit. GitEverything also **warns before a token lapses**: a
   GitLab personal-access-token session shows *token expires in N days* once it's within
   two weeks (browser/OAuth sessions renew themselves, so they carry no warning — the
   reason the sign-in flow recommends the browser option), and a GitHub PAT's expiry is
@@ -4962,11 +5173,13 @@ Sections:
   \`read:…:bitbucket\` scopes, plus the \`write:…:bitbucket\` scopes to act on PRs and
   Pipelines and the \`admin:…:bitbucket\` / \`delete:…:bitbucket\` / webhook scopes to
   manage repositories); because Atlassian never reports a token's expiry, you can enter
-  an optional **Token expires on** date so GitDesktop can warn you before it lapses.
-  Everything here is stored in the OS keychain, replaceable or removable in place, and
+  an optional **Token expires on** date so GitEverything can warn you before it lapses.
+  The CLI manages GitHub and GitLab sign-ins; Bitbucket credentials use the OS keychain.
+  Jira uses its own encrypted local storage (see Jira connections). Credentials can be
+  replaced or removed, and
   the **Reconnect forge session** command in the palette opens the same sign-in dialog
   from anywhere. While a GitHub or GitLab API rate limit is in effect, the command steps
-  aside, since reconnecting can't lift a rate limit; it returns once GitDesktop sees the
+  aside, since reconnecting can't lift a rate limit; it returns once GitEverything sees the
   limit clear.{{ai}} A separate **GitLab review-bot** block takes an optional **project
   or group access token** so your AI reviews post as that project's bot rather than your
   signed-in \`glab\` account (also OS-keychain-stored, connect or disconnect here).{{/ai}}

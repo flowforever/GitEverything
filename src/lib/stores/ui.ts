@@ -4,6 +4,7 @@ import {
   interceptRepoWindowOpen,
 } from "@/features/repo-windows/ownership";
 import { focusDetachedReview } from "@/features/review-windows/bridge";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { normPath } from "@/lib/git/path";
 import type { CommitAuthor, RemoteLens, RepoInfo } from "@/lib/git/types";
@@ -362,6 +363,7 @@ export interface UiState {
    *  Consumed (and cleared) by SettingsScreen once applied. */
   settingsTarget: SettingsTarget | null;
   settingsTabOpen: boolean;
+  helpTabOpen: boolean;
   settingsPanel: SettingsPanel;
   /** Whether the MCP-registry browser (Settings → MCP servers) is open. In the store so the
    *  command palette can deep-link to it in one atomic navigation, whether or not the panel
@@ -1176,6 +1178,7 @@ export const useUiStore = create<UiState>()((set, get) => {
     },
     settingsTarget: null,
     settingsTabOpen: false,
+    helpTabOpen: false,
     settingsPanel: "general",
     mcpBrowseOpen: false,
     activityOpen: false,
@@ -1782,18 +1785,30 @@ export const useUiStore = create<UiState>()((set, get) => {
     openHelp: () => {
       if (interceptSettingsLeave(() => get().openHelp())) return;
       if (forwardRepoWindowNavigation({ kind: "help" })) return;
+      if (get().view === "help" && get().helpTabOpen) return;
+      recordDiagnostic("help_tab_open_started");
       bumpEpochNow();
       startViewTransition(() => {
         const { view } = get();
         set({
           view: "help",
+          helpTabOpen: true,
           previousView: isOverlayView(view) ? get().previousView : view,
         });
+        recordDiagnostic("help_tab_opened");
       });
     },
     closeHelp: () => {
+      if (!get().helpTabOpen) return;
+      recordDiagnostic("help_tab_close_started");
       bumpEpochNow();
-      startViewTransition(() => set({ view: get().previousView }));
+      startViewTransition(() => {
+        set((state) => ({
+          view: state.view === "help" ? state.previousView : state.view,
+          helpTabOpen: false,
+        }));
+        recordDiagnostic("help_tab_closed");
+      });
     },
     openExplore: () => {
       if (interceptSettingsLeave(() => get().openExplore())) return;

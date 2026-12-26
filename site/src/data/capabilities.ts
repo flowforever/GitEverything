@@ -839,6 +839,11 @@ export const capabilities: Capability[] = [
       "Interface zoom — 80–200% (capped to what your display fits), from the keyboard or a Settings stepper with one-press Reset",
   },
 
+  {
+    group: "Repository & workspace",
+    label: "Searchable User Guide in a dedicated workspace tab",
+  },
+
   // — Admin & settings —
   {
     group: "Admin & settings",
