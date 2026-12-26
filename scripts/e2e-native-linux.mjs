@@ -79,9 +79,11 @@ try {
     return matches.length===1 ? matches[0] : null;
   },"native Open repository dialog");
   xdotool("windowfocus","--sync",picker);
-  xdotool("key","ctrl+l");
-  xdotool("type","--clearmodifiers",repo);
-  xdotool("key","Return");
+  const nativeChoice=spawnSync("/usr/bin/python3", ["scripts/e2e-native-picker-linux.py"], {encoding:"utf8",timeout:60000});
+  const pickerLog=(nativeChoice.stdout??"")+(nativeChoice.stderr??"");
+  writeFileSync(path.join(out,"native-picker.log"),pickerLog);
+  console.log(pickerLog.trim());
+  assert.equal(nativeChoice.status,0,"Native picker failed to confirm exact fixture location");
   await open;
   await until(()=>evalDom("return Boolean(document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]'))"),"actual local Changes row",35000);
   assert.equal(git("rev-parse","HEAD"),baseline.head);
@@ -106,6 +108,7 @@ try {
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);
+  console.error(report.error);
   if(session) {
     try { const shot=await call("GET","/session/"+session+"/screenshot"); if(typeof shot==="string") writeFileSync(path.join(out,"native-failure.png"),Buffer.from(shot,"base64")); } catch {}
   }

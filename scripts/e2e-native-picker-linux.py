@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Drive the real GTK folder dialog through its accessibility tree.
+
+Only the synthetic checkout path is permitted; never fill hidden controls or
+guess acceptance from an X11 window title alone. All calls remain in the CI
+private display and D-Bus session.
+"""
+import os
+import subprocess
+import sys
+import time
+
+import pyatspi
+
+ROOT = os.environ.get("GE_NATIVE_DIR", "")
+REPO = os.environ.get("GE_NATIVE_REPO", "")
+assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("DISPLAY")
+assert ROOT and REPO == os.path.join(ROOT, "repo")
+assert os.path.isdir(os.path.join(REPO, ".git"))
+assert os.environ.get("RUNNER_OS") == "Linux"
+
+def walk(node, depth=0):
+    if depth > 14:
+        return
+    yield node
+    try:
+        count = min(node.childCount, 200)
+        for i in range(count):
+            child = node.getChildAtIndex(i)
+            if child:
+                yield from walk(child, depth + 1)
+    except Exception:
+        pass
+
+def active(node):
+    try:
+        state = node.getState()
+        return state.contains(pyatspi.STATE_SHOWING) and state.contains(pyatspi.STATE_ENABLED)
+    except Exception:
+        return False
+
+def find_picker():
+    desktop = pyatspi.Registry.getDesktop(0)
+    dialogs = []
+    for node in walk(desktop):
+        try:
+            if node.name == "Open repository" and node.getRole() in (pyatspi.ROLE_DIALOG, pyatspi.ROLE_FRAME, pyatspi.ROLE_WINDOW) and active(node):
+                dialogs.append(node)
+        except Exception:
+            pass
+    return dialogs[0] if len(dialogs) == 1 else None
+
+def wait(fn, label, timeout=15):
+    deadline = time.monotonic() + timeout
+    err = None
+    while time.monotonic() < deadline:
+        try:
+            found = fn()
+            if found:
+                return found
+        except Exception as exc:
+            err = str(exc)
+        time.sleep(.15)
+    raise RuntimeError("Timed out waiting for " + label + (": " + err if err else ""))
+
+def location_entry():
+    dialog = find_picker()
+    if not dialog:
+        return None
+    for node in walk(dialog):
+        try:
+            state = node.getState()
+            if node.getRole() in (pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT) and active(node) and state.contains(pyatspi.STATE_EDITABLE) and state.contains(pyatspi.STATE_FOCUSED):
+                return node
+        except Exception:
+            pass
+    return None
+
+def action_button(dialog):
+    candidates = []
+    for node in walk(dialog):
+        try:
+            if node.getRole() == pyatspi.ROLE_PUSH_BUTTON and node.name in ("Open", "Select", "Choose") and active(node):
+                candidates.append(node)
+        except Exception:
+            pass
+    return candidates[0] if len(candidates) == 1 else None
+
+def exact_breadcrumb(dialog):
+    # The isolated parent is randomly named and the repo folder is created
+    # only beneath that parent. GTK may hide the path entry after navigating;
+    # both breadcrumb buttons must be actually visible, not just text in the
+    # directory contents.
+    names = set()
+    for node in walk(dialog):
+        try:
+            if node.getRole() in (pyatspi.ROLE_PUSH_BUTTON, pyatspi.ROLE_TOGGLE_BUTTON) and active(node):
+                names.add(node.name)
+        except Exception:
+            pass
+    return os.path.basename(ROOT) in names and os.path.basename(REPO) in names
+
+def capture(name):
+    # Bounded evidence of the actual isolated native desktop, not WebView-only.
+    output = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    subprocess.run(["import", "-window", "root", output], check=False, timeout=10)
+
+def key(*keys):
+    subprocess.run(["xdotool", "key", "--clearmodifiers", *keys], check=True, timeout=10)
+
+try:
+    picker = wait(find_picker, "visible native GTK accessibility dialog")
+    capture("native-picker-open.png")
+    key("ctrl+l")
+    entry = wait(location_entry, "focused editable location control")
+    entry.queryEditableText().setTextContents(REPO + os.sep)
+    actual = entry.queryText().getText(0, -1)
+    assert os.path.normpath(actual) == REPO, "Location entry does not match fixture"
+    capture("native-picker-path.png")
+    # Enter submits the explicit verified absolute path. GTK may either return
+    # the folder or navigate into it; if it stays open, only accept the folder
+    # when the visible location entry still points at the exact intended path.
+    key("Return")
+    time.sleep(.6)
+    dialog = find_picker()
+    if dialog:
+        entry = location_entry()
+        if (entry and os.path.normpath(entry.queryText().getText(0, -1)) == REPO) or exact_breadcrumb(dialog):
+            button = wait(lambda: action_button(find_picker()) if find_picker() else None, "single enabled accept button")
+            capture("native-picker-confirm.png")
+            button.queryAction().doAction(0)
+        else:
+            capture("native-picker-navigation.png")
+            raise RuntimeError("GTK navigated but exact current location was no longer verifiable")
+    wait(lambda: find_picker() is None, "picker dismissed after exact path confirmation")
+    print("Native picker confirmed exact isolated checkout path", flush=True)
+except Exception as exc:
+    capture("native-picker-failure.png")
+    dialog = find_picker()
+    if dialog:
+        print("Native picker accessible controls:", flush=True)
+        for node in walk(dialog):
+            try:
+                if active(node):
+                    print(node.getRoleName(), repr(node.name), flush=True)
+            except Exception:
+                pass
+    print(str(exc), file=sys.stderr, flush=True)
+    sys.exit(1)

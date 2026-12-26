@@ -50,6 +50,7 @@ function step(name, command, args, timeout) {
   const passed = result.status === 0 && !result.error && !result.signal;
   run.steps.push({ name, conclusion: passed ? "passed" : "failed", exitCode: result.status, durationMs: Date.now() - started, timedOut: result.error?.code === "ETIMEDOUT" });
   console.log(name + ": " + (passed ? "passed" : "failed"));
+  if (!passed) console.error(log.slice(-12000));
   return passed;
 }
 const browserAvailable = step("chrome-version", chrome, ["--version"], 20000);

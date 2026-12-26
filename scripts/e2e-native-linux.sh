@@ -41,6 +41,7 @@ exec "$GE_NATIVE_BIN" "$@"
 APP
 chmod u+x "$GE_NATIVE_DIR/launch"
 # Run both the driver and the native dialog automation in the same private Xvfb.
+export NO_AT_BRIDGE=0
 xvfb-run -a dbus-run-session -- bash -c '
   set -euo pipefail
   tauri-driver --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
