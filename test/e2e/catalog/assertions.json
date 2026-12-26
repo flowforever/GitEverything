@@ -261,6 +261,1690 @@
           "title": "runs only a deliberately selected discovered skill; suggestions are local/editable"
         }
       ]
+    },
+    {
+      "id": "GE-APP-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/welcome-layout.test.tsx",
+          "title": "preserves the empty state and leaves the primary actions usable"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "skips malformed entries without blanking the rest"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "leaves the snapshot alone when the save fails"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "keeps an existing record's mainPath when the list read fails"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/workspace-layout-picker.test.tsx",
+          "title": "selects the existing layout and synchronizes the titlebar cycle with persisted choices"
+        },
+        {
+          "path": "src/test/workspace-layout-picker.test.tsx",
+          "title": "keeps the selected mode in this window and logs a bounded storage failure"
+        },
+        {
+          "path": "src/test/appearance-zoom.test.tsx",
+          "title": "blocks zoom in at the display's maximum with its own reason"
+        },
+        {
+          "path": "src/test/appearance-zoom.test.tsx",
+          "title": "keeps Reset live for a clamped saved level, as Ctrl+0 does"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "opens once, keeps its entry on another work tab, and closes without changing the current view when inactive"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "opens once, survives switching tabs, participates in cycling and closes independently"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "leaves MR tabs open when switching between the chooser and My works"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "opens and reuses a closable tab for each chosen checkout"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "restores each repository tab's selections and navigation history"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "closes a background repository without moving the focused tab"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "drops a pending repository activation after a newer navigation"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "restores keyboard focus when the inactive Settings close button is removed"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not let navigation keys on a close button activate a fixed tab"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "waits for native ready before relinquishing, then returns the newer draft once"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "restores the source draft if the native window cannot activate"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "recovers an in-flight return while the main store remounts"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "transfers only the chosen review's draft, file, scroll, and selected chat"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "protects a running agent channel during handoff"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "does not switch pages when moving a background MR"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "lists ten light, ten independent white workspace and ten dark presets"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "keeps every white-workspace surface neutral except the navigation tint"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "shares neutral dark workspace surfaces and retains every accent identity"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "restores a new white workspace and dark pair after restarting"
+        },
+        {
+          "path": "src/test/glass-motion.test.tsx",
+          "title": "keeps a single decorative layer, real labels and focus; no duplicate controls"
+        },
+        {
+          "path": "src/test/glass-motion.test.tsx",
+          "title": "does not animate routed content when reduced motion is requested"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-008",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "resolves no two actions to the same default on either platform"
+        },
+        {
+          "path": "src/test/default-binding.test.ts",
+          "title": "lets another action's override take the chord; the default yields"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "title": "an open App dialog consumes the chord without stepping"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "title": "focus inside an open modal stands both directions down"
+        },
+        {
+          "path": "src/test/go-back-forward.test.tsx",
+          "title": "a held key steps once: repeats are neither dispatched nor consumed"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-009",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/diff-pane-fallback.test.tsx",
+          "title": "GitDiffView keeps its blank fallback (its hosts draw their own headers)"
+        }
+      ]
+    },
+    {
+      "id": "GE-APP-010",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/app-language.test.tsx",
+          "title": "changes the mounted UI and lang only once the store commits"
+        },
+        {
+          "path": "src/test/app-language.test.tsx",
+          "title": "does not change the UI when the settings write fails"
+        },
+        {
+          "path": "src/test/help-screen.test.tsx",
+          "title": "groups topics, searches article content and restores navigation when cleared"
+        },
+        {
+          "path": "src/test/help-content.test.ts",
+          "title": "uses unique section IDs and current branding"
+        },
+        {
+          "path": "src/test/help-content.test.ts",
+          "title": "makes current workflows independently discoverable"
+        },
+        {
+          "path": "src/test/help-content.test.ts",
+          "title": "resolves shortcut and inline AI tokens in every section"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repository-checkout-tools.test.tsx",
+          "title": "runs the configured editor and terminal against the active worktree"
+        },
+        {
+          "path": "src/test/repository-checkout-tools.test.tsx",
+          "title": "reveals the current worktree when no editor is configured"
+        },
+        {
+          "path": "src/test/repository-checkout-tools.test.tsx",
+          "title": "uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-checkouts.test.ts",
+          "title": "keeps nested namespaces and ports separate and ignores stale defaults"
+        },
+        {
+          "path": "src/test/repository-folder-grid.test.ts",
+          "title": "groups by full parent path, Windows slash/case, and preserves separate clones"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "keeps case-distinct POSIX checkouts and their selections separate"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/commit-form-disclosure.test.tsx",
+          "title": "starts compact and never commits just by expanding"
+        },
+        {
+          "path": "src/test/commit-form-disclosure.test.tsx",
+          "title": "keeps the draft when collapsed and starts closed in a different worktree"
+        },
+        {
+          "path": "src/test/changes-context-menu.test.tsx",
+          "title": "F2: a staged row unstages and offers no Discard"
+        },
+        {
+          "path": "src/test/changes-context-menu.test.tsx",
+          "title": "B2: Stage counts the reachable rows and disables at none"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "shows detached HEAD as read-only and holds the branch menu until checkout identity is known"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "refuses checkout from alternate actions without calling Git"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/stashes-dialog-controls.test.tsx",
+          "title": "holds Drop, Apply and Pop with the apply's reason while it runs"
+        },
+        {
+          "path": "src/test/stashes-dialog-controls.test.tsx",
+          "title": "holds Drop, Apply and Pop with the drop's reason while it runs"
+        },
+        {
+          "path": "src/test/changes-context-menu.test.tsx",
+          "title": "B3: Discard counts what it sends and hides at zero"
+        },
+        {
+          "path": "src/test/changes-context-menu.test.tsx",
+          "title": "F7: an ordinary file's Stash waits while anything is conflicted"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "finds a commit beyond the loaded pages by an uppercase, padded prefix"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "accepts a full 64-char id"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "lists every on-branch match of an ambiguous prefix, in wire order"
+        },
+        {
+          "path": "src/test/repo-tag-table.test.tsx",
+          "title": "displays fetched commit information and keeps row selection and filtering"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-worktree-checkout.test.tsx",
+          "title": "renders both halves, and the plain half checks out once"
+        },
+        {
+          "path": "src/test/pr-worktree-checkout.test.tsx",
+          "title": "the menu item opens the popover prefilled with the PR's in-repo folder"
+        },
+        {
+          "path": "src/test/pr-worktree-checkout.test.tsx",
+          "title": "an existing worktree flips the popover to Open and Update"
+        },
+        {
+          "path": "src/test/pr-worktree-checkout.test.tsx",
+          "title": "a cancelled confirm runs nothing and lands on the caret"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "from a linked checkout the default sits under the main worktree"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "holds Create while the worktree list hasn't named the main checkout"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "follows only a fresh unambiguous event verified by a subsequent Git read"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "opts into automatic tracking once and restores manual selections when turned off"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows a shell-observed Git change without claiming confirmed authorship"
+        },
+        {
+          "path": "src/test/agent-progress-work-tabs.test.tsx",
+          "title": "counts distinct editing files only on their checkout and keeps compact tabs dot-only"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows the edit pulse only until the tool is no longer editing"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "distinguishes an edit in progress, Git evidence, and overlapping sessions"
+        },
+        {
+          "path": "src/test/repository-activity.test.ts",
+          "title": "keeps a four-hour window and never substitutes a same-name checkout"
+        },
+        {
+          "path": "src/test/repository-activity.test.ts",
+          "title": "returns an expired pinned checkout without duplicating a row"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "loads connected GitLab queues without showing a connection footer"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "loads only the selected category and leaves the team query disabled until labels are configured"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "completes one host's Todo without removing another host's identically numbered Todo"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "retains a Todo after completion fails"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "uses independent cursors and appends 200 + 60 unique rows without consuming another repo"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "continues short native pages until one click appends 200 rows"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "does not restore a late page if the selection switches away and back"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "renders Open | Merged | Closed in a named group, Open pressed"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "sends the wire value on click and moves aria-pressed with the tab"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "names the tab's label in the empty copy, never the wire value"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "creates, edits, and removes a custom queue without changing Team labels"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "keeps the work category and filter when the Repositories tab is opened"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens a new Repo tab for the exact issue without probing MR branches"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "reuses an already-open matching Repo tab even when that checkout is absent from recents"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "uses the explicit default when there are multiple verified clones"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "refuses the same repo name on a different host and uses browser fallback without cloning"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/global-activity-dock.test.tsx",
+          "title": "keeps one available top-right anchor in every layout and on an empty inbox"
+        },
+        {
+          "path": "src/test/global-activity-dock.test.tsx",
+          "title": "never reads on hover or opening, then keeps badge and keyboard actions in sync"
+        },
+        {
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "title": "leaves focus where the user moved it during the clear"
+        },
+        {
+          "path": "src/test/focus-restore-notifications.test.tsx",
+          "title": "focuses Customize when the last row is cleared"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "opens a different project by its verified clone, not by the MR number alone"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "uses the selected default Review clone across projects"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "opens a discussion permalink in the target Review tab"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "passes only the canonical MR URL when resolving links from another configured host"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "does not open a late result after leaving the review"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "records failed lookups without opening any tab"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-nav-metadata.test.tsx",
+          "title": "preserves full branch names for tooltips and copy, while source takes the shrinkable slot"
+        },
+        {
+          "path": "src/test/review-nav-metadata.test.tsx",
+          "title": "discloses full metadata and both copy actions in narrow allocated space, then restores inline"
+        },
+        {
+          "path": "src/test/review-branch-copy.test.tsx",
+          "title": "copies the full source and target branch names independently"
+        },
+        {
+          "path": "src/test/labels-popover.test.tsx",
+          "title": "finds a long label at the end of the list without losing checked drafts"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts, resets and toasts, then stamps the run's record"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "stamps nothing and keeps the text when the post is refused"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "asks before posting a timed-out partial; cancel aborts"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "shows a stamped row as posted and asks before posting again"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "never reads an inherited member as the tip of a head named like an Object.prototype key"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "pins, with no fix to revert: a tips read that rejects after a success fires nothing more"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "a first tips read that rejects fires nothing and reads once per poll"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/conversation-code-highlighting.test.tsx",
+          "title": "colors anchored TSX excerpts without losing markers or escaping"
+        },
+        {
+          "path": "src/test/conversation-code-highlighting.test.tsx",
+          "title": "leaves unknown file types as readable plain text"
+        },
+        {
+          "path": "src/test/conversation-code-highlighting.test.tsx",
+          "title": "colors suggested changes and language-tagged Markdown fences"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-010",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/create-local-issue-drafts.test.tsx",
+          "title": "holds Create with its reason and starts nothing more while its create runs (T19)"
+        },
+        {
+          "path": "src/test/create-local-issue-drafts.test.tsx",
+          "title": "holds the newer draft after the older create settles (T20)"
+        },
+        {
+          "path": "src/test/create-local-issue-drafts.test.tsx",
+          "title": "keeps the newer draft held when the older create fails, and re-arms on its own failure (T21)"
+        },
+        {
+          "path": "src/test/issue-picker-status.test.tsx",
+          "title": "pending reads say Loading…, never No matching issues."
+        },
+        {
+          "path": "src/test/issue-picker-status.test.tsx",
+          "title": "one failed read over rows shows the rows and the partial line"
+        },
+        {
+          "path": "src/test/issue-picker-status.test.tsx",
+          "title": "both reads failed says Couldn't load issues. with no partial line"
+        },
+        {
+          "path": "src/test/issue-picker-status.test.tsx",
+          "title": "reads parked offline say offline, never No matching issues."
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "preserves the exact before/after paths and commits in normal Diff context"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "retains version metadata with the verified model while a line composer is open"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "shows the complete real before version for a deleted file with an absent after side"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "does not guess a patch when comparison belongs to an older revision"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "restores the top line when the new layout's rows are in the same commit"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "unified to split to unified with no input returns the original line"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "layouts whose rows differ in height don't walk the line"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "applies shared mode through continuous scroll and lazy remount"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "offers retry when head preparation fails and leaves Diff reachable"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "defaults All files to collapsed folders except the selected path; retains expansion across scope changes and filtering"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "marks collapsed All Files ancestor folders with unique local changed-file counts"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "shares compact icons, directory order, collapse/expand and reveal controls with MR files"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/detail-rail-resize.test.tsx",
+          "title": "resizes with the keyboard, clamps both edges, and retains the width on file switches"
+        },
+        {
+          "path": "src/test/detail-rail-resize.test.tsx",
+          "title": "captures a drag and releases it on cancellation without changing a draft"
+        },
+        {
+          "path": "src/test/detail-rail-resize.test.tsx",
+          "title": "restores the chosen width after collapsing and after the container narrows"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals an externally opened unchanged file without expanding unrelated folders"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals only the selected unchanged commit file after the inventory arrives"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "refuses ambiguous local paths rather than opening a different file"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/diff-row-focus.test.tsx",
+          "title": "starts Space navigation after the already focused first change, and the arrow returns to it"
+        },
+        {
+          "path": "src/test/markdown-change-nav.test.tsx",
+          "title": "navigates actual rendered Markdown diff regions and stops at boundary"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-008",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "places an immutable rendered caret on each split code side and keeps vertical movement on that side"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "uses real rendered text nodes and never makes Markdown editable"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "copies only the chosen Markdown column across interleaved rows"
+        },
+        {
+          "path": "src/test/source-caret.test.tsx",
+          "title": "retains a preferred column across shorter lines and respects Unicode pairs"
+        },
+        {
+          "path": "src/test/source-caret.test.tsx",
+          "title": "selects a complete non-BMP character after vertical movement"
+        },
+        {
+          "path": "src/test/source-caret.test.tsx",
+          "title": "places the caret at a glyph hit, moves and selects inside the immutable highlighted source"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-009",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/markdown-comparison.test.tsx",
+          "title": "anchors unchanged blocks and aligns list additions and table rows"
+        },
+        {
+          "path": "src/test/markdown-comparison.test.tsx",
+          "title": "defaults to New and switches Old, Diff, and Raw, with keyboard resizing"
+        },
+        {
+          "path": "src/test/markdown-comparison.test.tsx",
+          "title": "reads exact renamed paths and never paints failed reads as additions"
+        },
+        {
+          "path": "src/test/markdown-comparison.test.tsx",
+          "title": "loads the same relative image using each exact revision and renamed directory"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-010",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/binary-file-summary.test.tsx",
+          "title": "reserves a blank line with no sentence while sizes load"
+        },
+        {
+          "path": "src/test/binary-file-summary.test.tsx",
+          "title": "shows a size change with an exact-bytes sentence"
+        },
+        {
+          "path": "src/test/binary-file-summary.test.tsx",
+          "title": "keeps the line blank on a failed read, with no notice"
+        },
+        {
+          "path": "src/test/image-diff-captions.test.tsx",
+          "title": "adds the byte size to a measured side's dimensions"
+        },
+        {
+          "path": "src/test/image-diff-captions.test.tsx",
+          "title": "names a byte-cap refusal's size"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-011",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "underlines only the hovered identifier, with no request until click"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "joins split syntax spans and removes the highlight when navigation is disabled"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens an unbuilt workspace package with a private registry config from a matching local version tag"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "finds same-file functions for JavaScript"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "walks TSX through a re-export and the tracked alias config"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not reuse text or line positions from a different commit"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-012",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "follows aliases and workspace packages across projects but excludes namesakes"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "does not use a result from a different revision or an incomplete snapshot silently"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "reports incomplete coverage rather than guessing a declaration without output configuration"
+        },
+        {
+          "path": "src/test/load-package-source.test.ts",
+          "title": "reads only lazy tracked imports from the chosen immutable package"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-014",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "uses the MR shortcut and searches removed, added and context lines across files"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "discloses an incomplete diff instead of claiming complete MR coverage"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "does not read unchanged files until opted in, then navigates the exact head line"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "does not intercept the shortcut when this MR is inactive"
+        },
+        {
+          "path": "src/test/persistent-review-search-highlights.test.tsx",
+          "title": "keeps minimized terms highlighted across Review pages and removes only the closed instance"
+        },
+        {
+          "path": "src/test/persistent-review-search-highlights.test.tsx",
+          "title": "repaints lazy source changes and paints registered virtual source without revealing matches"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "ends a refused review in error with no text and nothing saved"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "saves a normal stop"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/finding-recheck.test.tsx",
+          "title": "explicitly runs the exact comparison and saves a separate receipt, preserving original finding"
+        },
+        {
+          "path": "src/test/finding-recheck.test.tsx",
+          "title": "does not start stale selection and drops result if selection changes mid-run"
+        },
+        {
+          "path": "src/test/finding-recheck.test.tsx",
+          "title": "bounds patch context and records coverage; only matching identity results are shown"
+        },
+        {
+          "path": "src/test/finding-recheck.test.tsx",
+          "title": "records local explicit feedback only when opted in and can clear it"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "stamps the record and toasts only after a successful post"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "neither stamps nor toasts when the post is refused"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "hides Post when the panel has no post route"
+        },
+        {
+          "path": "src/test/reviews-history-posted.test.ts",
+          "title": "stamps the named record and only it"
+        },
+        {
+          "path": "src/test/reviews-history-posted.test.ts",
+          "title": "keeps a successful stamp as a session receipt"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "uses the authoritative old path for a renamed file"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "refuses context from another head instead of pairing it with the shown patch"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "does not attach an old selection's late context to the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "accepts a SHA-256 head for a selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "keeps a late earlier selection out of the next selected file"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "resumes a specific host thread"
+        },
+        {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "passes image bytes to the native session without adding them to the prompt"
+        },
+        {
+          "path": "src/test/agent-session-mcp.test.ts",
+          "title": "leaves built-in MCP disabled for callers that did not opt in"
+        },
+        {
+          "path": "src/test/agent-session-mcp.test.ts",
+          "title": "keeps the editing permission independent from the MCP opt-in"
+        }
+      ]
+    },
+    {
+      "id": "GE-AG-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "opens the exact Codex session even when no file activity has matched"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "previews Codex setup before install and keeps installed distinct from an event"
+        },
+        {
+          "path": "src/test/hooks-dialog-managed.test.tsx",
+          "title": "A2.2: Save asks first, writes nothing on Cancel and the draft at press on Confirm"
+        },
+        {
+          "path": "src/test/hooks-dialog-managed.test.tsx",
+          "title": "A2.2: Disable asks first and writes nothing on Cancel"
+        }
+      ]
+    },
+    {
+      "id": "GE-AG-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "title": "opens the exact checkout in Changes and ignores stale or invalid events"
+        },
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "title": "sends edit-wave notification through the existing settings-aware producer"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "keeps row order and blocks competing opens while exact navigation is pending"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "offers Open in main workspace first on a hinted row's menu, acting on the right-clicked row"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "asks about no path once the menu's row left recents"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "keeps Pinned above recent activity and preserves both sections after pinning"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/branch-push-hold.test.tsx",
+          "title": "holds a branch another worktree pushes by name, naming that worktree"
+        },
+        {
+          "path": "src/test/branch-push-hold.test.tsx",
+          "title": "a different repository's same-named branch is not held"
+        },
+        {
+          "path": "src/test/branch-push-hold.test.tsx",
+          "title": "an unresolved acting identity sees its own pushes only"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "keeps its arrows naming the upstream, and holds both pushes while diverged"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "asks the publish confirm when the remote lacks the name, then pushes with set-upstream"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/local-pr-merge-strip.test.tsx",
+          "title": "names the Approve-then-Merge route and renders no action"
+        },
+        {
+          "path": "src/test/local-pr-merge-strip.test.tsx",
+          "title": "drops the Approve step once the PR is approved"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "holds Review, Security audit and Post with the loading reason while stale"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-008",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/detached-review-navigation.test.ts",
+          "title": "focuses the registered owner and waits for its exact applied receipt"
+        },
+        {
+          "path": "src/test/detached-review-navigation.test.ts",
+          "title": "applies both hints atomically to the focused detached Review without replacing its document"
+        },
+        {
+          "path": "src/test/detached-review-navigation.test.ts",
+          "title": "refuses a wrong document or expired request without acknowledging it"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-009",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "detects a CLI account change independently and clears inactive personal pages"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "clears fresh home pages when reconnecting without any repository status query"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "keeps the partial diff while nearby code waits for the connection"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "retains the partial patch when the paired versions cannot be read"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-013",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "does not arm for distance alone or duration alone"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "ignores a decelerating fling beginning at the boundary"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "keeps a release arm through harmless decay and subpixel sign noise"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "does not page a discrete fast burst from inside or a three-notch burst under 180ms"
+        }
+      ]
+    },
+    {
+      "id": "GE-AG-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "sorts worktrees newest first using either observation, keeping the paths distinct"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "uses the same checkout update time for display and order"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll"
+        }
+      ]
+    },
+    {
+      "id": "GE-AG-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "resumes a specific host thread"
+        }
+      ]
+    },
+    {
+      "id": "GE-INT-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "keeps the exact HTTPS context path and rejects unsafe credential destinations"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "validates a PAT without persisting it in the Jira connection catalog"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "retains an expired catalog when refresh fails and never reuses it for another account"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "never shows account A's cached or late Jira issue or parent after replacing A with denied B"
+        },
+        {
+          "path": "src/test/linked-issue-extraction-prs.test.tsx",
+          "title": "adds no chip for a probed number that is a pull request"
+        },
+        {
+          "path": "src/test/linked-issue-extraction-prs.test.tsx",
+          "title": "adds a probed number that is an issue"
+        }
+      ]
+    },
+    {
+      "id": "GE-INT-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/browser-integration-settings.test.tsx",
+          "title": "guides automatic connection and preserves manual host disable"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "does not interrupt a modal for foreground requests"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "defers connection until the user selects a background tab"
+        }
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/automation-delivery-outcome.test.ts",
+          "title": "records a vanished local PR as failed, naming why"
+        },
+        {
+          "path": "src/test/automation-delivery-outcome.test.ts",
+          "title": "never carries a result id onto the failed outcome"
+        },
+        {
+          "path": "src/test/automation-delivery-outcome.test.ts",
+          "title": "records a delivered run as delivered, with its result id when present"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "refuses a head named like an Object.prototype key that the tips read omitted"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "reports a failed tips read as the run's own failure, not an unresolved head"
+        }
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/actions-panel-workflows.test.tsx",
+          "title": "each row names its latest facet-free run, or that none is loaded"
+        },
+        {
+          "path": "src/test/actions-panel-workflows.test.tsx",
+          "title": "a never-loaded facet-free read leaves every row unloaded"
+        },
+        {
+          "path": "src/test/actions-panel-workflows.test.tsx",
+          "title": "100 workflows offer Show all (100)"
+        },
+        {
+          "path": "src/test/actions-panel-filters.test.tsx",
+          "title": "picking Status Failed calls the hook with { status: 'failure' }"
+        },
+        {
+          "path": "src/test/actions-panel-filters.test.tsx",
+          "title": "a detached HEAD under a pressed This branch sends no branch"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/tray-worktree-navigation.test.tsx",
+          "title": "opens the exact checkout in Changes and ignores stale or invalid events"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows the edit pulse only until the tool is no longer editing"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "checks on launch but waits for a click before downloading and installing"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "requests the verified macOS handoff and guarded quit only after consent"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "reports installation errors and lets the user explicitly retry"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "leaves the macOS app running on open failure, and dismisses into quit guidance if the guard defers exit"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "allows only the separate fork stable app in fork stable mode"
+        },
+        {
+          "path": "src/test/app-update-removal.test.tsx",
+          "title": "checks at launch, on every About entry, and on manual retry"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "restores the transferred view, but never applies that view to another checkout"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "imports draft changes only when the owning checkout accepts the landing"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "recovers a local snapshot only for the registered window and checkout"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "writes in landing order even when an earlier list read settles last"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "skips a write when another instance recorded a newer landing"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-007",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "generates the last two hours locally and copies or saves exactly the preview"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "uses the latest rolling day and validates a custom range before reading logs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records bounded aggregate image loading stages without attachment URLs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "omits non-finite metrics, bounds numeric values, and refuses unrecognized codes"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "title": "names the sidebar's sections by their headings, each distinct"
+        },
+        {
+          "path": "src/test/insights-a11y-names.test.tsx",
+          "title": "names the traffic card's lists by their headings, inside the card"
+        },
+        {
+          "path": "src/test/appearance-zoom.test.tsx",
+          "title": "names the stepper group by its label and reads the level politely"
+        }
+      ]
+    },
+    {
+      "id": "GE-SEC-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "reads only explicit structured headings, never code-fenced examples or path escapes"
+        },
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "requires all exact GitLab refs, exact same comparison, and allowed path"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not search outside tracked source when a dependency is missing"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not pick an arbitrary duplicate package"
+        },
+        {
+          "path": "src/test/repo-identity-unmemoized.test.ts",
+          "title": "answers from git and never touches the memo"
+        }
+      ]
+    },
+    {
+      "id": "GE-SEC-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/ai-automation-refusal.test.ts",
+          "title": "fails a refused run and delivers or persists nothing"
+        },
+        {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "keeps exception and console capture off when replay is enabled"
+        },
+        {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "shows errors and recovers locally without reporting them"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted navigation stages and bounded counters"
+        }
+      ]
+    },
+    {
+      "id": "GE-PERF-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "does not attach an old selection's late context to the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "starts before the diff consumer mounts and shares the pending read"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "waits for the MR panel to become active before preparing its selection"
+        }
+      ]
     }
   ]
 }

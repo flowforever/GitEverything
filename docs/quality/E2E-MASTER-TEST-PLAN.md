@@ -25,7 +25,7 @@
 | L4 | 真正打包安装、升级、卸载、签名与健康检查 | 每周 / release candidate |
 | L5 | 物理设备/OS 原生验收（Mac 触控板、Finder、Windows Explorer 等） | 影响功能的版本发布前，尽可能每周 |
 
-L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 WebDriver 方案或经过实测的适配器：直接 tauri-driver 与跨平台嵌入式 test-only WebDriver 能力不同，特别是 macOS。测试专用 instrumentation 不能进入正式包，正式 installer E2E 独立验证。没有 runner、未实测 OS 原生 UI 或物理触控板时明确 blocked/partial，不能算 pass。参考 [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/)。
+L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 WebDriver 方案或经过实测的适配器：直接 tauri-driver 与跨平台嵌入式 test-only WebDriver 能力不同，特别是 macOS。测试专用 instrumentation 不能进入正式包，正式 installer E2E 独立验证。没有 runner、未实测 OS 原生 UI 或物理触控板时明确 blocked/partial，不能算 pass。参考 [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/)。 Windows 原生测试由 GitHub hosted runner 上的官方 tauri-driver 与匹配 WebView2 的 Microsoft Edge WebDriver 驱动，原生目录选择器通过 UI Automation 操作真实可见控件，测试仅允许专用临时 checkout 并核验 Git index、working file 和 HEAD。参考 [Tauri WebDriver CI](https://v2.tauri.app/develop/tests/webdriver/ci/)。macOS 原生测试另用独立测试专用嵌入式 WebDriver，须明确隔离测试 plugin 与正式安装包。
 
 ## 3. Fixture 与隔离环境
 

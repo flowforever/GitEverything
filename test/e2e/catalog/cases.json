@@ -4,7 +4,7 @@
   "baseline": {
     "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
     "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
-    "status": "corrected merged candidate including #345; signed release and complete coverage pending"
+    "status": "published 0.15.111 exact source, package/signature validation verified; full regression coverage pending"
   },
   "cases": [
     {
@@ -200,7 +200,8 @@
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/myworks-navigation.test.ts",
-        "src/test/go-back-forward.test.tsx"
+        "src/test/go-back-forward.test.tsx",
+        "src/test/work-document-tabs.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -332,7 +333,8 @@
         "test/apple-review-browser/check.mjs",
         "src/test/default-binding.test.ts",
         "src/test/keyboard-section-nav-defaults.test.tsx",
-        "src/test/chorded-arrows.test.tsx"
+        "src/test/chorded-arrows.test.tsx",
+        "src/test/go-back-forward.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -457,7 +459,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/repository-checkout-tools.test.tsx",
-        "src/test/repo-list-reopen-rows.test.tsx"
+        "src/test/repo-list-reopen-rows.test.tsx",
+        "src/test/repo-list-worktrees.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -592,7 +595,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
-        "src/test/repository-folder-grid.test.ts"
+        "src/test/repository-folder-grid.test.ts",
+        "src/test/repo-list-worktrees.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -716,7 +720,9 @@
       "candidate_evidence": [
         "src/test/repo-identity-unmemoized.test.ts",
         "src/test/review-checkouts.test.ts",
-        "src/test/mr-local-worktree.test.ts"
+        "src/test/mr-local-worktree.test.ts",
+        "src/test/repository-folder-grid.test.ts",
+        "src/test/repository-document-tabs.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -802,7 +808,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/branch-push-hold.test.tsx",
-        "src/test/create-pr-keep-local.test.tsx"
+        "src/test/create-pr-keep-local.test.tsx",
+        "src/test/branch-switcher-start-point.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -900,7 +907,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/stashes-dialog-controls.test.tsx",
-        "src/test/conflict-refusal-mark-resolved.test.tsx"
+        "src/test/conflict-refusal-mark-resolved.test.tsx",
+        "src/test/changes-context-menu.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1141,7 +1149,8 @@
       "candidate_evidence": [
         "src/test/repository-activity.test.ts",
         "src/test/tray-worktree-navigation.test.tsx",
-        "src/test/recent-worktrees-panel.test.tsx"
+        "src/test/recent-worktrees-panel.test.tsx",
+        "src/test/agent-file-progress.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1560,7 +1569,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/pr-review-panel-post.test.tsx",
-        "src/test/review-history-post.test.tsx"
+        "src/test/review-history-post.test.tsx",
+        "src/test/local-pr-merge-strip.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1756,7 +1766,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/review-partial-null.test.ts",
-        "src/test/pr-diff-context.test.tsx"
+        "src/test/pr-diff-context.test.tsx",
+        "src/test/myworks-home.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1833,7 +1844,8 @@
         "test/apple-review-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
         "src/test/diff-file-versions.test.tsx",
-        "src/test/diff-stat-binary-labels.test.tsx"
+        "src/test/diff-stat-binary-labels.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1870,7 +1882,8 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/diff-mode-line-anchor.test.tsx",
-        "src/test/diff-show-full-focus.test.tsx"
+        "src/test/diff-show-full-focus.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2056,7 +2069,8 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/chorded-arrows.test.tsx",
-        "src/test/diff-row-focus.test.tsx"
+        "src/test/diff-row-focus.test.tsx",
+        "src/test/markdown-change-nav.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2093,7 +2107,9 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/diff-row-focus.test.tsx",
-        "src/test/diff-show-full-focus.test.tsx"
+        "src/test/diff-show-full-focus.test.tsx",
+        "src/test/rendered-text-caret.test.tsx",
+        "src/test/source-caret.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2128,7 +2144,8 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
-        "test/apple-review-browser/check-preferences.mjs"
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/markdown-comparison.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2278,7 +2295,8 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
-        "test/apple-review-browser/check.mjs"
+        "test/apple-review-browser/check.mjs",
+        "src/test/pr-file-edge-gesture.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3547,7 +3565,9 @@
       "candidate_evidence": [
         "src/test/agent-session-permissions.test.ts",
         "src/test/ai-review-refusal.test.ts",
-        "src/test/repo-identity-unmemoized.test.ts"
+        "src/test/repo-identity-unmemoized.test.ts",
+        "src/test/review-workbench.test.ts",
+        "src/test/review-definition.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3597,7 +3617,8 @@
       "candidate_evidence": [
         "src/test/ai-automation-refusal.test.ts",
         "src/test/analytics-privacy.test.tsx",
-        "src/test/agent-session-permissions.test.ts"
+        "src/test/agent-session-permissions.test.ts",
+        "src/test/diagnostics-section.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3736,7 +3757,8 @@
         "test/apple-review-browser/check-preferences.mjs",
         "test/desktop-layout-browser/check.mjs",
         "src/test/agent-file-progress.test.tsx",
-        "src/test/pr-diff-context.test.tsx"
+        "src/test/pr-diff-context.test.tsx",
+        "src/test/pr-diff-context-warmup.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
