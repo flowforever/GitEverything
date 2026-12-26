@@ -1,4 +1,8 @@
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon, GitBranchIcon } from "@phosphor-icons/react";
+import {
+  ArrowSquareOutIcon,
+  ArrowsClockwiseIcon,
+  GitBranchIcon,
+} from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { RelativeTime } from "@/components/relative-time";
@@ -16,7 +20,8 @@ const WORKTREE_BATCH = 150;
 
 export function RecentWorktreesPanel() {
   const t = useT();
-  const { settings, repos, reads, entries, loading, fetching, failed } = useListedWorktrees();
+  const { settings, repos, reads, entries, loading, fetching, failed } =
+    useListedWorktrees();
   const openAllWorktrees = useUiStore((state) => state.openAllWorktrees);
   const openWorktree = useOpenWorktree();
   const headingId = useId();

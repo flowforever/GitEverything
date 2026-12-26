@@ -374,9 +374,15 @@ function settleRemoval(repoPath: string, path: string) {
   // A global manager may list the same checkout via another registered path.
   void queryClient.invalidateQueries({
     queryKey: ["repo"],
-    predicate: (query) => query.queryKey[1] !== repoPath &&
-      query.queryKey[2] === "user-worktrees" && Array.isArray(query.state.data) &&
-      query.state.data.some((row) => typeof row?.path === "string" && normPath(row.path) === normPath(path)),
+    predicate: (query) =>
+      query.queryKey[1] !== repoPath &&
+      query.queryKey[2] === "user-worktrees" &&
+      Array.isArray(query.state.data) &&
+      query.state.data.some(
+        (row) =>
+          typeof row?.path === "string" &&
+          normPath(row.path) === normPath(path),
+      ),
   });
 }
 
@@ -1049,5 +1055,7 @@ export function useIsRemovingWorktree(
   _repoPath: string,
   path: string | undefined,
 ): boolean {
-  return useWorktreeRemovalStore((s) => Boolean(path && isRemovalInFlight(s.byRepo, path)));
+  return useWorktreeRemovalStore((s) =>
+    Boolean(path && isRemovalInFlight(s.byRepo, path)),
+  );
 }
