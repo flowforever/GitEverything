@@ -2316,6 +2316,29 @@ fn mr_cross_repository(source: Option<u64>, target: Option<u64>) -> bool {
     }
 }
 
+/// A fork source project must identify itself, not just return a name.
+fn mr_source_project_path(value: &serde_json::Value, expected_id: u64) -> Option<String> {
+    if value.get("id").and_then(serde_json::Value::as_u64) != Some(expected_id) {
+        return None;
+    }
+    value.get("path_with_namespace")
+        .and_then(serde_json::Value::as_str)
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod mr_source_project_path_tests {
+    use super::mr_source_project_path;
+    #[test]
+    fn source_project_identity_is_exact() {
+        let value = serde_json::json!({"id": 7, "path_with_namespace": "group/sub/fork"});
+        assert_eq!(mr_source_project_path(&value, 7).as_deref(), Some("group/sub/fork"));
+        assert_eq!(mr_source_project_path(&value, 8), None);
+        assert_eq!(mr_source_project_path(&serde_json::json!({"id":7}), 7), None);
+    }
+}
+
 impl GlabHeadPipeline {
     /// The owner when it differs from the MR target; either id unknown keeps the target route.
     fn cross_project_id(&self, target_project_id: Option<u64>) -> Option<u64> {
@@ -2810,6 +2833,24 @@ pub async fn view_pr(repo_path: &str, number: u64) -> AppResult<PrDetails> {
     };
 
     let gitlab_diff_refs = mr.diff_refs.as_ref().and_then(GlabChangesDiffRefs::identity);
+    // A source identity requires a positive project id. A deleted source or
+    // unreadable fork stays unknown, rather than borrowing the target's branch.
+    let head_repository_path = match (mr.source_project_id, mr.target_project_id) {
+        (Some(source), Some(target)) if source > 0 && source == target => Some(path.clone()),
+        (Some(source), Some(target)) if source > 0 && target > 0 => {
+            let endpoint = format!("projects/{source}");
+            tokio::time::timeout(
+                STACKS_TIMEOUT,
+                run_glab(Some(repo_path), &["api", &endpoint], GLAB_NETWORK_TIMEOUT),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|out| serde_json::from_str::<serde_json::Value>(&out.stdout_lossy()).ok())
+            .and_then(|project| mr_source_project_path(&project, source))
+        }
+        _ => None,
+    };
     Ok(PrDetails {
         // No GraphQL node id on GitLab; the GitLab mutations key on the iid (labels
         // by name, assignees by resolved numeric id), so an empty id is fine.
@@ -2895,6 +2936,7 @@ pub async fn view_pr(repo_path: &str, number: u64) -> AppResult<PrDetails> {
         // The MR payload names only the source project id; resolving its owner
         // would cost an extra call per detail read, so it stays unknown.
         head_repository_owner: None,
+        head_repository_path,
         locked: mr.discussion_locked,
         // The lock is a field of the core read, so it is never unknown, and GitLab
         // has no lock reason.

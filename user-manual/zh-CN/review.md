@@ -12,6 +12,12 @@ Review 工具栏的 **Open locally** 文件夹图标打开菜单，菜单分为 
 
 切回已打开的评审标签页时，当前分区、选中的文件和草稿会保留。分区标签右侧的小转圈表示正在后台刷新。GitLab 同一提交版本的信息可局部更新；如果源分支有新提交或比较的目标分支发生变化，等新 Diff 准备好后，点 **载入新变更** 才切换。刷新失败可以点 **重试刷新**，不用离开页面。
 
+打开 MR 的时候，GitEverything 会检查已添加的仓库。如果完整 source repository 身份及 source branch 精确匹配唯一的本地 Worktree，Conversation 会显示 **Local worktree linked**（悬停可查看 checkout 路径）。未能读取来源、匹配不唯一或 Worktree 已删除时不会自动选错。若有关联 Worktree 的未提交改动，Changes 文件列表中会显示独立可折叠的 **Local Changes** 树。选择文件后，可分别查看 **Staged** / **Unstaged** 只读差异；**Back to MR changes** 返回远端 MR 对比。Local Changes 不提供 MR 行评论或暂存操作，打开 MR 不会自动切换分支或修改 checkout。页面可见时会自动刷新本地状态。
+
+![MR 中独立于远端 Review 文件树的 Local Changes (Vertical)](../assets/screenshots/mr-local-changes-vertical.webp)
+
+![MR 中独立于远端 Review 文件树的 Local Changes (Compact)](../assets/screenshots/mr-local-changes-compact.webp)
+
 ![Changes 差异视图与右侧聊天栏](../assets/screenshots/core-review-files-chat.webp)
 
 ![Review Page 的 Conversation 时间线、上下文和 LGTM](../assets/screenshots/core-conversation.webp)

@@ -1159,6 +1159,131 @@ try {
     }
   }
 
+  const localDocs = process.env.GE_MR_LOCAL_CHANGES_SCREENSHOT_DIR;
+  if (localDocs) await mkdir(localDocs, { recursive: true });
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 1000, "light"],
+    ["compact", 1440, 1000, "light"],
+    ["compact", 1024, 768, "dark"],
+  ]) {
+    const url =
+      fixture + `?mode=local-changes&layout=${layout}&theme=${theme}&docs=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(`location.href === ${JSON.stringify(url)} &&
+      !!document.querySelector('section[aria-label="Local Changes"]') &&
+      document.querySelector('section[aria-label="Local Changes"]').innerText.includes("Local Changes (2)")`),
+      "verified MR local worktree",
+      30000,
+    );
+    await clickLabel("Local change: src/local-only.ts");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue")`,
+        ),
+      "local working diff",
+    );
+    assert.ok(
+      await evaluate(`(() => {
+      const pane = document.querySelector('[data-mr-local-diff]');
+      const row = document.querySelector('button[aria-label="Local change: src/local-only.ts"]');
+      const box = pane.getBoundingClientRect();
+      return row.getAttribute('aria-current') === 'true' &&
+        !pane.querySelector('[data-review-thread]') &&
+        box.width > 400 && box.right <= innerWidth + 1 &&
+        !document.querySelector('button[data-path][aria-selected="true"]');
+    })()`),
+      "local and MR selection must be distinct",
+    );
+    // The confirmed one-button dock also retains the Local Changes section.
+    await evaluate(
+      "Boolean(window.fixtureLocalSection=document.querySelector('section[aria-label=\"Local Changes\"]'))",
+    );
+    await clickLabel("Collapse file list");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-rail-flyout-trigger="tree"]')?.getClientRects().length > 0`,
+        ),
+      "single dock in local diff",
+    );
+    const dockPosition = await evaluate(
+      `(() => { const trigger = document.querySelector('[data-rail-flyout-trigger="tree"]').getBoundingClientRect(); const local = document.querySelector('[data-mr-local-diff] [data-review-file-header]'); const label=local.firstElementChild.getBoundingClientRect(); return {x:trigger.x+trigger.width/2,y:trigger.y+trigger.height/2,clear:trigger.right<=label.left+1}; })()`,
+    );
+    assert.ok(
+      dockPosition.clear,
+      "local label must not overlap sidebar trigger",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: dockPosition.x,
+      y: dockPosition.y,
+    });
+    await until(
+      () => evaluate('!!document.querySelector("[data-rail-flyout-visible]")'),
+      "local panel hover",
+    );
+    assert.ok(
+      await evaluate(
+        "window.fixtureLocalSection===document.querySelector('section[aria-label=\"Local Changes\"]')",
+      ),
+      "same retained local tree DOM",
+    );
+    await clickLabel("Pin file list");
+    await until(
+      () =>
+        evaluate(
+          '!document.querySelector("[data-rail-flyout-visible]") && !!document.querySelector("[data-mr-local-diff]")',
+        ),
+      "pin preserves selected local diff",
+    );
+    if (localDocs && theme === "light") {
+      await evaluate("document.fonts.ready.then(() => true)");
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(localDocs, `mr-local-changes-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    await evaluate(
+      `Array.from(document.querySelectorAll('[data-mr-local-diff] button')).find(b => b.textContent.trim() === "Staged").click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue = 1")`,
+        ),
+      "staged local diff",
+    );
+    await evaluate(
+      `Array.from(document.querySelectorAll('[data-mr-local-diff] button')).find(b => b.textContent.trim() === "Back to MR changes").click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-mr-local-diff]') && !!document.querySelector('button[data-path]')`,
+        ),
+      "MR code restored",
+    );
+    await evaluate(
+      `document.querySelector('section[aria-label="Local Changes"] button[aria-expanded="true"]').click()`,
+    );
+    assert.ok(
+      await evaluate(
+        `!document.querySelector('button[aria-label="Local change: src/local-only.ts"]')`,
+      ),
+      "local tree collapses",
+    );
+  }
+
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );

@@ -2027,6 +2027,10 @@ pub async fn view_pr(repo_path: &str, number: u64) -> AppResult<PrDetails> {
         // unknown, not denied.
         maintainer_can_modify: None,
         head_repository_owner: head_repo_owner(&pr.source),
+        head_repository_path: {
+            let path = endpoint_repo(&pr.source);
+            (!path.is_empty()).then_some(path)
+        },
         // Bitbucket has no conversation lock, so nothing ever holds the composer.
         locked: false,
         lock_unknown: false,

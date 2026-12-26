@@ -331,6 +331,7 @@ import { cn } from "@/lib/utils";
 import { ChecksRollup } from "./ChecksRollup";
 import { LinkedIssuesField } from "./LinkedIssuesField";
 import { MergePrDialog } from "./MergePrDialog";
+import { MrLocalWorktreeIndicator } from "./MrLocalChanges";
 import { mergeStripArm } from "./merge-strip-arm";
 import { parseMrChatIdentity } from "./mr-chat/context";
 import { MrChatPane } from "./mr-chat/MrChatPane";
@@ -339,6 +340,7 @@ import {
   useMrChatSelectionQueue,
 } from "./mr-chat/MrChatSelectionAction";
 import { useMrChatFileNavigation } from "./mr-chat/useMrChatFileNavigation";
+import { useMrLocalWorktree } from "./mr-local-worktree";
 import { PendingReviewBar } from "./PendingReviewBar";
 import { PendingReviewStrip } from "./PendingReviewStrip";
 import { PrActivityFeed, usePrThreadClaims } from "./PrActivityFeed";
@@ -3120,6 +3122,16 @@ export function RemotePrView({
   }
 
   const pr = details.data;
+  const localWorktree = useMrLocalWorktree({
+    provider,
+    pr,
+    paths: [
+      repoPath,
+      ...(settings.data?.recentRepos ?? []).map((repo) => repo.path),
+    ],
+    enabled: panelActive && isSelectedPr && hold.interactive && !detailsStale,
+    scope: entityKey,
+  });
   // An in-app Mark-ready fires its own pr-open review: the catch-up poller only
   // covers PRs inside its 14-day window (sync.ts), so a long-lived draft readied here
   // would otherwise never get a first review. Gated by `prOpenEligible` — the SAME
@@ -5382,6 +5394,9 @@ export function RemotePrView({
                   />
                   <ReviewBranchCopy branch={pr.baseRefName} kind="target" />
                 </span>
+                {localWorktree && (
+                  <MrLocalWorktreeIndicator worktree={localWorktree} />
+                )}
               </div>
               {typeof myWorkStatus?.approved === "boolean" && (
                 <div className="mt-2">
@@ -6293,6 +6308,7 @@ export function RemotePrView({
             <PrFilesPane
               key={visibleComparisonKey}
               files={pr.files}
+              localWorktree={localWorktree}
               fileRailWidth={
                 aiEnabled && chatIdentity && !chatCollapsed ? 220 : 258
               }

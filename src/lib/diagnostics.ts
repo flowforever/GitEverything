@@ -3,6 +3,23 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 // Only allowlisted event codes and bounded telemetry cross this boundary;
 // never an error message, file path, source code or API payload.
 type DiagnosticEvent =
+  | "mr_local_association_started"
+  | "mr_local_association_matched"
+  | "mr_local_association_ambiguous"
+  | "mr_local_association_missing"
+  | "mr_local_association_unavailable"
+  | "mr_local_tree_collapse_started"
+  | "mr_local_tree_expand_started"
+  | "mr_local_tree_toggled"
+  | "mr_local_diff_started"
+  | "mr_local_diff_loaded"
+  | "mr_local_diff_failed"
+  | "mr_local_diff_side_started"
+  | "mr_local_diff_side_selected"
+  | "mr_local_file_select_started"
+  | "mr_local_file_selected"
+  | "mr_local_file_close_started"
+  | "mr_local_file_closed"
   | "agent_activity_read_failed"
   | "agent_activity_read_empty"
   | "agent_activity_read_files"

@@ -426,6 +426,18 @@ the discussion while the toolbar stays visible. When open, the AI chat stays
 docked at the right. Collapsing it frees the full width; use the chat icon at
 the right end of the toolbar to reopen it.
 
+When an MR opens, GitEverything checks your registered local repositories for
+one linked Worktree with the verified source repository and exact source branch.
+**Local worktree linked** in Conversation names the association (hover for the
+checkout path). If it has uncommitted files, Changes shows a separate collapsible
+**Local Changes** tree. Select a file and choose **Staged** or **Unstaged** if both
+are available; the diff is read-only and never carries MR review anchors. **Back
+to MR changes** restores the remote review. Missing source identity, an ambiguous
+match, a branch switch or a removed checkout cannot silently redirect that view.
+Use the existing **Open locally** or Checkout menu if a Worktree is not matched.
+Opening an MR never checks out a branch, fetches or prunes a Worktree for this
+association.
+
 Use the copy icon next to a sent chat message or an AI reply to copy its text.
 
 The AI chat picker shows saved chats for this merge request, even if you open

@@ -3988,6 +3988,19 @@ fn head_owner_login(owner: Option<&HeadOwner>) -> Option<&str> {
         .filter(|l| !l.is_empty())
 }
 
+/// The actual source namespace must include both the provider-confirmed owner
+/// and repository name. Null on a deleted or unfielded fork.
+fn head_repository_path(owner: Option<&HeadOwner>, repo: Option<&RawPrSourceRepo>) -> Option<String> {
+    head_owner_login(owner)
+        .zip(
+            repo.and_then(|repo| repo.name.as_deref())
+                .map(str::trim)
+                .filter(|name| !name.is_empty()),
+        )
+        .map(|(owner, name)| format!("{owner}/{name}"))
+}
+
+
 /// A full lowercase object id (SHA-1 or SHA-256): the only shape a forge-supplied
 /// or confirmed sha may take before it reaches a git rev position.
 pub(crate) fn is_full_lowercase_oid(s: &str) -> bool {
@@ -6478,6 +6491,14 @@ struct RawPr {
     /// `HeadOwner`, never `RawLogin`: a `{"login":null}` must not fail this one parse.
     #[serde(default)]
     head_repository_owner: Option<HeadOwner>,
+    #[serde(default)]
+    head_repository: Option<RawPrSourceRepo>,
+}
+
+#[derive(Deserialize)]
+struct RawPrSourceRepo {
+    #[serde(default)]
+    name: Option<String>,
 }
 
 /// Whether a merge/pull request can currently merge, provider-neutral. `state` is
@@ -6944,6 +6965,9 @@ pub struct PrDetails {
     /// trimmed. `None` when the forge can't name it: a deleted or unreadable fork,
     /// and always on GitLab, whose MR payload carries only the project id.
     pub head_repository_owner: Option<String>,
+    /// Exact full namespace of the source repository, supplied by the forge.
+    /// Missing metadata must never authorize a local branch-name association.
+    pub head_repository_path: Option<String>,
     /// The conversation is locked. GitHub: `pullRequest.locked` (false when unreadable,
     /// see `lock_unknown`); GitLab: the MR's `discussion_locked`; Bitbucket: false.
     pub locked: bool,
@@ -7039,7 +7063,7 @@ pub struct ApprovalState {
     pub viewer_requested_changes: bool,
 }
 
-const PR_VIEW_FIELDS: &str = "id,number,title,body,author,state,isDraft,baseRefName,headRefName,headRefOid,additions,deletions,url,commits,files,reviews,comments,statusCheckRollup,labels,assignees,reviewRequests,mergeable,mergeStateStatus,isCrossRepository,maintainerCanModify,headRepositoryOwner";
+const PR_VIEW_FIELDS: &str = "id,number,title,body,author,state,isDraft,baseRefName,headRefName,headRefOid,additions,deletions,url,commits,files,reviews,comments,statusCheckRollup,labels,assignees,reviewRequests,mergeable,mergeStateStatus,isCrossRepository,maintainerCanModify,headRepositoryOwner,headRepository";
 
 /// Never add review-level `viewerCannotUpdateReasons` here: it errors while a PR is
 /// archived and would take the merge settings down with it. The top-level PR fields
@@ -7778,6 +7802,10 @@ pub async fn gh_pr_view(
     // Free: `mergeable`/`mergeStateStatus` ride the same `gh pr view` call. The
     // narrow `gh_pr_mergeability` read exists for the frontend's re-poll.
     let mergeability = map_gh_mergeability(&raw.state, &raw.mergeable, &raw.merge_state_status);
+    let head_repository_path = head_repository_path(
+        raw.head_repository_owner.as_ref(),
+        raw.head_repository.as_ref(),
+    );
 
     Ok(PrDetails {
         id: raw.id,
@@ -7862,6 +7890,7 @@ pub async fn gh_pr_view(
         maintainer_can_modify: raw.maintainer_can_modify,
         head_repository_owner: head_owner_login(raw.head_repository_owner.as_ref())
             .map(str::to_string),
+        head_repository_path,
         locked: conversation.locked,
         lock_unknown: conversation.lock_unknown,
         active_lock_reason: conversation.active_lock_reason,
@@ -11279,6 +11308,7 @@ mod tests {
             cross_repository: false,
             maintainer_can_modify: None,
             head_repository_owner: None,
+            head_repository_path: None,
             locked: false,
             lock_unknown: false,
             active_lock_reason: None,
@@ -13088,6 +13118,7 @@ mod tests {
             "isCrossRepository",
             "headRefOid",
             "headRepositoryOwner",
+            "headRepository",
         ] {
             assert!(view.contains(&f), "{f} missing from: {PR_VIEW_FIELDS}");
         }
@@ -13327,6 +13358,18 @@ mod tests {
         .unwrap();
         assert!(raw.is_cross_repository);
         assert!(head_owner_login(raw.head_repository_owner.as_ref()).is_none());
+    }
+
+    #[test]
+    fn raw_pr_source_repository_requires_both_metadata_fields() {
+        let read = |body: &str| {
+            let raw: RawPr = serde_json::from_str(body).unwrap();
+            super::head_repository_path(raw.head_repository_owner.as_ref(), raw.head_repository.as_ref())
+        };
+        assert_eq!(read(r#"{"headRepositoryOwner":{"login":"fork"},"headRepository":{"name":"project"}}"#).as_deref(), Some("fork/project"));
+        assert_eq!(read(r#"{"headRepositoryOwner":{"login":"fork"},"headRepository":null}"#), None);
+        assert_eq!(read(r#"{"headRepository":{"name":"project"}}"#), None);
+        assert_eq!(read(r#"{"headRepositoryOwner":{"login":"fork"},"headRepository":{"name":null}}"#), None);
     }
 
     /// The wire key the frontend reads: always present, `null` when unknown.

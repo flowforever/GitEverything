@@ -1455,9 +1455,12 @@ test("diff shell: the binary arm wires BinaryFileSummary's gates", () => {
 const PULLS = "src/features/pulls";
 const PR_PARTS = `${PULLS}/RemotePrViewParts.tsx`;
 const PR_COMMIT = `${PULLS}/PrCommitDetail.tsx`;
+const PR_LOCAL = `${PULLS}/MrLocalChanges.tsx`;
 /** Every element under src/features/pulls that leads to BinaryFileSummary, and
  *  how many render there. An omitted `anchorCommit` reads as a local surface
  *  and sizes ungated, so a new PR host must change a count here to land.
+ *  The separately verified local Worktree read-only host is counted independently;
+ *  it must not pass repository or committed-review props.
  *  DiffSurface and DiffViewer forward no anchor at all; GitDiffView renders
  *  text only, never the binary arm. */
 const PR_ANCHOR_HOPS = {
@@ -1472,6 +1475,7 @@ const PR_ANCHOR_HOPS = {
 function prAnchorViolations(files) {
   const problems = [];
   const slots = [];
+  let localHosts = 0;
   const seen = Object.fromEntries(
     Object.keys(PR_ANCHOR_HOPS).map((name) => [name, 0]),
   );
@@ -1479,9 +1483,31 @@ function prAnchorViolations(files) {
     const masked = maskNonCode(raw, path.endsWith(".tsx"));
     for (const name of Object.keys(PR_ANCHOR_HOPS)) {
       for (const m of masked.matchAll(new RegExp(`<${name}\\b`, "g"))) {
-        seen[name]++;
         const where = `${path}:${lineOf(raw, m.index)} <${name}>`;
         const end = tagEnd(masked, m.index);
+        if (path === PR_LOCAL && name === "DiffContent") {
+          localHosts++;
+          const tag = masked.slice(m.index, end);
+          // This host's data is verified against the actual checkout and its
+          // selected entry. It deliberately offers no BinaryFileSummary,
+          // snapshot reads, line anchors, or writes. Never invent an MR head
+          // to silence a remote-only guard.
+          const forbidden =
+            /(?<![\w$.-])(?:repoPath|anchorCommit|imageRevs|contentRevs|previewRev|previewOldRev|committedImagePreview|lineAnchors|lineWidget|stagingSide|fileContent)\s*(?:=|(?=\s|\/?>))/;
+          if (forbidden.test(tag) || /\{\s*\.\.\./.test(tag))
+            problems.push(
+              `${where} local read-only host passes prohibited review/binary props`,
+            );
+          if (
+            !tag.includes("filePath={entry.path}") ||
+            !flat(tag).includes("data={file.isError?undefined:file.data}")
+          )
+            problems.push(
+              `${where} local read-only host must render the selected local entry and diff`,
+            );
+          continue;
+        }
+        seen[name]++;
         const attr = /(?<![\w$.-])anchorCommit\s*=\s*\{/.exec(
           end < 0 ? "" : masked.slice(m.index, end),
         );
@@ -1498,6 +1524,10 @@ function prAnchorViolations(files) {
       }
     }
   }
+  if (localHosts !== 1)
+    problems.push(
+      `${PR_LOCAL} renders ${localHosts} local read-only hosts, not 1`,
+    );
   // The continuous pane is scoped by the displayed MR head (blameRev);
   // the legacy two-slot pane must keep its own captured head when held.
   if (slots.filter((value) => value === "view.file.headSha").length !== 1)
@@ -1576,6 +1606,7 @@ test("pull request hosts hand every binary-size hop an anchor commit", () => {
   }));
   assert.ok(files.some((f) => f.path === PR_PARTS));
   assert.ok(files.some((f) => f.path === PR_COMMIT));
+  assert.ok(files.some((f) => f.path === PR_LOCAL));
   assert.deepEqual(prAnchorViolations(files), []);
   const mutate = (file, from, to) =>
     files.map((f) => {
@@ -1585,6 +1616,43 @@ test("pull request hosts hand every binary-size hop an anchor commit", () => {
     });
   // Negative controls: each hop's attribute dropped, emptied, or a new host.
   for (const [file, from, to, want] of [
+    [
+      PR_LOCAL,
+      "filePath={entry.path}",
+      "filePath={entry.path} repoPath={worktree.path}",
+      "local read-only host passes prohibited review/binary props",
+    ],
+    [
+      PR_LOCAL,
+      "filePath={entry.path}",
+      "filePath={entry.path} anchorCommit={worktree.status.branch.oid}",
+      "local read-only host passes prohibited review/binary props",
+    ],
+    [
+      PR_LOCAL,
+      "filePath={entry.path}",
+      "filePath={entry.path} lineWidget={composer}",
+      "local read-only host passes prohibited review/binary props",
+    ],
+    [
+      PR_LOCAL,
+      "filePath={entry.path}",
+      "filePath={entry.path} {...remoteProps}",
+      "local read-only host passes prohibited review/binary props",
+    ],
+    [
+      PR_LOCAL,
+      "filePath={entry.path}",
+      "filePath={remoteFile.path}",
+      "must render the selected local entry and diff",
+    ],
+    [
+      PR_LOCAL,
+      "<DiffContent",
+      "<DiffContent filePath={entry.path} />\n        <DiffContent",
+      "renders 2 local read-only hosts, not 1",
+    ],
+
     [
       PR_PARTS,
       "anchorCommit={view.file.headSha}",

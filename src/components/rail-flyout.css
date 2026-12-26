@@ -43,6 +43,15 @@
   :is([data-diff-path-row], [data-review-file-header]) {
   padding-inline-start: 38px;
 }
+/* The MR local-side toolbar is the dock header; the ordinary path row below
+   retains its normal alignment and copy action. */
+.ge-detail-row
+  > .ge-sidebar-docked
+  + main
+  [data-mr-local-diff]
+  [data-diff-path-row] {
+  padding-inline-start: 0.625rem;
+}
 .ge-detail-row
   > .ge-sidebar-docked
   + main:not(

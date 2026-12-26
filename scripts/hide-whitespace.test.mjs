@@ -1045,19 +1045,19 @@ function pinRoster(files) {
         throw new Error(`${rel}: a file-diff key must end in the mode axis`);
     }
   }
-  if (calls !== 6)
-    throw new Error(`expected 6 view-diff fetch sites, found ${calls}`);
+  if (calls !== 7)
+    throw new Error(`expected 7 view-diff fetch sites, found ${calls}`);
   if (searchCalls !== 2)
     throw new Error(
       `expected 2 keyword search fetch sites, found ${searchCalls}`,
     );
-  if (keys !== 6)
-    throw new Error(`expected 6 file-diff key literals, found ${keys}`);
+  if (keys !== 7)
+    throw new Error(`expected 7 file-diff key literals, found ${keys}`);
 }
 
 // Search-only reads deliberately use a complete patch; the display preference
 // remains independent. Keep both search fetches in the same guarded roster,
-// and pin their explicit mode separately from the six displayed/cached diffs.
+// and pin their explicit mode separately from the seven displayed/cached diffs.
 function pinSearchPatchMode(text) {
   const search = bodyOf(text, "function readPatch(", false);
   once(search, "const hide = false;");
@@ -1077,6 +1077,28 @@ test("keyword search reads and validates complete patches irrespective of displa
 test("every view-diff fetch rides readViewDiff and keys on the mode", () => {
   const files = srcFiles();
   pinRoster(files);
+  const local = "src/features/pulls/MrLocalChanges.tsx";
+  const localView = files.get(local);
+  // The local MR panel has its own read-only query and explicit display mode.
+  const pinLocalControl = (text) => once(text, "          whitespaceControl");
+  pinLocalControl(localView);
+  red(
+    pinLocalControl,
+    swap(localView, "          whitespaceControl", ""),
+    "local MR loses the display-mode control",
+  );
+  red(
+    pinRoster,
+    new Map(files).set(
+      local,
+      swap(
+        localView,
+        "      scope,\n      hide,\n    ],",
+        "      scope,\n    ],",
+      ),
+    ),
+    "the local MR key loses its whitespace mode",
+  );
   const wtv = "src/features/sessions/WorktreeChangesView.tsx";
   const view = files.get(wtv);
   red(
@@ -1096,7 +1118,7 @@ test("every view-diff fetch rides readViewDiff and keys on the mode", () => {
       wtv,
       `${view}\nexport const extra = (hide) => readViewDiff(hide, (iw) => gitDiffFile("r", "p", false, false, iw));\n`,
     ),
-    "a seventh view fetch site",
+    "an eighth view fetch site",
   );
   red(
     pinRoster,
@@ -1142,7 +1164,7 @@ test("every fetch site: the mode goes first and the flag reaches the api", () =>
       controls++;
     }
   }
-  assert.equal(controls, 8);
+  assert.equal(controls, 9);
   const wtv = "src/features/sessions/WorktreeChangesView.tsx";
   assert.throws(
     () =>

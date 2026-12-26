@@ -19,7 +19,7 @@ activity from Codex and Claude Code.
   local extension setup, without a browser store.
   See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
-  Open Review tabs refresh in place; load a changed GitLab comparison when you're ready.
+  Open Review tabs refresh in place; load a changed GitLab comparison when you're ready. When one local Worktree matches the MR source repository and branch, review its staged and unstaged files in a separate Local Changes tree.
   Find TS/JS references in the selected diff and open dependencies in a read-only Repo tab pinned to the source commit.
   Fold the entire file sidebar into one hoverable header icon without losing its filter or scroll position.
   Revisit unchanged files opened from All files or definition navigation in the
@@ -62,6 +62,8 @@ GitEverything views using synthetic repository and MR data. Development follows 
 **Expanded vertical tabs**
 
 ![My Works with expanded floating navigation, work queues, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+
+![MR Review with its separately associated local Worktree changes](user-manual/assets/screenshots/mr-local-changes-compact.webp)
 
 **Compact vertical tabs**
 

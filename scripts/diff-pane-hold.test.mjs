@@ -928,6 +928,10 @@ const SLOT_HOSTS = [
   "src/features/sessions/WorktreeChangesView.tsx",
 ];
 const NOT_SLOT_HOSTS = [
+  // Explicit selection of a local checkout is a different source from the
+  // remote MR rail. Each local file/scope remounts its verified, read-only
+  // diff without retained previous data; never hold a different checkout.
+  "src/features/pulls/MrLocalChanges.tsx",
   // One captured full-file comparison; PrFilesPane owns its enclosing slots.
   "src/features/pulls/PrFullFileDiff.tsx",
   // A transcript step's inline diff: one file per step, no rail to swap.
@@ -958,6 +962,48 @@ test("slot roster: the lazy diff wrapper's consumers are the slot hosts and the 
     .sort();
   assert.ok(seen.length > 0, "no consumer found: the scan read nothing");
   assert.deepEqual(seen, [...SLOT_HOSTS, ...NOT_SLOT_HOSTS].sort());
+});
+
+test("local MR diff is isolated from the remote slot and does not retain another checkout", () => {
+  const local = readFileSync(
+    join(ROOT, "src/features/pulls/MrLocalChanges.tsx"),
+    "utf8",
+  );
+  const parent = readFileSync(
+    join(ROOT, "src/features/pulls/RemotePrViewParts.tsx"),
+    "utf8",
+  );
+  const pin = (localText, parentText) => {
+    assert.match(
+      parentText,
+      /<MrLocalFileDiff\s+key=\{JSON\.stringify\(\[localWorktree\.path, localEntry\.path\]\)\}/,
+    );
+    assert.match(localText, /<DiffContent\s+key=\{scope\}/);
+    assert.doesNotMatch(maskNonCode(localText, true), /\bplaceholderData\s*:/);
+    assert.match(localText, /data=\{file\.isError \? undefined : file\.data\}/);
+  };
+  pin(local, parent);
+  assert.throws(() =>
+    pin(local.replace("key={scope}", "key={entry.path}"), parent),
+  );
+  assert.throws(() =>
+    pin(
+      local.replace(
+        "queryKey: [",
+        "placeholderData: keepPreviousData, queryKey: [",
+      ),
+      parent,
+    ),
+  );
+  assert.throws(() =>
+    pin(
+      local,
+      parent.replace(
+        "key={JSON.stringify([localWorktree.path, localEntry.path])}",
+        "key={localEntry.path}",
+      ),
+    ),
+  );
 });
 
 for (const file of [...SLOT_HOSTS, "src/features/diff/DiffViewer.tsx"]) {
