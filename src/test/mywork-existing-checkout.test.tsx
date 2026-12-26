@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { open as openDirectory } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   act,
   cleanup,
@@ -22,6 +23,7 @@ import {
 } from "@/lib/settings/api";
 import { reviewOriginKey } from "@/lib/settings/review-checkouts";
 import { useUiStore } from "@/lib/stores/ui";
+import { repositoryDocumentId } from "@/lib/stores/work-documents";
 import { toastError } from "@/lib/toast";
 import { getTransport, installTransport } from "@/lib/transport";
 
@@ -39,6 +41,19 @@ const ITEM: MyWorkItem = {
   isDraft: false,
   updatedAt: "2026-11-17T01:00:00Z",
   url: "https://git.ringcentral.com/jorm/jorm-lib/-/merge_requests/61",
+};
+const ISSUE: MyWorkItem = {
+  ...ITEM,
+  number: 81,
+  title: "Fix reported issue",
+  isPullRequest: false,
+  url: `https://${ITEM.host}/${ITEM.repoFullName}/-/issues/81`,
+};
+const SECOND_ISSUE: MyWorkItem = {
+  ...ISSUE,
+  number: 82,
+  title: "Second issue",
+  url: `https://${ITEM.host}/${ITEM.repoFullName}/-/issues/82`,
 };
 const ORIGIN: RepoOrigin = {
   host: ITEM.host,
@@ -73,6 +88,9 @@ const originalScrollTo = Object.getOwnPropertyDescriptor(
 );
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/toast", () => ({ toastError: vi.fn() }));
 vi.mock("@/lib/repo-lens/queries", async (original) => ({
   ...(await original<typeof import("@/lib/repo-lens/queries")>()),
@@ -139,11 +157,15 @@ beforeEach(() => {
       args?: Record<string, unknown>,
     ): Promise<T> => {
       calls.push({ command, args });
+      if (command === "github_work_accounts") return [] as T;
       if (command === "gitlab_work_hosts") return [ITEM.host] as T;
       if (command === "gitlab_work_accounts")
         return [{ host: ITEM.host, login: "reviewer" }] as T;
       if (command === "gitlab_work_items")
-        return { items: [ITEM], truncated: false } as T;
+        return {
+          items: args?.section === "issues" ? [ISSUE, SECOND_ISSUE] : [ITEM],
+          truncated: false,
+        } as T;
       if (command === "gitlab_work_todos")
         return { items: [], truncated: false } as T;
       if (command === "path_is_dir")
@@ -476,6 +498,111 @@ describe("My works existing checkout discovery", () => {
     expect(useUiStore.getState().view).toBe("settings");
     expect(useUiStore.getState().workDocuments.documents).toHaveLength(0);
     expect(registered).toEqual([]);
+  });
+});
+
+describe("My Works issue routing", () => {
+  const registered = (path = ROOT): RecentRepo => ({
+    path,
+    name: ISSUE.repoName,
+    owner: ISSUE.repoOwner,
+    repoName: ISSUE.repoName,
+    host: ISSUE.host,
+    provider: ISSUE.provider,
+    lastOpenedAt: OTHER.lastOpenedAt,
+  });
+  function openIssues() {
+    useUiStore.getState().setWorkCategory("issues");
+    return show(<MyWorkScreen />);
+  }
+  function expectIssueLanding(path: string, number: number) {
+    const state = useUiStore.getState();
+    expect(state.repoPath).toBe(path);
+    expect(state.repoTab).toBe("issues");
+    expect(state.selectedIssue).toEqual({ kind: "remote", id: String(number) });
+    expect(state.workDocuments.activeId).toBe(
+      repositoryDocumentId({ repoPath: path }),
+    );
+    expect(
+      state.workDocuments.repositories?.filter((doc) => doc.repoPath === path),
+    ).toHaveLength(1);
+    expect(state.pendingIssueReveal).toMatchObject({ repoPath: path, number });
+  }
+  it("opens a new Repo tab for the exact issue without probing MR branches", async () => {
+    settings.recentRepos = [registered()];
+    openIssues();
+    fireEvent.click(await screen.findByText(ISSUE.title));
+    await waitFor(() => expectIssueLanding(ROOT, 81));
+    expect(calls.some((c) => c.command === "git_worktree_list_user")).toBe(
+      false,
+    );
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+  it("reuses an already-open matching Repo tab even when that checkout is absent from recents", async () => {
+    settings.recentRepos = [];
+    useUiStore.getState().openRepo({ root: ROOT, name: ISSUE.repoName });
+    useUiStore.getState().openMyWork();
+    openIssues();
+    const input = screen.getByRole("combobox", { name: "Filter your work" });
+    fireEvent.change(input, { target: { value: ISSUE.title } });
+    await screen.findByText(ISSUE.title);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expectIssueLanding(ROOT, 81));
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+  it("uses the explicit default when there are multiple verified clones", async () => {
+    const clone = ROOT + "-default";
+    checkouts.set(clone, ORIGIN);
+    settings.recentRepos = [
+      registered(),
+      {
+        ...registered(clone),
+        reviewDefaultFor: reviewOriginKey(ISSUE.host, ISSUE.repoFullName),
+      },
+    ];
+    useUiStore.getState().openRepo({ root: ROOT, name: ISSUE.repoName });
+    useUiStore.getState().openMyWork();
+    openIssues();
+    fireEvent.click(await screen.findByText(ISSUE.title));
+    await waitFor(() => expectIssueLanding(clone, 81));
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+  it("refuses the same repo name on a different host and uses browser fallback without cloning", async () => {
+    settings.recentRepos = [registered()];
+    checkouts.set(ROOT, {
+      ...ORIGIN,
+      host: "git.other.test",
+      authority: "git.other.test",
+    });
+    openIssues();
+    fireEvent.click(await screen.findByText(ISSUE.title));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith(ISSUE.url));
+    expect(useUiStore.getState().view).toBe("mywork");
+    expect(calls.some((c) => c.command === "forge_clone")).toBe(false);
+  });
+  it("opens remote-only issues in the browser when no local checkout is known", async () => {
+    settings.recentRepos = [];
+    openIssues();
+    fireEvent.click(await screen.findByText(ISSUE.title));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith(ISSUE.url));
+    expect(useUiStore.getState().workDocuments.repositories ?? []).toHaveLength(
+      0,
+    );
+  });
+  it("a late origin proof cannot replace a newer issue selection", async () => {
+    settings.recentRepos = [registered()];
+    const pending = deferred<RepoOrigin>();
+    originWait = pending.promise;
+    openIssues();
+    fireEvent.click(await screen.findByText(ISSUE.title));
+    await waitFor(() => expect(originReads).toBe(1));
+    originWait = null;
+    fireEvent.click(await screen.findByText(SECOND_ISSUE.title));
+    await waitFor(() => expectIssueLanding(ROOT, 82));
+    await act(async () => pending.resolve(ORIGIN));
+    expectIssueLanding(ROOT, 82);
+    expect(openUrl).not.toHaveBeenCalled();
   });
 });
 

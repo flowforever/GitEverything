@@ -27,6 +27,7 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
+import { GlassSelection } from "@/components/glass-motion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -543,7 +544,14 @@ export function RepoWorkbenchTabs({
           onValueChange={(next) => onSelect(next as RepoTab)}
           className="shrink-0"
         >
-          <TabsList className="ge-repo-segments h-auto w-max max-w-full overflow-x-auto">
+          <TabsList
+            data-glass-group="repo"
+            className="ge-repo-segments h-auto w-max max-w-full overflow-x-auto"
+          >
+            <GlassSelection
+              selector=".ge-repo-segment[data-active]"
+              selection={tab}
+            />
             {CORE.map(({ tab: value, label, icon: Icon }) => (
               <TabsTrigger
                 key={value}

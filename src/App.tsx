@@ -4,9 +4,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
+import { useGlassRouteFade } from "@/components/glass-motion";
 import { Spinner } from "@/components/ui/spinner";
 import { ReconnectDialog } from "@/features/accounts/ReconnectDialog";
-import { ActivityStrip } from "@/features/activity/ActivityDock";
+import { ActivityDock } from "@/features/activity/ActivityDock";
 import { useTrayMergeRequests } from "@/features/agent-progress/use-tray-merge-requests";
 import { useTrayWorktreeNavigation } from "@/features/agent-progress/use-tray-worktree-navigation";
 import { useMacAppMenu } from "@/features/app-menu/useMacAppMenu";
@@ -17,6 +18,7 @@ import { HelpScreen } from "@/features/help/HelpScreen";
 import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
 import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
+import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
 import {
   ALL_WORKTREES_TAB_ID,
   closeDocumentTab,
@@ -53,6 +55,7 @@ import { syncAnalytics, track } from "@/lib/analytics";
 import { appDisplayName } from "@/lib/app-display-name";
 import { useBackgroundPrSync } from "@/lib/automations/useBackgroundPrSync";
 import { refreshRepoOnFocus, useGitInstalled } from "@/lib/git/queries";
+import { useGitHubWorkBackground } from "@/lib/git/queries/github-work";
 import { useGitLabWorkBackground } from "@/lib/git/queries/gitlab-work";
 import {
   useEffectiveBindings,
@@ -106,6 +109,11 @@ function App() {
   const sourceTabId = sourceDocument
     ? repositoryDocumentId(sourceDocument)
     : null;
+  const workspaceContent = useRef<HTMLDivElement>(null);
+  useGlassRouteFade(
+    workspaceContent,
+    `${view}:${focusedTab ?? ""}:${sourceTabId ?? ""}`,
+  );
   const closeableTab =
     sourceTabId ??
     (view === "settings"
@@ -118,7 +126,6 @@ function App() {
   const layout = useWorkTabLayout();
   const [workspaceHeaderHost, setWorkspaceHeaderHost] =
     useState<HTMLDivElement | null>(null);
-  const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null);
   const [queueFlyoutHost, setQueueFlyoutHost] =
     useState<WorkQueueFlyoutHost | null>(null);
   const [queueStatus, setQueueStatus] = useState<MrListStatus>("open");
@@ -190,7 +197,7 @@ function App() {
     dialogOpen || shortcutsOpen || paletteOpen || documentConnection !== null,
     settings.data?.recentRepos,
   );
-  useClipboardMergeRequest(
+  const clipboardWatch = useClipboardMergeRequest(
     gitInstalled.isSuccess &&
       settings.data?.openClipboardMergeRequests === true,
     dialogOpen || shortcutsOpen || paletteOpen || documentConnection !== null,
@@ -300,6 +307,9 @@ function App() {
   useBackgroundPrSync();
   // Keep the home lists warm while an MR, repository or settings screen is open.
   // Activity-hidden panels disconnect effects, so the loader belongs here.
+  useGitHubWorkBackground(
+    gitInstalled.isSuccess && settings.data?.myWorkIncludeGitHub === true,
+  );
   useGitLabWorkBackground(
     gitInstalled.isSuccess,
     settings.data?.myWorkTeamLabels ?? [],
@@ -462,6 +472,11 @@ function App() {
           void queryClient.invalidateQueries({
             queryKey: ["gitlab-work-accounts"],
           });
+          if (settingsRef.current?.myWorkIncludeGitHub) {
+            void queryClient.invalidateQueries({
+              queryKey: ["github-work", "accounts"],
+            });
+          }
           refreshRepoOnFocus(queryClient);
           // The MCP server (with --allow-write) can mutate these store files on
           // disk while we're unfocused; reload each from disk BEFORE invalidating
@@ -513,6 +528,7 @@ function App() {
             dockDragActive={dragActive}
             workspaceHeaderKey={workspaceHeaderKey}
             onWorkspaceHeaderHost={setWorkspaceHeaderHost}
+            activityControl={<ActivityDock />}
           />
         )}
         <div
@@ -522,33 +538,29 @@ function App() {
               : "contents"
           }
         >
-          {(workTabsVisible || titleBar || layout.vertical) && (
-            <WorkDocumentBar
-              bindings={workTabBindings}
-              titleBar={titleBar && !layout.vertical}
-              onDetachMr={
-                dialogOpen || shortcutsOpen || paletteOpen ? undefined : detach
-              }
-              onDetachRepo={
-                dialogOpen || shortcutsOpen || paletteOpen
-                  ? undefined
-                  : repoWindows.detach
-              }
-              dockDragActive={dragActive}
-              onSwitchLayout={switchWorkTabLayout}
-              vertical={layout.vertical}
-              collapsed={layout.railCollapsed}
-              railWidth={layout.railWidth}
-              onResizeRail={layout.setRailWidth}
-              onQueueFlyoutHost={setQueueFlyoutHost}
-              showWorkQueues={layout.vertical && view === "mywork"}
-              queuesCollapsed={layout.queuesCollapsed}
-              onToggleQueues={layout.toggleQueues}
-              onQueueHost={setQueueHost}
-            />
-          )}
+          <WorkDocumentBar
+            bindings={workTabBindings}
+            titleBar={titleBar && !layout.vertical}
+            onDetachMr={
+              dialogOpen || shortcutsOpen || paletteOpen ? undefined : detach
+            }
+            onDetachRepo={
+              dialogOpen || shortcutsOpen || paletteOpen
+                ? undefined
+                : repoWindows.detach
+            }
+            dockDragActive={dragActive}
+            onSwitchLayout={switchWorkTabLayout}
+            vertical={layout.vertical}
+            collapsed={layout.railCollapsed}
+            railWidth={layout.railWidth}
+            onResizeRail={layout.setRailWidth}
+            onQueueFlyoutHost={setQueueFlyoutHost}
+            activityControl={!layout.vertical ? <ActivityDock /> : undefined}
+          />
           {/* Keep page-local paint layers below the sidebar flyouts. */}
           <div
+            ref={workspaceContent}
             className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
           >
             {sourceDocument?.sourceSnapshot && sourceTabId && (
@@ -662,20 +674,15 @@ function App() {
                     active={view === "mywork"}
                     titlebarHost={view === "mywork" ? titlebarHost : null}
                     verticalTabs={layout.vertical}
-                    queueHost={queueHost}
                     mrStatus={queueStatus}
                     onMrStatusChange={setQueueStatus}
-                    queuePicker={layout.railCollapsed || layout.queuesCollapsed}
                   />
                 </div>
               </TabPanel>
             </TabPanel>
           </div>
         </div>
-        {/* A thin activity strip for the headerless screens (the repo view uses
-            its in-header dock instead); only present while a review runs. */}
-        <ActivityStrip />
-        {layout.vertical && layout.railCollapsed && queueFlyoutHost && (
+        {layout.vertical && queueFlyoutHost && (
           <WorkQueuesFlyout
             host={queueFlyoutHost}
             status={queueStatus}
@@ -710,6 +717,15 @@ function App() {
               document: doc,
               closeDocumentId: documentConnection.closeDocumentId,
             });
+          }}
+        />
+      )}
+      {clipboardWatch.proposal && (
+        <WatchMrDialog
+          open
+          initial={clipboardWatch.proposal}
+          onOpenChange={(open) => {
+            if (!open) clipboardWatch.dismiss();
           }}
         />
       )}

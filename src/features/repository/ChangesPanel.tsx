@@ -57,12 +57,12 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { LoadingBlock, LoadingFileRows } from "@/components/workspace-loading";
 import { AgentActivityStrip } from "@/features/agent-progress/ActivityIndicators";
 import {
   fileActivityMarks,
@@ -3095,32 +3095,27 @@ export function ChangesPanel({
 
   if (status.isPending) {
     return (
-      // Geometry copied from the empty state (Empty gap-4 p-6; EmptyMedia
-      // size-8 mb-2; header gap-2) so a clean tree resolves its icon/title
-      // onto these bars. The 150ms animation delay keeps a fast status
-      // resolve from ever painting a placeholder. A dirty tree resolves
-      // top-anchored instead; the placeholder bets on the clean-tree outcome
-      // (owner call), so that swap is a content change, not an anchor miss.
-      // A delayed paint isn't motion, so the 0-duration animation runs
-      // unconditionally; the fade is the motion-safe layer on top.
       <>
         {statusLiveRegion}
         <div
           key="skeleton"
           aria-busy
-          className="flex flex-1 flex-col items-center justify-center gap-4 p-6 animate-in fade-in-0 delay-150 duration-0 fill-mode-backwards motion-safe:duration-200"
+          data-workspace-loading=""
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          {/* pb-28 reserves the action stack the swap actually paints: the
-              compare query stays disabled until status resolves and the forge
-              probe hasn't answered yet, so the PR / View-on-GitHub buttons
-              cannot be present (3 h-7 buttons + gaps). They pop in as those
-              queries land — that later shift is the empty state's own,
-              independent of this placeholder. */}
-          <div className="flex flex-col items-center gap-2 pb-28">
-            <Skeleton className="mb-2 size-8" />
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-5 w-36" />
+          <div
+            aria-hidden
+            className="review-workbench-files-toolbar flex h-7 shrink-0 items-center gap-2 px-2"
+          >
+            <LoadingBlock className="size-4" />
+            <LoadingBlock className="size-4" />
+            <LoadingBlock className="size-4" />
+            <LoadingBlock className="ml-auto size-4" />
           </div>
+          <div aria-hidden className="px-2 py-1">
+            <LoadingBlock className="h-7 w-full" />
+          </div>
+          <LoadingFileRows />
         </div>
       </>
     );

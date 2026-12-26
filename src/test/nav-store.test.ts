@@ -134,6 +134,24 @@ describe("repo switch and close", () => {
     expect(st().boardReturn).toBeNull();
   });
 
+  it("opens an issue in a background checkout and preserves both repository trails", () => {
+    enterRepo(OTHER);
+    st().setRepoTab("history");
+    st().selectCommit("previous-commit");
+    enterRepo(REPO);
+    st().setRepoTab("tags");
+    st().openIssue({ repoPath: OTHER, repoName: "beta", number: 7 });
+    expect(st().repoPath).toBe(OTHER);
+    expect(tabs()).toEqual(["changes", "history", "issues"]);
+    expect(current().selection.selectedIssue).toEqual(issue(7));
+    st().goBack();
+    expect(st().repoTab).toBe("history");
+    expect(st().selectedCommitHash).toBe("previous-commit");
+    enterRepo(REPO);
+    expect(tabs()).toEqual(["changes", "tags"]);
+    expect(st().repoTab).toBe("tags");
+  });
+
   it.each([
     [
       "openPr",

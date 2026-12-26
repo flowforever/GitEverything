@@ -24,8 +24,8 @@ describe("repository activity sections", () => {
       ],
       now,
     );
-    expect(result.recent.map((r) => r.path)).toEqual(["/project", "/recent"]);
-    expect(result.pinned.map((r) => r.path)).toEqual(["/Project"]);
+    expect(result.recent.map((r) => r.path)).toEqual(["/recent"]);
+    expect(result.pinned.map((r) => r.path)).toEqual(["/Project", "/project"]);
     expect(result.latest.get("/project")?.editing).toBe(true);
   });
 

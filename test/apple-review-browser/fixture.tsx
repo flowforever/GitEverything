@@ -12,11 +12,14 @@ import { type ReactNode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { conversationReads } from "./conversation-fixture-data";
 import "@/App.css";
+// Match the app entry point: vendor Diff CSS follows App.css.
+import "@git-diff-view/react/styles/diff-view.css";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { DetailRailRow } from "@/components/detail-rail";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ActivityDock } from "@/features/activity/ActivityDock";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
 import {
   VerticalWorkTitleBar,
@@ -35,6 +38,7 @@ import { RemotePrView } from "@/features/pulls/RemotePrView";
 import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
+import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
 import "@/features/pulls/review-workbench.css";
 import {
   branchRulesOptions,
@@ -43,6 +47,7 @@ import {
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
 import type { PrSnapshotComparison } from "@/lib/git/api/pr-snapshot";
 import type { FileDiff } from "@/lib/git/types";
+import { parseReviewFindings } from "@/lib/pulls/review-workbench";
 import {
   reviewHistoryKey,
   reviewPartialsKey,
@@ -53,14 +58,23 @@ import { settingsKeys } from "@/lib/settings/queries";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
-import { commitTheme } from "@/lib/theme";
+import { commitTheme, THEME_ORDER } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const query = new URLSearchParams(location.search);
 const mode = query.get("mode") ?? "mr";
 const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
-const railDemo = query.has("rail-demo");
+const preferenceDemo = query.has("prefs-demo");
+const railDemo = query.has("rail-demo") || preferenceDemo;
+const loadingDemo = query.has("loading");
+const loadingGate = loadingDemo
+  ? new Promise<void>((resolve) =>
+      window.addEventListener("fixture-release-loading", () => resolve(), {
+        once: true,
+      }),
+    )
+  : Promise.resolve();
 const extraPaths = [
   "src/navigation/workspace.ts",
   "src/navigation/types.ts",
@@ -70,24 +84,33 @@ const documentation = query.get("docs") === "1";
 const conversation = documentation && mode === "conversation";
 const inlineDiscussion = documentation && mode === "inline-discussion";
 const aiReview = documentation && mode === "ai-review";
+const reviewCenter = documentation && mode === "review-center";
+const reviewScene = aiReview || reviewCenter;
 const designChat = documentation && mode === "design-diff-chat";
 const designDiff = documentation && (mode === "design-diff" || designChat);
 const commits = documentation && mode === "commits";
+const detached = documentation && mode === "detached";
+if (detached && query.get("platform") === "mac")
+  document.documentElement.dataset.reviewMac = "";
 const localChanges = documentation && mode === "local-changes";
 const productionReview =
+  detached ||
   conversation ||
   inlineDiscussion ||
-  aiReview ||
+  reviewScene ||
   designDiff ||
   commits ||
   localChanges;
-const section = aiReview
-  ? "review"
-  : conversation
+const section =
+  detached && loadingDemo
     ? "conversation"
-    : commits
-      ? "commits"
-      : "files";
+    : reviewScene
+      ? "review"
+      : conversation
+        ? "conversation"
+        : commits
+          ? "commits"
+          : "files";
 const source = "feat/workspace-navigation/resolver-and-package-source-mapping";
 const identity = {
   host: "git.example.test",
@@ -127,6 +150,7 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    if (loadingDemo && command === "forge_pr_view") await loadingGate;
     if (
       railDemo &&
       (command === "git_pr_snapshot_files" ||
@@ -158,7 +182,7 @@ installTransport({
       } as T;
     }
     if (
-      (inlineDiscussion || designDiff) &&
+      (inlineDiscussion || designDiff || detached || reviewCenter) &&
       command === "git_pr_snapshot_comparison"
     ) {
       const path = args?.filePath;
@@ -171,6 +195,12 @@ installTransport({
         !files.some((file) => file.path === path)
       )
         throw new Error("Unexpected fixture snapshot identity");
+      if (preferenceDemo) {
+        const root = document.documentElement;
+        root.dataset.preferenceReads = String(
+          Number(root.dataset.preferenceReads ?? 0) + 1,
+        );
+      }
       return fixtureSnapshotComparison(path) as T;
     }
     if (localChanges) {
@@ -246,20 +276,22 @@ const client = documentation
 if (documentation) client.setDefaultOptions({ queries: { retry: false } });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
-  diffFileListCollapsed: false,
+  diffFileListCollapsed: query.has("collapsed-file-list"),
   ...(designDiff ? { diffViewMode: "split" as const } : {}),
-  ...(aiReview
+  ...(reviewScene
     ? {
         reviewAi: {
           ...DEFAULT_SETTINGS.reviewAi,
-          provider: "ollama" as const,
-          model: "qwen3-coder:30b",
+          provider: reviewCenter ? ("codex-cli" as const) : ("ollama" as const),
+          model: reviewCenter ? "gpt-6-luna" : "qwen3-coder:30b",
         },
       }
     : {}),
   autoCheckUpdates: false,
   seenGuideNudge: true,
-  theme: query.get("theme") === "dark" ? ("dark" as const) : ("light" as const),
+  theme:
+    THEME_ORDER.find((t) => t === query.get("palette")) ??
+    (query.get("theme") === "dark" ? ("dark" as const) : ("light" as const)),
   recentRepos: documentation
     ? [
         {
@@ -306,6 +338,8 @@ if (railDemo || localChanges) {
 client.setQueryData(settingsKeys.settings, fixtureSettings);
 if (documentation) {
   commitTheme(fixtureSettings);
+  if (query.has("palette"))
+    document.documentElement.dataset.appBrand = "giteverything";
   if (productionReview) {
     client.setQueryData(
       branchRulesOptions(repoPath).queryKey,
@@ -316,18 +350,86 @@ if (documentation) {
       EMPTY_BRANCH_RULES,
     );
   }
-  if (inlineDiscussion || aiReview) {
+  if (inlineDiscussion || reviewScene) {
     client.setQueryData(
       ["repo", repoPath, "pr", "origin", identity.number, "review-drafts"],
       [],
     );
   }
-  if (aiReview) {
-    // The model catalog is deliberately left unopened. These are empty local
-    // history/note reads, not fabricated AI results or credentials.
+  if (reviewScene) {
+    // The provider is never contacted. Review center uses illustrative separately
+    // seeded history/receipts for screenshot coverage; other modes use empty history.
     const ref = String(identity.number);
+    const comparisonKey = JSON.stringify({
+      headSha,
+      targetBranch: "master",
+      refs: { baseSha: "b".repeat(40), startSha: "c".repeat(40), headSha },
+    });
+    const sampleReviewText =
+      "### [HIGH] [NEW] src/navigation/resolve.ts:13 — Undefined workspace entry\nGuard missing entries before resolution.\n\n### [MEDIUM] [NEW] src/navigation/snapshot.ts:13 — Stale mapping cache\nCheck the cache key against the selected snapshot.\n\n### [LOW] [NEW] src/components/FileHeader.tsx:15 — Missing regression case\nCover the changed behavior in a focused test.";
+    const sampleHistory = reviewCenter
+      ? [
+          {
+            schemaVersion: 1,
+            id: "fixture-review",
+            kind: "remote",
+            ref,
+            lens: "origin",
+            mode: "general",
+            model: "gpt-6-luna",
+            title: "Resolve package sources",
+            headSha,
+            startedAt: Date.now() - 180_000,
+            finishedAt: Date.now() - 120_000,
+            text: sampleReviewText,
+            findingRechecks: [
+              {
+                id: "fixture-recheck",
+                findingId: parseReviewFindings(sampleReviewText)[0].id,
+                headSha,
+                comparisonKey,
+                provider: "codex-cli",
+                model: "gpt-6-luna",
+                text: "Illustrative recheck: evidence supports adding a guard for an undefined entry; no tests were run.",
+                startedAt: Date.now() - 70000,
+                finishedAt: Date.now() - 60000,
+                coverage: "single-file",
+              },
+            ],
+            workbench: {
+              format: "finding-headings-v1",
+              provider: "codex-cli",
+              comparisonKey,
+              focus: { kind: "skill", name: "code-review", scope: "project" },
+              suppliedFiles: 4,
+              eligiblePaths: [
+                "src/navigation/resolve.ts",
+                "src/navigation/snapshot.ts",
+                "src/components/FileHeader.tsx",
+                "README.md",
+              ],
+              diffTruncated: false,
+              filesUnknown: false,
+            },
+          },
+        ]
+      : [];
+    if (reviewCenter)
+      localStorage.setItem(
+        "giteverything.review-prompts.v1",
+        JSON.stringify([
+          {
+            id: "fixture-checklist",
+            name: "Regression checklist",
+            text: "Check impact and test coverage",
+          },
+        ]),
+      );
     const reads = [
-      { key: reviewHistoryKey(repoPath, "origin", "remote", ref), data: [] },
+      {
+        key: reviewHistoryKey(repoPath, "origin", "remote", ref),
+        data: sampleHistory,
+      },
       { key: reviewPartialsKey(repoPath, "origin", "remote", ref), data: [] },
       {
         key: ["external-reviews", repoPath, ref, "gitlab"],
@@ -335,6 +437,31 @@ if (documentation) {
       },
       { key: ["reviewer-notes", repoPath, ref, "gitlab"], data: {} },
       { key: settingsKeys.secret("ollama"), data: null },
+      {
+        key: ["review-workbench-skills", repoPath, "codex"],
+        data: [
+          {
+            kind: "skill",
+            name: "code-review",
+            scope: "project",
+            description: "Review correctness and regressions",
+            prompt: "",
+            argumentHint: "",
+          },
+          {
+            kind: "skill",
+            name: "security-review",
+            scope: "global",
+            description: "Check security boundaries",
+            prompt: "",
+            argumentHint: "",
+          },
+        ],
+      },
+      {
+        key: ["agent-detect", "codex-cli", ""],
+        data: { found: true, authed: "authed" },
+      },
     ];
     for (const { key, data } of reads) {
       client.setQueryDefaults(key, { staleTime: Infinity });
@@ -356,8 +483,18 @@ const files = [
   { path: "src/navigation/snapshot.ts", additions: 1, deletions: 1 },
   { path: "src/components/FileHeader.tsx", additions: 1, deletions: 1 },
   { path: "README.md", additions: 1, deletions: 1 },
+  ...(preferenceDemo
+    ? Array.from({ length: 100 }, (_, i) => ({
+        path: `src/large/example-${String(i).padStart(3, "0")}.ts`,
+        additions: 1,
+        deletions: 1,
+      }))
+    : []),
 ];
 function patch(path: string) {
+  if (preferenceDemo && path === "README.md") {
+    return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,9 +1,9 @@\n # Overview\n \n-Old first paragraph\n+New first paragraph\n \n Shared paragraph\n \n-Old second paragraph\n+New second paragraph\n \n Final paragraph\n`;
+  }
   const rows = Array.from({ length: 64 }, (_, i) =>
     i === 12
       ? "-const workspace = baseSnapshot;\n+const workspace = targetSnapshot;"
@@ -404,6 +541,7 @@ const conversationData = productionReview
       diff: files.map(({ path }) => patch(path)).join(""),
       inlineDiscussion,
       localChanges,
+      reviewCenter,
     })
   : new Map<string, unknown>();
 
@@ -432,6 +570,7 @@ function DocumentationFrame({
               bindings={new Map()}
               onSwitchLayout={tabs.cycleLayout}
               dockDragActive={false}
+              activityControl={<ActivityDock />}
             />
           )}
           <div
@@ -447,9 +586,7 @@ function DocumentationFrame({
               railWidth={tabs.railWidth}
               onResizeRail={tabs.setRailWidth}
               onSwitchLayout={tabs.cycleLayout}
-              showWorkQueues={false}
-              queuesCollapsed={tabs.queuesCollapsed}
-              onToggleQueues={tabs.toggleQueues}
+              activityControl={!tabs.vertical ? <ActivityDock /> : undefined}
             />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
               {renderContent
@@ -709,7 +846,9 @@ async function initializeDocumentation(shell: HTMLElement) {
           ...identity,
           number,
           title,
-          ...(inlineDiscussion || aiReview ? { section } : {}),
+          ...(inlineDiscussion || reviewScene || loadingDemo
+            ? { section }
+            : {}),
           repoPath,
           repoName: "project",
           url: `https://git.example.test/team/project/-/merge_requests/${number}`,
@@ -739,19 +878,50 @@ async function initializeDocumentation(shell: HTMLElement) {
   shell.dataset.fixtureInit = "ready";
 }
 
+function DetachedReviewFixture() {
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  return (
+    <TooltipProvider>
+      <PanelPortalBoundary>
+        <div
+          className="flex h-dvh min-w-0 flex-col overflow-hidden"
+          data-detached-fixture
+        >
+          <DetachedWindowChrome
+            onToolbarHost={setHost}
+            disabled={false}
+            onDock={() => {
+              document.documentElement.dataset.fixtureDocked = "true";
+            }}
+          />
+          <RemotePrView
+            repoPath={repoPath}
+            number={identity.number}
+            titlebarHost={host}
+          />
+        </div>
+      </PanelPortalBoundary>
+    </TooltipProvider>
+  );
+}
 function mountFixture(shell: HTMLElement) {
   createRoot(shell).render(
     productionReview ? (
       <QueryClientProvider client={client}>
-        <DocumentationFrame
-          renderContent={(host) => (
-            <RemotePrView
-              repoPath={repoPath}
-              number={identity.number}
-              titlebarHost={host}
-            />
-          )}
-        />
+        {detached ? (
+          <DetachedReviewFixture />
+        ) : (
+          <DocumentationFrame
+            renderContent={(host) => (
+              <RemotePrView
+                repoPath={repoPath}
+                number={identity.number}
+                titlebarHost={host}
+                retainedDocument={reviewCenter}
+              />
+            )}
+          />
+        )}
       </QueryClientProvider>
     ) : (
       <Fixture />

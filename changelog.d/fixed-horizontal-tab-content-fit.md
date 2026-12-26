@@ -1,0 +1,1 @@
+- Size horizontal workspace tabs to their content, keeping the close control next to short titles and allowing long active MR titles to expand only up to their existing cap.

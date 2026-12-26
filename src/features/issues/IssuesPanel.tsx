@@ -5,9 +5,9 @@ import {
   CircleDashedIcon,
   KanbanIcon,
 } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ForgeUserAvatar } from "@/components/forge-user-avatar";
 import { RelativeTime } from "@/components/relative-time";
 import { Button } from "@/components/ui/button";
@@ -30,12 +30,14 @@ import {
   useRemoteListFilter,
 } from "@/features/conversations/useRemoteListFilter";
 import { useScopeProbeReason } from "@/features/conversations/useScopeProbeReason";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import type { IssueStateFilter } from "@/lib/git/api";
 import {
   forgeFeatureReady,
   forgeProbeReason,
   forgeProbeState,
+  issueDetailsOptions,
   repoKeys,
   useForgeStatus,
   useHoverPrefetch,
@@ -133,7 +135,7 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
   // The origin|upstream lens (GitHub forks only) scopes ONLY the remote section
   // below — local + Jira issues are lens-independent. It decides which repo feeds
   // `remotes`, not how rows are partitioned.
-  const { lens, gate: lensGate } = useLensState(repoPath);
+  const { lens, gate: lensGate, settled: lensSettled } = useLensState(repoPath);
   const setLens = useSetRepoLens(repoPath);
   const upstreamSlug = useRemoteSlug(repoPath, "upstream", lens === "upstream");
   const providerName = hostName ?? UNKNOWN_HOST;
@@ -233,6 +235,54 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
   };
   const selectedIssue = useUiStore((s) => s.selectedIssue);
   const selectIssue = useUiStore((s) => s.selectIssue);
+  const pendingReveal = useUiStore((s) => s.pendingIssueReveal);
+  const clearPendingReveal = useUiStore((s) => s.clearPendingIssueReveal);
+  const liveRepoPath = useUiStore((s) => s.repoPath);
+  const reveal =
+    onIssuesTab &&
+    lens === "origin" &&
+    lensSettled &&
+    liveRepoPath === repoPath &&
+    pendingReveal?.repoPath === repoPath &&
+    selectedIssue?.kind === "remote" &&
+    selectedIssue.id === String(pendingReveal.number)
+      ? pendingReveal
+      : null;
+  // The exact issue may be outside the first page or hidden by a saved
+  // repository filter. Use the same detail cache as its conversation, never
+  // scan hundreds of unrelated issues just to locate this one.
+  const revealDetails = useQuery({
+    ...issueDetailsOptions(repoPath, reveal?.number ?? 0, lens),
+    enabled: reveal !== null && ghReady,
+    staleTime: 0,
+  });
+  const alignedEpoch = useRef<number | null>(null);
+  const alignedPinned = useRef(false);
+  const revealedIssue =
+    reveal &&
+    revealDetails.isSuccess &&
+    !revealDetails.isPlaceholderData &&
+    (!revealDetails.isFetching || alignedEpoch.current === reveal.epoch) &&
+    revealDetails.data.number === reveal.number
+      ? revealDetails.data
+      : null;
+  const revealedState = revealedIssue
+    ? revealedIssue.state.toLowerCase() === "closed"
+      ? "closed"
+      : "open"
+    : null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      reveal &&
+      revealedState &&
+      stateFilter !== revealedState &&
+      alignedEpoch.current !== reveal.epoch
+    ) {
+      setStateFilter(revealedState);
+      setLimit(PAGE_SIZE);
+    }
+  }, [reveal, revealedState, stateFilter]);
   const prefetchIssue = usePrefetchIssue(repoPath, lens);
   const hoverPrefetch = useHoverPrefetch();
   const filterRef = useRef<HTMLInputElement>(null);
@@ -394,8 +444,63 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
             i.summary.toLowerCase().includes(jiraQuery),
         );
 
-  const { localCollapsed, remoteCollapsed, toggleLocal, toggleRemote } =
-    useCollapsedSections("issues");
+  const {
+    localCollapsed,
+    remoteCollapsed: savedRemoteCollapsed,
+    toggleLocal,
+    toggleRemote,
+  } = useCollapsedSections("issues");
+  const remoteCollapsed = savedRemoteCollapsed && !reveal;
+  const pinnedIssue =
+    revealedIssue &&
+    revealedState === stateFilter &&
+    !visible.some((issue) => issue.number === revealedIssue.number)
+      ? revealedIssue
+      : null;
+  // Scope scroll to this panel and this request. A newer selection clears the
+  // store intent; delayed list/details responses cannot move the new issue.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-check geometry when the visible rows change
+  useLayoutEffect(() => {
+    if (
+      !reveal ||
+      !revealedIssue ||
+      stateFilter !== revealedState ||
+      (alignedEpoch.current === reveal.epoch &&
+        !(
+          alignedPinned.current &&
+          !pinnedIssue &&
+          !issueList.isPlaceholderData
+        )) ||
+      (issueList.isPlaceholderData && !pinnedIssue)
+    )
+      return;
+    const row = panelRef.current?.querySelector<HTMLElement>(
+      `[data-row="remote:${reveal.number}"]`,
+    );
+    if (!row) return;
+    row.scrollIntoView?.({ block: "nearest" });
+    // If the exact detail arrived before the list, its selected strip can
+    // hand off to a real row farther down the scroll area. Reveal that row
+    // once too, but never keep re-scrolling on unrelated refetches.
+    alignedEpoch.current = reveal.epoch;
+    alignedPinned.current = pinnedIssue !== null;
+    recordDiagnostic("work_issue_revealed");
+  }, [
+    reveal,
+    revealedIssue,
+    revealedState,
+    stateFilter,
+    pinnedIssue,
+    visible,
+    issueList.isPlaceholderData,
+  ]);
+  useEffect(() => {
+    if (reveal && ghReady) recordDiagnostic("work_issue_reveal_started");
+  }, [reveal, ghReady]);
+  useEffect(() => {
+    if (!reveal || !revealDetails.isError) return;
+    recordDiagnostic("work_issue_reveal_failed");
+  }, [reveal, revealDetails.isError]);
 
   // Arrow keys walk the visible rows: local → remote → jira, matching the render
   // order (navTargets is flattened for the shared keyboard-nav helper). A
@@ -408,10 +513,15 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
       : visibleLocal.map((i) => ({ kind: "local" as const, id: i.id }))),
     ...(remoteCollapsed
       ? []
-      : visible.map((i) => ({
-          kind: "remote" as const,
-          id: String(i.number),
-        }))),
+      : [
+          ...(pinnedIssue
+            ? [{ kind: "remote" as const, id: String(pinnedIssue.number) }]
+            : []),
+          ...visible.map((i) => ({
+            kind: "remote" as const,
+            id: String(i.number),
+          })),
+        ]),
     ...visibleJira.map((i) => ({ kind: "jira" as const, id: i.key })),
   ];
 
@@ -420,7 +530,10 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
     activeIndex: navTargets.findIndex(
       (t) => t.kind === selectedIssue?.kind && t.id === selectedIssue.id,
     ),
-    onActivate: (target) => selectIssue(target),
+    onActivate: (target) => {
+      if (target.kind !== selectedIssue?.kind || target.id !== selectedIssue.id)
+        selectIssue(target);
+    },
     rowKey: (target) => `${target.kind}:${target.id}`,
   });
 
@@ -465,14 +578,17 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
   ) : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={panelRef} className="flex min-h-0 flex-1 flex-col">
       <SessionExpiryNotice repoPath={repoPath} />
       <ConversationListPanel
         repoPath={repoPath}
         feature="issues"
         remoteLabel={remoteLabel}
         stateFilter={stateFilter}
-        onStateFilter={onStateFilter}
+        onStateFilter={(state) => {
+          clearPendingReveal();
+          onStateFilter(state);
+        }}
         presetControl={
           <ConversationPresetSwitcher
             feature="issues"
@@ -579,7 +695,10 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
         localCollapsed={localCollapsed}
         remoteCollapsed={remoteCollapsed}
         onToggleLocal={toggleLocal}
-        onToggleRemote={toggleRemote}
+        onToggleRemote={() => {
+          clearPendingReveal();
+          if (!savedRemoteCollapsed || !reveal) toggleRemote();
+        }}
         ghPending={gh.isPending}
         ghProbeFailed={gh.errorUpdateCount > 0}
         ghReady={ghReady}
@@ -656,6 +775,38 @@ export function IssuesPanel({ repoPath }: { repoPath: string }) {
         // so the row stays mounted and busy then, even while the read is parked.
         hasMore={loadMore.growing || (issueList.data?.length ?? 0) === limit}
         remoteCount={issues.length}
+        remotePinned={
+          pinnedIssue
+            ? {
+                items: [pinnedIssue],
+                key: (issue) => `selected:${issue.number}`,
+                rowId: (issue) => String(issue.number),
+                isActive: (issue) =>
+                  selectedIssue?.kind === "remote" &&
+                  selectedIssue.id === String(issue.number),
+                // Already selected; clicking its pinned row must not remove it.
+                onSelect: () => {
+                  /* This is the already-selected issue; retain its reveal. */
+                },
+                onHover: (issue) =>
+                  hoverPrefetch(() => prefetchIssue(issue.number)),
+                render: (issue) => (
+                  <>
+                    <p className="flex items-center gap-1.5 text-xs font-medium">
+                      <RowIcon className="size-3 shrink-0 text-muted-foreground" />
+                      <span className="truncate" title={issue.title}>
+                        {issue.title}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 truncate pl-4 text-[11px] text-muted-foreground">
+                      #{issue.number} · {issue.author} · Selected issue (outside
+                      current list)
+                    </p>
+                  </>
+                ),
+              }
+            : undefined
+        }
         loadingMore={issueList.isFetching || loadMore.growing}
         onLoadMore={() => setLimit((n) => n + PAGE_SIZE)}
         stateRemote={issues}

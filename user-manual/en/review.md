@@ -1,5 +1,18 @@
 # Review Page
 
+While an MR is loading, Conversation, Commits, Changes and AI Review retain their compact section layout and neutral placeholder shapes. The loading view does not pretend that an MR is open, a pipeline passed, or a Merge / Checkout action is available. Actual status, counts and actions appear after their data resolves.
+
+![MR Conversation loading](../assets/screenshots/loading-mr-conversation.webp)
+
+![AI Review in dark Compact layout while loading](../assets/screenshots/loading-ai-review-compact.webp)
+
+![Changes loading with split diff placeholders](../assets/screenshots/loading-mr-changes.webp)
+
+
+Detached MR windows use the same compact toolbar as the main workbench. The full title stays in Conversation and in the native window identity. Drag the blank toolbar region to move the window, or use the far-right **Move to Main Window** icon (also draggable onto the main title bar) to dock the review.
+
+![A detached MR with one compact toolbar (synthetic browser rendering; native controls are outside the capture)](../assets/screenshots/detached-mr-compact-header.webp)
+
 In Tree view, file and folder icons align at each displayed directory level, including compacted paths. Indentation and thin directory guides adapt to the pane width. Long names truncate at the end; hover a row for the full path. The selected file is highlighted without a heavy edge stripe.
 
 In **Tree** view, use **Collapse all directories** or **Expand all directories** next to the tree icon without changing the open file. **Reveal current file** scrolls to the open file in either layout; in Tree view it expands only the folders on that path.
@@ -92,7 +105,7 @@ Workspace packages in the same monorepo use the same file navigation or Peek rul
 
 Open **Quick Open** from the Changes file toolbar or press **Cmd+Option+O** (macOS) / **Ctrl+Alt+O** (Windows or Linux). Choose changed files or the full MR head snapshot; type a path or file name and optionally append `:line`. In a TS, JS, TSX, or JSX preview, use `@` to find symbols in the current file, or Cmd/Ctrl-click another symbol to follow its definition in the same revision. Use the Peek history arrows to navigate and **Back to review** to return without losing your place or draft. For a direct imported symbol, the resolver follows an unambiguous named re-export and can locate a directly exported declaration without reading unrelated imports. Ambiguous exports still require normal semantic resolution. Large lookups can read more snapshot files in batches, within bounded time and size limits. If navigation fails, use **Settings → About → Diagnostics** to export operation stages and limit reasons; no source text or private paths are included. Press **Cmd/Ctrl+F** in Peek or its read-only Repo source tab to search the full displayed file. Enter and Shift+Enter move between highlighted matches, including matches on other pages. Esc closes Find before closing Peek.
 
-Inline discussions appear under the matching code line in **Diff** and **Full file** when the comparison is available. A collapsed discussion adds no row; click the participant avatars by the line number to reopen it. Hover or focus the control to identify the participants. Expanded comments and replies use the provider’s avatar when available. Switching Diff / Full file retains expansion and draft replies. Each file remembers its own view while you scroll through the same MR revision. Only the active file header shows the full set of review controls: **Previous / Next Change** and **Diff / Full file** on the same line, after the line counts. The syntax language picker and **Diff options** are at the far right. Older, outdated anchors remain in **Conversation** instead of being moved to a different line.
+Inline discussions appear under the matching code line in **Diff** and **Full file** when the comparison is available. A collapsed discussion adds no row; click the participant avatars by the line number to reopen it. Hover or focus the control to identify the participants. Expanded comments and replies use the provider’s avatar when available. Switching Diff / Full file retains expansion and draft replies. The global Diff / Full file choice follows compatible files across views and restarts; continuous scrolling renders only active and nearby bodies. Only the active file header shows the full set of review controls: **Previous / Next Change** and **Diff / Full file** on the same line, after the line counts. The syntax language picker and **Diff options** are at the far right. Older, outdated anchors remain in **Conversation** instead of being moved to a different line.
 
 If a file exceeds the Full file comparison limit, Review shows one read-only source version at a time when available. Use **Before source** or **After source** to switch versions, or **Back to Diff** to return to the changes. The source preview is not a line-by-line comparison.
 
@@ -102,9 +115,14 @@ Use **Filter files by path** above the file tree to narrow the current Changes o
 
 In **Conversation**, supported GitLab discussion image attachments load inline through your existing GitLab CLI sign-in. This requires GitLab 17.4 or newer and access to the project upload; unavailable or oversized images show a reason. No repository checkout is changed.
 
+
+![Actual MR tab highlight motion in Vertical Light layout](../assets/screenshots/glass-review-light-motion.gif)
+
+![Actual MR tab highlight motion in Compact Dark layout](../assets/screenshots/glass-review-dark-motion.gif)
+
 ## Review keyboard controls
 
-Focus the code area (click it or use Tab), then press **Space** for the next change or **Shift+Space** for the previous change. After the last or first change, the first extra press shows the neighboring file; release and press again in the same direction to open it. The shortcut does not wrap around or take over text inputs and buttons.
+Focus the code area (click it or use Tab), then press **Space** for the next change or **Shift+Space** for the previous change. At either boundary the shortcut stays within the active file, including rendered Markdown Diff. The shortcut does not wrap around or take over text inputs and buttons.
 
 Opening a changed file marks its first change. The icon beside the line number follows the change arrows and Space / Shift+Space; a thin stripe indicates a multi-line change. In Split it marks the target side only. Click a code line to focus just that row. Reduce Motion removes the icon’s vertical movement. Hover the icon for the Space and Shift+Space shortcuts.
 
@@ -138,7 +156,17 @@ In **Changes**, with the **Single file** icon selected, the file toolbar stays a
 
 ![A deliberate Single file push shows the adjacent file and Release to switch cue](../assets/screenshots/review-single-file-release-vertical.webp)
 
-In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+In a changed Markdown file, the compact **Raw / New / Old / Diff** group directly switches between the code diff and rendered versions. The independent choice survives restarts, and defaults to rendered **Diff** when both exact versions exist. If a counterpart is unavailable, the available snapshot is shown without changing the preference. **New** renders the new document at full pane width. When both exact versions are available, choose **Old** or **Diff** to compare aligned rendered blocks side by side (old in red, new in green). Both columns scroll together; drag the divider or focus it and use the arrow keys. Complex blocks may compare as a whole. A deleted file defaults to its previous version if available; a single available snapshot only offers that snapshot.
+
+Click actual text to place a read-only caret in code Diff, Full file, source or rendered Markdown. In split comparisons the caret and keyboard selection/copy stay on the chosen Old or New side; links, images and controls remain interactive.
+
+![Continuous Files with Full file remembered across visible file bodies](../assets/screenshots/review-full-preference-vertical.webp)
+
+![Rendered Markdown Diff with actual caret on New and second changed region marked](../assets/screenshots/review-markdown-preference-vertical.webp)
+
+![Compact dark Full file](../assets/screenshots/review-full-preference-compact.webp)
+
+![Compact dark Markdown Diff](../assets/screenshots/review-markdown-preference-compact.webp)
 
 Markdown **Preview** renders common Mermaid `flowchart` and `graph` fences (nodes, arrows, directions, and branch labels). Unsupported syntax stays visible as source. Switch to **Source** to read the original Markdown.
 
@@ -160,3 +188,36 @@ The file toolbar uses compact icon buttons for **Diff / Full file** and **Single
 Unchanged text files show source line numbers; rendered Markdown and images do not have a source gutter.
 Source previews remain read-only. Code uses fixed line numbers and horizontal scrolling; Markdown retains rendered preview, raster images show on a transparency grid with dimensions and fullscreen zoom, and SVG can switch between inert image and text.
 Click text to position the source caret. Arrow keys, Home/End and Shift-selection work normally; copy selected code without changing the file.
+
+
+## AI Review center
+
+Open **Review** to find **Quick Run**, **Latest Review**, and **Review History**.
+Select a CLI provider to discover its real Project and Global skills. Run a
+skill directly, or create, save, edit and reuse a personal prompt. Suggested
+prompts from this MR or your saved checklists can be edited or dismissed without
+sending anything. Generate prompt with AI explicitly sends bounded MR metadata to the selected provider; the editable result never runs automatically. Review habits are opt-in and display local skill choices and saved prompts; comments are not imported. The selected skill must be available in the isolated review
+checkout; if it cannot be resolved there, the run fails clearly.
+
+Results show actual revision, provider, duration and the files supplied as
+review context, not inferred reads or tests. Earlier free-form results are
+preserved. In a retained GitLab MR with exact diff refs, structured findings
+with exact file, side and line appear as private Changes annotations.
+The Findings panel can be closed, and its previous/next buttons navigate
+verified findings. **Add review draft** creates a pending local comment only;
+the draft is bound to the original comparison and cannot be submitted against
+a different comparison. **Ask AI in MR Chat** prepares an editable question
+without sending it. The CLI review runner does not expose a resumable provider
+session; the chat is a new context, not a claimed resume. Select **Re-check finding** to explicitly send that finding and its exact selected-file patch through the read-only review provider. A separate receipt is saved on the original review; the finding is never resolved or posted automatically. While opted in, personal feedback tracks only local counts for accepted drafts, dismissed findings and edited prompts; inspect or clear these counts in Review habits.
+
+Actual rendered Review center with illustrative data (Compact, Vertical, and dark theme):
+
+![Review center — Compact](../assets/screenshots/ai-review-center-compact-light.webp)
+
+![Review center — Vertical](../assets/screenshots/ai-review-center-vertical-light.webp)
+
+![Review center — Dark](../assets/screenshots/ai-review-center-compact-dark.webp)
+
+![Review center — Horizontal](../assets/screenshots/ai-review-center-horizontal-light.webp)
+
+![Findings in Changes — Compact](../assets/screenshots/ai-review-findings-compact-light.webp)

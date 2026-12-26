@@ -95,6 +95,25 @@ pub(crate) async fn tray_set_merge_requests(
 #[tauri::command]
 pub(crate) async fn tray_set_merge_requests(_window: tauri::WebviewWindow, _days: u8, _groups: serde_json::Value) {}
 
+#[tauri::command]
+pub(crate) async fn tray_popover_snapshot(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    if window.label() != "tray-popover" { return Err("Not a tray window.".into()); }
+    #[cfg(any(target_os = "macos", windows))]
+    return worktree_activity::snapshot(window.app_handle());
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err("Tray popover unavailable.".into())
+}
+
+#[tauri::command]
+#[allow(unused_variables)]
+pub(crate) async fn tray_popover_action(window: tauri::WebviewWindow, action: String, generation: Option<u64>, index: Option<usize>, days: Option<u8>) -> Result<(), String> {
+    if window.label() != "tray-popover" { return Err("Not a tray window.".into()); }
+    #[cfg(any(target_os = "macos", windows))]
+    return worktree_activity::action(window.app_handle(), &action, generation, index, days).await;
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err("Tray popover unavailable.".into())
+}
+
 pub(crate) fn show_main_window(app: &AppHandle) {
     // `None` is unreachable today: close-to-tray HIDES "main" (never destroys
     // it), so the window always exists while the process runs. If the app ever
@@ -194,6 +213,17 @@ pub(crate) fn request_quit(app: &AppHandle) -> bool {
 /// when the user's "close to tray" preference is on. When it's off, the close
 /// quits through the same parked-writes check as the tray "Quit".
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() == "tray-popover" {
+        match event {
+            WindowEvent::Focused(false) => { let _ = window.hide(); }
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
+        }
+        return;
+    }
     #[cfg(desktop)]
     if window.label().starts_with("mr-review-") {
         match event {

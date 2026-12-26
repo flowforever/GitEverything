@@ -111,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("gitdesktop:repositories-layout-v1");
   for (const client of clients.splice(0)) client.clear();
   onlineManager.setOnline(previousOnline);
   installTransport(previousTransport);
@@ -342,9 +343,10 @@ describe("repository row worktree dropdown", () => {
   });
 });
 
-it("shows tracked edits above pinned checkouts and pins from the repository menu", async () => {
+it("keeps Pinned above recent activity and preserves both sections after pinning", async () => {
   observed = [{ repoPath: ROOT, timestamp: Date.now() - 2_000, editing: true }];
   const { settings, user } = show(true, true);
+  await user.click(screen.getByRole("button", { name: "List" }));
   vi.mocked(setRepoPinned).mockImplementation(async (_path, pinned) => {
     const committed = {
       ...settings,
@@ -366,9 +368,125 @@ it("shows tracked edits above pinned checkouts and pins from the repository menu
   expect(
     await screen.findByRole("button", { name: /^Pinned \d/ }),
   ).toBeVisible();
-  const scope = screen.getByRole("group", { name: "Repository scope" });
-  await user.click(within(scope).getByRole("button", { name: "Pinned" }));
-  expect(screen.queryByRole("option", { name: /alpha/ })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Repository scope" })).toBeNull();
+  expect(screen.getAllByRole("option")[0]).toHaveTextContent("bravo");
+  expect(screen.getByRole("option", { name: /alpha/ })).toBeVisible();
   expect(screen.getByRole("option", { name: /bravo/ })).toBeVisible();
   expect(screen.getAllByRole("option", { name: /bravo/ })).toHaveLength(1);
 });
+
+it("defaults to grid, retains List choice and folder collapse, and shares the linked Worktree menu", async () => {
+  const { user } = show(true, true);
+  expect(screen.getByRole("button", { name: "Grid" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  const folder = screen.getByRole("button", { name: /repos.*2/ });
+  await user.click(folder);
+  expect(screen.queryByRole("option")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Expand all folders" }));
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  fireEvent.contextMenu(option("alpha"), { clientX: 50, clientY: 50 });
+  expect(
+    await screen.findByRole("menuitem", { name: /fix\/auth/ }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("menuitem", { name: "Pin repository" }),
+  ).toBeVisible();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "List" }));
+  expect(
+    JSON.parse(
+      localStorage.getItem("gitdesktop:repositories-layout-v1") ?? "{}",
+    ).layout,
+  ).toBe("list");
+});
+
+it("temporarily opens matching collapsed folders for search, then restores folds; the persisted choice survives remount", async () => {
+  const { user } = show(true, true);
+  await user.click(
+    screen.getByRole("button", { name: "Collapse all folders" }),
+  );
+  expect(screen.queryByRole("option")).toBeNull();
+  const input = screen.getByRole("combobox", { name: "Filter repositories" });
+  await user.type(input, "alpha");
+  expect(option("alpha")).toBeVisible();
+  expect(screen.queryByRole("option", { name: /bravo/ })).toBeNull();
+  await user.keyboard("{Enter}");
+  expect(openRecent).toHaveBeenCalledWith(ROOT, "recent", undefined, {
+    preferMain: false,
+  });
+  await user.clear(input);
+  expect(screen.queryByRole("option")).toBeNull();
+  cleanup();
+  const second = show(true, true);
+  expect(screen.queryByRole("option")).toBeNull();
+  await second.user.click(
+    screen.getByRole("button", { name: "Expand all folders" }),
+  );
+  await second.user.click(screen.getByRole("button", { name: "List" }));
+  cleanup();
+  show(true, true);
+  expect(screen.getByRole("button", { name: "List" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+it.each(["Grid", "List"] as const)(
+  "pins once at the top in %s, persists shared fold, retains edit status, filters and unpins",
+  async (layout) => {
+    observed = [
+      { repoPath: ROOT, timestamp: Date.now() - 1000, editing: true },
+    ];
+    const { settings, user } = show(true, true);
+    if (layout === "List")
+      await user.click(screen.getByRole("button", { name: "List" }));
+    vi.mocked(setRepoPinned).mockImplementation(async (path, pinned) => {
+      const committed = {
+        ...settings,
+        recentRepos: RECENTS.map((repo) =>
+          repo.path === path ? { ...repo, pinned } : repo,
+        ),
+      };
+      vi.mocked(loadSettings).mockResolvedValue(committed);
+      return committed;
+    });
+    await user.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Pin repository" }),
+    );
+    const group = await screen.findByRole("button", { name: /^Pinned 1/ });
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("alpha");
+    expect(screen.getAllByRole("option", { name: /alpha/ })).toHaveLength(1);
+    expect(await screen.findByText("AI editing")).toBeVisible();
+    await user.click(group);
+    expect(screen.queryByRole("option", { name: /alpha/ })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: layout === "Grid" ? "List" : "Grid" }),
+    );
+    expect(screen.getByRole("button", { name: /^Pinned 1/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    const input = screen.getByRole("combobox", { name: "Filter repositories" });
+    await user.type(input, "alpha");
+    expect(screen.getAllByRole("option", { name: /alpha/ })).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    expect(openRecent).toHaveBeenCalledWith(ROOT, "recent", undefined, {
+      preferMain: false,
+    });
+    await user.clear(input);
+    expect(screen.queryByRole("option", { name: /alpha/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Pinned 1/ }));
+    await user.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Unpin repository" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Pinned 1/ })).toBeNull(),
+    );
+    expect(screen.getAllByRole("option", { name: /alpha/ })).toHaveLength(1);
+  },
+);

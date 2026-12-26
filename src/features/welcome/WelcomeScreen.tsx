@@ -147,11 +147,9 @@ export function WelcomeScreen({
             data-workspace-toolbar-align=""
             aria-busy={settings.isPending}
           >
-            {!settings.isPending && (
-              <RecentRepoList
-                titlebarSearchHost={titlebarHost ? searchHost : null}
-              />
-            )}
+            <RecentRepoList
+              titlebarSearchHost={titlebarHost ? searchHost : null}
+            />
             <aside
               className="repositories-side"
               aria-label={t("Worktree shortcuts")}

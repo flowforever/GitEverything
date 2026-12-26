@@ -328,7 +328,7 @@ describe("changed-file full source", () => {
     { repoPath: "/another-repo" },
     { effectivePath: "other.txt", fileDiff: patch("other.txt") },
   ])(
-    "returns to Diff when the file or MR identity changes: %j",
+    "retains preference through file or MR identity changes, with unsupported fallback: %j",
     async (next) => {
       const view = mountPane();
       await userEvent.click(screen.getByRole("button", { name: "Full file" }));
@@ -336,14 +336,10 @@ describe("changed-file full source", () => {
 
       view.update(next);
 
-      expect(screen.getByRole("button", { name: "Diff" })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
         "aria-pressed",
-        "true",
+        String(next.lens !== "upstream"),
       );
-      expect(
-        screen.queryByRole("region", { name: `Full comparison of ${PATH}` }),
-      ).toBeNull();
-      expect(snapshot).toHaveBeenCalledTimes(1);
       expect(comparison).toHaveBeenCalledWith(REPO, 7, HEAD, PATH, "origin");
       if (next.lens !== "upstream")
         await waitFor(() =>
@@ -405,7 +401,7 @@ describe("changed-file full source", () => {
       expect(screen.getByText("Release to switch")).toBeVisible();
       act(() => vi.advanceTimersByTime(160));
       expect(current()).toBe("other.txt");
-      expect(full()).toHaveAttribute("aria-pressed", "false");
+      expect(full()).toHaveAttribute("aria-pressed", "true");
       expect(pane.scrollTop).toBe(0);
       act(() => vi.advanceTimersByTime(160));
       gesture(-1);
@@ -420,7 +416,7 @@ describe("changed-file full source", () => {
       expect(current()).toBe(PATH);
       act(() => vi.advanceTimersByTime(160));
       expect(current()).toBe("a.txt");
-      expect(full()).toHaveAttribute("aria-pressed", "false");
+      expect(full()).toHaveAttribute("aria-pressed", "true");
     } finally {
       vi.useRealTimers();
     }
@@ -479,7 +475,7 @@ describe("changed-file full source", () => {
         expect(screen.getByText("Release to switch")).toBeVisible();
         act(() => vi.advanceTimersByTime(160));
         expect(current()).toBe("other.txt");
-        expect(full()).toHaveAttribute("aria-pressed", "false");
+        expect(full()).toHaveAttribute("aria-pressed", "true");
         expect(pane.scrollTop).toBe(direction > 0 ? 0 : 500);
       } finally {
         vi.useRealTimers();
@@ -487,7 +483,7 @@ describe("changed-file full source", () => {
     },
   );
 
-  it("keeps each file's mode through continuous scroll and lazy remount", async () => {
+  it("applies shared mode through continuous scroll and lazy remount", async () => {
     const user = userEvent.setup();
     const missing = "deleted.txt";
     const view = mountPane({
@@ -549,50 +545,64 @@ describe("changed-file full source", () => {
     await fullSource();
     fireEvent.blur(full(), { relatedTarget: document.body });
     await scroll(1, "other.txt");
-    isFull(false);
+    isFull(true);
     expect(
       host.querySelector(`[data-review-flow-path="${PATH}"]`),
     ).toHaveAttribute("data-review-flow-body", "false");
-    await user.click(full());
     expect(
       await screen.findByRole("region", {
         name: "Full comparison of other.txt",
       }),
     ).toBeTruthy();
-
     await scroll(2, missing);
-    isFull(false);
-    expect(
-      await screen.findByRole("group", { name: `Diff of ${missing}` }),
-    ).toHaveTextContent("suffix");
-    expect(comparison).toHaveBeenCalledWith(REPO, 7, HEAD, missing, "origin");
-
-    await scroll(0, PATH);
     isFull(true);
-    await fullSource();
-    await scroll(2, missing);
-    isFull(false);
-    expect(activeHeader()).toContainElement(full());
     expect(
-      await screen.findByRole("group", { name: `Diff of ${missing}` }),
-    ).toHaveTextContent("suffix");
-    expect(screen.queryByRole("button", { name: "Expand file" })).toBeNull();
-    const painted = host
-      .querySelector('[data-flow-current="true"]')
-      ?.querySelector("[data-diff-file-path]");
-    expect(painted).toHaveAttribute("data-diff-file-path", missing);
-    expect(painted).toHaveAttribute("data-diff-after-revision", HEAD);
-
+      await screen.findByRole("region", {
+        name: `Full comparison of ${missing}`,
+      }),
+    ).toBeTruthy();
+    expect(comparison).toHaveBeenCalledWith(REPO, 7, HEAD, missing, "origin");
     await scroll(0, PATH);
     isFull(true);
     await fullSource();
     await user.click(screen.getByRole("button", { name: "Diff" }));
     await scroll(1, "other.txt");
-    isFull(true);
+    isFull(false);
     await scroll(0, PATH);
     isFull(false);
     view.update({ blameRev: NEXT_HEAD });
     isFull(false);
+  });
+
+  it("restores the global mode when reopening, without reading every offscreen file", async () => {
+    window.localStorage.setItem("gitdesktop.review.file-view.v1", "full");
+    const files = [
+      { path: PATH, additions: 1, deletions: 1 },
+      ...Array.from({ length: 100 }, (_, i) => ({
+        path: `other-${i}.txt`,
+        additions: 1,
+        deletions: 1,
+      })),
+    ];
+    const view = mountPane({
+      files,
+      continuous: { follow: true, lineWidgetFor: () => undefined },
+      fileDiffLookup: (path) => patch(path).text,
+    });
+    await fullSource();
+    expect(comparison).toHaveBeenCalledExactlyOnceWith(
+      REPO,
+      7,
+      HEAD,
+      PATH,
+      "origin",
+    );
+    expect(
+      view.container.querySelectorAll('[data-review-flow-body="true"]'),
+    ).toHaveLength(1);
+    expect(
+      view.container.querySelectorAll('[data-review-flow-body="false"]'),
+    ).toHaveLength(100);
   });
 
   it("puts Fit file height beside the active file's view switch", async () => {

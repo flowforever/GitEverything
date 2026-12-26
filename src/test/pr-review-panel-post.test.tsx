@@ -215,6 +215,7 @@ beforeEach(() => {
     status: "",
     mode: run.mode,
     model: "model-a",
+    workbench: undefined,
     deltaState: undefined,
     truncatedCoverage: undefined,
     phase: run.phase ?? (run.generating ? "running" : "done"),

@@ -8,6 +8,13 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import {
+  captureMotion,
+  contrastProbe,
+  verifyGlassMove,
+  verifyPopup,
+} from "../glass-motion-probe.mjs";
+import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-desktop-layout-"));
 const savedDist = process.env.GE_DESKTOP_FIXTURE_DIST;
@@ -151,6 +158,614 @@ try {
     return result.value;
   }
 
+  // Watched uses the real My Work table; the Add popup never contains management rows.
+  for (const [layout, dark, width] of [
+    ["vertical", false, 1440],
+    ["compact", true, 1024],
+  ]) {
+    const url =
+      fixture +
+      `?page=mywork&watch=1&docs=1&layout=${layout}&dark=${dark ? 1 : 0}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const button = (label) =>
+      `[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute("aria-label")===${JSON.stringify(label)}))`;
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!(${button("Watch MR")})`,
+        ),
+      "Watch toolbar",
+    );
+    if (layout === "compact") {
+      await evaluate(
+        `(()=>{const e=document.querySelector('select[aria-label="Work queues"]');e.value="watched";e.dispatchEvent(new Event("change",{bubbles:true}));})()`,
+      );
+    } else await evaluate(`${button("Watch MR")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector("[data-watched-work]") && document.querySelectorAll("[data-my-work-url]").length===1 && !document.querySelector('[data-slot="dialog-content"]')`,
+        ),
+      "dedicated Watched list",
+    );
+    const saved = await evaluate(
+      'document.querySelector("[data-my-work-url]").dataset.myWorkUrl',
+    );
+    assert.match(saved, /138$/);
+    await captureMotion(
+      send,
+      `watched-list-${layout}-${dark ? "dark" : "light"}`,
+    );
+    assert.ok(
+      await evaluate(
+        `(()=>{const e=${button("Add Watch")};const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+      ),
+      "Add Watch remains reachable in compact toolbar",
+    );
+    await evaluate(`${button("Add Watch")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-slot="dialog-content"][data-open]') && !!(${button("Verify link")})`,
+        ),
+      "Add-only popup",
+    );
+    assert.ok(
+      await evaluate(
+        `!document.querySelector('[data-slot="dialog-content"] [data-my-work-url]') && !document.querySelector('[data-slot="dialog-content"] details')`,
+      ),
+    );
+    const candidate =
+      "https://git.example.test/demo/orbit-ui/-/merge_requests/142";
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-set-watch-url",{detail:${JSON.stringify(candidate)}}));${button("Paste")}.click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('input[aria-label="Merge request URL"]').value===${JSON.stringify(candidate)}`,
+        ),
+      "validated Paste",
+    );
+    await evaluate(`${button("Verify link")}.click()`);
+    await until(
+      () => evaluate('!!document.querySelector("[data-watch-preview]")'),
+      "exact preview",
+    );
+    assert.equal(
+      await evaluate('document.querySelectorAll("[data-my-work-url]").length'),
+      1,
+      "verify does not save",
+    );
+    await captureMotion(
+      send,
+      `watch-add-popup-${layout}-${dark ? "dark" : "light"}`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const b=${button("Watch MR")};return b?.closest('[data-slot="dialog-content"][data-open]') && !b.disabled && b.getAttribute("aria-disabled")!=="true";})()`,
+        ),
+      "enabled explicit Watch action",
+    );
+    const watchButton = await evaluate(
+      `(()=>{const b=${button("Watch MR")};const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...watchButton,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...watchButton,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...watchButton,
+    });
+
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]') && document.querySelectorAll("[data-my-work-url]").length===2`,
+        ),
+      "explicit watch saved",
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureSavedWatchCount"),
+      "2",
+    );
+    await send("Page.reload", {});
+    await until(
+      () => evaluate(`!!(${button("Watch MR")})`),
+      "reloaded My Work",
+    );
+    if (layout === "compact") {
+      await evaluate(
+        `(()=>{const e=document.querySelector('select[aria-label="Work queues"]');e.value="watched";e.dispatchEvent(new Event("change",{bubbles:true}));})()`,
+      );
+    } else await evaluate(`${button("Watch MR")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector("[data-watched-work]") && document.querySelectorAll("[data-my-work-url]").length===2`,
+        ),
+      "persisted watched queue after reload",
+    );
+    await evaluate(`${button("Add Watch")}.click()`);
+    await until(
+      () => evaluate(`!!(${button("Verify link")})`),
+      "duplicate Add popup",
+    );
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-set-watch-url",{detail:${JSON.stringify(candidate)}}));${button("Paste")}.click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('input[aria-label="Merge request URL"]').value===${JSON.stringify(candidate)}`,
+        ),
+      "duplicate paste",
+    );
+    await evaluate(`${button("Verify link")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector("[data-watch-preview]") && ${button("Watch MR")}.getAttribute("aria-disabled")==="true"`,
+        ),
+      "duplicate cannot Watch",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+        ),
+      "duplicate dismiss",
+    );
+    assert.equal(
+      await evaluate('document.querySelectorAll("[data-my-work-url]").length'),
+      2,
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      undefined,
+      "reload + duplicate did not write",
+    );
+    await evaluate('document.querySelector("[data-work-filter]").focus()');
+    await send("Input.insertText", { text: "Improve navigation" });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelectorAll("[data-my-work-url]").length===1 && document.querySelector("[data-my-work-url]").dataset.myWorkUrl===${JSON.stringify(candidate)}`,
+        ),
+      "filtered watched request",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!!(${button("Stop watching")})&&! ${button("Stop watching")}.disabled`,
+        ),
+      "selected watch removable",
+    );
+    await evaluate(`${button("Stop watching")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          'document.documentElement.dataset.fixtureSavedWatchCount==="1"',
+        ),
+      "unwatch saved immediately",
+    );
+    await evaluate('document.querySelector("[data-work-filter]").select()');
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelectorAll("[data-my-work-url]").length===1&&document.querySelector("[data-my-work-url]").dataset.myWorkUrl.endsWith("/138")',
+        ),
+      "unwatch removes only selected MR",
+    );
+    // Exercise the actual clipboard focus hook in the same fixture. It must
+    // offer the same Add popup for a verified nonparticipant MR only.
+    const qualifying =
+      "https://git.example.test/demo/api-gateway/-/merge_requests/96";
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(qualifying)},participant:false}}))`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-slot="dialog-content"][data-open] [data-watch-preview]') && document.querySelector('[data-slot="dialog-content"] input').value===${JSON.stringify(qualifying)}`,
+        ),
+      "clipboard prefilled Add Watch popup",
+      30000,
+    );
+    await captureMotion(
+      send,
+      `watch-clipboard-popup-${layout}-${dark ? "dark" : "light"}`,
+    );
+    await evaluate(`${button("Not now")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+        ),
+      "decline clipboard Watch",
+    );
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(qualifying)},participant:false}}))`,
+    );
+    await delay(350);
+    assert.ok(
+      await evaluate(
+        `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+      ),
+      "no repeated unchanged proposal",
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureSavedWatchCount"),
+      "1",
+      "Not now never writes",
+    );
+    const participating =
+      "https://git.example.test/demo/api-gateway/-/merge_requests/104";
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(participating)},participant:true}}))`,
+    );
+    await delay(350);
+    assert.ok(
+      await evaluate(
+        `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+      ),
+      "participating MR does not prompt",
+    );
+    const another =
+      "https://git.example.test/demo/design-system/-/merge_requests/31";
+    await evaluate(
+      `window.dispatchEvent(new CustomEvent("fixture-clipboard-watch",{detail:{url:${JSON.stringify(another)},participant:false}}))`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-slot="dialog-content"][data-open] [data-watch-preview]') && document.querySelector('[data-slot="dialog-content"] input').value===${JSON.stringify(another)}`,
+        ),
+      "another qualifying clipboard popup",
+    );
+    await evaluate(
+      `document.querySelector('[data-slot="dialog-content"] [data-slot="dialog-close"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+        ),
+      "close Add Watch without saving",
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureSavedWatchCount"),
+      "1",
+    );
+    console.log("Watched queue and clipboard popup " + layout + " passed");
+  }
+
+  // Motion uses the same real workspace tab controls in all three layouts.
+  for (const [layout, dark, width, reduced] of [
+    ["horizontal", false, 1440, false],
+    ["vertical", false, 1440, false],
+    ["compact", true, 1024, false],
+    ["vertical", true, 1440, false],
+    ["compact", false, 1024, true],
+  ]) {
+    const url =
+      fixture + `?page=mywork&motion=1&layout=${layout}&dark=${dark ? 1 : 0}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        {
+          name: "prefers-reduced-motion",
+          value: reduced ? "reduce" : "no-preference",
+        },
+        {
+          name: "prefers-reduced-transparency",
+          value: reduced ? "reduce" : "no-preference",
+        },
+      ],
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-glass-group="workspace"][data-glass-ready]') && !!document.querySelector("[data-my-work-url]")`,
+        ),
+      "workspace motion start",
+    );
+    const geometry = () =>
+      evaluate(
+        '(()=>{const e=document.querySelector(".gd-desktop-content");const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()',
+      );
+    const before = await geometry();
+    const workFilter =
+      'input[placeholder="Filter by title, repository, or number"]';
+    await evaluate(
+      `document.querySelector(${JSON.stringify(workFilter)}).focus()`,
+    );
+    await send("Input.insertText", { text: "orbit" });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(workFilter)}).value==="orbit"`,
+        ),
+      "typed Work filter",
+    );
+
+    await verifyGlassMove({
+      evaluate,
+      send,
+      until,
+      group: "workspace",
+      selector: "#work-tab-repositories",
+      active: '[data-work-tab][aria-selected="true"]',
+      target: "#work-tab-repositories",
+      name: `workspace-${layout}-${dark ? "dark" : "light"}-${reduced ? "reduced" : "motion"}`,
+      reduced,
+    });
+    assert.deepEqual(await geometry(), before);
+    await until(
+      () => evaluate('!!document.querySelector(".repositories-group")'),
+      "repositories route",
+    );
+    // Actual pointer/click action opens anchored Activity. During animation,
+    // screen text remains untransformed and the popup is on screen.
+    await evaluate('document.querySelector("[data-global-activity]").click()');
+    await until(
+      () => evaluate('!!document.querySelector(".ge-global-activity-popover")'),
+      "glass popover",
+    );
+    await verifyPopup({
+      evaluate,
+      send,
+      until,
+      selector: ".ge-global-activity-popover",
+      name: `activity-${layout}-${dark ? "dark" : "light"}-${reduced ? "reduced" : "motion"}`,
+      reduced,
+    });
+    if (reduced) {
+      const fallback = await evaluate(
+        `(()=>{const e=document.querySelector(".ge-global-activity-popover");const s=getComputedStyle(e);const c=document.createElement("canvas").getContext("2d");c.fillStyle=s.backgroundColor;c.fillRect(0,0,1,1);return {requested:matchMedia("(prefers-reduced-transparency: reduce)").matches,blur:s.backdropFilter,alpha:c.getImageData(0,0,1,1).data[3]};})()`,
+      );
+      if (fallback.requested) {
+        assert.equal(fallback.blur, "none");
+        assert.equal(fallback.alpha, 255);
+      }
+    }
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () => evaluate('!document.querySelector(".ge-global-activity-popover")'),
+      "popover closes",
+    );
+    const more = 'button[aria-label="More repository actions"]';
+    // Physical pointer down on the actual toolbar button; its target remains
+    // the same dimensions while inset glass feedback paints.
+    const trigger = await evaluate(
+      `(()=>{const e=document.querySelector(${JSON.stringify(more)});const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};})()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const e=document.querySelector(${JSON.stringify(more)});const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+        ),
+      "dropdown trigger hit target",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: trigger.x + trigger.w / 2,
+      y: trigger.y + trigger.h / 2,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      x: trigger.x + trigger.w / 2,
+      y: trigger.y + trigger.h / 2,
+      clickCount: 1,
+    });
+    const pressed = await evaluate(
+      `(()=>{const e=document.querySelector(${JSON.stringify(more)});const r=e.getBoundingClientRect();const s=getComputedStyle(e);return {rect:{x:r.x,y:r.y,w:r.width,h:r.height},transform:s.transform,scale:s.scale,active:e.matches(":active")};})()`,
+    );
+    assert.deepEqual(pressed.rect, trigger);
+    // Base UI opens a menu on pointer-down on some platforms. Its trigger
+    // can release :active immediately when focus moves into the list.
+    assert.ok(
+      pressed.active ||
+        (await evaluate(
+          `document.querySelector(${JSON.stringify(more)})?.getAttribute("aria-expanded")==="true"`,
+        )),
+    );
+    assert.equal(pressed.transform, "none");
+    assert.equal(pressed.scale, "none");
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      x: trigger.x + trigger.w / 2,
+      y: trigger.y + trigger.h / 2,
+      clickCount: 1,
+    });
+    await verifyPopup({
+      evaluate,
+      send,
+      until,
+      selector: '[data-slot="dropdown-menu-content"]',
+      name: `dropdown-${layout}-${dark ? "dark" : "light"}-${reduced ? "reduced" : "motion"}`,
+      reduced,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dropdown-menu-content"]')`,
+        ),
+      "dropdown dismiss",
+    );
+    await verifyGlassMove({
+      evaluate,
+      send,
+      until,
+      group: "workspace",
+      selector: "#work-tab-home",
+      active: '[data-work-tab][aria-selected="true"]',
+      target: "#work-tab-home",
+      name: `workspace-return-${layout}-${dark ? "dark" : "light"}-${reduced ? "reduced" : "motion"}`,
+      reduced,
+    });
+    assert.deepEqual(await geometry(), before);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(workFilter)})?.value==="orbit"`,
+        ),
+      "retained Work filter after page switch",
+    );
+    // Ordered keyboard selection retargets the same glass layer even during a
+    // previous transition. No extra active tab or outgoing screen remains.
+    const key = layout === "horizontal" ? "ArrowRight" : "ArrowDown";
+    const back = layout === "horizontal" ? "ArrowLeft" : "ArrowUp";
+    await evaluate('document.querySelector("#work-tab-home").focus()');
+    // Vertical keyboard focus deliberately opens the Work queues flyout.
+    // Its ArrowDown is menu navigation until Escape dismisses it, so test
+    // the toolbar's own glass selection after closing the flyout normally.
+    if (layout !== "horizontal") {
+      await send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+      await until(
+        () =>
+          evaluate(`!document.querySelector('[role="menu"][aria-label="Work queues"]')`),
+        "dismiss keyboard queue flyout",
+      );
+    }
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key,
+      code: key,
+      windowsVirtualKeyCode: layout === "horizontal" ? 39 : 40,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key,
+      code: key,
+      windowsVirtualKeyCode: layout === "horizontal" ? 39 : 40,
+    });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector("#work-tab-repositories")?.getAttribute("aria-selected")==="true"',
+        ),
+      "keyboard active repository",
+    );
+    // Repositories intentionally autofocuses its search field on navigation;
+    // return focus to the tablist before testing its keyboard navigation.
+    await evaluate('document.querySelector("#work-tab-repositories").focus()');
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: back,
+      code: back,
+      windowsVirtualKeyCode: layout === "horizontal" ? 37 : 38,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: back,
+      code: back,
+      windowsVirtualKeyCode: layout === "horizontal" ? 37 : 38,
+    });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector("#work-tab-home")?.getAttribute("aria-selected")==="true" && document.querySelectorAll("[data-glass-group=workspace] [aria-selected=true][data-work-tab]").length===1',
+        ),
+      "rapid keyboard return",
+    );
+    assert.deepEqual(await geometry(), before);
+  }
+  await send("Emulation.setEmulatedMedia", { features: [] });
   // Record the real navigation transactions without replacing or skipping
   // their animation. The DOM may contain the new screen while Chrome is still
   // compositing the outgoing snapshot, so a target selector alone is unsafe.
@@ -247,6 +862,781 @@ try {
 
   const captureDir = process.env.GE_DESKTOP_CAPTURE_DIR;
   if (captureDir) await mkdir(captureDir, { recursive: true });
+  // Repositories Folder Grid is the real local repo library, with 24 known
+  // synthetic checkout records in four actual parent groups.
+  for (const [layout, dark, width, palette] of [
+    ["vertical", false, 1440],
+    ["vertical", true, 1440],
+    ["compact", false, 1440],
+    ["compact", true, 1440],
+    ["horizontal", false, 1440],
+    ["compact", false, 640],
+    ["compact", false, 410],
+    ["compact", false, 1440, "light-white"],
+    ["compact", true, 1440, "rose-dark"],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const url =
+      fixture +
+      `?page=repositories&layout=${layout}&dark=${dark ? 1 : 0}&folder-grid=1` +
+      (palette ? `&palette=${palette}` : "");
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelectorAll(".repositories-grid-card").length===24',
+        ),
+      "24 Folder Grid cards",
+    );
+    await waitForCompositor("Folder Grid " + layout);
+    const geometry = await evaluate(
+      `(()=>{const rows=[...document.querySelectorAll(".repositories-grid-card")], group=rows[0].parentElement;return{columns:getComputedStyle(group).gridTemplateColumns.split(" ").length, distinct:new Set(rows.map(r=>r.dataset.repoPath)).size, current:document.querySelectorAll(".repositories-grid-card .repositories-current:not(.repositories-review-default)").length, colors:new Set(rows.map(r=>r.querySelector("[data-repo-color]")?.dataset.repoColor)).size, overflow:group.scrollWidth>group.clientWidth+1};})()`,
+    );
+    const pinned = await evaluate(
+      `(()=>{const group=document.querySelector('[data-pinned-group="true"]'), list=document.querySelector("#repo-list-listbox");return{top:list.firstElementChild===group, cards:group?.querySelectorAll("[data-repo-path]").length, filter:!!document.querySelector('[aria-label="Repository scope"]'), status:group?.innerText.includes("AI editing"), total:document.querySelectorAll("[data-repo-path]").length};})()`,
+    );
+    assert.equal(pinned.top, true);
+    assert.equal(pinned.cards, 4);
+    assert.equal(pinned.filter, false);
+    assert.equal(pinned.total, 24);
+    assert.equal(pinned.status, true);
+    assert.equal(geometry.distinct, 24);
+    assert.equal(geometry.current, 0);
+    assert.ok(geometry.colors > 3);
+    assert.equal(geometry.overflow, false);
+    if (width === 1440) assert.equal(geometry.columns, 3);
+    else if (width === 640) assert.equal(geometry.columns, 2);
+    else assert.equal(geometry.columns, 1);
+    if (captureDir) {
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(
+          captureDir,
+          palette
+            ? `repositories-grid-${layout}-${palette}.png`
+            : `repositories-grid-${layout}-${dark ? "dark" : "light"}-${width}.png`,
+        ),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    if (layout === "compact" && dark && width === 1440 && !palette) {
+      await evaluate('document.querySelector("[aria-label=List]").click()');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelectorAll('[data-pinned-group] [data-repo-path]').length===4`,
+          ),
+        "dark List pinned group",
+      );
+      await waitForCompositor("Dark List Pinned");
+      if (captureDir) {
+        const image = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(captureDir, "repositories-pinned-list-dark.png"),
+          Buffer.from(image.data, "base64"),
+        );
+      }
+      await evaluate('document.querySelector("[aria-label=Grid]").click()');
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===24',
+          ),
+        "restore Grid dark",
+      );
+    }
+    if (layout === "vertical" && !dark) {
+      await evaluate(
+        `document.querySelector(".repositories-grid-card [role=option]").focus()`,
+      );
+      const firstPath = await evaluate(
+        `document.activeElement.closest("[data-repo-path]").dataset.repoPath`,
+      );
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        windowsVirtualKeyCode: 39,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        windowsVirtualKeyCode: 39,
+      });
+      assert.notEqual(
+        await evaluate(
+          `document.activeElement.closest("[data-repo-path]").dataset.repoPath`,
+        ),
+        firstPath,
+      );
+      const prior = await evaluate(
+        `document.activeElement.getBoundingClientRect().top`,
+      );
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "ArrowDown",
+        code: "ArrowDown",
+        windowsVirtualKeyCode: 40,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "ArrowDown",
+        code: "ArrowDown",
+        windowsVirtualKeyCode: 40,
+      });
+      assert.ok(
+        (await evaluate(`document.activeElement.getBoundingClientRect().top`)) >
+          prior,
+      );
+      const first = await evaluate(
+        `(()=>{document.activeElement.blur();const card=document.querySelector('[data-repo-path="/Projects/orbit-ui"]'); card.scrollIntoView({block:"nearest"}); const r=card.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...first });
+      await until(
+        () =>
+          evaluate(
+            `Number(getComputedStyle(document.querySelector('[data-repo-path="/Projects/orbit-ui"] .repositories-grid-menu')).opacity)===1`,
+          ),
+        "hover ellipsis",
+      );
+      const menuCard = await evaluate(
+        `(()=>{const b=document.querySelector('[data-repo-path="/Projects/orbit-ui"] .repositories-grid-menu'), r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+      );
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...menuCard,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...menuCard,
+      });
+      await until(
+        () =>
+          evaluate(
+            '!!document.querySelector("[role=menu]") && document.querySelector("[role=menu]").innerText.includes("Copy repo path") && document.querySelector("[role=menu]").innerText.includes("feat/nav")',
+          ),
+        "shared Grid actions",
+      );
+      if (captureDir) {
+        const image = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(captureDir, "repositories-grid-menu.png"),
+          Buffer.from(image.data, "base64"),
+        );
+      }
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+      await until(
+        () => evaluate('!document.querySelector("[role=menu]")'),
+        "closed menu",
+      );
+      await evaluate(
+        `document.querySelector('[data-pinned-group] button').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===20',
+          ),
+        "fold only Pinned",
+      );
+      await evaluate('document.querySelector("[aria-label=List]").click()');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-pinned-group] button').getAttribute("aria-expanded")==="false" && !document.querySelector('[data-pinned-group] [data-repo-path]')`,
+          ),
+        "shared List fold",
+      );
+      await evaluate(
+        `document.querySelector('[data-pinned-group] button').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelectorAll('[data-pinned-group] [data-repo-path]').length===4`,
+          ),
+        "List pinned expanded",
+      );
+      assert.equal(
+        await evaluate(
+          `document.querySelector("#repo-list-listbox").firstElementChild.dataset.pinnedGroup`,
+        ),
+        "true",
+      );
+      assert.equal(
+        await evaluate(
+          `new Set([...document.querySelectorAll("#repo-list-listbox [data-repo-path]")].map(r=>r.dataset.repoPath)).size`,
+        ),
+        24,
+      );
+      if (captureDir) {
+        const image = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(captureDir, "repositories-pinned-list-light.png"),
+          Buffer.from(image.data, "base64"),
+        );
+      }
+      await evaluate(
+        `document.querySelector('[data-pinned-group] button').click()`,
+      );
+      await send("Page.navigate", { url: url + "&pinned-reload=1" });
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-pinned-group] button')?.getAttribute("aria-expanded")==="false"`,
+          ),
+        "persist Pinned fold across reload",
+      );
+      await evaluate('document.querySelector("[aria-label=Grid]").click()');
+      await until(
+        () =>
+          evaluate(
+            `document.querySelectorAll(".repositories-grid-card").length===20`,
+          ),
+        "shared Grid fold",
+      );
+      await evaluate(
+        `document.querySelector('[data-pinned-group] button').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelectorAll(".repositories-grid-card").length===24`,
+          ),
+        "restore Pinned",
+      );
+      await evaluate(
+        `document.querySelector('[aria-label="Collapse all folders"]').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===0',
+          ),
+        "collapse all",
+      );
+      await evaluate(
+        `document.querySelector('[aria-label="Expand all folders"]').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===24',
+          ),
+        "expand all",
+      );
+      await evaluate('document.querySelector("[aria-label=List]").click()');
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===0 && !!document.querySelector(".repositories-table-heading")',
+          ),
+        "List preference",
+      );
+      await send("Page.navigate", { url: url + "&reload=yes" });
+      await until(
+        () =>
+          evaluate('!!document.querySelector(".repositories-table-heading")'),
+        "persist List on reload",
+      );
+      await evaluate('document.querySelector("[aria-label=Grid]").click()');
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll(".repositories-grid-card").length===24',
+          ),
+        "restore Grid",
+      );
+    }
+  }
+  // My Works issue activation traverses the real store and issue panels,
+  // with the selected issue deliberately absent from the first list page.
+  for (const inList of [false, true]) {
+    const url =
+      fixture +
+      "?page=mywork&layout=vertical&issue-route=1" +
+      (inList ? "&issue-in-list=1" : "");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector('[data-my-work-url$="/issues/807"]')`,
+        ),
+      "My Works issue",
+    );
+    await evaluate(
+      `document.querySelector('[data-my-work-url$="/issues/807"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-fixture-issue-repository="/Projects/orbit-ui"]') && !!document.querySelector('[data-row="remote:807"]') && document.body.innerText.includes("Detailed issue body for the exact selected record.")`,
+        ),
+      "exact issue revealed in repository",
+      35000,
+    );
+    if (inList)
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-row="remote:807"]')?.innerText.includes("Selected issue")===false && document.querySelector('[data-row="remote:119"]')!==null`,
+          ),
+        "issue row handoff to actual list",
+      );
+    await waitForCompositor("My Works issue repo tab");
+    const result = await evaluate(
+      `(()=>{const row=document.querySelector('[data-row="remote:807"]'),tab=document.querySelector('[data-document-kind="repository"] [aria-selected="true"]'),rect=row.getBoundingClientRect();return{rowText:row.innerText,selected:!!tab,visible:rect.height>0&&rect.top>=0&&rect.bottom<=innerHeight,duplicates:document.querySelectorAll('[data-row="remote:807"]').length};})()`,
+    );
+    assert.ok(
+      result.selected && result.visible && result.duplicates === 1,
+      JSON.stringify(result),
+    );
+    assert.ok(
+      result.rowText.includes("Selected issue") === !inList &&
+        result.rowText.includes("#807"),
+      JSON.stringify(result),
+    );
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          inList ? "mywork-issue-in-list.png" : "mywork-issue-revealed.png",
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    console.log("My Works issue exact route " + JSON.stringify(result));
+  }
+  // Expanded Vertical uses the exact same queue hover popover as Compact.
+  for (const [layout, dark] of [
+    ["vertical", false],
+    ["compact", false],
+    ["vertical", true],
+    ["compact", true],
+  ]) {
+    const url =
+      fixture +
+      `?page=mywork&layout=${layout}&dark=${dark ? 1 : 0}&aggregate=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)}&&!!document.querySelector('#work-tab-home')&&!!document.querySelector('select[aria-label="Work queues"]')`,
+        ),
+      "vertical queue picker",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: 1000,
+      y: 800,
+    });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-my-work-url^="https://github.com/"]')!==null&&!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+        ),
+      "mixed-provider work table",
+    );
+    await waitForCompositor("My Work queue picker baseline");
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `mywork-queue-picker-${layout}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    const before = await evaluate(
+      `(()=>{const tab=document.querySelector('#work-tab-home'),r=tab.getBoundingClientRect();return{noArrow:!document.querySelector('button[aria-label="Collapse work queues"],button[aria-label="Expand work queues"]'),noInline:!document.querySelector('#work-sidebar-queue-host'),x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+    );
+    assert.ok(before.noArrow && before.noInline, JSON.stringify(before));
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: before.x,
+      y: before.y,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+        ),
+      "shared queue hover",
+    );
+    await waitForCompositor("Work queues hover");
+    const menu = await evaluate(
+      `(()=>{const m=document.querySelector('[role="menu"][aria-label="Work queues"]'),r=m.getBoundingClientRect(),items=[...m.querySelectorAll('[role="menuitemradio"]')],item=items[Math.floor(items.length/2)],q=item.getBoundingClientRect();const allHit=items.every(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));});return{x:q.x+q.width/2,y:q.y+q.height/2,hit:allHit,width:r.width,right:r.right,items:items.length};})()`,
+    );
+    assert.ok(
+      menu.hit && menu.items >= 5 && menu.right <= 1440,
+      JSON.stringify(menu),
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: menu.x,
+      y: menu.y,
+    });
+    await delay(300);
+    assert.ok(
+      await evaluate(
+        `!!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+      ),
+    );
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `work-queues-hover-${layout}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: 1000,
+      y: 800,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+        ),
+      "queue hover dismissed",
+    );
+    await evaluate(
+      `document.querySelector('#work-tab-home').focus();document.querySelector('#work-tab-home').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+        ),
+      "queue keyboard opened",
+    );
+    await evaluate(
+      `document.querySelector('[role="menu"][aria-label="Work queues"] [role="menuitemradio"]:last-child').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues"`,
+        ),
+      "queue selection applied",
+    );
+    console.log(
+      "Work queues shared hover " + layout + " " + JSON.stringify(menu),
+    );
+  }
+  // Horizontal documents fit their intrinsic content; activation may reveal
+  // more of a long MR, but may not reserve that space for a short MR. Keep
+  // the Vertical/Compact full-row geometry and the existing close targets.
+  for (const [layout, width, height, dark] of [
+    ["horizontal", 1440, 900, false],
+    ["horizontal", 1440, 900, true],
+    ["horizontal", 640, 768, false],
+    ["vertical", 1440, 900, false],
+    ["compact", 1440, 900, true],
+  ]) {
+    const url =
+      fixture + `?page=mywork&layout=${layout}&dark=${dark ? 1 : 0}&tabfit=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const target = () =>
+      `[data-work-document][data-document-kind="mr"] [role="tab"]`;
+    const tabProbe = (number) =>
+      `[...document.querySelectorAll('${target(number)}')].find(tab => tab.textContent.includes("!${number}") || tab.getAttribute("aria-label")?.startsWith("!${number} "))`;
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!(${tabProbe(701)}) && !!(${tabProbe(702)}) && !!(${tabProbe(703)})`,
+        ),
+      "horizontal tab fixtures",
+    );
+    const geometry = (number) =>
+      evaluate(`(() => {
+      const tab=${tabProbe(number)},pill=tab.closest('[data-work-document]'),rail=pill.closest('.work-titlebar-rail'),close=pill.querySelector('button[aria-label^="Close"]'),title=tab.children[1],p=pill.getBoundingClientRect(),c=close?.getBoundingClientRect(),t=title.getBoundingClientRect();
+      return {width:p.width, height:p.height, titleWidth:t.width, titleScrollWidth:title.scrollWidth, titleOverflow:getComputedStyle(title).textOverflow, closeWidth:c?.width??0, closeHeight:c?.height??0, closeGap:c?c.left-t.right:null, closeInside:c?c.right<=p.right+1:true, railWidth:rail.clientWidth, railScroll:rail.scrollWidth, bodyWidth:document.body.scrollWidth, active:tab.getAttribute("aria-selected")==="true", railCollapsed:!!pill.closest('[data-collapsed]')};
+    })()`);
+    const inactive = await geometry(701);
+    const adjacent = await geometry(703);
+    await evaluate(`(${tabProbe(701)}).click()`);
+    await until(
+      () =>
+        evaluate(`(${tabProbe(701)}).getAttribute('aria-selected')==="true"`),
+      "active short tab",
+    );
+    await waitForCompositor("Active short workspace tab");
+    const short = await geometry(701);
+    if (layout === "horizontal") {
+      assert.ok(short.width < 208, JSON.stringify(short));
+      assert.ok(
+        short.titleScrollWidth <= short.titleWidth + 1,
+        JSON.stringify(short),
+      );
+      assert.ok(
+        short.closeGap >= 0 && short.closeGap <= 12,
+        JSON.stringify(short),
+      );
+      assert.ok(
+        short.closeWidth >= 20 && short.closeHeight >= 20 && short.closeInside,
+        JSON.stringify(short),
+      );
+      assert.ok(
+        Math.abs(short.width - inactive.width) <= 12,
+        JSON.stringify({ short, inactive }),
+      );
+      assert.equal((await geometry(703)).width, adjacent.width);
+      assert.ok(short.bodyWidth <= width + 1, JSON.stringify(short));
+    } else {
+      assert.equal(short.width, inactive.width);
+      assert.equal(short.width, adjacent.width);
+    }
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `active-tab-short-${layout}-${width}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await evaluate(`(${tabProbe(702)}).click()`);
+    await until(
+      () =>
+        evaluate(`(${tabProbe(702)}).getAttribute('aria-selected')==="true"`),
+      "active long tab",
+    );
+    await waitForCompositor("Active long workspace tab");
+    const long = await geometry(702);
+    if (layout === "horizontal") {
+      assert.ok(
+        long.width <= 625 && long.width > short.width,
+        JSON.stringify(long),
+      );
+      assert.ok(
+        long.titleScrollWidth > long.titleWidth &&
+          long.titleOverflow === "ellipsis",
+        JSON.stringify(long),
+      );
+      assert.ok(
+        long.closeWidth >= 20 && long.closeInside,
+        JSON.stringify(long),
+      );
+      assert.ok(long.bodyWidth <= width + 1, JSON.stringify(long));
+      if (width === 640)
+        assert.ok(long.railScroll > long.railWidth, JSON.stringify(long));
+    } else {
+      assert.equal(long.width, short.width);
+      assert.equal(long.height, short.height);
+    }
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `active-tab-long-${layout}-${width}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    if (layout === "horizontal" && width === 1440) {
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 640,
+        height: 768,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await until(
+        async () => (await geometry(702)).railWidth < long.railWidth,
+        "resized tab rail",
+      );
+      const narrow = await geometry(702);
+      assert.ok(
+        narrow.active &&
+          narrow.width < long.width &&
+          narrow.closeInside &&
+          narrow.closeWidth >= 20,
+      );
+      assert.ok(
+        narrow.railScroll > narrow.railWidth && narrow.bodyWidth <= 641,
+      );
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await until(
+        async () => (await geometry(702)).railWidth === long.railWidth,
+        "restored tab rail",
+      );
+      assert.equal((await geometry(702)).width, long.width);
+    }
+    if (layout !== "compact") {
+      await evaluate(
+        `(${tabProbe(702)}).closest('[data-work-document]').querySelector('button[aria-label^="Close"]').click()`,
+      );
+      await until(
+        () => evaluate(`!(${tabProbe(702)})`),
+        "close active long tab",
+      );
+    }
+    console.log(
+      `Tab content-fit ${layout} ${width} ${dark ? "dark" : "light"}: ${JSON.stringify({ short, long })}`,
+    );
+  }
+  // The Mentioned Me queue is an MR table, even with all repository groups
+  // collapsed. Compare its production geometry with Mine in every layout.
+  for (const [layout, width, height, dark] of [
+    ["vertical", 1440, 900, false],
+    ["compact", 1440, 900, false],
+    ["horizontal", 1440, 900, false],
+    ["vertical", 1440, 900, true],
+    ["compact", 1024, 768, true],
+    ["horizontal", 1440, 900, true],
+  ]) {
+    const url =
+      fixture +
+      `?page=mywork&layout=${layout}&dark=${dark ? 1 : 0}&mentioned=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector('[data-my-work-url]')`,
+        ),
+      "personal MR table",
+    );
+    await waitForCompositor("Personal MR table");
+    const geometryProbe = `(() => {
+      const table=document.querySelector('.work-list'),header=table.firstElementChild, row=table.querySelector('[data-my-work-url]'),group=table.querySelector('button[aria-expanded]');
+      const toolbar=document.querySelector('[aria-label="My Work controls"]');
+      const filter=toolbar.querySelector('[data-work-filter]');
+      return { headerColumns:getComputedStyle(header).gridTemplateColumns, headerHeight:header.getBoundingClientRect().height, headerText:header.textContent, rowHeight:row?.getBoundingClientRect().height ?? null, rowColumns:row ? getComputedStyle(row).gridTemplateColumns : null, groupHeight:group.getBoundingClientRect().height, toolbarHeight:toolbar.getBoundingClientRect().height, filterHeight:filter.getBoundingClientRect().height, groupBackground:getComputedStyle(group).backgroundColor, listBackground:getComputedStyle(table).backgroundColor, bodyWidth:document.body.scrollWidth };
+    })()`;
+    const mine = await evaluate(geometryProbe);
+    // Compact navigation exposes the existing queue picker; elsewhere select
+    // the sidebar tab, not a fixture-only store mutation.
+    await evaluate(`(() => {
+      const picker=document.querySelector('select[aria-label="Work queues"]');
+      if(picker){picker.value="mentioned";picker.dispatchEvent(new Event("change",{bubbles:true}));return;}
+      const tab=[...document.querySelectorAll('[role="tab"]')].find(el=>el.textContent.includes("Mentioned Me"));if(!tab)throw Error("Missing Mentioned Me queue");tab.click();
+    })()`);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelectorAll('[data-my-work-url]').length === 3 && !document.querySelector(".work-list").innerText.includes("Improve navigation for workspace packages")`,
+        ),
+      "Mentioned Me rows",
+    );
+    await waitForCompositor("Mentioned Me");
+    const mentioned = await evaluate(geometryProbe);
+    assert.equal(mentioned.bodyWidth <= width + 1, true);
+    assert.deepEqual(
+      mentioned,
+      mine,
+      `Mentioned Me layout differs in ${layout} ${dark ? "dark" : "light"}`,
+    );
+    if (captureDir) {
+      const shot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `mywork-mentioned-${layout}-${width}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await evaluate(
+      `document.querySelectorAll('.work-list button[aria-expanded="true"]').forEach(button=>button.click())`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelectorAll('[data-my-work-url]').length === 0`,
+        ),
+      "collapsed Mentioned Me groups",
+    );
+    const collapsed = await evaluate(geometryProbe);
+    assert.equal(collapsed.headerText, mentioned.headerText);
+    assert.equal(collapsed.headerColumns, mentioned.headerColumns);
+    assert.equal(collapsed.headerHeight, mentioned.headerHeight);
+    await evaluate(
+      `document.querySelector('.work-list button[aria-expanded="false"]').click()`,
+    );
+    await until(
+      () => evaluate(`document.querySelector('[data-my-work-url]') !== null`),
+      "expanded Mentioned Me group",
+    );
+    console.log(
+      `Mentioned Me parity ${layout} ${dark ? "dark" : "light"}: ${JSON.stringify(mentioned)}`,
+    );
+  }
   for (const [surface, layout, width, height, dark] of [
     ["mywork", "horizontal", 1440, 900, false],
     ["mywork", "vertical", 1440, 900, false],
@@ -335,6 +1725,43 @@ try {
       );
     }
     await waitForCompositor(surface);
+    // Resting tabs must not form individual tiles on the rail. Test the
+    // computed production CSS rather than inferring it from a class name.
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: width - 5,
+      y: height - 5,
+    });
+    const tabSurfaces = await evaluate(`(() => {
+      const root = document.querySelector(".work-document-strip");
+      const items = [...root.querySelectorAll(".work-document-pill")].filter(e => e.getClientRects().length);
+      return items.map(e => {
+        const tab = e.matches('[role="tab"]') ? e : e.querySelector('[role="tab"]');
+        const background = getComputedStyle(e).backgroundColor;
+        return { selected: tab?.getAttribute("aria-selected") === "true", background,
+          label: tab?.getAttribute("data-work-tab") };
+      });
+    })()`);
+    const selectedTabs = tabSurfaces.filter((tab) => tab.selected);
+    assert.equal(selectedTabs.length, 1, JSON.stringify(tabSurfaces));
+    for (const tab of tabSurfaces) {
+      assert.equal(
+        tab.background === "rgba(0, 0, 0, 0)",
+        true,
+        JSON.stringify(tab),
+      );
+    }
+    const selectionMaterial = await evaluate(`(() => {
+      const item=document.querySelector('[data-glass-group="workspace"] [data-glass-selection]');
+      return {visible:!!item && !item.hidden,background:getComputedStyle(item).backgroundColor};
+    })()`);
+    assert.ok(selectionMaterial.visible);
+    assert.notEqual(selectionMaterial.background, "rgba(0, 0, 0, 0)");
+    assert.notEqual(
+      selectionMaterial.background,
+      "rgb(0, 0, 0)",
+      "fixed entries use a shared theme material, never black tiles",
+    );
     if (surface === "settings" || surface === "mywork") {
       // A clean compositor is not enough if two real DOM surfaces overlap.
       // Check the actual controls and their hit targets as well as the count.
@@ -397,7 +1824,7 @@ try {
           1,
           "only one visible My Work filter",
         );
-        assert.equal(controls.queues.length, layout === "compact" ? 1 : 0);
+        assert.equal(controls.queues.length, layout !== "horizontal" ? 1 : 0);
         assert.ok(controls.unified.length >= 7, JSON.stringify(controls));
         assert.ok(
           controls.unified.every(
@@ -544,6 +1971,469 @@ try {
     console.log(
       `${surface} / ${layout} ${width}x${height}: ${JSON.stringify(geometry)}`,
     );
+  }
+  // Real production My Works with two providers on the same repository path.
+  // Verify the new controls are in the compact toolbar and the group footer
+  // requests just one repository, then exercise the provider filter.
+  for (const [layout, width, height, dark] of [
+    ["vertical", 1440, 900, false],
+    ["compact", 1440, 900, false],
+    ["horizontal", 1440, 900, false],
+    ["compact", 1024, 768, true],
+  ]) {
+    const url =
+      fixture +
+      `?page=mywork&layout=${layout}&dark=${dark ? 1 : 0}&aggregate=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector('button[aria-label="Load more · demo/orbit-ui"]') && !!document.querySelector('select[aria-label="Work provider"]')`,
+        ),
+      "aggregated My Works",
+    );
+    await waitForCompositor("My Works providers");
+    const geometry = await evaluate(
+      `(() => {const filter=document.querySelector('select[aria-label="Work provider"]'),host=filter.closest('header'), footer=document.querySelector('button[aria-label="Load more · demo/orbit-ui"]');return {width:document.body.scrollWidth, height:host.getBoundingClientRect().height,controlHeight:filter.getBoundingClientRect().height,footerHeight:footer.getBoundingClientRect().height,groups:[...document.querySelectorAll('button[aria-expanded]')].map(x=>x.getAttribute('aria-label')).filter(x=>x&&x.includes('demo/orbit-ui on'))}})()`,
+    );
+    assert.ok(geometry.width <= width + 1, JSON.stringify(geometry));
+    assert.ok(
+      geometry.controlHeight <= 34 && geometry.controlHeight >= 28,
+      JSON.stringify(geometry),
+    );
+    assert.ok(geometry.footerHeight <= 32, JSON.stringify(geometry));
+    assert.equal(geometry.groups.length, 2, JSON.stringify(geometry));
+    if (captureDir) {
+      const screenshot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(
+          captureDir,
+          `mywork-aggregate-${layout}-${width}-${dark ? "dark" : "light"}.png`,
+        ),
+        Buffer.from(screenshot.data, "base64"),
+      );
+    }
+    await evaluate(
+      `document.querySelector('button[aria-label="Load more · demo/orbit-ui"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.body.textContent.includes('Add pagination regression') && !document.querySelector('button[aria-label="Load more · demo/orbit-ui"]')`,
+        ),
+      "repository continuation",
+    );
+    await evaluate(
+      `(()=>{const select=document.querySelector('select[aria-label="Work provider"]');select.value="gitlab";select.dispatchEvent(new Event("change",{bubbles:true}));})()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!document.body.textContent.includes('Add pagination regression') && !document.querySelector('[data-my-work-url^="https://github.com/"]')`,
+        ),
+      "GitLab-only filter",
+    );
+    console.log(
+      "My Works aggregate " + layout + " " + JSON.stringify(geometry),
+    );
+  }
+  // One top utility anchor in all layouts and pages, including with an
+  // empty inbox. Exercise actual Base UI geometry and unread actions.
+  // All 20 Light theme identities must share the rendered neutral surfaces.
+  // The original red-tinted white workspace is explicitly checked on My Work
+  // and Repositories in both layouts, alongside all other palettes.
+  const themeShots = process.env.GE_THEME_MATRIX_DIR;
+  if (themeShots) await mkdir(themeShots, { recursive: true });
+  const bases = [
+    "light",
+    "warm-paper",
+    "mist-blue",
+    "sage",
+    "soft-lavender",
+    "teal",
+    "indigo",
+    "amber",
+    "rose",
+    "ink-gray",
+  ];
+  for (const [surface, layout, palettes] of [
+    ["repositories", "compact", [...bases, ...bases.map((t) => t + "-white")]],
+    ["repositories", "vertical", ["light", "light-white"]],
+    ["mywork", "compact", ["light", "light-white"]],
+    ["mywork", "vertical", ["light", "light-white"]],
+  ]) {
+    let baseline;
+    const selectors = [
+      ".work-titlebar-tabs",
+      ".gd-desktop-content",
+      surface === "repositories" ? ".repositories-group" : ".work-repo-heading",
+    ];
+    for (const palette of palettes) {
+      const url =
+        fixture + `?page=${surface}&layout=${layout}&palette=${palette}`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await send("Page.navigate", { url });
+      await until(
+        () =>
+          evaluate(
+            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette)} && !!document.querySelector(${JSON.stringify(selectors[2])})`,
+          ),
+        "theme " + palette,
+      );
+      await waitForCompositor("theme " + surface + "/" + palette);
+      const observed = await evaluate(neutralSurfaceProbe(selectors));
+      const contrast = await evaluate(contrastProbe);
+      assert.ok(
+        contrast &&
+          contrast.active >= 4.5 &&
+          contrast.moving >= 4.5 &&
+          contrast.idle >= 4.5,
+        JSON.stringify(contrast),
+      );
+      if (!baseline) baseline = observed;
+      else
+        assert.deepEqual(
+          observed,
+          baseline,
+          surface + " neutral chrome " + palette,
+        );
+      if (themeShots && palette === "light-white") {
+        const screenshot = await send("Page.captureScreenshot", {
+          format: "png",
+        });
+        await writeFile(
+          path.join(themeShots, `${surface}-${layout}-${palette}.png`),
+          Buffer.from(screenshot.data, "base64"),
+        );
+      }
+    }
+  }
+  // Optional visual QA captures for all dark palettes, including both
+  // workspace layouts on the default dark theme. No fixture-only CSS.
+  const darkAuditDir = process.env.GE_DARK_AUDIT_DIR;
+  {
+    if (darkAuditDir) await mkdir(darkAuditDir, { recursive: true });
+    const palettes = [
+      "dark",
+      "slate",
+      "warm-graphite",
+      "deep-ocean",
+      "smoked-violet",
+      "teal-dark",
+      "indigo-dark",
+      "amber-dark",
+      "rose-dark",
+      "ink-gray-dark",
+    ];
+    for (const surface of ["mywork", "repositories"]) {
+      for (const [layout, themes] of [
+        ["compact", palettes],
+        ["vertical", ["dark", "slate"]],
+      ]) {
+        let baseline;
+        for (const palette of themes) {
+          const url =
+            fixture + `?page=${surface}&layout=${layout}&palette=${palette}`;
+          await send("Emulation.setDeviceMetricsOverride", {
+            width: 1440,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          await send("Page.navigate", { url });
+          await until(
+            () =>
+              evaluate(
+                `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette)} && !!document.querySelector(${JSON.stringify(surface === "mywork" ? "[data-my-work-url]" : ".repositories-group")})`,
+              ),
+            "dark theme " + palette,
+          );
+          await waitForCompositor(surface + "/" + palette);
+          const observed = await evaluate(
+            neutralSurfaceProbe([
+              ".work-titlebar-tabs",
+              ".gd-desktop-content",
+              surface === "repositories"
+                ? ".repositories-group"
+                : ".work-repo-heading",
+            ]),
+          );
+          const contrast = await evaluate(contrastProbe);
+          assert.ok(
+            contrast &&
+              contrast.active >= 4.5 &&
+              contrast.moving >= 4.5 &&
+              contrast.idle >= 4.5,
+            JSON.stringify(contrast),
+          );
+          if (palette === "dark") baseline = observed;
+          else if (palette !== "slate")
+            assert.deepEqual(
+              observed,
+              baseline,
+              surface + " neutral dark chrome " + palette,
+            );
+          if (darkAuditDir) {
+            const shot = await send("Page.captureScreenshot", {
+              format: "png",
+            });
+            await writeFile(
+              path.join(darkAuditDir, `${surface}-${layout}-${palette}.png`),
+              Buffer.from(shot.data, "base64"),
+            );
+          }
+        }
+      }
+    }
+  }
+  const activityDir = process.env.GE_ACTIVITY_DOCK_SCREENSHOT_DIR;
+  if (activityDir) await mkdir(activityDir, { recursive: true });
+  for (const [page, layout, width, height, dark] of [
+    ["mywork", "vertical", 1440, 900, false],
+    ["repositories", "compact", 1024, 768, true],
+    ["help", "horizontal", 1440, 900, false],
+    ["settings", "compact", 1440, 900, false],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", {
+      url:
+        fixture +
+        `?page=${page}&layout=${layout}&dark=${dark ? 1 : 0}&activity=1`,
+    });
+    const bell = 'document.querySelector("[data-global-activity]")';
+    await until(
+      () =>
+        evaluate(
+          `!!(${bell}) && ${bell}.getAttribute("aria-label").includes("2 unread")`,
+        ),
+      "global bell with two unread items",
+    );
+    await until(
+      () =>
+        evaluate(
+          `(() => {const b=${bell};const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+        ),
+      "reachable Activity bell after view transition",
+    );
+    const geometry = await evaluate(`(() => {
+      const b = ${bell}; const k = b.parentElement.querySelector('button[aria-label="Keyboard shortcuts"]');
+      const r = b.getBoundingClientRect(); const kr = k.getBoundingClientRect();
+      const content = document.querySelector(".gd-desktop-content").getBoundingClientRect();
+      return {count:document.querySelectorAll("[data-global-activity]").length, x:r.left,y:r.top,right:r.right,bottom:r.bottom,width:r.width, height:r.height, kx:kr.left, ky:kr.top, contentBottom:content.bottom, reachable:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    })()`);
+    assert.equal(geometry.count, 1);
+    assert.ok(
+      geometry.y >= 0 &&
+        geometry.bottom <= 42 &&
+        geometry.kx >= geometry.right &&
+        geometry.kx - geometry.right <= 8 &&
+        Math.abs(geometry.ky - geometry.y) <= 3 &&
+        geometry.reachable,
+      "top-right bell aligned with and immediately before keyboard shortcuts",
+    );
+    assert.ok(geometry.contentBottom >= height - 1, "no bottom Activity strip");
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: geometry.x + geometry.width / 2,
+      y: geometry.y + geometry.height / 2,
+    });
+    await delay(200);
+    assert.equal(
+      await evaluate(`${bell}.getAttribute("aria-expanded")`),
+      "false",
+    );
+    assert.ok(
+      await evaluate(`${bell}.getAttribute("aria-label").includes("2 unread")`),
+    );
+    await evaluate(`${bell}.click()`);
+    await until(
+      () =>
+        evaluate(
+          '!!document.querySelector(".ge-global-activity-popover[data-open]")',
+        ),
+      "open activity popover",
+    );
+    await delay(180);
+    const popup = await evaluate(
+      `(() => {const p=document.querySelector(".ge-global-activity-popover"); const r=p.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,side:p.dataset.side}})()`,
+    );
+    assert.ok(
+      popup.top >= geometry.bottom - 1 &&
+        popup.right <= width &&
+        Math.abs(popup.right - geometry.right) <= 8 &&
+        popup.bottom <= height,
+      "downward right-aligned reachable popover",
+    );
+    assert.ok(
+      await evaluate(`${bell}.getAttribute("aria-label").includes("2 unread")`),
+      "opening does not mark read",
+    );
+    if (activityDir) {
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(activityDir, `activity-${page}-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    await evaluate(
+      'Array.from(document.querySelectorAll(".ge-global-activity-popover button")).find(b=>b.textContent.trim()==="Mark all read").click()',
+    );
+    await until(
+      () => evaluate(`!${bell}.querySelector("[data-activity-unread]")`),
+      "badge clears after explicit read",
+    );
+    const after = await evaluate(`${bell}.getBoundingClientRect().left`);
+    assert.equal(after, geometry.x, "unread count may not move bell");
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+    });
+    await until(
+      () => evaluate(`${bell}.getAttribute("aria-expanded")==="false"`),
+      "Escape closes popup",
+    );
+    console.log("Global activity " + page + "/" + layout + " passed");
+  }
+  const loadingDir = process.env.GE_LOADING_SCREENSHOTS;
+  if (loadingDir) await mkdir(loadingDir, { recursive: true });
+  for (const [page, layout, dark, width, height] of [
+    ["mywork", "vertical", false, 1440, 900],
+    ["repositories", "compact", true, 1024, 768],
+    ["repositories", "vertical", false, 1440, 900],
+    ["all-worktrees", "horizontal", false, 1440, 900],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", {
+      url:
+        fixture +
+        `?docs=1&loading=1&page=${page}&layout=${layout}&dark=${dark ? 1 : 0}`,
+    });
+    await until(
+      () => evaluate('!!document.querySelector("[data-workspace-loading]")'),
+      "actual " + page + " loading",
+      30000,
+    );
+    await delay(220);
+    const before = await evaluate(
+      `(() => {const r=document.querySelector(".gd-desktop-content").getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`,
+    );
+    assert.ok(
+      await evaluate(
+        '!!document.querySelector("[data-workspace-loading][aria-busy=true]") && !document.body.innerText.includes("No repositories yet.") && !document.body.innerText.includes("No matching worktrees.") && !document.body.innerText.includes("No open items in this category.")',
+      ),
+      "unknown results never reported as empty",
+    );
+    if (loadingDir) {
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(loadingDir, `workspace-loading-${page}-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    await evaluate(
+      'window.dispatchEvent(new Event("fixture-release-loading"))',
+    );
+    await until(
+      () => evaluate('!document.querySelector("[data-workspace-loading]")'),
+      "settled actual " + page,
+      30000,
+    );
+    const after = await evaluate(
+      `(() => {const r=document.querySelector(".gd-desktop-content").getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`,
+    );
+    assert.deepEqual(after, before, "main workspace geometry stays stable");
+    if (page === "repositories") {
+      const search = 'document.querySelector(".repositories-search-input")';
+      const measureSearch = () =>
+        evaluate(
+          `(() => {const r=${search}.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`,
+        );
+      await until(() => evaluate(`!!(${search})`), "real repository filter");
+      const initial = await measureSearch();
+      await evaluate(`${search}.focus()`);
+      await send("Input.insertText", { text: "orbit" });
+      await until(
+        () =>
+          evaluate(
+            `${search}.value==="orbit" && !!${search}.getAttribute("aria-activedescendant")`,
+          ),
+        "selected filtered repository",
+      );
+      assert.deepEqual(
+        await measureSearch(),
+        initial,
+        "repository search does not shift after typing",
+      );
+      assert.ok(
+        await evaluate(
+          `(() => {const e=${search};const h=document.getElementById(e.getAttribute("aria-describedby"));return h?.classList.contains("sr-only") && e.title.includes("Shift+Enter");})()`,
+        ),
+        "keyboard hint remains in tooltip and accessible description",
+      );
+      if (loadingDir) {
+        const image = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(loadingDir, `repositories-search-typed-${layout}.png`),
+          Buffer.from(image.data, "base64"),
+        );
+      }
+      await evaluate(`${search}.select()`);
+      await send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Backspace",
+        code: "Backspace",
+        windowsVirtualKeyCode: 8,
+        nativeVirtualKeyCode: 8,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Backspace",
+        code: "Backspace",
+        windowsVirtualKeyCode: 8,
+        nativeVirtualKeyCode: 8,
+      });
+      await until(
+        () => evaluate(`${search}.value===""`),
+        "cleared repository filter",
+      );
+      assert.deepEqual(
+        await measureSearch(),
+        initial,
+        "repository search remains aligned after clearing",
+      );
+    }
+
+    console.log("Workspace loading " + page + "/" + layout + " passed");
   }
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
   if (docsDir) {

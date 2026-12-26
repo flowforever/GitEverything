@@ -1,16 +1,26 @@
 # Repositories and discovery
 
-![Repository list and All worktrees sorted by commit time](../assets/screenshots/core-repositories.webp)
+In a detached repository window, the compact toolbar starts after the native window controls. Drag its blank region to move the window; the **Move to Main Window** icon stays at the far right.
 
-**Repositories** is the entry point for local repositories and does not close open review pages. Open a directory, clone a remote, or create a repo from the top of the list. Vertical and Compact layouts place these controls and repository search in the shared window toolbar aligned with the library. Switch between All repositories and Pinned, and use the worktree and last-opened columns in wider windows. Search by name, owner, or path. The two lists use the full available width in a wide window and stack in a narrow window. Removing an entry from the recent list does not delete it from disk.
+![A detached repository window with a single compact toolbar (synthetic browser rendering; native controls are outside the capture)](../assets/screenshots/detached-repo-compact-header.webp)
 
-**Recent activity** shows registered repositories with tracked AI file edits in the last four hours, newest first. **AI editing** means an edit is still active. This section uses local agent integration events, not open times or commit times, and is hidden when AI features are hidden.
+![Folder Grid and All worktrees sorted by commit time](../assets/screenshots/core-repositories.webp)
 
-Use **Pin repository** in a row's menu to keep that local checkout in **Pinned**; use **Unpin repository** to remove the shortcut. A pinned checkout with recent activity appears only once, in **Recent activity**, until its activity expires. Other rows group by owner and sort by repository name, then local path, ignoring case.
+**Repositories** is the entry point for local repositories and does not close open review pages. Open a directory, clone a remote, or create a repo from the top of the list. Vertical and Compact layouts place these controls and repository search in the shared window toolbar aligned with the library. Use the worktree and last-opened columns in wider List windows. Search by name, owner, or path. The two lists use the full available width in a wide window and stack in a narrow window. Removing an entry from the recent list does not delete it from disk.
+
+**Grid** is the default. Cards group registered repositories by their actual local parent folder (the full path distinguishes folders with the same name). Grid shows the branch and linked Worktree count, with three responsive columns in a wide library. Collapse a folder by its heading, or expand/collapse all from the library toolbar. Switch to **List** for the original owner-grouped table. Your choice and folder collapse state survive restarts. Search temporarily reveals matching groups. Open cards directly or hover their ellipsis, right-click, or use the keyboard menu to reach the same repository and linked Worktree actions.
+
+In List, **Recent activity** shows registered repositories with tracked AI file edits in the last four hours, newest first. **AI editing** means an edit is still active. This section uses local agent integration events, not open times or commit times, and is hidden when AI features are hidden.
+
+Use **Pin repository** in a row’s menu to move that checkout into the collapsible **Pinned** group at the very top of both Grid and List. There is no separate Pinned filter. The group remembers its shared collapse state across both layouts and participates in expand/collapse all. Pinned checkouts appear exactly once, even when AI editing is active; their edit badge remains visible. **Unpin repository** moves the checkout back to its ordinary group. Unpinned List rows group by owner and sort by repository name, then local path, ignoring case.
 
 The compact toolbar’s **User guide** opens a dedicated Help tab. Search the guide by a feature, action, or shortcut, or browse its grouped topics. Switching back to a Repo or Review tab preserves the open guide and search. **Online manual** opens the matching English or Chinese website.
 
 ![Dedicated Help tab with searchable topics in Vertical layout](../assets/screenshots/help-vertical.webp)
+
+![Pinned group at the top of List in Dark mode](../assets/screenshots/repositories-pinned-list-dark.webp)
+
+![Grid card actions and linked Worktrees](../assets/screenshots/repositories-grid-actions.webp)
 
 ## Open a checkout in another window
 
@@ -53,7 +63,7 @@ Open **Repositories → Explore repositories** and choose a connected forge. Sea
 
 ### Open from the keyboard
 
-**Cmd+F / Ctrl+F** focuses the repository filter. Use **↑ / ↓** to highlight a row and **Enter** to open it, or **Shift+Enter** to open its main workspace. The list shows this distinction once a row is highlighted.
+**Cmd+F / Ctrl+F** focuses the repository filter. Use **↑ / ↓** to highlight a row (Grid also uses **← / →**, and vertical arrows follow the nearest column) and **Enter** to open it, or **Shift+Enter** to open its main workspace. The filter’s tooltip and accessible description explain this distinction without shifting the toolbar as you type. Grid also shows it in its footer.
 
 ## Open a folder from Finder or Explorer
 

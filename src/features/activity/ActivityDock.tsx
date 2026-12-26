@@ -2,7 +2,6 @@ import {
   BellIcon,
   CaretDownIcon,
   CaretRightIcon,
-  CaretUpIcon,
   ChatCircleIcon,
   CheckCircleIcon,
   EyeIcon,
@@ -38,6 +37,8 @@ import { displayLogin } from "@/lib/git/bot-login";
 import { normPath } from "@/lib/git/path";
 import { repoIdentity } from "@/lib/git/repo-identity";
 import type { RemoteLens } from "@/lib/git/types";
+import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
+import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import type { PrSection } from "@/lib/pulls/pr-section";
 import { applyRepoLens } from "@/lib/repo-lens/queries";
@@ -66,6 +67,7 @@ import {
 import { isRepoTab, useUiStore } from "@/lib/stores/ui";
 import { formatDuration, validEpochMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import "./activity-dock.css";
 
 /**
  * The header **Activity & Notifications** control — one stable, always-present
@@ -78,44 +80,11 @@ import { cn } from "@/lib/utils";
  *   events (review done, checks, PR approvals/comments, CI runs, agent sessions).
  *   Each row click-navigates to its source; unread rows carry a mint dot.
  *
- * {@link ActivityStrip} is the same control for the header-less screens (welcome
- * / settings / help), living in a thin bottom bar so a finished run stays
- * reachable there too.
+ * The always-present control belongs to the window's top utility row,
+ * independently of the selected workspace or repository panel.
  */
 export function ActivityDock() {
-  return <ActivityBell variant="header" />;
-}
-
-export function ActivityStrip() {
-  const view = useUiStore((s) => s.view);
-  const activityOpen = useUiStore((s) => s.activityOpen);
-  const tasks = useReviewTasks();
-  const notifs = useNotifications();
-  const aiEnabled = useAiEnabled();
-  // The header dock already covers the repo view; the strip only fills in for
-  // the header-less screens — when there's something to reach, OR when the
-  // palette / hotkey opened the popover (so the bell + its empty state are
-  // reachable even with an empty inbox on the welcome/settings/help screens).
-  if (view === "repo") return null;
-  const live = liveTasks(tasks);
-  const stopped = stoppedTasks(tasks, aiEnabled);
-  const visible = visibleNotifications(notifs, aiEnabled);
-  if (
-    live.length === 0 &&
-    stopped.length === 0 &&
-    visible.length === 0 &&
-    !activityOpen
-  ) {
-    return null;
-  }
-  return (
-    // box-content: the trigger inside is h-7 too, so border-box would leave a
-    // 27px content box and hang the child 0.5px past the viewport — the last
-    // element in the h-screen column, so the document grows a window scrollbar.
-    <div className="box-content flex h-7 shrink-0 items-center border-t bg-background px-1.5">
-      <ActivityBell variant="strip" />
-    </div>
-  );
+  return <ActivityBell />;
 }
 
 function liveTasks(tasks: ReviewTask[]): ReviewTask[] {
@@ -148,14 +117,15 @@ function visibleNotifications(
   return notifs.filter((n) => !AI_NOTIFICATION_KINDS.has(n.kind));
 }
 
-function ActivityBell({ variant }: { variant: "header" | "strip" }) {
+function ActivityBell() {
   const tasks = useReviewTasks();
   const notifs = useNotifications();
   const aiEnabled = useAiEnabled();
-  // Open state lives in the UI store so the command palette / a hotkey can
-  // toggle it (only one mount — header or strip — is on screen at a time).
+  // The store keeps click, Escape, palette and the configurable shortcut on
+  // the same state, including when switching the workspace layout.
   const open = useUiStore((s) => s.activityOpen);
   const setOpen = useUiStore((s) => s.setActivityOpen);
+  const shortcut = useEffectiveBindings().get("toggle-notifications");
   // The badge counts what the panel will actually show: a hidden AI row must not
   // send the user to an inbox where the unread it promised isn't there.
   const unread = visibleNotifications(notifs, aiEnabled).reduce(
@@ -174,30 +144,35 @@ function ActivityBell({ variant }: { variant: "header" | "strip" }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className="inline-flex h-7 items-center gap-1 rounded-none px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:text-foreground"
+        data-global-activity=""
+        className="ge-global-activity-bell"
         aria-label={`${label}. Open the list.`}
-        title={label}
+        aria-keyshortcuts={shortcutAria(shortcut)}
+        title={shortcutTitle(label, shortcut)}
       >
-        {live > 0 ? (
-          <Spinner className="size-4" />
-        ) : (
-          <BellIcon
-            className="size-4"
-            weight={unread > 0 ? "fill" : "regular"}
-          />
+        <BellIcon
+          className="size-4"
+          weight={unread > 0 ? "fill" : "regular"}
+          aria-hidden
+        />
+        {live > 0 && (
+          <Spinner className="ge-global-activity-running" aria-hidden />
         )}
         {unread > 0 && (
-          <span className="min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold text-primary-foreground leading-4 tabular-nums">
+          <span
+            data-activity-unread=""
+            aria-hidden
+            className="ge-global-activity-unread"
+          >
             {unread > 99 ? "99+" : unread}
           </span>
         )}
-        {variant === "strip" && <CaretUpIcon className="size-3" />}
       </PopoverTrigger>
       <PopoverContent
-        side={variant === "header" ? "bottom" : "top"}
-        align={variant === "header" ? "end" : "start"}
+        side="bottom"
+        align="end"
         sideOffset={6}
-        className="w-96 gap-0 p-0"
+        className="ge-global-activity-popover w-96 gap-0 p-0"
       >
         <ActivityPanel onClose={() => setOpen(false)} />
       </PopoverContent>
@@ -654,8 +629,8 @@ function ActivityPanel({ onClose }: { onClose: () => void }) {
       )}
 
       {/* The dock's one way into the automation decision log. Needs a current
-          repo: the strip variant renders on welcome/settings/help, where a
-          repo-scoped dialog would have nothing to open. */}
+          repo: the global bell is also available on welcome/settings/help,
+          where a repo-scoped dialog may have nothing to open. */}
       {aiEnabled && repoPath && (
         <Button
           variant="ghost"
@@ -1065,6 +1040,7 @@ const KIND_GLYPH: Partial<Record<NotificationKind, typeof CheckCircleIcon>> = {
   "pr-comment": ChatCircleIcon,
   "pr-review": ChatCircleIcon,
   "review-requested": EyeIcon,
+  "agent-editing": SparkleIcon,
   "agent-done": SparkleIcon,
   "research-done": MagnifyingGlassIcon,
   "plan-done": ListChecksIcon,

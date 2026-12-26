@@ -1,18 +1,28 @@
 # 仓库列表与发现
 
-![仓库列表与按提交时间排列的全部工作树](../assets/screenshots/core-repositories.webp)
+独立 Repo 窗口的导航与操作共用单行紧凑工具栏；原生窗口按钮之后是导航，空白处可拖动窗口。最右侧的 **Move to Main Window** 图标可将 Repo 标签移回主窗口。
 
-Vertical 和 Compact 模式下，打开、克隆、新建、Auto Scan 以及仓库搜索移至与内容区对齐的单行顶栏。可切换 All repositories 和 Pinned，宽窗口下显示 Worktree 数量、最近打开时间等列。
+![独立 Repo 窗口单行工具栏（合成数据的实际浏览器渲染；系统窗口按钮不在截图内）](../assets/screenshots/detached-repo-compact-header.webp)
+
+![Folder Grid 与按提交时间排列的全部 Worktree](../assets/screenshots/core-repositories.webp)
+
+Vertical 和 Compact 模式下，打开、克隆、新建、Auto Scan 以及仓库搜索移至与内容区对齐的单行顶栏。List 在宽窗口下显示 Worktree 数量、最近打开时间等列。
 
 **Repositories** 是本地仓库的入口，不会关闭已经打开的 **Review Page**。顶部可以打开已有目录、克隆远端或创建仓库。搜索可以按名称、所有者或路径缩小结果。宽窗口下左右列表铺满内容区，窄窗口下改为上下排列。从历史记录移除一个入口不会删除磁盘上的仓库。
 
-**近期活动**显示最近四小时内有已追踪 AI 编辑的本地仓库，按最近编辑排序。**AI 正在编辑**表示编辑仍在进行。活动来自本机的 Agent 集成，不按打开时间或提交时间计算。隐藏 AI 功能时不显示此区。
+默认使用 **Grid**。按本地实际父文件夹将已登记的 Repo 分组，同名文件夹以完整路径区分。宽窗口下最多三列，显示分支和关联 Worktree 数量。点击组标题可单独折叠，也可以用工具栏一次展开或折叠全部。切换 **List** 可恢复原先按归属分组的列表；应用重启后记住布局和文件夹折叠状态。搜索时临时展开匹配的组。点击卡片直接打开 Repo Tab，悬停省略号、右键或键盘菜单均可执行原来的 Repo 及关联 Worktree 操作。
 
-在仓库行菜单中选择**置顶仓库**，可将这个本地检出保留在**已置顶**，也可以取消置顶。已置顶的仓库有近期活动时只在**近期活动**显示一次，活动过期后回到**已置顶**。其余条目按归属分组，再按仓库名、本地路径排序，不区分大小写。
+List 中的 **近期活动**显示最近四小时内有已追踪 AI 编辑的本地仓库，按最近编辑排序。**AI 正在编辑**表示编辑仍在进行。活动来自本机的 Agent 集成，不按打开时间或提交时间计算。隐藏 AI 功能时不显示此区。
+
+在 Repo 菜单中选择 **Pin repository（置顶仓库）** 后，这个检出目录会移动到 Grid 和 List 最顶部的可折叠 **Pinned** 分组，不再有单独的 Pinned 筛选。两种布局共享并记住该组折叠状态，也可通过工具栏一键展开或折叠全部分组。即使正在进行 AI 编辑，置顶 Repo 也只在 Pinned 分组出现一次，并保留编辑状态。取消置顶后回到原本的文件夹或归属分组。List 中其余条目按归属分组，再按仓库名、本地路径排序，不区分大小写。
 
 紧凑工具栏中的 **User guide（用户指南）** 打开独立 Help Tab，可按功能、操作或快捷键搜索，并浏览分组专题。切换回 Repo 或 Review 不会丢失指南状态。**Online manual（在线手册）** 打开对应语言的网站。
 
 ![Vertical 布局中的独立 Help Tab 与专题搜索](../assets/screenshots/help-vertical.webp)
+
+![Dark 模式下 List 顶部的 Pinned 分组](../assets/screenshots/repositories-pinned-list-dark.webp)
+
+![Grid 卡片操作及关联 Worktree](../assets/screenshots/repositories-grid-actions.webp)
 
 ## 在独立窗口中打开检出目录
 
@@ -55,7 +65,7 @@ Vertical 和 Compact 模式下，打开、克隆、新建、Auto Scan 以及仓�
 
 ### 用键盘打开仓库
 
-**⌘/Ctrl+F** 聚焦仓库筛选框，**↑ / ↓** 选中一行后按 **Enter** 打开；按 **Shift+Enter** 打开主工作区。列表选中后会显示这两种打开方式的提示。
+**⌘/Ctrl+F** 聚焦仓库筛选框，**↑ / ↓** 选中一行后（Grid 中 **← / →** 按相邻卡片移动，上下方向按最近列移动）按 **Enter** 打开；按 **Shift+Enter** 打开主工作区。筛选框的悬停提示与无障碍描述会说明这两种打开方式，输入时不会改变工具栏布局；Grid 底部也会显示提示。
 
 ## 从系统右键菜单打开文件夹
 

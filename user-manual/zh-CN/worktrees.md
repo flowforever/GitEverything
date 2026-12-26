@@ -36,4 +36,14 @@ Worktrees 列表铺满仓库内容区的可用宽度。
 
 ## 托盘工作树活动
 
-macOS 和 Windows 上，已连接的 Agent 正在编辑受追踪的工作树时，托盘图标会显示圆点；快速完成的报告或观测改动也会保留圆点 15 秒，避免轮询漏掉。点击查看最近活动，最近活动排在最前。每行显示仓库、工作树、文件数（同一文件只算一次）及活动状态。选择一行可打开对应工作树的 **Changes**。托盘也分组显示 **My Merge Requests** 和 **Team Merge Requests** 中新建且仍打开的 GitLab MR；有作者信息时一并显示。两组上方共用 **Merge Requests · 24h** 子菜单，切换 **24h**、**3 days** 或 **1 week** 会同时筛选两组。点击条目打开对应的 Review 标签。只有新 MR 时图标不带圆点。左键和右键会打开同一个菜单。即使没有正在编辑的工作树或新 MR，也可以调整 MR 时间范围，或选择 **Open GitEverything** 打开主窗口。
+macOS 和 Windows 上，Agent 正在编辑受追踪的 Worktree，或最近 15 秒内报告、观测到改动时，托盘图标显示圆点。左键打开靠近托盘图标的活动浮窗，右键保留原生菜单。
+
+- **Active Worktrees** 固定置顶，不受时间范围影响。点击条目打开对应 checkout 的 **Changes**。
+- **Recent Worktrees** 按最近活动从新到旧排列，可独立筛选 **1h**、**4h**、**Today**（当地当天零点起）或 **3 days**。文件数量表示最近一次记录的改动，并非所有未提交文件。历史在 GitEverything 运行期间本地收集，不会补造升级前缺失的数据。
+- **Merge Requests** 分别显示 My Merge Requests 和 Team Merge Requests 中新建且仍打开的 GitLab MR，独立选择 **24h**、**3 days** 或 **1 week**，不会影响 Worktree 历史。点击 MR 打开 Review，View all 打开对应 My Works 列表。
+- 每次连续编辑开始时通过 Agents 通知提醒，不会对每个文件重复发送；全局和仓库的既有通知设置决定实际通知方式。
+- 按 Escape 或点击浮窗外关闭。没有活动时仍可使用 **Open GitEverything** 和 **Quit**；退出保留现有保护。
+
+![浅色主题下的托盘活动浮窗（实际组件，示例 Worktree 和 MR 数据）。](../assets/screenshots/tray-activity-light.webp)
+
+![深色主题下的托盘活动浮窗（相同示例数据）。](../assets/screenshots/tray-activity-dark.webp)

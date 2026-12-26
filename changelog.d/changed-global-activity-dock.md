@@ -1,0 +1,1 @@
+- Move Activity & notifications into a single top-right titlebar bell in Horizontal, Vertical and Compact layouts, including detached repository windows. Remove the bottom strip while keeping unread badges, live tasks, keyboard access, and notification actions.

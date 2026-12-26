@@ -37,11 +37,6 @@ export function DiffFileViewToggle({
             reason={next ? fullReason : reason}
             onClick={() => {
               if (next === full) return;
-              recordDiagnostic(
-                next
-                  ? "diff_toolbar_full_started"
-                  : "diff_toolbar_diff_started",
-              );
               onChange(next);
               recordDiagnostic("diff_toolbar_selection_requested");
             }}

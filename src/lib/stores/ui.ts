@@ -264,6 +264,7 @@ const CROSS_REPO_RESET: Partial<UiState> = {
   pendingReviewId: null,
   pendingPrAlign: false,
   selectedIssue: null,
+  pendingIssueReveal: null,
   selectedDiscussion: null,
   pendingIssueDraft: null,
   pendingCreate: null,
@@ -373,8 +374,7 @@ export interface UiState {
    *  is mounted yet. */
   mcpBrowseOpen: boolean;
   /** Whether the Activity & Notifications popover is open. Held in the store so
-   *  the command palette / a hotkey can toggle it regardless of which mount
-   *  (header dock or bottom strip) is currently on screen. */
+   *  the command palette / a hotkey can toggle the single top utility anchor. */
   activityOpen: boolean;
   /** The forge sign-in the global ReconnectDialog is driving; null = closed. Held
    *  in the store so any surface (repo panels, Settings, the palette) can open the
@@ -418,6 +418,13 @@ export interface UiState {
   pendingPrAlign: boolean;
   /** Selected issue on the Issues tab. */
   selectedIssue: SelectedIssue | null;
+  /** A My Works landing is scoped to the exact checkout and issue. It keeps
+   * the destination row visible without changing saved issue filters. */
+  pendingIssueReveal: {
+    repoPath: string;
+    number: number;
+    epoch: number;
+  } | null;
   /** Selected discussion (by number) on the Discussions tab. */
   selectedDiscussion: { number: number } | null;
   /** A draft to seed the next GitHub-issue create dialog (e.g. "Reference in
@@ -611,6 +618,8 @@ export interface UiState {
     repoPath: string;
     repoName: string;
     number: number;
+    reveal?: boolean;
+    onApplied?: () => void;
     /** Store-external state this navigation depends on, run inside the SAME
      *  view-transition callback as the selection (openPr's field of the same
      *  name carries the full rationale). */
@@ -706,6 +715,7 @@ export interface UiState {
   /** Retire the pending tab align (consumed, or overridden by an explicit tab pick). */
   clearPendingPrAlign: () => void;
   selectIssue: (issue: SelectedIssue | null) => void;
+  clearPendingIssueReveal: () => void;
   selectDiscussion: (discussion: { number: number } | null) => void;
   setPendingIssueDraft: (
     draft: { title: string; body: string; labels?: string[] } | null,
@@ -1200,6 +1210,7 @@ export const useUiStore = create<UiState>()((set, get) => {
     pendingReviewId: null,
     pendingPrAlign: false,
     selectedIssue: null,
+    pendingIssueReveal: null,
     selectedDiscussion: null,
     pendingIssueDraft: null,
     pendingCreate: null,
@@ -1485,20 +1496,59 @@ export const useUiStore = create<UiState>()((set, get) => {
         startViewTransition(() => {
           if (target.stillValid?.(epochAtRequest) === false) return;
           runBeforeSelect(target.beforeSelect);
-          const switchingRepo = get().repoPath !== target.repoPath;
+          const state = get();
+          const switchingRepo = state.repoPath !== target.repoPath;
+          const id = repositoryDocumentId({ repoPath: target.repoPath });
+          const existing = state.workDocuments.repositories?.find(
+            (doc) => repositoryDocumentId(doc) === id,
+          );
           armLinkHop();
-          set({
+          // Open or activate the repository document in the SAME commit that
+          // selects the issue. A stale MR tab must not own the Issues panel.
+          const patch: Partial<UiState> = {
+            ...(switchingRepo ? CROSS_REPO_RESET : {}),
+            ...(switchingRepo ? existing?.viewState : {}),
             view: "repo",
             previousView: "repo",
             repoPath: target.repoPath,
             repoName: target.repoName,
             repoTab: "issues",
-            // Switching repos clears the rest the way openRepo does; the issue
-            // comes AFTER the spread so the reset can't null the very selection
-            // this navigation is landing on.
-            ...(switchingRepo ? CROSS_REPO_RESET : {}),
+            workDocuments: openRepositoryDocument(state.workDocuments, {
+              ...existing,
+              repoPath: target.repoPath,
+              repoName: target.repoName,
+            }),
             selectedIssue: { kind: "remote", id: String(target.number) },
-          });
+            pendingIssueReveal: target.reveal
+              ? {
+                  repoPath: target.repoPath,
+                  number: target.number,
+                  epoch: epochAtRequest,
+                }
+              : null,
+          };
+          // Build the destination trail before remembering the document. The
+          // recorder treats an already remembered cross-repo trail as restored;
+          // an unopened target must therefore seed at this issue, while a
+          // background checkout pushes the issue onto its own saved trail.
+          if (switchingRepo) {
+            const arrival = { ...state, ...patch };
+            const departure = existing?.viewState
+              ? {
+                  ...arrival,
+                  ...existing.viewState,
+                  view: "repo" as const,
+                }
+              : state;
+            patch.navHistory = recordNavigation(
+              arrival,
+              departure,
+              true,
+              () => undefined,
+            );
+          }
+          set(withRepositoryView(state, patch));
+          target.onApplied?.();
         }, motion);
       // Held across repos like openPr, which carries the rationale.
       const warm =
@@ -1652,6 +1702,7 @@ export const useUiStore = create<UiState>()((set, get) => {
           ? { selectedPr: null, pendingReviewId: null, pendingPrAlign: false }
           : {}),
         ...(s.selectedIssue?.kind === "remote" ? { selectedIssue: null } : {}),
+        pendingIssueReveal: null,
       })),
     setPendingPrSection: (section) => set({ pendingPrSection: section }),
     setPendingReviewId: (reviewId) => set({ pendingReviewId: reviewId }),
@@ -1668,8 +1719,10 @@ export const useUiStore = create<UiState>()((set, get) => {
     selectIssue: (issue) =>
       set((s) => ({
         selectedIssue: issue,
+        pendingIssueReveal: null,
         interactionEpoch: s.interactionEpoch + 1,
       })),
+    clearPendingIssueReveal: () => set({ pendingIssueReveal: null }),
     selectDiscussion: (discussion) =>
       set((s) => ({
         selectedDiscussion: discussion,
@@ -1756,8 +1809,17 @@ export const useUiStore = create<UiState>()((set, get) => {
       });
     },
     setMcpBrowseOpen: (open) => set({ mcpBrowseOpen: open }),
-    setActivityOpen: (open) => set({ activityOpen: open }),
-    toggleActivity: () => set((s) => ({ activityOpen: !s.activityOpen })),
+    setActivityOpen: (open) => {
+      if (get().activityOpen === open) return;
+      recordDiagnostic(
+        open ? "activity_panel_open_started" : "activity_panel_close_started",
+      );
+      set({ activityOpen: open });
+      recordDiagnostic(
+        open ? "activity_panel_opened" : "activity_panel_closed",
+      );
+    },
+    toggleActivity: () => get().setActivityOpen(!get().activityOpen),
     openReconnect: (target) => set({ reconnectTarget: target }),
     closeReconnect: () => set({ reconnectTarget: null }),
     dismissExpiryNotice: (key) =>

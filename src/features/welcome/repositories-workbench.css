@@ -421,3 +421,240 @@
     max-width: none;
   }
 }
+
+/* Folder Grid is deliberately one level of registered checkout parents. */
+.ge-repositories-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.repository-layout-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.repository-layout-controls button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+}
+.repository-layout-controls svg {
+  width: 15px;
+  height: 15px;
+}
+.repositories-folder-grid {
+  padding: 4px 12px 12px;
+}
+.repositories-folder-group + .repositories-folder-group {
+  margin-top: 12px;
+}
+.repositories-folder-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  min-height: 32px;
+  gap: 7px;
+  padding-inline: 10px;
+  border-radius: var(--ge-control-radius, 7px);
+  background: var(--ge-subtle, var(--muted));
+  color: var(--foreground);
+  font-size: 12px;
+  text-align: start;
+}
+.repositories-folder-heading > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+.repositories-folder-heading > strong {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repositories-folder-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.repositories-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 10px;
+  padding-block: 5px;
+}
+.repositories-grid-card {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  min-height: 54px;
+  border: 1px solid transparent;
+  border-radius: var(--ge-control-radius, 8px);
+  background: var(--ge-surface, var(--card));
+}
+.repositories-grid-card:not(:last-child) {
+  border-block-end: 1px solid transparent;
+}
+.repositories-grid-card:hover {
+  background: color-mix(in oklab, var(--primary) 7%, var(--ge-surface));
+  border-color: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+.repositories-grid-card .repositories-entry {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  padding: 5px 28px 5px 10px;
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+  align-self: stretch;
+}
+.repositories-grid-card .repositories-provider {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  width: 34px;
+  height: 34px;
+}
+.repositories-grid-card .repositories-provider[data-repo-color] {
+  background: color-mix(
+    in oklab,
+    var(--work-tab-project) 11%,
+    var(--ge-surface, var(--card))
+  );
+  color: var(--work-tab-project);
+  border-color: transparent;
+}
+.repositories-grid-card .repositories-provider[data-repo-color] > span {
+  color: inherit;
+}
+.repositories-grid-card .repositories-entry-info {
+  display: block;
+  min-width: 0;
+  grid-column: 2 / -1;
+  grid-row: 1;
+}
+.repositories-grid-card .repositories-repo-meta {
+  display: none;
+}
+.repositories-grid-card .repositories-inline-path {
+  display: none;
+}
+.repositories-grid-card .repositories-path-column {
+  display: none;
+}
+.repositories-grid-card .repositories-branch {
+  display: flex;
+  max-width: none;
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--muted-foreground);
+}
+.repositories-grid-card .repositories-worktree-count {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.repositories-grid-card .repositories-last-opened {
+  display: none;
+}
+.repositories-grid-card .repositories-entry > [role="img"] {
+  display: none;
+}
+.repositories-grid-card .repositories-grid-menu {
+  position: absolute;
+  right: 3px;
+  top: 6px;
+  margin: 0;
+  opacity: 0;
+}
+.repositories-grid-card:hover .repositories-grid-menu,
+.repositories-grid-menu:focus-visible,
+.repositories-grid-menu[data-popup-open],
+.repositories-grid-card:focus-within .repositories-grid-menu {
+  opacity: 1;
+}
+.repositories-folder-grid[data-grid-keyboard="true"]
+  .repositories-grid-card[data-highlighted="true"] {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.repositories-grid-card .repositories-entry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.repositories-grid-editing {
+  color: var(--color-green-600, var(--primary));
+  white-space: nowrap;
+}
+.repositories-grid-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--ge-line, var(--border));
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+@container repo-library (width < 660px) {
+  .repositories-grid-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container repo-library (width < 420px) {
+  .repositories-grid-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.repositories-library-toolbar .ge-repositories-filters {
+  padding: 0;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.repository-layout-controls .ge-overview-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.repositories-folder-heading > .repositories-count {
+  flex: none;
+}
+.repositories-grid-card .repositories-entry > [role="img"] {
+  display: none;
+}
+.repositories-grid-card .repositories-grid-editing {
+  font-size: 10px;
+}
+.repositories-grid-card .repositories-review-default {
+  font-size: 10px;
+  padding: 0 3px;
+}
+@container repo-library (width < 470px) {
+  .repositories-library-toolbar .ge-repositories-filters {
+    margin-inline-start: 0;
+  }
+}
+
+.repositories-grid-card .repositories-grid-default {
+  background: transparent;
+  padding: 0;
+  margin-inline-start: 4px;
+  color: var(--muted-foreground);
+}
+.repositories-grid-card .repositories-grid-editing {
+  color: var(--ge-diff-add-foreground, var(--primary));
+}
+.repositories-grid-card .repositories-grid-menu:focus-visible {
+  opacity: 1;
+}

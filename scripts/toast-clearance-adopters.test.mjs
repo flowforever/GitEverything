@@ -34,8 +34,8 @@ const MOUNTS = {
   "features/issues/RemoteIssueView.tsx": [true],
   "features/pulls/CommitComments.tsx": [true],
   "features/pulls/LocalPrView.tsx": [true],
-  // The loading frame's disabled placeholder box, then the conversation's.
-  "features/pulls/RemotePrView.tsx": [false, true],
+  // The loading frame is now inert placeholders only; the real composer retains clearance.
+  "features/pulls/RemotePrView.tsx": [true],
 };
 
 const COMPOSER = "features/conversations/CommentComposer.tsx";
@@ -353,13 +353,16 @@ test("a docked mount that drops toastClearance fails the check", () => {
   }
 });
 
-test("an exempt mount that passes toastClearance fails the check", () => {
+test("the MR loading frame must not mount an unlisted interactive composer", () => {
   fails(
-    mutate(realSources(), "features/pulls/RemotePrView.tsx", (text) =>
-      text.replace("<CommentComposer\n", "<CommentComposer\n toastClearance\n"),
+    mutate(realSources(), "features/pulls/PrLoadingFrame.tsx", (text) =>
+      text.replace(
+        "      </LoadingRegion>",
+        "      <CommentComposer toastClearance />\n      </LoadingRegion>",
+      ),
     ),
-    "RemotePrView.tsx",
-    "mount 1 passes",
+    "PrLoadingFrame.tsx",
+    "not in MOUNTS",
   );
 });
 

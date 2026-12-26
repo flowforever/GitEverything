@@ -6,6 +6,7 @@ import type {
 
 export const WORK_CATEGORIES = [
   { value: "mine", label: "My Merge Requests" },
+  { value: "watched", label: "Watched" },
   { value: "team", label: "Team Merge Requests" },
   { value: "mentioned", label: "Mentioned Me" },
   { value: "todos", label: "Todos" },
@@ -31,4 +32,24 @@ export function workQueueItems(filters: readonly WorkCustomFilter[]) {
         }))
       : []),
   ]);
+}
+
+/** The list schema belongs to the selected queue, not to expanded or filtered
+ * rows. In particular, collapsing all repositories must never turn an MR
+ * queue (including Mentioned Me) into an issue list. */
+export type WorkListPresentation = {
+  title: "Issue" | "Merge request" | "Pull / merge request";
+  pipeline: boolean;
+};
+
+export function workListPresentation(
+  category: WorkQueueId,
+  sources: { gitlab: boolean; github: boolean },
+): WorkListPresentation {
+  return category === "issues"
+    ? { title: "Issue", pipeline: false }
+    : {
+        title: sources.github ? "Pull / merge request" : "Merge request",
+        pipeline: sources.gitlab,
+      };
 }

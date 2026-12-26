@@ -8,6 +8,7 @@ import {
 } from "react";
 import { ResizeSeparator } from "@/components/resize-separator";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
+import { useRenderedTextCaret } from "@/features/diff/rendered-text-caret";
 import { useDiffRowFocus } from "@/features/diff/row-focus";
 import { useSplitTextSelection } from "@/features/diff/split-text-selection";
 import { useT } from "@/lib/i18n/runtime";
@@ -44,6 +45,7 @@ export function DiffColumns({
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
   useDiffRowFocus(contentRef, mode, focusIdentity);
+  useRenderedTextCaret(contentRef, false, focusIdentity);
   useSplitTextSelection(contentRef, mode === "split");
   const parentSearch = useContext(DiffSearchScope);
   const id = useId();
@@ -90,7 +92,13 @@ export function DiffColumns({
           </span>
         </div>
       )}
-      <div ref={contentRef} data-gd-diff-row-focus className="min-w-0">
+      <div
+        ref={contentRef}
+        data-gd-diff-row-focus
+        tabIndex={0}
+        role="group"
+        className="relative min-w-0 outline-none"
+      >
         <DiffSearchScope value={searchable || parentSearch}>
           {children}
         </DiffSearchScope>

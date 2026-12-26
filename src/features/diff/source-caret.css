@@ -29,3 +29,13 @@
 .gd-numbered-source-code[data-source-trailing-newline]::after {
   content: "\200b";
 }
+
+/* Rendered split Markdown keeps selection painting on the starting side. */
+[data-markdown-selection-side="old"] [data-markdown-text-region="new"],
+[data-markdown-selection-side="new"] [data-markdown-text-region="old"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-flow-current="false"] [data-rendered-text-caret] {
+  display: none;
+}

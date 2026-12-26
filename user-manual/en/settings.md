@@ -18,13 +18,29 @@ The fixed sidebar groups all sections under **Application**, **Git & tools**, **
 
 ## Workspace layout
 
-In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**, **Expanded vertical tabs**, or **Compact vertical tabs**. This updates the same saved preference as the title-bar layout button. Open tabs, current selections and the expanded rail width are retained.
+In **Settings → Appearance → Workspace layout**, select **Horizontal tabs**, **Expanded vertical tabs**, or **Compact vertical tabs**. This updates the same saved preference as the title-bar layout button. Open tabs, current selections and the expanded rail width are retained. Horizontal tabs fit their icon, title and close control; long active MR titles can expand within a cap, and overflowing tabs scroll horizontally.
+
+![Horizontal workspace: short active MR tab fits its title and close control](../assets/screenshots/workspace-horizontal-short-tab.webp)
+
+[Long active MR, dark mode](../assets/screenshots/workspace-horizontal-long-tab-dark.webp)
 
 ## Interface language
 
 In **Settings → Appearance → Interface language**, select **System**, **English**, or **简体中文**. The interface updates once the preference saves; no restart is needed. System selects Simplified Chinese where supported and otherwise uses English. Untranslated app strings stay in English, and the app does not translate native system dialogs, code, branch names, comments, or tool output.
 
-Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. The first group uses identical white and neutral surfaces. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Status colors and the meaning of diff additions and deletions are unchanged.
+Choose one of **30 themes**: ten light themes with different accent colors, ten white-workspace variants with tinted navigation, and ten dark themes. Teal, Indigo, Amber, Rose, and Ink Gray are available in all three groups. Both light groups use identical neutral white workspace, toolbar, file tree, History, table, and border surfaces; only the floating navigation rail is softly tinted in white-workspace variants. The **Classic White · White workspace** variant uses a soft red tint for navigation and retains GitEverything’s original red accent. **Follow system** uses **Classic White** or **Classic Black** until you pick another light or dark theme. Your choices persist across restarts. Dark variants share a neutral dark workspace with their own accent and a soft navigation tint; Slate retains a cool neutral ramp. Status colors and the meaning of diff additions and deletions are unchanged.
+
+![Classic White · White workspace: neutral code and file tree](../assets/screenshots/repo-changes-compact-light-white.webp)
+
+![The same theme in History](../assets/screenshots/repo-history-compact-light-white.webp)
+
+**Dark theme examples**
+
+![MR Changes · Dark](../assets/design-reference-dark/mr-files-compact.webp)
+
+![Repositories · Rose Dark](../assets/screenshots/repositories-rose-dark.webp)
+
+![My Works · Deep Ocean](../assets/screenshots/mywork-deep-ocean-dark.webp)
 
 ![Appearance settings with the theme, Workspace layout, language and zoom controls](../assets/screenshots/core-settings-appearance.webp)
 
@@ -51,6 +67,16 @@ A missing CLI login affects its forge features, but the GitEverything stable upd
 In **Settings → About → Diagnostic logs**, choose **Last 2 hours**, **Last 24 hours**, or a **Custom range** in local time. Select **Generate log report** and review the plain text, then copy it or save a `.txt` file. You can attach the file to a GitHub issue yourself. GitEverything never uploads or attaches it automatically.
 
 The desktop app retains up to 30 days of selected startup, update, UI-error, and code-navigation events, subject to a storage limit. For Go to Definition, Find References, Quick Open, and Peek, diagnostic records include operation and stage codes, outcomes and failure categories, and bounded timing and read counts when available. The report includes timestamps in UTC, app version, and platform. It contains no raw error messages, credentials, paths, repository or symbol names, API request/response bodies, code, or chat content. Reproduce a navigation failure before generating the report so it includes the latest attempt.
+
+## Activity & notifications
+
+Click the **Activity & notifications** bell beside the keyboard-shortcuts icon at the top-right of the window, in Horizontal, Vertical or Compact layout. The unread badge appears only when there are unread notifications; a small spinner indicates an active task. Hovering does not mark notifications read. Click or use the command palette to open the inbox, and press Escape to dismiss it. There is no separate bottom activity bar. The repository’s own **Notifications…** settings remain available in its Tools menu.
+
+![Activity inbox in Vertical My Works](../assets/screenshots/activity-top-vertical.webp)
+
+![Activity inbox in Compact dark Repositories](../assets/screenshots/activity-top-compact.webp)
+
+![Empty inbox stays reachable in Repo Changes](../assets/screenshots/activity-top-repo.webp)
 
 ## Work tab navigation
 

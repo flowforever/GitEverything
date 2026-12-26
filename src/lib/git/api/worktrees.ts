@@ -5,8 +5,16 @@ import { invoke } from "@/lib/tauri/invoke";
  *  repository, or a throwaway mint when that one is unavailable. Returns the
  *  path, or null when one isn't needed/possible (already on that commit, object
  *  not local, or both checkouts failed) — caller uses the repo root. */
-export const gitReviewWorktree = (repoPath: string, sha: string) =>
-  invoke<string | null>("git_review_worktree", { repoPath, sha });
+export const gitReviewWorktree = (
+  repoPath: string,
+  sha: string,
+  forceIsolated?: boolean,
+) =>
+  invoke<string | null>("git_review_worktree", {
+    repoPath,
+    sha,
+    ...(forceIsolated ? { forceIsolated } : {}),
+  });
 
 /** Releases the review workspace: the reused per-repo worktree is unclaimed, a
  *  throwaway mint is removed. Best-effort, idempotent. */

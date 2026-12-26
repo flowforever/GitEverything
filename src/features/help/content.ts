@@ -96,6 +96,10 @@ views and actions you use most. The same Code & history group lets you pin
 action is a compact icon with its full label on hover; VS Code uses its own icon.
 Unpinned tools stay in Tools.
 
+Tab selection uses a single theme-aware glass highlight that follows the selected workspace or detail tab. Content changes quickly without moving the toolbar or code, and menus/dialogs use subtle motion. If your system requests reduced motion or transparency, GitEverything uses the corresponding quieter/opaque presentation.
+
+While GitEverything is loading a workspace, section-shaped neutral placeholders keep the current toolbar and panels in place. Counts, merge status, permissions and data-dependent actions appear only when their reads settle.
+
 The sidebar can still be collapsed in list-and-detail views with the button
 at the end of the toolbar or {{kbd:toggle-sidebar}}. The tabs stay visible.
 Hover or focus the single sidebar icon in the content header to open the same
@@ -159,6 +163,18 @@ The repository list fills the remaining height and scrolls internally. In a narr
 window, the two lists stack. Opening a repository creates its own application tab;
 opening the same checkout again selects its existing tab. My works, Repositories
 and your MR tabs remain available as you switch between repositories.
+
+**Grid** is the default layout. Its cards group registered repositories by
+their actual local parent folder, with responsive columns, branch and linked
+worktree counts. Collapse a folder independently or use the expand/collapse-all
+button. Switch to **List** for the existing owner-grouped rows and recent
+activity. GitEverything remembers your layout and folder collapse choices.
+Pinned checkouts are displayed once in the collapsible **Pinned** group at
+the top in both layouts. Its collapse state is shared and remembered. Search
+temporarily expands matching groups. Click a card to open its checkout;
+hover its actions button or right-click for the same repository and worktree
+menu. Arrow keys move spatially in Grid; {{key:enter}} opens the selected
+checkout and {{key:shift+enter}} opens its main workspace.
 
 **All worktrees** lists linked working trees in your local repositories. Main
 checkouts remain accessible from the repository list on the left. Use **Refresh
@@ -363,16 +379,27 @@ From here:
     label: "My works",
     body: `# My works
 
-**My works** is the GitLab home page shown at startup and when you return from a
+**My works** is the cross-provider home page shown at startup and when you return from a
 repository. Open it at any time with {{kbd:open-my-work}} or the command palette.
 Use **Repositories** to open the repository list, clone a project or create a repo.
 **Settings** and **Help** remain available from the home header.
 
 ## Work queues
 
-Choose a category in the left sidebar. Request rows are grouped by repository.
+Choose a category in the left sidebar. **My Merge Requests** combines GitHub
+pull requests with GitLab merge requests by default. In Settings → General,
+turn off **Include GitHub pull requests in My Works** and save to stop GitHub
+work queries and hide its rows and counts. When GitHub is connected, choose
+**All providers**, **GitHub**, or **GitLab** in the Work provider filter.
+Team labels, custom queues, Mentioned Me, Todos, Issues and Watch MR remain
+GitLab-specific. Request rows are grouped by repository and provider host.
+An incomplete repository group offers **Load more** at its bottom. Each
+click loads up to 200 new matching requests from that repository, with the
+same status and filters; other groups are unchanged. Retry a failed page
+without losing the rows already loaded. The initial discovery list can omit
+repositories; the result count uses + when the initial page is incomplete.
 The title is the primary line; labels, author, state and time help scan each row.
-With the vertical sidebar collapsed, hover over My Works to see its queues.
+In both expanded Vertical and Compact, hover over My Works to see the same Work Queues popover. The page toolbar retains the queue picker; there is no separate disclosure arrow or permanent queue list.
 Move straight or diagonally into the menu to select a queue. Moving away from
 both the icon and menu closes it. Clicking the icon switches to My Works without
 keeping the menu open. Keyboard users can open the queues with Right Arrow.
@@ -387,10 +414,12 @@ keeping the menu open. Keyboard users can open the queues with Right Arrow.
   rename it, change its labels, or remove it.
 - **Mentioned Me** lists MRs with retained GitLab mention records. It includes
   completed mention records and excludes MRs currently assigned to you or listing
-  you as a reviewer.
+  you as a reviewer. It uses the same grouped MR list, columns, status filters,
+  repository expansion and pagination as the other MR queues; the column
+  headers remain stable even when all repository groups are collapsed.
 - **Todos** shows pending GitLab to-dos. **Done** completes that one item; opening
   its target leaves the to-do pending.
-- **Issues** combines open issues you created and open issues assigned to you.
+- **Issues** combines open issues you created and open issues assigned to you. Open a row to activate the matching Repo tab and select the exact issue in its Issues list. If the selected issue is outside the loaded list or filters, it appears as a selected row without rewriting saved filters. Without a verified local checkout, the issue opens in your browser instead.
 
 The lists preload in the background while you use any screen; **Team Merge Requests**
 starts once its labels are configured. Switching categories shows the cached page
@@ -403,14 +432,19 @@ Choose **Open / Merged / Closed** before the search field to filter any MR
 category. **Closed** only shows MRs closed without merging and loads on
 selection. Issues and Todos keep their own scopes.
 
-**Watch MR** accepts a link from a GitLab host you are signed in to. It saves the
-watch locally and includes that MR in My Merge Requests, even when you are not
-assigned or reviewing it. Merged requests appear under **Merged**; requests
-closed without merging appear under **Closed**. Watched lists refresh every
-minute while the app is active.
-Open **Watched merge requests** in the dialog to stop watching a saved link.
+**Watch MR** opens the dedicated **Watched** queue, with the same repository
+groups, search, author/label filters and Open/Merged/Closed states as other MR
+lists. Use **Add Watch** to paste or enter a configured GitLab MR link, verify
+the preview, then explicitly choose **Watch MR**. The popup adds one watch;
+manage saved MRs from the list with **Stop watching** or its row context menu.
+Watched items also appear in My Merge Requests as before. The watch stays local
+and never submits a GitLab review or changes MR membership. A copied qualifying
+MR may open the same prefilled Add Watch popup only after current account and
+complete participant roles prove you are not its author, assignee or reviewer;
+**Not now** and closing never add anything. The clipboard integration setting
+controls this behavior.
 
-The filter narrows the loaded title, repository or number. Use the arrow keys and
+The filter narrows the loaded title, repository or number. Load more continues the same filter within a repository. Use the arrow keys and
 {{key:enter}} in the MR filter to open a row. Todo rows also support arrow-key
 navigation. **Refresh** reloads the background work lists. A note appears when a
 page limit or an unreachable instance may leave
@@ -448,7 +482,7 @@ start a new chat in the current checkout.
 Copy a direct GitLab MR link and launch or switch back to the app to open its
 review tab. The link must come from a connected GitLab host. If the checkout
 isn't connected, the app asks which checkout to use. This does not add the MR to
-your watch list. If your OS asks for clipboard access, allow it to use this
+your watch list automatically. If the current authenticated account is not an author, assignee or reviewer, the verified Add Watch popup may offer an explicit watch. If your OS asks for clipboard access, allow it to use this
 feature. Turn it off under **Settings → General → Open GitLab MR links from the
 clipboard**.
 
@@ -476,10 +510,11 @@ menu also opens its worktrees. **All worktrees** opens a checkout directly, with
 
 {{ai}}**Recent activity** shows repositories with tracked AI edits in the past
 four hours, newest first, and marks live edits separately.{{/ai}} Use
-**Pin repository** from a row menu to keep a checkout under **Pinned**. A
-pinned checkout shown in Recent activity appears only once and moves back to
-Pinned when its activity expires. Other rows sort by name, then path.
-Right-click a repository or worktree tab and choose **Open in New Window**. The Repositories hub stays in the main window. **Move to Main Window** brings the checkout's tab back.
+**Pin repository** from a row menu places a checkout in the **Pinned** group
+at the top. A pinned checkout remains there even during recent activity, retains
+its edit status, and never appears twice. **Unpin repository** returns it to its
+ordinary group. Other rows sort by name, then path.
+Right-click a repository or worktree tab and choose **Open in New Window**. The Repositories hub stays in the main window. The detached repository reuses the same single-row toolbar. The far-right **Move to Main Window** icon brings the checkout's tab back; blank space is the window drag region.
 
 From a row menu, choose **Use as default Review clone** to pick which checkout new inbox reviews
 use for that remote. **Review default** marks that row; without a choice, the
@@ -506,13 +541,12 @@ Review and commit file trees provide **Filter files by path** to narrow visible 
 In all three layouts, a repository name and MR numbers for the same remote
 share a path-based color. The current project tab shows a tinted background.
 Vertical and Compact layouts use a softly tinted floating sidebar, while
-Horizontal keeps tabs in the title bar. The layout switch stays at the top left, after the macOS window controls. In the two vertical layouts, Quick search opens the command palette; User guide and Settings stay at the bottom. Expanded navigation separates Workspace from Open tabs. MR and Repo detail, My Works, and Repositories use an aligned single-row toolbar without duplicate window titles. The full MR title is in Conversation and the tab preview. My Works opens directly to overview cards and the filtered work list. The workbench uses system interface
+Horizontal keeps tabs in the title bar, fitting each tab to its content with a bounded width for long active MR titles. The layout switch stays at the top left, after the macOS window controls. In the two vertical layouts, Quick search opens the command palette; User guide and Settings stay at the bottom. Expanded navigation separates Workspace from Open tabs. MR and Repo detail, My Works, and Repositories use an aligned single-row toolbar without duplicate window titles. The full MR title is in Conversation and the tab preview. My Works opens directly to overview cards and the filtered work list. The workbench uses system interface
 type with monospaced source code. Switching screens replaces the old view
 without overlapping text. Local-only repositories stay neutral.
 
 Right-click an MR tab and select **Open in New Window**, or drag it out of the
-tab strip. Selecting the same MR again focuses its window. Use **Move to Main
-Window** or drag the detached MR label onto the main title bar to dock it.
+tab strip. Selecting the same MR again focuses its window. The detached MR uses the same single-row toolbar without repeating its title. Use the far-right **Move to Main Window** icon (or drag it onto the main title bar) to dock it. The blank drag region moves the window; the full MR title remains in Conversation.
 Finish pending writes, send or remove staged comment images, and let any
 active AI Chat turn finish before moving the review.
 
@@ -814,12 +848,10 @@ A quick scroll stops at the current file's edge. Pause, then start a new outward
 trackpad push at that edge. A small push previews the adjacent file; release
 when **Release to switch** appears to open it. Release earlier or reverse to
 spring back. A line-mode mouse wheel switches after three deliberate notches;
-pixel-mode mouse wheels follow the continuous push behavior. **Diff** / **Full file** is remembered per staged or unstaged
-file while browsing; staging controls still apply to their original side.
+pixel-mode mouse wheels follow the continuous push behavior. **Diff** / **Full file** applies to all compatible files and survives restarts; staging controls still apply to their original side. Continuous Files renders only active or nearby bodies.
 
 Focus the code area and use {{key:space}} for the next change or
-{{key:shift+space}} for the previous one. At the last or first change, the next
-press shows the neighboring file; press again to open it.
+{{key:shift+space}} for the previous one. The shortcut stays within the active file, including rendered Markdown Diff.
 
 - **Syntax highlighting** for most languages, with a per-file **language override** if a
   file is detected wrong (or turn highlighting off). A narrow pane drops the override's
@@ -853,11 +885,11 @@ press shows the neighboring file; press again to open it.
   resized with the arrow keys while focused. Complex blocks may compare as a
   whole. A deleted file defaults to its previous version if available. Images
   load from the selected snapshot; MDX remains an approximate text preview.
-  A single available revision offers only that revision. **Raw** remains the
-  default file view; *Toggle Markdown preview* in the command palette flips it
+  A single available revision offers only that revision. **Diff** is the
+  default view when both versions are available. The last Raw / New / Old / Diff choice survives restarts independently; one available version uses a temporary fallback. *Toggle Markdown preview* in the command palette flips it
   too. Unchanged Markdown defaults to **Preview** and has **Source / Preview** in its file header. Read-only
   source previews show line numbers and long lines scroll horizontally. Click to
-  position the caret, use arrow keys and Shift-selection, and copy without editing. SVG can
+  position the caret in source, code Diff, Full file and rendered Markdown; use arrow keys and Shift-selection, and copy without editing. Split comparisons keep keyboard selection on the clicked Old or New side. SVG can
   switch Text / Image, and image previews show dimensions, transparency and
   fullscreen zoom.
 - Very large diffs are capped (with a **Show full diff** escape hatch) so a huge file
@@ -1869,7 +1901,7 @@ Files outside the changes have an **Unchanged**
 marker and open as read-only source; changing the scope back restores your selected diff.
 If the changes list is incomplete, the marker says **Not in loaded changes**.
 Images have a preview, binary files have a notice, and large text uses a plain source view.
-Changes remembers each file’s **Diff / Full file** choice as you scroll in the same MR revision.
+Changes shares the remembered **Diff / Full file** choice with Repo and compatible Commit Changes.
 
 If a changed GitLab file’s diff was not loaded with the merge request, open it to automatically compare its verified base and head versions without switching branches. The file list fills in verified line counts as the patch becomes available. If the complete comparison is too large, use **Diff** for the recovered changes or **Full file** to read either source version. For files the app cannot compare safely, use **MR Link**.
 
@@ -1940,13 +1972,11 @@ outward push; release when **Release to switch** appears. Release earlier or
 reverse to spring back. A line-mode mouse wheel switches after three
 deliberate notches; pixel-mode mouse wheels follow the same push behavior. The next file opens at the top; the
 previous file opens at the bottom. Only the active
-file header shows all review controls; each file remembers Diff or Full file for
-the same MR revision. In **All files**, opening an unchanged file inserts a
+file header shows all review controls; the Diff / Full file choice is shared across files. In **All files**, opening an unchanged file inserts a
 read-only preview; close it from its header. It isn't part of the MR patch.
 
 Focus the code area and use {{key:space}} for the next change or
-{{key:shift+space}} for the previous one. At the last or first change, the next
-press shows the neighboring file; press again to open it.
+{{key:shift+space}} for the previous one. The shortcut stays within the active file, including rendered Markdown Diff.
 
 {{ai}}The right-hand chat sidebar stays available across Conversation, Changes and
 Review. Choose the **Harness CLI** in its header, then choose a model and thinking
@@ -2859,6 +2889,24 @@ branches themselves are never touched. Both are also in the command palette
 acting on the selected local PR.
 {{ai}}
 ## AI review
+
+The **Review** tab opens **Quick Run**, **Latest Review**, and **Review History**.
+With a CLI provider selected, choose a discovered project/global installed skill
+or run a saved local review prompt. The skill is revalidated in the exact
+isolated review checkout. If it is unavailable there, the run stops rather
+than silently using a different checkout. Suggested prompts from the current
+MR or your saved prompts stay local and editable until you click Run.
+The result shows the real revision, files supplied to the prompt, partial
+diff status and provider output. It cannot claim additional reads or tests
+when they were not reported. A prior free-form result remains readable.
+
+For a retained GitLab MR with exact diff refs, verified structured findings
+appear in **Changes**, including file-tree badges and a closeable Findings
+panel. A finding can be added as a private review draft or prepared as an
+editable MR Chat question. Posting is explicit; stale comparison-bound drafts
+are blocked rather than recollected against a different revision. MR Chat
+does not claim to resume the CLI review's provider session.
+
 
 On any PR (GitHub, or a GitLab MR), run a streamed **code review** or a focused
 **security audit** of its changes
@@ -4899,7 +4947,7 @@ identified separately.
 Manual scrolling, clicking or keyboard navigation pauses the current sequence;
 turn off the switch to stop following subsequent edits. Current additions and
 deletions are briefly emphasized. On macOS/Windows the tray also lists recent
-Worktree activity and new GitLab MRs. Its active-edit mark covers detected or
+Worktree activity and new GitLab MRs in an anchored popover. Active editing Worktrees are pinned above recent history (1h, 4h, Today, 3 days); Merge Requests have their own 24h, 3 days or 1 week selector. The native right-click menu remains available. Edit notifications obey your Agents notification settings. Its active-edit mark covers detected or
 reported edits during the last 15 seconds. Activity may not be available when
 the agent hook is not connected or the edit cannot be matched to a tracked
 checkout. Activity tracking keeps prompts and source code on the same machine.
@@ -5118,8 +5166,9 @@ Sections:
   **System**, **English**, and **简体中文** without a restart. Untranslated app strings
   stay in English; repository data, comments, and tool output are unchanged.
   The ten **Light themes** share white surfaces and differ by accent color.
-  The ten **Light themes with white workspace** keep tinted navigation on a
-  white canvas; **Classic White · White workspace** uses a pale red tint.
+  The ten **Light themes with white workspace** keep only the floating workspace rail gently tinted, with
+  the same neutral white canvas, file trees, History, and table chrome; **Classic White · White workspace** uses a pale red tint.
+  The dark palettes share a calm neutral workspace with distinct accent colors; Slate keeps a cooler neutral ramp.
   **Follow system** uses **Classic White**
   or **Classic Black** until you choose a theme of that kind. It remembers the
   last light and dark choices independently, including after restarting. Themes
@@ -5141,7 +5190,7 @@ Sections:
   that agent sessions can opt into.
 - **Automations** — AI actions that run on triggers.
 {{/ai}}- **Notifications** — pick, for each source, where its events land: a row in the
-  header's **Activity & notifications** bell, an OS notification, both, or neither (a
+  top-right **Activity & notifications** bell, an OS notification, both, or neither (a
   source with both boxes clear records nothing, and a result outside a source's
   **Notify on** choice stays quiet too). OS notifications are sent only while the
   window isn't focused{{ai}}, apart from **Agent tasks finish**, which pings even while
@@ -5165,6 +5214,10 @@ Sections:
   *Notification settings* and *Repository notification settings* in the command
   palette open each directly, and the repo **⋮** menu's **Notifications…**
   opens the current repository's overrides.
+  The single bell stays beside the keyboard-shortcuts icon at the top-right of
+  the application in Horizontal, Vertical and Compact layouts, including Settings
+  and Help. Its badge is shown only for unread notifications; hover never marks
+  them read. Clicking opens the history downward without a bottom activity strip.
   The bell is a persistent, click-to-open history (it survives a restart) so a finished
   review or a PR update is never a missed moment. Open it from the command palette
   ({{kbd:command-palette}} → *Activity & notifications*), click an entry to jump
@@ -5241,7 +5294,7 @@ Sections:
 
 ## Local Agent integrations
 
-In **Settings → Agent integrations**, connect Codex or Claude Code and select repositories manually, or switch on **Automatically track added repositories** to include the repositories in your GitEverything list and their linked worktrees. The switch is off by default, and turning it off restores your manual selections. Events outside the list do not add repositories. Review and trust the Codex hook in Codex first. **Worktrees** shows activity per checkout; **Changes** distinguishes edits in progress from matching Git changes. Repository tabs show a static editing indicator. Expand the activity in **Changes** to open a verified file diff or use **Open Codex session** to open the recorded conversation in Codex. Shell-observed changes are labelled separately from an agent-reported edit. **Follow latest** is on by default and opens newly confirmed files one at a time, with a short pause between them. The open working-tree diff briefly emphasizes its added and deleted lines, without animating unchanged lines or changing the meaning of the diff colours. Click, scroll, or use the keyboard to stop the current sequence without turning off **Follow latest**. The next new batch follows automatically; use the switch to turn it off. Source code and prompts stay on the same machine. On macOS and Windows, left-click or right-click the tray icon to open the same menu. Select an editing worktree to open its **Changes**. The menu also groups newly created open GitLab MRs from **My Merge Requests** and **Team Merge Requests**; choose **24h** for 24 hours, three days, or one week. A dot means an active edit or an edit reported or observed within the last 15 seconds. The MR time filter and **Open GitEverything** remain available even when there are no entries. Automatic setup on Windows is available for Codex.
+In **Settings → Agent integrations**, connect Codex or Claude Code and select repositories manually, or switch on **Automatically track added repositories** to include the repositories in your GitEverything list and their linked worktrees. The switch is off by default, and turning it off restores your manual selections. Events outside the list do not add repositories. Review and trust the Codex hook in Codex first. **Worktrees** shows activity per checkout; **Changes** distinguishes edits in progress from matching Git changes. Repository tabs show a static editing indicator. Expand the activity in **Changes** to open a verified file diff or use **Open Codex session** to open the recorded conversation in Codex. Shell-observed changes are labelled separately from an agent-reported edit. **Follow latest** is on by default and opens newly confirmed files one at a time, with a short pause between them. The open working-tree diff briefly emphasizes its added and deleted lines, without animating unchanged lines or changing the meaning of the diff colours. Click, scroll, or use the keyboard to stop the current sequence without turning off **Follow latest**. The next new batch follows automatically; use the switch to turn it off. Source code and prompts stay on the same machine. On macOS and Windows, left-click the tray icon for the activity popover, or right-click for the native menu. Select an active or recent Worktree to open its **Changes**. Active edits are pinned at the top regardless of the history range. Recent Worktrees can show **1h**, **4h**, **Today** (local midnight) or **3 days** of recorded activity; history is collected on this machine as tracking occurs, not reconstructed retroactively. Newly created open GitLab MRs from **My Merge Requests** and **Team Merge Requests** have their own **24h**, **3 days**, or **1 week** range. A dot means an active edit or an edit reported or observed within the last 15 seconds. The existing Agents notification preferences govern edit-wave notifications. **Open GitEverything** remains available even when there are no entries. Automatic setup on Windows is available for Codex.
 
 ## Staying up to date
 

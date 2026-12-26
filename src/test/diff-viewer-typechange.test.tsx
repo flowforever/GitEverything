@@ -213,13 +213,19 @@ describe("full file inside local changes", () => {
       expect(unifiedLineHidden(1)).toBe(true);
       expect(unifiedLineHidden(22)).toBe(true);
       await userEvent.click(toggle);
-      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       expect(rendered?.hasExpandSplitAll).toBe(true);
       expect(unifiedLineHidden(1)).toBe(false);
       expect(unifiedLineHidden(22)).toBe(false);
       expect(screen.getByText(LINE_STAGING_HINT)).toBeInTheDocument();
-      await userEvent.click(toggle);
-      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await userEvent.click(screen.getByRole("button", { name: "Diff" }));
+      expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
       expect(unifiedLineHidden(1)).toBe(true);
       expect(unifiedLineHidden(22)).toBe(true);
       expect(vi.mocked(gitFileBase64).mock.calls.map(([, rev]) => rev)).toEqual(
@@ -230,7 +236,7 @@ describe("full file inside local changes", () => {
   );
 });
 
-it("uses shared file paging and retains Full file independently for index and worktree", async () => {
+it("uses shared file paging and shares Full file across index and worktree", async () => {
   vi.mocked(gitStatus).mockResolvedValue({
     branch: { name: "main", detached: false, oid: null, upstream: null },
     entries: [{ path: "x", staged: "modified", unstaged: "modified" }],
@@ -288,13 +294,13 @@ it("uses shared file paging and retains Full file independently for index and wo
   expect(within(header).getByText("Unstaged")).toBeVisible();
   expect(
     await within(header).findByRole("button", { name: "Full file" }),
-  ).toHaveAttribute("aria-pressed", "false");
+  ).toHaveAttribute("aria-pressed", "true");
   act(() => useUiStore.getState().selectFile(staged));
   expect(
     await within(header).findByRole("button", { name: "Full file" }),
   ).toHaveAttribute("aria-pressed", "true");
 });
-it("confirms keyboard paging between staged and unstaged copies without staging", async () => {
+it("keeps keyboard navigation within the selected staged copy", async () => {
   const staged = { path: "x", staged: true, untracked: false };
   const unstaged = { path: "x", staged: false, untracked: false };
   useUiStore.setState({ selectedFile: staged });
@@ -318,17 +324,12 @@ it("confirms keyboard paging between staged and unstaged copies without staging"
   });
   viewport.focus();
   await userEvent.keyboard("[Space]");
-  expect(
-    within(screen.getByRole("group", { name: "Change navigation" })).getByRole(
-      "status",
-    ),
-  ).toHaveTextContent("Unstaged · x");
   expect(useUiStore.getState().selectedFile).toEqual(staged);
   await userEvent.keyboard("[Space]");
-  expect(useUiStore.getState().selectedFile).toEqual(unstaged);
+  expect(useUiStore.getState().selectedFile).toEqual(staged);
   expect(gitApplyPartial).not.toHaveBeenCalled();
   expect(
-    await within(viewport).findByRole("button", { name: "Stage hunk" }),
+    await within(viewport).findByRole("button", { name: "Unstage hunk" }),
   ).toBeVisible();
 });
 

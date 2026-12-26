@@ -1,0 +1,1 @@
+- Add a dedicated Watched MR queue with the shared MR list and an add-only verified-link popup. Clipboard MR suggestions require complete authenticated nonparticipant evidence and an explicit Watch action.

@@ -130,6 +130,7 @@ export const CHANGES_VIEW_MODES = ["list", "tree"] as const;
 export const EDIT_HISTORY_ORDERS = ["newest-first", "oldest-first"] as const;
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  myWorkIncludeGitHub: true,
   myWorkTeamLabels: [],
   myWorkCustomFilters: [],
   myWorkWatchedMergeRequests: [],
@@ -629,6 +630,10 @@ export function healLoadedSettings(
         }
       : {}),
     notifications: healNotifications(stored?.notifications),
+    myWorkIncludeGitHub:
+      typeof stored?.myWorkIncludeGitHub === "boolean"
+        ? stored.myWorkIncludeGitHub
+        : true,
     myWorkTeamLabels: Array.isArray(stored?.myWorkTeamLabels)
       ? [
           ...new Set(

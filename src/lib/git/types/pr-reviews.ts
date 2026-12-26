@@ -1,4 +1,5 @@
 import type { ForgeUserRef } from "./forge";
+import type { GitLabReviewDiffRefs } from "./prs";
 
 /** When the viewer last reviewed a PR, against when the PR last changed — the
  *  review-state grouping compares the two to split "reviewed" from "needs another
@@ -29,6 +30,7 @@ export interface DraftCommentIn {
   /** First line of a multi-line range (1-based); omitted for a single line. */
   startLine?: number;
   body: string;
+  aiReviewExpectedRefs?: GitLabReviewDiffRefs;
 }
 
 /** The outcome of submitting a batch review: how many draft comments posted out

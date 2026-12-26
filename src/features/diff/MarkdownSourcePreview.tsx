@@ -20,6 +20,7 @@ import {
   MARKDOWN_SOURCE_REQUEST,
   PREVIEW_MAX_CHARS,
 } from "./markdown-preview";
+import { MarkdownTextCaret } from "./rendered-text-caret";
 
 /** The file viewers supply already-read text, so switching views cannot change
  *  the selected worktree or MR revision, or fetch a different copy of the file. */
@@ -130,22 +131,26 @@ export function MarkdownSourcePreview({
               </InfoNote>
             )}
             <div data-find-source="rendered">
-              <Markdown
-                flowcharts={{
-                  diagramLabel: t("Mermaid flowchart"),
-                  sourceNotice: t(
-                    "This diagram could not be rendered. Showing source.",
-                  ),
-                }}
-                repoImages={{
-                  repoPath,
-                  rev,
-                  baseDir: repoDocBaseDir(path),
-                  refreshKey,
-                }}
+              <MarkdownTextCaret
+                identity={JSON.stringify([repoPath, rev, path])}
               >
-                {cleaned}
-              </Markdown>
+                <Markdown
+                  flowcharts={{
+                    diagramLabel: t("Mermaid flowchart"),
+                    sourceNotice: t(
+                      "This diagram could not be rendered. Showing source.",
+                    ),
+                  }}
+                  repoImages={{
+                    repoPath,
+                    rev,
+                    baseDir: repoDocBaseDir(path),
+                    refreshKey,
+                  }}
+                >
+                  {cleaned}
+                </Markdown>
+              </MarkdownTextCaret>
             </div>
           </div>
         )}

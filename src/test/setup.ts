@@ -11,7 +11,11 @@ declare global {
 // hooks, which `globals: false` withholds; without the flag React stays silent
 // about updates that land outside act().
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.removeItem("gitdesktop.review.file-view.v1");
+  window.localStorage.removeItem("gitdesktop.review.markdown-view.v1");
+});
 
 // view-transition.ts reads matchMedia at module load, and jsdom has none.
 window.matchMedia ??= (query: string): MediaQueryList => ({

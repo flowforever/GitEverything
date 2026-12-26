@@ -478,6 +478,11 @@ function PrCommitFileDiffSlot({
       repoPath={repoPath}
       previewRev={previewRev}
       previewOldRev={previewOldRev}
+      contentRevs={
+        previewRev && previewOldRev
+          ? { oldRev: previewOldRev, newRev: previewRev }
+          : undefined
+      }
       anchorCommit={sha}
       lineAnchors={lineAnchors}
       lineWidget={lineWidget}

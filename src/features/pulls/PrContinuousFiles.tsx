@@ -318,10 +318,48 @@ function PrFileFlow({
   const elements = useRef(new Map<string, HTMLElement>());
   const committed = useRef(0);
   const previousFollow = useRef(follow);
-  const lock = useRef<{ path: string; until: number } | null>(null);
+  const lock = useRef<{
+    path: string;
+    until: number;
+    alignHeader?: boolean;
+    headerLanded?: boolean;
+  } | null>(null);
   const measured = useRef(new Map<string, number>());
+  const requestVisibilityRead = useRef<(() => void) | null>(null);
+  const hydrationAnchor = useRef<{ path: string; relative: number } | null>(
+    null,
+  );
   const keyboard = useChangeFileNavigation(rows, active, onVisible);
   const keyboardArrival = keyboard.arrival;
+  // Once a tree jump first reaches its chosen header, retain that exact
+  // header through placeholder swaps and delayed body measurement. The
+  // observer can be recreated by the same React commit that moved the card,
+  // so relying only on a prior ResizeObserver position loses this anchor.
+  // Wheel, touch, pointer and keyboard takeover still clear the lock below.
+  const retainLandedHeader = useCallback(
+    (host: HTMLElement) => {
+      const request = lock.current;
+      if (!request?.alignHeader || performance.now() >= request.until)
+        return false;
+      const target = elements.current.get(request.path);
+      if (!target) return false;
+      const delta =
+        target.getBoundingClientRect().top -
+        host.getBoundingClientRect().top -
+        stickyInset;
+      if (!request.headerLanded && Math.abs(delta) < 15)
+        request.headerLanded = true;
+      if (!request.headerLanded) return false;
+      const top = Math.max(
+        0,
+        Math.min(host.scrollHeight - host.clientHeight, host.scrollTop + delta),
+      );
+      if (Math.abs(top - host.scrollTop) > 1)
+        host.scrollTo({ top, behavior: "instant" });
+      return true;
+    },
+    [stickyInset],
+  );
 
   // A keyboard switch isn't a scroll-driven selection. Put its file on the
   // sticky line now; the hunk navigator will land on a line once it renders.
@@ -368,12 +406,42 @@ function PrFileFlow({
     return () => resize.disconnect();
   }, [scrollRef]);
 
-  const order = useMemo(() => rows.map((row) => row.path), [rows]);
+  // Stats or renderer status updates can replace row objects without changing
+  // the order. Keep observers and a pending explicit jump alive for that case.
+  const orderKey = JSON.stringify(rows.map((row) => row.path));
+  const order = useMemo(() => JSON.parse(orderKey) as string[], [orderKey]);
   useEffect(() => {
     const host = scrollRef.current;
     if (!host || !window.IntersectionObserver) return;
     const observer = new IntersectionObserver(
       (entries) => {
+        // Capture the card actually at the sticky line before React replaces
+        // neighboring placeholders. The selected-file state may lag a wheel.
+        let candidate: typeof hydrationAnchor.current = null;
+        if (
+          host.clientHeight &&
+          (!lock.current || performance.now() >= lock.current.until)
+        ) {
+          const top = host.getBoundingClientRect().top + stickyInset + 1;
+          let lo = 0,
+            hi = host.children.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (host.children[mid].getBoundingClientRect().top <= top)
+              lo = mid + 1;
+            else hi = mid;
+          }
+          const node = host.children[Math.max(0, lo - 1)] as
+            | HTMLElement
+            | undefined;
+          if (node?.dataset.reviewFlowPath)
+            candidate = {
+              path: node.dataset.reviewFlowPath,
+              relative:
+                node.getBoundingClientRect().top -
+                host.getBoundingClientRect().top,
+            };
+        }
         setNearby((previous) => {
           const next = new Set(previous);
           for (const entry of entries) {
@@ -382,16 +450,22 @@ function PrFileFlow({
             if (!path) continue;
             if (entry.isIntersecting) next.add(path);
             else {
-              if (node.contains(document.activeElement)) continue;
-              if (node.dataset.reviewFlowBody === "true")
+              if (
+                node.dataset.reviewFlowBody === "true" &&
+                !node.querySelector("[data-review-file-loading]") &&
+                node.offsetHeight > 0
+              )
                 measured.current.set(path, node.offsetHeight);
               next.delete(path);
             }
           }
-          return next.size === previous.size &&
+          if (
+            next.size === previous.size &&
             [...next].every((path) => previous.has(path))
-            ? previous
-            : next;
+          )
+            return previous;
+          hydrationAnchor.current = candidate;
+          return next;
         });
       },
       { root: host, rootMargin: "160px 0px" },
@@ -401,7 +475,101 @@ function PrFileFlow({
       if (node) observer.observe(node);
     }
     return () => observer.disconnect();
-  }, [order, scrollRef]);
+  }, [order, scrollRef, stickyInset]);
+
+  useLayoutEffect(() => {
+    const anchor = hydrationAnchor.current;
+    hydrationAnchor.current = null;
+    const host = scrollRef.current;
+    const node = anchor && elements.current.get(anchor.path);
+    if (
+      !host ||
+      retainLandedHeader(host) ||
+      !node ||
+      !anchor ||
+      (lock.current && performance.now() < lock.current.until)
+    )
+      return;
+    const change =
+      node.getBoundingClientRect().top -
+      host.getBoundingClientRect().top -
+      anchor.relative;
+    if (Math.abs(change) > 1) host.scrollTop += change;
+  });
+
+  // Preserve the actual active card position when earlier lazy bodies grow.
+  // Native anchoring is disabled just for this flow, because sticky headings
+  // and replacement bodies can make its selected anchor a different card.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe newly mounted nearby bodies
+  useLayoutEffect(() => {
+    const host = scrollRef.current;
+    if (!host || !window.ResizeObserver) return;
+    const activeNode = active ? elements.current.get(active) : null;
+    const top = () =>
+      activeNode
+        ? host.scrollTop +
+          activeNode.getBoundingClientRect().top -
+          host.getBoundingClientRect().top
+        : null;
+    let lastTop = top();
+    let lastHeight = activeNode?.getBoundingClientRect().height ?? 0;
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const node = target as HTMLElement;
+        const path = node.dataset.reviewFlowPath;
+        if (
+          path &&
+          node.dataset.reviewFlowBody === "true" &&
+          !node.querySelector("[data-review-file-loading]") &&
+          node.offsetHeight > 0
+        )
+          measured.current.set(path, node.offsetHeight);
+      }
+      const nextTop = top();
+      // Using the previous absolute position at the *current* scroll offset
+      // distinguishes hydration growth from a user wheel that already left
+      // this card. Never pull the user back to a card they scrolled past.
+      const priorRelative = lastTop === null ? null : lastTop - host.scrollTop;
+      const locked = Boolean(
+        lock.current && performance.now() < lock.current.until,
+      );
+      const alignedLockedTarget =
+        locked &&
+        lock.current?.path === active &&
+        (lock.current.alignHeader ||
+          (priorRelative !== null &&
+            Math.abs(priorRelative - stickyInset) < 40));
+      if (
+        !retainLandedHeader(host) &&
+        nextTop !== null &&
+        lastTop !== null &&
+        priorRelative !== null &&
+        priorRelative < host.clientHeight &&
+        priorRelative + lastHeight > stickyInset &&
+        host.scrollTop > 0 &&
+        (!locked || alignedLockedTarget) &&
+        Math.abs(nextTop - lastTop) > 1
+      ) {
+        host.scrollTop += nextTop - lastTop;
+      }
+      lastTop = nextTop;
+      lastHeight = activeNode?.getBoundingClientRect().height ?? 0;
+      requestVisibilityRead.current?.();
+    });
+    // Only observe mounted bodies and earlier placeholders affected by hydration.
+    for (const node of elements.current.values()) {
+      if (node.dataset.reviewFlowBody === "true") observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, [
+    active,
+    nearby,
+    retained,
+    order,
+    scrollRef,
+    stickyInset,
+    retainLandedHeader,
+  ]);
 
   useLayoutEffect(() => {
     const host = scrollRef.current;
@@ -426,7 +594,11 @@ function PrFileFlow({
     const animate = !jump.instant && !reduced;
     const delta = distance();
     const end = host.scrollTop + delta;
-    const request = { path: jump.path, until: performance.now() + 850 };
+    const request = {
+      path: jump.path,
+      until: performance.now() + 1800,
+      alignHeader: true,
+    };
     lock.current = request;
     let frame = 0;
     if (animate && Math.abs(delta) > host.clientHeight * 2) {
@@ -445,11 +617,10 @@ function PrFileFlow({
       });
     } else
       host.scrollTo?.({ top: end, behavior: animate ? "smooth" : "instant" });
-    if (jump.instant) return;
     // Decoding or highlighting a nearby file can change the height above this
     // heading after the first scroll. Align again briefly, unless the user
     // takes control. Line-specific jumps have their own exact landing.
-    const timers = [animate ? 340 : 100, 610].map((delay) =>
+    const timers = [animate ? 340 : 100, 610, 1300].map((delay) =>
       window.setTimeout(() => {
         if (lock.current !== request || !target.isConnected) return;
         const delta = distance();
@@ -531,13 +702,31 @@ function PrFileFlow({
         if (nodes[mid].getBoundingClientRect().top <= top) lo = mid + 1;
         else hi = mid;
       }
-      const node = nodes[Math.max(0, lo - 1)] as HTMLElement | undefined;
+      let node = nodes[Math.max(0, lo - 1)] as HTMLElement | undefined;
+      const next = nodes[lo] as HTMLElement | undefined;
+      // If only the preceding card's sticky heading/tail is at the viewport
+      // edge, the next card owns the actual visible content and controls.
+      const headerHeight =
+        node
+          ?.querySelector("[data-review-file-header]")
+          ?.getBoundingClientRect().height ?? 0;
+      if (
+        node &&
+        next &&
+        node !== next &&
+        node.getBoundingClientRect().bottom <= top + headerHeight
+      )
+        node = next;
       const path = node?.dataset.reviewFlowPath;
       if (path) visible(path);
     };
     const onScroll = () => {
+      retainLandedHeader(host);
       if (!frame) frame = requestAnimationFrame(read);
     };
+    // Lazy data and syntax rows can change the active card without a native
+    // scroll event. Re-read on mounted body ResizeObserver callbacks too.
+    requestVisibilityRead.current = onScroll;
     host.addEventListener("scroll", onScroll, { passive: true });
     host.addEventListener("wheel", cancel, { passive: true });
     host.addEventListener("touchstart", cancel, { passive: true });
@@ -545,13 +734,15 @@ function PrFileFlow({
     host.addEventListener("keydown", cancel);
     return () => {
       cancelAnimationFrame(frame);
+      if (requestVisibilityRead.current === onScroll)
+        requestVisibilityRead.current = null;
       host.removeEventListener("scroll", onScroll);
       host.removeEventListener("wheel", cancel);
       host.removeEventListener("touchstart", cancel);
       host.removeEventListener("pointerdown", cancel);
       host.removeEventListener("keydown", cancel);
     };
-  }, [scrollRef, stickyInset]);
+  }, [scrollRef, stickyInset, retainLandedHeader]);
 
   function scrollToChange(path: string, target: HTMLElement) {
     const host = scrollRef.current;
@@ -599,7 +790,9 @@ function PrFileFlow({
         const path =
           event.target.closest<HTMLElement>("[data-review-flow-path]")?.dataset
             .reviewFlowPath ?? null;
-        setRetained(path);
+        setRetained(
+          event.target.closest("[data-review-file-header]") ? null : path,
+        );
       }}
       onBlurCapture={(event) => {
         if (
@@ -617,7 +810,14 @@ function PrFileFlow({
           nearby.has(row.path) ||
           retained === row.path ||
           (active === null && index === 0);
-        const remembered = measured.current.get(row.path);
+        const estimated = Math.max(
+          200,
+          Math.min(
+            1200,
+            36 + ((row.additions ?? 0) + (row.deletions ?? 0)) * 20,
+          ),
+        );
+        const remembered = measured.current.get(row.path) ?? estimated;
         return (
           <section
             key={row.path}
@@ -630,12 +830,9 @@ function PrFileFlow({
             data-flow-current={current}
             className="review-continuous-card"
             style={
-              !draw
-                ? {
-                    minBlockSize:
-                      remembered ?? (follow ? 200 : Math.max(200, viewport)),
-                  }
-                : undefined
+              {
+                "--review-flow-placeholder": `${remembered}px`,
+              } as CSSProperties
             }
           >
             <ReviewFileHeader

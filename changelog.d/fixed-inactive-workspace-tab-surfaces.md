@@ -1,0 +1,1 @@
+- Keep inactive workspace tabs transparent and use the same selected style for My Work, Repositories, and open documents.

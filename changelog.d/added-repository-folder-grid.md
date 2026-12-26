@@ -1,0 +1,1 @@
+- Repositories now defaults to a responsive Folder Grid of local checkouts. Switch between the remembered Grid and List layouts, collapse folders individually or together, and use the same checkout, pin and worktree actions with mouse or keyboard.

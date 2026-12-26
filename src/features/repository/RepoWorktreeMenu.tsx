@@ -8,6 +8,10 @@ import { type ReactNode, useState } from "react";
 import { PathText } from "@/components/path-text";
 import { Button } from "@/components/ui/button";
 import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from "@/components/ui/context-menu";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -28,6 +32,7 @@ export function RepoWorktreeMenu({
   disabled = false,
   workbenchActions,
   showLabel = false,
+  className,
   compactHeaderLabel = false,
 }: {
   repoPath: string;
@@ -37,6 +42,7 @@ export function RepoWorktreeMenu({
   disabled?: boolean;
   workbenchActions?: ReactNode;
   showLabel?: boolean;
+  className?: string;
   compactHeaderLabel?: boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -78,7 +84,7 @@ export function RepoWorktreeMenu({
           <Button
             variant={showLabel ? "outline" : "ghost"}
             size="sm"
-            className="mr-1 h-7 gap-1 px-1.5"
+            className={`mr-1 h-7 gap-1 px-1.5 ${className ?? ""}`}
             aria-label={`${workbenchActions ? "Actions" : "Worktrees"} for ${repoName}`}
             title={`${workbenchActions ? "Actions" : "Worktrees"} for ${repoName}`}
             disabled={disabled}
@@ -133,92 +139,152 @@ export function RepoWorktreeMenu({
             />
           </div>
         )}
-        {snapshot === null ? (
-          worktrees.isError ? (
-            <>
-              <p className="px-2 py-2 text-xs text-muted-foreground">
-                Couldn't load worktrees.
-              </p>
-              <DropdownMenuItem
-                closeOnClick={false}
-                onClick={() => void worktrees.refetch()}
-              >
-                Retry
-              </DropdownMenuItem>
-            </>
-          ) : (
-            <p
-              role="status"
-              className="px-2 py-2 text-xs text-muted-foreground"
-            >
-              Loading worktrees…
-            </p>
-          )
-        ) : snapshot.length === 0 ? (
-          <p className="px-2 py-2 text-xs text-muted-foreground">
-            No worktrees found.
-          </p>
-        ) : (
-          snapshot
-            .filter(
-              (tree) =>
-                !showLabel ||
-                `${tree.branch ?? ""} ${tree.path}`
-                  .toLowerCase()
-                  .includes(search.trim().toLowerCase()),
-            )
-            .map((tree) => {
-              const current = showLabel && sameCheckout(repoPath, tree.path);
-              const bare = isBareMainRow(tree);
-              const label = bare
-                ? "Bare repository"
-                : tree.isMain
-                  ? "Main workspace"
-                  : tree.isDetached
-                    ? "Detached HEAD"
-                    : tree.branch || "Worktree";
-              return (
-                <DropdownMenuItem
-                  key={tree.path}
-                  disabled={disabled || bare || current}
-                  title={
-                    bare
-                      ? "A bare repository has no workspace to open"
-                      : tree.path
-                  }
-                  onClick={() => {
-                    if (!disabled && !bare) onSelectPath(tree.path);
-                  }}
-                >
-                  {tree.isMain ? (
-                    <FolderIcon aria-hidden className="size-3.5 shrink-0" />
-                  ) : (
-                    <TreeStructureIcon
-                      aria-hidden
-                      className="size-3.5 shrink-0"
-                    />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs">
-                      {label}
-                      {current ? " · Current" : ""}
-                      {tree.isMain && tree.branch && (
-                        <span className="text-muted-foreground">
-                          {" "}
-                          · {tree.branch}
-                        </span>
-                      )}
-                    </span>
-                    <PathText
-                      path={tree.path}
-                      className="text-[11px] text-muted-foreground"
-                    />
-                  </span>
-                </DropdownMenuItem>
-              );
-            })
-        )}
+        <WorktreeItems
+          snapshot={snapshot}
+          worktrees={worktrees}
+          search={search}
+          showLabel={showLabel}
+          repoPath={repoPath}
+          disabled={disabled}
+          onSelectPath={onSelectPath}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function WorktreeItems({
+  snapshot,
+  worktrees,
+  search,
+  showLabel,
+  repoPath,
+  disabled,
+  onSelectPath,
+  context = false,
+}: {
+  snapshot: UserWorktree[] | null;
+  worktrees: ReturnType<typeof useUserWorktreesPeek>;
+  search: string;
+  showLabel: boolean;
+  repoPath: string;
+  disabled: boolean;
+  onSelectPath: (path: string) => void;
+  context?: boolean;
+}) {
+  const Item = context ? ContextMenuItem : DropdownMenuItem;
+  return snapshot === null ? (
+    worktrees.isError ? (
+      <>
+        <p className="px-2 py-2 text-xs text-muted-foreground">
+          Couldn't load worktrees.
+        </p>
+        <Item closeOnClick={false} onClick={() => void worktrees.refetch()}>
+          Retry
+        </Item>
+      </>
+    ) : (
+      <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+        Loading worktrees…
+      </p>
+    )
+  ) : snapshot.length === 0 ? (
+    <p className="px-2 py-2 text-xs text-muted-foreground">
+      No worktrees found.
+    </p>
+  ) : (
+    snapshot
+      .filter(
+        (tree) =>
+          !showLabel ||
+          `${tree.branch ?? ""} ${tree.path}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase()),
+      )
+      .map((tree) => {
+        const current = showLabel && sameCheckout(repoPath, tree.path);
+        const bare = isBareMainRow(tree);
+        const label = bare
+          ? "Bare repository"
+          : tree.isMain
+            ? "Main workspace"
+            : tree.isDetached
+              ? "Detached HEAD"
+              : tree.branch || "Worktree";
+        return (
+          <Item
+            key={tree.path}
+            disabled={disabled || bare || current}
+            title={
+              bare ? "A bare repository has no workspace to open" : tree.path
+            }
+            onClick={() => {
+              if (!disabled && !bare) onSelectPath(tree.path);
+            }}
+          >
+            {tree.isMain ? (
+              <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+            ) : (
+              <TreeStructureIcon aria-hidden className="size-3.5 shrink-0" />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs">
+                {label}
+                {current ? " · Current" : ""}
+                {tree.isMain && tree.branch && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {tree.branch}
+                  </span>
+                )}
+              </span>
+              <PathText
+                path={tree.path}
+                className="text-[11px] text-muted-foreground"
+              />
+            </span>
+          </Item>
+        );
+      })
+  );
+}
+
+export function RepoContextWorktreeItems({
+  repoPath,
+  enabled,
+  disabled,
+  onSelectPath,
+}: {
+  repoPath: string;
+  enabled: boolean;
+  disabled: boolean;
+  onSelectPath: (path: string) => void;
+}) {
+  const worktrees = useUserWorktreesPeek(repoPath, enabled);
+  const [snapshot, setSnapshot] = useState<UserWorktree[] | null>(null);
+  if (enabled && snapshot === null && worktrees.data !== undefined) {
+    setSnapshot(
+      worktrees.data.filter((tree) => !isSessionBranchName(tree.branch)),
+    );
+  } else if (!enabled && snapshot !== null) {
+    setSnapshot(null);
+  }
+  return (
+    <>
+      <ContextMenuSeparator />
+      <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+        Open worktree
+      </p>
+      <WorktreeItems
+        snapshot={snapshot}
+        worktrees={worktrees}
+        search=""
+        showLabel={false}
+        repoPath={repoPath}
+        disabled={disabled}
+        onSelectPath={onSelectPath}
+        context
+      />
+    </>
   );
 }

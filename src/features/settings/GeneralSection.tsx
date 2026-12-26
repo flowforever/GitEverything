@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { PRIVACY_POLICY_URL, resetAnalyticsId } from "@/lib/analytics";
 import { useAutomations } from "@/lib/automations/queries";
 import { anyAutomationEnabled } from "@/lib/automations/types";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { withForm } from "@/lib/form";
 import { useT } from "@/lib/i18n/runtime";
 import type { AUTO_FETCH_INTERVALS } from "@/lib/settings/api";
@@ -94,6 +95,25 @@ export const GeneralSection = withForm({
               </ToggleRow>
             )}
           </form.AppField>
+          <form.AppField name="myWorkIncludeGitHub">
+            {(field) => (
+              <ToggleRow
+                label={t("Include GitHub pull requests in My Works")}
+                checked={field.state.value}
+                onCheckedChange={(value) => {
+                  recordDiagnostic("github_work_preference_requested");
+                  field.handleChange(value);
+                }}
+                onBlur={field.handleBlur}
+              >
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "Combine GitHub pull requests with GitLab merge requests. Turn off to exclude GitHub from My Works and stop its queries.",
+                  )}
+                </p>
+              </ToggleRow>
+            )}
+          </form.AppField>
           <form.AppField name="openClipboardMergeRequests">
             {(field) => (
               <ToggleRow
@@ -105,7 +125,10 @@ export const GeneralSection = withForm({
                 <p className="text-xs text-muted-foreground">
                   Checks the clipboard on startup and when the window regains
                   focus. Only opens direct merge request links from your
-                  connected GitLab hosts. Your OS may ask for clipboard access.
+                  connected GitLab hosts. If verified participant roles show you
+                  are not involved, it can offer the Add Watch popup. Watching
+                  always requires confirmation. Your OS may ask for clipboard
+                  access.
                 </p>
               </ToggleRow>
             )}

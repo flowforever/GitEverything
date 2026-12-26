@@ -55,13 +55,15 @@ describe("GitEverything themes", () => {
     expect(nextTheme("ink-gray-dark")).toBe("system");
   });
 
-  it("tints the real repository rail, not the full-width MR list", () => {
+  it("does not propagate a tinted theme into repository rails or toolbars", () => {
     const appCss = readFileSync("src/App.css", "utf8");
     const repoView = readFileSync(
       "src/features/repository/RepositoryView.tsx",
       "utf8",
     );
-    expect(appCss).toContain("[data-repository-split-rail]");
+    expect(appCss).not.toContain("--background: var(--sidebar)");
+    expect(appCss).not.toContain("background-color: var(--sidebar)");
+    expect(appCss).toContain("--ge-rail-base: color-mix");
     expect(appCss).not.toContain(".repo-workbench-split > aside");
     expect(repoView).toContain(
       "const canResize = !detailOnly && !fullPanel && !listOnly && !sidebarCollapsed;",
@@ -100,9 +102,9 @@ describe("GitEverything themes", () => {
     });
     expect(root.dataset.theme).toBe("deep-ocean");
     expect(root.classList.contains("dark")).toBe(true);
-    expect(root.style.getPropertyValue("--background")).toBe("#102234");
-    expect(root.style.getPropertyValue("--border")).toBe("#304C66");
-    expect(root.style.getPropertyValue("--primary")).toBe("");
+    expect(root.style.getPropertyValue("--background")).toBe("");
+    expect(root.style.getPropertyValue("--border")).toBe("");
+    expect(root.style.getPropertyValue("--primary")).toBe("#9BC9F8");
     osDark(false);
     expect(root.dataset.theme).toBe("warm-paper");
     expect(root.classList.contains("dark")).toBe(false);
@@ -161,7 +163,7 @@ describe("GitEverything themes", () => {
     }
   });
 
-  it("uses white canvases and distinct tinted rails in the second light group", () => {
+  it("keeps every white-workspace surface neutral except the navigation tint", () => {
     const root = document.documentElement;
     const rails = [
       "#FAEDF0",
@@ -177,10 +179,10 @@ describe("GitEverything themes", () => {
     ];
     const accents = [
       "",
-      "",
-      "",
-      "",
-      "",
+      "#86501E",
+      "#225D95",
+      "#35634A",
+      "#6D4691",
       "#087367",
       "#4846B3",
       "#855700",
@@ -192,7 +194,27 @@ describe("GitEverything themes", () => {
       commitTheme(selectTheme(defaults, theme));
       expect(root.dataset.theme).toBe(theme);
       expect(root.style.getPropertyValue("--sidebar")).toBe(rails[i]);
-      expect(root.style.getPropertyValue("--workbench-base")).toBe("#FFFFFF");
+      for (const token of [
+        "--workbench-base",
+        "--workbench-rail",
+        "--workbench-raised",
+        "--background",
+        "--foreground",
+        "--card",
+        "--popover",
+        "--secondary",
+        "--muted",
+        "--muted-foreground",
+        "--border",
+        "--input",
+        "--sidebar-border",
+        "--destructive",
+        "--success",
+      ]) {
+        expect(root.style.getPropertyValue(token), `${theme} ${token}`).toBe(
+          "",
+        );
+      }
       expect(root.style.getPropertyValue("--primary")).toBe(accents[i]);
       expect(root.hasAttribute("data-white-workspace")).toBe(true);
     }
@@ -203,36 +225,61 @@ describe("GitEverything themes", () => {
     });
     initTheme();
     expect(root.dataset.theme).toBe("mist-blue-white");
-    expect(root.style.getPropertyValue("--workbench-base")).toBe("#FFFFFF");
+    expect(root.style.getPropertyValue("--workbench-base")).toBe("");
     osDark(true);
     expect(root.dataset.theme).toBe("deep-ocean");
-    expect(root.style.getPropertyValue("--workbench-base")).toBe("#102234");
+    expect(root.style.getPropertyValue("--workbench-base")).toBe("");
     expect(root.hasAttribute("data-white-workspace")).toBe(false);
     osDark(false);
     expect(root.dataset.theme).toBe("mist-blue-white");
   });
 
-  it("keeps new dark accents readable without changing semantic colors", () => {
+  it("shares neutral dark workspace surfaces and retains every accent identity", () => {
     const root = document.documentElement;
     const expected = [
-      ["#142724", "#1C3430", "#6CD7C0"],
-      ["#20223B", "#2B2E4E", "#B2AEFF"],
-      ["#2C2317", "#3B2E1C", "#FFC971"],
-      ["#2D2028", "#3B2936", "#FF9AC8"],
-      ["#202428", "#2B3137", "#C0CEDD"],
+      ["#302724", "#E8C29A"],
+      ["#172E43", "#9BC9F8"],
+      ["#30243C", "#C4ABF4"],
+      ["#1C3430", "#6CD7C0"],
+      ["#2B2E4E", "#B2AEFF"],
+      ["#3B2E1C", "#FFC971"],
+      ["#3B2936", "#FF9AC8"],
+      ["#2B3137", "#C0CEDD"],
     ];
-    for (const [i, theme] of DARK_THEMES.slice(5).entries()) {
+    for (const [i, theme] of DARK_THEMES.slice(2).entries()) {
       commitTheme(selectTheme(defaults, theme));
       expect(root.classList.contains("dark")).toBe(true);
-      expect(root.style.getPropertyValue("--background")).toBe(expected[i][0]);
-      expect(root.style.getPropertyValue("--sidebar")).toBe(expected[i][1]);
-      expect(root.style.getPropertyValue("--primary")).toBe(expected[i][2]);
+      expect(root.hasAttribute("data-dark-accent-workspace")).toBe(true);
+      expect(root.style.getPropertyValue("--sidebar")).toBe(expected[i][0]);
+      expect(root.style.getPropertyValue("--primary")).toBe(expected[i][1]);
       expect(root.style.getPropertyValue("--primary-foreground")).toBe(
         "#13181D",
       );
-      expect(root.style.getPropertyValue("--destructive")).toBe("");
-      expect(root.style.getPropertyValue("--success")).toBe("");
+      for (const token of [
+        "--background",
+        "--foreground",
+        "--card",
+        "--popover",
+        "--workbench-base",
+        "--workbench-rail",
+        "--secondary",
+        "--muted",
+        "--border",
+        "--input",
+        "--destructive",
+        "--success",
+      ]) {
+        expect(root.style.getPropertyValue(token), `${theme} ${token}`).toBe(
+          "",
+        );
+      }
     }
+    commitTheme(selectTheme(defaults, "slate"));
+    expect(root.hasAttribute("data-dark-accent-workspace")).toBe(false);
+    expect(root.classList.contains("slate")).toBe(true);
+    expect(root.style.getPropertyValue("--sidebar")).toBe("");
+    commitTheme(selectTheme(defaults, "light-white"));
+    expect(root.hasAttribute("data-dark-accent-workspace")).toBe(false);
   });
 
   it("restores a new white workspace and dark pair after restarting", () => {

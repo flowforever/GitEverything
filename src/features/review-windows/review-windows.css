@@ -1,50 +1,61 @@
-.detached-review-title {
+/* A detached checkout uses exactly the same 38px toolbar contract as the main
+ * window. macOS overlays its native traffic lights; other platforms keep
+ * the native decoration and have no synthetic traffic-light reservation. */
+.detached-window-chrome {
   display: flex;
-  align-items: center;
   flex: none;
-  gap: 8px;
-  height: 50px;
-  zoom: var(--gd-chrome-zoom, 1);
-  padding: 0 12px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--primary) 7%, var(--background));
-}
-:root[data-review-mac] .detached-review-title {
-  padding-left: 84px;
-}
-.detached-review-handle,
-.detached-review-dock {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  height: 38px;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 6px 8px;
-  font-size: 12px;
-  font-weight: 600;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px 8px;
+  zoom: var(--gd-chrome-zoom, 1);
+  background: var(--ge-shell, var(--background));
 }
-.detached-review-handle {
-  cursor: grab;
-  touch-action: none;
+.detached-window-native-reservation {
+  display: none;
 }
-.detached-review-handle:active {
-  cursor: grabbing;
+:root[data-review-mac] .detached-window-native-reservation {
+  display: block;
+  flex: 0 0 76px;
+  align-self: stretch;
 }
-.detached-review-handle span {
+.detached-window-toolbar-host {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  --review-base: var(--ge-surface, var(--background));
+  --review-panel: var(--ge-surface, var(--card));
+  --review-raised: var(--ge-subtle, var(--muted));
 }
-.detached-review-dock {
-  flex-shrink: 0;
-  background: var(--background);
-  color: var(--primary);
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+.detached-window-toolbar-host:empty {
+  flex: none;
 }
-.detached-review-dock:hover {
-  background: var(--accent);
+.detached-window-toolbar-host :is(.review-workbench-nav, .ge-repo-toolbar) {
+  height: 36px;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  padding-block: 0;
+  padding-inline-start: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
 }
-.detached-review-dock:disabled {
-  opacity: 0.5;
+.detached-window-toolbar-host :is(.ge-repo-navigation, .ge-repo-segments) {
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.detached-window-drag-region {
+  flex: 0 0 clamp(14px, 3vw, 64px);
+  align-self: stretch;
+  min-width: 14px;
+}
+.detached-window-toolbar-host:empty + .detached-window-drag-region {
+  flex: 1 1 0;
+}
+.detached-window-dock {
+  flex: none;
+  touch-action: none;
 }

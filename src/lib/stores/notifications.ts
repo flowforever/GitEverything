@@ -35,6 +35,7 @@ export type NotificationKind =
   | "pr-changes-requested"
   | "pr-review"
   | "pr-comment"
+  | "agent-editing"
   | "agent-done"
   | "research-done"
   | "plan-done";
@@ -52,6 +53,7 @@ export const AI_NOTIFICATION_KINDS: ReadonlySet<string> =
     "review-ready",
     "review-posted",
     "review-failed",
+    "agent-editing",
     "agent-done",
     "research-done",
     "plan-done",

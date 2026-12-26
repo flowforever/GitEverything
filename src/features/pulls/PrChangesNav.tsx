@@ -2,13 +2,13 @@ import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { type RefObject, useEffect, useEffectEvent, useState } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { focusDiffChange, markedDiffRow } from "@/features/diff/row-focus";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
-import { useT } from "@/lib/i18n/runtime";
 import { useUiStore } from "@/lib/stores/ui";
 
-type SourceAnchor = { side: "old" | "new"; line: number };
+type SourceAnchor = { side: "old" | "new" | "markdown"; line: number };
 type Change = { line: number; anchor: SourceAnchor; row: HTMLElement };
 type Changes = {
   runs: Change[];
@@ -51,6 +51,30 @@ function readChanges(scope: HTMLElement, path?: string | null): Changes {
         );
   if (!(host instanceof HTMLElement))
     return { runs: [], capped: false, loading: true, marked: null };
+  const markdown = host.querySelector<HTMLElement>(
+    "[data-markdown-comparison]",
+  );
+  if (markdown && !markdown.closest("[inert], [hidden], [aria-hidden=true]")) {
+    const runs: Change[] = [];
+    let wasChanged = false;
+    let marked: number | null = null;
+    for (const [index, row] of Array.from(
+      markdown.querySelectorAll<HTMLElement>("[data-markdown-comparison-row]"),
+    ).entries()) {
+      const cell =
+        row.querySelector<HTMLElement>("[data-markdown-change=added]") ??
+        row.querySelector<HTMLElement>("[data-markdown-change=removed]");
+      if (row.hasAttribute("data-markdown-nav-current")) marked = index;
+      if (cell && !wasChanged)
+        runs.push({
+          line: index,
+          anchor: { side: "markdown", line: index },
+          row: cell,
+        });
+      wasChanged = cell !== null;
+    }
+    return { runs, capped: false, loading: false, marked };
+  }
   const lines = new Map<
     number,
     { line: number; anchor: SourceAnchor | null; row: HTMLElement }
@@ -143,9 +167,7 @@ export type ChangeFileNavigation = {
 };
 
 const KEYBOARD_CONTROLS =
-  "button, a[href], input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=alertdialog], [role=button], [role=checkbox], [role=combobox], [role=dialog], [role=menu], [role=link], [role=listbox], [role=radio], [role=slider], [role=switch], [role=tab], [role=textbox], [inert]";
-
-type EdgeHint = { forward: boolean; neighbor: ChangeFile };
+  "button, a[href], input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=alertdialog], [role=button], [role=checkbox], [role=combobox], [role=dialog], [role=menu], [role=link], [role=listbox], [role=radio], [role=slider], [role=separator], [role=switch], [role=tab], [role=textbox], [inert]";
 
 /** Scrolls only the shown file slot; comment editors stay mounted. */
 export function PrChangesNav({
@@ -163,7 +185,6 @@ export function PrChangesNav({
   keyboard?: ChangeFileNavigation;
   standalone?: boolean;
 }) {
-  const t = useT();
   const bindings = useEffectiveBindings();
   const [changes, setChanges] = useState<Changes>({
     runs: [],
@@ -172,8 +193,6 @@ export function PrChangesNav({
     marked: null,
   });
   const [cursor, setCursor] = useState<SourceAnchor | null>(null);
-  const [edgeHint, setEdgeHint] = useState<EdgeHint | null>(null);
-  const keyboardEnabled = standalone || keyboard !== undefined;
   useEffect(() => {
     const host = contentRef.current;
     if (!host) return;
@@ -211,6 +230,8 @@ export function PrChangesNav({
         "data-line-old-num",
         "data-line-new-num",
         "data-gd-focus-kind",
+        "data-markdown-nav-current",
+        "data-markdown-change",
       ],
     });
     return () => observer.disconnect();
@@ -236,18 +257,34 @@ export function PrChangesNav({
     setCursor(target.anchor);
     if (!scrollToChange)
       target.row.scrollIntoView({ block: "center", inline: "nearest" });
-    focusDiffChange(target.row, forward);
+    const markdownRow = target.row.closest("[data-markdown-comparison-row]");
+    if (markdownRow) {
+      const grid = markdownRow.closest("[data-markdown-comparison]");
+      grid
+        ?.querySelectorAll("[data-markdown-nav-current]")
+        .forEach((node) => node.removeAttribute("data-markdown-nav-current"));
+      markdownRow.setAttribute("data-markdown-nav-current", "");
+    } else focusDiffChange(target.row, forward);
     return true;
   }
 
   function navigate(forward: boolean) {
     const host = contentRef.current;
-    if (disabled || !host || host.closest("[inert]")) return;
-    setEdgeHint(null);
+    if (
+      disabled ||
+      !host ||
+      host.closest("[inert], [hidden], [aria-hidden=true]")
+    )
+      return;
     if (keyboard?.arrival) keyboard.clearArrival();
     const { runs, marked, markedContext } = readChanges(host, path);
     const target = targetChange(runs, cursor, forward, marked, markedContext);
-    if (target) reveal(target, forward);
+    recordDiagnostic("review_change_navigation_started");
+    recordDiagnostic(
+      target && reveal(target, forward)
+        ? "review_change_navigation_landed"
+        : "review_change_navigation_boundary",
+    );
   }
 
   const landKeyboardArrival = useEffectEvent((rendered: Changes) => {
@@ -266,95 +303,56 @@ export function PrChangesNav({
 
   const onViewerKey = useEffectEvent((event: KeyboardEvent) => {
     const host = contentRef.current;
-    if (!host || disabled || !keyboardEnabled || event.defaultPrevented) return;
     if (
+      !host ||
+      disabled ||
+      event.defaultPrevented ||
+      host.closest("[inert], [hidden], [aria-hidden=true]")
+    )
+      return;
+    if (
+      event.key !== " " ||
       event.isComposing ||
       event.getModifierState("AltGraph") ||
       hasChordModifier(event) ||
       !(event.target instanceof Element) ||
-      event.target.closest(KEYBOARD_CONTROLS) ||
+      event.target.closest(KEYBOARD_CONTROLS + ", [data-flow-current=false]") ||
       host.querySelector("[data-diff-line-widget]")
     )
       return;
-
-    if (event.key !== " ") {
-      if (event.key !== "Shift") setEdgeHint(null);
+    const selection = document.getSelection();
+    if (
+      selection &&
+      !selection.isCollapsed &&
+      host.contains(selection.anchorNode)
+    )
       return;
-    }
-    const forward = !event.shiftKey;
-    const neighbor = forward ? keyboard?.next : keyboard?.previous;
-    // Holding Space must neither scroll the host nor confirm a file switch.
-    if (event.repeat) {
-      if (changes.loading || changes.runs.length || neighbor)
-        event.preventDefault();
-      return;
-    }
-    const { runs, capped, loading, marked, markedContext } = readChanges(
-      host,
-      path,
-    );
-    if (loading && !runs.length) {
-      // A pending render isn't the end of the file; retain its arrival.
-      event.preventDefault();
-      setEdgeHint(null);
-      return;
-    }
-    if (!runs.length && !neighbor) return;
+    const { runs, loading, marked, markedContext } = readChanges(host, path);
+    if (!runs.length && !loading) return;
+    // At a boundary, keep the current file; repeated presses never open another.
     event.preventDefault();
+    if (event.repeat || (loading && !runs.length)) return;
     if (keyboard?.arrival) keyboard.clearArrival();
-
+    const forward = !event.shiftKey;
     const target =
       cursor === null && marked === null && !forward
         ? runs.at(-1)
         : targetChange(runs, cursor, forward, marked, markedContext);
-    if (target) {
-      setEdgeHint(null);
-      reveal(target, forward);
-      return;
-    }
-    if (!neighbor || (forward && capped && runs.length)) {
-      setEdgeHint(null);
-      return;
-    }
-    if (
-      edgeHint?.forward === forward &&
-      edgeHint.neighbor.path === neighbor.path
-    ) {
-      setEdgeHint(null);
-      host.focus({ preventScroll: true });
-      keyboard?.open(forward);
-    } else {
-      setEdgeHint({ forward, neighbor });
-    }
+    recordDiagnostic("review_change_navigation_started");
+    recordDiagnostic(
+      target && reveal(target, forward)
+        ? "review_change_navigation_landed"
+        : "review_change_navigation_boundary",
+    );
   });
 
-  const cancelViewerKey = useEffectEvent(() => {
-    setEdgeHint(null);
-    if (keyboard?.arrival) keyboard.clearArrival();
-  });
   useEffect(() => {
     const host = contentRef.current;
-    if (!host || !keyboardEnabled) return;
+    if (!host) return;
     const keydown = (event: KeyboardEvent) => onViewerKey(event);
-    const cancel = () => cancelViewerKey();
-    const blur = (event: FocusEvent) => {
-      if (
-        !(event.relatedTarget instanceof Node) ||
-        !host.contains(event.relatedTarget)
-      )
-        cancel();
-    };
     host.addEventListener("keydown", keydown);
-    host.addEventListener("wheel", cancel, { passive: true });
-    host.addEventListener("pointerdown", cancel);
-    host.addEventListener("focusout", blur);
-    return () => {
-      host.removeEventListener("keydown", keydown);
-      host.removeEventListener("wheel", cancel);
-      host.removeEventListener("pointerdown", cancel);
-      host.removeEventListener("focusout", blur);
-    };
-  }, [contentRef, keyboardEnabled]);
+    return () => host.removeEventListener("keydown", keydown);
+  }, [contentRef]);
 
   useHotkeyAction(
     "diff-previous-change",
@@ -384,12 +382,17 @@ export function PrChangesNav({
         size="icon-xs"
         aria-label="Previous change"
         title={shortcutTitle(
-          "Previous change",
+          "Previous change (Shift+Space)",
           standalone ? undefined : bindings.get("diff-previous-change"),
         )}
-        aria-keyshortcuts={shortcutAria(
-          standalone ? undefined : bindings.get("diff-previous-change"),
-        )}
+        aria-keyshortcuts={[
+          "Shift+Space",
+          shortcutAria(
+            standalone ? undefined : bindings.get("diff-previous-change"),
+          ),
+        ]
+          .filter(Boolean)
+          .join(" ")}
         disabled={disabled || previous === undefined}
         reason={disabled ? wait : "No previous change."}
         onClick={() => navigate(false)}
@@ -401,41 +404,24 @@ export function PrChangesNav({
         size="icon-xs"
         aria-label="Next change"
         title={shortcutTitle(
-          "Next change",
+          "Next change (Space)",
           standalone ? undefined : bindings.get("diff-next-change"),
         )}
-        aria-keyshortcuts={shortcutAria(
-          standalone ? undefined : bindings.get("diff-next-change"),
-        )}
+        aria-keyshortcuts={[
+          "Space",
+          shortcutAria(
+            standalone ? undefined : bindings.get("diff-next-change"),
+          ),
+        ]
+          .filter(Boolean)
+          .join(" ")}
         disabled={disabled || next === undefined}
         reason={nextReason}
         onClick={() => navigate(true)}
       >
         <ArrowDownIcon aria-hidden />
       </DisabledReasonButton>
-      <span
-        role="status"
-        className={
-          edgeHint && !disabled
-            ? "pointer-events-none absolute end-2 top-full z-10 grid w-max max-w-[min(20rem,calc(100%_-_1rem))] gap-0.5 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
-            : "sr-only"
-        }
-      >
-        {edgeHint && !disabled && (
-          <>
-            {t(
-              edgeHint.forward
-                ? "Press Space again for the next file"
-                : "Press Shift+Space again for the previous file",
-            )}
-            <span className="truncate font-mono text-muted-foreground">
-              {edgeHint.neighbor.sideLabel &&
-                `${edgeHint.neighbor.sideLabel} · `}
-              {edgeHint.neighbor.displayPath ?? edgeHint.neighbor.path}
-            </span>
-          </>
-        )}
-      </span>
+      <span role="status" className="sr-only" />
     </span>
   );
 }

@@ -24,6 +24,7 @@ import {
 } from "@/components/rail-flyout";
 import { ResizeSeparator } from "@/components/resize-separator";
 import { Button } from "@/components/ui/button";
+import { LoadingBlock, LoadingFileRows } from "@/components/workspace-loading";
 import "@/features/diff/diff-toolbar.css";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
@@ -63,6 +64,52 @@ export function DetailRailRow({ children }: { children: ReactNode }) {
     <div ref={measureRef} className="ge-detail-row flex min-h-0 min-w-0 flex-1">
       <RailWidthContext value={width}>{children}</RailWidthContext>
     </div>
+  );
+}
+
+/** Read the same persisted rail size and narrow-width policy as the real
+ * file tree, with no file controls or resize actions before the read settles. */
+export function DetailRailSkeleton({
+  defaultWidth = 288,
+}: {
+  defaultWidth?: number;
+}) {
+  const rowWidth = useContext(RailWidthContext);
+  const preferredWidth = useDiffLayoutStore((s) => s.fileRailWidth);
+  const settings = useSettings();
+  const collapsed =
+    settings.data?.diffFileListCollapsed ||
+    (rowWidth !== null && rowWidth < RAIL_MIN_CONTAINER_PX);
+  if (collapsed)
+    return <span aria-hidden hidden data-loading-rail-collapsed="" />;
+  const maxWidth =
+    rowWidth !== null && rowWidth > 0
+      ? Math.min(560, Math.max(0, rowWidth - 224 - DETAIL_ROW_GUTTER_PX))
+      : 560;
+  const width = Math.round(
+    Math.min(
+      maxWidth,
+      Math.max(Math.min(160, maxWidth), preferredWidth ?? defaultWidth),
+    ),
+  );
+  return (
+    <aside
+      aria-hidden
+      data-loading-file-rail=""
+      className="gd-workspace-list-rail ge-file-list-rail flex min-w-0 shrink-0 flex-col overflow-hidden"
+      style={{ width }}
+    >
+      <div className="ge-file-list-toolbar flex shrink-0 items-center gap-2 px-2">
+        <LoadingBlock className="size-4" />
+        <LoadingBlock className="size-4" />
+        <LoadingBlock className="size-4" />
+        <LoadingBlock className="ml-auto size-4" />
+      </div>
+      <div className="px-2 py-1">
+        <LoadingBlock className="h-7 w-full" />
+      </div>
+      <LoadingFileRows />
+    </aside>
   );
 }
 

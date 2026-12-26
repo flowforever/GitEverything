@@ -1,0 +1,1 @@
+- Harmonize dark theme workspaces, preserve distinct accent colors and improve semantic Diff row contrast.

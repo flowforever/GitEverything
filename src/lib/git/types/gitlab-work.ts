@@ -2,6 +2,7 @@ import type { MyWorkItem } from "./forge-repos";
 
 export type GitLabWorkSection =
   | "mine"
+  | "watched"
   | "team"
   | "mentioned"
   | "issues"
@@ -23,6 +24,11 @@ export interface WorkCustomFilter {
 export interface WatchedMergeRequest {
   item: MyWorkItem;
   state: "opened" | "merged" | "closed";
+  eligibility?: {
+    accountId: string;
+    login: string;
+    nonparticipant: boolean;
+  } | null;
 }
 
 export interface WorkTodo {

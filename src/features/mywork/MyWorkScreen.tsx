@@ -7,6 +7,7 @@ import {
   CircleDashedIcon,
   CircleNotchIcon,
   EyeIcon,
+  EyeSlashIcon,
   FolderIcon,
   FolderPlusIcon,
   GitPullRequestIcon,
@@ -28,7 +29,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { ProviderIcon } from "@/components/provider-icon";
 import { SelectClipText } from "@/components/select-clip-text";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,11 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  LoadingBlock,
+  LoadingGridRows,
+  LoadingRegion,
+} from "@/components/workspace-loading";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import {
   OFFLINE_ROWS_NOTICE,
@@ -71,10 +76,16 @@ import {
 import { clipTitleFromText } from "@/lib/clip-title";
 import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { composedErrorPresentation, presentError } from "@/lib/error-summary";
 import { rateLimitSummary } from "@/lib/forge-backoff";
 import { forgePrHeadRef, validateRepo } from "@/lib/git/api";
 import { normPath } from "@/lib/git/path";
+import {
+  GITHUB_WORK_KEY,
+  useGitHubWorkAccounts,
+  useGitHubWorkItems,
+} from "@/lib/git/queries/github-work";
 import {
   useCompleteWorkTodo,
   useGitLabWorkAccounts,
@@ -109,10 +120,15 @@ import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import { applyRepoLens } from "@/lib/repo-lens/queries";
 import type { RecentRepo } from "@/lib/settings/api";
-import { useAddRecentRepo, useSettings } from "@/lib/settings/queries";
+import {
+  useAddRecentRepo,
+  useSaveSettingsPatch,
+  useSettings,
+} from "@/lib/settings/queries";
+import { reviewOriginKey } from "@/lib/settings/review-checkouts";
 import { useErrorDialog } from "@/lib/stores/error-dialog";
 import { useUiStore } from "@/lib/stores/ui";
-import { documentId } from "@/lib/stores/work-documents";
+import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
 import { isAppError } from "@/lib/tauri/invoke";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -128,6 +144,7 @@ import {
   myWorkOptionId,
 } from "./mywork-utils";
 import { TeamLabelsDialog } from "./TeamLabelsDialog";
+import { useWorkRepoPages } from "./use-work-repo-pages";
 import { WatchMrDialog } from "./WatchMrDialog";
 import type { WorkQueueFlyoutHost } from "./WorkDocumentBar";
 import { WorkItemAuthor, WorkItemLabels } from "./WorkItemMetadata";
@@ -138,7 +155,13 @@ import {
   WorkUpdated,
 } from "./WorkMrStatuses";
 import { WorkTodosList } from "./WorkTodosList";
-import { NO_CUSTOM_WORK_FILTERS, workQueueItems } from "./work-categories";
+import { changeWatch, sameWatch } from "./watch-mr-actions";
+import {
+  NO_CUSTOM_WORK_FILTERS,
+  type WorkListPresentation,
+  workListPresentation,
+  workQueueItems,
+} from "./work-categories";
 import {
   proveWorkRepoCheckout,
   reviewRepoCandidates,
@@ -152,6 +175,7 @@ const NO_LABELS: string[] = [];
 
 const WORK_CATEGORY_ICONS = {
   mine: TrayIcon,
+  watched: EyeIcon,
   team: UsersThreeIcon,
   mentioned: ChatCircleIcon,
   todos: CheckSquareIcon,
@@ -381,9 +405,52 @@ function openableMatches(
   const matched = matchLocalRepos(item, recents).filter((r) =>
     providerAgrees(r, item),
   );
-  return item.isPullRequest
-    ? reviewRepoCandidates(item, recents, matched)
-    : matched;
+  if (item.isPullRequest) return reviewRepoCandidates(item, recents, matched);
+  // An already-open repository tab may have been removed from recents.
+  // Prefer that checkout (or an explicit configured review default) only
+  // after the same full origin proof used for MRs.
+  const opened = (useUiStore.getState().workDocuments.repositories ?? [])
+    .filter((doc) => !doc.sourceSnapshot)
+    .map((doc) => ({
+      path: doc.repoPath,
+      name: doc.repoName,
+      lastOpenedAt: "",
+    }));
+  let origin: string | undefined;
+  try {
+    origin = reviewOriginKey(new URL(item.url).host, item.repoFullName);
+  } catch {
+    return [];
+  }
+  const candidates = [
+    ...recents.filter((repo) => origin && repo.reviewDefaultFor === origin),
+    ...opened,
+    ...recents.filter((repo) => origin && repo.reviewOrigin === origin),
+    ...matched,
+    ...recents.filter(
+      (repo) => repo.name === item.repoName || repo.repoName === item.repoName,
+    ),
+  ];
+  const seen = new Set<string>();
+  return candidates.filter((repo) => {
+    const id = repositoryDocumentId({ repoPath: repo.path });
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+function openIssueInBrowser(item: MyWorkItem) {
+  toast.info(
+    "No matching local repository is available. Opening the issue in your browser.",
+  );
+  void openUrl(item.url).then(
+    () => recordDiagnostic("work_issue_open_browser"),
+    () => {
+      recordDiagnostic("work_issue_open_failed");
+      toast.error("Could not open the issue in your browser.");
+    },
+  );
 }
 
 /**
@@ -513,16 +580,12 @@ export function MyWorkScreen({
   active = true,
   titlebarHost,
   verticalTabs = false,
-  queueHost = null,
-  queuePicker = false,
   mrStatus: controlledMrStatus,
   onMrStatusChange,
 }: {
   active?: boolean;
   titlebarHost?: HTMLElement | null;
   verticalTabs?: boolean;
-  queueHost?: HTMLDivElement | null;
-  queuePicker?: boolean;
   mrStatus?: MrListStatus;
   onMrStatusChange?: (status: MrListStatus) => void;
 }) {
@@ -553,13 +616,21 @@ export function MyWorkScreen({
     setCategory("team");
     setLabelsOpen(true);
   });
-  useHotkeyAction("work-watch-mr", () => setWatchOpen(true));
+  useHotkeyAction("work-watch-mr", () => {
+    if (!active) useUiStore.getState().openMyWork();
+    setCategory("watched");
+    setWatchOpen(true);
+  });
   const openPr = useUiStore((s) => s.openPr);
   const openIssue = useUiStore((s) => s.openIssue);
   const [filter, setFilter] = useState("");
   useHotkeyAction("focus-filter", () => filterRef.current?.focus(), active);
   const [author, setAuthor] = useState<string | null>(null);
   const [label, setLabel] = useState<string | null>(null);
+  const [providerFilter, setProviderFilter] = useState<
+    "all" | "github" | "gitlab"
+  >("all");
+  const [refreshGeneration, setRefreshGeneration] = useState(0);
   const authorRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLButtonElement>(null);
   useHotkeyAction(
@@ -600,6 +671,7 @@ export function MyWorkScreen({
   const [firstPaint, setFirstPaint] = useState(false);
 
   const settings = useSettings();
+  const saveWatch = useSaveSettingsPatch();
   const addRecent = useAddRecentRepo();
   const recents = settings.data?.recentRepos ?? NO_RECENTS;
   // One leg per forge, each gated on the sources probe: a provider with no
@@ -616,6 +688,13 @@ export function MyWorkScreen({
     data: hosts.data ? { gitlab: hosts.data.length > 0 } : undefined,
   };
   const gitlabOn = sources.data?.gitlab === true;
+  // An opted-out provider never probes accounts or contributes cached results.
+  const includeGitHub = settings.data?.myWorkIncludeGitHub === true;
+  const githubAccounts = useGitHubWorkAccounts(active && includeGitHub);
+  const githubOn = includeGitHub && (githubAccounts.data?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!includeGitHub && providerFilter !== "all") setProviderFilter("all");
+  }, [includeGitHub, providerFilter]);
   const accounts = useGitLabWorkAccounts(active && gitlabOn);
   const teamLabels = settings.data?.myWorkTeamLabels ?? NO_LABELS;
   const customFilters =
@@ -638,10 +717,41 @@ export function MyWorkScreen({
     watchedUrls,
     customFilters,
   );
+  const showGitHub = includeGitHub && section === "mine";
+  const effectiveProvider = showGitHub && githubOn ? providerFilter : "all";
+  const listPresentation = workListPresentation(category, {
+    github: showGitHub && githubOn && effectiveProvider !== "gitlab",
+    gitlab: gitlabOn && effectiveProvider !== "github",
+  });
+  const github = useGitHubWorkItems(
+    githubAccounts.data ?? [],
+    personalScope,
+    mrStatus,
+    active && githubOn && section === "mine" && effectiveProvider !== "gitlab",
+  );
+  const githubMine = useGitHubWorkItems(
+    githubAccounts.data ?? [],
+    "mine",
+    mrStatus,
+    active && githubOn,
+  );
+  const ghCount = githubOn ? (githubMine.data?.items.length ?? null) : null;
+  const glCount = gitlabOn ? categoryCounts.mine : null;
+  const counts: Record<WorkQueueId, number | string | null> = {
+    ...categoryCounts,
+    mine: githubOn
+      ? glCount === null && ghCount === null
+        ? null
+        : `${Number.parseInt(String(glCount ?? 0), 10) + (ghCount ?? 0)}${(gitlabOn && glCount === null) || ghCount === null || githubMine.data?.truncated || String(glCount).endsWith("+") ? "+" : ""}`
+      : glCount,
+  };
   const gitlab = useGitLabWorkItems(
     section === "todos" ? "mine" : section === "mine" ? personalScope : section,
     queueLabels,
-    active && gitlabOn && category !== "todos",
+    active &&
+      gitlabOn &&
+      category !== "todos" &&
+      effectiveProvider !== "github",
     mrStatus,
     watchedUrls,
   );
@@ -652,9 +762,15 @@ export function MyWorkScreen({
       provider: "gitlab",
       enabled:
         gitlabOn &&
+        effectiveProvider !== "github" &&
         category !== "todos" &&
         (section !== "team" || queueLabels.length > 0),
       query: gitlab,
+    },
+    {
+      provider: "github",
+      enabled: githubOn && section === "mine" && effectiveProvider !== "gitlab",
+      query: github,
     },
   ];
   const enabledLegs = legs.filter((l) => l.enabled);
@@ -672,20 +788,80 @@ export function MyWorkScreen({
   // can't darken an affordance a newer one owns.
   const pendingGenRef = useRef(0);
 
-  const items = page.items;
+  const sectionScope =
+    section === "todos" ? "mine" : section === "mine" ? personalScope : section;
+  const pages = useWorkRepoPages(
+    JSON.stringify([
+      sectionScope,
+      queueLabels,
+      watchedUrls,
+      mrStatus,
+      effectiveProvider,
+      includeGitHub,
+      accounts.data,
+      githubAccounts.data,
+      filter,
+      author,
+      label,
+      refreshGeneration,
+    ]),
+  );
+  const items = mergeMyWorkPages([
+    page,
+    { items: pages.items, truncated: false },
+  ]).items;
   const groups = groupMyWorkByRepository(
     filterMyWork(items, "all", filter, { author, label }),
   ).map((group) => ({
     ...group,
     collapsed: !filtering && collapsedRepos.has(group.key),
+    more:
+      section !== "watched" &&
+      (pages.groups[group.key]?.loaded
+        ? pages.groups[group.key].cursor !== null
+        : enabledLegs.some(
+            (leg) =>
+              leg.provider === group.repo.provider && leg.query.data?.truncated,
+          )),
+    pending: pages.groups[group.key]?.pending ?? false,
+    failed: pages.groups[group.key]?.failed ?? false,
   }));
+  function loadRepository(group: MyWorkRepository) {
+    if (section === "watched") return;
+    const repo = group.repo;
+    const account = (
+      repo.provider === "github" ? githubAccounts.data : accounts.data
+    )?.find((a) => a.host.toLowerCase() === repo.host.toLowerCase());
+    void pages.load(group.key, {
+      provider: repo.provider,
+      host: repo.host,
+      repoFullName: repo.repoFullName,
+      login: account?.login ?? null,
+      section: sectionScope,
+      status: mrStatus,
+      labels: section === "team" ? [...queueLabels] : [],
+      watchedUrls: sectionScope === "mine" ? [...watchedUrls] : [],
+      query: filter,
+      author,
+      label,
+      knownUrls: items
+        .filter(
+          (item) =>
+            item.provider === repo.provider &&
+            item.host.toLowerCase() === repo.host.toLowerCase() &&
+            item.repoFullName === repo.repoFullName,
+        )
+        .map((item) => item.url),
+    });
+  }
   const visible = groups.flatMap((group) =>
     group.collapsed ? [] : group.items,
   );
 
   const anySettled = enabledLegs.some(settled);
   const allSettled = enabledLegs.every(settled);
-  const sourcesPending = sources.isPending;
+  const sourcesPending =
+    sources.isPending || (showGitHub && githubAccounts.isPending && active);
   // Everything configured has answered — or the probe came back with nothing to
   // configure — so there is no window left to wait out. Read during render, not
   // only from the latch effect below: a reopen with every leg still cached is
@@ -693,7 +869,8 @@ export function MyWorkScreen({
   // skeleton frame the single-query screen never had.
   const paintDue = !sourcesPending && allSettled;
   const loading =
-    (!firstPaint && !paintDue) || (enabledLegs.length > 0 && gitlab.isPending);
+    (!firstPaint && !paintDue) ||
+    (items.length === 0 && enabledLegs.some((leg) => leg.query.isPending));
   // The latch. A leg's settled state is monotonic within a mount, so the window
   // arms at most once — when the first forge answers — and is cleared again the
   // moment the rest catch up inside it. Latching even when `paintDue` already
@@ -731,6 +908,17 @@ export function MyWorkScreen({
   // Derived, never stored: a row the filter has hidden simply stops being
   // active, and arrow keys restart from the ends of the new visible set.
   const activeIndex = interactive.findIndex((i) => i.url === activeUrl);
+  const selectedWatch =
+    category === "watched" ? interactive[activeIndex] : undefined;
+  function stopWatchingUrl(url: string) {
+    if (!watchedUrls.some((saved) => sameWatch(saved, url))) return;
+    void changeWatch(queryClient, saveWatch.mutateAsync, url, false).catch(
+      toastError,
+    );
+  }
+  function stopWatching(item: MyWorkItem) {
+    stopWatchingUrl(item.url);
+  }
   const activeId =
     activeIndex >= 0 ? myWorkOptionId(interactive[activeIndex].url) : undefined;
   useHotkeyAction(
@@ -744,7 +932,11 @@ export function MyWorkScreen({
   // Only a total failure earns the error screen — one failed leg among several
   // is a quiet toolbar notice alongside the rows the rest supplied.
   const errors = failedLegs(
-    sources.isError ? sources.error : null,
+    sources.isError
+      ? sources.error
+      : showGitHub && githubAccounts.isError
+        ? githubAccounts.error
+        : null,
     enabledLegs,
   );
   // And only when there is nothing for it to replace: rows an earlier fetch or
@@ -762,12 +954,16 @@ export function MyWorkScreen({
     enabledLegs.every((l) => l.query.isPaused || settledNow(l));
   const refreshing =
     sources.isFetching ||
+    (includeGitHub && githubAccounts.isFetching) ||
     enabledLegs.some((l) => l.query.isFetching) ||
     (category === "todos" && todos.isFetching);
   // Refetches the sources probe too: a sign-in that landed while the inbox was
   // open only shows up as a newly configured leg.
   function refresh() {
+    setRefreshGeneration((current) => current + 1);
     void sources.refetch();
+    if (includeGitHub)
+      void queryClient.invalidateQueries({ queryKey: GITHUB_WORK_KEY });
     if (gitlabOn) void accounts.refetch();
     void queryClient.invalidateQueries({ queryKey: ["gitlab-work"] });
   }
@@ -841,15 +1037,16 @@ export function MyWorkScreen({
         return;
       }
     }
-    // Issues retain their stored-match/browser route. MR opens may discover a
-    // checkout under a known parent, but only live origin proof permits a landing.
+    if (!item.isPullRequest) recordDiagnostic("work_issue_open_started");
+    // Both work types can use known checkouts, but only a live origin proof
+    // permits a landing. Issues open the repository tab, not an MR document.
     const candidates = openableMatches(
       item,
       opts?.connectedRepo ? [opts.connectedRepo, ...recents] : recents,
     );
     if (candidates.length === 0) {
       if (item.isPullRequest) setConnectItem(item);
-      else openUrl(item.url);
+      else openIssueInBrowser(item);
       return;
     }
     // Claimed here, before the first await but after the browser-only arm, so a
@@ -857,9 +1054,23 @@ export function MyWorkScreen({
     // notification jump) alone; this screen's own it retires by `openGen`. A newer
     // open claimed elsewhere retires this one. Read only before the navigator
     // call, whose own claim would retire it.
+    // A stale handler must not retire a newer navigation before doing any work.
+    if (gen !== openGen || useUiStore.getState().view !== "mywork") return;
+    let cancellationLogged = false;
+    const reportRetirement = (retired: boolean) => {
+      if (retired && !item.isPullRequest && !cancellationLogged) {
+        cancellationLogged = true;
+        recordDiagnostic("work_issue_open_cancelled");
+      }
+      return retired;
+    };
     const claimed = claimRepoOpen();
     const superseded = () =>
-      gen !== openGen || !claimed() || useUiStore.getState().view !== "mywork";
+      reportRetirement(
+        gen !== openGen ||
+          !claimed() ||
+          useUiStore.getState().view !== "mywork",
+      );
     // EVERY row is proven below, whatever its provider: the key's host and owner
     // are STORED values, so a re-pointed origin leaves any provider's key naming
     // a checkout that is no longer this project. GitLab carries a second reason —
@@ -868,25 +1079,6 @@ export function MyWorkScreen({
     // projects. Elsewhere the key is identity, so several candidates are clones of
     // the one right repository and the proof only has to find a live one.
     let match = candidates[0];
-    // Issues keep their stale-path/browser feedback. MR proof below validates
-    // once, with its pending affordance already armed before the first read.
-    if (!item.isPullRequest) {
-      try {
-        await validateRepo(match.path);
-      } catch (e) {
-        if (superseded()) return;
-        if (candidates.length === 1) {
-          openUrl(item.url);
-          if (isAppError(e) && e.kind === "notARepo") {
-            toast.error(`${match.path} is no longer a git repository.`);
-          } else {
-            toastError(e);
-          }
-          return;
-        }
-      }
-    }
-    if (superseded()) return;
     // Where a local landing goes, in one rule: a matched row that is itself a
     // linked worktree prefers its repo's main workspace, and a PROVEN PR head
     // branch outranks that toward the worktree holding it. Every unknown stays
@@ -900,8 +1092,7 @@ export function MyWorkScreen({
       // on the ref — the ref is what an unmount can reach, but only this
       // generation may clear its own timer out of it.
       const timer = setTimeout(() => {
-        if (superseded()) return;
-        setPendingOpenUrl(item.url);
+        if (!superseded()) setPendingOpenUrl(item.url);
       }, PENDING_AFFORDANCE_MS);
       pendingTimerRef.current = timer;
       // Ownership is claimed at ARM time, not fire time: a successor open must
@@ -919,7 +1110,7 @@ export function MyWorkScreen({
         if (superseded()) return;
         if (!proven) {
           if (item.isPullRequest) setConnectItem(item);
-          else openUrl(item.url);
+          else openIssueInBrowser(item);
           return;
         }
         // Everything below resolves against the PROVEN checkout, not the key's
@@ -943,71 +1134,76 @@ export function MyWorkScreen({
           await addRecent.mutateAsync(proven);
           if (superseded()) return;
         }
-        const deadline = Date.now() + WORKTREE_RESOLVE_BUDGET_MS;
-        // Listed once and shared: both preferences read the same snapshot, and
-        // this is the leg that can block.
-        const worktrees = await withDeadline(
-          listUserWorktrees(match.path),
-          deadline,
-          [],
-        );
-        if (superseded()) return;
-        // The fallback is resolved AND validated first, before the optional
-        // network leg can spend the budget on it: the semantics promise the main
-        // workspace whenever the branch is unconfirmed, so that promise must not
-        // depend on how slow the head-ref read turns out to be. Costs one local
-        // git call even when the branch goes on to win.
-        // Null when the matched row already IS the main workspace, so the
-        // ordinary main-clone open never re-validates or re-spells its path.
-        const mainPath = mainWorktreeOf(worktrees, match.path);
-        // Where the open lands if the branch is never looked up. Proving a head
-        // can only matter when some branch-bearing checkout sits somewhere ELSE
-        // than that: a single-checkout clone has nowhere to be redirected to, and
-        // the common open must stay keypress-instant rather than wait on a forge
-        // call whose every outcome is the path it already has.
-        const fallbackPath = mainPath ?? match.path;
-        const lookupCanMove = worktrees.some(
-          (w) => w.branch !== "" && normPath(w.path) !== normPath(fallbackPath),
-        );
-        let landing: { path: string; name: string } | null = null;
-        if (mainPath) {
-          // git skips its prune while another process holds the worktree-admin
-          // lock, so a checkout deleted out-of-band can still be listed.
-          landing = await resolveTarget(mainPath, deadline);
-          if (superseded()) return;
-        }
-        if (
-          lookupCanMove &&
-          item.isPullRequest &&
-          (opts?.preferWorktree ?? true)
-        ) {
-          // `providerAgrees` already dropped every candidate whose stored provider
-          // contradicts the row, so a CLASSIFIED checkout necessarily agrees here.
-          // The fallback covers the unclassified ones: a recent the owner probe
-          // hasn't touched, or one carrying an id this build doesn't know.
-          const branch = await branchWorktreeOf(
-            item,
-            worktrees,
-            match.path,
-            asForgeProvider(match.provider) ?? item.provider,
+        // A repository-local issue has no head branch. Reuse its exact proven
+        // checkout, especially an existing tab or configured default.
+        if (item.isPullRequest) {
+          const deadline = Date.now() + WORKTREE_RESOLVE_BUDGET_MS;
+          // Listed once and shared: both preferences read the same snapshot, and
+          // this is the leg that can block.
+          const worktrees = await withDeadline(
+            listUserWorktrees(match.path),
             deadline,
+            [],
           );
           if (superseded()) return;
-          if (branch && normPath(branch) === normPath(match.path)) {
-            // The proven head is the matched checkout itself — stay on the
-            // user's own branch rather than moving them to the main workspace.
-            landing = null;
-          } else if (branch) {
-            const branchTarget = await resolveTarget(branch, deadline);
+          // The fallback is resolved AND validated first, before the optional
+          // network leg can spend the budget on it: the semantics promise the main
+          // workspace whenever the branch is unconfirmed, so that promise must not
+          // depend on how slow the head-ref read turns out to be. Costs one local
+          // git call even when the branch goes on to win.
+          // Null when the matched row already IS the main workspace, so the
+          // ordinary main-clone open never re-validates or re-spells its path.
+          const mainPath = mainWorktreeOf(worktrees, match.path);
+          // Where the open lands if the branch is never looked up. Proving a head
+          // can only matter when some branch-bearing checkout sits somewhere ELSE
+          // than that: a single-checkout clone has nowhere to be redirected to, and
+          // the common open must stay keypress-instant rather than wait on a forge
+          // call whose every outcome is the path it already has.
+          const fallbackPath = mainPath ?? match.path;
+          const lookupCanMove = worktrees.some(
+            (w) =>
+              w.branch !== "" && normPath(w.path) !== normPath(fallbackPath),
+          );
+          let landing: { path: string; name: string } | null = null;
+          if (mainPath) {
+            // git skips its prune while another process holds the worktree-admin
+            // lock, so a checkout deleted out-of-band can still be listed.
+            landing = await resolveTarget(mainPath, deadline);
             if (superseded()) return;
-            // A branch that won't validate keeps the main-workspace fallback
-            // rather than dropping back to the matched worktree.
-            if (branchTarget) landing = branchTarget;
           }
-        }
-        if (landing) {
-          targetPath = landing.path;
-          targetName = landing.name;
+          if (
+            lookupCanMove &&
+            item.isPullRequest &&
+            (opts?.preferWorktree ?? true)
+          ) {
+            // `providerAgrees` already dropped every candidate whose stored provider
+            // contradicts the row, so a CLASSIFIED checkout necessarily agrees here.
+            // The fallback covers the unclassified ones: a recent the owner probe
+            // hasn't touched, or one carrying an id this build doesn't know.
+            const branch = await branchWorktreeOf(
+              item,
+              worktrees,
+              match.path,
+              asForgeProvider(match.provider) ?? item.provider,
+              deadline,
+            );
+            if (superseded()) return;
+            if (branch && normPath(branch) === normPath(match.path)) {
+              // The proven head is the matched checkout itself — stay on the
+              // user's own branch rather than moving them to the main workspace.
+              landing = null;
+            } else if (branch) {
+              const branchTarget = await resolveTarget(branch, deadline);
+              if (superseded()) return;
+              // A branch that won't validate keeps the main-workspace fallback
+              // rather than dropping back to the matched worktree.
+              if (branchTarget) landing = branchTarget;
+            }
+          }
+          if (landing) {
+            targetPath = landing.path;
+            targetName = landing.name;
+          }
         }
       } finally {
         clearTimeout(timer);
@@ -1064,8 +1260,10 @@ export function MyWorkScreen({
         repoPath: targetPath,
         repoName: targetName,
         number: item.number,
+        reveal: true,
         beforeSelect: applyLens,
         stillValid,
+        onApplied: () => recordDiagnostic("work_issue_opened_repo"),
       });
     }
   }
@@ -1111,19 +1309,9 @@ export function MyWorkScreen({
   const queues = (
     <aside
       aria-label={t("Work queues")}
-      className={cn(
-        "my-work-queues shrink-0",
-        verticalTabs
-          ? "work-sidebar-queues"
-          : "w-32 overflow-y-auto overscroll-y-contain px-2 py-3 sm:w-[12rem] sm:px-3 lg:w-[15.625rem] lg:py-4",
-      )}
+      className="my-work-queues w-32 shrink-0 overflow-y-auto overscroll-y-contain px-2 py-3 sm:w-[12rem] sm:px-3 lg:w-[15.625rem] lg:py-4"
     >
-      <p
-        className={cn(
-          "px-2.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase",
-          verticalTabs ? "pb-2" : "pb-3 sm:pb-4",
-        )}
-      >
+      <p className="px-2.5 pb-3 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase sm:pb-4">
         {t("Work queues")}
       </p>
       <Tabs
@@ -1152,7 +1340,13 @@ export function MyWorkScreen({
                 >
                   {custom ? label : t(label)}
                 </span>
-                <Count n={gitlabOn ? categoryCounts[value] : null} />
+                <Count
+                  n={
+                    gitlabOn || (value === "mine" && githubOn)
+                      ? counts[value]
+                      : null
+                  }
+                />
               </TabsTrigger>
             );
           })}
@@ -1172,18 +1366,21 @@ export function MyWorkScreen({
 
   return (
     <div className="my-work-design flex min-h-0 flex-1 font-sans">
-      {verticalTabs
-        ? active && !queuePicker && queueHost && createPortal(queues, queueHost)
-        : queues}
+      {!verticalTabs && queues}
       <section
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-3 py-3 sm:px-5 lg:px-6"
-        aria-label={t("My Work")}
+        aria-label={
+          category === "watched" ? t("Watched merge requests") : t("My Work")
+        }
+        data-watched-work={category === "watched" || undefined}
       >
         <h1 className="sr-only">{t("My Work")}</h1>
-        {verticalTabs && (
+        {verticalTabs && category !== "watched" && (
           <MyWorkOverview
             active={active}
             gitlabOn={gitlabOn}
+            githubOn={githubOn}
+            githubAccounts={githubAccounts.data ?? []}
             recents={recents}
             aiEnabled={settings.data?.hideAi === false}
             personalScope={personalScope}
@@ -1202,7 +1399,7 @@ export function MyWorkScreen({
             aria-label={t("My Work controls")}
           >
             <div className="flex min-w-52 flex-1 flex-wrap items-center gap-2">
-              {verticalTabs && queuePicker && (
+              {verticalTabs && (
                 <select
                   aria-label={t("Work queues")}
                   className="ge-workbench-control max-w-full border bg-background px-2"
@@ -1214,8 +1411,9 @@ export function MyWorkScreen({
                   {queueItems.map(({ value, label, custom }) => (
                     <option key={value} value={value}>
                       {custom ? label : t(label)}
-                      {gitlabOn && categoryCounts[value] !== null
-                        ? ` (${categoryCounts[value]})`
+                      {(gitlabOn || (value === "mine" && githubOn)) &&
+                      counts[value] !== null
+                        ? ` (${counts[value]})`
                         : ""}
                     </option>
                   ))}
@@ -1258,6 +1456,53 @@ export function MyWorkScreen({
                     {t("Closed")}
                   </ToggleGroupItem>
                 </ToggleGroup>
+              )}
+              {category === "watched" && (
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ge-workbench-control border-primary/25 bg-accent text-primary dark:border-primary/25 dark:bg-accent"
+                    onClick={() => setWatchOpen(true)}
+                    aria-label={t("Add Watch")}
+                  >
+                    <EyeIcon aria-hidden />
+                    {t("Add Watch")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    className="ge-workbench-control size-8"
+                    aria-label={t("Stop watching")}
+                    title={t("Stop watching")}
+                    disabled={!selectedWatch || saveWatch.isPending}
+                    onClick={() => selectedWatch && stopWatching(selectedWatch)}
+                  >
+                    <EyeSlashIcon aria-hidden />
+                  </Button>
+                </div>
+              )}
+              {showGitHub && githubOn && (
+                <select
+                  className="ge-workbench-control border bg-background px-2"
+                  aria-label={t("Work provider")}
+                  value={effectiveProvider}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    if (
+                      value === "all" ||
+                      value === "github" ||
+                      value === "gitlab"
+                    ) {
+                      setProviderFilter(value);
+                      recordDiagnostic("work_provider_filter_requested");
+                    }
+                  }}
+                >
+                  <option value="all">{t("All providers")}</option>
+                  <option value="github">GitHub</option>
+                  <option value="gitlab">GitLab</option>
+                </select>
               )}
               <div
                 className={cn(
@@ -1344,7 +1589,7 @@ export function MyWorkScreen({
                   />
                 </div>
               )}
-              {verticalTabs && queuePicker && (
+              {verticalTabs && category !== "watched" && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -1384,14 +1629,18 @@ export function MyWorkScreen({
                     ? `${todos.data?.items.length ?? 0} to-dos`
                     : filtering
                       ? `${visible.length} of ${items.length} items`
-                      : `${items.length} items`}
+                      : `${items.length}${page.truncated ? "+" : ""} items`}
                 </span>
               )}
 
               <MyWorkNotices
                 legs={fatal ? NO_LEGS : enabledLegs}
                 bodyOffline={offline}
-                sourcesFailed={!fatal && sources.isError}
+                sourcesFailed={
+                  !fatal &&
+                  (sources.isError || (showGitHub && githubAccounts.isError))
+                }
+                canPage={section !== "watched"}
                 capped={
                   category !== "todos" &&
                   !loading &&
@@ -1399,20 +1648,22 @@ export function MyWorkScreen({
                   page.truncated
                 }
               />
-              <Button
-                variant="outline"
-                size="sm"
-                className="ge-workbench-control border-primary/25 bg-accent text-primary dark:border-primary/25 dark:bg-accent"
-                onClick={() => setWatchOpen(true)}
-                title={
-                  bindings.get("work-watch-mr")
-                    ? `${t("Watch MR")} (${formatBinding(bindings.get("work-watch-mr") ?? "")})`
-                    : t("Watch MR")
-                }
-              >
-                <EyeIcon aria-hidden />
-                {t("Watch MR")}
-              </Button>
+              {category !== "watched" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ge-workbench-control border-primary/25 bg-accent text-primary dark:border-primary/25 dark:bg-accent"
+                  onClick={() => setCategory("watched")}
+                  title={
+                    bindings.get("work-watch-mr")
+                      ? `${t("Watch MR")} (${formatBinding(bindings.get("work-watch-mr") ?? "")})`
+                      : t("Watch MR")
+                  }
+                >
+                  <EyeIcon aria-hidden />
+                  {t("Watch MR")}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -1483,6 +1734,7 @@ export function MyWorkScreen({
         ) : (
           <MyWorkBody
             loading={loading}
+            loadingHasPipeline={category !== "issues" && gitlabOn}
             offline={offline}
             errors={fatal ? errors : NO_ERRORS}
             // "Items may be missing", never "the page is full": a leg hit its
@@ -1490,14 +1742,16 @@ export function MyWorkScreen({
             // its results. True on a page that arrives short, so the copy it drives
             // may only claim incompleteness.
             capped={page.truncated}
-            noSources={sources.isSuccess && enabledLegs.length === 0}
+            noSources={!sourcesPending && enabledLegs.length === 0}
             answered={answeredLegs.map((l) => l.provider)}
             allSettled={enabledLegs.every(settledNow)}
             items={items}
+            presentation={listPresentation}
             visible={visible}
             groups={groups}
             filtering={filtering}
             onToggleRepository={toggleRepository}
+            onLoadRepository={loadRepository}
             mrStatus={mrStatus}
             activeIndex={activeIndex}
             recents={recents}
@@ -1505,8 +1759,42 @@ export function MyWorkScreen({
             onRetry={refresh}
             onSelect={setActiveUrl}
             onOpen={(item, opts) => void openItem(item, opts)}
+            onUnwatch={category === "watched" ? stopWatching : undefined}
+            watchedQueue={category === "watched"}
           />
         )}
+        {category === "watched" &&
+          watchedUrls.length > 0 &&
+          (!gitlabOn || fatal || page.truncated) && (
+            <details className="ge-repo-list-pane shrink-0 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-medium">
+                {t("Saved watch links")} ({watchedUrls.length})
+              </summary>
+              <p className="py-1 text-muted-foreground">
+                {t(
+                  "Some merge requests could not be loaded. You can still stop watching a saved link.",
+                )}
+              </p>
+              <ul className="max-h-40 overflow-y-auto">
+                {watchedUrls.map((url) => (
+                  <li key={url} className="flex items-center gap-2 py-1">
+                    <span className="min-w-0 flex-1 break-all font-mono">
+                      {url}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={saveWatch.isPending}
+                      aria-label={`Stop watching ${url}`}
+                      onClick={() => stopWatchingUrl(url)}
+                    >
+                      {t("Stop watching")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
       </section>
       {customFilter && (
         <CustomWorkFilterDialog
@@ -1546,6 +1834,9 @@ export function MyWorkScreen({
 
 type MyWorkRepository = ReturnType<typeof groupMyWorkByRepository>[number] & {
   collapsed: boolean;
+  more: boolean;
+  pending: boolean;
+  failed: boolean;
 };
 
 /** Opens an item, optionally overriding the worktree preference. */
@@ -1556,6 +1847,7 @@ type OpenItem = (item: MyWorkItem, opts?: { preferWorktree?: boolean }) => void;
  *  ever mounts with rows. */
 function MyWorkBody({
   loading,
+  loadingHasPipeline,
   offline,
   errors,
   capped,
@@ -1563,10 +1855,12 @@ function MyWorkBody({
   answered,
   allSettled,
   items,
+  presentation,
   visible,
   groups,
   filtering,
   onToggleRepository,
+  onLoadRepository,
   mrStatus,
   activeIndex,
   recents,
@@ -1574,8 +1868,11 @@ function MyWorkBody({
   onRetry,
   onSelect,
   onOpen,
+  onUnwatch,
+  watchedQueue,
 }: {
   loading: boolean;
+  loadingHasPipeline: boolean;
   /** Nothing drawn while a leg waits offline: a parked first fetch never ends
    *  the paint window, so this outranks `loading`. */
   offline: boolean;
@@ -1586,10 +1883,12 @@ function MyWorkBody({
   answered: ForgeProvider[];
   allSettled: boolean;
   items: MyWorkItem[];
+  presentation: WorkListPresentation;
   visible: MyWorkItem[];
   groups: MyWorkRepository[];
   filtering: boolean;
   onToggleRepository: (key: string) => void;
+  onLoadRepository: (group: MyWorkRepository) => void;
   mrStatus: MrListStatus;
   activeIndex: number;
   recents: readonly RecentRepo[];
@@ -1597,12 +1896,14 @@ function MyWorkBody({
   onRetry: () => void;
   onSelect: (url: string) => void;
   onOpen: OpenItem;
+  onUnwatch?: (item: MyWorkItem) => void;
+  watchedQueue?: boolean;
 }) {
   if (offline) {
     return <QuietLine>{offlinePendingMessage("your work")}</QuietLine>;
   }
   if (loading) {
-    return <ListRowSkeletons rows={8} lines={1} name="your work" />;
+    return <MyWorkLoading hasPipeline={loadingHasPipeline} />;
   }
   if (errors.length > 0) {
     return <MyWorkError errors={errors} onRetry={onRetry} />;
@@ -1613,8 +1914,9 @@ function MyWorkBody({
     // screen, is where a first run needs the sign-in commands.
     return (
       <QuietLine>
-        Connect GitLab in Settings → Accounts, or run glab auth login, to see
-        your work.
+        {watchedQueue
+          ? "Connect GitLab in Settings → Accounts to see watched merge requests."
+          : "Connect GitLab or GitHub in Settings → Accounts to see your work."}
       </QuietLine>
     );
   }
@@ -1622,7 +1924,7 @@ function MyWorkBody({
   // EVERY forge — a leg that settles instantly and empty (Bitbucket with no
   // local checkouts) must not speak for one still fetching.
   if (items.length === 0 && !allSettled) {
-    return <ListRowSkeletons rows={8} lines={1} name="your work" />;
+    return <MyWorkLoading hasPipeline={loadingHasPipeline} />;
   }
   if (items.length === 0) {
     // Every claim here is scoped to the forges that ANSWERED, so a failed leg's
@@ -1632,13 +1934,20 @@ function MyWorkBody({
     // "nothing exists".
     const sole = answered.length === 1 ? answered[0] : null;
     const source = sole ? providerLabel(sole) : "Your forges";
-    const nothing = "No open items in this category.";
+    const nothing =
+      mrStatus === "open"
+        ? "No open items in this category."
+        : "No items in this category.";
     return capped ? (
       <QuietLine>
         {`${source} didn't return everything. There may be work this view can't show.`}
       </QuietLine>
     ) : (
-      <QuietLine>{nothing}</QuietLine>
+      <QuietLine>
+        {watchedQueue
+          ? "No watched merge requests in this status. Use Add Watch to add a GitLab MR."
+          : nothing}
+      </QuietLine>
     );
   }
   if (groups.length === 0) {
@@ -1647,16 +1956,66 @@ function MyWorkBody({
   return (
     <MyWorkList
       items={visible}
+      presentation={presentation}
       groups={groups}
       filtering={filtering}
       onToggleRepository={onToggleRepository}
+      onLoadRepository={onLoadRepository}
       mrStatus={mrStatus}
       activeIndex={activeIndex}
       recents={recents}
       pendingOpenUrl={pendingOpenUrl}
       onSelect={onSelect}
       onOpen={onOpen}
+      onUnwatch={onUnwatch}
     />
+  );
+}
+
+/** Keep the same responsive list surface while provider data is unknown.
+ * Group/header placeholders are neutral; no fabricated repository counts. */
+function MyWorkLoading({ hasPipeline }: { hasPipeline: boolean }) {
+  const columns = hasPipeline ? WORK_MR_ROW_COLUMNS : WORK_ROW_COLUMNS;
+  const cells = [
+    "",
+    "hidden @min-[40rem]/work-list:block",
+    "",
+    ...(hasPipeline ? ["hidden @min-[50rem]/work-list:block"] : []),
+    "",
+    "",
+  ];
+  return (
+    <LoadingRegion
+      name="your work"
+      className="work-list @container/work-list flex min-h-0 flex-1 flex-col overflow-hidden rounded-[8px] border"
+    >
+      <div
+        className={cn(
+          columns,
+          "min-h-8 items-center gap-2 bg-muted/50 px-3 py-2",
+        )}
+      >
+        {cells.map((cls, index) => (
+          <div key={index} className={cls}>
+            <LoadingBlock className="h-3 w-3/4" />
+          </div>
+        ))}
+      </div>
+      {[0, 1].map((group) => (
+        <div key={group} className="min-h-0 overflow-hidden">
+          <div className="flex h-8 items-center gap-2 bg-muted/35 px-3">
+            <LoadingBlock className="size-3" />
+            <LoadingBlock className="h-3 w-32" />
+          </div>
+          <LoadingGridRows
+            columns={columns}
+            className="h-[52px] px-3"
+            cellClasses={cells}
+            rows={3}
+          />
+        </div>
+      ))}
+    </LoadingRegion>
   );
 }
 
@@ -1664,33 +2023,39 @@ function MyWorkBody({
  *  (capture phase records the row before the menu opens). */
 function MyWorkList({
   items,
+  presentation,
   groups,
   filtering,
   onToggleRepository,
+  onLoadRepository,
   mrStatus,
   activeIndex,
   recents,
   pendingOpenUrl,
   onSelect,
   onOpen,
+  onUnwatch,
 }: {
   items: MyWorkItem[];
+  presentation: WorkListPresentation;
   groups: MyWorkRepository[];
   filtering: boolean;
   onToggleRepository: (key: string) => void;
+  onLoadRepository: (group: MyWorkRepository) => void;
   mrStatus: MrListStatus;
   activeIndex: number;
   recents: readonly RecentRepo[];
   pendingOpenUrl: string | null;
   onSelect: (url: string) => void;
   onOpen: OpenItem;
+  onUnwatch?: (item: MyWorkItem) => void;
 }) {
   const t = useT();
   const parentRef = useRef<HTMLDivElement>(null);
   const [menuItem, setMenuItem] = useState<MyWorkItem | null>(null);
   const rowIndex = new Map<string, number>();
   const rows: (
-    | { kind: "repository"; group: (typeof groups)[number] }
+    | { kind: "repository" | "more"; group: (typeof groups)[number] }
     | { kind: "item"; item: MyWorkItem }
   )[] = [];
   for (const group of groups) {
@@ -1700,15 +2065,19 @@ function MyWorkList({
       rowIndex.set(item.url, rows.length);
       rows.push({ kind: "item", item });
     }
+    if (group.more || group.pending || group.failed)
+      rows.push({ kind: "more", group });
   }
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
     getItemKey: (index) => {
       const row = rows[index];
-      return row.kind === "repository" ? `repo:${row.group.key}` : row.item.url;
+      return row.kind === "item"
+        ? row.item.url
+        : `${row.kind}:${row.group.key}`;
     },
-    estimateSize: (index) => (rows[index].kind === "repository" ? 32 : 52),
+    estimateSize: (index) => (rows[index].kind !== "item" ? 32 : 52),
     overscan: 12,
   });
 
@@ -1720,9 +2089,7 @@ function MyWorkList({
     }),
   );
   const mrStatuses = useGitLabWorkMrStatuses(items, visibleUrls);
-  const showMrStatuses = items.some(
-    (item) => item.provider === "gitlab" && item.isPullRequest,
-  );
+  const showMrStatuses = presentation.pipeline;
 
   // Armed by a right-click, consumed by the very next run of the align effect:
   // the menu opens anchored to the cursor, so aligning the row it selected would
@@ -1777,9 +2144,7 @@ function MyWorkList({
           "shrink-0 items-center gap-2 border-b bg-muted/50 px-3 py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase",
         )}
       >
-        <span className="pl-6">
-          {items[0]?.isPullRequest ? "Merge request" : "Issue"}
-        </span>
+        <span className="pl-6">{t(presentation.title)}</span>
         <span className="hidden @min-[40rem]/work-list:inline">
           {t("Author")}
         </span>
@@ -1848,7 +2213,7 @@ function MyWorkList({
               </div>
               {virtualItems.map((v) => {
                 const row = rows[v.index];
-                if (row.kind !== "repository") return null;
+                if (row.kind === "item") return null;
                 return (
                   <div
                     key={v.key}
@@ -1857,11 +2222,32 @@ function MyWorkList({
                     className="absolute top-0 left-0 z-10 w-full"
                     style={{ transform: `translateY(${v.start}px)` }}
                   >
-                    <MyWorkRepositoryHeader
-                      group={row.group}
-                      filtering={filtering}
-                      onToggle={onToggleRepository}
-                    />
+                    {row.kind === "repository" ? (
+                      <MyWorkRepositoryHeader
+                        group={row.group}
+                        filtering={filtering}
+                        onToggle={onToggleRepository}
+                      />
+                    ) : (
+                      <div className="flex h-8 items-center justify-center border-b bg-background/60">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          disabled={row.group.pending}
+                          aria-label={`${t(row.group.failed ? "Retry" : "Load more")} · ${row.group.repo.repoFullName}`}
+                          onClick={() => onLoadRepository(row.group)}
+                        >
+                          {t(
+                            row.group.pending
+                              ? "Loading…"
+                              : row.group.failed
+                                ? "Retry"
+                                : "Load more",
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1886,6 +2272,11 @@ function MyWorkList({
               <ContextMenuItem onClick={() => openUrl(menuItem.url)}>
                 {`Open on ${providerLabel(menuItem.provider)}`}
               </ContextMenuItem>
+              {onUnwatch && (
+                <ContextMenuItem onClick={() => onUnwatch(menuItem)}>
+                  {t("Stop watching")}
+                </ContextMenuItem>
+              )}
               <ContextMenuItem
                 onClick={() => copyText(menuItem.url, "Link copied")}
               >
@@ -1967,11 +2358,13 @@ function MyWorkNotices({
   bodyOffline,
   sourcesFailed,
   capped,
+  canPage = true,
 }: {
   legs: MyWorkLeg[];
   bodyOffline: boolean;
   sourcesFailed: boolean;
   capped: boolean;
+  canPage?: boolean;
 }) {
   const lines = legs.flatMap((leg) => {
     if (leg.query.isPaused) {
@@ -1987,6 +2380,10 @@ function MyWorkNotices({
   if (capped)
     lines.push(
       "Results may be incomplete. Filtering only searches loaded items.",
+    );
+  if (capped && canPage)
+    lines.push(
+      "Load more in a repository to continue searching that repository.",
     );
   const notices = [...new Set(lines)];
   return (
@@ -2055,7 +2452,7 @@ function MyWorkRepositoryHeader({
         aria-hidden
       />
       <span className="truncate">{group.repo.repoFullName}</span>
-      <Count n={group.items.length} />
+      <Count n={group.more ? `${group.items.length}+` : group.items.length} />
       <span className="ml-auto flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
         <ProviderIcon
           provider={group.repo.provider}
@@ -2114,7 +2511,7 @@ function MyWorkRow({
   const typeLabel = item.isPullRequest ? "Merge request" : "Issue";
   const browserLabel = item.isPullRequest
     ? "Choose or clone a local repository to open full MR detail"
-    : `Opens on ${item.host || providerLabel(item.provider)} — not a local repository`;
+    : "Opens in the matching Repo tab, or in the browser if no local checkout is available";
   return (
     <button
       type="button"
@@ -2241,12 +2638,29 @@ export function WorkQueuesFlyout({
   const customFilters =
     settings.data?.myWorkCustomFilters ?? NO_CUSTOM_WORK_FILTERS;
   const queueItems = workQueueItems(customFilters);
-  const counts = useGitLabWorkCategoryCounts(
+  const gitlabCounts = useGitLabWorkCategoryCounts(
     settings.data?.myWorkTeamLabels ?? NO_LABELS,
     status,
     settings.data?.myWorkWatchedMergeRequests ?? NO_LABELS,
     customFilters,
   );
+  const githubAccounts = useGitHubWorkAccounts(false);
+  const githubEnabled =
+    settings.data?.myWorkIncludeGitHub === true &&
+    Boolean(githubAccounts.data?.length);
+  const githubMine = useGitHubWorkItems(
+    githubAccounts.data ?? [],
+    "mine",
+    status,
+    false,
+  );
+  const counts: Record<WorkQueueId, number | string | null> = {
+    ...gitlabCounts,
+    mine:
+      githubEnabled && githubMine.data
+        ? `${Number.parseInt(String(gitlabCounts.mine ?? 0), 10) + githubMine.data.items.length}${githubMine.data.truncated || String(gitlabCounts.mine).endsWith("+") || (hosts.data?.length && gitlabCounts.mine === null) ? "+" : ""}`
+        : gitlabCounts.mine,
+  };
   return createPortal(
     <div
       role="menu"
@@ -2299,13 +2713,20 @@ export function WorkQueuesFlyout({
             tabIndex={category === value ? 0 : -1}
             className="work-queue-flyout-item"
             onClick={() => {
+              recordDiagnostic("work_queue_popover_selected");
               onSelect(value);
               host.dismiss(true);
             }}
           >
             <Icon className="size-3.5 shrink-0" aria-hidden />
             <span className="flex-1">{custom ? label : t(label)}</span>
-            <Count n={hosts.data?.length ? counts[value] : null} />
+            <Count
+              n={
+                hosts.data?.length || (value === "mine" && githubEnabled)
+                  ? counts[value]
+                  : null
+              }
+            />
           </button>
         );
       })}
@@ -2315,7 +2736,7 @@ export function WorkQueuesFlyout({
 }
 
 /** Hide the count until the corresponding queue has responded. */
-function Count({ n }: { n: number | null }) {
+function Count({ n }: { n: number | string | null }) {
   if (n === null) return null;
   return (
     <span className="ml-1 shrink-0 rounded-[5px] bg-muted/75 px-1.5 font-mono text-[10px] leading-4 tabular-nums text-muted-foreground">

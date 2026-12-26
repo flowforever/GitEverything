@@ -126,6 +126,7 @@ function revealMatch(
     return true;
   });
   if (!marker) return false;
+  if (requestMarkdownSourceForLine(marker)) return false;
   if (match.source === "unchanged") return revealSource(marker, match);
   const row = marker
     .querySelector(

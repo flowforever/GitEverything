@@ -1,5 +1,4 @@
-// RemotePrView's three checkout gates (the palette action, the loading frame's
-// held split control, the loaded header's split control) render on every
+// RemotePrView's actionable checkout gates (palette and loaded header) render on every
 // provider, so each keys on `canCheckout`, never the GitHub-shaped `canWrite`.
 // The palette additionally requires Conversation, where the trigger now lives.
 // Each gate is found by its own anchor, must occur once, and its
@@ -27,7 +26,7 @@ const SOURCE = readFileSync(
 const EXPECTED = {
   palette:
     'isSelectedPr && !detailsStale && loadedViewPainted && section === "conversation" && pr?.state === "OPEN" && canCheckout',
-  frame: "rowOpen && canCheckout",
+  frame: null,
   loaded: "isOpen && canCheckout",
   checkoutVars: "{ number, lens, provider }",
   "prop provider": "provider",
@@ -171,6 +170,11 @@ function gateConditions(raw) {
 function gateProblems(raw) {
   const problems = [];
   for (const [gate, conds] of Object.entries(gateConditions(raw))) {
+    if (gate === "frame") {
+      if (conds.length !== 0)
+        problems.push("frame: loading split checkout gate must be absent");
+      continue;
+    }
     if (conds.length !== 1) {
       problems.push(`${gate}: expected one gate, found ${conds.length}`);
       continue;
@@ -201,7 +205,6 @@ function assertCaught(gate, site, edit) {
 
 const SITES = {
   palette: /pr\?\.state === "OPEN" &&\s*canCheckout/,
-  frame: /rowOpen && canCheckout/,
   loaded: /isOpen && canCheckout/,
 };
 
@@ -226,7 +229,6 @@ test("a gate with a dropped conjunct goes red", () => {
     /loadedViewPainted &&\s*section === "conversation" &&/,
     () => "loadedViewPainted &&",
   );
-  assertCaught("frame", /rowOpen && canCheckout/, () => "canCheckout");
   assertCaught("loaded", /isOpen && canCheckout/, () => "canCheckout");
 });
 
@@ -280,4 +282,43 @@ test("the plain checkout's offline guards and default-branch fact are pinned", (
 test("a gate that can't be found fails closed", () => {
   const gone = SOURCE.replace(/"pr-checkout-worktree"/, '"pr-elsewhere"');
   assert.ok(gateProblems(gone).includes("palette: expected one gate, found 0"));
+});
+
+test("the dedicated MR loading frame never mounts checkout or interactive composer controls", () => {
+  const path = "src/features/pulls/PrLoadingFrame.tsx";
+  const frame = readFileSync(
+    fileURLToPath(new URL(`../${path}`, import.meta.url)),
+    "utf8",
+  );
+  const frameViolations = (raw) =>
+    /<\s*(?:PrWorktreeCheckout|CheckoutSplitButton|CommentComposer|Button|DisabledReasonButton)\b|\bcheckoutHead\s*\(/.test(
+      maskNonCode(raw, true),
+    );
+  assert.equal(frameViolations(frame), false);
+  assert.equal(
+    frameViolations(
+      frame.replace(
+        "</LoadingRegion>",
+        "<PrWorktreeCheckout />\n</LoadingRegion>",
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    frameViolations(
+      frame.replace(
+        "</LoadingRegion>",
+        "<CommentComposer />\n</LoadingRegion>",
+      ),
+    ),
+    true,
+  );
+  const restored = SOURCE.replace(
+    "<PrLoadingFrame",
+    "{rowOpen && canCheckout && (<span className={CHECKOUT_SPLIT_CLASS}>checkout</span>)}\n<PrLoadingFrame",
+  );
+  assert.ok(
+    gateProblems(restored).some((p) => p.startsWith("frame:")),
+    "a reintroduced legacy loading checkout is caught",
+  );
 });

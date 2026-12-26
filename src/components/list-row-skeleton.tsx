@@ -1,10 +1,10 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock } from "@/components/workspace-loading";
 import { cn } from "@/lib/utils";
 
 /**
  * One row placeholder: the same flush `border-b px-3 py-2` box and per-line
  * rhythm as the real rows, so real rows replace skeletons without shifting the
- * list. Bars run full width — the real lines truncate across the row. With
+ * list. Neutral bars vary in length, rather than painting a wall of gray. With
  * `indent` (the default) lines after the first sit where icon-led rows put
  * their meta lines (≈ their `pl-4`/`pl-5`); lists whose lines share one left
  * edge (avatar-column or chip-led) pass `indent={false}`.
@@ -22,12 +22,17 @@ function ListRowSkeleton({
   indent: boolean;
 }) {
   return (
-    <div className="border-b px-3 py-2">
+    <div className="ge-loading-grid-row px-3 py-2">
       {/* Index key: a fixed static list that never reorders. */}
       {Array.from({ length: lines }, (_, i) => (
-        <Skeleton
+        <LoadingBlock
           key={i}
-          className={cn("h-4", i > 0 && "mt-0.5", i > 0 && indent && "ml-4")}
+          className={cn(
+            "h-4",
+            i === 0 ? "w-3/4" : i === 1 ? "w-2/5" : "w-1/2",
+            i > 0 && "mt-0.5",
+            i > 0 && indent && "ml-4",
+          )}
         />
       ))}
     </div>
@@ -57,11 +62,12 @@ export function ListRowSkeletons({
       <span role="status" className="sr-only">
         Loading {name}…
       </span>
-      <div aria-busy>
-        {/* Index key: a fixed static list that never reorders. */}
-        {Array.from({ length: rows }, (_, i) => (
-          <ListRowSkeleton key={i} lines={lines} indent={indent} />
-        ))}
+      <div aria-busy data-workspace-loading="">
+        <div aria-hidden className="contents">
+          {Array.from({ length: rows }, (_, i) => (
+            <ListRowSkeleton key={i} lines={lines} indent={indent} />
+          ))}
+        </div>
       </div>
     </>
   );

@@ -41,11 +41,18 @@ import type {
 } from "@/lib/ai/types";
 import { track } from "@/lib/analytics";
 import { createRunReads } from "@/lib/automations/run-reads";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import { forgePrExternalReviews, readRepoInstructions } from "@/lib/git/api";
 import { repoIdentity } from "@/lib/git/repo-identity";
 import type { DiffStatEntry, RemoteLens } from "@/lib/git/types";
 import { emitNotification } from "@/lib/notifications/emit";
+import {
+  REVIEW_FINDING_FORMAT,
+  type ReviewFocus,
+  reviewFocusInstructions,
+  type WorkbenchRunMetadata,
+} from "@/lib/pulls/review-workbench";
 import {
   reviewHistoryKey,
   reviewPartialKey,
@@ -81,6 +88,7 @@ export interface ReviewContext {
   /** Current PR head SHA. Persisted with the review so the NEXT run can compute
    *  a "changes since" delta against it; absent for views that don't supply it. */
   headSha?: string;
+  comparisonKey?: string;
   /** Lazily fetch the combined diff (only when a review is actually run). */
   loadDiff: () => Promise<{
     text: string;
@@ -119,6 +127,7 @@ export interface ReviewEntry {
   mode: ReviewMode;
   /** The model the run used, captured so the posted label stays accurate. */
   model: string;
+  workbench?: WorkbenchRunMetadata;
   /** Whether this run is machine-bound (CLI agent subprocess or local Ollama)
    *  vs a cloud HTTP provider — picks its concurrency lane and groups its queue
    *  position. */
@@ -277,6 +286,8 @@ export interface ReviewIgnoreOptions {
   ignoreExternal?: boolean;
   /** Skip the author's "Notes for reviewers". */
   ignoreNotes?: boolean;
+  focus?: ReviewFocus;
+  structured?: boolean;
 }
 
 /** A queued second review mode + the config captured when the user requested it.
@@ -467,7 +478,11 @@ export async function startReview(
     ignorePrior = false,
     ignoreExternal = false,
     ignoreNotes = false,
+    focus,
+    structured = false,
   } = opts;
+  if (focus?.kind === "skill" && providerKind(ai.provider))
+    ai = { ...ai, cliRepoAware: true };
   const key = reviewKey(target);
   // Single-flight per key — one review streams into the single per-PR entry at a
   // time. A request for the OTHER mode while a run is in flight isn't dropped: it's
@@ -485,7 +500,7 @@ export async function startReview(
         title,
         // The destructured defaults, not the raw `opts` — a queued run replays
         // exactly the flags this call resolved.
-        opts: { ignorePrior, ignoreExternal, ignoreNotes },
+        opts: { ignorePrior, ignoreExternal, ignoreNotes, focus, structured },
       });
       useReviewStore.getState().patch(key, { queuedMode: mode });
     }
@@ -524,6 +539,7 @@ export async function startReview(
     status: "",
     mode,
     model: ai.model,
+    workbench: undefined,
     local,
     title,
     target,
@@ -801,10 +817,39 @@ export async function startReview(
       mode,
     );
 
+    const workbench: WorkbenchRunMetadata | undefined = structured
+      ? {
+          format: "finding-headings-v1",
+          provider: ai.provider,
+          comparisonKey: context.comparisonKey,
+          focus: focus && {
+            kind: focus.kind,
+            name: focus.name,
+            scope: focus.scope,
+          },
+          suppliedFiles: diff.files.length,
+          eligiblePaths: diff.files.map((file) => file.path).slice(0, 5000),
+          diffTruncated: coverage.diffTruncated,
+          filesUnknown: context.filesUnknown === true,
+        }
+      : undefined;
+    if (workbench) {
+      patch({ workbench });
+      recordDiagnostic("review_workbench_run_started");
+    }
     await streamAi({
       ai,
-      system,
+      system: structured
+        ? [system, reviewFocusInstructions(focus), REVIEW_FINDING_FORMAT].join(
+            "\n\n",
+          )
+        : system,
       prompt,
+      strictReviewHead: structured && Boolean(providerKind(ai.provider)),
+      reviewSkill:
+        focus?.kind === "skill"
+          ? { name: focus.text, scope: focus.scope }
+          : undefined,
       repoPath: context.repoPath,
       headSha: context.headSha,
       mcpSelf: mcpTools,
@@ -850,6 +895,7 @@ export async function startReview(
       endedAt: Date.now(),
       recordId,
     });
+    if (structured) recordDiagnostic("review_workbench_run_completed");
     notifyReviewDone(title, mode, true, target);
     // Persist the finished review so the NEXT run can use it as soft context.
     // Best-effort.
@@ -872,6 +918,7 @@ export async function startReview(
         // the next run then routes to the safe "indeterminate" delta path and
         // self-heals once a later review records a real SHA.
         headSha: context.headSha ?? "",
+        ...(workbench ? { workbench } : {}),
         startedAt: startedAtMs,
         finishedAt: Date.now(),
       })
@@ -903,6 +950,7 @@ export async function startReview(
         error: message,
         endedAt: Date.now(),
       });
+      if (structured) recordDiagnostic("review_workbench_run_failed");
       notifyReviewDone(
         title,
         mode,
@@ -1039,7 +1087,7 @@ export function dismissQueuedReview(key: string): void {
 
 /**
  * Registers an automation-triggered review run in the store so it surfaces in the header
- * ActivityDock (and ActivityStrip) exactly like a manual run — a "Running…" row with a
+ * ActivityDock exactly like a manual run — a "Running…" row with a
  * working Cancel.
  *
  * Unlike {@link startReview}, the runner drives its own diff/prompt/stream and
@@ -1211,6 +1259,7 @@ export function useReviewRun(target: ReviewTarget) {
     status: entry.status,
     mode: entry.mode,
     model: entry.model,
+    workbench: entry.workbench,
     deltaState: entry.deltaState,
     /** The finished run saw a truncated diff and had no tools to compensate —
      *  drives the panel's "enable agentic review" nudge. */

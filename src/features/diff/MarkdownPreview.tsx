@@ -19,7 +19,10 @@ import {
   refreshFailed,
   resolveDetailPane,
 } from "@/features/conversations/remote-section-state";
-import { recordMarkdownPreviewDiagnostic } from "@/lib/diagnostics";
+import {
+  recordDiagnostic,
+  recordMarkdownPreviewDiagnostic,
+} from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import { decodeBase64Utf8 } from "@/lib/git/api";
 import { useFileAtRev } from "@/lib/git/queries";
@@ -30,6 +33,7 @@ import "./diff-toolbar.css";
 import { DiffPlaceholder } from "./DiffPlaceholder";
 import type { DiffContentRevs } from "./DiffSurface";
 import { useReportPaneSettled } from "./diff-pane-hold";
+import { useLineComposerOpen } from "./line-composer-store";
 import { alignMarkdown, type MarkdownUnit } from "./markdown-comparison";
 import {
   cleanMarkdownForPreview,
@@ -37,6 +41,8 @@ import {
   isMdxPath,
   PREVIEW_MAX_CHARS,
 } from "./markdown-preview";
+import { MarkdownTextCaret, useRenderedTextCaret } from "./rendered-text-caret";
+import { lineComposerOpen } from "./whitespace-mode";
 
 /** Raw source or a rendered new, old, or paired snapshot. */
 export type MarkdownDiffView = "raw" | "preview" | "old" | "diff";
@@ -62,6 +68,10 @@ export function chooseMarkdownPreview(
   onChange: (view: MarkdownDiffView) => void,
 ) {
   recordMarkdownPreviewDiagnostic("switch", view, "started");
+  if (lineComposerOpen()) {
+    recordDiagnostic("diff_toolbar_preference_blocked");
+    return;
+  }
   onChange(view);
   recordMarkdownPreviewDiagnostic("switch", view, "success");
 }
@@ -76,6 +86,7 @@ export function MarkdownViewToggle({
   revs: DiffContentRevs;
 }) {
   const t = useT();
+  const held = useLineComposerOpen();
   const hasOld = revs.oldRev !== undefined;
   const hasNew = revs.newRev !== undefined;
   const modes: MarkdownDiffView[] = ["raw"];
@@ -110,6 +121,7 @@ export function MarkdownViewToggle({
             aria-label={accessible}
             title={accessible}
             aria-pressed={active === mode}
+            disabled={held}
             onClick={() => chooseMarkdownPreview(mode, onChange)}
           >
             {label}
@@ -348,23 +360,27 @@ function MarkdownSinglePreview({
             can't (a fetch that deepens a shallow clone). Keyed
             on that version: the same text at another one needs a fresh body,
             not one whose images an earlier load already rewrote. */}
-        <Markdown
-          flowcharts={{
-            diagramLabel: t("Mermaid flowchart"),
-            sourceNotice: t(
-              "This diagram could not be rendered. Showing source.",
-            ),
-          }}
-          key={JSON.stringify([repoPath, imageRev, imageBaseDir])}
-          repoImages={{
-            repoPath,
-            rev: imageRev,
-            baseDir: imageBaseDir,
-            refreshKey: activeQ.dataUpdatedAt,
-          }}
+        <MarkdownTextCaret
+          identity={JSON.stringify([repoPath, imageRev, filePath])}
         >
-          {cleaned}
-        </Markdown>
+          <Markdown
+            flowcharts={{
+              diagramLabel: t("Mermaid flowchart"),
+              sourceNotice: t(
+                "This diagram could not be rendered. Showing source.",
+              ),
+            }}
+            key={JSON.stringify([repoPath, imageRev, imageBaseDir])}
+            repoImages={{
+              repoPath,
+              rev: imageRev,
+              baseDir: imageBaseDir,
+              refreshKey: activeQ.dataUpdatedAt,
+            }}
+          >
+            {cleaned}
+          </Markdown>
+        </MarkdownTextCaret>
       </div>
     </>,
   );
@@ -487,23 +503,25 @@ function MarkdownVerifiedSingle({
         </InfoNote>
       )}
       <div className="w-full min-w-0 px-4 py-3">
-        <Markdown
-          key={JSON.stringify([repoPath, rev, path])}
-          repoImages={{
-            repoPath,
-            rev,
-            baseDir: repoDocBaseDir(path),
-            refreshKey: 0,
-          }}
-          flowcharts={{
-            diagramLabel: t("Mermaid flowchart"),
-            sourceNotice: t(
-              "This diagram could not be rendered. Showing source.",
-            ),
-          }}
-        >
-          {text}
-        </Markdown>
+        <MarkdownTextCaret identity={JSON.stringify([repoPath, rev, path])}>
+          <Markdown
+            key={JSON.stringify([repoPath, rev, path])}
+            repoImages={{
+              repoPath,
+              rev,
+              baseDir: repoDocBaseDir(path),
+              refreshKey: 0,
+            }}
+            flowcharts={{
+              diagramLabel: t("Mermaid flowchart"),
+              sourceNotice: t(
+                "This diagram could not be rendered. Showing source.",
+              ),
+            }}
+          >
+            {text}
+          </Markdown>
+        </MarkdownTextCaret>
       </div>
     </>
   );
@@ -578,6 +596,17 @@ function MarkdownComparePreview({
   );
   const [left, setLeft] = useState(50);
   const grid = useRef<HTMLDivElement>(null);
+  useRenderedTextCaret(
+    grid,
+    true,
+    JSON.stringify([
+      repoPath,
+      filePath,
+      revs.oldRev,
+      revs.newRev,
+      comparisonPending,
+    ]),
+  );
   const drag = useRef(false);
   const resize = (value: number) => setLeft(Math.max(20, Math.min(80, value)));
   if (comparisonPending) return null;
@@ -596,6 +625,7 @@ function MarkdownComparePreview({
     return (
       <div
         className={`min-w-0 px-4 ${unit.kind.startsWith("table-") ? "py-0" : unit.kind === "list-item" ? "py-0.5" : "py-1.5"} ${changed ? (side === "old" ? "bg-red-500/10 dark:bg-red-500/15" : "bg-green-500/10 dark:bg-green-500/15") : ""}`}
+        data-markdown-text-region={side}
         data-markdown-change={
           changed ? (side === "old" ? "removed" : "added") : undefined
         }
@@ -624,6 +654,9 @@ function MarkdownComparePreview({
   return (
     <div
       ref={grid}
+      data-markdown-comparison
+      tabIndex={0}
+      role="group"
       className="relative grid min-w-0 content-start"
       style={{
         gridTemplateColumns: `minmax(0, ${left}fr) minmax(0, ${100 - left}fr)`,

@@ -1,7 +1,6 @@
 import {
   ArrowSquareOutIcon,
   BookOpenIcon,
-  CaretDownIcon,
   DotsThreeIcon,
   FolderIcon,
   GearIcon,
@@ -20,12 +19,14 @@ import {
   type DragEvent,
   type PointerEvent,
   type ReactElement,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { GlassSelection } from "@/components/glass-motion";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -262,11 +263,8 @@ export interface WorkDocumentBarProps {
   railWidth?: number;
   onResizeRail?: (width: number) => void;
   onQueueFlyoutHost?: (host: WorkQueueFlyoutHost | null) => void;
-  showWorkQueues?: boolean;
-  queuesCollapsed?: boolean;
   onSwitchLayout?: () => void;
-  onToggleQueues?: () => void;
-  onQueueHost?: (node: HTMLDivElement | null) => void;
+  activityControl?: ReactNode;
 }
 
 function CompactMergeRequestNumber({ number }: { number: number }) {
@@ -371,11 +369,8 @@ export function WorkDocumentBar({
   railWidth = DEFAULT_WORK_RAIL_WIDTH,
   onResizeRail,
   onQueueFlyoutHost,
-  showWorkQueues = false,
-  queuesCollapsed = false,
   onSwitchLayout,
-  onToggleQueues,
-  onQueueHost,
+  activityControl,
 }: WorkDocumentBarProps = {}) {
   const t = useT();
   const helpKey = bindings.get("show-shortcuts");
@@ -512,10 +507,19 @@ export function WorkDocumentBar({
     [onQueueFlyoutHost, dismissFlyout],
   );
   useEffect(() => cancelClose, [cancelClose]);
+  // Both vertical layouts share a single hover/keyboard flyout. Switching
+  // layouts closes it before the anchor geometry changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: layout changes retire the existing anchor
+  useEffect(() => dismissFlyout(), [vertical, collapsed, dismissFlyout]);
+  const flyoutAvailable = vertical && Boolean(onQueueFlyoutHost);
+  const previousQueuesOpen = useRef(false);
   useEffect(() => {
-    if (!vertical || !collapsed) dismissFlyout();
-  }, [vertical, collapsed, dismissFlyout]);
-  const flyoutAvailable = vertical && collapsed && Boolean(onQueueFlyoutHost);
+    if (previousQueuesOpen.current === queuesOpen) return;
+    previousQueuesOpen.current = queuesOpen;
+    recordDiagnostic(
+      queuesOpen ? "work_queue_popover_opened" : "work_queue_popover_closed",
+    );
+  }, [queuesOpen]);
   const previousSelected = useRef(selected);
   const returnFocusFromSettingsClose = useRef(false);
   const returnFocusFromHelpClose = useRef(false);
@@ -666,10 +670,6 @@ export function WorkDocumentBar({
     const observer = new ResizeObserver(sync);
     observer.observe(rail);
     observer.observe(tab);
-    const queueHost = vertical
-      ? stripRef.current?.querySelector("#work-sidebar-queue-host")
-      : null;
-    if (queueHost) observer.observe(queueHost);
     return () => observer.disconnect();
   }, [
     selected,
@@ -930,29 +930,13 @@ export function WorkDocumentBar({
           <div className="work-queue-flyout" ref={mountFlyout} />
         </div>
       )}
-      {vertical && !collapsed && id === "home" && showWorkQueues && (
-        <button
-          type="button"
-          aria-label={t(
-            queuesCollapsed ? "Expand work queues" : "Collapse work queues",
-          )}
-          title={t(
-            queuesCollapsed ? "Expand work queues" : "Collapse work queues",
-          )}
-          aria-controls="work-sidebar-queue-host"
-          aria-expanded={!queuesCollapsed}
-          className="work-titlebar-more work-queue-caret"
-          onClick={onToggleQueues}
-        >
-          <CaretDownIcon className="size-3.5" aria-hidden />
-        </button>
-      )}
     </div>
   ));
 
   return (
     <div
       ref={stripRef}
+      data-glass-group="workspace"
       role={vertical ? undefined : "tablist"}
       aria-label={vertical ? undefined : t("Work documents")}
       data-vertical={vertical || undefined}
@@ -965,6 +949,7 @@ export function WorkDocumentBar({
           : undefined
       }
       data-collapsed={(vertical && collapsed) || undefined}
+      data-queue-popover-open={(flyoutAvailable && queuesOpen) || undefined}
       data-titlebar={titleBar || undefined}
       data-tauri-drag-region={titleBar ? "" : undefined}
       data-dock-target={receiving || dockDragActive || undefined}
@@ -1039,6 +1024,11 @@ export function WorkDocumentBar({
           ?.focus({ preventScroll: true });
       }}
     >
+      <GlassSelection
+        selector='[data-work-tab][aria-selected="true"]'
+        selection={selected}
+        wrapper=".work-document-pill"
+      />
       {titleBar && (
         <div
           className="work-titlebar-lights"
@@ -1087,13 +1077,6 @@ export function WorkDocumentBar({
             <p className="work-sidebar-heading">{t("Workspace")}</p>
           )}
           {fixedTabs[0]}
-          {showWorkQueues && !collapsed && (
-            <div
-              id="work-sidebar-queue-host"
-              ref={onQueueHost}
-              hidden={queuesCollapsed}
-            />
-          )}
           {fixedTabs[1]}
         </div>
       ) : (
@@ -1578,6 +1561,7 @@ export function WorkDocumentBar({
           </DropdownMenu>
         )}
       {!vertical && <TitleBarUpdateReminder />}
+      {!vertical && activityControl}
       {!vertical && (
         <button
           type="button"
@@ -1767,6 +1751,7 @@ export function VerticalWorkTitleBar({
   dockDragActive,
   workspaceHeaderKey,
   onWorkspaceHeaderHost,
+  activityControl,
 }: {
   native: boolean;
   collapsed: boolean;
@@ -1776,6 +1761,7 @@ export function VerticalWorkTitleBar({
   dockDragActive: boolean;
   workspaceHeaderKey?: string | null;
   onWorkspaceHeaderHost?: (host: HTMLDivElement | null) => void;
+  activityControl?: ReactNode;
 }) {
   const t = useT();
   const helpKey = bindings.get("show-shortcuts");
@@ -1870,6 +1856,7 @@ export function VerticalWorkTitleBar({
         </span>
       )}
       <TitleBarUpdateReminder />
+      {activityControl}
       <button
         type="button"
         className="work-titlebar-more"

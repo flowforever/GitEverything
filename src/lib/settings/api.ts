@@ -398,6 +398,7 @@ export interface AppSettings {
   mcpServers: McpServer[];
   recentRepos: RecentRepo[];
   /** App-wide OR filter for the GitLab Team Merge Requests home category. */
+  myWorkIncludeGitHub: boolean;
   myWorkTeamLabels: string[];
   /** User-named GitLab MR queues; the default Team queue keeps its existing labels. */
   myWorkCustomFilters: WorkCustomFilter[];

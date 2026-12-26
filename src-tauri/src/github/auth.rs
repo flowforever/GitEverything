@@ -233,6 +233,24 @@ pub(crate) async fn gh_has_configured_host() -> bool {
     gh_configured_from(hosts.as_deref(), env_token.as_deref())
 }
 
+/// Configured host names only; never exposes credentials. The explicit host is
+/// subsequently pinned on every inbox query, including the default env-token host.
+pub(crate) async fn gh_work_hosts() -> Vec<String> {
+    let mut hosts = match gh_config_dir() {
+        Some(dir) => tokio::fs::read_to_string(dir.join("hosts.yml"))
+            .await.ok().map(|text| gh_hosts_from_config(&text)).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    if GH_TOKEN_VARS.iter().any(|var| std::env::var(var).ok().is_some_and(|value| !value.trim().is_empty())) {
+        hosts.push(std::env::var("GH_HOST").ok().filter(|host| !host.trim().is_empty()).unwrap_or_else(|| "github.com".into()));
+    }
+    // gh's host flag must never receive an option, path or arbitrary URL.
+    hosts.retain(|host| !host.starts_with('-') && host.len() <= 253 && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' )));
+    hosts.sort();
+    hosts.dedup();
+    hosts
+}
+
 #[cfg(test)]
 mod hosts_tests {
     use super::{gh_configured_from, gh_hosts_from_config};

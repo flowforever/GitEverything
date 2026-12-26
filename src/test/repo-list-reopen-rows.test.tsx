@@ -784,6 +784,31 @@ describe("in-flight open", () => {
 });
 
 describe("filter and navigation", () => {
+  it("keeps repository search guidance out of layout while preserving keyboard entry", async () => {
+    const { user } = renderList(null, true);
+    const input = filterInput();
+    const hint = document.getElementById(
+      input.getAttribute("aria-describedby")!,
+    );
+    expect(hint).toHaveClass("sr-only");
+    expect(input).toHaveAttribute(
+      "title",
+      expect.stringContaining("Shift+Enter"),
+    );
+    await user.type(input, "bravo");
+    expect(input).toHaveAttribute("aria-activedescendant", optionOf(BRAVO).id);
+    expect(hint).toHaveClass("sr-only");
+    await user.keyboard("{Enter}");
+    expect(openMock).toHaveBeenLastCalledWith(BRAVO, "recent", undefined, {
+      preferMain: false,
+    });
+    await waitFor(() => expect(optionOf(BRAVO)).toBeEnabled());
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(openMock).toHaveBeenLastCalledWith(BRAVO, "recent", undefined, {
+      preferMain: true,
+    });
+  });
+
   it("never matches a worktree hint name", async () => {
     const { user } = renderList();
     await user.type(filterInput(), "zz-unique-wt");
@@ -848,6 +873,10 @@ describe("filter and navigation", () => {
 
 describe("Repositories workbench review defaults", () => {
   it("sorts owner groups by name and path without a recently opened section", () => {
+    localStorage.setItem(
+      "gitdesktop:repositories-layout-v1",
+      JSON.stringify({ layout: "list", collapsedFolders: [] }),
+    );
     const extra = [
       { ...record("C:/z/second", "octo"), repoName: "beta" },
       { ...record("C:/z/first", "octo"), repoName: "Alpha" },

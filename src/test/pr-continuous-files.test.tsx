@@ -117,9 +117,10 @@ it("selects a short final card at the bottom and returns to the sticky threshold
     scrollHeight: { get: () => contentHeight },
   });
   const tops = [-500, 120, 580];
+  const heights = [608, 448, 100];
   Array.from(pane.children).forEach((card, index) => {
     vi.spyOn(card, "getBoundingClientRect").mockImplementation(
-      () => new DOMRect(0, tops[index], 500, 100),
+      () => new DOMRect(0, tops[index], 500, heights[index]),
     );
   });
   pane.scrollTop = 699.5;
@@ -131,6 +132,15 @@ it("selects a short final card at the bottom and returns to the sticky threshold
   await waitFor(() => expect(onVisible).toHaveBeenLastCalledWith("first.ts"));
 
   onVisible.mockClear();
+  heights[0] = 500; // a fully obscured previous card cannot own visible controls
+  await act(async () => {
+    fireEvent.scroll(pane);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  });
+  expect(onVisible).not.toHaveBeenCalled();
+
   contentHeight = 700;
   pane.scrollTop = 0;
   const afterScrollFrame = new Promise<void>((resolve) => {

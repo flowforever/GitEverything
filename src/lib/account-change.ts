@@ -40,6 +40,7 @@ export const FORGE_ROOTS: ReadonlySet<string> = new Set([
   "forge-repos",
   "forge-owned-namespaces",
   "forge-my-work",
+  "github-work",
   "gitlab-work",
   "gitlab-work-hosts",
   "gitlab-work-accounts",

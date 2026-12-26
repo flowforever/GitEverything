@@ -12,6 +12,11 @@ import {
 } from "@/lib/plugin-store";
 import { writeWithRollback } from "@/lib/plugin-store-rollback";
 import { validEpochMs } from "@/lib/time";
+import {
+  type FindingRecheckResult,
+  parseReviewFindings,
+  type WorkbenchRunMetadata,
+} from "./review-workbench";
 
 /**
  * A finished AI review, persisted so the NEXT run of the same PR + mode can feed
@@ -43,6 +48,9 @@ export interface PersistedReview {
   thoughts?: string;
   /** PR head at the time this review ran — the delta anchor for the next run. */
   headSha: string;
+  workbench?: WorkbenchRunMetadata;
+  /** Private, scoped rechecks; never prior-review context. */
+  findingRechecks?: FindingRecheckResult[];
   startedAt: number;
   finishedAt: number;
   /** Present only on a PARTIAL record: a run that failed with output worth keeping.
@@ -396,6 +404,54 @@ export async function saveReview(
         const all = await readByKey(key);
         const without = all.filter((r) => r.id !== record.id);
         await writeAll(key, prune([record, ...without]));
+      });
+    });
+  });
+}
+
+/** Append a private recheck receipt without changing original output, time, or
+ * prior-review eligibility. A deleted/pruned or mismatching review cannot be recreated. */
+export async function appendFindingRecheck(
+  repo: string,
+  recordId: string,
+  result: FindingRecheckResult,
+): Promise<boolean> {
+  return serialize(async () => {
+    const identity = await repoIdentity(repo);
+    return withAppStoreLock(STORE_FILE, async () => {
+      await reloadRaw();
+      const store = await getStore();
+      return writeWithRollback(store, async () => {
+        const key = await keyFor(repo, identity);
+        const all = await readByKey(key);
+        const original = all.find(
+          (row) =>
+            row.id === recordId &&
+            !row.phase &&
+            row.headSha === result.headSha &&
+            row.workbench?.comparisonKey === result.comparisonKey,
+        );
+        if (
+          !original ||
+          !parseReviewFindings(reviewText(original)).some(
+            (finding) => finding.id === result.findingId,
+          )
+        )
+          return false;
+        const previous = Array.isArray(original.findingRechecks)
+          ? original.findingRechecks.filter(
+              (row) => row && typeof row === "object" && row.id !== result.id,
+            )
+          : [];
+        await writeAll(
+          key,
+          all.map((row) =>
+            row.id === original.id
+              ? { ...row, findingRechecks: [result, ...previous].slice(0, 20) }
+              : row,
+          ),
+        );
+        return true;
       });
     });
   });

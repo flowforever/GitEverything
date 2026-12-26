@@ -9,6 +9,7 @@ import {
 } from "@/lib/git/queries/gitlab-work";
 import type { MyWorkPage } from "@/lib/git/types/forge-repos";
 import { isMac, isWindows } from "@/lib/hotkeys/binding";
+import { useUiStore } from "@/lib/stores/ui";
 import { invoke } from "@/lib/tauri/invoke";
 import {
   TRAY_MR_RANGE_DAYS,
@@ -47,11 +48,12 @@ export function useTrayMergeRequests(
   const hostKey = (accounts.data ?? [])
     .filter(({ host, login }) => activeHosts.has(host) && Boolean(login))
     .sort((a, b) => a.host.localeCompare(b.host));
+  const hostIdentity = JSON.stringify(hostKey);
   const connected = enabled && hostKey.length > 0;
   const sortedLabels = [...labels].sort();
 
   const mine = useQuery({
-    queryKey: ["tray-merge-requests", "mine", days, hostKey],
+    queryKey: ["tray-merge-requests", "mine", days, hostIdentity],
     queryFn: () =>
       invoke<MyWorkPage>("gitlab_work_recent_for_tray", {
         section: "mine",
@@ -66,7 +68,7 @@ export function useTrayMergeRequests(
   });
 
   const team = useQuery({
-    queryKey: ["tray-merge-requests", "team", days, hostKey, sortedLabels],
+    queryKey: ["tray-merge-requests", "team", days, hostIdentity, sortedLabels],
     queryFn: () =>
       invoke<MyWorkPage>("gitlab_work_recent_for_tray", {
         section: "team",
@@ -80,6 +82,7 @@ export function useTrayMergeRequests(
     retry: false,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: republish even an empty snapshot when account identity changes
   useEffect(() => {
     if (!enabledPlatform()) return;
     const groups = trayNewMergeRequests(
@@ -95,6 +98,7 @@ export function useTrayMergeRequests(
     );
   }, [
     connected,
+    hostIdentity,
     days,
     labels.length,
     mine.data,
@@ -118,6 +122,19 @@ export function useTrayMergeRequests(
         if (live) onOpen(payload, () => live);
       },
     ).catch(() => () => undefined);
+    const navigation = listen<unknown>("tray-navigation", ({ payload }) => {
+      if (!live) return;
+      const ui = useUiStore.getState();
+      if (payload === "settings") ui.openSettings("agent-integrations");
+      if (payload === "view-mine" || payload === "view-team") {
+        ui.setWorkCategory(payload === "view-mine" ? "mine" : "team");
+        ui.openMyWork();
+      }
+    }).catch(() => () => undefined);
+    const refresh = listen("tray-refresh", () => {
+      if (live)
+        void client.invalidateQueries({ queryKey: ["tray-merge-requests"] });
+    }).catch(() => () => undefined);
     const selections = listen<unknown>("tray-mr-range", ({ payload }) => {
       const days = daysFrom(payload);
       if (!live || days === undefined) return;
@@ -130,8 +147,10 @@ export function useTrayMergeRequests(
     }).catch(() => () => undefined);
     return () => {
       live = false;
+      void navigation.then((off) => off());
+      void refresh.then((off) => off());
       void openings.then((off) => off());
       void selections.then((off) => off());
     };
-  }, []);
+  }, [client]);
 }

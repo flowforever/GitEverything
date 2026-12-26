@@ -1,0 +1,1 @@
+- My Works now aggregates personal GitHub pull requests with GitLab merge requests by default, with an opt-out in General settings, a provider filter, and independent per-repository Load more batches of up to 200 matching requests. Team and custom GitLab queues remain unchanged.

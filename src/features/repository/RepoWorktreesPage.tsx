@@ -1,3 +1,4 @@
+import { LoadingGridRows, LoadingRegion } from "@/components/workspace-loading";
 import "./repo-workbench.css";
 import {
   FolderIcon,
@@ -341,9 +342,13 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
             ))}
           </ul>
           {worktrees.isPending && (
-            <p role="status" className="p-3 text-xs">
-              Loading worktrees…
-            </p>
+            <LoadingRegion name="worktrees">
+              <LoadingGridRows
+                columns="ge-worktrees-grid"
+                className="ge-worktree-row min-h-14 px-3 py-2.5"
+                cellClasses={["", "", "", "", "", ""]}
+              />
+            </LoadingRegion>
           )}
           {worktrees.isError && (
             <p role="status" className="p-3 text-xs">

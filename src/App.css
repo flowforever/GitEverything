@@ -215,23 +215,6 @@
   --ring: #ee8e99;
 }
 
-/* A white workspace changes the main canvas, not the colored chrome.
-   Scope the background token only inside the actual navigation/rail elements. */
-:root[data-white-workspace]
-  :is(
-    .work-titlebar-tabs,
-    .gd-workspace-toolbar,
-    .gd-workspace-list-rail,
-    [data-repository-split-rail],
-    .my-work-queues
-  ) {
-  --background: var(--sidebar);
-  background-color: var(--sidebar);
-}
-:root[data-white-workspace] .work-list {
-  background: var(--background);
-}
-
 /* Shiki diff/JSON token colors. The Shiki theme (features/diff/shiki-theme.ts)
    emits these var() references as each token's inline `color:`, so a theme
    toggle re-colors already-tokenized spans by cascade — nothing re-tokenizes.
@@ -257,8 +240,8 @@
 
 .dark {
   --gd-syn-fg: #e6edf3;
-  --gd-syn-comment: #8b949e;
-  --gd-syn-keyword: #ff7b72;
+  --gd-syn-comment: #a7b0b9;
+  --gd-syn-keyword: #ff8f86;
   --gd-syn-string: #a5d6ff;
   --gd-syn-number: #79c0ff;
   --gd-syn-variable: #ffa657;
@@ -575,7 +558,7 @@
   background: var(--workbench-base, var(--background));
 }
 
-.my-work-queues:not(.work-sidebar-queues) {
+.my-work-queues {
   background: var(--workbench-rail, var(--card));
 }
 
@@ -632,15 +615,40 @@
   --ge-toolbar-height: 32px;
   --ge-rail-radius: 16px;
   --ge-rail-shadow: 0 5px 20px rgb(0 0 0 / 9%);
-  --ge-rail-tint: color-mix(in oklab, var(--sidebar) 94%, var(--primary));
-  --ge-rail-tint-end: color-mix(in oklab, var(--sidebar) 91%, var(--primary));
+  --ge-rail-base: var(--sidebar);
+  --ge-rail-tint: color-mix(in oklab, var(--ge-rail-base) 94%, var(--primary));
+  --ge-rail-tint-end: color-mix(
+    in oklab,
+    var(--ge-rail-base) 91%,
+    var(--primary)
+  );
   --ge-rail-selected: var(--foreground);
   --ge-rail-selected-fg: var(--background);
   --ge-popup-shadow: 0 10px 28px rgb(0 0 0 / 16%);
 }
 
+/* The optional tint lives on floating workspace navigation only, not on
+   file lists, History, titlebars or ordinary table/control surfaces. */
 :root[data-white-workspace] {
-  --ge-shell: var(--background);
+  --ge-rail-base: color-mix(in oklab, var(--ge-surface) 65%, var(--sidebar));
+  --ge-rail-tint: color-mix(in oklab, var(--ge-rail-base) 97%, var(--primary));
+  --ge-rail-tint-end: color-mix(
+    in oklab,
+    var(--ge-rail-base) 95%,
+    var(--primary)
+  );
+}
+
+/* Accent Dark themes share the neutral dark workspace. The optional hue
+   remains in the floating rail and the selected/action accent, not every row. */
+:root.dark[data-dark-accent-workspace] {
+  --ge-rail-base: color-mix(in oklab, var(--ge-surface) 67%, var(--sidebar));
+  --ge-rail-tint: color-mix(in oklab, var(--ge-rail-base) 97%, var(--primary));
+  --ge-rail-tint-end: color-mix(
+    in oklab,
+    var(--ge-rail-base) 95%,
+    var(--primary)
+  );
 }
 
 :root.dark {
@@ -706,7 +714,7 @@
   background: var(--ge-shell);
 }
 
-.my-work-queues:not(.work-sidebar-queues) {
+.my-work-queues {
   margin: 0 6px 9px 9px;
   border: 0;
   border-radius: var(--ge-panel-radius);
@@ -839,6 +847,37 @@
   --diff-del-lineNumber--: #f5d8df;
   --diff-add-content-highlight--: #a9dfb9;
   --diff-del-content-highlight--: #f3bfc6;
+}
+
+/* Keep dark changes distinguishable without tinting unchanged code or the
+   entire diff pane. The gutter and intraline highlight carry stronger color. */
+:root .diff-tailwindcss-wrapper[data-theme="dark"] .diff-style-root {
+  --diff-plain-content--: var(--ge-surface);
+  --diff-plain-lineNumber--: color-mix(
+    in oklab,
+    var(--ge-surface) 96%,
+    var(--foreground)
+  );
+  --diff-expand-content--: var(--ge-surface);
+  --diff-expand-lineNumber--: var(--ge-subtle);
+  --diff-empty-content--: var(--ge-surface);
+  --diff-border--: var(--ge-line);
+  --diff-plain-lineNumber-color--: var(--muted-foreground);
+  --diff-expand-lineNumber-color--: var(--muted-foreground);
+  --diff-add-content--: #20352a;
+  --diff-del-content--: #382629;
+  --diff-add-lineNumber--: #2b4937;
+  --diff-del-lineNumber--: #4c3035;
+  --diff-add-content-highlight--: #294334;
+  --diff-del-content-highlight--: #4c3038;
+}
+
+.diff-tailwindcss-wrapper[data-theme="dark"]
+  :is(td.diff-line-old-num, td.diff-line-new-num, td.diff-line-num)
+  :is(span[data-line-num], div[class*="opacity-[0.5]"]) {
+  /* The library halves unchanged-line number opacity; on dark gutters that
+     becomes barely readable. The muted theme token is already subdued. */
+  opacity: 1 !important;
 }
 
 .gd-layout-row-preview {

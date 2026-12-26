@@ -1,0 +1,1 @@
+- Use one measured, theme-aware moving glass selection across workspace and MR/Repo tabs, restrained content fades, and anchored menu/dialog/press motion that preserves layout, keyboard focus and reduced-motion preferences.

@@ -20,7 +20,7 @@ const MAX_INPUT: usize = 512 * 1024;
 const MAX_EVENT: usize = 32 * 1024;
 const MAX_FILES: usize = 24;
 const MAX_SHELL_SNAPSHOT_FILES: usize = 64;
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(test)]
 const TRAY_RECENT_MS: u64 = 15_000;
 const MAX_ENTRIES: usize = 256;
 const MAX_REPOS: usize = 64;
@@ -136,7 +136,7 @@ enum Status {
     Ended,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Event {
     provider: Provider,
@@ -148,7 +148,7 @@ pub(crate) struct Event {
     timestamp: u64,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct ScopedEvent {
     common: PathBuf,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -159,7 +159,7 @@ struct ScopedEvent {
     before: Option<BTreeMap<String, DirtyFile>>,
 }
 
-#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct DirtyFile {
     status: String,
     size: Option<u64>,
@@ -1114,16 +1114,18 @@ fn active_inbox(data: &Path, store: Option<&Path>, now: u64) -> AppResult<Vec<Ev
 }
 
 #[cfg(any(target_os = "macos", windows, test))]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct TrayWorktree {
     pub path: String,
     pub project: String,
     pub worktree: String,
     pub file_count: usize,
     pub editing: bool,
+    pub timestamp: u64,
+    pub common: PathBuf,
 }
 
-#[cfg(any(target_os = "macos", windows, test))]
+#[cfg(test)]
 fn tray_events(data: &Path, prefs: &Preferences, registered: &BTreeSet<PathBuf>, now: u64) -> AppResult<Vec<ScopedEvent>> {
     if prefs.installed.is_empty() || !has_tracking_scope(prefs, registered) {
         return Ok(Vec::new());
@@ -1141,6 +1143,7 @@ fn tray_events(data: &Path, prefs: &Preferences, registered: &BTreeSet<PathBuf>,
 fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeSet<PathBuf>) -> Vec<TrayWorktree> {
     struct WorktreeActivity {
         timestamp: u64,
+        common: PathBuf,
         project: String,
         files: BTreeSet<String>,
         editing: bool,
@@ -1165,6 +1168,7 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
         };
         let group = groups.entry(e.worktree_path.clone()).or_insert_with(|| WorktreeActivity {
             timestamp: 0,
+            common: entry.common.clone(),
             project: label(project_root.map(PathBuf::as_path).unwrap_or(path)),
             files: BTreeSet::new(),
             editing: false,
@@ -1174,7 +1178,7 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
         group.files.extend(e.paths);
     }
     let mut rows: Vec<_> = groups.into_iter().collect();
-    rows.sort_by_key(|(_, group)| Reverse(group.timestamp));
+    rows.sort_by_key(|(_, group)| (Reverse(group.editing), Reverse(group.timestamp)));
     rows.into_iter()
         .map(|(path, group)| TrayWorktree {
             worktree: label(Path::new(&path)),
@@ -1182,8 +1186,64 @@ fn tray_rows(entries: Vec<ScopedEvent>, prefs: &Preferences, registered: &BTreeS
             project: group.project,
             file_count: group.files.len(),
             editing: group.editing,
+            timestamp: group.timestamp,
+            common: group.common,
         })
         .collect()
+}
+
+// A separate, bounded 3-day summary retains only checkout identity, timestamp,
+// count and scope proof. Never extend the raw hook event/file-name retention.
+#[cfg(any(target_os = "macos", windows, test))]
+const TRAY_HISTORY_MS: u64 = 3 * 24 * 60 * 60 * 1000;
+#[cfg(any(target_os = "macos", windows, test))]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+struct TrayHistoryEntry {
+    row: TrayWorktree,
+    provider: Provider,
+    common: PathBuf,
+    anchors: Vec<PathBuf>,
+}
+
+#[cfg(any(target_os = "macos", windows, test))]
+fn update_tray_history(data: &Path, prefs: &Preferences, registered: &BTreeSet<PathBuf>, now: u64, entries: Vec<ScopedEvent>) -> AppResult<Vec<TrayWorktree>> {
+    let file = data.join("tray-history.json");
+    let old: Vec<TrayHistoryEntry> = read_bytes(&file, MAX_CONFIG)?
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    let active = tray_rows(entries.iter().filter(|entry| entry.event.status == Status::Pending).cloned().collect(), prefs, registered);
+    let mut history: Vec<_> = old.iter().filter(|entry| {
+        let path = Path::new(&entry.row.path);
+        entry.row.timestamp <= now && now - entry.row.timestamp <= TRAY_HISTORY_MS
+            && prefs.installed.contains_key(&entry.provider)
+            && scope_matches(prefs, registered, &entry.common, &entry.anchors)
+            && path.is_absolute() && path.join(".git").exists()
+    }).cloned().collect();
+    for entry in entries.iter().filter(|entry| matches!(entry.event.status, Status::Reported | Status::Observed)) {
+        let e = &entry.event;
+        if let Some(mut row) = tray_rows(vec![entry.clone()], prefs, registered).pop() {
+            row.editing = false;
+            if let Some(existing) = history.iter_mut().find(|item| item.row.path == row.path && item.provider == e.provider) {
+                if existing.row.timestamp < row.timestamp {
+                    *existing = TrayHistoryEntry { row, provider: e.provider, common: entry.common.clone(), anchors: entry.registered_anchors.clone() };
+                }
+            } else {
+                history.push(TrayHistoryEntry { row, provider: e.provider, common: entry.common.clone(), anchors: entry.registered_anchors.clone() });
+            }
+        }
+    }
+    history.sort_by_key(|item| Reverse(item.row.timestamp));
+    history.truncate(MAX_REGISTERED_REPOS);
+    if history != old {
+        private_dir(data)?;
+        write_private(&file, &encode(&history)?)?;
+    }
+    let mut rows = active;
+    for item in history {
+        if !rows.iter().any(|row| row.path == item.row.path) {
+            rows.push(item.row);
+        }
+    }
+    Ok(rows)
 }
 
 #[cfg(any(target_os = "macos", windows))]
@@ -1191,17 +1251,39 @@ pub(crate) fn active_tray_worktrees() -> AppResult<Vec<TrayWorktree>> {
     let data = data_root()?;
     let prefs = preferences(&data)?;
     let store = repository_store_path();
-    if prefs.installed.is_empty()
-        || store.as_deref()
-            .and_then(|path| read_bytes(path, MAX_CONFIG).ok().flatten())
-            .and_then(|bytes| serde_json::from_slice::<RepositoryStore>(&bytes).ok())
-            .is_some_and(|doc| doc.settings.hide_ai)
-    {
+    let hidden = store.as_deref()
+        .and_then(|path| read_bytes(path, MAX_CONFIG).ok().flatten())
+        .and_then(|bytes| serde_json::from_slice::<RepositoryStore>(&bytes).ok())
+        .is_some_and(|doc| doc.settings.hide_ai);
+    let registered = registered_roots(store.as_deref(), &prefs);
+    if prefs.installed.is_empty() || !has_tracking_scope(&prefs, &registered) {
+        let _ = fs::remove_file(data.join("tray-history.json"));
         return Ok(Vec::new());
     }
+    if hidden {
+        return Ok(Vec::new());
+    }
+    let now = clock_ms();
+    let entries = recent_with_window(&data, now, REPOSITORY_ACTIVITY_MS)?
+        .into_iter().filter(|entry| {
+            let e = &entry.event;
+            !e.paths.is_empty() && prefs.installed.contains_key(&e.provider)
+                && scope_matches(&prefs, &registered, &entry.common, &entry.registered_anchors)
+                && matches!(e.status, Status::Pending | Status::Reported | Status::Observed)
+        }).collect();
+    update_tray_history(&data, &prefs, &registered, now, entries)
+}
+
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) async fn verify_tray_checkout(row: &TrayWorktree) -> bool {
+    let Ok(data) = data_root() else { return false; };
+    let Ok(prefs) = preferences(&data) else { return false; };
+    if prefs.installed.is_empty() { return false; }
+    let store = repository_store_path();
     let registered = registered_roots(store.as_deref(), &prefs);
-    let entries = tray_events(&data, &prefs, &registered, clock_ms())?;
-    Ok(tray_rows(entries, &prefs, &registered))
+    let Ok(selected) = worktree(Path::new(&row.path), true).await else { return false; };
+    selected.root == Path::new(&row.path) && selected.common == row.common
+        && scope_matches(&prefs, &registered, &selected.common, &verified_anchors(&selected, &registered).await)
 }
 
 #[tauri::command]
@@ -1378,6 +1460,43 @@ mod tests {
         assert_eq!(rows[1].path, older.to_str().unwrap());
         assert_eq!(rows[1].file_count, 1);
         assert!(tray_rows(Vec::new(), &prefs, &registered).is_empty());
+    }
+
+    #[test]
+    fn tray_summary_retains_only_bounded_verified_metadata_and_prunes_scope() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path().join("private");
+        private_dir(&data).unwrap();
+        let main = temp.path().join("project");
+        let common = main.join(".git");
+        fs::create_dir_all(&common).unwrap();
+        let mut prefs = Preferences::default();
+        prefs.installed.insert(Provider::Codex, Installed { config_path: "hooks.json".into(), command: "test".into() });
+        prefs.scopes.push(Scope { root: main.clone(), common: common.clone() });
+        let now = TRAY_HISTORY_MS;
+        let event = ScopedEvent {
+            common: common.clone(),
+            registered_anchors: vec![],
+            event: Event {
+                provider: Provider::Codex, session_id: "private-session".into(),
+                tool_use_id: "private-tool".into(), worktree_path: main.to_str().unwrap().into(),
+                paths: vec!["private-filename".into()], status: Status::Observed, timestamp: now,
+            },
+            before: None,
+        };
+        let registered = BTreeSet::new();
+        let first = update_tray_history(&data, &prefs, &registered, now, vec![event]).unwrap();
+        assert_eq!(first.len(), 1);
+        assert!(!first[0].editing);
+        assert_eq!(first[0].file_count, 1);
+        let persisted = fs::read_to_string(data.join("tray-history.json")).unwrap();
+        assert!(!persisted.contains("private-filename"));
+        assert!(!persisted.contains("private-session"));
+        let later = update_tray_history(&data, &prefs, &registered, now + 5 * 3_600_000, vec![]).unwrap();
+        assert_eq!(later.len(), 1);
+        assert!(update_tray_history(&data, &prefs, &registered, now + TRAY_HISTORY_MS + 1, vec![]).unwrap().is_empty());
+        prefs.scopes.clear();
+        assert!(update_tray_history(&data, &prefs, &registered, now, vec![]).unwrap().is_empty());
     }
 
     #[test]

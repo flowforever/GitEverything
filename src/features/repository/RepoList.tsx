@@ -1,5 +1,7 @@
 import {
   BuildingsIcon,
+  CaretDoubleDownIcon,
+  CaretDoubleUpIcon,
   CaretDownIcon,
   CaretRightIcon,
   CloudIcon,
@@ -8,10 +10,12 @@ import {
   GitForkIcon,
   GitPullRequestIcon,
   GlobeSimpleIcon,
+  ListBulletsIcon,
   LockSimpleIcon,
   MagnifyingGlassIcon,
   PushPinIcon,
   PushPinSlashIcon,
+  SquaresFourIcon,
   TreeStructureIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,7 +47,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
+import { LoadingBlock, LoadingRegion } from "@/components/workspace-loading";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
+import { workTabColor } from "@/features/mywork/work-tab-color";
 import {
   clampHighlight,
   stepHighlight,
@@ -95,7 +101,7 @@ import {
 import { parseableDate } from "@/lib/time";
 import { toastError, toastErrorWithNote } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { RepoWorktreeMenu } from "./RepoWorktreeMenu";
+import { RepoContextWorktreeItems, RepoWorktreeMenu } from "./RepoWorktreeMenu";
 import {
   FILTER_INPUT_CLASS,
   FILTER_ROW_CLASS,
@@ -106,6 +112,12 @@ import {
   repositorySections,
   useRecentRepositoryActivity,
 } from "./repository-activity";
+import {
+  gridArrowTarget,
+  readRepositoryLayout,
+  repositoryFolderGroups,
+  saveRepositoryLayout,
+} from "./repository-folder-grid";
 import { useOpenRepoByPath, useOpenWorktree } from "./useOpenRepoByPath";
 
 const RECENT_COUNT = 5;
@@ -115,11 +127,12 @@ const REPO_LISTBOX_ID = "repo-list-listbox";
 /** Stable DOM id per repo row, so the filter's aria-activedescendant can point
  *  at the keyboard-highlighted option for screen readers. `repo.path` is the
  *  unique key (already the row's `data-repo-path`). */
-const repoOptionId = (path: string) =>
-  `repo-list-${path.replace(/[^\w-]/g, "_")}`;
+const repoOptionId = (path: string, grid = false) =>
+  grid
+    ? `repo-grid-${encodeURIComponent(path)}`
+    : `repo-list-${path.replace(/[^\w-]/g, "_")}`;
 /** The id of a hinted row's escape description. encodeURIComponent is injective
- *  and emits no whitespace, so two paths never share one (repoOptionId's
- *  sanitizing can collide) and the value is a single valid IDREF. */
+ *  and emits no whitespace, so two paths never share one (the identifiers are distinct) and the value is a single valid IDREF. */
 const reopenDescId = (path: string) =>
   `repo-reopen-desc-${encodeURIComponent(path)}`;
 
@@ -225,8 +238,10 @@ export function RepoList({
   const open = useOpenRepoByPath();
   const openWorktree = useOpenWorktree();
   const [filter, setFilter] = useState("");
-  const [pinnedOnly, setPinnedOnly] = useState(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [layoutPreference, setLayoutPreference] =
+    useState(readRepositoryLayout);
+  const grid = workbench && layoutPreference.layout === "grid";
+  const [gridKeyboard, setGridKeyboard] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   const [openingPath, setOpeningPath] = useState<string | null>(null);
   // The row order at an open's click, held until the open resolves false: the
@@ -303,6 +318,19 @@ export function RepoList({
         reviewOriginKey(owner.originAuthority, owner.originPath),
       ]),
   );
+  const remotePaths = new Map(
+    (owners.data ?? [])
+      .filter((owner) => owner.originPath !== undefined)
+      .map((owner) => [owner.path, owner.originPath]),
+  );
+  const repoColor = (repo: RecentRepo) =>
+    workTabColor(
+      remotePaths.has(repo.path)
+        ? remotePaths.get(repo.path)
+        : ownerOf(repo) && repo.repoName
+          ? `${ownerOf(repo)}/${repo.repoName}`
+          : undefined,
+    );
   const originOf = (repo: RecentRepo) =>
     origins.has(repo.path) ? origins.get(repo.path) : repo.reviewOrigin;
   const defaults = reviewDefaults(recents, originOf);
@@ -431,12 +459,11 @@ export function RepoList({
   );
   const filtered = ordered.filter(
     (r) =>
-      (!workbench || !pinnedOnly || r.pinned === true) &&
-      (!q ||
-        r.name.toLowerCase().includes(q) ||
-        (r.alias ?? "").toLowerCase().includes(q) ||
-        r.path.toLowerCase().includes(q) ||
-        (ownerOf(r) ?? "").toLowerCase().includes(q)),
+      !q ||
+      r.name.toLowerCase().includes(q) ||
+      (r.alias ?? "").toLowerCase().includes(q) ||
+      r.path.toLowerCase().includes(q) ||
+      (ownerOf(r) ?? "").toLowerCase().includes(q),
   );
 
   const sections = repositorySections(filtered, activity, Date.now());
@@ -466,23 +493,78 @@ export function RepoList({
     return a.localeCompare(b);
   });
 
-  const isCollapsed = (key: string) => workbench && !q && collapsed.has(key);
-  function toggleGroup(key: string) {
+  const pinnedGroupKey = "group:pinned";
+  const folderGroups = grid
+    ? [
+        ...(pinned.length > 0
+          ? [
+              {
+                key: pinnedGroupKey,
+                name: t("Pinned"),
+                path: "",
+                repos: pinned,
+              },
+            ]
+          : []),
+        ...repositoryFolderGroups(
+          filtered.filter((repo) => repo.pinned !== true),
+        ),
+      ]
+    : [];
+  const groupKeys = grid
+    ? folderGroups.map((group) => group.key)
+    : [
+        ...(pinned.length ? [pinnedGroupKey] : []),
+        ...(recent.length ? ["list:recent"] : []),
+        ...groupNames.map((name) => `list:owner:${name}`),
+      ];
+  const folderCollapsed = (key: string) =>
+    !q && layoutPreference.collapsedFolders.includes(key);
+  const allFoldersCollapsed =
+    groupKeys.length > 0 && groupKeys.every(folderCollapsed);
+  function changeLayoutPreference(next: typeof layoutPreference) {
+    recordDiagnostic("repository_layout_started");
+    setLayoutPreference(next);
     setHighlight(-1);
-    setCollapsed((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(key)) next.add(key);
-      return next;
+    setGridKeyboard(false);
+    recordDiagnostic(
+      saveRepositoryLayout(next)
+        ? "repository_layout_saved"
+        : "repository_layout_save_failed",
+    );
+  }
+  function toggleFolder(key: string) {
+    const next = new Set(layoutPreference.collapsedFolders);
+    if (!next.delete(key)) next.add(key);
+    changeLayoutPreference({
+      ...layoutPreference,
+      collapsedFolders: [...next],
     });
   }
+  function toggleAllFolders() {
+    const next = new Set(layoutPreference.collapsedFolders);
+    for (const key of groupKeys) {
+      if (allFoldersCollapsed) next.delete(key);
+      else next.add(key);
+    }
+    changeLayoutPreference({
+      ...layoutPreference,
+      collapsedFolders: [...next],
+    });
+  }
+  const isCollapsed = (key: string) => workbench && folderCollapsed(key);
   // Flattened render order for the keyboard cursor; filtered results open all groups.
-  const visible = [
-    ...(isCollapsed("recent") ? [] : recent),
-    ...(isCollapsed("pinned") ? [] : pinned),
-    ...groupNames.flatMap((name) =>
-      isCollapsed(`owner:${name}`) ? [] : (groups.get(name) ?? []),
-    ),
-  ];
+  const visible = grid
+    ? folderGroups.flatMap((group) =>
+        folderCollapsed(group.key) ? [] : group.repos,
+      )
+    : [
+        ...(isCollapsed(pinnedGroupKey) ? [] : pinned),
+        ...(isCollapsed("list:recent") ? [] : recent),
+        ...groupNames.flatMap((name) =>
+          isCollapsed(`list:owner:${name}`) ? [] : (groups.get(name) ?? []),
+        ),
+      ];
   // -1 sentinel = no cursor yet (unarrowed since the last filter edit, or the
   // list was empty). With a filter typed the first match is the cursor (Enter
   // opens it, so it must be marked); with none, a stray Enter opens nothing.
@@ -578,6 +660,54 @@ export function RepoList({
     disarmMenuKeyFollowUp.current = disarm;
   }
 
+  function gridOptions() {
+    return Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>(
+        ".repositories-grid-card [role=option]",
+      ) ?? [],
+    );
+  }
+  function handleGridCardKeys(e: React.KeyboardEvent<HTMLDivElement>) {
+    const target = (e.target as HTMLElement).closest<HTMLButtonElement>(
+      "[role=option]",
+    );
+    if (!target || hasChordModifier(e) || e.nativeEvent.isComposing) return;
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      e.preventDefault();
+      const rect = target.getBoundingClientRect();
+      target.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: Math.round(rect.left + MENU_KEY_ANCHOR_INSET_PX),
+          clientY: Math.round(rect.top + rect.height / 2),
+        }),
+      );
+      if (e.key === "ContextMenu") armMenuKeyFollowUp();
+      return;
+    }
+    if (e.key === "Enter") {
+      const path = target
+        .closest("[data-repo-path]")
+        ?.getAttribute("data-repo-path");
+      if (path) {
+        e.preventDefault();
+        void handleOpen(path, { preferMain: e.shiftKey });
+      }
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key))
+      return;
+    e.preventDefault();
+    const options = gridOptions();
+    const next = gridArrowTarget(
+      options.map((option) => option.getBoundingClientRect()),
+      options.indexOf(target),
+      e.key,
+    );
+    options[next]?.focus();
+  }
   function handleKeyDown(e: React.KeyboardEvent) {
     if (hasChordModifier(e) || e.nativeEvent.isComposing || e.keyCode === 229)
       return;
@@ -592,7 +722,25 @@ export function RepoList({
       }
       return;
     }
-    if (e.key === "ArrowDown") {
+    if (
+      grid &&
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+    ) {
+      // Ordinary left/right cursor movement while typing remains available until
+      // the user intentionally moves down into the result grid.
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !gridKeyboard)
+        return;
+      setGridKeyboard(true);
+      e.preventDefault();
+      const options = gridOptions();
+      setHighlight(
+        gridArrowTarget(
+          options.map((option) => option.getBoundingClientRect()),
+          active,
+          e.key,
+        ),
+      );
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setHighlight(
         active < 0
@@ -655,6 +803,8 @@ export function RepoList({
   };
   const sectionProps = {
     workbench,
+    grid,
+    repoColor,
     activity: sections.latest,
     ownerOf,
     menuProps,
@@ -662,6 +812,19 @@ export function RepoList({
     highlightedPath,
     openingPath,
     isReviewDefault,
+    showReviewDefault: (repo: RecentRepo) => {
+      const origin = originOf(repo);
+      return (
+        !grid ||
+        !!(
+          origin &&
+          (repo.reviewDefaultFor === origin ||
+            recents.some(
+              (other) => other.path !== repo.path && originOf(other) === origin,
+            ))
+        )
+      );
+    },
     onOpen: handleOpen,
     providerOf,
     hostOf,
@@ -671,7 +834,11 @@ export function RepoList({
   return (
     <div className={cn("flex min-h-0 flex-col", fillHeight && "md:flex-1")}>
       <div
-        className={workbench ? "repositories-list-heading" : FILTER_ROW_CLASS}
+        className={
+          workbench
+            ? "repositories-list-heading repositories-library-toolbar"
+            : FILTER_ROW_CLASS
+        }
       >
         {workbench && (
           <div className="repositories-list-title">
@@ -681,7 +848,70 @@ export function RepoList({
             >
               {t("Local repositories")}
             </h2>
-            <span className="repositories-count">{filtered.length}</span>
+            {settings.isPending ? (
+              <LoadingBlock className="h-4 w-6" />
+            ) : (
+              <span className="repositories-count">{filtered.length}</span>
+            )}
+          </div>
+        )}
+        {workbench && (
+          <div className="ge-repositories-filters">
+            <div className="repository-layout-controls">
+              <div
+                className="ge-work-overview-scopes"
+                role="group"
+                aria-label={t("Repository layout")}
+              >
+                {(["grid", "list"] as const).map((layout) => (
+                  <button
+                    type="button"
+                    key={layout}
+                    aria-label={t(layout === "grid" ? "Grid" : "List")}
+                    title={t(layout === "grid" ? "Grid" : "List")}
+                    aria-pressed={layoutPreference.layout === layout}
+                    className={cn(
+                      "ge-overview-scope",
+                      layoutPreference.layout === layout && "is-current",
+                    )}
+                    onClick={() =>
+                      changeLayoutPreference({ ...layoutPreference, layout })
+                    }
+                  >
+                    {layout === "grid" ? (
+                      <SquaresFourIcon aria-hidden />
+                    ) : (
+                      <ListBulletsIcon aria-hidden />
+                    )}
+                    <span>{t(layout === "grid" ? "Grid" : "List")}</span>
+                  </button>
+                ))}
+              </div>
+              {workbench && (
+                <button
+                  type="button"
+                  className="ge-overview-scope repository-collapse-all"
+                  disabled={!!q || groupKeys.length === 0}
+                  aria-label={t(
+                    allFoldersCollapsed
+                      ? "Expand all folders"
+                      : "Collapse all folders",
+                  )}
+                  title={t(
+                    allFoldersCollapsed
+                      ? "Expand all folders"
+                      : "Collapse all folders",
+                  )}
+                  onClick={toggleAllFolders}
+                >
+                  {allFoldersCollapsed ? (
+                    <CaretDoubleDownIcon aria-hidden />
+                  ) : (
+                    <CaretDoubleUpIcon aria-hidden />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         )}
         <WorkspaceToolbar host={workbench ? titlebarSearchHost : null}>
@@ -696,8 +926,10 @@ export function RepoList({
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);
+                setGridKeyboard(false);
                 setHighlight(-1);
               }}
+              onBlur={() => setGridKeyboard(false)}
               onKeyDown={handleKeyDown}
               placeholder={
                 workbench
@@ -707,6 +939,9 @@ export function RepoList({
               aria-label={t("Filter repositories")}
               aria-keyshortcuts={shortcutAria(filterBinding)}
               aria-describedby={openHintId}
+              title={t(
+                "Enter opens the selected checkout. Shift+Enter opens the main workspace.",
+              )}
               role="combobox"
               // The listbox is always rendered (the empty state lives inside it), and
               // aria-expanded reflects popup visibility, not result count.
@@ -714,7 +949,9 @@ export function RepoList({
               aria-controls={REPO_LISTBOX_ID}
               aria-autocomplete="list"
               aria-activedescendant={
-                highlightedPath ? repoOptionId(highlightedPath) : undefined
+                highlightedPath
+                  ? repoOptionId(highlightedPath, grid)
+                  : undefined
               }
               className={
                 workbench ? "repositories-search-input" : FILTER_INPUT_CLASS
@@ -725,49 +962,13 @@ export function RepoList({
             )}
           </div>
         </WorkspaceToolbar>
-        <span
-          id={openHintId}
-          className={
-            workbench && highlightedPath
-              ? "text-[11px] text-muted-foreground"
-              : "sr-only"
-          }
-        >
+        <span id={openHintId} className="sr-only">
           {t(
             "Enter opens the selected checkout. Shift+Enter opens the main workspace.",
           )}
         </span>
       </div>
-      {workbench && (
-        <div className="ge-repositories-filters">
-          <div
-            className="ge-work-overview-scopes"
-            role="group"
-            aria-label={t("Repository scope")}
-          >
-            {[false, true].map((value) => (
-              <button
-                type="button"
-                key={String(value)}
-                className={cn(
-                  "ge-overview-scope",
-                  pinnedOnly === value && "is-current",
-                )}
-                aria-pressed={pinnedOnly === value}
-                onClick={() => {
-                  recordDiagnostic("repository_scope_started");
-                  setPinnedOnly(value);
-                  setHighlight(-1);
-                  recordDiagnostic("repository_scope_selected");
-                }}
-              >
-                {t(value ? "Pinned" : "All repositories")}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {workbench && (
+      {workbench && !grid && (
         <div className="repositories-table-heading" aria-hidden>
           <span>{t("Repository")}</span>
           <span>{t("Local path")}</span>
@@ -797,6 +998,9 @@ export function RepoList({
           <ContextMenuTrigger
             render={
               <div
+                className={grid ? "repositories-folder-grid" : undefined}
+                data-grid-keyboard={grid && gridKeyboard ? "true" : undefined}
+                onKeyDown={grid ? handleGridCardKeys : undefined}
                 onContextMenuCapture={handleContextMenu}
                 role="listbox"
                 id={REPO_LISTBOX_ID}
@@ -804,32 +1008,104 @@ export function RepoList({
               />
             }
           >
-            {filtered.length === 0 ? (
+            {settings.isPending ? (
+              <LoadingRegion name="repositories">
+                {workbench ? (
+                  <RepositoryLoadingRows />
+                ) : (
+                  <div className="space-y-3 p-3">
+                    {[0, 1, 2].map((index) => (
+                      <LoadingBlock key={index} className="h-8 w-4/5" />
+                    ))}
+                  </div>
+                )}
+              </LoadingRegion>
+            ) : filtered.length === 0 ? (
               <p className="px-3 py-6 text-center text-xs text-muted-foreground">
                 {recents.length === 0
                   ? "No repositories yet."
                   : "No repositories match."}
               </p>
+            ) : grid ? (
+              folderGroups.map((group) => (
+                <div
+                  className="repositories-folder-group"
+                  data-pinned-group={
+                    group.key === pinnedGroupKey ? "true" : undefined
+                  }
+                  role="presentation"
+                  key={group.key}
+                >
+                  <button
+                    type="button"
+                    className="repositories-group repositories-folder-heading"
+                    aria-expanded={!folderCollapsed(group.key)}
+                    aria-label={`${group.name} ${group.repos.length}${group.path ? ` ${group.path}` : ""}`}
+                    title={group.path || t("Pinned")}
+                    disabled={!!q}
+                    onClick={() => toggleFolder(group.key)}
+                  >
+                    {folderCollapsed(group.key) ? (
+                      <CaretRightIcon aria-hidden />
+                    ) : (
+                      <CaretDownIcon aria-hidden />
+                    )}
+                    {group.key === pinnedGroupKey ? (
+                      <PushPinIcon aria-hidden />
+                    ) : (
+                      <FolderIcon aria-hidden weight="fill" />
+                    )}
+                    <strong>{group.name}</strong>
+                    <span className="repositories-count">
+                      {group.repos.length}
+                    </span>
+                    {group.path && (
+                      <span className="repositories-folder-path">
+                        {group.path}
+                      </span>
+                    )}
+                  </button>
+                  {!folderCollapsed(group.key) && (
+                    <div
+                      role="presentation"
+                      className="repositories-grid-cards"
+                    >
+                      {group.repos.map((repo) => (
+                        <RepoRow
+                          key={repo.path}
+                          repo={repo}
+                          {...sectionProps}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))
             ) : (
               <>
-                <RepoSection
-                  title={workbench ? t("Recent activity") : "Recent"}
-                  repos={recent}
-                  collapsed={isCollapsed("recent")}
-                  onToggle={
-                    workbench && !q ? () => toggleGroup("recent") : undefined
-                  }
-                  {...sectionProps}
-                />
                 {workbench && (
                   <RepoSection
                     title={t("Pinned")}
                     repos={pinned}
-                    collapsed={isCollapsed("pinned")}
-                    onToggle={!q ? () => toggleGroup("pinned") : undefined}
+                    collapsed={isCollapsed(pinnedGroupKey)}
+                    onToggle={
+                      !q ? () => toggleFolder(pinnedGroupKey) : undefined
+                    }
+                    pinnedGroup
                     {...sectionProps}
                   />
                 )}
+                <RepoSection
+                  title={workbench ? t("Recent activity") : "Recent"}
+                  repos={recent}
+                  collapsed={isCollapsed("list:recent")}
+                  onToggle={
+                    workbench && !q
+                      ? () => toggleFolder("list:recent")
+                      : undefined
+                  }
+                  {...sectionProps}
+                />
                 {groupNames.map((name) => (
                   <RepoSection
                     key={name}
@@ -837,10 +1113,10 @@ export function RepoList({
                       workbench && name === OTHER_GROUP ? "Local only" : name
                     }
                     repos={groups.get(name) ?? []}
-                    collapsed={isCollapsed(`owner:${name}`)}
+                    collapsed={isCollapsed(`list:owner:${name}`)}
                     onToggle={
                       workbench && !q
-                        ? () => toggleGroup(`owner:${name}`)
+                        ? () => toggleFolder(`list:owner:${name}`)
                         : undefined
                     }
                     {...sectionProps}
@@ -851,28 +1127,56 @@ export function RepoList({
           </ContextMenuTrigger>
           <ContextMenuContent className="min-w-52">
             {menuRepo && (
-              <RepoMenuItems
-                repo={menuRepo}
-                owner={ownerOf(menuRepo) ?? null}
-                provider={providerOf(menuRepo)}
-                {...menuProps}
-                openMainWorkspace={
-                  menuHint && menuRepo
-                    ? () => handleOpen(menuRepo.path, { preferMain: true })
-                    : null
-                }
-                busy={menuOpen && openingPath !== null}
-              />
+              <>
+                <RepoMenuItems
+                  repo={menuRepo}
+                  owner={ownerOf(menuRepo) ?? null}
+                  provider={providerOf(menuRepo)}
+                  {...menuProps}
+                  openMainWorkspace={
+                    menuHint && menuRepo
+                      ? () => handleOpen(menuRepo.path, { preferMain: true })
+                      : null
+                  }
+                  busy={menuOpen && openingPath !== null}
+                />
+                {grid && showWorktrees && (
+                  <RepoContextWorktreeItems
+                    key={menuRepo.path}
+                    repoPath={menuRepo.path}
+                    enabled={menuShown && !openingPath}
+                    disabled={openingPath !== null}
+                    onSelectPath={(path) =>
+                      handleOpen(menuRepo.path, { worktreePath: path })
+                    }
+                  />
+                )}
+              </>
             )}
           </ContextMenuContent>
         </ContextMenu>
       </ScrollArea>
+      {grid && (
+        <div className="repositories-grid-footer">
+          <span>
+            {visible.length} {t("visible")} · {filtered.length}{" "}
+            {t("repositories")}
+          </span>
+          <span>
+            {t(
+              "Enter opens the selected checkout. Shift+Enter opens the main workspace.",
+            )}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
 interface RepoRowsProps {
   workbench: boolean;
+  grid: boolean;
+  repoColor: (repo: RecentRepo) => ReturnType<typeof workTabColor>;
   activity: ReadonlyMap<string, RepositoryActivity>;
   ownerOf: (repo: RecentRepo) => string | undefined;
   menuProps: Omit<
@@ -883,6 +1187,7 @@ interface RepoRowsProps {
   highlightedPath: string | null;
   openingPath: string | null;
   isReviewDefault: (repo: RecentRepo) => boolean;
+  showReviewDefault: (repo: RecentRepo) => boolean;
   onOpen: (
     path: string,
     opts?: { preferMain?: boolean; worktreePath?: string },
@@ -899,18 +1204,23 @@ function RepoSection({
   repos,
   collapsed,
   onToggle,
+  pinnedGroup = false,
   ...rowProps
 }: RepoRowsProps & {
   title: string;
   repos: RecentRepo[];
   collapsed: boolean;
   onToggle?: () => void;
+  pinnedGroup?: boolean;
 }) {
   if (repos.length === 0) return null;
   return (
     // Presentation wrapper so this section div (and its header <p>) doesn't sit
     // as a non-option node between the listbox and its options in the a11y tree.
-    <div role="presentation">
+    <div
+      role="presentation"
+      data-pinned-group={pinnedGroup ? "true" : undefined}
+    >
       {rowProps.workbench ? (
         onToggle ? (
           <button
@@ -924,6 +1234,7 @@ function RepoSection({
             ) : (
               <CaretDownIcon aria-hidden />
             )}
+            {pinnedGroup && <PushPinIcon aria-hidden />}
             {title} <span>{repos.length}</span>
           </button>
         ) : (
@@ -961,6 +1272,8 @@ function visibilityBadge(
 function RepoRow({
   repo,
   workbench,
+  grid,
+  repoColor,
   activity,
   ownerOf,
   menuProps,
@@ -968,6 +1281,7 @@ function RepoRow({
   highlightedPath,
   openingPath,
   isReviewDefault,
+  showReviewDefault,
   onOpen,
   providerOf,
   hostOf,
@@ -1016,23 +1330,25 @@ function RepoRow({
       className={cn(
         "flex items-center",
         workbench && "repositories-row",
-        workbench && current && "repositories-row-current",
-        currentPath === repo.path
+        grid && "repositories-grid-card",
+        workbench && !grid && current && "repositories-row-current",
+        !grid && currentPath === repo.path
           ? "bg-accent text-accent-foreground"
-          : highlighted
+          : !grid && highlighted
             ? "bg-muted"
             : "hover:bg-muted/60",
       )}
     >
       <button
         type="button"
-        id={repoOptionId(repo.path)}
+        id={repoOptionId(repo.path, grid)}
         role="option"
         aria-selected={highlighted}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left",
           workbench && "repositories-entry",
         )}
+        title={grid ? `${repoDisplayName(repo)} · ${repo.path}` : undefined}
         aria-describedby={hint ? reopenDescId(repo.path) : undefined}
         onClick={(e) => onOpen(repo.path, { preferMain: e.shiftKey })}
         // Shift+click is the main-workspace escape; keep it from selecting text.
@@ -1045,8 +1361,13 @@ function RepoRow({
           <span
             className="repositories-provider"
             data-provider={provider ?? undefined}
+            data-repo-color={grid ? repoColor(repo) : undefined}
           >
-            <LeadingGlyph opening={opening} provider={provider} host={host} />
+            {grid && !opening ? (
+              <FolderIcon aria-hidden className="size-4.5" />
+            ) : (
+              <LeadingGlyph opening={opening} provider={provider} host={host} />
+            )}
           </span>
         ) : (
           <LeadingGlyph opening={opening} provider={provider} host={host} />
@@ -1066,24 +1387,44 @@ function RepoRow({
             title={repo.alias ? repo.name : undefined}
           >
             {repoDisplayName(repo)}
+            {grid && repo.isFork && (
+              <GitForkIcon
+                className="inline-block size-3 text-muted-foreground align-text-bottom"
+                aria-label={forkLabel}
+              />
+            )}
+            {grid && badge && (
+              <badge.Icon
+                className="inline-block size-3 text-muted-foreground align-text-bottom"
+                aria-label={badge.label}
+              />
+            )}
             {workbench && repo.pinned === true && (
               <PushPinIcon
                 className="inline-block size-3.5 align-text-bottom text-muted-foreground"
                 aria-label={t("Pinned")}
               />
             )}
-            {workbench && activity.get(repo.path)?.editing && (
+            {workbench && !grid && activity.get(repo.path)?.editing && (
               <span className="rounded bg-accent px-1.5 py-0.5 text-xs text-primary">
                 {t("AI editing")}
               </span>
             )}
-            {workbench && current && (
+            {workbench && !grid && current && (
               <span className="repositories-current">{t("Current")}</span>
             )}
-            {workbench && isReviewDefault(repo) && (
-              <span className="repositories-current repositories-review-default">
+            {workbench && showReviewDefault(repo) && isReviewDefault(repo) && (
+              <span
+                className={cn(
+                  "repositories-current repositories-review-default",
+                  grid && "repositories-grid-default",
+                )}
+                title={t("Review default")}
+              >
                 <GitPullRequestIcon aria-hidden className="size-3 shrink-0" />
-                {t("Review default")}
+                <span className={grid ? "sr-only" : undefined}>
+                  {t("Review default")}
+                </span>
               </span>
             )}
           </span>
@@ -1132,17 +1473,31 @@ function RepoRow({
             <span className="truncate">
               {visibleBranch || hint?.name || "—"}
             </span>
+            {grid && activity.get(repo.path)?.editing && (
+              <span className="repositories-grid-editing">
+                {t("AI editing")}
+              </span>
+            )}
           </span>
         )}
-        {workbench && (
-          <span className="repositories-worktree-count">
-            {worktrees.isSuccess
-              ? worktrees.data.filter(
-                  (row) => !row.isMain && !isSessionBranchName(row.branch),
-                ).length
-              : "—"}
-          </span>
-        )}
+        {workbench &&
+          (!grid ||
+            !worktrees.isSuccess ||
+            worktrees.data.some(
+              (row) => !row.isMain && !isSessionBranchName(row.branch),
+            )) && (
+            <span
+              className="repositories-worktree-count"
+              title={t("Worktrees")}
+            >
+              {worktrees.isSuccess
+                ? worktrees.data.filter(
+                    (row) => !row.isMain && !isSessionBranchName(row.branch),
+                  ).length
+                : "—"}
+              {grid && <span>WT</span>}
+            </span>
+          )}
         {workbench && (
           <span className="repositories-last-opened">
             {parseableDate(repo.lastOpenedAt) ? (
@@ -1152,7 +1507,7 @@ function RepoRow({
             )}
           </span>
         )}
-        {repo.isFork && (
+        {!grid && repo.isFork && (
           <span
             className="shrink-0 text-muted-foreground"
             role="img"
@@ -1162,7 +1517,7 @@ function RepoRow({
             <GitForkIcon className="size-3" />
           </span>
         )}
-        {badge && (
+        {!grid && badge && (
           <span
             className="shrink-0 text-muted-foreground"
             role="img"
@@ -1175,6 +1530,7 @@ function RepoRow({
       </button>
       {showWorktrees && (
         <RepoWorktreeMenu
+          className={grid ? "repositories-grid-menu" : undefined}
           repoPath={repo.path}
           repoName={repoDisplayName(repo)}
           disabled={openingPath !== null}
@@ -1386,5 +1742,39 @@ function RepoMenuItems({
       <Separator />
       <Item onClick={() => onRemove(repo)}>Remove…</Item>
     </>
+  );
+}
+
+function RepositoryLoadingRows() {
+  return (
+    <div className="overflow-hidden">
+      <div className="repositories-group flex items-center gap-2 px-3 py-2">
+        <LoadingBlock className="size-3" />
+        <LoadingBlock className="h-3 w-32" />
+      </div>
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} className="repositories-row flex min-w-0 items-center">
+          <div className="repositories-entry flex min-w-0 flex-1 items-center gap-2">
+            <LoadingBlock className="size-7 shrink-0" />
+            <div className="repositories-entry-info min-w-0 flex-1 space-y-1">
+              <LoadingBlock className="h-3.5 w-3/4" />
+              <LoadingBlock className="h-3 w-2/5" />
+            </div>
+            <div className="repositories-path-column">
+              <LoadingBlock className="h-3 w-4/5" />
+            </div>
+            <div className="repositories-branch">
+              <LoadingBlock className="h-3 w-12" />
+            </div>
+            <div className="repositories-worktree-count">
+              <LoadingBlock className="h-3 w-5" />
+            </div>
+            <div className="repositories-last-opened">
+              <LoadingBlock className="h-3 w-12" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

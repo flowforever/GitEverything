@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingBlock, LoadingRegion } from "@/components/workspace-loading";
 import { cn } from "@/lib/utils";
 
 /** Fill for a surface with no distinctive loading shape. */
@@ -22,20 +22,16 @@ export function LazyPanelFallback({
   rows?: readonly string[];
 }) {
   return (
-    <div
-      aria-busy
-      className={cn("flex h-full min-h-0 flex-col gap-2 p-2", className)}
+    <LoadingRegion
+      name={name}
+      className={cn(
+        "flex h-full min-h-0 flex-col gap-2 overflow-hidden rounded-[var(--ge-panel-radius)] p-2",
+        className,
+      )}
     >
-      {/* aria-busy alone has no text; role="status" gives the busy region words
-          for readers that announce it. */}
-      <span role="status" className="sr-only">
-        Loading {name}…
-      </span>
-      {/* Index key: the rows are static and never reorder, and two rows may
-          share the same size classes. */}
       {rows.map((row, i) => (
-        <Skeleton key={i} className={row} />
+        <LoadingBlock key={i} className={row} />
       ))}
-    </div>
+    </LoadingRegion>
   );
 }

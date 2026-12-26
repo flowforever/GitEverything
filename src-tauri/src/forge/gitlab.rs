@@ -8571,6 +8571,15 @@ pub async fn review_submit(
         Some(mr_diff_refs(repo_path, &enc, number).await?)
     };
 
+    // Generated positional drafts carry the exact accepted comparison. Fetching
+    // the live refs and comparing them before even the summary write prevents
+    // a late base/head change from silently rebasing a model's line number.
+    if comments.iter().any(|comment| comment.ai_review_expected_refs.as_ref().is_some_and(|expected| {
+        refs.as_ref().is_none_or(|actual| expected.base_sha != actual.base_sha || expected.start_sha != actual.start_sha || expected.head_sha != actual.head_sha)
+    })) {
+        return Err(AppError::InvalidArgument("An AI review draft belongs to a different merge request comparison. Review the current revision before submitting.".into()));
+    }
+
     // Multi-line ranges need the MR's per-file diffs to compute `line_code`. Fetch
     // ONCE, lazily — only when at least one comment actually carries a range (a
     // `start_line` that differs from its `line`) — and reuse across every ranged

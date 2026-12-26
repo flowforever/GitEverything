@@ -19,6 +19,7 @@ pub mod http;
 pub mod jira;
 pub mod model;
 pub mod my_work;
+pub mod work_paging;
 pub mod session;
 
 use crate::error::{AppError, AppResult};
@@ -2030,9 +2031,11 @@ pub async fn forge_pr_review_submit(
             gitlab::review_submit(&repo_path, number, &verdict, summary, &comments).await
         }
         Some((Provider::Bitbucket, _)) => {
+            if comments.iter().any(|c| c.ai_review_expected_refs.is_some()) { return Err(AppError::InvalidArgument("AI finding draft comparison is only supported for GitLab positioned reviews.".into())); }
             bitbucket::review_submit(&repo_path, number, &verdict, summary, &comments).await
         }
         _ => {
+            if comments.iter().any(|c| c.ai_review_expected_refs.is_some()) { return Err(AppError::InvalidArgument("AI finding draft comparison is only supported for GitLab positioned reviews.".into())); }
             github::review_submit(&repo_path, number, &verdict, summary, &comments, lens.as_deref())
                 .await
         }

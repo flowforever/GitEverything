@@ -1,0 +1,60 @@
+/* The same fixed-size anchor in every window titlebar. A changing unread
+   count never pushes keyboard shortcuts or a page toolbar sideways. */
+.ge-global-activity-bell {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  inline-size: 36px;
+  block-size: 30px;
+  place-items: center;
+  border-radius: var(--ge-control-radius, 7px);
+  color: var(--muted-foreground);
+  outline: none;
+}
+.ge-global-activity-bell:hover,
+.ge-global-activity-bell[aria-expanded="true"] {
+  color: var(--foreground);
+  background: var(--ge-subtle, var(--muted));
+}
+.ge-global-activity-bell:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+.ge-global-activity-unread {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 0;
+  min-inline-size: 13px;
+  block-size: 13px;
+  padding-inline: 3px;
+  border: 1px solid var(--ge-shell, var(--background));
+  border-radius: 8px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 9px;
+  line-height: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.ge-global-activity-running {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-end: 3px;
+  inline-size: 12px;
+  block-size: 12px;
+  color: var(--primary);
+  background: var(--ge-shell, var(--background));
+  border-radius: 50%;
+  pointer-events: none;
+}
+.ge-global-activity-popover {
+  max-block-size: min(var(--available-height, 100dvh), calc(100dvh - 48px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Keep the tab-docking hint clear of the new fixed utility control. */
+.work-titlebar-tabs:has([data-global-activity]) .work-titlebar-drop-hint {
+  inset-inline-end: 108px;
+}

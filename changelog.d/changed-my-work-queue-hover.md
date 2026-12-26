@@ -1,0 +1,1 @@
+- Use the same Work Queues hover and keyboard popover from My Works in both Vertical layouts, removing the separate disclosure arrow and permanent duplicate queue list.

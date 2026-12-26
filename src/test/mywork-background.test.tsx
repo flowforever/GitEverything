@@ -107,6 +107,7 @@ beforeEach(() => {
       command: string,
       args?: Record<string, unknown>,
     ): Promise<T> => {
+      if (command === "github_work_accounts") return [] as T;
       if (command === "gitlab_work_hosts") return hosts as T;
       if (command === "gitlab_work_accounts")
         return [{ host: "git.test", login: "viewer" }] as T;
@@ -619,99 +620,87 @@ describe("My works background lists", () => {
 });
 
 describe("My Works queue layouts", () => {
-  it("opens the compact queue menu without leaving Repositories until a queue is chosen", async () => {
-    const user = userEvent.setup();
-    useUiStore.getState().openRepositories();
-    const client = new QueryClient();
-    clients.push(client);
-    function Harness() {
-      const [host, setHost] = useState<WorkQueueFlyoutHost | null>(null);
-      return (
-        <QueryClientProvider client={client}>
-          <WorkDocumentBar vertical collapsed onQueueFlyoutHost={setHost} />
-          {host && (
-            <WorkQueuesFlyout
-              host={host}
-              status="open"
-              onSelect={(category) => {
-                useUiStore.getState().setWorkCategory(category);
-                useUiStore.getState().openMyWork();
-              }}
+  it.each([false, true])(
+    "opens the compact queue menu without leaving Repositories until a queue is chosen",
+    async (collapsed) => {
+      const user = userEvent.setup();
+      useUiStore.getState().openRepositories();
+      const client = new QueryClient();
+      clients.push(client);
+      function Harness() {
+        const [host, setHost] = useState<WorkQueueFlyoutHost | null>(null);
+        return (
+          <QueryClientProvider client={client}>
+            <WorkDocumentBar
+              vertical
+              collapsed={collapsed}
+              onQueueFlyoutHost={setHost}
             />
-          )}
-        </QueryClientProvider>
-      );
-    }
-    render(<Harness />);
-    const home = screen.getByRole("tab", { name: "My works" });
-    await user.hover(home);
-    expect(screen.getByRole("menu", { name: "Work queues" })).toBeVisible();
-    expect(useUiStore.getState().view).toBe("welcome");
+            {host && (
+              <WorkQueuesFlyout
+                host={host}
+                status="open"
+                onSelect={(category) => {
+                  useUiStore.getState().setWorkCategory(category);
+                  useUiStore.getState().openMyWork();
+                }}
+              />
+            )}
+          </QueryClientProvider>
+        );
+      }
+      render(<Harness />);
+      const home = screen.getByRole("tab", { name: "My works" });
+      await user.hover(home);
+      expect(screen.getByRole("menu", { name: "Work queues" })).toBeVisible();
+      expect(useUiStore.getState().view).toBe("welcome");
 
-    await act(async () => home.focus());
-    await user.keyboard("{ArrowRight}");
-    const first = screen.getByRole("menuitemradio", {
-      name: /My Merge Requests/,
-    });
-    await waitFor(() => expect(first).toHaveFocus());
-    await user.keyboard("{End}{Enter}");
-    expect(useUiStore.getState().view).toBe("mywork");
-    expect(useUiStore.getState().workCategory).toBe("issues");
-    expect(screen.queryByRole("menu", { name: "Work queues" })).toBeNull();
-    expect(home).toHaveFocus();
-  });
+      await act(async () => home.focus());
+      await user.keyboard("{ArrowRight}");
+      const first = screen.getByRole("menuitemradio", {
+        name: /My Merge Requests/,
+      });
+      await waitFor(() => expect(first).toHaveFocus());
+      await user.keyboard("{End}{Enter}");
+      expect(useUiStore.getState().view).toBe("mywork");
+      expect(useUiStore.getState().workCategory).toBe("issues");
+      expect(screen.queryByRole("menu", { name: "Work queues" })).toBeNull();
+      expect(home).toHaveFocus();
+    },
+  );
 
-  it("shares the selected queue and filter across the sidebar and picker", async () => {
+  it("shares the selected queue and filter across horizontal list and vertical picker", async () => {
     const user = userEvent.setup();
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
     clients.push(client);
-    const queueHost = document.createElement("div");
-    queueHost.setAttribute("data-test-queue-host", "");
-    document.body.append(queueHost);
-    const content = (mode: "page" | "vertical" | "picker", active = true) => (
+    const content = (vertical: boolean, active = true) => (
       <QueryClientProvider client={client}>
         <TabPanel active={active}>
-          <MyWorkScreen
-            active={active}
-            verticalTabs={mode !== "page"}
-            queueHost={queueHost}
-            queuePicker={mode === "picker"}
-          />
+          <MyWorkScreen active={active} verticalTabs={vertical} />
         </TabPanel>
       </QueryClientProvider>
     );
-    const view = render(content("page"));
-    try {
-      await user.click(screen.getByRole("tab", { name: /Mentioned Me/ }));
-      const filter = screen.getByRole("combobox", { name: "Filter your work" });
-      await user.type(filter, "example");
-      view.rerender(content("vertical"));
-      expect(
-        within(queueHost).getByRole("tab", { name: /Mentioned Me/ }),
-      ).toHaveAttribute("aria-selected", "true");
-      expect(filter).toHaveValue("example");
-
-      view.rerender(content("picker"));
-      expect(within(queueHost).queryByRole("tablist")).toBeNull();
-      const picker = screen.getByRole("combobox", { name: "Work queues" });
-      expect(picker).toHaveValue("mentioned");
-      await user.selectOptions(picker, "mine");
-      expect(filter).toHaveValue("example");
-
-      view.rerender(content("vertical", false));
-      expect(within(queueHost).queryByRole("tablist")).toBeNull();
-      view.rerender(content("vertical"));
-      expect(
-        within(queueHost).getByRole("tab", { name: /My Merge Requests/ }),
-      ).toHaveAttribute("aria-selected", "true");
-      expect(
-        screen.getByRole("combobox", { name: "Filter your work" }),
-      ).toHaveValue("example");
-    } finally {
-      view.unmount();
-      queueHost.remove();
-    }
+    const view = render(content(false));
+    await user.click(screen.getByRole("tab", { name: /Mentioned Me/ }));
+    const filter = screen.getByRole("combobox", { name: "Filter your work" });
+    await user.type(filter, "example");
+    view.rerender(content(true));
+    expect(screen.queryByRole("tab", { name: /Mentioned Me/ })).toBeNull();
+    const picker = screen.getByRole("combobox", { name: "Work queues" });
+    expect(picker).toHaveValue("mentioned");
+    expect(filter).toHaveValue("example");
+    await user.selectOptions(picker, "mine");
+    expect(filter).toHaveValue("example");
+    view.rerender(content(true, false));
+    expect(screen.queryByRole("combobox", { name: "Work queues" })).toBeNull();
+    view.rerender(content(true));
+    expect(screen.getByRole("combobox", { name: "Work queues" })).toHaveValue(
+      "mine",
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Filter your work" }),
+    ).toHaveValue("example");
   });
 });

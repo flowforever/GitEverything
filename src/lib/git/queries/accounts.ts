@@ -9,6 +9,7 @@ import type {
   ForgeStatus,
 } from "../types";
 import { MY_WORK_PAGES_KEY, MY_WORK_SOURCES_KEY } from "./forge-repos";
+import { GITHUB_WORK_KEY } from "./github-work";
 import {
   GITLAB_WORK_ACCOUNTS_KEY,
   GITLAB_WORK_HOSTS_KEY,
@@ -138,6 +139,7 @@ export function useInvalidateAfterReconnect() {
     // from the dialog reads as "not connected" until the window lapses. The pages
     // follow: what a leg returns depends on the session that fetched it.
     queryClient.invalidateQueries({ queryKey: MY_WORK_SOURCES_KEY });
+    void queryClient.resetQueries({ queryKey: GITHUB_WORK_KEY });
     queryClient.invalidateQueries({ queryKey: GITLAB_WORK_HOSTS_KEY });
     queryClient.invalidateQueries({ queryKey: GITLAB_WORK_ACCOUNTS_KEY });
     void queryClient.resetQueries({ queryKey: GITLAB_WORK_KEY });

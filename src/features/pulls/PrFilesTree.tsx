@@ -112,7 +112,12 @@ export function PrFilesTree({
   defaultWidth,
   openedFiles,
   extraSections,
+  aiFindingCounts,
 }: {
+  aiFindingCounts?: ReadonlyMap<
+    string,
+    { count: number; severity: "high" | "medium" | "low" }
+  >;
   files: PrFile[];
   binaryPaths?: ReadonlySet<string>;
   effectivePath: string | null;
@@ -484,6 +489,20 @@ export function PrFilesTree({
                     <span>{label}</span>
                   </span>
                   <FileTreeName label={label} />
+                  {(aiFindingCounts?.get(row.item.path)?.count ?? 0) > 0 && (
+                    <span
+                      className="review-finding-badge shrink-0"
+                      data-review-severity={
+                        aiFindingCounts?.get(row.item.path)?.severity
+                      }
+                      aria-label={
+                        (aiFindingCounts?.get(row.item.path)?.count ?? 0) +
+                        " AI findings"
+                      }
+                    >
+                      {aiFindingCounts?.get(row.item.path)?.count}
+                    </span>
+                  )}
                   <PrFileStatus
                     file={row.item}
                     isBinary={binaryPaths?.has(row.item.path) ?? false}

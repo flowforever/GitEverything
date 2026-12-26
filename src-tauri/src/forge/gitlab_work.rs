@@ -22,6 +22,7 @@ const MAX_WATCHED_MRS: usize = 100;
 #[serde(rename_all = "kebab-case")]
 pub enum WorkSection {
     Mine,
+    Watched,
     Authored,
     Assigned,
     Reviewing,
@@ -40,7 +41,7 @@ pub enum MrListStatus {
 }
 
 impl MrListStatus {
-    fn gitlab_state(self) -> &'static str {
+    pub(super) fn gitlab_state(self) -> &'static str {
         match self {
             Self::Open => "opened",
             Self::Merged => "merged",
@@ -71,6 +72,35 @@ impl WatchedMrState {
 pub struct WatchedMergeRequest {
     pub item: MyWorkItem,
     pub state: WatchedMrState,
+    // Present only after verifying the current account and complete role IDs.
+    // Never guess nonparticipation from summary rows or missing arrays.
+    pub eligibility: Option<WatchEligibility>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchEligibility {
+    account_id: String,
+    login: String,
+    nonparticipant: bool,
+}
+
+fn watch_eligibility(raw: &Value, user: &Value) -> Option<WatchEligibility> {
+    let id = user.get("id")?.as_u64().filter(|id| *id > 0)?;
+    let login = user.get("username")?.as_str().filter(|v| !v.trim().is_empty())?;
+    let author = raw.get("author")?.get("id")?.as_u64().filter(|id| *id > 0)?;
+    let mut participates = author == id;
+    for role in ["assignees", "reviewers"] {
+        for person in raw.get(role)?.as_array()? {
+            let person_id = person.get("id")?.as_u64().filter(|id| *id > 0)?;
+            participates |= person_id == id;
+        }
+    }
+    Some(WatchEligibility {
+        account_id: id.to_string(),
+        login: login.to_string(),
+        nonparticipant: !participates,
+    })
 }
 
 #[derive(Debug)]
@@ -110,9 +140,11 @@ pub struct TodoPage {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkAccount {
     pub host: String,
     pub login: Option<String>,
+    pub account_id: Option<String>,
 }
 
 #[tauri::command]
@@ -122,15 +154,18 @@ pub async fn gitlab_work_accounts() -> Vec<WorkAccount> {
     for batch in hosts.chunks(CONCURRENCY) {
         accounts.extend(
             futures_join_all(batch.iter().map(|host| async move {
-                let login = read_json(host, "user").await.ok().and_then(|user| {
+                let user = read_json(host, "user").await.ok();
+                let login = user.as_ref().and_then(|user| {
                     user.get("username")
                         .and_then(Value::as_str)
                         .filter(|login| !login.trim().is_empty())
                         .map(str::to_string)
                 });
+                let account_id = user.as_ref().and_then(|user| user.get("id")).and_then(Value::as_u64).filter(|id| *id > 0).map(|id| id.to_string());
                 WorkAccount {
                     host: host.clone(),
                     login,
+                    account_id,
                 }
             }))
             .await,
@@ -200,7 +235,7 @@ fn watched_mr_from_value(raw: &Value, target: &WatchTarget) -> AppResult<Watched
         Some("closed") => WatchedMrState::Closed,
         _ => return Err(invalid()),
     };
-    Ok(WatchedMergeRequest { item, state })
+    Ok(WatchedMergeRequest { item, state, eligibility: None })
 }
 
 fn validate_watch_count(urls: &[String]) -> AppResult<()> {
@@ -258,6 +293,7 @@ fn scope_endpoints(
         format!("state={state}&order_by=updated_at&sort=desc&per_page=100&with_labels_details=true");
     let viewer = encode_query_value(viewer);
     Ok(match section {
+        WorkSection::Watched => vec![],
         WorkSection::Mine => vec![
             format!("merge_requests?{base}&scope=assigned_to_me"),
             format!("merge_requests?{base}&scope=all&reviewer_username={viewer}"),
@@ -309,7 +345,7 @@ fn scope_endpoints(
     })
 }
 
-fn mention_is_other_work(raw: &Value, viewer: &str, status: MrListStatus) -> AppResult<bool> {
+pub(super) fn mention_is_other_work(raw: &Value, viewer: &str, status: MrListStatus) -> AppResult<bool> {
     if raw.get("state").and_then(Value::as_str) != Some(status.gitlab_state()) {
         return Ok(false);
     }
@@ -578,7 +614,7 @@ async fn fetch_mr_statuses(
     Some(parse_mr_statuses(&response, targets))
 }
 
-async fn read_json(host: &str, endpoint: &str) -> AppResult<Value> {
+pub(super) async fn read_json(host: &str, endpoint: &str) -> AppResult<Value> {
     let out = glab::run_glab_api_for_host(host, &[endpoint], glab::GLAB_NETWORK_TIMEOUT).await?;
     serde_json::from_str(&out.stdout_lossy())
         .map_err(|_| unreadable("GitLab returned unreadable work items."))
@@ -776,6 +812,11 @@ pub async fn gitlab_work_items(
         return Ok(MyWorkPage::empty());
     }
     let hosts = gitlab_work_hosts().await;
+    if section == WorkSection::Watched {
+        return watched_items_with(&watched_urls, &hosts, status, |host, endpoint| async move {
+            read_json(&host, &endpoint).await
+        }).await;
+    }
     if hosts.is_empty() {
         return Ok(MyWorkPage {
             items: Vec::new(),
@@ -881,11 +922,24 @@ pub async fn gitlab_work_clipboard_url(window: tauri::WebviewWindow) -> Option<S
 }
 
 #[tauri::command]
-pub async fn gitlab_work_watch_mr(url: String) -> AppResult<WatchedMergeRequest> {
+pub async fn gitlab_work_watch_mr(url: String, check_participation: Option<bool>) -> AppResult<WatchedMergeRequest> {
     let hosts = gitlab_work_hosts().await;
     let target = watch_target(&url, &hosts)?;
+    let check = check_participation.unwrap_or(false);
+    // Bracket the MR read with exact host-scoped current-account checks.
+    let before = if check { read_json(&target.host, "user").await.ok() } else { None };
     let raw = read_json(&target.host, &target.endpoint()).await?;
-    watched_mr_from_value(&raw, &target)
+    let mut resolved = watched_mr_from_value(&raw, &target)?;
+    if let Some(before) = before {
+        if let Ok(after) = read_json(&target.host, "user").await {
+            if let (Some(first), Some(last)) = (watch_eligibility(&raw, &before), watch_eligibility(&raw, &after)) {
+                if first.account_id == last.account_id && first.login == last.login {
+                    resolved.eligibility = Some(last);
+                }
+            }
+        }
+    }
+    Ok(resolved)
 }
 
 fn fold_results(results: Vec<AppResult<MyWorkPage>>) -> AppResult<MyWorkPage> {
@@ -1001,6 +1055,25 @@ pub async fn gitlab_work_todo_done(host: String, id: String) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn watch_suggestion_requires_exact_account_and_complete_roles() {
+        let user = json!({"id": 42, "username": "viewer"});
+        let mut mr = json!({"author":{"id":1}, "assignees":[{"id":2}], "reviewers":[{"id":3}]});
+        let result = watch_eligibility(&mr, &user).unwrap();
+        assert!(result.nonparticipant);
+        assert_eq!(result.account_id, "42");
+        for role in ["author", "assignees", "reviewers"] {
+            let mut own = mr.clone();
+            own[role] = if role == "author" { json!({"id":42}) } else { json!([{"id":42}]) };
+            assert!(!watch_eligibility(&own, &user).unwrap().nonparticipant);
+            own.as_object_mut().unwrap().remove(role);
+            assert!(watch_eligibility(&own, &user).is_none());
+        }
+        mr["reviewers"] = json!([{"username":"viewer"}]);
+        assert!(watch_eligibility(&mr, &user).is_none());
+        assert!(watch_eligibility(&mr, &json!({"username":"viewer"})).is_none());
+    }
+
 
     #[test]
     fn lgtm_accepts_the_appended_line_without_matching_quotes_or_code() {

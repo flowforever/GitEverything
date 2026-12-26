@@ -1,6 +1,25 @@
 # 安装、登录与升级
 
+My Works、Repositories 与 Repo Detail 加载时仍保持实际工作台的工具栏、列表与面板布局；中性的骨架表示正在读取，而非错误显示为零条记录或空仓库。
+
+![My Works 加载中](../assets/screenshots/loading-mywork.webp)
+
+![Compact 布局 Repositories 加载中](../assets/screenshots/loading-repositories-compact.webp)
+
+
 ![首次打开仓库：打开、克隆或创建本地仓库](../assets/screenshots/core-repositories.webp)
+
+
+工作台、MR 和 Repo 的 Tab 组使用统一的主题色玻璃选中效果。切换页面不会滑动、缩放文本或叠加旧画面。菜单与弹窗采用轻量锚点动效，保留键盘和 Escape 行为，并遵循系统减少动态效果和降低透明度的设置。
+
+
+![浅色主题实际 Tab 动效](../assets/screenshots/glass-workspace-light-motion.gif)
+
+![深色主题实际 Tab 动效](../assets/screenshots/glass-workspace-dark-motion.gif)
+
+![浅色锚点菜单实际动效帧](../assets/screenshots/glass-dropdown-light.webp)
+
+![深色弹窗实际动效帧](../assets/screenshots/glass-dialog-dark.webp)
 
 ## 下载并打开
 
@@ -22,11 +41,15 @@
 
 侧栏收起时，右键点击仓库或评审标签，选择 **关闭标签页**。普通点击只会切换标签。macOS 按 **⌘W**、Windows/Linux 按 **Ctrl+W** 可关闭当前仓库或评审标签。
 
-![竖排标签与左栏中的 My Works 队列](../assets/screenshots/vertical-tabs-my-works.webp)
+![竖排标签与 My Works 队列选择器](../assets/screenshots/vertical-tabs-my-works.webp)
 
 ![收起竖排左栏后，MR 操作与内容区对齐](../assets/screenshots/vertical-tabs-review-compact.webp)
 
 ![侧栏保持收起时，在仓库页查看我的工作队列菜单](../assets/screenshots/vertical-tabs-my-works-flyout.webp)
+
+![Vertical 展开侧栏使用相同 Work Queues Hover Popover](../assets/screenshots/vertical-tabs-my-works-flyout-expanded.webp)
+
+[Compact 深色队列浮层](../assets/screenshots/vertical-tabs-my-works-flyout-compact-dark.webp)
 
 同一个远端仓库的标签集中排列，仓库标签位于该仓库的 MR 标签之前，三种布局均一致。
 
@@ -34,11 +57,11 @@
 
 仓库名和 MR 编号按远端仓库的完整路径使用固定配色，不受本地克隆目录影响。三种布局沿用同一配色，当前标签另外使用同色浅底和描边；没有远端信息的仓库保持中性色。
 
-每次点击同一个布局按钮，依次切换「横排 → 竖排展开 → 竖排收起 → 横排」。工作队列紧跟在「我的工作」下方，「仓库」排在队列之后。GitLab 连接在设置中管理，不在队列侧栏显示。My Works 旁的小箭头只收起或展开工作队列，不会收起整个侧栏。队列隐藏时，可以从列表工具栏的下拉菜单切换。展开的工作队列仅显示在「我的工作」；收起后可以在任何工作区页面打开队列浮层。切换布局不会关闭标签或重置队列和筛选条件。应用会记住布局以及工作队列是否折叠。
+每次点击同一个布局按钮，依次切换「横排 → 竖排展开 → 竖排收起 → 横排」。Vertical 和 Compact 均在 My Works 提供同一个 hover 队列浮层，页面工具栏保留队列选择器，不再显示独立展开箭头或重复的常驻队列列表。GitLab 连接在设置中管理。在任何工作区页面都可以打开队列浮层。切换布局不会关闭标签或重置队列和筛选条件，应用记住布局和侧栏宽度。
 
-竖排展开和收起模式使用有柔和主题色的浮动侧栏，不再使用贯穿窗口的分割线。界面文字使用系统字体，代码仍使用等宽字体。切换工作区页面时直接替换旧页面，不叠加新旧文字。布局切换按钮在三种模式下都固定在标题栏左上角（macOS 窗口三色按钮右侧），图标表示当前布局。展开和收起侧栏顶部提供 Quick search，底部固定 User guide 和 Settings；展开模式明确分隔 Workspace 和 Open tabs，工作队列仍可折叠，也可以在 **Settings → Appearance → Workspace layout** 直接选择。竖排左栏展开时，拖动右边缘可调整宽度，应用会记住上次设置。左栏收起时，将鼠标移到 **我的工作** 图标上会显示队列菜单。可将鼠标直接或斜向移入菜单选择队列，移开图标和菜单后自动关闭；点击图标只切换到「我的工作」。键盘聚焦或按右方向键也能打开菜单，再用方向键和 Enter 选择。按 Esc、点击菜单外或打开 MR 都会关闭菜单。
+竖排展开和收起模式使用有柔和主题色的浮动侧栏，不再使用贯穿窗口的分割线。界面文字使用系统字体，代码仍使用等宽字体。切换工作区页面时直接替换旧页面，不叠加新旧文字。布局切换按钮在三种模式下都固定在标题栏左上角（macOS 窗口三色按钮右侧），图标表示当前布局。展开和收起侧栏顶部提供 Quick search，底部固定 User guide 和 Settings；展开模式明确分隔 Workspace 和 Open tabs，也可以在 **Settings → Appearance → Workspace layout** 直接选择。竖排左栏展开时，拖动右边缘可调整宽度，应用会记住上次设置。在两种竖排布局中，将鼠标移到 **我的工作** 上会显示队列菜单。可将鼠标直接或斜向移入菜单选择队列，移开 My Works 和菜单后自动关闭；点击 My Works只切换到「我的工作」。键盘聚焦或按右方向键也能打开菜单，再用方向键和 Enter 选择。按 Esc、点击菜单外或打开 MR 都会关闭菜单。
 
-「团队合并请求」是默认的标签筛选项，保留已配置的 Team 标签。可在「工作队列」点 **添加筛选项**，填写名称和最多六个 GitLab 标签，每行一个。合并请求命中任一标签即可显示。选中自定义队列后，可以点 **编辑筛选项** 修改名称、标签或删除该项。工作队列收起时，可从「我的工作」工具栏的队列选择器旁添加。
+「团队合并请求」是默认的标签筛选项，保留已配置的 Team 标签。可在 My Works 点 **添加筛选项**，填写名称和最多六个 GitLab 标签，每行一个。合并请求命中任一标签即可显示。选中自定义队列后，可以点 **编辑筛选项** 修改名称、标签或删除该项。Vertical 和 Compact 可从 My Works 工具栏的队列选择器旁添加。
 
 页面缩放只改变内容区域的大小，标题栏和竖排左栏不会跟着缩放。Cmd/Ctrl + 滚轮和触控板双指捏合都不会缩放页面；双指滚动，以及原有的放大、缩小和重置快捷键仍可使用。
 

@@ -1253,40 +1253,46 @@ describe("vertical work tabs", () => {
     localStorage.removeItem("giteverything.work-tab-layout");
   });
 
-  it("keeps the queue disclosure separate from switching to My Works", async () => {
-    const user = userEvent.setup();
-    const onToggleQueues = vi.fn();
-    const { rerender } = render(
-      <WorkDocumentBar
-        vertical
-        showWorkQueues
-        onToggleQueues={onToggleQueues}
-      />,
-    );
-    const queues = document.getElementById("work-sidebar-queue-host");
-    if (!queues) throw new Error("missing queue host");
-    expect(
-      tab("My works").compareDocumentPosition(queues) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      queues.compareDocumentPosition(tab("Repositories")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await user.click(tab("My works"));
-    expect(onToggleQueues).not.toHaveBeenCalled();
-    await user.click(
-      screen.getByRole("button", { name: "Collapse work queues" }),
-    );
-    expect(onToggleQueues).toHaveBeenCalledOnce();
-    rerender(<WorkDocumentBar vertical showWorkQueues queuesCollapsed />);
-    expect(
-      screen.getByRole("button", { name: "Expand work queues" }),
-    ).toHaveAttribute("aria-expanded", "false");
-    rerender(<WorkDocumentBar vertical showWorkQueues collapsed />);
-    expect(screen.queryByRole("button", { name: /work queues/i })).toBeNull();
-    expect(tab("Repositories")).toBeVisible();
-  });
+  it.each([false, true])(
+    "uses the same hover queue menu in vertical/compact (collapsed=%s) without a separate arrow",
+    async (collapsed) => {
+      const user = userEvent.setup({ skipHover: true });
+      const onQueueFlyoutHost = vi.fn();
+      openDocuments();
+      render(
+        <WorkDocumentBar
+          vertical
+          collapsed={collapsed}
+          onQueueFlyoutHost={onQueueFlyoutHost}
+        />,
+      );
+      const home = tab("My works");
+      expect(
+        screen.queryByRole("button", {
+          name: /collapse work queues|expand work queues/i,
+        }),
+      ).toBeNull();
+      expect(document.getElementById("work-sidebar-queue-host")).toBeNull();
+      await user.hover(home);
+      expect(home).toHaveAttribute("aria-expanded", "true");
+      const menu = onQueueFlyoutHost.mock.lastCall?.[0]?.node;
+      expect(menu).toBeInstanceOf(HTMLElement);
+      await user.hover(menu);
+      expect(home).toHaveAttribute("aria-expanded", "true");
+      await user.unhover(menu);
+      await waitFor(() =>
+        expect(home).toHaveAttribute("aria-expanded", "false"),
+      );
+      await user.click(home);
+      expect(home).toHaveAttribute("aria-selected", "true");
+      expect(home).toHaveAttribute("aria-expanded", "false");
+      act(() => home.focus());
+      await user.keyboard("{ArrowRight}");
+      expect(home).toHaveAttribute("aria-expanded", "true");
+      await user.keyboard("{Escape}");
+      expect(home).toHaveAttribute("aria-expanded", "false");
+    },
+  );
 });
 
 it("keeps a read-only source tab distinct from the origin MR and checkout tab", async () => {

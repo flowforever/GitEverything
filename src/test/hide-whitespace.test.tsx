@@ -863,6 +863,10 @@ describe("the Diff options sheet", () => {
     render(<DiffViewer repoPath="/repo" />, {
       wrapper: wrap(newClient(false)),
     });
+    expect(
+      await screen.findByRole("button", { name: "Markdown Diff" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     await gearNamed("Diff options");
     act(() => void dispatchAction("toggle-markdown-preview"));
     await waitFor(() =>
@@ -917,6 +921,11 @@ describe("the Diff options sheet", () => {
       />,
       { wrapper: wrap(newClient(false)) },
     );
+    expect(await screen.findByRole("button", { name: "New" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
     await gearNamed("Diff options");
     act(() => void dispatchAction("toggle-markdown-preview"));
     await waitFor(() =>

@@ -120,6 +120,24 @@ const LIGHT_ACCENTS = {
 >;
 
 const NEW_VARIANT_ACCENTS = {
+  "warm-graphite": {
+    primary: "#E8C29A",
+    soft: "#3A3028",
+    ring: "#E8C29A",
+    foreground: "#13181D",
+  },
+  "deep-ocean": {
+    primary: "#9BC9F8",
+    soft: "#26394C",
+    ring: "#9BC9F8",
+    foreground: "#13181D",
+  },
+  "smoked-violet": {
+    primary: "#C4ABF4",
+    soft: "#372E48",
+    ring: "#C4ABF4",
+    foreground: "#13181D",
+  },
   "teal-white": { ...LIGHT_ACCENTS["teal"], foreground: "#FFFFFF" },
   "teal-dark": {
     primary: "#6CD7C0",
@@ -170,7 +188,11 @@ function whiteAccentSwatch(accent: string) {
   return `linear-gradient(90deg, #FFFFFF 56%, ${accent} 56%)`;
 }
 
-// The tinted rails and dark themes retain their existing colors.
+function darkAccentSwatch(accent: string) {
+  return `linear-gradient(90deg, #15181E 56%, ${accent} 56%)`;
+}
+
+// Retain each theme identity and its navigation tint; workspace surface ramps are shared.
 const PALETTES: Record<
   Exclude<BasePalette, "light" | "dark" | "slate">,
   Palette
@@ -326,24 +348,30 @@ export const THEME_SWATCHES: Record<PaletteTheme, string> = {
   "mist-blue-white": "linear-gradient(90deg, #E5EEF9 50%, #FFFFFF 50%)",
   "sage-white": "linear-gradient(90deg, #E7EFE3 50%, #FFFFFF 50%)",
   "soft-lavender-white": "linear-gradient(90deg, #EDE4F5 50%, #FFFFFF 50%)",
-  "warm-graphite": PALETTES["warm-graphite"].bg,
-  "deep-ocean": PALETTES["deep-ocean"].bg,
-  "smoked-violet": PALETTES["smoked-violet"].bg,
+  "warm-graphite": darkAccentSwatch(
+    NEW_VARIANT_ACCENTS["warm-graphite"].primary,
+  ),
+  "deep-ocean": darkAccentSwatch(NEW_VARIANT_ACCENTS["deep-ocean"].primary),
+  "smoked-violet": darkAccentSwatch(
+    NEW_VARIANT_ACCENTS["smoked-violet"].primary,
+  ),
   teal: whiteAccentSwatch(LIGHT_ACCENTS["teal"].primary),
   "teal-white": `linear-gradient(90deg, ${PALETTES["teal"].rail} 50%, #FFFFFF 50%)`,
-  "teal-dark": `linear-gradient(90deg, ${PALETTES["teal-dark"].bg} 56%, ${NEW_VARIANT_ACCENTS["teal-dark"].primary} 56%)`,
+  "teal-dark": darkAccentSwatch(NEW_VARIANT_ACCENTS["teal-dark"].primary),
   indigo: whiteAccentSwatch(LIGHT_ACCENTS["indigo"].primary),
   "indigo-white": `linear-gradient(90deg, ${PALETTES["indigo"].rail} 50%, #FFFFFF 50%)`,
-  "indigo-dark": `linear-gradient(90deg, ${PALETTES["indigo-dark"].bg} 56%, ${NEW_VARIANT_ACCENTS["indigo-dark"].primary} 56%)`,
+  "indigo-dark": darkAccentSwatch(NEW_VARIANT_ACCENTS["indigo-dark"].primary),
   amber: whiteAccentSwatch(LIGHT_ACCENTS["amber"].primary),
   "amber-white": `linear-gradient(90deg, ${PALETTES["amber"].rail} 50%, #FFFFFF 50%)`,
-  "amber-dark": `linear-gradient(90deg, ${PALETTES["amber-dark"].bg} 56%, ${NEW_VARIANT_ACCENTS["amber-dark"].primary} 56%)`,
+  "amber-dark": darkAccentSwatch(NEW_VARIANT_ACCENTS["amber-dark"].primary),
   rose: whiteAccentSwatch(LIGHT_ACCENTS["rose"].primary),
   "rose-white": `linear-gradient(90deg, ${PALETTES["rose"].rail} 50%, #FFFFFF 50%)`,
-  "rose-dark": `linear-gradient(90deg, ${PALETTES["rose-dark"].bg} 56%, ${NEW_VARIANT_ACCENTS["rose-dark"].primary} 56%)`,
+  "rose-dark": darkAccentSwatch(NEW_VARIANT_ACCENTS["rose-dark"].primary),
   "ink-gray": whiteAccentSwatch(LIGHT_ACCENTS["ink-gray"].primary),
   "ink-gray-white": `linear-gradient(90deg, ${PALETTES["ink-gray"].rail} 50%, #FFFFFF 50%)`,
-  "ink-gray-dark": `linear-gradient(90deg, ${PALETTES["ink-gray-dark"].bg} 56%, ${NEW_VARIANT_ACCENTS["ink-gray-dark"].primary} 56%)`,
+  "ink-gray-dark": darkAccentSwatch(
+    NEW_VARIANT_ACCENTS["ink-gray-dark"].primary,
+  ),
 };
 
 export function nextTheme(current: ThemeSetting): ThemeSetting {
@@ -441,21 +469,24 @@ function apply(): void {
     ? WHITE_WORKSPACE_BASE[resolved as WhiteWorkspaceTheme]
     : (resolved as BasePalette);
   root.toggleAttribute("data-white-workspace", white);
-  const coloredLight = !white && isLight(resolved);
-  const palette = white
+  const darkAccent =
+    isDark(resolved) && resolved !== "dark" && resolved !== "slate";
+  root.toggleAttribute("data-dark-accent-workspace", darkAccent);
+  const railTint = white
     ? base === "light"
-      ? PAPER_RED_RAIL
-      : base === "dark" || base === "slate"
-        ? null
-        : { ...PALETTES[base], bg: "#FFFFFF" }
-    : coloredLight || base === "dark" || base === "slate" || base === "light"
-      ? null
-      : PALETTES[base];
-  const accent = Object.hasOwn(NEW_VARIANT_ACCENTS, resolved)
-    ? NEW_VARIANT_ACCENTS[resolved as keyof typeof NEW_VARIANT_ACCENTS]
-    : Object.hasOwn(LIGHT_ACCENTS, resolved)
+      ? PAPER_RED_RAIL.rail
+      : PALETTES[base as Exclude<BasePalette, "light" | "dark" | "slate">].rail
+    : darkAccent
+      ? PALETTES[resolved as Exclude<DarkTheme, "dark" | "slate">].rail
+      : undefined;
+  // Tinted variants change only floating navigation tint and accents.
+  // Their shared light/dark surface ramps remain neutral (Slate is a separate neutral ramp).
+  const accentTheme = white ? base : resolved;
+  const accent = Object.hasOwn(NEW_VARIANT_ACCENTS, accentTheme)
+    ? NEW_VARIANT_ACCENTS[accentTheme as keyof typeof NEW_VARIANT_ACCENTS]
+    : Object.hasOwn(LIGHT_ACCENTS, accentTheme)
       ? {
-          ...LIGHT_ACCENTS[resolved as keyof typeof LIGHT_ACCENTS],
+          ...LIGHT_ACCENTS[accentTheme as keyof typeof LIGHT_ACCENTS],
           foreground: "#FFFFFF",
         }
       : null;
@@ -473,10 +504,10 @@ function apply(): void {
     if (value) root.style.setProperty(token, value);
     else root.style.removeProperty(token);
   }
-  for (const [token, name] of Object.entries(SURFACE_TOKENS)) {
-    if (palette) root.style.setProperty(token, palette[name]);
-    else root.style.removeProperty(token);
-  }
+  // Clear every former per-theme surface override when switching palettes.
+  for (const token of Object.keys(SURFACE_TOKENS))
+    root.style.removeProperty(token);
+  if (railTint) root.style.setProperty("--sidebar", railTint);
 }
 
 /** Apply the persisted preference and mirror all three choices before next paint. */

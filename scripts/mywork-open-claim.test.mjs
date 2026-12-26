@@ -199,6 +199,10 @@ const MUTANTS = {
       `    queueMicrotask(() => {\n  ${CLAIM}    });\n`,
     ),
     "the claim after the first await": once(CLAIM, `    await null;\n${CLAIM}`),
+    "a return after the claim before first await": once(
+      CLAIM,
+      `${CLAIM}    if (!item) return;\n`,
+    ),
     "a throw ahead of the claim": once(
       CLAIM,
       `    if (!item) throw new Error("no item");\n${CLAIM}`,
@@ -209,10 +213,11 @@ const MUTANTS = {
     ),
     "the claim above the browser-only arm": (s) =>
       once(
-        "    const candidates = openableMatches(item, recents);\n",
-        `${CLAIM}    const candidates = openableMatches(item, recents);\n`,
+        "    const candidates = openableMatches(\n      item,\n      opts?.connectedRepo ? [opts.connectedRepo, ...recents] : recents,\n    );\n",
+        `${CLAIM}    const candidates = openableMatches(\n      item,\n      opts?.connectedRepo ? [opts.connectedRepo, ...recents] : recents,\n    );\n`,
       )(once(CLAIM, "")(s)),
-    "superseded no longer reads the claim": once("!claimed() || ", ""),
+    "superseded no longer reads the claim": (s) =>
+      s.replace(/!claimed\(\)\s*\|\|\s*/, ""),
     "the last superseded check before the navigators removed": once(
       "      if (superseded()) return;\n    }\n",
       "    }\n",
@@ -226,8 +231,8 @@ const MUTANTS = {
       "        beforeSelect: applyLens,\n      });\n    } else {",
     ),
     "the openIssue arm drops stillValid": once(
-      "        number: item.number,\n        beforeSelect: applyLens,\n        stillValid,\n",
-      "        number: item.number,\n        beforeSelect: applyLens,\n",
+      "        number: item.number,\n        reveal: true,\n        beforeSelect: applyLens,\n        stillValid,\n",
+      "        number: item.number,\n        reveal: true,\n        beforeSelect: applyLens,\n",
     ),
     "the claim read inside stillValid": once(
       "      gen === openGen &&\n",

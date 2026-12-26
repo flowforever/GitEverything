@@ -1,4 +1,7 @@
 import { LocalReferenceHost } from "@/features/pulls/definition/LocalReferenceHost";
+import { oneSidedTextDiff } from "@/lib/git/diff-split";
+import { RestingDiffLoading } from "./DiffRestingFallback";
+import { useFullFilePreference, useMarkdownFileView } from "./view-preferences";
 import "./agent-follow-lines.css";
 import { DiffFileViewToggle } from "./DiffFileViewToggle";
 import { DiffPathControlsHost } from "./DiffPathRow";
@@ -171,7 +174,6 @@ import { ImagePanes, isSvgDiffPath, SvgViewToggle } from "./ImageDiff";
 import {
   canPreviewMarkdown,
   chooseMarkdownPreview,
-  type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
 } from "./MarkdownPreview";
@@ -411,6 +413,8 @@ export function DiffViewer({
             />
           );
         }
+        if (status.isPending && !statusReadFailed(status))
+          return <RestingDiffLoading />;
         return (
           <DiffPlaceholder
             message={restingDiffMessage(
@@ -448,9 +452,7 @@ function RepoChangesViewport({
   const t = useT();
   const [follow, toggle] = usePrFollowFileContent();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [fullFiles, setFullFiles] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [preferFullFile, setPreferredFullFile] = useFullFilePreference();
   const focusHeight = useRef<boolean | null>(null);
   const previewId = previewPath ? `preview:${previewPath}` : null;
   const active = selected ? repoFileId(selected) : previewId;
@@ -514,6 +516,7 @@ function RepoChangesViewport({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <PrContinuousFiles
+        key={repoPath}
         rows={flowRows}
         active={active}
         follow={follow}
@@ -591,15 +594,8 @@ function RepoChangesViewport({
               focusSink={scrollRef}
               sharedScroll={row.path === active ? scrollRef : undefined}
               embedded
-              showFullFile={fullFiles.has(row.path)}
-              onFullFile={(full) =>
-                setFullFiles((previous) => {
-                  const next = new Set(previous);
-                  if (full) next.add(row.path);
-                  else next.delete(row.path);
-                  return next;
-                })
-              }
+              showFullFile={preferFullFile}
+              onFullFile={setPreferredFullFile}
               followAt={
                 followHighlight?.repoPath === repoPath &&
                 followHighlight.path === file.path &&
@@ -852,6 +848,7 @@ function WorkingTreeDiff({
   /** Where focus lands when a hunk action leaves no hunks to move it to. */
   focusSink: RefObject<HTMLElement | null>;
 }) {
+  const [preferredFull, setPreferredFull] = useFullFilePreference();
   const status = useRepoStatus(repoPath);
   // `untracked` must follow LIVE status, not the click-time snapshot: once some
   // lines of a new file are staged it becomes a tracked `AM` file, and the
@@ -946,9 +943,18 @@ function WorkingTreeDiff({
   // the trigger under @md like the read-only surface does, so below that width
   // the action is the only route to it.
   const [langOpen, setLangOpen] = useState(false);
-  // Raw ⇄ Preview for markdown/MDX. Never persisted, and this component is
-  // keyed per file, so every file opens on Raw.
-  const [mdView, setMdView] = useState<MarkdownDiffView>("raw");
+  // Markdown mode follows the shared preference with a temporary line-navigation override.
+  const mdSide = oneSidedTextDiff(diff.data?.text ?? "");
+  const markdownRevs =
+    mdSide === "added"
+      ? { newRev: workingRevs.newRev }
+      : mdSide === "deleted"
+        ? { oldRev: workingRevs.oldRev }
+        : workingRevs;
+  const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
+    JSON.stringify([repoPath, file.path, file.staged]),
+    markdownRevs,
+  );
   const [svgImage, setSvgImage] = useState(false);
   // Show full diff past the staging cap. Per file and side: this component is
   // keyed per slot, so it survives the status poll and this file's own stages
@@ -1451,7 +1457,7 @@ function WorkingTreeDiff({
   // whole cluster while a drag selection exists). Same predicate as the
   // read-only surface, so the two hosts can't drift on what's previewable.
   const canPreview =
-    shownView !== null && canPreviewMarkdown(file.path, repoPath, workingRevs);
+    shownView !== null && canPreviewMarkdown(file.path, repoPath, markdownRevs);
   const svgMode = shownView !== null && isSvgDiffPath(file.path);
   const svgImageOn = svgMode && svgImage;
   const previewOn = (canPreview && mdView !== "raw") || svgImageOn;
@@ -1690,6 +1696,15 @@ function WorkingTreeDiff({
         their own: a row that mounts below the toolbar pushes the whole diff
         down on mouseup, moving the lines the user just dragged across. */}
       <LocalDiffToolbar path={file.path} selection={selection !== null}>
+        {!embedded &&
+          selection === null &&
+          (!previewOn || mdView === "diff") && (
+            <PrChangesNav
+              contentRef={scrollPaneRef}
+              disabled={!interactive}
+              standalone
+            />
+          )}
         {/* min-h-7 pins the cluster to the language picker's h-7 trigger: the
           xs (h-6) selection buttons — and an extensionless file, where the
           picker renders nothing — would otherwise shrink the row by 4px.
@@ -1809,7 +1824,7 @@ function WorkingTreeDiff({
                 <MarkdownViewToggle
                   view={mdView}
                   onChange={setMdView}
-                  revs={workingRevs}
+                  revs={markdownRevs}
                 />
               )}
               {svgMode && (
@@ -1912,13 +1927,15 @@ function WorkingTreeDiff({
             }
           />
         ) : previewOn ? (
-          <MarkdownDocPreview
-            repoPath={repoPath}
-            filePath={file.path}
-            oldPath={shownView.oldPath}
-            revs={workingRevs}
-            view={mdView}
-          />
+          <div ref={requestMarkdownRaw} data-markdown-source-mode="preview">
+            <MarkdownDocPreview
+              repoPath={repoPath}
+              filePath={file.path}
+              oldPath={shownView.oldPath}
+              revs={markdownRevs}
+              view={mdView}
+            />
+          </div>
         ) : (
           <>
             {/* The drag-the-line-numbers hint is about the staging gutter, so
@@ -1981,8 +1998,8 @@ function WorkingTreeDiff({
               focusHeld={confirmClosing}
               focusSink={focusSink}
               scrollPaneRef={sharedScroll ?? scrollPaneRef}
-              showFullFile={showFullFile}
-              onFullFile={onFullFile}
+              showFullFile={showFullFile ?? preferredFull}
+              onFullFile={onFullFile ?? setPreferredFull}
               showFull={showFull}
               onShowFull={() => setShowFull(true)}
             />
@@ -3500,26 +3517,15 @@ function StagingDiffView({
               Collapse expanded context
             </Button>
           )}
-          {!toolbar && diffFile.getExpandEnabled() && (
-            <Button
-              variant={fullContext ? "secondary" : "ghost"}
-              size="xs"
-              aria-pressed={fullContext}
-              disabled={!interactive || readsBusy || hidden > 0}
-              onClick={() => {
-                if (fullContext) {
-                  collapseAllContext(diffFile);
-                  setExpanded(false);
-                  setFullContextBuild(null);
-                } else {
-                  diffFile.onAllExpand("split");
-                  diffFile.onAllExpand("unified");
-                  setFullContextBuild(diffFile);
-                }
+          {!toolbar && canShowFullFile && onFullFile && (
+            <DiffFileViewToggle
+              full={fullContext}
+              disabled={!interactive || readsBusy}
+              onChange={(full) => {
+                if (!full) setExpanded(false);
+                onFullFile(full);
               }}
-            >
-              Full file
-            </Button>
+            />
           )}
         </div>
       )}

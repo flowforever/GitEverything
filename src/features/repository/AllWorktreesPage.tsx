@@ -6,6 +6,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LoadingGridRows, LoadingRegion } from "@/components/workspace-loading";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { useActiveAgentEdits } from "@/features/agent-progress/activity";
 import type { RecentWorktree } from "@/features/welcome/recent-worktrees";
@@ -374,8 +375,20 @@ export function AllWorktreesPage({
               />
             ))}
           </ul>
-          {loading && (
-            <p role="status" className="p-3 text-xs">
+          {loading && shown.length === 0 && (
+            <LoadingRegion name="worktrees">
+              <LoadingGridRows
+                columns="ge-worktrees-grid ge-worktrees-grid-all"
+                className="ge-worktree-row min-h-14 px-3 py-2.5"
+                cellClasses={["", "", "", "", "", "", ""]}
+              />
+            </LoadingRegion>
+          )}
+          {loading && shown.length > 0 && (
+            <p
+              role="status"
+              className="px-3 py-1 text-xs text-muted-foreground"
+            >
               {t("Loading worktrees…")}
             </p>
           )}
