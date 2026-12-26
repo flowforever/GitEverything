@@ -761,9 +761,34 @@
         "src/test/commit-form-disclosure.test.tsx",
         "src/test/changes-context-menu.test.tsx"
       ],
-      "verified_results": [],
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "native",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/native-linux-51994833981.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "native",
+          "platform": "windows",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/native-windows-51994833981.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "native",
+          "platform": "macos",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/native-macos-51994833981.json",
+          "conclusion": "passed"
+        }
+      ],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Native Linux, Windows, macOS Intel admitted; contract and renderer E2E remain required."
       ],
       "required_matrix": [
         {
@@ -2142,16 +2167,31 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/markdown-comparison.test.tsx",
         "src/test/view-preferences.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
+          "evidence_file": "docs/quality/baseline/evidence/GE-DIF-009/contract-linux-51994833981.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
+          "evidence_file": "docs/quality/baseline/evidence/GE-DIF-009/renderer-e2e-linux-51994833981.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
