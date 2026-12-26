@@ -209,8 +209,116 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  packaged-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Prepare isolated package evidence paths
+        run: |
+          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
+      - name: Verify exact two public stable release inputs
+        run: |
+          mkdir "$GE_E2E_OUTPUT_DIR"
+          node --test scripts/e2e-packaged-download.test.mjs
+          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+          node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
+      - name: Build runtime dependency container
+        run: |
+          docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
+          docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
+      - name: Launch both actual pinned AppImages offline
+        run: |
+          docker run --rm --network none \
+            -e GE_PACKAGED_CONTAINER=offline-fixture \
+            -e GITHUB_SHA -e GITHUB_RUN_ID \
+            -v "$GE_PACKAGED_DIR:/packages:ro" \
+            -v "$GE_E2E_OUTPUT_DIR:/evidence" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
+            ge-e2e-package-linux bash /test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-packaged-linux-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  packaged-windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Prepare isolated package evidence paths
+        shell: pwsh
+        run: |
+          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
+          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-windows-evidence" >> $env:GITHUB_ENV
+      - name: Verify exact public release inputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
+          node --test scripts/e2e-packaged-download.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Package input guard failed' }
+          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
+          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
+      - name: Actual NSIS install, in-place upgrade, launch and uninstall
+        shell: pwsh
+        run: scripts/e2e-packaged-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-packaged-windows-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  packaged-macos:
+    # Match verified release runner after the hosted ARM64 pre-start cancellations.
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Prepare isolated package evidence paths
+        run: |
+          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-evidence" >> "$GITHUB_ENV"
+      - name: Verify exact public release inputs
+        run: |
+          mkdir "$GE_E2E_OUTPUT_DIR"
+          node --test scripts/e2e-packaged-download.test.mjs
+          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+          node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
+      - name: Actual DMG copy, replacement and visible bundle window
+        run: bash scripts/e2e-packaged-macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-packaged-macos-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
   baseline-readiness:
-    needs: [renderer, contract, native-linux, native-windows, native-macos]
+    needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     steps:
@@ -228,11 +336,17 @@ jobs:
           NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
           NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
           NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
+          PACKAGED_LINUX_RESULT: ${{ needs.packaged-linux.result }}
+          PACKAGED_WINDOWS_RESULT: ${{ needs.packaged-windows.result }}
+          PACKAGED_MACOS_RESULT: ${{ needs.packaged-macos.result }}
         run: |
           test "$RENDERER_RESULT" = success
           test "$CONTRACT_RESULT" = success
           test "$NATIVE_LINUX_RESULT" = success
           test "$NATIVE_WINDOWS_RESULT" = success
           test "$NATIVE_MACOS_RESULT" = success
+          test "$PACKAGED_LINUX_RESULT" = success
+          test "$PACKAGED_WINDOWS_RESULT" = success
+          test "$PACKAGED_MACOS_RESULT" = success
           node scripts/e2e-source-identity.mjs
           node scripts/check-e2e-catalog.mjs --require-complete

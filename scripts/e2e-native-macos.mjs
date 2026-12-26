@@ -6,6 +6,8 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeWorktree } from "./e2e-native-worktree.mjs";
+import { sourceIdentity } from "./e2e-source-identity.mjs";
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -38,6 +40,11 @@ const report = {
 const sha = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
 assert.equal(sha.status, 0);
 assert.equal(sha.stdout.trim(), report.sourceSha);
+report.sourceIdentity = sourceIdentity();
+report.sourceTree = report.sourceIdentity.sourceTree;
+assert.equal(report.sourceIdentity.sourceSha, report.sourceSha);
+// For ordinary feature PR CI, record actual source relation without refusing
+// new product code. Full baseline admission independently requires equivalence.
 assert.equal(instrumentation.sourceSha, report.sourceSha);
 assert.equal(instrumentation.instrumented, true);
 assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
@@ -211,7 +218,9 @@ try {
       readFileSync(path.join(repo, "e2e-file.txt"), "utf8"),
       baseline.file,
     );
+    assert.equal(git("branch", "--show-current"), baseline.branch);
     record("GE-GIT-001", "real macOS GUI Stage changes only index", {
+      branchUnchanged: true,
       exactIndex: true,
       headUnchanged: true,
       workingFileUnchanged: true,
@@ -236,7 +245,12 @@ try {
     record(
       "GE-GIT-001",
       "real macOS GUI Unstage preserves working file and HEAD",
-      { indexRestored: true, workingFileUnchanged: true, headUnchanged: true },
+      {
+        indexRestored: true,
+        branchUnchanged: true,
+        workingFileUnchanged: true,
+        headUnchanged: true,
+      },
     );
     await screenshot("native-changes.png");
     await testNativeCommit({
@@ -249,6 +263,7 @@ try {
       out,
       record,
     });
+    await testNativeWorktree({ api, dom, until, git, repo, out, record });
   }
   report.outcome = "subchecks-passed";
 } catch (e) {

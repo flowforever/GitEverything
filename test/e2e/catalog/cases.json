@@ -2145,7 +2145,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
-        "src/test/markdown-comparison.test.tsx"
+        "src/test/markdown-comparison.test.tsx",
+        "src/test/view-preferences.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

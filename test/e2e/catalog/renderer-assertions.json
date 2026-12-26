@@ -124,6 +124,239 @@
         "compact",
         "vertical"
       ]
+    },
+    {
+      "id": "GE-DIF-002",
+      "check": "full-file-global-preference-reload-and-restore",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-006",
+      "check": "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-015",
+      "check": "over100-files-bounded-mount-and-comparison-reads",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-009",
+      "check": "default-markdown-diff-and-slow-tree-anchor",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "rendered-markdown-space-next-change",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-008",
+      "check": "rendered-markdown-both-side-caret-and-selection",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-008",
+      "check": "full-code-both-side-changed-unchanged-caret-and-selection",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-003",
+      "check": "exact-tree-target-visible-after-distant-wheel",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-013",
+      "check": "browser-synthetic-wheel-fling-armed-release-and-reverse",
+      "suite": "review",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-003",
+      "check": "all-files-folder-count-and-flat-tree-navigation",
+      "suite": "review",
+      "variants": [
+        "vertical",
+        "compact",
+        "horizontal"
+      ]
+    },
+    {
+      "id": "GE-DIF-005",
+      "check": "unchanged-file-open-preview-and-independent-close",
+      "suite": "review",
+      "variants": [
+        "vertical",
+        "compact",
+        "horizontal"
+      ]
+    },
+    {
+      "id": "GE-DIF-004",
+      "check": "retained-file-tree-hover-pin-opened-files-no-resting-line",
+      "suite": "review",
+      "variants": [
+        "vertical",
+        "compact",
+        "horizontal"
+      ]
+    },
+    {
+      "id": "GE-APP-009",
+      "check": "real-mr-pending-no-fake-status-and-stable-toolbar",
+      "suite": "review",
+      "variants": [
+        "conversation/vertical",
+        "commits/compact",
+        "design-diff/vertical",
+        "review-center/compact",
+        "design-diff/horizontal",
+        "detached/horizontal"
+      ]
+    },
+    {
+      "id": "GE-DIF-009",
+      "check": "actual-markdown-four-modes-exact-synthetic-sides-and-reload",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "repo-tab-liquid-glass-transition",
+      "suite": "repo",
+      "variants": [
+        "vertical/light/pulls",
+        "vertical/light/worktrees",
+        "vertical/light/changes",
+        "compact/dark/pulls",
+        "compact/dark/worktrees",
+        "compact/dark/changes",
+        "horizontal/dark/pulls",
+        "horizontal/dark/worktrees",
+        "horizontal/dark/changes"
+      ]
+    },
+    {
+      "id": "GE-APP-005",
+      "check": "nested-dialog-select-escape-pointer-release",
+      "suite": "repo",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/dark"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "repo-compact-toolbar-and-viewport-fit",
+      "suite": "repo",
+      "variants": [
+        "tags/1440",
+        "tags/1024",
+        "pulls/1440",
+        "pulls/1024",
+        "worktrees/1440",
+        "worktrees/1024",
+        "history/1440",
+        "history/1024"
+      ]
+    },
+    {
+      "id": "GE-WT-002",
+      "check": "worktree-list-loads-next-batch-on-scroll",
+      "suite": "repo",
+      "variants": [
+        "1440/768"
+      ]
+    },
+    {
+      "id": "GE-MY-007",
+      "check": "repo-single-global-activity-and-empty-popover",
+      "suite": "repo",
+      "variants": [
+        "vertical",
+        "compact"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "repo-neutral-surface-across-light-palettes",
+      "suite": "repo",
+      "variants": [
+        "vertical/history",
+        "vertical/changes",
+        "compact/history",
+        "compact/changes"
+      ]
+    },
+    {
+      "id": "GE-APP-009",
+      "check": "repo-loading-no-false-empty-stable-toolbar",
+      "suite": "repo",
+      "variants": [
+        "changes/vertical",
+        "pulls/compact",
+        "worktrees/vertical",
+        "tags/compact",
+        "history/vertical"
+      ]
+    },
+    {
+      "id": "GE-APP-006",
+      "check": "detached-repo-compact-frame-and-dock-action",
+      "suite": "repo",
+      "variants": [
+        "mac/1440",
+        "mac/640",
+        "native/1024"
+      ]
     }
   ]
 }

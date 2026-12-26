@@ -1187,6 +1187,18 @@
         {
           "path": "src/test/markdown-comparison.test.tsx",
           "title": "loads the same relative image using each exact revision and renamed directory"
+        },
+        {
+          "path": "src/test/view-preferences.test.tsx",
+          "title": "persists every Markdown mode across viewers and fresh mounts"
+        },
+        {
+          "path": "src/test/view-preferences.test.tsx",
+          "title": "uses only available exact versions, without overwriting remembered mode"
+        },
+        {
+          "path": "src/test/markdown-comparison.test.tsx",
+          "title": "holds rendered comparison until both exact asynchronous snapshots arrive"
         }
       ]
     },

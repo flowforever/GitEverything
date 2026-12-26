@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -197,6 +198,69 @@ describe("rendered Markdown comparison", () => {
     expect(
       await screen.findByRole("heading", { name: "Previous" }),
     ).toBeVisible();
+    expect(
+      ui.container.querySelector('[data-markdown-change="removed"]'),
+    ).toBeTruthy();
+    expect(
+      ui.container.querySelector('[data-markdown-change="added"]'),
+    ).toBeTruthy();
+  });
+  it("holds rendered comparison until both exact asynchronous snapshots arrive", async () => {
+    type File = Awaited<ReturnType<typeof gitFileBase64>>;
+    let resolveOld!: (file: File) => void;
+    let resolveNew!: (file: File) => void;
+    const pendingOld = new Promise<File>((resolve) => {
+      resolveOld = resolve;
+    });
+    const pendingNew = new Promise<File>((resolve) => {
+      resolveNew = resolve;
+    });
+    vi.mocked(gitFileBase64).mockClear();
+    vi.mocked(gitFileBase64).mockImplementation(async (_repo, rev) => {
+      if (rev === revs.oldRev) return pendingOld;
+      if (rev === revs.newRev) return pendingNew;
+      throw new Error("unexpected revision");
+    });
+    const ui = render(wrapped(<MarkdownDocPreview {...common} view="diff" />));
+    await waitFor(() => {
+      expect(gitFileBase64).toHaveBeenCalledWith(
+        "/repo",
+        revs.oldRev,
+        "old/README.md",
+        false,
+      );
+      expect(gitFileBase64).toHaveBeenCalledWith(
+        "/repo",
+        revs.newRev,
+        "new/README.md",
+        false,
+      );
+    });
+    expect(ui.container.querySelector("[data-markdown-change]")).toBeNull();
+    await act(async () => {
+      resolveNew({
+        base64: btoa("# New snapshot"),
+        mime: null,
+        tooLarge: false,
+        size: 14,
+      });
+      await pendingNew;
+    });
+    expect(ui.container.querySelector("[data-markdown-change]")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New snapshot" })).toBeNull();
+    await act(async () => {
+      resolveOld({
+        base64: btoa("# Old snapshot"),
+        mime: null,
+        tooLarge: false,
+        size: 14,
+      });
+      await pendingOld;
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Old snapshot" }),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "New snapshot" })).toBeVisible();
     expect(
       ui.container.querySelector('[data-markdown-change="removed"]'),
     ).toBeTruthy();

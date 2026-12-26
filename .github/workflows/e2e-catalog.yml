@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: e2e-catalog-${{ github.ref }}
@@ -22,14 +23,21 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs
+      - run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs
       - run: python3 scripts/e2e-prepare-embedded.test.py
+      - run: python3 scripts/e2e-audit-admissions.test.py
       - run: node scripts/check-e2e-catalog.mjs
       - name: Require E2E case upkeep for product changes
         if: github.event_name == 'pull_request'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-e2e-pr-scope.mjs
+      - name: Verify actual artifact provenance for new complete Case admissions
+        if: github.event_name == 'pull_request'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/e2e-audit-admissions.py
       - name: Coverage inventory (not a readiness verdict)
         run: |
           node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json
