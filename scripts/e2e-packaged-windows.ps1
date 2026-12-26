@@ -103,8 +103,20 @@ try {
   }
   $checks += @{id='GE-NAT-006';name='actual old version records exact synthetic shell checkout; in-place upgrade retains profile';result='passed'}
   Run-Installer $uninstaller @('/S')
-  if (Test-Path -LiteralPath $binary) { throw 'Fixture executable remains after uninstall' }
-  if (@($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0) { throw 'Fixture native shell verb remains after uninstall' }
+  # NSIS can launch its real uninstaller subprocess from a temporary copy
+  # and return from the bootstrap before the child removes the installed
+  # assets. Require both exact executable and registry verb to disappear
+  # within a bounded period; never delete them to manufacture a pass.
+  $deadline=(Get-Date).AddSeconds(60)
+  do {
+    $binaryRemains=Test-Path -LiteralPath $binary
+    $remainingVerbs=@($verbs | Where-Object { Test-Path -LiteralPath $_ })
+    if (!$binaryRemains -and $remainingVerbs.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 250
+  } while ((Get-Date) -lt $deadline)
+  @{binaryRemains=(Test-Path -LiteralPath $binary);remainingVerbs=@($verbs | Where-Object { Test-Path -LiteralPath $_ });checkedAt=(Get-Date).ToString('o')} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'uninstall-state.json')
+  if (Test-Path -LiteralPath $binary) { throw 'Fixture executable remains after bounded uninstall wait' }
+  if (@($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0) { throw 'Fixture native shell verb remains after bounded uninstall wait' }
   $checks += @{id='GE-NAT-001';name='actual NSIS native shell verb and exact open-folder target, removed on uninstall';result='passed'}
   $report=@{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
   $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')

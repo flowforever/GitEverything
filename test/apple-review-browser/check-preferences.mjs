@@ -666,6 +666,24 @@ try {
         "restored real MR controls",
         30000,
       );
+      // The preceding stress journey intentionally restores Single mode.
+      // Enter the real Continuous view before querying its active file card.
+      if (
+        !(await evaluate(
+          `!!document.querySelector('.review-continuous-flow[data-follow-content="true"]')`,
+        ))
+      ) {
+        await evaluate(
+          `document.querySelector('button[aria-label="Continuous files"]').click()`,
+        );
+      }
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('.review-continuous-flow[data-follow-content="true"]')`,
+          ),
+        "actual continuous mode for Markdown journey",
+      );
       await evaluate(`(()=>{const row=document.querySelector('button[data-path="README.md"]'); if(row){row.click();return true;}
         const filter=document.querySelector('input[aria-label="Filter files by path"]');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(filter,"README.md");
@@ -685,7 +703,22 @@ try {
           ),
         "real README mode controls",
         30000,
-      );
+      ).catch(async (error) => {
+        const details = await evaluate(
+          `(()=>{const c=document.querySelector('[data-flow-current="true"]');return {url:location.href,current:c?.dataset.reviewFlowPath,selected:document.querySelector('button[data-path="README.md"]')?.getAttribute('aria-pressed'),continuous:!!document.querySelector('.review-continuous-flow[data-follow-content="true"]'),groups: [...document.querySelectorAll('[aria-label="Markdown view"]')].map(g=>g.closest('[data-review-flow-path]')?.dataset.reviewFlowPath),body:c?.innerText?.slice(0,500)};})()`,
+        );
+        if (output) {
+          const shot = await send("Page.captureScreenshot", { format: "png" });
+          await writeFile(
+            path.join(output, `markdown-mode-failure-${layout}.png`),
+            Buffer.from(shot.data, "base64"),
+          );
+        }
+        throw new Error(
+          error.message + " " + JSON.stringify({ layout, details }),
+          { cause: error },
+        );
+      });
     };
     const active = '[data-flow-current="true"]';
     const mode = (label) =>

@@ -76,7 +76,11 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     visible=false
     for _ in $(seq 1 20); do
       import -window root "/evidence/repositories-$ver.png"
-      tesseract "/evidence/repositories-$ver.png" stdout --psm 11 >"/evidence/repositories-$ver.txt" 2>/dev/null
+      # Real first-run screenshot showed the exact repo, but whole-window
+      # OCR read FixtureRepo as FirtureRepo at native font size. Upscale the
+      # actual captured pixels only; do not alter content or fuzzy-match it.
+      convert "/evidence/repositories-$ver.png" -resize 300% "/evidence/repositories-ocr-$ver.png"
+      tesseract "/evidence/repositories-ocr-$ver.png" stdout --psm 11 >"/evidence/repositories-$ver.txt" 2>/dev/null
       if grep -qi "FixtureRepo" "/evidence/repositories-$ver.txt"; then visible=true; break; fi
       sleep .5
     done
