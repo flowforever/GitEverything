@@ -10,6 +10,7 @@ import {
   LinkIcon,
   MagnifyingGlassIcon,
   TrayIcon,
+  TreeStructureIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useQueries } from "@tanstack/react-query";
@@ -134,10 +135,15 @@ export async function closeMrDocument(id: string) {
 
 export const SETTINGS_WORK_TAB_ID = "settings";
 export const HELP_WORK_TAB_ID = "help";
+export const ALL_WORKTREES_TAB_ID = "all-worktrees";
 
 export async function closeDocumentTab(id: string) {
   if (id === HELP_WORK_TAB_ID) {
     useUiStore.getState().closeHelp();
+    return;
+  }
+  if (id === ALL_WORKTREES_TAB_ID) {
+    useUiStore.getState().closeAllWorktrees();
     return;
   }
   if (id === SETTINGS_WORK_TAB_ID) {
@@ -174,17 +180,20 @@ const workTabIds = (
   documents: WorkDocuments,
   settingsTabOpen: boolean,
   helpTabOpen: boolean,
+  allWorktreesTabOpen: boolean,
 ) => [
   ...FIXED_TABS.map((tab) => tab.id),
   ...workDocumentTabs(documents).map((tab) => tab.id),
   ...(settingsTabOpen ? [SETTINGS_WORK_TAB_ID] : []),
   ...(helpTabOpen ? [HELP_WORK_TAB_ID] : []),
+  ...(allWorktreesTabOpen ? [ALL_WORKTREES_TAB_ID] : []),
 ];
 
 function selectedWorkTab(state: UiState): string {
   const source = focusedRepositorySource(state);
   if (source) return repositoryDocumentId(source);
   if (state.view === "help") return HELP_WORK_TAB_ID;
+  if (state.view === "all-worktrees") return ALL_WORKTREES_TAB_ID;
   if (state.view === "settings") return SETTINGS_WORK_TAB_ID;
   return state.view === "mywork"
     ? "home"
@@ -199,6 +208,7 @@ function activateWorkTab(id: string) {
   else if (id === "repositories") state.openRepositories();
   else if (id === SETTINGS_WORK_TAB_ID) state.openSettings();
   else if (id === HELP_WORK_TAB_ID) state.openHelp();
+  else if (id === ALL_WORKTREES_TAB_ID) state.openAllWorktrees();
   else void state.activateWorkDocument(id);
 }
 
@@ -208,6 +218,7 @@ function cycleWorkTab(direction: 1 | -1) {
     state.workDocuments,
     state.settingsTabOpen,
     state.helpTabOpen,
+    state.allWorktreesTabOpen,
   );
   const index = Math.max(0, ids.indexOf(selectedWorkTab(state)));
   activateWorkTab(ids[(index + direction + ids.length) % ids.length]);
@@ -377,7 +388,13 @@ export function WorkDocumentBar({
   const selected = useUiStore(selectedWorkTab);
   const settingsTabOpen = useUiStore((state) => state.settingsTabOpen);
   const helpTabOpen = useUiStore((state) => state.helpTabOpen);
-  const ids = workTabIds(documents, settingsTabOpen, helpTabOpen);
+  const allWorktreesTabOpen = useUiStore((state) => state.allWorktreesTabOpen);
+  const ids = workTabIds(
+    documents,
+    settingsTabOpen,
+    helpTabOpen,
+    allWorktreesTabOpen,
+  );
   const tabs = workDocumentTabs(documents);
   const checkoutPaths = tabs.flatMap((tab) =>
     tab.kind === "repository" ? [tab.document.repoPath] : [],
@@ -502,20 +519,23 @@ export function WorkDocumentBar({
   const previousSelected = useRef(selected);
   const returnFocusFromSettingsClose = useRef(false);
   const returnFocusFromHelpClose = useRef(false);
+  const returnFocusFromWorktreesClose = useRef(false);
   useLayoutEffect(() => {
     const selectionChanged = previousSelected.current !== selected;
     const leftUtility =
       selectionChanged &&
-      [SETTINGS_WORK_TAB_ID, HELP_WORK_TAB_ID].includes(
+      [SETTINGS_WORK_TAB_ID, HELP_WORK_TAB_ID, ALL_WORKTREES_TAB_ID].includes(
         previousSelected.current,
       );
     const removedFocusedClose =
       (!settingsTabOpen && returnFocusFromSettingsClose.current) ||
-      (!helpTabOpen && returnFocusFromHelpClose.current);
+      (!helpTabOpen && returnFocusFromHelpClose.current) ||
+      (!allWorktreesTabOpen && returnFocusFromWorktreesClose.current);
     previousSelected.current = selected;
     if (selectionChanged) dismissFlyout();
     if (!settingsTabOpen) returnFocusFromSettingsClose.current = false;
     if (!helpTabOpen) returnFocusFromHelpClose.current = false;
+    if (!allWorktreesTabOpen) returnFocusFromWorktreesClose.current = false;
     if (
       (leftUtility || removedFocusedClose) &&
       document.activeElement === document.body
@@ -523,7 +543,13 @@ export function WorkDocumentBar({
       document
         .getElementById(`work-tab-${encodeURIComponent(selected)}`)
         ?.focus({ preventScroll: true });
-  }, [selected, settingsTabOpen, helpTabOpen, dismissFlyout]);
+  }, [
+    selected,
+    settingsTabOpen,
+    helpTabOpen,
+    allWorktreesTabOpen,
+    dismissFlyout,
+  ]);
   useEffect(() => {
     if (!flyoutAvailable || !queuesOpen) return;
     const onOutsidePointer = (event: globalThis.PointerEvent) => {
@@ -619,7 +645,7 @@ export function WorkDocumentBar({
       `work-tab-${encodeURIComponent(selected)}`,
     );
     const tab = control?.closest<HTMLElement>(
-      "[data-work-document], [data-settings-work-tab], [data-help-work-tab]",
+      "[data-work-document], [data-settings-work-tab], [data-help-work-tab], [data-all-worktrees-work-tab]",
     );
     if (
       !rail ||
@@ -629,7 +655,9 @@ export function WorkDocumentBar({
         ? !settingsTabOpen
         : selected === HELP_WORK_TAB_ID
           ? !helpTabOpen
-          : !documents.activeId)
+          : selected === ALL_WORKTREES_TAB_ID
+            ? !allWorktreesTabOpen
+            : !documents.activeId)
     )
       return;
     const sync = () => revealTab(rail, tab, vertical);
@@ -643,7 +671,14 @@ export function WorkDocumentBar({
       : null;
     if (queueHost) observer.observe(queueHost);
     return () => observer.disconnect();
-  }, [selected, documents, vertical, settingsTabOpen, helpTabOpen]);
+  }, [
+    selected,
+    documents,
+    vertical,
+    settingsTabOpen,
+    helpTabOpen,
+    allWorktreesTabOpen,
+  ]);
 
   useLayoutEffect(() => {
     const cancel = (event: KeyboardEvent) => {
@@ -1373,6 +1408,19 @@ export function WorkDocumentBar({
               }}
             />
           )}
+          {allWorktreesTabOpen && (
+            <UtilityWorkTab
+              kind="all-worktrees"
+              selected={selected === ALL_WORKTREES_TAB_ID}
+              vertical={vertical}
+              compact={vertical && collapsed}
+              railEntry={vertical && tabs.length === 0 && !settingsTabOpen}
+              closeBinding={bindings.get("work-close-review")}
+              onFocusedClose={() => {
+                returnFocusFromWorktreesClose.current = true;
+              }}
+            />
+          )}
           {titleBar && (
             <div
               className="work-titlebar-empty"
@@ -1471,52 +1519,64 @@ export function WorkDocumentBar({
           Drop here to dock
         </div>
       )}
-      {!vertical && (tabs.length > 0 || settingsTabOpen || helpTabOpen) && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="work-titlebar-more"
-            aria-label={t("More work tabs")}
-            title={t("More work tabs")}
-          >
-            <DotsThreeIcon className="size-5" aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="max-w-80 min-w-52 rounded-lg p-1"
-          >
-            {tabs.map(({ document, id, kind }) => (
-              <DropdownMenuItem
-                key={id}
-                aria-current={selected === id || undefined}
-                onClick={() => activateWorkTab(id)}
-              >
-                {kind === "mr" ? <GitBranchIcon /> : <FolderIcon />}
-                <span className="truncate">
-                  {kind === "mr"
-                    ? `!${document.number} ${document.title}`
-                    : document.repoName}
-                </span>
-              </DropdownMenuItem>
-            ))}
-            {helpTabOpen && (
-              <DropdownMenuItem
-                aria-current={selected === HELP_WORK_TAB_ID || undefined}
-                onClick={() => activateWorkTab(HELP_WORK_TAB_ID)}
-              >
-                <BookOpenIcon /> {t("Help")}
-              </DropdownMenuItem>
-            )}
-            {settingsTabOpen && (
-              <DropdownMenuItem
-                aria-current={selected === SETTINGS_WORK_TAB_ID || undefined}
-                onClick={() => activateWorkTab(SETTINGS_WORK_TAB_ID)}
-              >
-                <GearIcon /> {t("Settings")}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      {!vertical &&
+        (tabs.length > 0 ||
+          settingsTabOpen ||
+          helpTabOpen ||
+          allWorktreesTabOpen) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="work-titlebar-more"
+              aria-label={t("More work tabs")}
+              title={t("More work tabs")}
+            >
+              <DotsThreeIcon className="size-5" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="max-w-80 min-w-52 rounded-lg p-1"
+            >
+              {tabs.map(({ document, id, kind }) => (
+                <DropdownMenuItem
+                  key={id}
+                  aria-current={selected === id || undefined}
+                  onClick={() => activateWorkTab(id)}
+                >
+                  {kind === "mr" ? <GitBranchIcon /> : <FolderIcon />}
+                  <span className="truncate">
+                    {kind === "mr"
+                      ? `!${document.number} ${document.title}`
+                      : document.repoName}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+              {helpTabOpen && (
+                <DropdownMenuItem
+                  aria-current={selected === HELP_WORK_TAB_ID || undefined}
+                  onClick={() => activateWorkTab(HELP_WORK_TAB_ID)}
+                >
+                  <BookOpenIcon /> {t("Help")}
+                </DropdownMenuItem>
+              )}
+              {allWorktreesTabOpen && (
+                <DropdownMenuItem
+                  aria-current={selected === ALL_WORKTREES_TAB_ID || undefined}
+                  onClick={() => activateWorkTab(ALL_WORKTREES_TAB_ID)}
+                >
+                  <TreeStructureIcon /> {t("Worktrees")}
+                </DropdownMenuItem>
+              )}
+              {settingsTabOpen && (
+                <DropdownMenuItem
+                  aria-current={selected === SETTINGS_WORK_TAB_ID || undefined}
+                  onClick={() => activateWorkTab(SETTINGS_WORK_TAB_ID)}
+                >
+                  <GearIcon /> {t("Settings")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       {!vertical && <TitleBarUpdateReminder />}
       {!vertical && (
         <button
@@ -1543,7 +1603,7 @@ function UtilityWorkTab({
   closeBinding,
   onFocusedClose,
 }: {
-  kind: "settings" | "help";
+  kind: "settings" | "help" | "all-worktrees";
   selected: boolean;
   vertical: boolean;
   compact: boolean;
@@ -1552,16 +1612,28 @@ function UtilityWorkTab({
   onFocusedClose: () => void;
 }) {
   const t = useT();
-  const label = t(kind === "settings" ? "Settings" : "Help");
+  const label = t(
+    kind === "settings" ? "Settings" : kind === "help" ? "Help" : "Worktrees",
+  );
   const closeLabel = t(
-    kind === "settings" ? "Close Settings tab" : "Close Help tab",
+    kind === "settings"
+      ? "Close Settings tab"
+      : kind === "help"
+        ? "Close Help tab"
+        : "Close Worktrees tab",
   );
   const close = () => void closeDocumentTab(kind);
-  const Icon = kind === "settings" ? GearIcon : BookOpenIcon;
+  const Icon =
+    kind === "settings"
+      ? GearIcon
+      : kind === "help"
+        ? BookOpenIcon
+        : TreeStructureIcon;
   const pill = (
     <div
       data-settings-work-tab={kind === "settings" ? "" : undefined}
       data-help-work-tab={kind === "help" ? "" : undefined}
+      data-all-worktrees-work-tab={kind === "all-worktrees" ? "" : undefined}
       data-document-kind={kind}
       className={cn(
         "work-document-pill work-titlebar-document flex h-8 shrink-0 items-center rounded-sm border border-transparent",
@@ -1571,7 +1643,13 @@ function UtilityWorkTab({
       <WorkTabPreview
         vertical={vertical}
         label={label}
-        detail={t(kind === "settings" ? "Application settings" : "User guide")}
+        detail={t(
+          kind === "settings"
+            ? "Application settings"
+            : kind === "help"
+              ? "User guide"
+              : "All worktrees",
+        )}
         control={
           <button
             type="button"

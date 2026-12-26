@@ -12,7 +12,11 @@ A Git worktree is an additional checkout directory, with its own working files a
 
 The Worktrees table uses the full width of the repository content area.
 
-For a long list, scroll within the **Worktrees** tab. Select **Show more worktrees** at the bottom to show more rows.
+For a long list, scroll within the Worktrees table. The next batch appears automatically near the bottom.
+
+To manage worktrees across repositories, use **Repositories → All worktrees → Manage**. The separate **Worktrees** tab shows linked worktrees only, defaults to newest HEAD commit first, and shares the per-repository Open worktree and Remove actions. Search by repository, branch or path, and filter by repository or working status.
+
+![All linked worktrees in a separate tab; the table scrolls automatically](../assets/screenshots/all-worktrees-vertical.webp)
 
 ## Remove an unused checkout
 
@@ -30,7 +34,7 @@ from the current worktree or unlock it before removing it.
 
 After you connect Codex or Claude Code and opt the repository in under **Settings → Agent integrations**, the **Working status** column shows recent agent activity for each checkout without changing its Git status. Choose **View changes** to see that exact worktree, including edits still waiting for Git to detect them.
 
-Each row shows **Last updated** below the local path, using your local date and time. This is also the newest-first sort key: the latest observed Git or agent activity for that worktree. If neither is known, the row shows **Unavailable**. A soft pulse marks active edits in the list and in Changes. It stops when editing ends and stays static if reduced motion is enabled.
+Each row shows **Last updated** in its own column, using your local date and time. This is also the newest-first sort key: the latest observed Git or agent activity for that worktree. If neither is known, the row shows **Unavailable**. A soft pulse marks active edits in the list and in Changes. It stops when editing ends and stays static if reduced motion is enabled.
 
 Repository tabs show a static dot and file count while a connected local agent is editing that checkout. The compact sidebar uses only a dot; hover or focus the tab to see the agent and file count.
 

@@ -13,6 +13,7 @@ import {
   type WorkQueueFlyoutHost,
 } from "@/features/mywork/WorkDocumentBar";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
+import { AllWorktreesPage } from "@/features/repository/AllWorktreesPage";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
@@ -89,6 +90,7 @@ for (const item of rows.slice(0, 3)) {
 if (page === "settings") store.openSettings(settingsPanel);
 else if (page === "mywork") store.openMyWork();
 else if (page === "help") store.openHelp();
+else if (page === "all-worktrees") store.openAllWorktrees();
 else store.openRepositories();
 
 function Fixture() {
@@ -119,7 +121,8 @@ function Fixture() {
                   workspaceHeaderKey={
                     page === "mywork" ||
                     page === "repositories" ||
-                    page === "help"
+                    page === "help" ||
+                    page === "all-worktrees"
                       ? page
                       : null
                   }
@@ -165,6 +168,10 @@ function Fixture() {
                         mode: layout.mode,
                         onSelect: layout.selectMode,
                       }}
+                    />
+                  ) : page === "all-worktrees" ? (
+                    <AllWorktreesPage
+                      titlebarHost={layout.vertical ? titlebarHost : null}
                     />
                   ) : page === "help" ? (
                     <HelpScreen

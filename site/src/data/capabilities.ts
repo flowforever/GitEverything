@@ -712,6 +712,12 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
+      "Manage all linked worktrees in one tab with repository, branch, path and status filters, confirmed removal, and direct checkout navigation",
+    ai: false,
+  },
+  {
+    group: "Repository & workspace",
+    label:
       "Recent activity shows local repositories with tracked AI edits in the last four hours",
     ai: true,
   },

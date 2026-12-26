@@ -260,6 +260,9 @@ try {
     ["help", "vertical", 1440, 900, false],
     ["help", "compact", 1440, 900, false],
     ["help", "compact", 1024, 768, true],
+    ["all-worktrees", "vertical", 1440, 900, false],
+    ["all-worktrees", "compact", 1440, 900, false],
+    ["all-worktrees", "compact", 1024, 768, true],
   ]) {
     const url =
       fixture + `?page=${surface}&layout=${layout}&dark=${dark ? 1 : 0}`;
@@ -297,6 +300,38 @@ try {
       await until(
         () => evaluate('!!document.querySelector("[data-layout-preview]")'),
         "actual layout picker",
+      );
+    }
+    if (surface === "all-worktrees") {
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll("[data-worktree-table-scroll] li").length >= 8',
+          ),
+        "first worktree batch",
+      );
+      const initial = await evaluate(
+        'document.querySelectorAll("[data-worktree-table-scroll] li").length',
+      );
+      assert.ok(initial < 21, "initial batch should not mount all rows");
+      assert.ok(
+        await evaluate(
+          '!Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="Show more worktrees")',
+        ),
+      );
+      await evaluate(
+        'document.querySelector("[data-worktree-table-scroll]").scrollTop = document.querySelector("[data-worktree-table-scroll]").scrollHeight',
+      );
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll("[data-worktree-table-scroll] li").length > ' +
+              initial,
+          ),
+        "automatically appended worktree rows",
+      );
+      await evaluate(
+        'document.querySelector("[data-worktree-table-scroll]").scrollTop = 0',
       );
     }
     await waitForCompositor(surface);
@@ -448,12 +483,15 @@ try {
     );
     if (
       layout !== "horizontal" &&
-      (surface === "mywork" || surface === "repositories" || surface === "help")
+      (surface === "mywork" ||
+        surface === "repositories" ||
+        surface === "help" ||
+        surface === "all-worktrees")
     ) {
       const alignment = await evaluate(`(() => {
         const anchor = document.querySelector("[data-workspace-toolbar-align]");
         const host = document.querySelector(".work-titlebar-workspace-host");
-        const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues'], .ge-help-toolbar .ge-workbench-control");
+        const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues'], .ge-help-toolbar .ge-workbench-control, .ge-all-worktrees-toolbar .ge-workbench-control");
         return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent};
       })()`);
       assert.ok(

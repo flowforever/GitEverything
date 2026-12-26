@@ -1,5 +1,4 @@
-import { ArrowsClockwiseIcon, GitBranchIcon } from "@phosphor-icons/react";
-import { useQueries } from "@tanstack/react-query";
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon, GitBranchIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ListRowSkeletons } from "@/components/list-row-skeleton";
 import { RelativeTime } from "@/components/relative-time";
@@ -7,52 +6,29 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useOpenWorktree } from "@/features/repository/useOpenRepoByPath";
 import { clipTitleFromText } from "@/lib/clip-title";
-import { normPath } from "@/lib/git/path";
-import {
-  USER_WORKTREES_STALE_TIME,
-  userWorktreesPeekOptions,
-} from "@/lib/git/queries";
 import { useT } from "@/lib/i18n/runtime";
 import { useRovingRows } from "@/lib/list-keyboard-nav";
 import { repoDisplayName } from "@/lib/settings/api";
-import { useSettings } from "@/lib/settings/queries";
-import { listedWorktrees } from "./recent-worktrees";
+import { useUiStore } from "@/lib/stores/ui";
+import { useListedWorktrees } from "./useListedWorktrees";
 
 const WORKTREE_BATCH = 150;
 
 export function RecentWorktreesPanel() {
   const t = useT();
-  const settings = useSettings();
+  const { settings, repos, reads, entries, loading, fetching, failed } = useListedWorktrees();
+  const openAllWorktrees = useUiStore((state) => state.openAllWorktrees);
   const openWorktree = useOpenWorktree();
   const headingId = useId();
   const [limit, setLimit] = useState(WORKTREE_BATCH);
   const focusAfterLoad = useRef<number | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const seenRepos = new Set<string>();
-  const repos = (settings.data?.recentRepos ?? []).filter((repo) => {
-    const key = normPath(repo.path);
-    if (seenRepos.has(key)) return false;
-    seenRepos.add(key);
-    return true;
-  });
-  const reads = useQueries({
-    queries: repos.map((repo) => ({
-      ...userWorktreesPeekOptions(repo.path),
-      staleTime: USER_WORKTREES_STALE_TIME,
-    })),
-  });
-  const entries = listedWorktrees(
-    repos.map((repo, index) => ({ repo, worktrees: reads[index].data ?? [] })),
-  );
   const visibleEntries = entries.slice(0, limit);
   const hasMore = visibleEntries.length < entries.length;
   const navigation = useRovingRows({
     items: visibleEntries,
     rowKey: (entry) => entry.key,
   });
-  const loading = settings.isPending || reads.some((read) => read.isPending);
-  const fetching = reads.some((read) => read.isFetching);
-  const failed = settings.isError || reads.some((read) => read.isError);
 
   useEffect(() => {
     if (focusAfterLoad.current === null || focusAfterLoad.current > limit)
@@ -98,7 +74,7 @@ export function RecentWorktreesPanel() {
               aria-label={t("Refresh worktrees")}
               title={t("Refresh worktrees")}
               aria-busy={fetching}
-              disabled={reads.length === 0 || fetching}
+              disabled={repos.length === 0 || fetching}
               onClick={() => {
                 for (const read of reads) void read.refetch();
               }}
@@ -107,6 +83,18 @@ export function RecentWorktreesPanel() {
                 aria-hidden
                 className={fetching ? "motion-safe:animate-spin" : undefined}
               />
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              aria-label={t("Manage all worktrees")}
+              title={t("Manage all worktrees")}
+              className="text-primary"
+              onClick={openAllWorktrees}
+            >
+              <ArrowSquareOutIcon data-icon="inline-start" />
+              {t("Manage")}
             </Button>
           </div>
         </div>

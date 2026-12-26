@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { create } from "zustand";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { presentError } from "@/lib/error-summary";
 import {
   gitBranches,
@@ -251,6 +252,7 @@ export const useWorktreeRemovalStore = create<WorktreeRemovalState>()(
         return WORKTREE_REMOVING_MESSAGE;
       if (promotingWorktrees.has(normPath(path)))
         return WORKTREE_PROMOTING_MESSAGE;
+      recordDiagnostic("worktree_remove_started");
       markRemoval({ repoPath, path, name, branch, archiveWhenDone });
       void run({
         repoPath,
@@ -369,6 +371,13 @@ function invalidateAfterRemoval(repoPath: string) {
 function settleRemoval(repoPath: string, path: string) {
   clearRemoval(repoPath, path);
   invalidateAfterRemoval(repoPath);
+  // A global manager may list the same checkout via another registered path.
+  void queryClient.invalidateQueries({
+    queryKey: ["repo"],
+    predicate: (query) => query.queryKey[1] !== repoPath &&
+      query.queryKey[2] === "user-worktrees" && Array.isArray(query.state.data) &&
+      query.state.data.some((row) => typeof row?.path === "string" && normPath(row.path) === normPath(path)),
+  });
 }
 
 /** The one recovery message for an archive that didn't happen, spelled once so
@@ -514,12 +523,14 @@ async function run({
 
   const listener = listeners.get(listenerKey(repoPath, path))?.at(-1);
   if (failure) {
+    recordDiagnostic("worktree_remove_failed");
     // A failed removal leaves the worktree — and so the branch's checkout —
     // in place, so the archive intent is not acted on.
     if (listener) listener.onError(failure.error, force);
     else toastError(failure.error);
     return;
   }
+  recordDiagnostic("worktree_remove_succeeded");
   if (!archiveWhenDone || !branch) {
     toast.success("Worktree removed");
     listener?.onSuccess();
@@ -1035,10 +1046,8 @@ export function useWorktreeRemovals(repoPath: string): WorktreeRemoval[] {
 
 /** True while this exact worktree is being removed. */
 export function useIsRemovingWorktree(
-  repoPath: string,
+  _repoPath: string,
   path: string | undefined,
 ): boolean {
-  return useWorktreeRemovalStore((s) =>
-    Boolean(path && s.byRepo[repoPath]?.[path]),
-  );
+  return useWorktreeRemovalStore((s) => Boolean(path && isRemovalInFlight(s.byRepo, path)));
 }

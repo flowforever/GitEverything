@@ -14,7 +14,11 @@ Worktrees 列表铺满仓库内容区的可用宽度。
 2. 选择目标 worktree；也可用仓库标题区的 worktree 选择器快速切换。
 3. 对照顶部当前 worktree，再查看 **Changes**。旧目录的未提交改动不会随切换搬到新目录。关联 worktree 的分支仅供查看；要切换分支或检出提交、标签，请回到主工作区。
 
-列表较长时，在 **Worktrees** 标签页内滚动。点击列表下方的 **Show more worktrees** 可显示更多记录。
+列表较长时，在 Worktrees 表格内滚动，接近底部时会自动显示下一批。
+
+如需集中管理不同仓库的 Worktree，请使用 **Repositories → 全部工作树 → 管理**。独立的 **Worktree** 标签页仅列出关联 Worktree，默认按 HEAD 提交时间从新到旧排列，并复用单仓库的打开及移除操作。可按仓库、分支或路径搜索，也可以按仓库或工作状态筛选。
+
+![独立 All Worktrees Tab，表格自动滚动加载](../assets/screenshots/all-worktrees-vertical.webp)
 
 ## 删除不再需要的 worktree
 
@@ -26,7 +30,7 @@ Worktrees 列表铺满仓库内容区的可用宽度。
 
 在 **Settings → Agent 集成** 连接 Codex 或 Claude Code，并允许跟踪此仓库后，每个 Worktree 的工作状态列会显示近期 Agent 活动，不替代原有 Git 状态。点 **查看改动** 打开对应 checkout 的 Changes，也能看到 Git 尚未检测到的正在进行的编辑。
 
-本地路径下方的 **上次更新** 用本地日期和时间显示该 Worktree 最近一次观察到的 Git 或 Agent 活动；没有记录时显示 **无记录**。列表使用同一个时间倒序排列。列表和 Changes 内的轻微脉冲只在编辑进行时显示，编辑结束即停止；系统开启减少动态效果时只显示静态标记。
+独立列中的 **上次更新** 用本地日期和时间显示该 Worktree 最近一次观察到的 Git 或 Agent 活动；没有记录时显示 **无记录**。列表使用同一个时间倒序排列。列表和 Changes 内的轻微脉冲只在编辑进行时显示，编辑结束即停止；系统开启减少动态效果时只显示静态标记。
 
 本地 Agent 在某个 checkout 编辑时，对应仓库标签显示静态圆点和文件数。侧栏收起时只显示圆点；悬停或聚焦标签可查看 Agent 和文件数。
 

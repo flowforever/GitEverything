@@ -29,6 +29,8 @@ activity from Codex and Claude Code.
   strip; the tray also catches recently completed edits.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
+  Manage linked worktrees across all registered repositories in a dedicated tab,
+  with repository, branch, path and status filters.
   Open a checkout directly from Finder Services or the Windows Explorer folder menu.
   Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance or cycle them using the fixed top-left layout button. Vertical navigation has Quick search, grouped tabs, and persistent Help and Settings entries. MR and Repo detail, My Works and Repositories share a one-row workspace toolbar aligned with the content; duplicate window titles are removed.
   Floating vertical navigation, native interface typography, and compact review
@@ -64,6 +66,10 @@ GitEverything views using synthetic repository and MR data. Development follows 
 **Searchable Help in its own workspace tab**
 
 ![Searchable Help workspace in Compact layout](user-manual/assets/screenshots/help-compact.webp)
+
+**All Worktrees manager**
+
+![All linked worktrees with unified table controls and automatic paging](user-manual/assets/screenshots/all-worktrees-compact.webp)
 
 ## Install
 

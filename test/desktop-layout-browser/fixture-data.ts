@@ -69,6 +69,17 @@ const sampleWorktrees = [
     headCommitMs: Date.now() - 30000,
   },
 ];
+if (new URLSearchParams(location.search).get("page") === "all-worktrees") {
+  sampleWorktrees.push(
+    ...Array.from({ length: 20 }, (_, index) => ({
+      ...sampleWorktrees[1],
+      path: `/Projects/orbit-ui/.worktrees/sample-${index + 1}`,
+      branch: `feat/sample-${index + 1}`,
+      lastActivityMs: Date.now() - (index + 2) * 60000,
+      headCommitMs: Date.now() - (index + 2) * 60000,
+    })),
+  );
+}
 const docs = new URLSearchParams(location.search).has("docs");
 // Documentation fixture only: the actual About and Automations components
 // use native-plugin reads, so provide an isolated, synthetic example rather
@@ -156,6 +167,11 @@ installTransport({
         approved: index === 1,
         myReview: index === 1 ? "approved" : null,
       })) as T;
+    if (cmd === "git_status")
+      return {
+        branch: { name: "feat/nav", oid: "a".repeat(40), detached: false },
+        entries: [],
+      } as T;
     if (cmd === "git_worktree_list_user")
       return (checkout?.name === "orbit-ui" ? sampleWorktrees : []) as T;
     if (cmd === "agent_progress_settings")

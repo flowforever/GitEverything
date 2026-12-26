@@ -1350,3 +1350,63 @@ it.each([false, true])(
     expect(settings).toHaveBeenCalledOnce();
   },
 );
+
+describe("All Worktrees work tab", () => {
+  it("opens a single tab alongside Settings, cycles and closes independently", async () => {
+    const user = userEvent.setup();
+    render(<WorkTabsHost />);
+    act(() => store().openSettings());
+    act(() => store().openAllWorktrees());
+    act(() => store().openAllWorktrees());
+    expect(screen.getAllByRole("tab", { name: "Worktrees" })).toHaveLength(1);
+    expect(tab("Worktrees")).toHaveAttribute(
+      "aria-controls",
+      "work-all-worktrees-panel",
+    );
+    expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("Settings"));
+    expect(tab("Worktrees")).toHaveAttribute("aria-selected", "false");
+    act(() => dispatchAction("work-next-document"));
+    expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("Repositories"));
+    await user.click(
+      screen.getByRole("button", { name: "Close Worktrees tab" }),
+    );
+    expect(screen.queryByRole("tab", { name: "Worktrees" })).toBeNull();
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Settings")).toBeVisible();
+  });
+  it.each([true, false])(
+    "supports the vertical rail (compact=%s)",
+    async (collapsed) => {
+      store().openAllWorktrees();
+      render(<WorkDocumentBar vertical collapsed={collapsed} />);
+      expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+      await userEvent.click(tab("Repositories"));
+      await userEvent.click(tab("Worktrees"));
+      expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+    },
+  );
+});
+
+it("keeps Settings, Help and Worktrees independent when all are open", async () => {
+  const user = userEvent.setup();
+  render(<WorkTabsHost />);
+  act(() => store().openSettings());
+  act(() => store().openHelp());
+  act(() => store().openAllWorktrees());
+  for (const name of ["Settings", "Help", "Worktrees"]) {
+    expect(screen.getAllByRole("tab", { name })).toHaveLength(1);
+  }
+  expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+  await user.click(tab("Help"));
+  expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+  act(() => dispatchAction("work-next-document"));
+  expect(tab("Worktrees")).toHaveAttribute("aria-selected", "true");
+  await user.click(tab("Repositories"));
+  await user.click(screen.getByRole("button", { name: "Close Help tab" }));
+  expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
+  expect(tab("Worktrees")).toBeVisible();
+  expect(tab("Settings")).toBeVisible();
+  expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+});
