@@ -1,0 +1,1 @@
+- Keep the visible Diff file and scroll position stable during continuous-file lazy loading, and prevent closing menus from intercepting clicks.

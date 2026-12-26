@@ -189,3 +189,9 @@ change indicator and pane alignment in both approved layouts:
 |---|---|---|---|
 | Full File, continuous | [View](user-manual/assets/screenshots/review-full-preference-vertical.webp) | [View](user-manual/assets/screenshots/review-full-preference-compact.webp) | [View](user-manual/assets/screenshots/review-full-preference-horizontal.webp) |
 | Rendered Markdown Diff | [View](user-manual/assets/screenshots/review-markdown-preference-vertical.webp) | [View](user-manual/assets/screenshots/review-markdown-preference-compact.webp) | [View](user-manual/assets/screenshots/review-markdown-preference-horizontal.webp) |
+
+Continuous-file hydration uses one live viewport anchor across layout and
+observer callbacks. A fresh wheel takes control; lazy neighboring cards must
+not move the landed code or select an offscreen file, including under a
+slower renderer. The nested menu exit test checks immediate pointer release
+and the actual bounded fade-out, not a fixed wall-clock sleep.

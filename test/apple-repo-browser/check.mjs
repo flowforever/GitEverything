@@ -273,13 +273,24 @@ try {
             ),
           "stack closes just select",
         );
-        await delay(160);
-        const closedSelect = await evaluate(
-          `(()=>{const e=document.querySelector('[data-slot="select-content"]');if(!e)return true;const s=getComputedStyle(e);const r=e.getBoundingClientRect();return (s.display==="none"||s.visibility==="hidden"||Number(s.opacity)===0||r.width===0||r.height===0||!!e.closest("[hidden]")) && !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+        const exiting = await evaluate(
+          `(()=>{const e=document.querySelector('[data-slot="select-content"]');if(!e)return {hit:false,duration:0};const r=e.getBoundingClientRect();const s=getComputedStyle(e);const duration=parseFloat(s.animationDuration)*(s.animationDuration.endsWith("ms")?1:1000);return {hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),duration};})()`,
         );
         assert.ok(
-          closedSelect,
+          !exiting.hit,
+          "closed nested select stops intercepting immediately",
+        );
+        assert.ok(exiting.duration <= 120, JSON.stringify(exiting));
+        // Wall-clock sleeps race with the first actual compositor frame on
+        // busy CI. Assert the closed geometry when the real exit completes,
+        // keeping a bounded timeout and the separate immediate hit check.
+        await until(
+          () =>
+            evaluate(
+              `(()=>{const e=document.querySelector('[data-slot="select-content"]');if(!e)return true;const s=getComputedStyle(e);const r=e.getBoundingClientRect();return (s.display==="none"||s.visibility==="hidden"||Number(s.opacity)===0||r.width===0||r.height===0||!!e.closest("[hidden]")) && !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+            ),
           "closed nested select is not visible or hit-testable",
+          500,
         );
         await esc();
         await until(
