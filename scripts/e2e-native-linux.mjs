@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { testNativeCommit } from "./e2e-native-commit.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Linux");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR;
@@ -109,6 +110,7 @@ try {
   record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true});
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
+  await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

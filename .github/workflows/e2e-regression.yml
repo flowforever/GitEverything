@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+# Synthetic E2E builds must never report to a production analytics service.
+env:
+  VITE_POSTHOG_KEY: ""
+  VITE_POSTHOG_HOST: ""
+
 concurrency:
   group: e2e-regression-${{ github.ref }}
   cancel-in-progress: false
@@ -174,8 +179,36 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  native-macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Set native macOS artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-mac-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Actual WKWebView GUI with isolated fixture and Git index
+        run: bash scripts/e2e-native-macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-macos-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
   baseline-readiness:
-    needs: [renderer, contract, native-linux, native-windows]
+    needs: [renderer, contract, native-linux, native-windows, native-macos]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     steps:
@@ -192,10 +225,12 @@ jobs:
           CONTRACT_RESULT: ${{ needs.contract.result }}
           NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
           NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
+          NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
         run: |
           test "$RENDERER_RESULT" = success
           test "$CONTRACT_RESULT" = success
           test "$NATIVE_LINUX_RESULT" = success
           test "$NATIVE_WINDOWS_RESULT" = success
+          test "$NATIVE_MACOS_RESULT" = success
           node scripts/e2e-source-identity.mjs
           node scripts/check-e2e-catalog.mjs --require-complete
