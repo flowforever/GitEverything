@@ -359,8 +359,11 @@ function PrFileFlow({
         0,
         Math.min(host.scrollHeight - host.clientHeight, host.scrollTop + delta),
       );
-      if (firstArrival || Math.abs(top - host.scrollTop) > 1)
-        host.scrollTo({ top, behavior: "instant" });
+      if (firstArrival || Math.abs(top - host.scrollTop) > 1) {
+        if (typeof host.scrollTo === "function")
+          host.scrollTo({ top, behavior: "instant" });
+        else host.scrollTop = top;
+      }
       return true;
     },
     [stickyInset],
