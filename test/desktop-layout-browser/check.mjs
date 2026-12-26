@@ -16,6 +16,10 @@ import {
 } from "../glass-motion-probe.mjs";
 import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
 
+// Emit only after the corresponding real Chromium assertions complete.
+const evidence = (id, check, variant) =>
+  console.log("GE_RENDERER_CHECK " + JSON.stringify({ id, check, variant }));
+
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-desktop-layout-"));
 const savedDist = process.env.GE_DESKTOP_FIXTURE_DIST;
 const dist = savedDist ? path.resolve(savedDist) : path.join(scratch, "dist");
@@ -489,6 +493,16 @@ try {
       await evaluate("document.documentElement.dataset.fixtureSavedWatchCount"),
       "1",
     );
+    evidence(
+      "GE-MY-005",
+      "watch-add-filter-reload-remove",
+      layout + "/" + (dark ? "dark" : "light"),
+    );
+    evidence(
+      "GE-MY-006",
+      "clipboard-qualifying-decline-duplicate-participant",
+      layout + "/" + (dark ? "dark" : "light"),
+    );
     console.log("Watched queue and clipboard popup " + layout + " passed");
   }
 
@@ -718,7 +732,9 @@ try {
       });
       await until(
         () =>
-          evaluate(`!document.querySelector('[role="menu"][aria-label="Work queues"]')`),
+          evaluate(
+            `!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+          ),
         "dismiss keyboard queue flyout",
       );
     }
@@ -1168,7 +1184,19 @@ try {
           ),
         "restore Grid",
       );
+      evidence("GE-REP-003", "remember-grid-list-on-reload", "vertical/light");
+      evidence(
+        "GE-REP-004",
+        "pinned-fold-grid-list-reload-all",
+        "vertical/light",
+      );
+      evidence("GE-REP-005", "spatial-focus-hover-menu", "vertical/light");
     }
+    evidence(
+      "GE-REP-003",
+      "responsive-grid-no-current-badge",
+      layout + "/" + (palette ?? (dark ? "dark" : "light")) + "/" + width,
+    );
   }
   // My Works issue activation traverses the real store and issue panels,
   // with the selected issue deliberately absent from the first list page.
@@ -1236,6 +1264,11 @@ try {
         Buffer.from(shot.data, "base64"),
       );
     }
+    evidence(
+      "GE-MY-004",
+      "exact-repository-issue-identity-and-visibility",
+      inList ? "in-list" : "off-first-page",
+    );
     console.log("My Works issue exact route " + JSON.stringify(result));
   }
   // Expanded Vertical uses the exact same queue hover popover as Compact.
@@ -1367,6 +1400,11 @@ try {
           `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues"`,
         ),
       "queue selection applied",
+    );
+    evidence(
+      "GE-APP-005",
+      "queue-hover-pointer-keyboard-and-selection",
+      layout + "/" + (dark ? "dark" : "light"),
     );
     console.log(
       "Work queues shared hover " + layout + " " + JSON.stringify(menu),
@@ -1538,6 +1576,11 @@ try {
         "close active long tab",
       );
     }
+    evidence(
+      "GE-APP-004",
+      "active-content-fit-close-and-narrow-layout",
+      layout + "/" + (dark ? "dark" : "light") + "/" + width,
+    );
     console.log(
       `Tab content-fit ${layout} ${width} ${dark ? "dark" : "light"}: ${JSON.stringify({ short, long })}`,
     );
@@ -1632,6 +1675,11 @@ try {
     await until(
       () => evaluate(`document.querySelector('[data-my-work-url]') !== null`),
       "expanded Mentioned Me group",
+    );
+    evidence(
+      "GE-MY-001",
+      "mentioned-mine-list-geometry-and-collapse",
+      layout + "/" + (dark ? "dark" : "light"),
     );
     console.log(
       `Mentioned Me parity ${layout} ${dark ? "dark" : "light"}: ${JSON.stringify(mentioned)}`,
@@ -2433,6 +2481,13 @@ try {
       );
     }
 
+    evidence(
+      "GE-APP-009",
+      "unknown-loading-not-empty-and-stable-geometry",
+      page + "/" + layout,
+    );
+    if (page === "repositories")
+      evidence("GE-REP-003", "search-geometry-stable-on-type-clear", layout);
     console.log("Workspace loading " + page + "/" + layout + " passed");
   }
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;

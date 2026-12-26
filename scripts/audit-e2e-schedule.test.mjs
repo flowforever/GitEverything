@@ -37,3 +37,18 @@ test("pre-activation runs cannot establish scheduled readiness", () => {
   const old = [run("daily", "2026-12-25T18:25:00Z"), run("weekly", "2026-12-19T20:00:00Z")];
   assert.deepEqual(evaluateSchedules(old, Date.parse("2026-12-26T13:35:00Z")).map((x) => x.result), ["not-due", "not-due"]);
 });
+
+test("a failed scheduled run cannot be hidden by a later successful duplicate", () => {
+  const failed = { ...daily, id: 201, conclusion: "failure" };
+  const duplicate = { ...daily, id: 202, created_at: "2026-12-26T18:30:00Z" };
+  assert.equal(evaluateSchedules([failed, duplicate, weekly], now)[0].result, "failed");
+});
+
+test("wrong branch or profile cannot establish actual scheduled health", () => {
+  const unrelated = [
+    { ...daily, head_branch: "feature" },
+    { ...daily, display_title: "E2E regression (refactor-baseline)" },
+    { ...daily, event: "pull_request" },
+  ];
+  assert.deepEqual(evaluateSchedules([...unrelated, weekly], now).map((x) => x.result), ["missing", "passed"]);
+});

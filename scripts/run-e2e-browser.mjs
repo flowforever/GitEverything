@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
+import { evaluateRenderer } from "./e2e-renderer-evidence.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = process.env.GE_E2E_OUTPUT_DIR
@@ -24,7 +25,7 @@ const run = {
   startedAt: new Date().toISOString(),
   platform: process.platform,
   sourceRun: process.env.GITHUB_RUN_ID ?? null,
-  evidenceScope: "suite-level renderer fixtures; not individual Case, native or physical evidence",
+  evidenceScope: "suite-level renderer fixtures with explicit partial Case subchecks; no complete Case, native or physical evidence",
   steps: [],
 };
 const env = { ...process.env, CHROME_BIN: chrome,
@@ -53,6 +54,7 @@ function step(name, command, args, timeout) {
   if (!passed) console.error(log.slice(-12000));
   return passed;
 }
+step("renderer-evidence-contract", process.execPath, ["--test", "scripts/e2e-renderer-evidence.test.mjs"], 20000);
 const browserAvailable = step("chrome-version", chrome, ["--version"], 20000);
 const fixtures = [
   ["modal", "test/modal-layout-browser/check.mjs"],
@@ -69,6 +71,24 @@ if (browserAvailable) {
 } else {
   for (const [name] of fixtures) run.steps.push({ name, conclusion: "blocked", reason: "Chrome preflight failed" });
 }
+assert.equal(process.platform, "linux", "Current Case evidence registry is Linux renderer only");
+const registry = JSON.parse(readFileSync(path.join(root, "test/e2e/catalog/renderer-assertions.json"), "utf8"));
+const catalog = JSON.parse(readFileSync(path.join(root, "test/e2e/catalog/cases.json"), "utf8"));
+const suites = Object.fromEntries(fixtures.map(([name]) => {
+  const conclusion = run.steps.find((s) => s.name === name)?.conclusion ?? "missing";
+  let log = "";
+  try { log = readFileSync(path.join(output, name + ".log"), "utf8"); } catch { /* missing markers fail */ }
+  return [name, { log, conclusion }];
+}));
+const evidence = evaluateRenderer(registry, catalog.cases, suites);
+writeFileSync(path.join(output, "renderer-case-evidence.json"), JSON.stringify({
+  schemaVersion: 1, platform: "linux", layer: "renderer-e2e", sourceSha, sourceTree: run.sourceTree,
+  sourceIdentity: run.sourceIdentity, githubRunId: run.sourceRun, completedAt: new Date().toISOString(),
+  scope: "Real Chromium production renderer fixtures with mock/native service boundary, partial subchecks only.",
+  ...evidence,
+}, null, 2) + "\n");
+run.steps.push({ name: "renderer-case-evidence", conclusion: evidence.outcome === "subchecks-passed" ? "passed" : "failed" });
+console.log("Renderer named checks: " + evidence.checks.filter((c) => c.result === "passed").length + "/" + evidence.checks.length);
 run.completedAt = new Date().toISOString();
 run.conclusion = run.steps.every((s) => s.conclusion === "passed") && fixtures.every(([name]) =>
   run.steps.some((s) => s.name === name && s.conclusion === "passed")) ? "passed" : "failed";

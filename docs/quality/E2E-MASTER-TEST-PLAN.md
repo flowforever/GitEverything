@@ -300,3 +300,30 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 - Windows run 51960635399 已真实启动 WebView2 并验证隔离 appData（GE-APP-001 partial passed）。实际失败截图明确显示系统 Open repository 文件夹选择器已经打开，但 UI Automation desktop-root Children 探测未找到窗口；这不是产品未打开 picker 的证据。改为按已证明 loopback server 对应的精确原生进程 PID/可执行文件、可见 HWND、对话框 class 与标题筛选，然后从该 HWND 获取真实 UIA 控件。仍验证实际输入的 fixture 路径、对话框关闭以及真实 checkout/index/HEAD；保留窗口与控件诊断。Linux 同一 run 的实际 GTK picker 和 Git 子断言已经通过。Windows picker 尚须下一次实际运行证明。
 
 - Windows run 51962913713 的真实文件选择器 HWND 和进程已正确识别；实际控件日志显示 Folder 的原生 Edit HWND（UIA 1152 被报告为 Pane）、Select Folder 的原生 Button HWND（UIA 1 同样被报告为 Pane）。UIA 类型过滤导致等待输入框失败；不计为完整 picker/checkout 通过。测试改为选择唯一、真实、可见启用、同进程且属于同一验证对话框的 native Edit ID 1152 和 Button ID 1；通过有超时的真实 Windows 控件消息输入并核对 exact fixture 路径，然后触发原生按钮，仍须真实窗口关闭、正确 checkout/Changes、真实 index/HEAD/工作文件一致。保留截图及真实控件诊断，未改产品、系统安全或实际用户数据。
+
+
+### macOS hosted native smoke scope
+
+使用相同固定版本且独立 Worktree 内的嵌入式 WebDriver。两次真实启动：第一次验证空 profile（实际 appData 路径须等于隔离目录），第二次仅写入合成 checkout 的已保存 recentRepos 条目，再在实际 Repositories 页面点击该条目、查看 Changes、Stage/Unstage 并分别验证真实 Git index、HEAD 和 working file。两次分别保存 WKWebView 截图、原生运行结果、架构、源代码/构建摘要。此路径未执行原生文件选择器；禁止改变 TCC/Accessibility 设置来取得“通过”。仍需真实原生 picker、签名 DMG 安装、物理 Trackpad 及完整 Case 证据；这些子断言不填充完整 matrix cell。
+
+### Contract coverage expansion (85 existing Cases, partial only)
+
+新增 19 个具名子断言，覆盖剩余 5 个现有 Case：GE-AG-004 仅验证已记录的 Agent cost 计入与未知/历史均值估算，不声称存在 Main/SubAgent token 或 retry 去重统计；GE-NAT-001 仅验证 shell 路径交接（mock bridge），不代表 Finder/Explorer 实际菜单安装或卸载；GE-NAT-003 验证睡眠时钟跳跃、恢复/离线与重复触发的 updater 合约，不代表真实 OS 休眠或 Agent Session 重连；GE-NAT-004 验证更新候选、签名限制及显式下载授权的 UI 合约，不等同真实安装、升级、卸载；GE-PERF-001 验证 320 Worktree 分批和 101 文件懒渲染，不等同 cold start、CPU/RSS、性能预算或真实帧率。现在 85/85 现有 Case 都有至少一项具名 contract 子断言（345 个）；两个未来插件 Case 尚未开始，所有完整 matrix cell 继续按独立实测证据判定。不得通过复用这些子断言降低完整 Case 的验收要求。
+
+### Separate PR audit contracts from live schedule health
+
+修复 E2E 缺口的 PR 必须通过独立的 `verify-audit-contract`（真实执行审计 evaluator 单测、包括 missing/late/pending/failed、错误来源和重复运行的边界），但不会因之前一次 nightly 失败而陷入无法合并修复的死锁。实际 `verify-actual-runs` 继续在 master push、独立 05:53 审计 cron 和手动触发审计中严格检查真实 daily/weekly schedule 记录；missing、late、pending、failed、API 不可用仍然 fail。PR 未执行实际审计不等于通过；手动启动 E2E 不算 schedule。任何历史失败仍是失败，完整 E2E readiness 与 refactor START GATE 继续要求真实成功调度、完整 exact-source Case 矩阵及签名版本证据。这仅分离两种不同证据、没有降低准入要求。
+
+### Explicit renderer subcheck evidence
+
+现有 Chromium desktop fixture 在真实断言完成点输出 10 个 Case 的 39 个具名 variant 子断言（Watched 添加/筛选/删除与 clipboard 部分角色、Issue 精确路由、Grid/List/Pin/方向键及 hover、队列 popover、Tab 内容宽度、Mentioned Me 布局及加载稳定性）。注册表固定 Case、测试 suite、check 和 variant；自动校验缺失、重复、未知、错误 suite、格式错误或 suite 未通过均失败。每次 runner 生成独立 `renderer-case-evidence.json`，记录 exact SHA/tree/run ID、fixture service boundary 与实际结果；不是从普通日志或整个 suite 绿色推断单 Case 通过。仍只为 partial subcheck，不能填完整 matrix cell，也不代替 native/physical 或真实 Forge 请求。
+
+### Native Commit journey
+
+三平台原生 Stage/Unstage 测试后增加真实 Commit 入口：仅允许独立 `FixtureCheckout`、无 remote、原 HEAD/index/branch 与预期完全相符。通过真实 UI 再次 Stage、展开 Commit form、WebDriver 输入 title 并点击准确 Commit 按钮。独立 Git 校验只新增一个精确 parent 的 commit、message/tree/文件内容与 staging 一致、HEAD/ref/index 正确、working file 未被改动、最终 GUI Changes 清空；保留 Commit draft/完成截图和准确 SHA。禁止通过 CLI commit 或模拟 IPC 代替。现为测试实现，需 Linux/Windows/macOS 真实复验才能授予 GE-GIT-001 对应的完整 Case 证据。
+
+### 0.15.111 verified Windows and Linux smoke (23:36)
+
+#346 已通过全部六个对应 CI workflow，合并到 master `d26c6c55a0d1fffbf11e9a93f26aff226e55f076`，与已测 merge ref `0f019ea5843c04eb203205b6788d35cd2b7822cc` 精确 tree 一致且仅有测试/文档变化。真实 Windows WebView2 和 Linux WebKit 各 4/4 原生子断言通过：fresh profile、原生 picker 打开准确 checkout、Stage/Unstage 的独立真实 Git index/HEAD 检验。Windows 实际控件日志确认 Edit ID 1152、Select Folder ID 1，截图与 artifact SHA 均核验。5682/5682 Vitest、80/326 具名 partial contract、五个 renderer suite 通过。更新 baseline manifest 的精确 proof index。没有声称所有 Case、macOS、正式安装包及物理设备通过；#342 继续保持开放。E2E 环境明确将 VITE_POSTHOG_KEY/HOST 置空，避免测试构建访问生产 analytics（不是对用户设置或产品版本的更改）。
+
+- #347 macOS hosted ARM64 `macos-26` job 在同一 exact CI run 51969701625 两次尝试 (160681547645、160690647979) 均在未实际执行任何 step 前取消，没有日志或运行证据；这不是产品运行失败，原因尚未确认。改用已在正式发布流程实际运行过、GitHub 官方支持的 `macos-26-intel`，真实记录架构与 WKWebView 证据。Intel 测试不能代替真实 ARM64 或物理设备验证，ARM64 仍需补齐。其余 Linux/Windows native Commit、Contract 及 Renderer 结果实际通过；新 exact head 重新验证。

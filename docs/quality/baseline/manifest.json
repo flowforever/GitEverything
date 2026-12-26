@@ -66,9 +66,9 @@
     "rust_attempt": 2
   },
   "baseline_gates": {
-    "catalog_mapping": "326 named contract subchecks, 80 current Cases partly mapped; full coverage pending",
-    "full_contract_and_renderer": "initial foundation exact product: 5682/5682 component tests and five real Chromium suites passed, full case coverage pending",
-    "native_packaged_physical": "Linux native 4 partial subchecks passed; Windows draft pending hosted CI; macOS and packaged/physical tests pending",
+    "catalog_mapping": "80 existing Cases / 326 named partial subchecks verified in actual hosted #346 CI; 85/345 mapped for next run, full coverage pending",
+    "full_contract_and_renderer": "Exact test-only #346 product-equivalent source: 5682/5682 Vitest and five actual Chromium fixture suites passed; full Case coverage pending",
+    "native_packaged_physical": "Linux and Windows each 4 native hosted partial subchecks passed; real macOS, Commit, installed/physical coverage pending",
     "migration_rollback": "not-verified",
     "performance": "not-verified",
     "daily_weekly_workflows": "deployed by #343, actual scheduled daily/weekly evidence pending"
@@ -83,7 +83,7 @@
       "job_id": 160565669659,
       "head_sha": "6e34ba4f33d361b0297dec073224052d1b85ee6d",
       "finding": "Distant real wheel under nearby-file hydration selects example-081.ts below the viewport (relative +1177.375; zero visible rows) on both release-preflight CI attempts. Local production Chromium 158 at 4x CPU throttle reproduced the same compact failure. Trace showed independent lazy-mount and resize corrections applied to an unstable anchor.",
-      "status": "fix-merged-exact-ci-passed-release-pending",
+      "status": "fix-merged-exact-ci-passed-published-0.15.111",
       "local_fixture_build": "passed",
       "local_browser_execution": "reproduced-original; corrected candidate passed 3 layouts at 4x CPU throttle, six 50ms samples; 7/7 controller unit tests",
       "rerun": {
@@ -102,7 +102,8 @@
         "short final file and scroll-up contract"
       ],
       "fix_ci_run_id": 51936325321,
-      "fix_merge_sha": "42e4bb394976c76ede49878450cef9d25734cf02"
+      "fix_merge_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
+      "release_run_id": 51945923364
     },
     {
       "case_ids": [
@@ -114,12 +115,13 @@
       "attempt": 2,
       "head_sha": "6e34ba4f33d361b0297dec073224052d1b85ee6d",
       "finding": "Nested select exit failed visibility/hit test when Escape dismissed the select but not parent dialog. Candidate explicitly disables descendant pointer actions and asserts immediate pointer release and <=120ms declared animation, actual bounded fully closed state.",
-      "status": "fix-merged-exact-ci-passed-release-pending",
+      "status": "fix-merged-exact-ci-passed-published-0.15.111",
       "fix_pr": 341,
       "fix_head_sha": "865f61e3bc770810a091809723414fbf196ac401",
       "local_browser_execution": "repository geometry passed all three nested-select cases; exact V2 CI pending",
       "fix_ci_run_id": 51936325321,
-      "fix_merge_sha": "42e4bb394976c76ede49878450cef9d25734cf02"
+      "fix_merge_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
+      "release_run_id": 51945923364
     },
     {
       "case_ids": [
@@ -129,13 +131,14 @@
       "run_id": 51938943926,
       "job_id": 160584832102,
       "finding": "Explicit Markdown tree jump drifts during slow lazy hydration (-67 px in CI, +119 px in local 4x stress). Fixed live header alignment, cancellation and stale selection ordering; retained the original tolerance and six samples.",
-      "status": "fix-merged-exact-ci-passed-release-pending",
+      "status": "fix-merged-exact-ci-passed-published-0.15.111",
       "issue": 344,
       "fix_pr": 345,
       "fix_head_sha": "19515575817f29e0cec93e4052e882f8ce3cf941",
       "fix_tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
       "fix_ci_run_id": 51943751478,
-      "fix_merge_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520"
+      "fix_merge_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "release_run_id": 51945923364
     }
   ],
   "original_integrated_merge": {
@@ -207,5 +210,54 @@
     "named_assertions_passed": 326,
     "actual_selected_tests_passed": 1516,
     "scope": "partial subchecks only; this branch must repeat actual hosted execution"
+  },
+  "expanded_hosted_evidence": {
+    "pr": 346,
+    "merged_sha": "d26c6c55a0d1fffbf11e9a93f26aff226e55f076",
+    "merged_at": "2026-12-26T15:36:51Z",
+    "tree": "921ab9d3bde8c4020b3ebaef3a221847e00aab0f",
+    "tested_merge_ref": "0f019ea5843c04eb203205b6788d35cd2b7822cc",
+    "head_sha": "08e00332ba2e968da920faa67770495a60a1756c",
+    "run_id": 51965849660,
+    "all_six_workflows_passed": [
+      51965849786,
+      51965849662,
+      51965849680,
+      51965849660,
+      51965849652,
+      51965849646
+    ],
+    "scope": "Exact product-equivalent test-only delta; partial checks, no installed or physical proof, no complete Case credit",
+    "contract": {
+      "job_id": 160669312527,
+      "artifact_id": 17918603662,
+      "artifact_sha256": "6242c527861246c3fa5fad080891e3503315cfa8a2a5ee8b3f454239953ef060",
+      "inner_report_digest_verified": true,
+      "vitest_passed": 5682,
+      "vitest_total": 5682,
+      "cases_partially_mapped": 80,
+      "named_assertions_passed": 326
+    },
+    "renderer": {
+      "job_id": 160669312534,
+      "artifact_id": 17918064445,
+      "artifact_sha256": "e93dff52569677ba7cb7eee650461f4cb982994d06d5580fb0e15a0fdf5905d0",
+      "suite_count": 5,
+      "scope": "CI suite conclusion, no individual Case evidence"
+    },
+    "native_linux": {
+      "job_id": 160669312334,
+      "artifact_id": 17919860622,
+      "artifact_sha256": "7de1b41021b9db64d8cfcae840b4e9d11ffb8eea4f60a94c3c86a20710f6ba30",
+      "checks_passed": 4,
+      "scope": "real hosted native WebKit; actual shell picker and Git index"
+    },
+    "native_windows": {
+      "job_id": 160669312650,
+      "artifact_id": 17919138936,
+      "artifact_sha256": "58dad1cafb1dfd54207a8e22141abddfcd89fd620b3c294bf419a5f185eef15f",
+      "checks_passed": 4,
+      "scope": "real hosted WebView2 in test-instrumented binary; actual native picker and Git index"
+    }
   }
 }
