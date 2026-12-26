@@ -1945,6 +1945,122 @@
           "title": "waits for the MR panel to become active before preparing its selection"
         }
       ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "uses the saved interval for the background check after wake"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "reveals a passive reminder at four hours, handles offline checks, and clears its timer"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "checks once on overdue focus after sleep and resets the interval on success"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "recovers on the next clock poll without focus and keeps the saved success on failure"
+        }
+      ]
+    },
+    {
+      "id": "GE-PERF-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "renders large result sets in scroll batches without changing global order"
+        },
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "in continuous mode draws only the active file until a near-viewport card is observed"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "restores the global mode when reopening, without reading every offscreen file"
+        }
+      ]
+    },
+    {
+      "id": "GE-AG-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "totals only recorded costs over all turns without inventing missing spend"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "returns an unknown estimate when no nonzero cost was reported"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "estimates from the recorded session totals and excludes unknown or zero-only samples"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/shell-open-folder.test.tsx",
+          "title": "waits until Git is ready then consumes the cold request after subscribing"
+        },
+        {
+          "path": "src/test/shell-open-folder.test.tsx",
+          "title": "opens the selected checkout when the app is already running"
+        },
+        {
+          "path": "src/test/shell-open-folder.test.tsx",
+          "title": "logs a declined checkout open without leaking the selected folder"
+        },
+        {
+          "path": "src/test/shell-open-folder.test.tsx",
+          "title": "logs a failed bridge call without exposing its error payload"
+        }
+      ]
+    },
+    {
+      "id": "GE-NAT-004",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "checks on launch but waits for a click before downloading and installing"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "requests the verified macOS handoff and guarded quit only after consent"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "reports installation errors and lets the user explicitly retry"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "does not query or show a manual check when unsigned builds disable updates"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "keeps the reminder after Later and hands off the signed Mac installer only on Download"
+        }
+      ]
     }
   ]
 }

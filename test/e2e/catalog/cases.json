@@ -2780,7 +2780,8 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
-        "scripts/agent-number-reconcile.test.mjs"
+        "scripts/agent-number-reconcile.test.mjs",
+        "src/test/agent-cost-contract.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3086,7 +3087,8 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
-        "src-tauri/src/path_launcher.rs"
+        "src-tauri/src/path_launcher.rs",
+        "src/test/shell-open-folder.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3213,7 +3215,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/watch-pr-heads.test.tsx",
-        "src/test/agent-session-resume.test.ts"
+        "src/test/agent-session-resume.test.ts",
+        "src/test/preview-update.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3263,7 +3266,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         ".github/workflows/fork-stable-release.yml",
-        ".github/workflows/appimage-check.yml"
+        ".github/workflows/appimage-check.yml",
+        "src/test/preview-update.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3714,7 +3718,10 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "scripts/cold-start.ps1",
-        "scripts/cold-start-instance.ps1"
+        "scripts/cold-start-instance.ps1",
+        "src/test/recent-worktrees-panel.test.tsx",
+        "src/test/pr-continuous-files.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
       ],
       "verified_results": [],
       "gaps": [

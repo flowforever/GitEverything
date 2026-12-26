@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "scope": "Partial real Chromium fixture subchecks, not complete Case or native/packaged/physical evidence.",
+  "checks": [
+    {
+      "id": "GE-MY-005",
+      "check": "watch-add-filter-reload-remove",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-MY-006",
+      "check": "clipboard-qualifying-decline-duplicate-participant",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-REP-003",
+      "check": "remember-grid-list-on-reload",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-REP-004",
+      "check": "pinned-fold-grid-list-reload-all",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-REP-005",
+      "check": "spatial-focus-hover-menu",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-REP-003",
+      "check": "responsive-grid-no-current-badge",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light/1440",
+        "vertical/dark/1440",
+        "compact/light/1440",
+        "compact/dark/1440",
+        "horizontal/light/1440",
+        "compact/light/640",
+        "compact/light/410",
+        "compact/light-white/1440",
+        "compact/rose-dark/1440"
+      ]
+    },
+    {
+      "id": "GE-MY-004",
+      "check": "exact-repository-issue-identity-and-visibility",
+      "suite": "desktop",
+      "variants": [
+        "in-list",
+        "off-first-page"
+      ]
+    },
+    {
+      "id": "GE-APP-005",
+      "check": "queue-hover-pointer-keyboard-and-selection",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/light",
+        "vertical/dark",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-APP-004",
+      "check": "active-content-fit-close-and-narrow-layout",
+      "suite": "desktop",
+      "variants": [
+        "horizontal/light/1440",
+        "horizontal/dark/1440",
+        "horizontal/light/640",
+        "vertical/light/1440",
+        "compact/dark/1440"
+      ]
+    },
+    {
+      "id": "GE-MY-001",
+      "check": "mentioned-mine-list-geometry-and-collapse",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/light",
+        "horizontal/light",
+        "vertical/dark",
+        "compact/dark",
+        "horizontal/dark"
+      ]
+    },
+    {
+      "id": "GE-APP-009",
+      "check": "unknown-loading-not-empty-and-stable-geometry",
+      "suite": "desktop",
+      "variants": [
+        "mywork/vertical",
+        "repositories/compact",
+        "repositories/vertical",
+        "all-worktrees/horizontal"
+      ]
+    },
+    {
+      "id": "GE-REP-003",
+      "check": "search-geometry-stable-on-type-clear",
+      "suite": "desktop",
+      "variants": [
+        "compact",
+        "vertical"
+      ]
+    }
+  ]
+}

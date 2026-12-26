@@ -28,10 +28,37 @@ def one(text, old, new):
         raise RuntimeError("Expected exactly one instrumentation anchor: " + old)
     return text.replace(old, new, 1)
 
+def macos_data_store_context(lib):
+    # tauri-utils 2.10.1 codegen emits Vec<u8> for JSON dataStoreIdentifier,
+    # but WindowConfig requires Option<[u8; 16]>. Keep the compile-time config
+    # field unset and set exactly the same random test identity at runtime.
+    return one(lib, "    let mut context = tauri::generate_context!();\n", """    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    {
+        let hex = std::env::var("GE_NATIVE_WEBVIEW_ID")
+            .expect("isolated WKWebView identity required");
+        assert!(hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+        let mut bytes = [0u8; 16];
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16)
+                .expect("valid WKWebView identity");
+        }
+        assert_ne!(bytes, [0u8; 16]);
+        let windows = &mut context.config_mut().app.windows;
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].label, "main");
+        assert!(windows[0].data_store_identifier.is_none());
+        windows[0].data_store_identifier = Some(bytes);
+        eprintln!("GE_NATIVE_WEBVIEW_ID_APPLIED={}", hex);
+    }
+""")
+
 def expected_contents(source):
     cargo = git(source, "show", "HEAD:src-tauri/Cargo.toml").decode()
     lib = git(source, "show", "HEAD:src-tauri/src/lib.rs").decode()
     cap = git(source, "show", "HEAD:src-tauri/capabilities/default.json").decode()
+    if os.environ.get("RUNNER_OS") == "macOS":
+        lib = macos_data_store_context(lib)
     return {
         "src-tauri/Cargo.toml": one(cargo, "[dependencies]\n",
             '[dependencies]\ntauri-plugin-wdio-webdriver = "=' + VERSION + '"\n'),
@@ -108,7 +135,8 @@ def main():
             "addedPackages": added,
             "changedPaths": sorted(changed),
             "patchSha256": hashlib.sha256(diff).hexdigest(),
-            "scope": "test-only overlay; not the signed application binary"
+            "scope": "test-only overlay; not the signed application binary",
+            "runtimeMacDataStoreIdentity": os.environ.get("RUNNER_OS") == "macOS"
         }
         write_text(out / "test-instrumentation.json", json.dumps(report, indent=2) + "\n")
     else:
