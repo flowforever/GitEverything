@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Linux");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR;
-assert.ok(dir && repo === path.join(dir, "repo") && out && process.env.DISPLAY);
+assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && out && process.env.DISPLAY);
 const report = {
   schemaVersion: 1, platform: "linux", layer: "native",
   scope: "real Linux WebView/native dialog and Git fixture; partial subchecks, not installed package or physical proof",

@@ -9,7 +9,7 @@ umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-e2e.XXXXXX")
 export GE_E2E_OUTPUT_DIR="${GE_E2E_OUTPUT_DIR:-$RUNNER_TEMP/ge-native-e2e-evidence}"
-mkdir -p "$GE_E2E_OUTPUT_DIR" "$GE_NATIVE_DIR"/{home,cache,config,data,runtime,repo}
+mkdir -p "$GE_E2E_OUTPUT_DIR" "$GE_NATIVE_DIR"/{home,cache,config,data,runtime} "$GE_NATIVE_DIR/home/FixtureCheckout"
 trap 'rm -rf -- "$GE_NATIVE_DIR"' EXIT
 # Unique identifier and loopback-only updater; build a local test binary,
 # never use production signing credentials or a real configured account.
@@ -19,7 +19,7 @@ JSON
 VITE_GITDESKTOP_FORK_STABLE=1 pnpm tauri build --no-bundle --config "$GE_NATIVE_DIR/test-config.json"
 test -x src-tauri/target/release/gitdesktop
 cp src-tauri/target/release/gitdesktop "$GE_NATIVE_DIR/gitdesktop"
-export GE_NATIVE_REPO="$GE_NATIVE_DIR/repo"
+export GE_NATIVE_REPO="$GE_NATIVE_DIR/home/FixtureCheckout"
 export GE_NATIVE_BIN="$GE_NATIVE_DIR/gitdesktop"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 git -C "$GE_NATIVE_REPO" init -b main
@@ -41,7 +41,12 @@ exec "$GE_NATIVE_BIN" "$@"
 APP
 chmod u+x "$GE_NATIVE_DIR/launch"
 # Run both the driver and the native dialog automation in the same private Xvfb.
-export NO_AT_BRIDGE=0
+# Give the portal, driver, WM and app the same disposable home. The GTK
+# Home navigation then reveals only the synthetic checkout, not runner files.
+export HOME="$GE_NATIVE_DIR/home" XDG_CONFIG_HOME="$GE_NATIVE_DIR/config"
+export XDG_CACHE_HOME="$GE_NATIVE_DIR/cache" XDG_DATA_HOME="$GE_NATIVE_DIR/data"
+export XDG_RUNTIME_DIR="$GE_NATIVE_DIR/runtime" NO_AT_BRIDGE=0
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 xvfb-run -a dbus-run-session -- bash -c '
   set -euo pipefail
   # A real window manager keeps GTK dialogs on-screen and makes focus and

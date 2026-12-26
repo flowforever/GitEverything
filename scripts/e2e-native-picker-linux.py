@@ -5,6 +5,8 @@ Only the synthetic checkout path is permitted; never fill hidden controls or
 guess acceptance from an X11 window title alone. All calls remain in the CI
 private display and D-Bus session.
 """
+import csv
+import io
 import os
 import subprocess
 import sys
@@ -15,7 +17,7 @@ import pyatspi
 ROOT = os.environ.get("GE_NATIVE_DIR", "")
 REPO = os.environ.get("GE_NATIVE_REPO", "")
 assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("DISPLAY")
-assert ROOT and REPO == os.path.join(ROOT, "repo")
+assert ROOT and REPO == os.path.join(ROOT, "home", "FixtureCheckout")
 assert os.path.isdir(os.path.join(REPO, ".git"))
 assert os.environ.get("RUNNER_OS") == "Linux"
 
@@ -119,52 +121,51 @@ def focus_window(window):
     focused = subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=5).strip()
     assert focused == window, "Native picker is not active"
 
-def copy_location():
-    # Clipboard lives only on this disposable Xvfb. Seed a sentinel so a stale
-    # selection cannot masquerade as a successfully entered fixture path.
-    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"ge-picker-not-copied",
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
-    key("ctrl+a", "ctrl+c")
-    time.sleep(.15)
-    result = subprocess.run(["xclip", "-selection", "clipboard", "-o"],
-                            capture_output=True, text=True, timeout=5)
-    return result.stdout if result.returncode == 0 else ""
+def visible_text(window, label, name):
+    # The actual GitHub Linux GTK picker opens in Recent with a disabled Open
+    # button. Typing an exact location did not enable it. Use its visible Home
+    # navigation, then click the synthetic folder row and Open. OCR coordinates
+    # are derived from the live private desktop, not a hardcoded screen layout.
+    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    subprocess.run(["import", "-window", window, screenshot], check=True, timeout=10)
+    ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
+                         capture_output=True, text=True, check=True, timeout=12)
+    rows = list(csv.DictReader(io.StringIO(ocr.stdout), delimiter="\t"))
+    matches = [row for row in rows if row.get("text", "").casefold() == label.casefold()
+               and float(row.get("conf", "-1")) >= 50]
+    # Restrict Open to the bottom action area; the dialog title or another
+    # incidental label must never qualify as an accept button.
+    if label == "Open":
+        page = next((row for row in rows if row.get("level") == "1"), None)
+        if not page:
+            return None
+        matches = [row for row in matches
+                   if int(row["top"]) > int(page["height"]) * .8
+                   and int(row["left"]) > int(page["width"]) * .6]
+    if len(matches) == 1:
+        row = matches[0]
+        return (int(row["left"]) + int(row["width"]) // 2,
+                int(row["top"]) + int(row["height"]) // 2)
+    return None
+
+def click_text(window, label, name):
+    target = wait(lambda: visible_text(window, label, name), "unique visible text " + label)
+    focus_window(window)
+    subprocess.run(["xdotool", "mousemove", "--sync", "--window", window, str(target[0]), str(target[1]), "click", "1"],
+                   check=True, timeout=10)
 
 def keyboard_picker(window):
-    # AT-SPI may not expose a GTK dialog on a hosted runner; require the actual
-    # visible unique X11 dialog, native focus and an exact clipboard readback
-    # of its visible location entry. The subsequent real app/Git assertions
-    # still independently prove that this particular checkout opened.
+    # GTK's Recent view never enabled the Open action after exact location
+    # entry. Browse the private Home instead; its unique FixtureCheckout row
+    # is the only intended checkout. The app and portal share this isolated
+    # HOME, and the later real Git index assertions independently verify it.
     focus_window(window)
-    capture("native-picker-open.png")
-    key("ctrl+l")
-    time.sleep(.4)
-    # GTK autocomplete selected the only child (.git/) when the previous
-    # runner typed a trailing slash character-by-character. Paste the exact
-    # directory without the slash; require independent clipboard readback.
-    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=REPO.encode(),
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
-    key("ctrl+a", "ctrl+v")
-    time.sleep(.25)
-    actual = copy_location()
-    capture("native-picker-path.png")
-    assert os.path.normpath(actual) == REPO, "Native location clipboard does not match fixture: " + repr(actual)
-    key("Return")
-    time.sleep(.7)
-    if native_window():
-        # If GTK navigates instead of accepting, only submit again after
-        # verifying its current native location, never an unverified selection.
-        focus_window(window)
-        actual = copy_location()
-        if os.path.normpath(actual) != REPO:
-            key("ctrl+l")
-            time.sleep(.3)
-            actual = copy_location()
-        assert os.path.normpath(actual) == REPO, "Native current location differs from fixture: " + repr(actual)
-        capture("native-picker-confirm.png")
-        key("Return")
-    wait(lambda: native_window() is None, "native picker dismissed after exact keyboard path confirmation")
-    print("Native picker confirmed exact isolated checkout path via keyboard and clipboard readback", flush=True)
+    click_text(window, "Home", "native-picker-home.png")
+    click_text(window, os.path.basename(REPO), "native-picker-checkout.png")
+    capture("native-picker-confirm.png")
+    click_text(window, "Open", "native-picker-open-button.png")
+    wait(lambda: native_window() is None, "native picker dismissed after selecting exact fixture folder")
+    print("Native picker selected the uniquely visible isolated Home checkout", flush=True)
 
 try:
     window = wait(native_window, "unique visible native GTK X11 dialog")
@@ -172,7 +173,7 @@ try:
     try:
         picker = wait(find_picker, "visible native GTK accessibility dialog", timeout=5)
     except RuntimeError:
-        print("GTK accessibility dialog unavailable; using verified native keyboard path", flush=True)
+        print("GTK accessibility dialog unavailable; using verified visible native folder selection", flush=True)
         keyboard_picker(window)
         sys.exit(0)
     capture("native-picker-open.png")
