@@ -292,3 +292,7 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 - #346 的首次真实 Windows Actions（run 51953948439）成功编译原生应用，但启动 WebDriver session 失败（DevToolsActivePort 不存在，0 个 native 子断言通过）；这一日志不能单独证明产品启动故障。上游 [Wry #1782](https://github.com/tauri-apps/wry/issues/1782) 与 [runner-images #14738](https://github.com/actions/runner-images/issues/14738) 记录了相似 WebView2 自动化限制。
 - 另建不带签名、独立标识及测试 profile 的临时 Git Worktree，采用 [Tauri 官方支持的嵌入式 W3C WebDriver](https://tauri.app/develop/tests/webdriver/)，仅注入固定版本的 WebDriver crate、注册点及 ACL manifest；验证旧依赖身份不被替换，记录 exact SHA、差异、依赖及测试二进制摘要，原产品 checkout 不可被改动。验证测试服务器仅在 fixture app 的本机 loopback 监听。
 - 不降级系统 WebView2，不修改系统安全策略，不把调试服务器、Mock 功能或其权限带入实际发布包。即使真实 GUI + Git index 子断言通过，也仅属于 instrumented native subcheck，不能替代正式签名安装包/真实设备回归。
+
+
+- 第二次 Windows 托管验证（run 51957450756）证实嵌入式驱动与固定依赖能正常编译；但 app 启动时 HTTP plugin 初始化报 unknown path（exit 101），仍未获得 native 子断言通过证据。测试运行器改用 Tauri 自带的专用 appDirectoriesOverride，保留 Windows 原 Known Folder 环境；从实际 Path API 读回隔离路径再继续。没有改动正式产品或系统目录设置。
+- 同次 Linux 托管测试发现 GTK Home 过渡动画使 OCR 文件夹行坐标在两帧间移动约 19px，旧坐标点击到标题；修复为验证文字和窗口几何坐标稳定后才操作，并保留实际 breadcrumb 与 Git 元数据断言。

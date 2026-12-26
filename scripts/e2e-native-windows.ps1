@@ -5,14 +5,27 @@ if (!$env:RUNNER_TEMP -or !$env:GE_E2E_OUTPUT_DIR) { throw 'Missing runner direc
 $env:GE_NATIVE_DIR = Join-Path $env:RUNNER_TEMP ('ge-native-e2e-' + [Guid]::NewGuid().ToString('n'))
 $env:GE_NATIVE_REPO = Join-Path $env:GE_NATIVE_DIR 'home\FixtureCheckout'
 $env:GE_NATIVE_BIN = Join-Path $env:GE_NATIVE_DIR 'gitdesktop.exe'
-New-Item -ItemType Directory -Force -Path $env:GE_E2E_OUTPUT_DIR,$env:GE_NATIVE_REPO,(Join-Path $env:GE_NATIVE_DIR 'roaming'),(Join-Path $env:GE_NATIVE_DIR 'local') | Out-Null
+$env:GE_NATIVE_PROFILE = Join-Path $env:GE_NATIVE_DIR 'profile'
+New-Item -ItemType Directory -Force -Path $env:GE_E2E_OUTPUT_DIR,$env:GE_NATIVE_REPO,$env:GE_NATIVE_PROFILE | Out-Null
 $app=$null
 $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
   $config=Join-Path $env:GE_NATIVE_DIR 'test-config.json'
-  '{"productName":"GitEverything E2E","identifier":"io.github.flowforever.giteverything.e2e","bundle":{"active":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:18443/latest.json"]}}}' | Set-Content -LiteralPath $config -Encoding utf8NoBOM
+  # Tauri's HTTP plugin resolves app_cache_dir at startup. Replacing OS
+  # USERPROFILE/APPDATA/LOCALAPPDATA broke the host's Known Folder resolution
+  # (actual runner panic: PluginInitialization("http", "unknown path")).
+  # Use Tauri's explicit test-app directory override instead, without
+  # modifying Windows Known Folder settings or the real application profile.
+  @{
+    productName='GitEverything E2E'
+    identifier='io.github.flowforever.giteverything.e2e'
+    app=@{appDirectoriesOverride=$env:GE_NATIVE_PROFILE}
+    bundle=@{active=$false}
+    plugins=@{updater=@{endpoints=@('https://127.0.0.1:18443/latest.json')}}
+  } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $config -Encoding utf8NoBOM
+  Copy-Item -LiteralPath $config -Destination (Join-Path $env:GE_E2E_OUTPUT_DIR 'test-config.json')
   $env:VITE_GITDESKTOP_FORK_STABLE='1'
   # Chromium debugging arguments can be rejected on elevated CI runners.
   # Use the documented embedded WebDriver on a *separate* source overlay,
@@ -51,11 +64,12 @@ try {
   git -C $env:GE_NATIVE_REPO commit -m 'fixture baseline'
   if ($LASTEXITCODE -ne 0) { throw 'Git fixture commit failed' }
   [IO.File]::AppendAllText((Join-Path $env:GE_NATIVE_REPO 'e2e-file.txt'),"changed`n",[Text.UTF8Encoding]::new($false))
-  $env:HOME=Join-Path $env:GE_NATIVE_DIR 'home'
-  $env:USERPROFILE=$env:HOME
-  $env:APPDATA=Join-Path $env:GE_NATIVE_DIR 'roaming'
-  $env:LOCALAPPDATA=Join-Path $env:GE_NATIVE_DIR 'local'
+  # Preserve the hosted OS account's special-folder environment; isolated
+  # fixture paths are bound by the build config and independently read back.
+  $env:GD_SETTINGS_DIR=$env:GE_NATIVE_PROFILE
   $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:GE_NATIVE_DIR 'webview2'
+  $env:RUST_BACKTRACE='1'
+  if (Test-Path (Join-Path $env:GE_NATIVE_PROFILE 'settings.json')) { throw 'Fresh profile already has settings' }
   $env:TAURI_WEBDRIVER_PORT='4444'
   $app=Start-Process -FilePath $env:GE_NATIVE_BIN -PassThru -RedirectStandardOutput (Join-Path $env:GE_E2E_OUTPUT_DIR 'app-out.log') -RedirectStandardError (Join-Path $env:GE_E2E_OUTPUT_DIR 'app-err.log')
   $deadline=(Get-Date).AddSeconds(40)
@@ -81,7 +95,7 @@ try {
 } finally {
   if ($null -ne $app -and !$app.HasExited) { Stop-Process -Id $app.Id -Force }
   if (Test-Path (Join-Path $overlay '.git')) {
-    git -C $source worktree remove --force $overlay
+    git -c core.longpaths=true -C $source worktree remove --force $overlay
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove isolated overlay worktree' }
   }
   Get-Process -Name gitdesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:GE_NATIVE_BIN } | Stop-Process -Force

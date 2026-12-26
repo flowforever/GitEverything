@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 import { spawnSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFileSync, readFileSync } from "node:fs";
+import { writeFileSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
-const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR;
-assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && out && process.env.GE_NATIVE_BIN);
+const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
+assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && profile === path.join(dir,"profile") && out && process.env.GE_NATIVE_BIN);
 const report = {
   schemaVersion: 1, platform: "windows", layer: "native",
   scope: "real Windows WebView2/native dialog and Git fixture in test-instrumented binary; partial subchecks, not installed package or physical proof",
@@ -62,7 +62,12 @@ try {
   }
   async function click(using,value) { const id=await element(using,value); await api("POST","/element/"+id+"/click",{}); }
   await until(()=>evalDom("return Boolean(window.__TAURI_INTERNALS__) && document.readyState === 'complete'"),"native WebView");
-  record("GE-APP-001","real fresh-profile WebView starts",{tauri:true});
+  // Real read-only native Path API; assert test config actually took
+  // effect before treating startup or fixture operations as evidence.
+  const resolved=await api("POST","/execute/async",{script:"const done=arguments[arguments.length-1]; window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:14}).then(done,e=>done({error:String(e)}))",args:[]});
+  assert.equal(typeof resolved,"string",JSON.stringify(resolved));
+  assert.equal(realpathSync(resolved).toLowerCase(),realpathSync(profile).toLowerCase());
+  record("GE-APP-001","real fresh-profile WebView starts",{tauri:true,appDataIsolated:true});
   if (!(await evalDom("return Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Open repository')"))) {
     await click("css selector",'[data-work-tab="repositories"]');
   }
