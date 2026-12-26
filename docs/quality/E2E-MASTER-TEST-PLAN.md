@@ -298,3 +298,5 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 - 同次 Linux 托管测试发现 GTK Home 过渡动画使 OCR 文件夹行坐标在两帧间移动约 19px，旧坐标点击到标题；修复为验证文字和窗口几何坐标稳定后才操作，并保留实际 breadcrumb 与 Git 元数据断言。
 
 - Windows run 51960635399 已真实启动 WebView2 并验证隔离 appData（GE-APP-001 partial passed）。实际失败截图明确显示系统 Open repository 文件夹选择器已经打开，但 UI Automation desktop-root Children 探测未找到窗口；这不是产品未打开 picker 的证据。改为按已证明 loopback server 对应的精确原生进程 PID/可执行文件、可见 HWND、对话框 class 与标题筛选，然后从该 HWND 获取真实 UIA 控件。仍验证实际输入的 fixture 路径、对话框关闭以及真实 checkout/index/HEAD；保留窗口与控件诊断。Linux 同一 run 的实际 GTK picker 和 Git 子断言已经通过。Windows picker 尚须下一次实际运行证明。
+
+- Windows run 51962913713 的真实文件选择器 HWND 和进程已正确识别；实际控件日志显示 Folder 的原生 Edit HWND（UIA 1152 被报告为 Pane）、Select Folder 的原生 Button HWND（UIA 1 同样被报告为 Pane）。UIA 类型过滤导致等待输入框失败；不计为完整 picker/checkout 通过。测试改为选择唯一、真实、可见启用、同进程且属于同一验证对话框的 native Edit ID 1152 和 Button ID 1；通过有超时的真实 Windows 控件消息输入并核对 exact fixture 路径，然后触发原生按钮，仍须真实窗口关闭、正确 checkout/Changes、真实 index/HEAD/工作文件一致。保留截图及真实控件诊断，未改产品、系统安全或实际用户数据。
