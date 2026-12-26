@@ -1,7 +1,8 @@
 // Native smoke subchecks read/act against the real application GUI and compare
 // exact local Git metadata. No production package or physical-device verdict.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,7 +12,8 @@ const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = 
 assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && out && process.env.GE_NATIVE_BIN);
 const report = {
   schemaVersion: 1, platform: "windows", layer: "native",
-  scope: "real Windows WebView2/native dialog and Git fixture; partial subchecks, not installed package or physical proof",
+  scope: "real Windows WebView2/native dialog and Git fixture in test-instrumented binary; partial subchecks, not installed package or physical proof",
+  instrumentation: JSON.parse(readFileSync(path.join(out,"test-instrumentation.json"),"utf8")),
   githubRunId: process.env.GITHUB_RUN_ID ?? null,
   sourceSha: process.env.GITHUB_SHA, checks: []
 };
@@ -23,6 +25,9 @@ const tested = spawnSync("git", ["rev-parse","HEAD"], {encoding:"utf8"});
 assert.equal(tested.status,0);
 assert.match(report.sourceSha ?? "",/^[a-f0-9]{40}$/);
 assert.equal(tested.stdout.trim(), report.sourceSha, "Runner checkout must equal claimed source SHA");
+assert.equal(report.instrumentation.sourceSha, report.sourceSha);
+assert.equal(report.instrumentation.instrumented, true);
+assert.equal(report.instrumentation.existingPackageIdentitiesUnchanged, true);
 const baseline = { head: git("rev-parse","HEAD"), index: git("write-tree"), branch: git("branch","--show-current"), file: readFileSync(path.join(repo,"e2e-file.txt"),"utf8") };
 const call = async (method, endpoint, body) => {
   const r = await fetch("http://127.0.0.1:4444" + endpoint, {
@@ -44,8 +49,8 @@ async function until(fn, label, timeout = 25000) {
 let session;
 const record = (id,name,details) => report.checks.push({ id,name,details,result:"passed" });
 try {
-  await until(async()=> (await call("GET","/status"))?.ready, "tauri-driver",30000);
-  const init = await call("POST","/session",{capabilities:{alwaysMatch:{"tauri:options":{application:process.env.GE_NATIVE_BIN}}}});
+  await until(async()=> (await call("GET","/status"))?.ready, "embedded WebDriver server",30000);
+  const init = await call("POST","/session",{capabilities:{alwaysMatch:{"browserName":"tauri","wdio:tauriServiceOptions":{"windowLabel":"main"}}}});
   assert.ok(init.sessionId); session=init.sessionId;
   const api = (method, endpoint, body) => call(method, "/session/"+session+endpoint, body);
   const evalDom = (script,args=[]) => api("POST","/execute/sync",{script,args});
@@ -66,7 +71,14 @@ try {
   // Common Item Dialog using its visible UI Automation controls. No mocked IPC.
   const open = click("xpath","//button[normalize-space(.)='Open repository']");
   open.catch(()=>{});
-  const nativeChoice=spawnSync("powershell.exe", ["-NoProfile","-NonInteractive","-File","scripts/e2e-native-picker-windows.ps1"], {encoding:"utf8",timeout:60000});
+  // Do not block Node's event loop while waiting for the native dialog;
+  // the WebDriver click above needs the same loop to dispatch its request.
+  const nativeChoice = await promisify(execFile)("powershell.exe",
+    ["-NoProfile","-NonInteractive","-File","scripts/e2e-native-picker-windows.ps1"],
+    {encoding:"utf8",timeout:60000}).then(
+      ({stdout,stderr}) => ({status:0,stdout,stderr}),
+      (error) => ({status:error.code,stdout:error.stdout,stderr:error.stderr ?? error.message})
+    );
   const pickerLog=(nativeChoice.stdout??"")+(nativeChoice.stderr??"");
   writeFileSync(path.join(out,"native-picker.log"),pickerLog);
   console.log(pickerLog.trim());

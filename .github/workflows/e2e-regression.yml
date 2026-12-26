@@ -159,17 +159,11 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
           save-if: false
-      - name: Install matching Windows WebDriver
-        shell: pwsh
-        run: |
-          cargo install tauri-driver --version 2.1.0 --locked
-          if ($LASTEXITCODE -ne 0) { throw 'tauri-driver install failed' }
-          cargo install --git https://github.com/chippers/msedgedriver-tool --rev 8c4b34f51b45f5cf08013366d703de464ab871d1 --locked
-          if ($LASTEXITCODE -ne 0) { throw 'Edge driver tool installation failed' }
-          & "$HOME/.cargo/bin/msedgedriver-tool.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'Edge driver provisioning failed' }
-          (Get-Location).Path >> $env:GITHUB_PATH
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare Python overlay guard
+        run: python -m py_compile scripts/e2e-prepare-embedded.py
       - name: Actual WebView2 GUI plus isolated Git index
         shell: pwsh
         run: scripts/e2e-native-windows.ps1

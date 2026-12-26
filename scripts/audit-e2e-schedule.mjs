@@ -6,6 +6,10 @@ import { pathToFileURL } from "node:url";
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 const GRACE = 2 * HOUR;
+// The schedule first entered master in PR #343, merged at this exact time.
+// Historical occurrences before activation cannot have run. Do not reset this
+// timestamp on subsequent workflow or baseline changes.
+export const SCHEDULE_ACTIVATED_AT = Date.parse("2026-12-26T13:21:19Z");
 const PROFILES = [
   { name: "daily", hour: 18, minute: 17, period: DAY },
   { name: "weekly", day: 6, hour: 19, minute: 47, period: 7 * DAY },
@@ -22,9 +26,15 @@ export function expectedSlot(profile, now) {
   return due;
 }
 
-export function evaluateSchedules(runs, now) {
+export function evaluateSchedules(runs, now, activatedAt = SCHEDULE_ACTIVATED_AT) {
+  assert.ok(Number.isFinite(activatedAt) && activatedAt <= now, "Invalid schedule activation timestamp");
   return PROFILES.map((profile) => {
     const due = expectedSlot(profile, now);
+    if (due < activatedAt) {
+      return { profile: profile.name, due: new Date(due).toISOString(), result: "not-due",
+        firstDue: new Date(due + Math.ceil((activatedAt - due) / profile.period) * profile.period).toISOString(),
+        runUrl: null, runId: null };
+    }
     const matches = runs
       .filter((r) => r.event === "schedule" && r.head_branch === "master" &&
         r.display_title === "E2E regression (" + profile.name + ")" &&
@@ -55,6 +65,7 @@ async function main() {
   assert.ok(Array.isArray(data.workflow_runs));
   const checks = evaluateSchedules(data.workflow_runs, Date.now());
   console.log(JSON.stringify(checks, null, 2));
-  if (!checks.every((r) => r.result === "passed")) process.exitCode = 1;
+  // Not due is operationally normal, but never a proof of a completed run.
+  if (!checks.every((r) => r.result === "passed" || r.result === "not-due")) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await main();

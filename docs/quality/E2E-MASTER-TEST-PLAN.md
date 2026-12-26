@@ -223,7 +223,7 @@ Case schema 示例：
 | e2e-schedule-audit | daily due 后约 2h + PR/Push | 记录实际预期 run 是否存在/异常状态/超时；不得无 run 当 success，明确补跑 | 健康检查 |
 | release-candidate | 现有 signed-release workflow 的预发布 Gate 或 exact-SHA valid run reuse | planner 选中的精确 commit；全量 required 测试、三平台、必要 physical case，验证证据与 source SHA | 不修改既有四小时签名发版规则 |
 
-GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支缺 workflow 文件也不能运行，公开仓库长期不活跃会停用。故选择非整点，保留 manual dispatch 并核验实际 run。独立 Actions audit + PR/Push 查最近状态；如果 Actions 整体不触发，内部 audit 无法保证及时报警，因此发布前必须再次核对近期证据，漏跑需明确补跑，不能默认为绿。[GitHub schedule 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支缺 workflow 文件也不能运行，公开仓库长期不活跃会停用。故选择非整点，保留 manual dispatch 并核验实际 run。独立 Actions audit + PR/Push 查最近状态；首次部署（#343，2026-12-26 13:21:19 UTC）之前的预期时段标记 not-due，而非 missing 或 passed；首个有效时段超过宽限期后仍无实际 Run 必须报错；如果 Actions 整体不触发，内部 audit 无法保证及时报警，因此发布前必须再次核对近期证据，漏跑需明确补跑，不能默认为绿。[GitHub schedule 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
 建议 YAML 入口（实现示意，不是已经部署的代码）：
 
@@ -285,3 +285,10 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 插件新增特有负测：签名与旧版/撤销、registry/version/provider conflict、permission scope、WASM guest 无限循环独立于允许的 host API stall、Native Adapter 超时与权限真实验证、取消/disable 后 late result 丢弃、所有窗口不重复 activation、插件崩溃 Raw Diff/Core 仍可操作、迁移后原用户配置和已保存 Review/Agent Session 不丢、第三方 GitHub/npm/local 安装不执行不可信脚本。
 
 **最终交付准入：** 复用同一整套长期 E2E 计划；所有新增插件和现有功能经过真实入口、全量回归、完整 CI、跨平台 native、升级/回滚、物理必要验证和性能对照，才发布完整插件平台。从第一项新功能开始，每次开发持续维护这套规范，而不是项目结束时再补。
+
+
+### Windows hosted native driver evidence (2026-12-26)
+
+- #346 的首次真实 Windows Actions（run 51953948439）成功编译原生应用，但启动 WebDriver session 失败（DevToolsActivePort 不存在，0 个 native 子断言通过）；这一日志不能单独证明产品启动故障。上游 [Wry #1782](https://github.com/tauri-apps/wry/issues/1782) 与 [runner-images #14738](https://github.com/actions/runner-images/issues/14738) 记录了相似 WebView2 自动化限制。
+- 另建不带签名、独立标识及测试 profile 的临时 Git Worktree，采用 [Tauri 官方支持的嵌入式 W3C WebDriver](https://tauri.app/develop/tests/webdriver/)，仅注入固定版本的 WebDriver crate、注册点及 ACL manifest；验证旧依赖身份不被替换，记录 exact SHA、差异、依赖及测试二进制摘要，原产品 checkout 不可被改动。验证测试服务器仅在 fixture app 的本机 loopback 监听。
+- 不降级系统 WebView2，不修改系统安全策略，不把调试服务器、Mock 功能或其权限带入实际发布包。即使真实 GUI + Git index 子断言通过，也仅属于 instrumented native subcheck，不能替代正式签名安装包/真实设备回归。
