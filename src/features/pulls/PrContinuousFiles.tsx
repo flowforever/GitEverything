@@ -352,15 +352,18 @@ function PrFileFlow({
         target.getBoundingClientRect().top -
         host.getBoundingClientRect().top -
         stickyInset;
-      if (!request.headerLanded && Math.abs(delta) < 15)
-        request.headerLanded = true;
+      const firstArrival = !request.headerLanded && Math.abs(delta) < 15;
+      if (firstArrival) request.headerLanded = true;
       if (!request.headerLanded) return false;
       const top = Math.max(
         0,
         Math.min(host.scrollHeight - host.clientHeight, host.scrollTop + delta),
       );
-      if (Math.abs(top - host.scrollTop) > 1)
-        host.scrollTo({ top, behavior: "instant" });
+      if (firstArrival || Math.abs(top - host.scrollTop) > 1) {
+        if (typeof host.scrollTo === "function")
+          host.scrollTo({ top, behavior: "instant" });
+        else host.scrollTop = top;
+      }
       return true;
     },
     [stickyInset],
@@ -594,46 +597,95 @@ function PrFileFlow({
     const end = host.scrollTop + delta;
     const request = {
       path: jump.path,
-      until: performance.now() + 1800,
+      // This is a ceiling for interrupted/slow content, not a fixed hold:
+      // release after the actual header and loading bodies settle instead.
+      until: performance.now() + 10000,
       alignHeader: true,
+      headerLanded: false,
     };
     lock.current = request;
     let frame = 0;
-    if (animate && Math.abs(delta) > host.clientHeight * 2) {
-      // Don't animate through (and mount) dozens of off-screen file bodies.
-      // Move to the destination neighborhood first, then animate the last leg.
+    // Native smooth scrolling resolves an absolute destination once. Lazy
+    // comparison bodies can move that destination before the animation ends.
+    // Drive only the bounded, final leg against the *live* header geometry;
+    // after landing, own correction until timeout or fresh user input.
+    if (animate && Math.abs(delta) > host.clientHeight * 2)
       host.scrollTo?.({
         top: end - Math.sign(delta) * 140,
         behavior: "instant",
       });
-      frame = requestAnimationFrame(() => {
-        if (lock.current === request)
+    const start = performance.now();
+    const duration = 220;
+    let progress = 0;
+    let stableSince: number | null = null;
+    const remainingToHeader = () =>
+      Math.max(
+        0,
+        Math.min(
+          host.scrollHeight - host.clientHeight,
+          host.scrollTop + distance(),
+        ),
+      ) - host.scrollTop;
+    const land = () => {
+      request.headerLanded = true;
+      retainLandedHeader(host);
+    };
+    if (!animate) land();
+    const tick = (now: number) => {
+      if (
+        lock.current !== request ||
+        !target.isConnected ||
+        now >= request.until
+      )
+        return;
+      const before = remainingToHeader();
+      if (!retainLandedHeader(host)) {
+        const elapsed = Math.max(0, Math.min(1, (now - start) / duration));
+        const eased = 1 - (1 - elapsed) ** 3;
+        if (elapsed >= 1 || Math.abs(before) < 15) land();
+        else {
+          const remaining = Math.max(0.0001, 1 - progress);
+          const fraction = Math.max(
+            0,
+            Math.min(1, (eased - progress) / remaining),
+          );
           host.scrollTo?.({
-            top: host.scrollTop + distance(),
-            behavior: "smooth",
-          });
-      });
-    } else
-      host.scrollTo?.({ top: end, behavior: animate ? "smooth" : "instant" });
-    // Decoding or highlighting a nearby file can change the height above this
-    // heading after the first scroll. Align again briefly, unless the user
-    // takes control. Line-specific jumps have their own exact landing.
-    const timers = [animate ? 340 : 100, 610, 1300].map((delay) =>
-      window.setTimeout(() => {
-        if (lock.current !== request || !target.isConnected) return;
-        const delta = distance();
-        if (Math.abs(delta) > 1)
-          host.scrollTo?.({
-            top: host.scrollTop + delta,
+            top: host.scrollTop + before * fraction,
             behavior: "instant",
           });
-      }, delay),
-    );
-    return () => {
-      cancelAnimationFrame(frame);
-      timers.forEach(clearTimeout);
+          progress = eased;
+          retainLandedHeader(host);
+        }
+      }
+      if (request.headerLanded) {
+        // A near card can still be loading after the initial header lands.
+        // Hold until the real destination has stayed steady, not until an
+        // arbitrary wall-clock time from the initiating click.
+        if (
+          Math.abs(before) > 1 ||
+          host.querySelector("[data-review-file-loading]")
+        )
+          stableSince = null;
+        else if (stableSince === null) stableSince = now;
+        else if (now - stableSince >= 650) {
+          rememberViewport(host);
+          request.until = now;
+          return;
+        }
+      }
+      frame = requestAnimationFrame(tick);
     };
-  }, [active, jump, order, scrollRef, stickyInset]);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [
+    active,
+    jump,
+    order,
+    scrollRef,
+    stickyInset,
+    retainLandedHeader,
+    rememberViewport,
+  ]);
 
   useLayoutEffect(() => {
     const host = scrollRef.current;

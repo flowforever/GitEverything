@@ -1,0 +1,1 @@
+- Keep explicit Markdown and code file-tree jumps aligned through slow neighboring comparison hydration while preserving fresh user scroll control.

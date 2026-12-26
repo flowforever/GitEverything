@@ -962,12 +962,22 @@ export function PrFilesPane({
           enabled={interactionEnabled}
           scrollRef={contentRef}
           onVisible={(path) =>
-            setFlowState((old) => ({
-              key: scopeKey,
-              path,
-              previews: flowPreviews,
-              jump: old.key === scopeKey ? old.jump : null,
-            }))
+            setFlowState((old) => {
+              // An observer from the preceding render can report a visible
+              // file while an explicit tree jump is queued. Never overwrite
+              // that newer navigation intent with the older scroll sample.
+              if (
+                old.key === scopeKey &&
+                old.jump?.sequence !== flowJump?.sequence
+              )
+                return old;
+              return {
+                key: scopeKey,
+                path,
+                previews: flowPreviews,
+                jump: old.key === scopeKey ? old.jump : null,
+              };
+            })
           }
           onClosePreview={closePreview}
           renderHeaderActions={(row, scrollToChange, keyboard) => (
