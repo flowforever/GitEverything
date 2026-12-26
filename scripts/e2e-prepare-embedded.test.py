@@ -17,6 +17,17 @@ class InstrumentationGuard(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 overlay.one(text, "a", "b")
 
+    def test_mac_data_store_context_is_typed_and_fail_closed(self):
+        base = "    let mut context = tauri::generate_context!();\n"
+        changed = overlay.macos_data_store_context(base)
+        self.assertIn("let mut bytes = [0u8; 16];", changed)
+        self.assertIn("windows[0].data_store_identifier = Some(bytes);", changed)
+        self.assertIn('assert!(windows[0].data_store_identifier.is_none());', changed)
+        self.assertIn('GE_NATIVE_WEBVIEW_ID_APPLIED={}', changed)
+        for bad in ("", base * 2):
+            with self.assertRaises(RuntimeError):
+                overlay.macos_data_store_context(bad)
+
     def test_pinned_plugin_added_without_replacing_existing_packages(self):
         old = {"package": [package("tauri", "2.12.2")]}
         new = {"package": old["package"] + [package("tauri-plugin-wdio-webdriver", overlay.VERSION)]}

@@ -49,7 +49,10 @@ d = pathlib.Path(sys.argv[1])
 base = json.loads((d/"source/src-tauri/tauri.conf.json").read_text())
 windows = base["app"]["windows"]
 assert len(windows) == 1
-windows[0]["dataStoreIdentifier"] = list(secrets.token_bytes(16))
+assert "dataStoreIdentifier" not in windows[0]
+# The pinned Tauri codegen emits the wrong Rust type for a JSON array here.
+# The guarded test overlay assigns this 16-byte identity at runtime instead.
+(d/"test-webview-id.txt").write_text(secrets.token_hex(16) + "\n")
 config = {"productName": "GitEverything E2E", "identifier": "io.github.flowforever.giteverything.e2e.mac",
           "app": {"appDirectoriesOverride": str(d/"profile"), "windows": windows},
           "bundle": {"active": False},
@@ -57,6 +60,9 @@ config = {"productName": "GitEverything E2E", "identifier": "io.github.flowforev
 (d/"test-config.json").write_text(json.dumps(config, indent=2))
 PY
 cp "$GE_NATIVE_DIR/test-config.json" "$GE_E2E_OUTPUT_DIR/test-config.json"
+export GE_NATIVE_WEBVIEW_ID
+GE_NATIVE_WEBVIEW_ID=$(cat "$GE_NATIVE_DIR/test-webview-id.txt")
+printf '%s\n' "$GE_NATIVE_WEBVIEW_ID" > "$GE_E2E_OUTPUT_DIR/test-webview-id.txt"
 (
   cd "$overlay"
   pnpm install --frozen-lockfile
@@ -93,6 +99,7 @@ start_app() {
     sleep .2
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
+  grep -Fx "GE_NATIVE_WEBVIEW_ID_APPLIED=$GE_NATIVE_WEBVIEW_ID" "$GE_E2E_OUTPUT_DIR/app-$label.log"
 }
 test ! -e "$GE_NATIVE_PROFILE/settings.json"
 start_app fresh

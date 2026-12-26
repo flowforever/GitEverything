@@ -41,6 +41,13 @@ assert.equal(sha.stdout.trim(), report.sourceSha);
 assert.equal(instrumentation.sourceSha, report.sourceSha);
 assert.equal(instrumentation.instrumented, true);
 assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
+assert.equal(instrumentation.runtimeMacDataStoreIdentity, true);
+const webviewIdentity = readFileSync(path.join(out, "test-webview-id.txt"), "utf8").trim();
+assert.match(webviewIdentity, /^[0-9a-f]{32}$/);
+assert.equal(process.env.GE_NATIVE_WEBVIEW_ID, webviewIdentity);
+assert.ok(readFileSync(path.join(out, `app-${phase}.log`), "utf8")
+  .split(/\r?\n/).includes(`GE_NATIVE_WEBVIEW_ID_APPLIED=${webviewIdentity}`));
+report.runtimeMacDataStoreIdentityApplied = true;
 const git = (...args) => {
   const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
