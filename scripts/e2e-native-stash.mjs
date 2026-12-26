@@ -58,18 +58,64 @@ export async function testNativeStash({
     assert.equal(readFileSync(file, "utf8"), committed);
     assert.equal(git("status", "--porcelain"), "");
   };
+  const readHit = (using, value) =>
+    dom(`const using = ${JSON.stringify(using)}, locator = ${JSON.stringify(value)};
+      const node = using === "xpath"
+        ? document.evaluate(locator, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+        : document.querySelector(locator);
+      if (!node) return { ready: false, reason: "missing" };
+      const r = node.getBoundingClientRect(), style = getComputedStyle(node);
+      const x = Math.floor((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
+      const y = Math.floor((Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2);
+      const hit = document.elementFromPoint(x, y);
+      return {
+        ready: r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight &&
+          style.visibility === "visible" && style.pointerEvents !== "none" && !node.disabled &&
+          node.getAttribute("aria-disabled") !== "true" && !!hit && (hit === node || node.contains(hit)),
+        label: node.textContent?.trim().slice(0, 120),
+        hit: hit?.tagName, hitLabel: hit?.textContent?.trim().slice(0, 120),
+        rect: [r.x, r.y, r.width, r.height],
+      };`);
   const click = async (using, value) => {
-    // Real WebDriver element selection/click, not DOM-side state writes.
-    const id = await until(
-      async () => {
-        const result = await api("POST", "/element", { using, value });
-        return result?.["element-6066-11e4-a52e-4f735466cecf"];
-      },
-      "stash control " + value,
-      30000,
-    );
-    guard();
-    await api("POST", "/element/" + id + "/click", {});
+    // Do not click through a closing animation, toast or overlay. Wait for
+    // genuine hit-testing on the same selector that WebDriver will click.
+    // Retry ONLY a driver-reported intercepted click (no action dispatched).
+    // The fixture safety guard is checked again before each physical action.
+    let last;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await until(
+        async () => {
+          last = await readHit(using, value);
+          return last?.ready;
+        },
+        "visible hit-test for stash control " + value,
+        30000,
+      );
+      const result = await api("POST", "/element", { using, value });
+      const id = result?.["element-6066-11e4-a52e-4f735466cecf"];
+      assert.ok(id, "Missing real stash-control WebDriver element: " + value);
+      guard();
+      console.log(
+        "Native stash click",
+        JSON.stringify({ using, value, attempt, hit: last }),
+      );
+      try {
+        await api("POST", "/element/" + id + "/click", {});
+        return;
+      } catch (error) {
+        if (
+          attempt === 3 ||
+          !String(error.message).includes("element click intercepted")
+        )
+          throw new Error(
+            "Real stash click failed for " +
+              value +
+              ": " +
+              String(error.message),
+            { cause: error },
+          );
+      }
+    }
   };
   const branch = '//button[@aria-expanded and normalize-space(.)="main"]';
   const textButton = (name, scope = "") =>

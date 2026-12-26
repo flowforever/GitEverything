@@ -105,15 +105,21 @@ async function testOneNativeWorktree(
       `return Array.from(document.querySelectorAll('[data-work-tab][role="tab"]')).some(b=>b.getAttribute('data-work-tab')===${JSON.stringify(wanted)}&&b.getAttribute('aria-selected')==='true')`,
     );
   assert.equal(await isActive(tabId(repo)), true);
-  if (
-    !(await dom("return Boolean(document.querySelector('.ge-worktrees-page'))"))
-  ) {
-    await textButton("Worktrees");
-  }
-  await until(
-    () => dom("return Boolean(document.querySelector('.ge-worktrees-page'))"),
-    "actual Worktrees page",
-  );
+  // React Activity keeps hidden panels mounted. Mere DOM presence is not
+  // proof that the Worktrees tab is visible, especially after Stash returns
+  // to Changes. Require a rendered, non-empty page before its controls.
+  const visibleWorktrees = () =>
+    dom(`
+    return [...document.querySelectorAll(".ge-worktrees-page")].some(page => {
+      const r=page.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(page).visibility === "visible" &&
+        !page.closest("[hidden]") && page.getClientRects().length > 0;
+    });`);
+  const openWorktrees = async () => {
+    if (!(await visibleWorktrees())) await textButton("Worktrees");
+    await until(visibleWorktrees, "actual visible Worktrees page");
+  };
+  await openWorktrees();
   // The primary checkout must have a correctly disabled Remove action.
   // Inspect its exact row and its actual accessible reason, never attempt it.
   const primaryProtected = await until(
@@ -133,6 +139,16 @@ async function testOneNativeWorktree(
     "primary Worktree removal protected",
   );
   assert.equal(primaryProtected, true);
+  await until(
+    () =>
+      dom(`
+    const button=[...document.querySelectorAll(".ge-worktrees-page button")].find(b=>b.textContent.trim()==="New worktree" && b.getClientRects().length>0);
+    if(!button || button.disabled)return false;
+    const r=button.getBoundingClientRect(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+    return r.width>0 && r.height>0 && !!hit && (hit===button || button.contains(hit));
+  `),
+    "actual visible New worktree button hit target",
+  );
   await textButton("New worktree");
   await until(
     () =>
@@ -265,14 +281,7 @@ async function testOneNativeWorktree(
   );
   await click("css selector", "button[id=" + JSON.stringify(origTab) + "]");
   await until(() => isActive(tabId(repo)), "main Repository tab active");
-  if (
-    !(await dom("return Boolean(document.querySelector('.ge-worktrees-page'))"))
-  )
-    await textButton("Worktrees");
-  await until(
-    () => dom("return Boolean(document.querySelector('.ge-worktrees-page'))"),
-    "main Worktrees page",
-  );
+  await openWorktrees();
   const rowXPath =
     "//li[contains(concat(' ',normalize-space(@class),' '),' ge-worktree-row ')][.//button[@data-wt-page-path='" +
     rowPath +

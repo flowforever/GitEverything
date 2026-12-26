@@ -105,7 +105,7 @@ describe("E2E Git boundary contract", () => {
     ["Unstage", useUnstage, "git_unstage"],
   ] as const)(
     "%s sends exact checkout and paths offline, invalidating only mutable local reads",
-    async (_label, useMutation, command) => {
+    async (_label, useStageOrUnstage, command) => {
       const keys = [
         ...localKeys(repo),
         ...retainedKeys(repo),
@@ -119,7 +119,7 @@ describe("E2E Git boundary contract", () => {
         return undefined;
       });
       onlineManager.setOnline(false);
-      const h = renderHook(() => useMutation(repo), { wrapper });
+      const h = renderHook(() => useStageOrUnstage(repo), { wrapper });
       await act(async () => {
         await h.result.current.mutateAsync([file, "-literal.txt"]);
       });
