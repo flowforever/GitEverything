@@ -6,9 +6,23 @@ In **Tree** view, use **Collapse all directories** or **Expand all directories**
 
 In the Review toolbar, the **Open locally** folder icon opens a menu that separates **Main Worktree** and **MR Worktree**, shows each local path, and offers **Open in GitEverything** and **Open in VS Code** in both sections. Hover a truncated path to see it in full. If the MR Worktree has not been created yet, select an app and confirm the destination before creating and opening it.
 
+When the MR has one verified linked Worktree in your registered repositories,
+Conversation indicates **Local worktree linked**. It matches the source
+repository's full provider identity and exact branch; ambiguous or unknown
+matches are not automatically selected. In Changes, the separate collapsible
+**Local Changes** tree shows that checkout's uncommitted files. Open a file to
+read its **Staged** or **Unstaged** diff and choose **Back to MR changes** to
+return to the original remote comparison. Local file diffs do not carry MR
+comment anchors or staging controls. Opening an MR does not change the checkout;
+the local status refreshes while the detail is visible.
+
 Press **Cmd+R / Ctrl+R** to refresh the open MR. The current review stays on screen while fresh data loads.
 
 When you return to an open Review tab, the current section, selected file, and draft stay in place. A small spinner after the section tabs indicates background work. With GitLab, same-revision updates can appear in place. A changed comparison, such as a new commit or target branch, waits until the verified diff is ready; choose **Load new changes** to switch. If a refresh fails, use **Retry refresh** without leaving the page.
+
+![Local Changes in an MR, separate from the remote review tree (Vertical)](../assets/screenshots/mr-local-changes-vertical.webp)
+
+![Local Changes in an MR, separate from the remote review tree (Compact)](../assets/screenshots/mr-local-changes-compact.webp)
 
 ![The Changes diff and docked chat](../assets/screenshots/core-review-files-chat.webp)
 

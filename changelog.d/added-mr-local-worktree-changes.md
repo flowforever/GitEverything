@@ -1,0 +1,1 @@
+- MR Details automatically link a verified local Worktree and show its uncommitted files in a separate collapsible Local Changes tree, with read-only staged/unstaged diffs.

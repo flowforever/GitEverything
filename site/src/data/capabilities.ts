@@ -365,6 +365,11 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Pull requests & review",
+    label:
+      "Automatically match a local MR worktree and inspect staged or unstaged Local Changes separately from the remote review",
+  },
+  {
+    group: "Pull requests & review",
     label: "Inline review comments — reply, resolve, apply suggestions locally",
     highlight: true,
   },

@@ -20,6 +20,7 @@ export function conversationReads({
   files,
   diff,
   inlineDiscussion = false,
+  localChanges = false,
 }: {
   host: string;
   repoFullName: string;
@@ -30,6 +31,7 @@ export function conversationReads({
   files: PrDetails["files"];
   diff: string;
   inlineDiscussion?: boolean;
+  localChanges?: boolean;
 }) {
   const status: ForgeStatus = {
     provider: "gitlab",
@@ -153,6 +155,7 @@ export function conversationReads({
     isDraft: false,
     baseRefName: "master",
     headRefName: source,
+    headRepositoryPath: localChanges ? repoFullName : undefined,
     additions: files.reduce((sum, file) => sum + file.additions, 0),
     deletions: files.reduce((sum, file) => sum + file.deletions, 0),
     url,

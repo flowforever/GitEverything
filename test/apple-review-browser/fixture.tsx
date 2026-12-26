@@ -73,8 +73,14 @@ const aiReview = documentation && mode === "ai-review";
 const designChat = documentation && mode === "design-diff-chat";
 const designDiff = documentation && (mode === "design-diff" || designChat);
 const commits = documentation && mode === "commits";
+const localChanges = documentation && mode === "local-changes";
 const productionReview =
-  conversation || inlineDiscussion || aiReview || designDiff || commits;
+  conversation ||
+  inlineDiscussion ||
+  aiReview ||
+  designDiff ||
+  commits ||
+  localChanges;
 const section = aiReview
   ? "review"
   : conversation
@@ -91,6 +97,22 @@ const identity = {
 const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
+const localPath = "/fixture/project/.worktrees/local-review";
+const localFile = "src/local-only.ts";
+const localStatus = {
+  branch: {
+    name: source,
+    detached: false,
+    oid: headSha,
+    upstreamRemote: "origin",
+    upstreamBranch: source,
+  },
+  entries: [
+    { path: localFile, staged: "modified", unstaged: "modified" },
+    { path: "src/example.ts", staged: null, unstaged: "untracked" },
+  ],
+};
+
 if (docked || productionReview) {
   useDiffLayoutStore.setState({
     mrChatCollapsed: productionReview && !designChat,
@@ -151,6 +173,57 @@ installTransport({
         throw new Error("Unexpected fixture snapshot identity");
       return fixtureSnapshotComparison(path) as T;
     }
+    if (localChanges) {
+      if (
+        command === "repo_origin_path" &&
+        [repoPath, localPath].includes(String(args?.repoPath))
+      )
+        return {
+          path: identity.repoFullName,
+          host: identity.host,
+          authority: identity.host,
+          provider: "gitlab",
+        } as T;
+      if (command === "validate_repo" && args?.path === localPath)
+        return { root: localPath, name: "local-review" } as T;
+      if (
+        command === "git_worktree_list_user" &&
+        [repoPath, localPath].includes(String(args?.repoPath))
+      ) {
+        if (args?.prune !== false)
+          throw new Error("MR must read worktrees passively");
+        return [
+          {
+            path: localPath,
+            branch: source,
+            head: headSha,
+            isMain: false,
+            isDetached: false,
+            isLocked: false,
+            lockReason: "",
+            lastActivityMs: 0,
+          },
+        ] as T;
+      }
+      if (command === "git_status" && args?.repoPath === localPath)
+        return localStatus as T;
+      if (command === "git_diff_file") {
+        if (args?.repoPath !== localPath || args?.filePath !== localFile)
+          throw new Error("Local diff retargeted to another checkout");
+        return {
+          filePath: localFile,
+          text: `diff --git a/${localFile} b/${localFile}
+--- a/${localFile}
++++ b/${localFile}
+@@ -1 +1 @@
+-export const localValue = 0;
++export const localValue = ${args?.staged ? "1" : "2"};
+`,
+          isBinary: false,
+          isTruncated: false,
+        } as T;
+      }
+    }
     if (productionReview && conversationData.has(command))
       return conversationData.get(command) as T;
     if (documentation && command === "repo_origin_path")
@@ -203,7 +276,7 @@ const fixtureSettings = {
       ]
     : DEFAULT_SETTINGS.recentRepos,
 };
-if (railDemo) {
+if (railDemo || localChanges) {
   // Persist only a synthetic in-memory settings store: all host writes stay off.
   let stored: unknown = fixtureSettings;
   mockWindows("main");
@@ -330,6 +403,7 @@ const conversationData = productionReview
       files,
       diff: files.map(({ path }) => patch(path)).join(""),
       inlineDiscussion,
+      localChanges,
     })
   : new Map<string, unknown>();
 
