@@ -183,7 +183,7 @@ async function openSettingsFromRepositories(
   user: ReturnType<typeof userEvent.setup>,
 ) {
   await user.click(
-    screen.getByRole("button", { name: "More repository actions" }),
+    await screen.findByRole("button", { name: "More repository actions" }),
   );
   await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
 }
@@ -213,7 +213,9 @@ describe("App self-update removal", () => {
       screen.queryByRole("button", { name: /Install.*restart/ }),
     ).toBeNull();
     mounted.unmount();
-  });
+    // Seven hours of async virtual timers may require more than the default
+    // five seconds on shared CI runners; preserve the whole simulation.
+  }, 20_000);
 
   it("keeps Settings reachable without update check or download controls", async () => {
     const user = userEvent.setup();
