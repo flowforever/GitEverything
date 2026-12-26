@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import path from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { evaluateContract, validateAssertions } from "./run-e2e-contract.mjs";
 const repo = path.resolve("/example");
 const p = "src/test/contract.test.ts";
@@ -27,4 +29,11 @@ test("duplicate same-title assertions cannot pass", () => {
 test("unregistered assertion and false complete coverage are rejected", () => {
   assert.throws(() => validateAssertions({ ...registry, cases: [{ ...entry, coverage: "complete" }] }, [c]), /must not claim/);
   assert.throws(() => validateAssertions(registry, [{ ...c, candidate_evidence: [] }]), /Unregistered/);
+});
+
+test("the checked-in contract assertions are registered against real candidate files", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const actualRegistry = JSON.parse(readFileSync(path.join(root, "test/e2e/catalog/assertions.json"), "utf8"));
+  const actualCatalog = JSON.parse(readFileSync(path.join(root, "test/e2e/catalog/cases.json"), "utf8"));
+  validateAssertions(actualRegistry, actualCatalog.cases, p => existsSync(path.join(root, p)));
 });

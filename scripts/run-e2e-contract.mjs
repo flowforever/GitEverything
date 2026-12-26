@@ -26,7 +26,7 @@ export function validateAssertions(registry, cases, fileExists = () => true) {
     const seen = new Set();
     for (const a of entry.assertions) {
       assert.match(a.path, /^src\/test\/[a-zA-Z0-9_-]+\.test\.tsx?$/);
-      assert.ok(c.candidate_evidence.includes(a.path) && fileExists(a.path), "Unregistered/missing assertion path");
+      assert.ok(c.candidate_evidence.includes(a.path) && fileExists(a.path), "Unregistered/missing assertion path: " + entry.id + " " + a.path);
       assert.ok(a.title.trim() && !seen.has(a.path + "\0" + a.title), "Duplicate/empty assertion");
       seen.add(a.path + "\0" + a.title);
     }

@@ -633,7 +633,8 @@
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repo-list-worktrees.test.tsx",
-        "src/test/repository-folder-grid.test.ts"
+        "src/test/repository-folder-grid.test.ts",
+        "src/test/repo-list-reopen-rows.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -722,7 +723,9 @@
         "src/test/review-checkouts.test.ts",
         "src/test/mr-local-worktree.test.ts",
         "src/test/repository-folder-grid.test.ts",
-        "src/test/repository-document-tabs.test.tsx"
+        "src/test/repository-document-tabs.test.tsx",
+        "src/test/review-mr-link-tabs.test.tsx",
+        "src/test/mywork-existing-checkout.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
