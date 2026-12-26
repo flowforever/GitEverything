@@ -7,7 +7,11 @@ import { RepoList } from "@/features/repository/RepoList";
 import type { RecentRepo } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 
-export function RecentRepoList() {
+export function RecentRepoList({
+  titlebarSearchHost,
+}: {
+  titlebarSearchHost?: HTMLElement | null;
+} = {}) {
   const [aliasTarget, setAliasTarget] = useState<RecentRepo | null>(null);
   const [removeTarget, setRemoveTarget] = useState<RecentRepo | null>(null);
   const currentPath = useUiStore((state) => state.repoPath);
@@ -19,6 +23,7 @@ export function RecentRepoList() {
     >
       <RepoList
         workbench
+        titlebarSearchHost={titlebarSearchHost}
         fillHeight
         showWorktrees
         currentPath={currentPath}

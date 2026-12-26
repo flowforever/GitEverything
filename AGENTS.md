@@ -12,6 +12,18 @@ boundaries only.
 context: the standing brief and the repo playbook of conventions and gotchas.
 `CONTRIBUTING.md` holds the human conventions, `PRODUCT.md` the product intent.
 
+## Visual design is a binding requirement
+
+Read [`design.md`](design.md) before any new or modified UI. Its approved
+Vertical/Compact reference views, shared design tokens, alignment and compact
+layout rules are the visual contract for GitEverything. Every affected UI must
+be rendered from the real application and compared with the matching reference
+in both layouts (plus Horizontal regressions) before claiming completion. Do not
+replace visual verification with unit tests or screenshots of mockups. Preserve
+native drag regions, accessibility, data and permissions. Any intentional
+visual departure requires updated approval and reference; update affected help,
+README and bilingual manual screenshots in the same PR.
+
 ## Keep the public user manual in sync
 
 Every user-facing feature addition, behavior or UI change, fix that changes

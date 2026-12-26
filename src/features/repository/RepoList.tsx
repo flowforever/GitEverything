@@ -16,11 +16,19 @@ import {
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { MENU_HELD_ROW_CLASS } from "@/components/menu-held-row";
 import { PathText } from "@/components/path-text";
 import { ProviderIcon } from "@/components/provider-icon";
+import { RelativeTime } from "@/components/relative-time";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -35,12 +43,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import {
   clampHighlight,
   stepHighlight,
 } from "@/features/shortcuts/palette-highlight";
 import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { applyFrozenOrder, frozenPathKey } from "@/lib/frozen-order";
 import {
   forgeRepoUrl,
@@ -82,6 +92,7 @@ import {
   reviewDefaults,
   reviewOriginKey,
 } from "@/lib/settings/review-checkouts";
+import { parseableDate } from "@/lib/time";
 import { toastError, toastErrorWithNote } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { RepoWorktreeMenu } from "./RepoWorktreeMenu";
@@ -190,6 +201,7 @@ export function RepoList({
   fillHeight = false,
   showWorktrees = false,
   workbench = false,
+  titlebarSearchHost,
 }: {
   currentPath?: string | null;
   onOpened?: () => void;
@@ -198,6 +210,7 @@ export function RepoList({
   fillHeight?: boolean;
   showWorktrees?: boolean;
   workbench?: boolean;
+  titlebarSearchHost?: HTMLElement | null;
 }) {
   const t = useT();
   const settings = useSettings();
@@ -212,6 +225,7 @@ export function RepoList({
   const open = useOpenRepoByPath();
   const openWorktree = useOpenWorktree();
   const [filter, setFilter] = useState("");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [highlight, setHighlight] = useState(-1);
   const [openingPath, setOpeningPath] = useState<string | null>(null);
@@ -248,6 +262,12 @@ export function RepoList({
   );
   const listRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
+  // The owned toolbar container lands in its destination during child layout
+  // effects. React autoFocus on a detached input is too early; preserve the
+  // established repository-list keyboard entry point after it is attached.
+  useLayoutEffect(() => {
+    filterInputRef.current?.focus({ preventScroll: true });
+  }, []);
   const openHintId = useId();
 
   // On the welcome screen "show repositories" means "jump to the filter";
@@ -411,11 +431,12 @@ export function RepoList({
   );
   const filtered = ordered.filter(
     (r) =>
-      !q ||
-      r.name.toLowerCase().includes(q) ||
-      (r.alias ?? "").toLowerCase().includes(q) ||
-      r.path.toLowerCase().includes(q) ||
-      (ownerOf(r) ?? "").toLowerCase().includes(q),
+      (!workbench || !pinnedOnly || r.pinned === true) &&
+      (!q ||
+        r.name.toLowerCase().includes(q) ||
+        (r.alias ?? "").toLowerCase().includes(q) ||
+        r.path.toLowerCase().includes(q) ||
+        (ownerOf(r) ?? "").toLowerCase().includes(q)),
   );
 
   const sections = repositorySections(filtered, activity, Date.now());
@@ -663,44 +684,47 @@ export function RepoList({
             <span className="repositories-count">{filtered.length}</span>
           </div>
         )}
-        <div className={workbench ? "repositories-search" : undefined}>
-          {workbench && (
-            <MagnifyingGlassIcon className="size-3.5" aria-hidden />
-          )}
-          <Input
-            // the filter is the keyboard entry point of this surface
-            autoFocus
-            ref={filterInputRef}
-            autoComplete="off"
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setHighlight(-1);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              workbench ? "Search name, owner, or path" : "Filter repositories"
-            }
-            aria-label={t("Filter repositories")}
-            aria-keyshortcuts={shortcutAria(filterBinding)}
-            aria-describedby={openHintId}
-            role="combobox"
-            // The listbox is always rendered (the empty state lives inside it), and
-            // aria-expanded reflects popup visibility, not result count.
-            aria-expanded={true}
-            aria-controls={REPO_LISTBOX_ID}
-            aria-autocomplete="list"
-            aria-activedescendant={
-              highlightedPath ? repoOptionId(highlightedPath) : undefined
-            }
-            className={
-              workbench ? "repositories-search-input" : FILTER_INPUT_CLASS
-            }
-          />
-          {workbench && filterBinding && (
-            <kbd>{formatBinding(filterBinding)}</kbd>
-          )}
-        </div>
+        <WorkspaceToolbar host={workbench ? titlebarSearchHost : null}>
+          <div className={workbench ? "repositories-search" : undefined}>
+            {workbench && (
+              <MagnifyingGlassIcon className="size-3.5" aria-hidden />
+            )}
+            <Input
+              // the filter is the keyboard entry point of this surface
+              ref={filterInputRef}
+              autoComplete="off"
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setHighlight(-1);
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                workbench
+                  ? "Search name, owner, or path"
+                  : "Filter repositories"
+              }
+              aria-label={t("Filter repositories")}
+              aria-keyshortcuts={shortcutAria(filterBinding)}
+              aria-describedby={openHintId}
+              role="combobox"
+              // The listbox is always rendered (the empty state lives inside it), and
+              // aria-expanded reflects popup visibility, not result count.
+              aria-expanded={true}
+              aria-controls={REPO_LISTBOX_ID}
+              aria-autocomplete="list"
+              aria-activedescendant={
+                highlightedPath ? repoOptionId(highlightedPath) : undefined
+              }
+              className={
+                workbench ? "repositories-search-input" : FILTER_INPUT_CLASS
+              }
+            />
+            {workbench && filterBinding && (
+              <kbd>{formatBinding(filterBinding)}</kbd>
+            )}
+          </div>
+        </WorkspaceToolbar>
         <span
           id={openHintId}
           className={
@@ -714,6 +738,45 @@ export function RepoList({
           )}
         </span>
       </div>
+      {workbench && (
+        <div className="ge-repositories-filters">
+          <div
+            className="ge-work-overview-scopes"
+            role="group"
+            aria-label={t("Repository scope")}
+          >
+            {[false, true].map((value) => (
+              <button
+                type="button"
+                key={String(value)}
+                className={cn(
+                  "ge-overview-scope",
+                  pinnedOnly === value && "is-current",
+                )}
+                aria-pressed={pinnedOnly === value}
+                onClick={() => {
+                  recordDiagnostic("repository_scope_started");
+                  setPinnedOnly(value);
+                  setHighlight(-1);
+                  recordDiagnostic("repository_scope_selected");
+                }}
+              >
+                {t(value ? "Pinned" : "All repositories")}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {workbench && (
+        <div className="repositories-table-heading" aria-hidden>
+          <span>{t("Repository")}</span>
+          <span>{t("Local path")}</span>
+          <span>{t("Branch")}</span>
+          <span>{t("Worktrees")}</span>
+          <span>{t("Last opened")}</span>
+          <span>{t("Actions")}</span>
+        </div>
+      )}
       <ScrollArea
         className={cn(
           !workbench && LIST_VIEWPORT_CLASS,
@@ -1032,7 +1095,7 @@ function RepoRow({
                   <span aria-hidden>·</span>
                 </>
               )}
-              <PathText path={repo.path} />
+              <PathText path={repo.path} className="repositories-inline-path" />
             </span>
           ) : (
             <PathText
@@ -1055,13 +1118,38 @@ function RepoRow({
             </span>
           )}
         </span>
-        {workbench && (visibleBranch || hint) && (
+        {workbench && (
+          <PathText path={repo.path} className="repositories-path-column" />
+        )}
+        {workbench && (
           <span
             className="repositories-branch"
             title={hint ? reopenTitle(hint.name) : visibleBranch}
           >
-            <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{visibleBranch || hint?.name}</span>
+            {(visibleBranch || hint) && (
+              <GitBranchIcon aria-hidden className="size-3.5 shrink-0" />
+            )}
+            <span className="truncate">
+              {visibleBranch || hint?.name || "—"}
+            </span>
+          </span>
+        )}
+        {workbench && (
+          <span className="repositories-worktree-count">
+            {worktrees.isSuccess
+              ? worktrees.data.filter(
+                  (row) => !row.isMain && !isSessionBranchName(row.branch),
+                ).length
+              : "—"}
+          </span>
+        )}
+        {workbench && (
+          <span className="repositories-last-opened">
+            {parseableDate(repo.lastOpenedAt) ? (
+              <RelativeTime date={repo.lastOpenedAt} />
+            ) : (
+              "—"
+            )}
           </span>
         )}
         {repo.isFork && (

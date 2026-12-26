@@ -30,7 +30,7 @@ activity from Codex and Claude Code.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
   agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
   Open a checkout directly from Finder Services or the Windows Explorer folder menu.
-  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance.
+  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance or cycle them using the fixed top-left layout button. Vertical navigation has Quick search, grouped tabs, and persistent Help and Settings entries. MR and Repo detail, My Works and Repositories share a one-row workspace toolbar aligned with the content; duplicate window titles are removed.
   Floating vertical navigation, native interface typography, and compact review
   toolbars keep the workbench focused on your code. Customize the top-row
   Tools menu, and use Full file to see context around
@@ -49,7 +49,7 @@ activity from Codex and Claude Code.
 
 Use **Settings → Appearance → Workspace layout** to switch between Horizontal,
 Expanded vertical and Compact vertical tabs. The following screenshots are actual
-GitEverything views using synthetic repository and MR data.
+GitEverything views using synthetic repository and MR data. Development follows the [visual design contract](design.md), including the approved reference layouts.
 
 **Expanded vertical tabs**
 

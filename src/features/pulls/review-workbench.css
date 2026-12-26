@@ -1041,3 +1041,18 @@
   inset-block-start: 0.75rem;
   inset-block-end: auto;
 }
+
+/* Keep file identity and line counts together at the leading edge. Actions
+   remain aligned to the trailing edge even when the path is very short. */
+.review-continuous-file-header:has(.review-file-header-spacer) .diff-file-path {
+  flex: 0 1 auto;
+}
+.review-file-header-spacer {
+  flex: 1 0 0;
+}
+
+/* The diff surface is a card, not a rectangular child painted over it. */
+.ge-detail-row > .review-workbench-diff {
+  border-radius: var(--ge-panel-radius);
+  overflow: clip;
+}

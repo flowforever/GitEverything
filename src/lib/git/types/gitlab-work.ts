@@ -1,8 +1,17 @@
 import type { MyWorkItem } from "./forge-repos";
 
-export type GitLabWorkSection = "mine" | "team" | "mentioned" | "issues";
+export type GitLabWorkSection =
+  | "mine"
+  | "team"
+  | "mentioned"
+  | "issues"
+  | "assigned"
+  | "reviewing"
+  | "authored";
 export type MrListStatus = "open" | "merged" | "closed";
-export type WorkCategory = GitLabWorkSection | "todos";
+export type WorkCategory =
+  | Exclude<GitLabWorkSection, "assigned" | "reviewing" | "authored">
+  | "todos";
 export type WorkQueueId = WorkCategory | `custom:${string}`;
 
 export interface WorkCustomFilter {

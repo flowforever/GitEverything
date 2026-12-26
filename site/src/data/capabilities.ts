@@ -61,7 +61,7 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
-      "Floating vertical navigation, compact review toolbars, and direct workspace layout selection",
+      "Floating vertical navigation with Quick search, consistent review toolbars, and fixed top-left workspace layout selection",
   },
   {
     group: "Repository & workspace",

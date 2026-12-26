@@ -295,3 +295,92 @@
   border-color: var(--ge-line, var(--border));
   border-radius: var(--ge-control-radius, 0.5rem);
 }
+
+/* Match the My Works toolbar on full-width repository lists. Narrow embedded
+   list headers retain their compact layout. */
+.repo-pr-toolbar .repo-pr-segments {
+  box-sizing: border-box;
+  block-size: var(--ge-toolbar-height, 32px);
+  border: 1px solid transparent;
+}
+.repo-pr-toolbar .repo-pr-segments button {
+  min-block-size: calc(var(--ge-toolbar-height, 32px) - 6px);
+  block-size: calc(var(--ge-toolbar-height, 32px) - 6px);
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: calc(var(--ge-control-radius, 7px) - 2px);
+}
+.repo-pr-toolbar :is(input, button:not(.repo-pr-segments button)),
+.ge-repo-library-toolbar :is(input, button) {
+  box-sizing: border-box;
+  block-size: var(--ge-toolbar-height, 32px);
+  min-block-size: var(--ge-toolbar-height, 32px);
+  border-radius: var(--ge-control-radius, 7px);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.ge-history-list {
+  container-type: inline-size;
+  container-name: history-list;
+}
+.ge-history-row {
+  grid-template-columns: 64px minmax(0, 1fr) minmax(65px, 24%) minmax(44px, 12%);
+  min-height: 52px;
+}
+.ge-history-graph {
+  position: relative;
+  height: calc(100% + 16px);
+  margin-block: -8px;
+  align-self: stretch;
+  min-height: 36px;
+}
+@container history-list (max-width: 410px) {
+  .ge-history-row {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(45px, 23%);
+  }
+  .ge-history-date {
+    display: none;
+  }
+}
+
+.ge-history-overview {
+  border: 1px solid var(--ge-line);
+  border-radius: var(--ge-panel-radius);
+  background: var(--ge-surface);
+  margin: 0 8px 8px;
+}
+.ge-history-message {
+  padding: 10px;
+  border-radius: var(--ge-control-radius);
+  background: var(--ge-subtle);
+}
+.ge-history-file {
+  background: var(--ge-subtle);
+}
+
+.ge-history-columns {
+  display: grid;
+  flex: none;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(65px, 24%) minmax(44px, 12%);
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--ge-control-radius);
+  color: var(--muted-foreground);
+  background: var(--ge-subtle);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+@container history-list (max-width: 410px) {
+  .ge-history-columns {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(45px, 23%);
+    font-size: 0.625rem;
+  }
+}
+
+/* The panel's own scrollable diff must not paint over the rounded shell. */
+.repo-workbench .ge-repo-detail-pane {
+  overflow: clip;
+}

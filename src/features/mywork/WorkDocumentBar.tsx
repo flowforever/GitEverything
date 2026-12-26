@@ -1,5 +1,6 @@
 import {
   ArrowSquareOutIcon,
+  BookOpenIcon,
   CaretDownIcon,
   DotsThreeIcon,
   FolderIcon,
@@ -7,6 +8,7 @@ import {
   GitBranchIcon,
   KeyboardIcon,
   LinkIcon,
+  MagnifyingGlassIcon,
   TrayIcon,
   XIcon,
 } from "@phosphor-icons/react";
@@ -47,6 +49,7 @@ import {
 } from "@/features/agent-progress/activity";
 import { TitleBarUpdateReminder } from "@/features/updates/PreviewUpdateNotice";
 import { copyText } from "@/lib/clipboard";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { repoOriginPath } from "@/lib/git/api/repo";
 import { sameCheckout } from "@/lib/git/worktree-default-path";
 import { formatBinding, hasChordModifier, isMac } from "@/lib/hotkeys/binding";
@@ -201,6 +204,23 @@ export function useWorkTabNavigation(enabled: boolean, _vertical = false) {
 
 export const MR_WINDOW_DRAG_TYPE = "application/x-giteverything-mr-window";
 const DETACH_DRAG_THRESHOLD = 9;
+
+function openSidebarEntry(
+  action: "command-palette" | "show-help" | "open-settings",
+) {
+  recordDiagnostic(
+    action === "command-palette"
+      ? "workspace_search_started"
+      : action === "show-help"
+        ? "workspace_help_started"
+        : "workspace_settings_started",
+  );
+  recordDiagnostic(
+    dispatchAction(action)
+      ? "workspace_navigation_requested"
+      : "workspace_navigation_blocked",
+  );
+}
 
 const defaultTabBindings = effectiveBindings(undefined);
 export interface WorkDocumentBarProps {
@@ -836,7 +856,7 @@ export function WorkDocumentBar({
                 vertical && collapsed
                   ? "sr-only"
                   : vertical
-                    ? ""
+                    ? "min-w-0 truncate"
                     : "work-tab-fixed-label"
               }
             >
@@ -969,6 +989,33 @@ export function WorkDocumentBar({
       {!vertical && onSwitchLayout && (
         <WorkLayoutButton onClick={onSwitchLayout} />
       )}
+      {vertical && (
+        <button
+          type="button"
+          className="work-sidebar-search"
+          aria-label={t("Command palette")}
+          aria-keyshortcuts={shortcutAria(bindings.get("command-palette"))}
+          title={shortcutTitle(
+            t("Command palette"),
+            bindings.get("command-palette"),
+          )}
+          onClick={() => openSidebarEntry("command-palette")}
+        >
+          <MagnifyingGlassIcon className="size-4 shrink-0" aria-hidden />
+          {!collapsed && (
+            <>
+              <span className="min-w-0 flex-1 truncate text-left">
+                {t("Quick search")}
+              </span>
+              {bindings.get("command-palette") && (
+                <span className="work-sidebar-shortcut">
+                  {formatBinding(bindings.get("command-palette")!)}
+                </span>
+              )}
+            </>
+          )}
+        </button>
+      )}
       {vertical ? (
         <div
           className="work-vertical-fixed"
@@ -1001,6 +1048,11 @@ export function WorkDocumentBar({
         className={vertical ? "work-vertical-scroll" : "contents"}
         ref={vertical ? railRef : undefined}
       >
+        {vertical && !collapsed && (
+          <p className="work-sidebar-heading work-open-tabs-heading">
+            {t("Open tabs")}
+          </p>
+        )}
         <div
           ref={vertical ? undefined : railRef}
           role={vertical ? "tablist" : undefined}
@@ -1291,6 +1343,36 @@ export function WorkDocumentBar({
           )}
         </div>
       </div>
+      {vertical && (
+        <div className="work-vertical-footer">
+          <button
+            type="button"
+            className="work-sidebar-footer-button"
+            aria-label={t("Open user guide")}
+            title={shortcutTitle(
+              t("Open user guide"),
+              bindings.get("show-help"),
+            )}
+            onClick={() => openSidebarEntry("show-help")}
+          >
+            <BookOpenIcon className="size-4 shrink-0" aria-hidden />
+            {!collapsed && <span className="truncate">{t("User guide")}</span>}
+          </button>
+          <button
+            type="button"
+            className="work-sidebar-footer-button"
+            aria-label={t("Open settings")}
+            title={shortcutTitle(
+              t("Open settings"),
+              bindings.get("open-settings"),
+            )}
+            onClick={() => openSidebarEntry("open-settings")}
+          >
+            <GearIcon className="size-4 shrink-0" aria-hidden />
+            {!collapsed && <span className="truncate">{t("Settings")}</span>}
+          </button>
+        </div>
+      )}
       {vertical && !collapsed && onResizeRail && (
         <div
           role="separator"
@@ -1350,19 +1432,6 @@ export function WorkDocumentBar({
           Drop here to dock
         </div>
       )}
-      {!vertical && <TitleBarUpdateReminder />}
-      {!vertical && (
-        <button
-          type="button"
-          className="work-titlebar-more"
-          aria-label={t("Keyboard shortcuts")}
-          aria-keyshortcuts={shortcutAria(helpKey)}
-          title={`${shortcutTitle(t("Keyboard shortcuts"), helpKey)}${cycleHint ? ` · ${t("Switch tabs")}: ${cycleHint}` : ""}`}
-          onClick={() => dispatchAction("show-shortcuts")}
-        >
-          <KeyboardIcon className="size-4" aria-hidden />
-        </button>
-      )}
       {!vertical && (tabs.length > 0 || settingsTabOpen) && (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -1400,6 +1469,19 @@ export function WorkDocumentBar({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+      {!vertical && <TitleBarUpdateReminder />}
+      {!vertical && (
+        <button
+          type="button"
+          className="work-titlebar-more"
+          aria-label={t("Keyboard shortcuts")}
+          aria-keyshortcuts={shortcutAria(helpKey)}
+          title={`${shortcutTitle(t("Keyboard shortcuts"), helpKey)}${cycleHint ? ` · ${t("Switch tabs")}: ${cycleHint}` : ""}`}
+          onClick={() => dispatchAction("show-shortcuts")}
+        >
+          <KeyboardIcon className="size-4" aria-hidden />
+        </button>
       )}
     </div>
   );
@@ -1552,6 +1634,8 @@ export function VerticalWorkTitleBar({
   bindings,
   onSwitchLayout,
   dockDragActive,
+  workspaceHeaderKey,
+  onWorkspaceHeaderHost,
 }: {
   native: boolean;
   collapsed: boolean;
@@ -1559,12 +1643,54 @@ export function VerticalWorkTitleBar({
   bindings: ReadonlyMap<ActionId, string | null>;
   onSwitchLayout: () => void;
   dockDragActive: boolean;
+  workspaceHeaderKey?: string | null;
+  onWorkspaceHeaderHost?: (host: HTMLDivElement | null) => void;
 }) {
   const t = useT();
   const helpKey = bindings.get("show-shortcuts");
   const drag = native ? "" : undefined;
+  const titlebarRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const titlebar = titlebarRef.current;
+    const content = titlebar
+      ?.closest(".gd-desktop-shell")
+      ?.querySelector<HTMLElement>(".gd-desktop-content");
+    const toggle = titlebar?.querySelector<HTMLElement>(".work-layout-toggle");
+    if (!titlebar || !content || !toggle || !workspaceHeaderKey) return;
+    const measure = () => {
+      const visibleHeading = Array.from(
+        content.querySelectorAll<HTMLElement>("[data-workspace-toolbar-align]"),
+      ).find((el) => el.getClientRects().length > 0);
+      const left =
+        visibleHeading?.getBoundingClientRect().left ??
+        content.getBoundingClientRect().left + 8;
+      const style = getComputedStyle(titlebar);
+      const zoom = Number.parseFloat(style.zoom || "1") || 1;
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const available =
+        (left - toggle.getBoundingClientRect().right) / zoom - 2 * gap;
+      titlebar.style.setProperty(
+        "--work-titlebar-leading-space",
+        `${Math.max(native ? 12 : 0, available)}px`,
+      );
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(measure);
+    observer?.observe(content);
+    observer?.observe(titlebar);
+    observer?.observe(toggle);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [workspaceHeaderKey, native]);
   return (
     <header
+      ref={titlebarRef}
       className="work-vertical-chrome work-titlebar-tabs"
       data-titlebar={native || undefined}
       data-tauri-drag-region={drag}
@@ -1574,6 +1700,25 @@ export function VerticalWorkTitleBar({
           className="work-titlebar-lights"
           aria-hidden
           data-tauri-drag-region=""
+        />
+      )}
+      <WorkLayoutButton
+        current={collapsed ? "compact" : "vertical"}
+        onClick={onSwitchLayout}
+      />
+      {workspaceHeaderKey && (
+        <div
+          className="work-titlebar-leading-space"
+          aria-hidden
+          data-tauri-drag-region={drag}
+        />
+      )}
+      {workspaceHeaderKey && (
+        <div
+          key={workspaceHeaderKey}
+          data-workspace-header={workspaceHeaderKey}
+          ref={onWorkspaceHeaderHost}
+          className="work-titlebar-workspace-host"
         />
       )}
       <div
@@ -1594,10 +1739,6 @@ export function VerticalWorkTitleBar({
         </span>
       )}
       <TitleBarUpdateReminder />
-      <WorkLayoutButton
-        current={collapsed ? "compact" : "vertical"}
-        onClick={onSwitchLayout}
-      />
       <button
         type="button"
         className="work-titlebar-more"

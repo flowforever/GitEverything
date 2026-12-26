@@ -59,7 +59,6 @@ import {
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
 import { useNavHistoryActions } from "@/lib/hotkeys/nav-history-actions";
 import { useSideButtonNavigation } from "@/lib/hotkeys/side-buttons";
-import { useT } from "@/lib/i18n/runtime";
 import "@/lib/last-checkout/subscribe";
 import { ConnectWorkRepoDialog } from "@/features/mywork/ConnectWorkRepoDialog";
 import { RepositorySourcePanel } from "@/features/pulls/definition/RepositorySourcePanel";
@@ -78,7 +77,6 @@ import {
 } from "@/lib/settings/queries";
 import { type RepoTab, useUiStore } from "@/lib/stores/ui";
 import {
-  documentId,
   focusedRepositoryDocument,
   focusedRepositorySource,
   focusedWorkDocument,
@@ -95,7 +93,6 @@ const AGENT_HIDDEN: readonly RepoTab[] = ["agent"];
 const NOTHING_HIDDEN: readonly RepoTab[] = [];
 
 function App() {
-  const t = useT();
   const view = useUiStore((s) => s.view);
   const focusedDocument = useUiStore(focusedWorkDocument);
   const focusedRepository = useUiStore(focusedRepositoryDocument);
@@ -107,6 +104,8 @@ function App() {
   const closeableTab =
     sourceTabId ?? (view === "settings" ? SETTINGS_WORK_TAB_ID : focusedTab);
   const layout = useWorkTabLayout();
+  const [workspaceHeaderHost, setWorkspaceHeaderHost] =
+    useState<HTMLDivElement | null>(null);
   const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null);
   const [queueFlyoutHost, setQueueFlyoutHost] =
     useState<WorkQueueFlyoutHost | null>(null);
@@ -120,13 +119,6 @@ function App() {
     });
   }
 
-  const workTitle = useUiStore((state) => {
-    if (state.view !== "repo") return null;
-    const mr = state.workDocuments.documents.find(
-      (doc) => documentId(doc) === focusedDocument,
-    );
-    return mr ? `!${mr.number} ${mr.title}` : state.repoName;
-  });
   const documentConnection = useUiStore((s) => s.workDocumentConnection);
   const openSettings = useUiStore((s) => s.openSettings);
   const openMcpBrowse = useUiStore((s) => s.openMcpBrowse);
@@ -135,6 +127,21 @@ function App() {
   const openMyWork = useUiStore((s) => s.openMyWork);
   const toggleActivity = useUiStore((s) => s.toggleActivity);
   const repoPath = useUiStore((s) => s.repoPath);
+  // Key the receiving element by the visible document; a concealed Activity
+  // must not leave its previous controls in another document’s titlebar.
+  const workspaceHeaderKey =
+    !layout.vertical || sourceTabId
+      ? null
+      : view === "repo"
+        ? (focusedTab ?? repoPath)
+        : view === "mywork" || view === "welcome"
+          ? view
+          : null;
+  const titlebarHost =
+    workspaceHeaderKey &&
+    workspaceHeaderHost?.dataset.workspaceHeader === workspaceHeaderKey
+      ? workspaceHeaderHost
+      : null;
   const openRepoNotifications = useRepoNotificationsDialog((s) => s.open);
   const publishedNotificationsDraft = useNotificationsDraft((s) => s.signature);
   const clearNotificationsDraft = useNotificationsDraft((s) => s.clear);
@@ -475,13 +482,12 @@ function App() {
           <VerticalWorkTitleBar
             native={titleBar}
             collapsed={layout.railCollapsed}
-            title={
-              workTitle ??
-              (view === "settings" ? t("Settings") : appDisplayName)
-            }
+            title=""
             bindings={workTabBindings}
             onSwitchLayout={switchWorkTabLayout}
             dockDragActive={dragActive}
+            workspaceHeaderKey={workspaceHeaderKey}
+            onWorkspaceHeaderHost={setWorkspaceHeaderHost}
           />
         )}
         <div
@@ -536,7 +542,7 @@ function App() {
                   aria-labelledby="work-tab-repositories"
                   className="flex min-h-0 flex-1 flex-col"
                 >
-                  <WelcomeScreen />
+                  <WelcomeScreen titlebarHost={titlebarHost} />
                 </div>
               )}
               {/* Repository-scoped commands are still available in a Review tab.
@@ -544,7 +550,11 @@ function App() {
               {view === "repo" && focusedDocument !== null && (
                 <RepositoryView detailOnly actionsOnly />
               )}
-              <ReviewDocumentPanels focused={focusedDocument} moving={moving} />
+              <ReviewDocumentPanels
+                focused={focusedDocument}
+                moving={moving}
+                titlebarHost={titlebarHost}
+              />
               {view === "repo" && focusedDocument === null && (
                 <div
                   id={
@@ -564,7 +574,10 @@ function App() {
                     repoWindows.moving === focusedTab
                   }
                 >
-                  <RepositoryView key={focusedTab ?? "repository"} />
+                  <RepositoryView
+                    key={focusedTab ?? "repository"}
+                    titlebarHost={titlebarHost}
+                  />
                 </div>
               )}
               {view === "settings" && (
@@ -593,6 +606,7 @@ function App() {
                 >
                   <MyWorkScreen
                     active={view === "mywork"}
+                    titlebarHost={view === "mywork" ? titlebarHost : null}
                     verticalTabs={layout.vertical}
                     queueHost={queueHost}
                     mrStatus={queueStatus}

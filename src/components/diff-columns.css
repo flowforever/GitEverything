@@ -161,3 +161,36 @@
   .diff-line-new-placeholder {
   border-inline-start-color: transparent !important;
 }
+
+.ge-diff-sides {
+  display: grid;
+  grid-template-columns: var(--gd-diff-old-width) minmax(0, 1fr);
+  min-height: 20px;
+  margin: 4px 6px;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--ge-subtle);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.ge-diff-sides > span {
+  padding-inline: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gd-diff-columns
+  .diff-tailwindcss-wrapper
+  :is(td.diff-line-num, td.diff-line-old-num, td.diff-line-new-num) {
+  padding-inline-end: 5px;
+}
+.gd-diff-columns
+  .diff-tailwindcss-wrapper
+  :is(
+    td.diff-line-content,
+    td.diff-line-old-content,
+    td.diff-line-new-content
+  ) {
+  padding-inline-start: 5px;
+}

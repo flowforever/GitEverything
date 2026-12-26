@@ -312,9 +312,11 @@ describe("MR import navigation", () => {
     await userEvent.click(
       await screen.findByRole("link", { name: "@demo/sdk" }),
     );
-    expect(
-      await screen.findByRole("region", { name: `Source of ${packagePath}` }),
-    ).toHaveTextContent("return 42");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: `Source of ${packagePath}` }),
+      ).toHaveTextContent("return 42"),
+    );
     expect(bytes).toHaveBeenCalledWith("/repo", HEAD, packagePath, "origin");
     expect(
       screen.getByRole("button", { name: "File scope: All files" }),

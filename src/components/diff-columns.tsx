@@ -10,6 +10,7 @@ import { ResizeSeparator } from "@/components/resize-separator";
 import { DiffTextSearch } from "@/features/diff/DiffTextSearch";
 import { useDiffRowFocus } from "@/features/diff/row-focus";
 import { useSplitTextSelection } from "@/features/diff/split-text-selection";
+import { useT } from "@/lib/i18n/runtime";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
 import { useContainerWidth } from "@/lib/use-container-width";
 import "./diff-columns.css";
@@ -39,6 +40,7 @@ export function DiffColumns({
   focusIdentity?: string;
   unchanged?: boolean;
 }) {
+  const t = useT();
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const contentRef = useRef<HTMLDivElement>(null);
   useDiffRowFocus(contentRef, mode, focusIdentity);
@@ -77,6 +79,16 @@ export function DiffColumns({
     >
       {searchable && !parentSearch && (
         <DiffTextSearch contentRef={contentRef} />
+      )}
+      {mode === "split" && !unchanged && (
+        <div className="ge-diff-sides">
+          <span>
+            {t("Before")} · {t("Base version")}
+          </span>
+          <span>
+            {t("After")} · {t("Compared version")}
+          </span>
+        </div>
       )}
       <div ref={contentRef} data-gd-diff-row-focus className="min-w-0">
         <DiffSearchScope value={searchable || parentSearch}>

@@ -969,3 +969,37 @@ describe("pull request file tree", () => {
     expect(screen.queryByText(LONG_NAME)).not.toBeInTheDocument();
   });
 });
+
+it("filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter", async () => {
+  const files: PrTreeFile[] = [
+    { path: "src/first.ts", additions: 2, deletions: 0 },
+    { path: "docs/guide.md", sourceOnly: true },
+    { path: "README.md", additions: 1, deletions: 0 },
+  ];
+  const { update, onSelectPath } = mountRevealTree(files);
+  expect(
+    screen.getByRole("treeitem", { name: "docs", expanded: false }),
+  ).toBeVisible();
+  const input = screen.getByRole("textbox", { name: "Filter files by path" });
+  await userEvent.type(input, "guide");
+  expect(screen.getByRole("treeitem", { name: /guide.md/ })).toBeVisible();
+  expect(screen.queryByRole("treeitem", { name: /first.ts/ })).toBeNull();
+  expect(onSelectPath).not.toHaveBeenCalled();
+  await userEvent.clear(input);
+  expect(
+    screen.getByRole("treeitem", { name: "docs", expanded: false }),
+  ).toBeVisible();
+  await userEvent.type(input, "guide");
+  update({
+    effectivePath: "src/first.ts",
+    revealRequest: { path: "src/first.ts", id: 1 },
+  });
+  expect(input).toHaveValue("");
+  expect(screen.getByRole("treeitem", { name: /first.ts/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(
+    screen.getByRole("treeitem", { name: "docs", expanded: false }),
+  ).toBeVisible();
+});

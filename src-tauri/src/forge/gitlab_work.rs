@@ -23,6 +23,8 @@ const MAX_WATCHED_MRS: usize = 100;
 pub enum WorkSection {
     Mine,
     Authored,
+    Assigned,
+    Reviewing,
     Team,
     Mentioned,
     Issues,
@@ -262,6 +264,10 @@ fn scope_endpoints(
             format!("merge_requests?{base}&scope=created_by_me"),
         ],
         WorkSection::Authored => vec![format!("merge_requests?{base}&scope=created_by_me")],
+        WorkSection::Assigned => vec![format!("merge_requests?{base}&scope=assigned_to_me")],
+        WorkSection::Reviewing => vec![format!(
+            "merge_requests?{base}&scope=all&reviewer_username={viewer}"
+        )],
         WorkSection::Issues => vec![
             format!("issues?{base}&scope=created_by_me"),
             format!("issues?{base}&scope=assigned_to_me"),
@@ -1175,6 +1181,20 @@ mod tests {
         assert!(scopes[0].contains("scope=assigned_to_me"));
         assert!(scopes[1].contains("scope=all&reviewer_username=me"));
         assert!(scopes[2].contains("scope=created_by_me"));
+    }
+
+    #[test]
+    fn individual_personal_scopes_do_not_union_other_requests() {
+        for (section, query) in [
+            (WorkSection::Assigned, "scope=assigned_to_me"),
+            (WorkSection::Reviewing, "scope=all&reviewer_username=alice%2Bdev"),
+            (WorkSection::Authored, "scope=created_by_me"),
+        ] {
+            let scopes = scope_endpoints(section, &[], "alice+dev", MrListStatus::Merged).unwrap();
+            assert_eq!(scopes.len(), 1);
+            assert!(scopes[0].ends_with(query), "{}", scopes[0]);
+            assert!(scopes[0].contains("state=merged"));
+        }
     }
 
     #[test]

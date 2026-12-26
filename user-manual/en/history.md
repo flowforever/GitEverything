@@ -10,7 +10,7 @@ Repository tabs open directly into their content without a separate descriptive 
 
 For a repository tab that shows a list and detail side by side, drag the divider to adjust the list width. You can also focus the divider and use the Left and Right arrow keys. Full-width views do not show a divider.
 
-Select a branch and search commits in **History**. Open a commit to see its author, message, and files; select a file for that commit's diff. In supported file views, open **Blame** to trace a line back to its commit.
+Select a branch and search commits in **History**. The graph connects exact Git parents present in the loaded history; a dashed continuation indicates a parent outside the visible results. Select a commit to see its author, message, changed files, and parent commits in the right-hand **Commit details** panel. Click **Open commit changes** or a changed file to open the Diff, then **Back to commit details** to return. In supported file views, open **Blame** to trace a line back to its commit.
 
 
 Commit and stash diffs use the same gutter marker: the first change is marked by default, click a row to focus it, and use the arrows or Space / Shift+Space from the code area to navigate changes in the file.

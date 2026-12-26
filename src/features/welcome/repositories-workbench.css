@@ -349,3 +349,75 @@
     flex-wrap: wrap;
   }
 }
+
+.repositories-library {
+  container-type: inline-size;
+  container-name: repo-library;
+}
+.ge-repositories-filters {
+  padding: 0 12px 8px;
+}
+.repositories-table-heading {
+  display: none;
+}
+.repositories-path-column,
+.repositories-worktree-count,
+.repositories-last-opened {
+  display: none;
+}
+@container repo-library (min-width: 43rem) {
+  .repositories-table-heading {
+    display: grid;
+    grid-template-columns: 30px minmax(100px, 1.2fr) minmax(0, 1.4fr) minmax(
+        80px,
+        0.8fr
+      ) 68px 86px 14px 14px 38px;
+    gap: 8px;
+    padding: 8px 14px;
+    background: var(--ge-subtle);
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    font-size: 0.625rem;
+    font-weight: 650;
+  }
+  .repositories-table-heading > span:first-child {
+    grid-column: span 2;
+  }
+  .repositories-table-heading > span:last-child {
+    grid-column: 7 / -1;
+    text-align: end;
+  }
+  .repositories-entry {
+    display: grid;
+    grid-template-columns: 30px minmax(100px, 1.2fr) minmax(0, 1.4fr) minmax(
+        80px,
+        0.8fr
+      ) 68px 86px 14px 14px;
+    gap: 8px;
+  }
+  .repositories-entry-info {
+    min-width: 0;
+  }
+  .repositories-inline-path {
+    display: none;
+  }
+  .repositories-path-column {
+    display: block;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .repositories-worktree-count,
+  .repositories-last-opened {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+  }
+  .repositories-branch {
+    color: var(--primary);
+    max-width: none;
+  }
+}

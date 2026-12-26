@@ -28,17 +28,19 @@ const page = params.get("page") ?? "mywork";
 const mode = params.get("layout") ?? "vertical";
 const docs = params.has("docs");
 const settingsPanel =
-  ([
-    "general",
-    "appearance",
-    "keyboard",
-    "about",
-    "ai",
-    "mcp-servers",
-    "commands",
-    "automations",
-    "agent-integrations",
-  ] as const).find((panel) => panel === params.get("panel")) ?? "appearance";
+  (
+    [
+      "general",
+      "appearance",
+      "keyboard",
+      "about",
+      "ai",
+      "mcp-servers",
+      "commands",
+      "automations",
+      "agent-integrations",
+    ] as const
+  ).find((panel) => panel === params.get("panel")) ?? "appearance";
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   autoCheckUpdates: false,
@@ -91,6 +93,7 @@ else store.openRepositories();
 
 function Fixture() {
   const layout = useWorkTabLayout();
+  const [titlebarHost, setTitlebarHost] = useState<HTMLDivElement | null>(null);
   const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null);
   const [queueFlyoutHost, setQueueFlyoutHost] =
     useState<WorkQueueFlyoutHost | null>(null);
@@ -112,7 +115,11 @@ function Fixture() {
                 <VerticalWorkTitleBar
                   native={false}
                   collapsed={layout.railCollapsed}
-                  title="GitEverything"
+                  title=""
+                  workspaceHeaderKey={
+                    page === "mywork" || page === "repositories" ? page : null
+                  }
+                  onWorkspaceHeaderHost={setTitlebarHost}
                   bindings={new Map()}
                   onSwitchLayout={layout.cycleLayout}
                   dockDragActive={false}
@@ -141,9 +148,12 @@ function Fixture() {
                   {page === "mywork" ? (
                     <MyWorkScreen
                       active={true}
+                      titlebarHost={layout.vertical ? titlebarHost : null}
                       verticalTabs={layout.vertical}
                       queueHost={queueHost}
-                      queuePicker={layout.railCollapsed || layout.queuesCollapsed}
+                      queuePicker={
+                        layout.railCollapsed || layout.queuesCollapsed
+                      }
                     />
                   ) : page === "settings" ? (
                     <SettingsScreen
@@ -155,20 +165,25 @@ function Fixture() {
                   ) : page === "help" ? (
                     <HelpScreen />
                   ) : (
-                    <WelcomeScreen />
+                    <WelcomeScreen
+                      titlebarHost={layout.vertical ? titlebarHost : null}
+                    />
                   )}
                 </div>
               </div>
-              {docs && layout.vertical && layout.railCollapsed && queueFlyoutHost && (
-                <WorkQueuesFlyout
-                  host={queueFlyoutHost}
-                  status="open"
-                  onSelect={(category) => {
-                    useUiStore.getState().setWorkCategory(category);
-                    useUiStore.getState().openMyWork();
-                  }}
-                />
-              )}
+              {docs &&
+                layout.vertical &&
+                layout.railCollapsed &&
+                queueFlyoutHost && (
+                  <WorkQueuesFlyout
+                    host={queueFlyoutHost}
+                    status="open"
+                    onSelect={(category) => {
+                      useUiStore.getState().setWorkCategory(category);
+                      useUiStore.getState().openMyWork();
+                    }}
+                  />
+                )}
               {docs && (
                 <ShortcutsDialog
                   open={shortcutsOpen}

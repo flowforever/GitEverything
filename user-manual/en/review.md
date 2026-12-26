@@ -75,6 +75,8 @@ If a file exceeds the Full file comparison limit, Review shows one read-only sou
 
 If a changed GitLab file’s diff was not loaded with the merge request, open the file to automatically compare the MR’s verified base and head versions. This can happen with generated files or when the merge request’s combined patch hits its size limit. The file list fills in verified line counts as each patch becomes available; a dash means the counts aren’t known yet. The recovered Diff can still show changes when Full file can only show one source version at a time. Only the selected file is loaded; the app does not change your checkout. If the comparison cannot be loaded or safely displayed, use **MR Link** to check the file in GitLab.
 
+Use **Filter files by path** above the file tree to narrow the current Changes or All files list without changing the open file. Matching folders expand while filtering; clearing the filter restores your folder state. Locate current file clears a filter and reveals the selected path.
+
 In **Conversation**, supported GitLab discussion image attachments load inline through your existing GitLab CLI sign-in. This requires GitLab 17.4 or newer and access to the project upload; unavailable or oversized images show a reason. No repository checkout is changed.
 
 ## Review keyboard controls

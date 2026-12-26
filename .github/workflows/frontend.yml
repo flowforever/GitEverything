@@ -98,6 +98,8 @@ jobs:
           GE_DESKTOP_CAPTURE_DIR: ${{ runner.temp }}/giteverything-visuals/desktop
           APPLE_REPO_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/repo
           GE_REVIEW_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/review
+          GE_TITLEBAR_CONFIRM_DIR: ${{ runner.temp }}/giteverything-visuals/confirmed-layouts
+          GE_DESIGN_DIFF_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/confirmed-layouts
           GE_DESKTOP_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/desktop
           APPLE_REPO_DOCS_DIR: ${{ runner.temp }}/giteverything-visuals/docs/repo
           GE_REVIEW_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/review

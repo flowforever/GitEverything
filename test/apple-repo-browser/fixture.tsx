@@ -16,8 +16,11 @@ import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
 import { DiffViewer } from "@/features/diff/DiffViewer";
-import { CommitDetailView } from "@/features/history/CommitDetailView";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
+import {
+  type HistoryChangesSelection,
+  HistoryWorkspaceDetail,
+} from "@/features/history/HistoryWorkspaceDetail";
 import {
   VerticalWorkTitleBar,
   WorkDocumentBar,
@@ -90,17 +93,21 @@ if (docs) {
   });
 }
 
-function Fixture() {
+function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   const tab = useUiStore((state) => state.repoTab);
   const commit = useUiStore((state) => state.selectedCommitHash);
   const selectedFile = useUiStore((state) => state.selectedFile);
   const [highlight, setHighlight] = useState<AgentFollowHighlight | null>(null);
+  const [historyChanges, setHistoryChanges] =
+    useState<HistoryChangesSelection | null>(null);
+  const historyDiffOpen = historyChanges?.hash === commit && !!commit;
+
   return (
     <main
       className="repo-workbench flex h-full min-h-0 flex-col"
       data-docs-repo-tab={docs ? tab : undefined}
-      data-docs-selected-file={docs ? selectedFile?.path ?? "" : undefined}
-      data-docs-selected-commit={docs ? commit ?? "" : undefined}
+      data-docs-selected-file={docs ? (selectedFile?.path ?? "") : undefined}
+      data-docs-selected-commit={docs ? (commit ?? "") : undefined}
     >
       <RepoWorkbenchTabs
         repoPath={repo}
@@ -116,7 +123,12 @@ function Fixture() {
           openAutomationHistory: () => undefined,
         }}
         renderHeader={(tools, navigation) => (
-          <RepoHeader repoPath={repo} tools={tools} navigation={navigation} />
+          <RepoHeader
+            repoPath={repo}
+            tools={tools}
+            navigation={navigation}
+            titlebarHost={titlebarHost}
+          />
         )}
       />
       <section className="repo-workbench-split flex min-h-0 flex-1">
@@ -129,8 +141,12 @@ function Fixture() {
                 onFollowHighlight={setHighlight}
               />
             </aside>
-            <div className="min-h-0 min-w-0 flex-1">
-              <DiffViewer repoPath={repo} followHighlight={highlight} />
+            <div className="ge-repo-detail-pane min-h-0 min-w-0 flex-1">
+              <DiffViewer
+                repoPath={repo}
+                followHighlight={highlight}
+                browsingRows={docs ? null : undefined}
+              />
             </div>
           </>
         ) : tab === "pulls" ? (
@@ -141,12 +157,20 @@ function Fixture() {
           <RepoWorktreesPage repoPath={repo} />
         ) : tab === "history" ? (
           <>
-            <aside className="ge-repo-list-pane flex min-h-0 w-[45%] flex-col">
+            <aside
+              className={`ge-repo-list-pane flex min-h-0 flex-col ${historyDiffOpen ? "w-[32%]" : "w-[64%]"}`}
+            >
               <HistoryPanel repoPath={repo} />
             </aside>
-            {docs && commit && (
-              <div className="min-h-0 min-w-0 flex-1">
-                <CommitDetailView repoPath={repo} hash={commit} />
+            {commit && (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <HistoryWorkspaceDetail
+                  repoPath={repo}
+                  hash={commit}
+                  currentHash={commit}
+                  changes={historyChanges}
+                  onChange={setHistoryChanges}
+                />
               </div>
             )}
           </>
@@ -161,13 +185,16 @@ function Fixture() {
 }
 function DocsShell() {
   const layout = useWorkTabLayout();
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
     <PanelPortalBoundary>
       <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
         <VerticalWorkTitleBar
           native={false}
           collapsed={layout.railCollapsed}
-          title="GitEverything"
+          title=""
+          workspaceHeaderKey="fixture-repo"
+          onWorkspaceHeaderHost={setHost}
           bindings={new Map()}
           onSwitchLayout={layout.cycleLayout}
           dockDragActive={false}
@@ -184,7 +211,7 @@ function DocsShell() {
             onToggleQueues={layout.toggleQueues}
           />
           <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-            <Fixture />
+            <Fixture titlebarHost={host} />
           </div>
         </div>
       </div>
@@ -194,8 +221,6 @@ function DocsShell() {
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <TooltipProvider>
-      {docs ? <DocsShell /> : <Fixture />}
-    </TooltipProvider>
+    <TooltipProvider>{docs ? <DocsShell /> : <Fixture />}</TooltipProvider>
   </QueryClientProvider>,
 );

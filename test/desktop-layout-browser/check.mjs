@@ -208,7 +208,10 @@ try {
   async function waitForCompositor(surface) {
     const first = await evaluate(compositorState);
     let last = first;
-    const brief = ({signature, ...state}) => ({...state, signatureLength:signature.length});
+    const brief = ({ signature, ...state }) => ({
+      ...state,
+      signatureLength: signature.length,
+    });
     let settled;
     try {
       settled = await until(async () => {
@@ -220,22 +223,37 @@ try {
         })()`);
         const [a, b] = frames;
         last = b;
-        return a.snapshotSafe && b.snapshotSafe && a.finite.length === 0 && b.finite.length === 0 && a.signature === b.signature && b;
+        return (
+          a.snapshotSafe &&
+          b.snapshotSafe &&
+          a.finite.length === 0 &&
+          b.finite.length === 0 &&
+          a.signature === b.signature &&
+          b
+        );
       }, `${surface} compositor idle`);
     } catch (error) {
-      throw new Error(`${surface} did not settle: ${JSON.stringify(brief(last))}`, {cause:error});
+      throw new Error(
+        `${surface} did not settle: ${JSON.stringify(brief(last))}`,
+        { cause: error },
+      );
     }
     assert.ok(settled.snapshotSafe, JSON.stringify(brief(settled)));
     assert.deepEqual(settled.finite, []);
-    console.log(`${surface}: navigation compositor ${JSON.stringify(brief(first))} -> ${JSON.stringify(brief(settled))}`);
+    console.log(
+      `${surface}: navigation compositor ${JSON.stringify(brief(first))} -> ${JSON.stringify(brief(settled))}`,
+    );
   }
 
   const captureDir = process.env.GE_DESKTOP_CAPTURE_DIR;
   if (captureDir) await mkdir(captureDir, { recursive: true });
   for (const [surface, layout, width, height, dark] of [
+    ["mywork", "horizontal", 1440, 900, false],
     ["mywork", "vertical", 1440, 900, false],
+    ["mywork", "compact", 1440, 900, false],
     ["mywork", "compact", 1024, 768, false],
     ["repositories", "vertical", 1440, 900, false],
+    ["repositories", "compact", 1440, 900, false],
     ["settings", "vertical", 1440, 900, false],
     ["settings", "compact", 1024, 768, true],
     ["help", "horizontal", 1024, 768, false],
@@ -264,7 +282,13 @@ try {
       );
     }
     if (surface === "repositories") {
-      await until(() => evaluate(`!!document.querySelector('ul[aria-label="All worktrees"]') && document.querySelector('ul[aria-label="All worktrees"]').textContent.includes("feat/nav")`), "actual linked Worktree row");
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('ul[aria-label="All worktrees"]') && document.querySelector('ul[aria-label="All worktrees"]').textContent.includes("feat/nav")`,
+          ),
+        "actual linked Worktree row",
+      );
     }
     if (surface === "settings") {
       await until(
@@ -293,7 +317,7 @@ try {
         const status = [...header.querySelectorAll('.work-status-switch button')].filter(shown);
         const search = [...header.querySelectorAll('[data-work-filter]')].filter(shown);
         const queues = [...header.querySelectorAll('select[aria-label="Work queues"]')].filter(shown);
-        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header) };
+        return { status:status.map(inspect), search:search.map(inspect), queues:queues.map(inspect), header:inspect(header), unified:[...header.querySelectorAll(".ge-workbench-control")].filter(shown).map(inspect) };
       })()`);
       const noOverlap = (boxes) =>
         boxes.every((a, i) =>
@@ -336,6 +360,13 @@ try {
           "only one visible My Work filter",
         );
         assert.equal(controls.queues.length, layout === "compact" ? 1 : 0);
+        assert.ok(controls.unified.length >= 7, JSON.stringify(controls));
+        assert.ok(
+          controls.unified.every(
+            (control) => Math.abs(control.height - 32) < 1,
+          ),
+          JSON.stringify(controls.unified),
+        );
         const boxes = [
           ...controls.status,
           ...controls.search,
@@ -394,6 +425,79 @@ try {
       assert.equal(geometry.railBorder, "0px");
       assert.notEqual(geometry.railRadius, "0px");
     } else assert.equal(geometry.rail, null);
+    const titlebarControls = await evaluate(`(() => {
+      const toggle = document.querySelector(".work-layout-toggle");
+      const keyboard = document.querySelector('.work-titlebar-tabs button[aria-label="Keyboard shortcuts"]');
+      const t = toggle.getBoundingClientRect(), k = keyboard.getBoundingClientRect();
+      return { right:innerWidth-t.right, x:t.x, y:t.y, keyboardX:k.x, keyboardRight:innerWidth-k.right };
+    })()`);
+    assert.ok(
+      Math.abs(titlebarControls.x - 12) <= 1,
+      JSON.stringify(titlebarControls),
+    );
+    assert.ok(
+      Math.abs(titlebarControls.keyboardRight - 12) <= 1,
+      JSON.stringify(titlebarControls),
+    );
+    assert.ok(
+      titlebarControls.x < titlebarControls.keyboardX,
+      JSON.stringify(titlebarControls),
+    );
+    if (
+      layout !== "horizontal" &&
+      (surface === "mywork" || surface === "repositories")
+    ) {
+      const alignment = await evaluate(`(() => {
+        const anchor = document.querySelector("[data-workspace-toolbar-align]");
+        const host = document.querySelector(".work-titlebar-workspace-host");
+        const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues']");
+        return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent};
+      })()`);
+      assert.ok(
+        Math.abs(alignment.heading - alignment.host) <= 1,
+        JSON.stringify(alignment),
+      );
+      assert.ok(
+        alignment.first >= alignment.host - 1,
+        JSON.stringify(alignment),
+      );
+      assert.equal(alignment.title, "");
+      console.log("Aligned titlebar: " + JSON.stringify(alignment));
+      if (layout === "vertical") {
+        await evaluate(
+          `(() => {const rail=document.querySelector('[role="separator"][aria-label="Resize sidebar"]'); rail.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true,cancelable:true}));})()`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `(() => { const anchor=document.querySelector("[data-workspace-toolbar-align]"); const host=document.querySelector(".work-titlebar-workspace-host"); return anchor.getBoundingClientRect().left >= ${alignment.heading + 7} && Math.abs(anchor.getBoundingClientRect().left-host.getBoundingClientRect().left)<1;})()`,
+            ),
+          "titlebar follows sidebar resize",
+        );
+        await evaluate(
+          `(() => {const rail=document.querySelector('[role="separator"][aria-label="Resize sidebar"]'); rail.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true,cancelable:true}));})()`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `(() => { const anchor=document.querySelector("[data-workspace-toolbar-align]"); const host=document.querySelector(".work-titlebar-workspace-host"); return Math.abs(anchor.getBoundingClientRect().left-${alignment.heading})<1 && Math.abs(anchor.getBoundingClientRect().left-host.getBoundingClientRect().left)<1;})()`,
+            ),
+          "titlebar alignment restored",
+        );
+      }
+    }
+    if (layout !== "horizontal") {
+      const rail = await evaluate(`(() => {
+        const search = document.querySelector(".work-sidebar-search");
+        const footer = document.querySelector(".work-vertical-footer");
+        const queues = document.querySelector(".work-sidebar-queues");
+        return { search:!!search, footer:!!footer, queueTransparent:!queues || getComputedStyle(queues).backgroundColor === "rgba(0, 0, 0, 0)" };
+      })()`);
+      assert.ok(
+        rail.search && rail.footer && rail.queueTransparent,
+        JSON.stringify(rail),
+      );
+    }
     assert.equal(geometry.headerBorder, "0px");
     assert.ok(!geometry.uiFont.includes("JetBrains"), geometry.uiFont);
     console.log(
@@ -402,7 +506,7 @@ try {
   }
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
   if (docsDir) {
-    await mkdir(docsDir, {recursive:true});
+    await mkdir(docsDir, { recursive: true });
     const settingCases = [
       ["general", "General", "App behavior"],
       ["keyboard", "Keyboard", "Filter shortcuts"],
@@ -415,44 +519,122 @@ try {
     ];
     async function docsNavigate(query) {
       const url = fixture + query;
-      await send("Emulation.setDeviceMetricsOverride", {width:1440,height:900,deviceScaleFactor:1,mobile:false});
-      const result = await send("Page.navigate", {url});
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const result = await send("Page.navigate", { url });
       assert.ok(!result.errorText, result.errorText);
-      await until(() => evaluate(`document.fonts.status === "loaded" && location.href === ${JSON.stringify(url)} && !!document.querySelector(".gd-desktop-content")`), `documentation fixture ${query}`);
+      await until(
+        () =>
+          evaluate(
+            `document.fonts.status === "loaded" && location.href === ${JSON.stringify(url)} && !!document.querySelector(".gd-desktop-content")`,
+          ),
+        `documentation fixture ${query}`,
+      );
     }
     async function docsCapture(name) {
       await waitForCompositor(name);
-      const screenshot = await send("Page.captureScreenshot", {format:"png",captureBeyondViewport:false});
-      await writeFile(path.join(docsDir, name + ".png"), Buffer.from(screenshot.data,"base64"));
+      const screenshot = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await writeFile(
+        path.join(docsDir, name + ".png"),
+        Buffer.from(screenshot.data, "base64"),
+      );
     }
     for (const [panel, heading, anchor] of settingCases) {
-      await docsNavigate(`?page=settings&layout=vertical&panel=${panel}&docs=settings`);
-      await until(() => evaluate(`document.querySelector(".gd-desktop-content h1")?.textContent === ${JSON.stringify(heading)} && (document.querySelector(".gd-desktop-content main")?.innerText.includes(${JSON.stringify(anchor)}) || !!document.querySelector('[aria-label="Filter shortcuts"]'))`), `actual ${heading} settings controls`);
+      await docsNavigate(
+        `?page=settings&layout=vertical&panel=${panel}&docs=settings`,
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector(".gd-desktop-content h1")?.textContent === ${JSON.stringify(heading)} && (document.querySelector(".gd-desktop-content main")?.innerText.includes(${JSON.stringify(anchor)}) || !!document.querySelector('[aria-label="Filter shortcuts"]'))`,
+          ),
+        `actual ${heading} settings controls`,
+      );
       if (panel === "about") {
-        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("0.15.100") && document.querySelector(".gd-desktop-content main").innerText.includes("git 2.49.0") && document.querySelector(".gd-desktop-content main").innerText.includes("Automatic update check frequency") && [...document.querySelectorAll(".gd-desktop-content main button")].some(e=>e.textContent.trim()==="Check for updates")`), "synthetic tooling and app version loaded");
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector(".gd-desktop-content main").innerText.includes("0.15.100") && document.querySelector(".gd-desktop-content main").innerText.includes("git 2.49.0") && document.querySelector(".gd-desktop-content main").innerText.includes("Automatic update check frequency") && [...document.querySelectorAll(".gd-desktop-content main button")].some(e=>e.textContent.trim()==="Check for updates")`,
+            ),
+          "synthetic tooling and app version loaded",
+        );
       }
       if (panel === "agent-integrations") {
-        await until(() => evaluate(`document.querySelector(".gd-desktop-content main").innerText.includes("Claude Code") && [...document.querySelectorAll(".gd-desktop-content main button")].filter(e=>e.textContent.trim()==="Disconnect").length === 2`), "real connected-agent controls");
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector(".gd-desktop-content main").innerText.includes("Claude Code") && [...document.querySelectorAll(".gd-desktop-content main button")].filter(e=>e.textContent.trim()==="Disconnect").length === 2`,
+            ),
+          "real connected-agent controls",
+        );
       }
       if (panel === "commands") {
-        await evaluate(`[...document.querySelectorAll(".gd-desktop-content main button")].find(e=>e.textContent.trim()==="Add command")?.click()`);
-        await until(() => evaluate(`!!document.querySelector('[role="dialog"]')`), "actual Add command dialog");
+        await evaluate(
+          `[...document.querySelectorAll(".gd-desktop-content main button")].find(e=>e.textContent.trim()==="Add command")?.click()`,
+        );
+        await until(
+          () => evaluate(`!!document.querySelector('[role="dialog"]')`),
+          "actual Add command dialog",
+        );
       }
       await docsCapture(`settings-${panel}`);
     }
     await docsNavigate("?page=repositories&layout=compact&docs=flyout");
-    await until(() => evaluate(`!!document.querySelector('.work-queue-flyout-anchor') && !!document.querySelector('ul[aria-label="All worktrees"]')`), "actual compact queue anchor and repository data");
-    const point = await evaluate(`(() => { const r=document.querySelector('.work-queue-flyout-anchor').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
-    await send("Input.dispatchMouseEvent", {type:"mouseMoved",...point});
-    await until(() => evaluate(`!!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('[role="menu"][aria-label="Work queues"]').textContent.includes("My Merge Requests")`), "actual queue hover flyout");
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('.work-queue-flyout-anchor') && !!document.querySelector('ul[aria-label="All worktrees"]')`,
+        ),
+      "actual compact queue anchor and repository data",
+    );
+    const point = await evaluate(
+      `(() => { const r=document.querySelector('.work-queue-flyout-anchor').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('[role="menu"][aria-label="Work queues"]').textContent.includes("My Merge Requests")`,
+        ),
+      "actual queue hover flyout",
+    );
     await docsCapture("vertical-tabs-my-works-flyout");
     await docsNavigate("?page=repositories&layout=vertical&docs=autoscan");
-    await until(() => evaluate(`!![...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan")`), "actual Auto Scan button");
-    await evaluate(`[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan").click()`);
-    await until(() => evaluate(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("design-tokens") && document.querySelector('[role="dialog"]').textContent.includes("sample-service")`), "actual scan results from synthetic folder");
+    await until(
+      () =>
+        evaluate(
+          `!![...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan")`,
+        ),
+      "actual Auto Scan button",
+    );
+    await evaluate(
+      `[...document.querySelectorAll("button")].find(e=>e.textContent.trim()==="Auto Scan").click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("design-tokens") && document.querySelector('[role="dialog"]').textContent.includes("sample-service")`,
+        ),
+      "actual scan results from synthetic folder",
+    );
     await docsCapture("repository-auto-scan");
-    await docsNavigate("?page=settings&layout=vertical&panel=keyboard&docs=shortcuts");
-    await until(() => evaluate(`!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("Quick navigation")`), "actual shortcut reference overlay");
+    await docsNavigate(
+      "?page=settings&layout=vertical&panel=keyboard&docs=shortcuts",
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="dialog"]') && document.querySelector('[role="dialog"]').textContent.includes("Quick navigation")`,
+        ),
+      "actual shortcut reference overlay",
+    );
     await docsCapture("shortcuts-readable");
   }
 } finally {
@@ -484,7 +666,10 @@ try {
         // No request entry: the response is optional, and the process exit is
         // the completion signal even if Browser.close disconnects the socket.
         socket.send(
-          JSON.stringify({ id: Number.MAX_SAFE_INTEGER, method: "Browser.close" }),
+          JSON.stringify({
+            id: Number.MAX_SAFE_INTEGER,
+            method: "Browser.close",
+          }),
         );
         await waitForChromeExit(3000);
       }
@@ -503,7 +688,9 @@ try {
   } finally {
     socket?.close();
     server?.closeAllConnections();
-    await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+    await new Promise((resolve) =>
+      server ? server.close(resolve) : resolve(),
+    );
   }
   await rm(scratch, {
     recursive: true,

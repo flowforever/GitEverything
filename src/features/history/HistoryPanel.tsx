@@ -177,6 +177,8 @@ import {
   type MergePickTarget,
   ResetCommitDialog,
 } from "./HistoryDialogs";
+import { HistoryGraphGlyph } from "./HistoryGraphGlyph";
+import { historyGraph } from "./history-graph";
 import {
   ARM_FAILED_LINES,
   armRead,
@@ -2254,6 +2256,14 @@ export function HistoryPanel({ repoPath }: { repoPath: string }) {
           )}
         </div>
       )}
+      {!listHidden && (
+        <div className="ge-history-columns" aria-hidden>
+          <span>Graph</span>
+          <span>Commit</span>
+          <span>Author</span>
+          <span className="ge-history-date">Date</span>
+        </div>
+      )}
       {/* Keyed so a repo switch remounts it closed: clearing menuTarget under
           an open menu would leave Base UI's popup empty. */}
       <ContextMenu key={repoPath}>
@@ -2572,6 +2582,7 @@ function CommitList({
   onHoverPrefetch: (hash: string) => void;
 }) {
   // This component is uncompiled (useVirtualizer), so the memo here is manual.
+  const graph = useMemo(() => historyGraph(commits), [commits]);
   const unpushedHashes = useMemo(
     () => new Set(unpushedCommits.slice(0, unpushedCount).map((c) => c.hash)),
     [unpushedCommits, unpushedCount],
@@ -2634,7 +2645,7 @@ function CommitList({
             ref={virtualizer.measureElement}
             data-hash={commit.hash}
             className={cn(
-              "ge-history-row ge-repo-list-row absolute top-0 left-0 flex w-full items-start gap-2 border-b px-3 py-2 text-left",
+              "ge-history-row ge-repo-list-row absolute top-0 left-0 grid w-full items-center gap-2 border-b px-3 py-2 text-left",
               selected.has(commit.hash) ||
                 (selected.size === 0 && selectedCommitHash === commit.hash)
                 ? "bg-accent text-accent-foreground"
@@ -2644,11 +2655,7 @@ function CommitList({
             onClick={(e) => onRowClick(e, index, commit.hash)}
             onMouseEnter={() => onHoverPrefetch(commit.hash)}
           >
-            <CommitAuthorAvatar
-              name={commit.author}
-              email={commit.authorEmail}
-              className="mt-0.5"
-            />
+            <HistoryGraphGlyph row={graph[vi.index]} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-xs font-medium">
                 <span className="min-w-0 truncate" title={commit.subject}>
@@ -2690,14 +2697,18 @@ function CommitList({
                 <span className="shrink-0 font-mono" title={commit.hash}>
                   {commit.hash.slice(0, 7)}
                 </span>
-                <span>•</span>
-                <span className="truncate">{commit.author}</span>
-                <span>•</span>
-                <span className="shrink-0">
-                  <RelativeTime date={commit.date} />
-                </span>
               </p>
             </div>
+            <span className="ge-history-author flex min-w-0 items-center gap-1.5 text-xs">
+              <CommitAuthorAvatar
+                name={commit.author}
+                email={commit.authorEmail}
+              />
+              <span className="truncate">{commit.author}</span>
+            </span>
+            <span className="ge-history-date text-xs text-muted-foreground">
+              <RelativeTime date={commit.date} />
+            </span>
           </button>
         );
       })}

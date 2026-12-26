@@ -215,6 +215,57 @@ try {
     }
   }
   // Explicit docs-only captures; never change the normal geometry gate.
+  const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
+  if (confirmationOutput) {
+    await mkdir(confirmationOutput, { recursive: true });
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    for (const layout of ["vertical", "compact"]) {
+      for (const mode of ["pulls", "worktrees", "tags", "history", "changes"]) {
+        const url = fixture + `?docs=1&mode=${mode}&layout=${layout}`;
+        const selector =
+          mode === "changes" ? "[data-diff-file-path]" : expected[mode];
+        await send("Page.navigate", { url });
+        await until(
+          () =>
+            evaluate(
+              `location.href === ${JSON.stringify(url)} && document.fonts.status === "loaded" && document.documentElement?.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)}) && !!document.querySelector(".work-titlebar-workspace-host .ge-repo-toolbar")`,
+            ),
+          "confirmation " + mode + " " + layout,
+          30000,
+        );
+        if (mode === "history") {
+          await evaluate('document.querySelector(".ge-history-row").click()');
+          await until(
+            () =>
+              evaluate(
+                '!!document.querySelector(".ge-history-overview .ge-history-file")',
+              ),
+            "selected commit overview",
+          );
+        }
+        await delay(300);
+        const alignment = await evaluate(
+          `(() => {const content=document.querySelector(".gd-desktop-content").getBoundingClientRect(); const nav=document.querySelector(".work-titlebar-workspace-host .ge-repo-toolbar").getBoundingClientRect(); return {start:content.left+8, nav:nav.left, title:document.querySelector(".work-vertical-chrome-title").textContent}; })()`,
+        );
+        assert.ok(
+          Math.abs(alignment.start - alignment.nav) <= 1,
+          JSON.stringify(alignment),
+        );
+        assert.equal(alignment.title, "");
+        const shot = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(confirmationOutput, `repo-${mode}-${layout}.png`),
+          Buffer.from(shot.data, "base64"),
+        );
+      }
+    }
+  }
+
   const docsOutput = process.env.APPLE_REPO_DOCS_DIR;
   if (docsOutput) {
     await mkdir(docsOutput, { recursive: true });
@@ -243,7 +294,10 @@ try {
     }
     const capture = async (name) => {
       const shot = await send("Page.captureScreenshot", { format: "png" });
-      await writeFile(path.join(docsOutput, name + ".png"), Buffer.from(shot.data, "base64"));
+      await writeFile(
+        path.join(docsOutput, name + ".png"),
+        Buffer.from(shot.data, "base64"),
+      );
     };
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1440,
@@ -252,34 +306,78 @@ try {
       mobile: false,
     });
     for (const mode of ["pulls", "worktrees", "tags", "history", "changes"]) {
-      const selector = mode === "changes" ? '[data-diff-file-path]' : expected[mode];
+      const selector =
+        mode === "changes" ? "[data-diff-file-path]" : expected[mode];
       const url = fixture + "?docs=1&mode=" + mode;
       await send("Page.navigate", { url });
       await untilDocs(
-        () => evaluate(`location.href === ${JSON.stringify(url)} && document.fonts?.status === "loaded" && document.documentElement?.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)})`),
+        () =>
+          evaluate(
+            `location.href === ${JSON.stringify(url)} && document.fonts?.status === "loaded" && document.documentElement?.dataset.docsOpenApplied === "true" && document.querySelector("[data-docs-repo-tab]")?.dataset.docsRepoTab === ${JSON.stringify(mode)} && !!document.querySelector(${JSON.stringify(selector)})`,
+          ),
         "docs " + mode,
       );
       if (mode === "history") {
         await evaluate('document.querySelector(".ge-history-row").click()');
-        await untilDocs(() => evaluate('!!document.querySelector("[data-mr-review-scroller]")'), "selected commit diff");
+        await untilDocs(
+          () =>
+            evaluate(
+              '!!document.querySelector(".ge-history-overview .ge-history-file")',
+            ),
+          "selected commit overview",
+        );
       }
       if (mode === "changes") {
         // Before opening activity, wait for the landed selection, its actual
         // rendered diff, and the asynchronous agent query's summary.
         await untilDocs(
-          () => evaluate(`document.querySelector("[data-docs-selected-file]")?.dataset.docsSelectedFile === "src/navigation/source-map.ts" && !!document.querySelector('[data-diff-file-path="src/navigation/source-map.ts"]') && !!document.querySelector("summary[data-agent-follow-control]")`),
+          () =>
+            evaluate(
+              `document.querySelector("[data-docs-selected-file]")?.dataset.docsSelectedFile === "src/navigation/source-map.ts" && !!document.querySelector('[data-diff-file-path="src/navigation/source-map.ts"]') && !!document.querySelector("summary[data-agent-follow-control]")`,
+            ),
           "landed file and activity summary",
         );
-        await evaluate('document.querySelector("summary[data-agent-follow-control]").click()');
-        await untilDocs(() => evaluate('!!document.querySelector("[data-agent-follow-control][aria-checked=true]")'), "follow enabled");
+        await evaluate(
+          'document.querySelector("summary[data-agent-follow-control]").click()',
+        );
+        await untilDocs(
+          () =>
+            evaluate(
+              '!!document.querySelector("[data-agent-follow-control][aria-checked=true]")',
+            ),
+          "follow enabled",
+        );
         // Allow the real diff and agent activity initial state to settle.
         await delay(350);
       }
       await capture("repo-" + mode);
+      if (mode === "history") {
+        await evaluate(
+          'document.querySelector(".ge-history-overview button.ge-history-file").click()',
+        );
+        await untilDocs(
+          () =>
+            evaluate('!!document.querySelector("[data-mr-review-scroller]")'),
+          "selected commit diff",
+        );
+        await capture("repo-history-changes");
+      }
       if (mode === "changes") {
-        for (const [index, file] of ["src/navigation/resolve.ts", "src/navigation/source-map.ts"].entries()) {
-          await evaluate(`window.dispatchEvent(new CustomEvent("docs-confirm-edit", {detail: ${JSON.stringify(file)}}))`);
-          await untilDocs(() => evaluate(`document.querySelector("[data-agent-follow-highlight]")?.textContent.includes(${JSON.stringify(file.split("/").at(-1))}) && !!document.querySelector('[data-diff-file-path="' + ${JSON.stringify(file)} + '"]') && !!document.querySelector("[data-agent-follow-lines]")`), "confirmed follow " + file, 15000);
+        for (const [index, file] of [
+          "src/navigation/resolve.ts",
+          "src/navigation/source-map.ts",
+        ].entries()) {
+          await evaluate(
+            `window.dispatchEvent(new CustomEvent("docs-confirm-edit", {detail: ${JSON.stringify(file)}}))`,
+          );
+          await untilDocs(
+            () =>
+              evaluate(
+                `document.querySelector("[data-agent-follow-highlight]")?.textContent.includes(${JSON.stringify(file.split("/").at(-1))}) && !!document.querySelector('[data-diff-file-path="' + ${JSON.stringify(file)} + '"]') && !!document.querySelector("[data-agent-follow-lines]")`,
+              ),
+            "confirmed follow " + file,
+            15000,
+          );
           await capture("repo-follow-" + (index + 1));
           // The production hook holds each highlight for 2500ms before
           // opening its queued successor. Don't inject a shorter fake hold.
@@ -288,7 +386,8 @@ try {
         // Capture the actual Tools launcher only after the Follow Latest
         // sequence: pointer input intentionally interrupts active following.
         const toolTrigger = await untilDocs(
-          () => evaluate(`(() => {
+          () =>
+            evaluate(`(() => {
             const button = document.querySelector('button[aria-label="Repository tools"]');
             const rect = button?.getBoundingClientRect();
             return rect?.width > 0 && rect?.height > 0
@@ -310,7 +409,8 @@ try {
           clickCount: 1,
         });
         await untilDocs(
-          () => evaluate(`(() => {
+          () =>
+            evaluate(`(() => {
             const menu = document.querySelector('[role="menu"][aria-label="Repository tools"]');
             if (!menu?.getBoundingClientRect().height) return false;
             const text = menu.innerText;

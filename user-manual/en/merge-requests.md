@@ -6,7 +6,7 @@ Press **Cmd+R / Ctrl+R** to refresh My Works without losing your place. The exis
 
 The repository tab opens directly to the search and filter toolbar.
 
-**My Works** is the cross-project GitLab inbox. It groups your MRs, team-label matches, mentions, To-dos, and issues. Use **Author** or **Label** on the loaded list. **Watch MR** explicitly adds an MR link from a configured host to your watch list.
+**My Works** is the cross-project GitLab inbox. Vertical and Compact layouts place status, search and filter controls in the aligned workspace toolbar; the page begins directly with overview cards showing reviewer requests, authored MRs, recent activity, and linked worktrees. Personal scope filters distinguish assigned, reviewing, and authored MRs. Unknown counts display a dash, and incomplete results use a plus sign. It groups your MRs, team-label matches, mentions, To-dos, and issues. Use **Author** or **Label** on the loaded list. **Watch MR** explicitly adds an MR link from a configured host to your watch list.
 
 The GitLab MR list in **My Works** shows **Pipeline** using an icon and short text. In a narrow window it appears under the MR title. A dash means GitLab did not provide a status or the MR has no head pipeline.
 

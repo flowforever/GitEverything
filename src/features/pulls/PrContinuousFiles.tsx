@@ -728,6 +728,9 @@ function ReviewFileHeader({
           className="shrink-0 whitespace-nowrap font-mono text-xs"
         />
       ) : null}
+      {!row.temporary && (
+        <span aria-hidden className="review-file-header-spacer" />
+      )}
       {actions}
       {current && !row.temporary && (
         <div ref={attachHeader} className="review-continuous-header-controls" />

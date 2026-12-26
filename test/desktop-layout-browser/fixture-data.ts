@@ -1,8 +1,8 @@
 // Install the synthetic transport before production feature modules are evaluated.
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { EMPTY_AUTOMATIONS_V2 } from "@/lib/automations/types";
-import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import type { MyWorkItem } from "@/lib/git/types";
+import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { installTransport } from "@/lib/transport";
 
 export const repos = ["orbit-ui", "api-gateway", "design-system"].map(
@@ -84,25 +84,40 @@ if (docs) {
     });
   }
   mockWindows("main");
-  mockIPC((command, args) => {
-    if (command === "plugin:store|load") return 1;
-    if (command === "plugin:store|get") {
-      const key = (args as {key?:string})?.key;
-      if (key === "settings") return [{...DEFAULT_SETTINGS, recentRepos:repos, autoCheckUpdates:false}, true];
-      if (key === "config") return [EMPTY_AUTOMATIONS_V2, true];
-      return [null, false];
-    }
-    if (command === "plugin:store|reload") return undefined;
-    if (command === "plugin:app|identifier") return "io.github.flowforever.gitdesktop";
-    if (command === "plugin:app|version") return "0.15.100";
-    if (command === "plugin:app|tauri_version") return "2.12.4";
-    if (command === "plugin:window|outer_position") return {x:0,y:0};
-    if (command === "plugin:window|outer_size") return {width:innerWidth,height:innerHeight};
-    if (command === "plugin:window|current_monitor") return null;
-    if (command === "plugin:updater|check") return null;
-    if (command === "plugin:dialog|open") return "/Projects";
-    throw new Error(`Unsupported synthetic documentation plugin command: ${command}`);
-  }, {shouldMockEvents:true});
+  mockIPC(
+    (command, args) => {
+      if (command === "plugin:store|load") return 1;
+      if (command === "plugin:store|get") {
+        const key = (args as { key?: string })?.key;
+        if (key === "settings")
+          return [
+            {
+              ...DEFAULT_SETTINGS,
+              recentRepos: repos,
+              autoCheckUpdates: false,
+            },
+            true,
+          ];
+        if (key === "config") return [EMPTY_AUTOMATIONS_V2, true];
+        return [null, false];
+      }
+      if (command === "plugin:store|reload") return undefined;
+      if (command === "plugin:app|identifier")
+        return "io.github.flowforever.gitdesktop";
+      if (command === "plugin:app|version") return "0.15.100";
+      if (command === "plugin:app|tauri_version") return "2.12.4";
+      if (command === "plugin:window|outer_position") return { x: 0, y: 0 };
+      if (command === "plugin:window|outer_size")
+        return { width: innerWidth, height: innerHeight };
+      if (command === "plugin:window|current_monitor") return null;
+      if (command === "plugin:updater|check") return null;
+      if (command === "plugin:dialog|open") return "/Projects";
+      throw new Error(
+        `Unsupported synthetic documentation plugin command: ${command}`,
+      );
+    },
+    { shouldMockEvents: true },
+  );
 }
 // All data here are local synthetic fixtures; no forge, repository or credential access.
 installTransport({
@@ -120,8 +135,18 @@ installTransport({
     if (cmd === "gitlab_work_hosts") return ["git.example.test"] as T;
     if (cmd === "gitlab_work_accounts")
       return [{ host: "git.example.test", login: "alex.lee" }] as T;
-    if (cmd === "gitlab_work_items")
-      return { items: rows, truncated: false } as T;
+    if (cmd === "gitlab_work_items") {
+      const scope = args?.section;
+      const items =
+        scope === "authored"
+          ? rows.filter((row) => row.authorLogin === "alex.lee")
+          : scope === "reviewing"
+            ? rows.slice(1, 4)
+            : scope === "assigned"
+              ? rows.slice(3, 5)
+              : rows;
+      return { items, truncated: false } as T;
+    }
     if (cmd === "gitlab_work_todos")
       return { items: [], truncated: false } as T;
     if (cmd === "gitlab_work_mr_statuses")
@@ -134,19 +159,59 @@ installTransport({
     if (cmd === "git_worktree_list_user")
       return (checkout?.name === "orbit-ui" ? sampleWorktrees : []) as T;
     if (cmd === "agent_progress_settings")
-      return (docs ? {scopeRoots: [], autoTrackRegistered: true, providers: [
-        {provider:"codex", configPath:"/home/demo/.codex/config.toml", installed:true, supported:true, lastEventAt:Date.now()-60000},
-        {provider:"claude", configPath:"/home/demo/.claude/settings.json", installed:true, supported:true, lastEventAt:Date.now()-120000},
-      ]} : { scopeRoots: [], autoTrackRegistered: false, providers: [] }) as T;
-    if (cmd === "agent_progress_read") return {scopeEnabled:true,events:[]} as T;
-    if (cmd === "system_health" && docs) return {
-      system:{os:"Linux", osVersion:"24.04", arch:"x86_64"},
-      tools:[
-        {id:"git", found:true, path:"/usr/bin/git", version:"git 2.49.0", authed:"unknown"},
-        {id:"glab", found:true, path:"/usr/bin/glab", version:"glab 1.74.0", authed:"authed"},
-        {id:"codex", found:true, path:"/home/demo/bin/codex", version:"codex 0.100.0", authed:"authed"},
-      ]
-    } as T;
+      return (
+        docs
+          ? {
+              scopeRoots: [],
+              autoTrackRegistered: true,
+              providers: [
+                {
+                  provider: "codex",
+                  configPath: "/home/demo/.codex/config.toml",
+                  installed: true,
+                  supported: true,
+                  lastEventAt: Date.now() - 60000,
+                },
+                {
+                  provider: "claude",
+                  configPath: "/home/demo/.claude/settings.json",
+                  installed: true,
+                  supported: true,
+                  lastEventAt: Date.now() - 120000,
+                },
+              ],
+            }
+          : { scopeRoots: [], autoTrackRegistered: false, providers: [] }
+      ) as T;
+    if (cmd === "agent_progress_read")
+      return { scopeEnabled: true, events: [] } as T;
+    if (cmd === "system_health" && docs)
+      return {
+        system: { os: "Linux", osVersion: "24.04", arch: "x86_64" },
+        tools: [
+          {
+            id: "git",
+            found: true,
+            path: "/usr/bin/git",
+            version: "git 2.49.0",
+            authed: "unknown",
+          },
+          {
+            id: "glab",
+            found: true,
+            path: "/usr/bin/glab",
+            version: "glab 1.74.0",
+            authed: "authed",
+          },
+          {
+            id: "codex",
+            found: true,
+            path: "/home/demo/bin/codex",
+            version: "codex 0.100.0",
+            authed: "authed",
+          },
+        ],
+      } as T;
     if (cmd === "validate_repo")
       return {
         root: checkout?.path ?? "/Projects/orbit-ui",
@@ -155,8 +220,16 @@ installTransport({
     if (cmd === "scan_local_repositories" && docs)
       return {
         repositories: [
-          { path: "/Projects/design-tokens", name: "design-tokens", bare: false },
-          { path: "/Projects/sample-service", name: "sample-service", bare: false },
+          {
+            path: "/Projects/design-tokens",
+            name: "design-tokens",
+            bare: false,
+          },
+          {
+            path: "/Projects/sample-service",
+            name: "sample-service",
+            bare: false,
+          },
           { path: "/Projects/orbit-ui", name: "orbit-ui", bare: false },
         ],
         skipped: 0,

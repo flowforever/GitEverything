@@ -179,9 +179,11 @@ const selectHead = (s: RepoStatus) => ({
 export function CommitDetailView({
   repoPath,
   hash,
+  initialPath,
 }: {
   repoPath: string;
   hash: string;
+  initialPath?: string;
 }) {
   const details = useCommitDetails(repoPath, hash);
   const files = useCommitFiles(repoPath, hash);
@@ -222,7 +224,9 @@ export function CommitDetailView({
     pickSource(target.path);
     return true;
   });
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    initialPath ?? null,
+  );
   // Reset the manual selection when a different commit is shown — a render
   // -time state adjustment, not an effect.
   const [lastHash, setLastHash] = useState(hash);

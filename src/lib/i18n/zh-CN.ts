@@ -831,6 +831,33 @@ export const zhCN = {
   Workspace: "工作区",
   "Workspace layout": "工作区布局",
   "Open tabs": "已打开的标签",
+  "Quick search": "快速搜索",
+  "All my work": "全部我的工作",
+  "Assigned to me": "分配给我",
+  Reviewing: "审查中",
+  "My MRs": "我的 MR",
+  "Review requests": "审查请求",
+  "Assigned as reviewer": "分配为审查人",
+  "Your merge requests": "我的合并请求",
+  "Open merge requests": "未关闭的 MR",
+  "Recently active": "最近活动",
+  "Agent status unavailable": "Agent 状态不可用",
+  "AI features hidden": "AI 功能已隐藏",
+  "Personal merge request scope": "个人 MR 范围",
+
+  "Base version": "基础版本",
+  "Compared version": "对比版本",
+  "Color scheme": "配色模式",
+  "Your reviews, merge requests and team activity across repositories":
+    "跨仓库查看审查、合并请求和团队动态",
+  "Your local repositories, pinned projects and primary worktrees":
+    "本地仓库、置顶项目及主 Worktree",
+  "Personalize GitEverything and manage integrations":
+    "个性化 GitEverything 并管理集成",
+  "Tabs across the top": "顶部标签页",
+  "Expanded vertical navigation": "展开竖排导航",
+  "Icon-only rail with repository and MR badges":
+    "图标导航，显示仓库和 MR 标识",
   "Repository tabs": "仓库标签",
   "Review tabs": "审查标签",
   "Drop here to dock": "拖到这里合回主窗口",

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { PROVIDERS_REQUIRING_KEY } from "@/lib/ai/providers";
 import type { AiProviderId } from "@/lib/ai/types";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { getSecret } from "@/lib/git/api";
 import { repoIdentityQueryOptions } from "@/lib/git/repo-identity-query";
 import { useMutation } from "@/lib/started-mutation";
@@ -161,31 +162,35 @@ export function useApplyTheme() {
       const previous =
         queryClient.getQueryData<AppSettings>(settingsKeys.settings) ?? current;
       if (next === previous.theme) return;
+      recordDiagnostic("workspace_theme_started");
       const choice = selectTheme(previous, next);
       queryClient.setQueryData(settingsKeys.settings, {
         ...previous,
         ...choice,
       });
       commitTheme(choice);
-      void mutateAsync(choice).catch(() => {
-        const latest = queryClient.getQueryData<AppSettings>(
-          settingsKeys.settings,
-        );
-        if (
-          !latest ||
-          latest.theme !== choice.theme ||
-          latest.lightTheme !== choice.lightTheme ||
-          latest.darkTheme !== choice.darkTheme
-        )
-          return;
-        // A failed theme write must not roll back unrelated Settings changes.
-        const rollback = selectTheme(previous, previous.theme);
-        queryClient.setQueryData(settingsKeys.settings, {
-          ...latest,
-          ...rollback,
+      void mutateAsync(choice)
+        .then(() => recordDiagnostic("workspace_theme_saved"))
+        .catch(() => {
+          recordDiagnostic("workspace_theme_save_failed");
+          const latest = queryClient.getQueryData<AppSettings>(
+            settingsKeys.settings,
+          );
+          if (
+            !latest ||
+            latest.theme !== choice.theme ||
+            latest.lightTheme !== choice.lightTheme ||
+            latest.darkTheme !== choice.darkTheme
+          )
+            return;
+          // A failed theme write must not roll back unrelated Settings changes.
+          const rollback = selectTheme(previous, previous.theme);
+          queryClient.setQueryData(settingsKeys.settings, {
+            ...latest,
+            ...rollback,
+          });
+          commitTheme(rollback);
         });
-        commitTheme(rollback);
-      });
     },
     [queryClient, mutateAsync],
   );
