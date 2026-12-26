@@ -31,9 +31,9 @@ jobs:
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
-    env:
-      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-e2e-contract
     steps:
+      - name: Set contract artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-contract" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -62,8 +62,9 @@ jobs:
     env:
       GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
       CHROME_BIN: google-chrome
-      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-e2e-regression
     steps:
+      - name: Set renderer artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-regression" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -105,9 +106,9 @@ jobs:
   native-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-native-e2e-evidence
     steps:
+      - name: Set native artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-e2e-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
