@@ -1,0 +1,53 @@
+name: E2E schedule audit
+
+on:
+  schedule:
+    - cron: '53 21 * * *'
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify-actual-runs:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: node --test scripts/audit-e2e-schedule.test.mjs
+      - name: Determine whether schedule was already deployed
+        id: deployed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if test "$EVENT" = pull_request && ! git cat-file -e "$BASE_SHA:.github/workflows/e2e-regression.yml" 2>/dev/null; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Bootstrap PR: schedule has not been deployed; no scheduled-run evidence exists." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Audit actual scheduled run records
+        if: steps.deployed.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/audit-e2e-schedule.mjs > e2e-schedule-audit.json
+      - name: Include audit in run summary
+        if: always() && steps.deployed.outputs.ready == 'true'
+        run: |
+          if test -s e2e-schedule-audit.json; then
+            cat e2e-schedule-audit.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Actual run history unavailable; not a passing audit." >> "$GITHUB_STEP_SUMMARY"
+          fi

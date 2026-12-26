@@ -1,0 +1,287 @@
+# GitEverything E2E Master Test Plan（全产品长期回归测试规范）
+
+**版本：1.0 · 2026-12-26 · 实施计划（未部署或执行全部 Case）**
+
+适用 macOS、Windows、Linux；与插件平台实施文档配套，但独立于插件项目持续维护，所有未来功能和 Bug Fix 都受其约束。本文件应在开发时纳入仓库 docs/quality/E2E-MASTER-TEST-PLAN.md，并由机器可读 catalog 带动持续更新。GitHub Actions 是唯一 CI 编排平台，不使用 Jenkins。
+
+## 1. 发布目标及基线
+
+- 插件化 Refactor 开始前，冻结 #340 实际合并后的完整 master SHA 与 tree，待稳定版发布后记录 tag、包 hash、OS、WebView、测试 fixture、工具链版本。不能把尚未合并或发布的候选当成正式基线。
+- 已集成候选树 6b3cc91a5db58b86e63eff37908050b54305bb93 此前通过 5,682 Vitest、4,855 静态检查、TypeScript、五套真实 Chromium fixture 测试。这是已有资产，不代表本计划所有 native、物理设备和异常场景均已通过。
+- 在任何重构前建立 Characterization Test（现有真实行为）、Contract Test（接口和状态）、全产品 E2E（真实入口）、Visual Regression、Data Migration、Performance。不能靠增加测试量掩盖 coverage 缺失。
+- 现有正式版不受重构过程影响，旧逻辑继续正常运行。新旧双实现对照只在隔离 fixture/独立 Worktree 中，最终插件平台完整验收后一次性发布。
+- 每个功能、错误和安全行为具备唯一稳定 Case ID、模块/owner、前置条件、操作、可观察结果、fixture、平台、优先级、覆盖状态与证据。
+
+## 2. 已有资产与测试分层
+
+现有 package scripts: pnpm test、pnpm test:vitest:full、pnpm test:rust:full、pnpm test:all:full、pnpm checks、pnpm build；frontend.yml 已运行生产构建、真实 Chromium fixture 与 Vitest 分片。保留现有 test/modal-layout-browser、test/desktop-layout-browser、test/apple-repo-browser、test/apple-review-browser 以及 Preferences/Review 实例中的模式、键位和懒加载测试。保留 Rust、preview-updater-check/native/windows、AppImage 等检查。这些测试需要注册到统一 catalog，并实际核验其覆盖；不另起一套互相漂移的脚本。
+
+| 层 | 方法 | 执行策略 |
+|---|---|---|
+| L0 | TypeScript/Rust 构建、静态 guard、unit/component tests | 每 PR / 既有 CI |
+| L1 | Contract/Integration：真实 Git 状态、模拟 Forge/Agent/AI、权限和数据 | 每 PR，daily 全量 |
+| L2 | Playwright/Chromium 生产 bundle，真实用户 UI 入口、交互、截图、跨页 | 每 PR 核心/影响域；daily 全量 |
+| L3 | Tauri 实际 Native test build/WebView、真实 bridge、独立 profile | 三平台 native smoke，daily；weekly 更全 |
+| L4 | 真正打包安装、升级、卸载、签名与健康检查 | 每周 / release candidate |
+| L5 | 物理设备/OS 原生验收（Mac 触控板、Finder、Windows Explorer 等） | 影响功能的版本发布前，尽可能每周 |
+
+L2 mock invoke 不是 Rust/OS 真实交互验证。Native 选择 Tauri 官方 WebDriver 方案或经过实测的适配器：直接 tauri-driver 与跨平台嵌入式 test-only WebDriver 能力不同，特别是 macOS。测试专用 instrumentation 不能进入正式包，正式 installer E2E 独立验证。没有 runner、未实测 OS 原生 UI 或物理触控板时明确 blocked/partial，不能算 pass。参考 [Tauri WebDriver](https://v2.tauri.app/develop/tests/webdriver/)。
+
+## 3. Fixture 与隔离环境
+
+| Fixture | 数据覆盖 |
+|---|---|
+| git-basic | staged/unstaged/untracked、rename/delete、新/旧/binary、冲突、stash、branch/tag、Unicode 与空格路径 |
+| multi-clone | 同名 Repo/不同 host、同 branch 不同 repo、多 Worktree、detached HEAD、partial clone |
+| monorepo | TypeScript ESM、workspace、缺未 build 声明、tsconfig extends、alias、精确 snapshot、cross-repo |
+| diff-large | 100+ 文件、Markdown/TSX/JSON/图片/SVG、大文件、LF/CRLF、慢加载与空版本 |
+| forge-fake | 本地模拟 GitHub/GitLab/Bitbucket HTTP，身份、权限、MR/PR/Issue、200+ 分页、Labels、Pipeline、LGTM/Approve、401/403/429/5xx、Watch |
+| ai-fake | 确定性模型响应、流式输出、Skill、tool calls、usage、取消、失败、超时、权限 |
+| agent-fake | Codex/Claude/OpenCode/Pi/Python 合成 Session/事件，真实隔离 Worktree 修改，重复/乱序/断连 |
+| migration-old | 脱敏合成旧 config、Repo aliases、Watch、Review/Chat/Session、Tab/Layout、Saved Prompt、Updater |
+| security-negative | 恶意 ZIP/schema/path/HTML/Prompt、superseded revision、越权、死循环/慢 Host call |
+
+Case 必须使用隔离 profile、临时目录、唯一端口及确定 fixture commit；使用真实用户入口，执行后检查 UI、模拟远端 HTTP trace、真实 Git refs/index/tree/file 和持久化状态。只清理本次测试创建的资源；不接触真实私人 Repo、用户凭证或签名 secret，不将公司数据放入 public Actions Artifact。Playwright 使用稳定可访问角色/test-id，不能直接改 Zustand state 或用隐藏按钮伪造成功。
+
+## 4. 首版全产品 Case Catalog
+
+下面每行是必须在基线建立时映射/补齐的 Case，不是声称已经全部实现。P0 核心/数据安全及发布硬门槛；P1 重要/每日回归；P2 性能、组合与每周专项。平台矩阵由 catalog 单独记录；涉及 native 行为必须增加 L3/L4/L5 证据。
+
+### A. Workspace / 应用 / 全局交互
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-APP-001 | P0 | 新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例 |
+| GE-APP-002 | P0 | 升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空 |
+| GE-APP-003 | P1 | horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久 |
+| GE-APP-004 | P1 | Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景 |
+| GE-APP-005 | P1 | Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab |
+| GE-APP-006 | P0 | Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留 |
+| GE-APP-007 | P1 | 全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion |
+| GE-APP-008 | P1 | 快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突 |
+| GE-APP-009 | P1 | Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据 |
+| GE-APP-010 | P1 | English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步 |
+
+### B. Repositories / Git / Worktree
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-REP-001 | P0 | Open Repo/Clone 隔离 Git remote，身份、path、branch 正确，失败不留无效 Repo |
+| GE-REP-002 | P0 | Auto Scan 父目录、nested repo、main Worktree、选择批量加入：不误扫、误 clone |
+| GE-REP-003 | P1 | Folder Grid/List 默认和记忆、搜索输入位置与无额外文本、重启恢复 |
+| GE-REP-004 | P1 | Pinned 顶部 collapse group、Pin/Unpin、Expand/Collapse All：不重复、持久、非独立 Tab |
+| GE-REP-005 | P1 | Grid 空间方向键、键盘 focus、Enter/Shift+Enter、hover/右键：打开准确 checkout |
+| GE-REP-006 | P1 | Copy name/path、alias、默认 Review clone、菜单 IDE/Terminal/Explorer：完整动作及准确目标 |
+| GE-REP-007 | P0 | 多 clone 同名 repo、跨 host 和账户、MR 默认 review repo：精确 identity |
+| GE-GIT-001 | P0 | Stage/Unstage/Commit、Index/working files/commit SHA 精确验证 |
+| GE-GIT-002 | P0 | Fetch/Pull/Push 真实隔离 remote，冲突、离线、失败：refs 正确，不覆写用户未提交内容 |
+| GE-GIT-003 | P0 | Checkout/branch switch/dirty/detached：保护未提交变更，取消无写入 |
+| GE-GIT-004 | P0 | Stash create/apply/pop、Discard：正确状态及确认，失败不误删 |
+| GE-GIT-005 | P1 | History、Tags、Branches、Compare、Blame、搜索/Copy：exact commit/分页 |
+| GE-WT-001 | P0 | Create/Open Worktree、同名 branch 不同 repo、切换：真实 Git metadata 对齐 |
+| GE-WT-002 | P0 | All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览 |
+| GE-WT-003 | P0 | Agent 修改多个文件，Follow Latest、观察开关关闭：每个 Git 确认变化准确显示、不抢焦点 |
+| GE-WT-004 | P1 | 活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now |
+
+### C. My Work、MR/PR、Issues、Activity
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-MY-001 | P0 | GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确 |
+| GE-MY-002 | P0 | 200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial |
+| GE-MY-003 | P1 | Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久 |
+| GE-MY-004 | P0 | My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone |
+| GE-MY-005 | P0 | Watched MR 独立列表、Add Popup、remove，merged/closed 正确 |
+| GE-MY-006 | P0 | MR 剪贴板角色判定：Author/Reviewer/Assignee/非本人/未知/重复/账号与 A/B 竞态；只在资格明确时询问，绝不自动 Watch |
+| GE-MY-007 | P1 | 顶栏通知数量/mark read、打开 MR/Repo，静默刷新不重刷全页 |
+| GE-MR-001 | P0 | MR 从 My Work、Repo、URL、通知进入：host/repo/iid 正确、Tab 去重 |
+| GE-MR-002 | P0 | Conversation Description、作者、分支、reviewers、assignees、labels、pipeline、approval、Copy：数据准确、not unknown-as-success |
+| GE-MR-003 | P0 | Draft/Post/Reply/Edit Comment（fake Forge）与确认取消：私有 draft，远端调用一次且目标准确 |
+| GE-MR-004 | P0 | Approve/LGTM/Withdraw/Close/Merge：用户 reviewed 与正式审批区分，权限和 revision gate |
+| GE-MR-005 | P0 | 新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行 |
+| GE-MR-006 | P0 | 唯一/模糊/无匹配 Local Changes：真实 source repo/branch 精确关联，远程 Diff 不被更改 |
+| GE-MR-007 | P1 | Conversation 大图/链接/Discussion/折叠/焦点、三布局：正确尺寸和可复制 |
+| GE-MR-008 | P1 | Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能 |
+| GE-MR-009 | P0 | 401/403/429/5xx、断网、切账户、撤销登录：错误/unknown/empty区分，无跨账户数据 |
+| GE-MR-010 | P1 | Repo 内 MR/Issue 打开/过滤/新建/分页：模拟服务实际状态一致，写入须确认 |
+
+### D. Diff / 文件预览 / 代码导航
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-DIF-001 | P0 | MR/Repo/Commit Diff 的 add/delete/rename/modify、+/−/hunk/行号 exact revision |
+| GE-DIF-002 | P0 | Split/Inline、Diff/Full File、跨所有文件和重启记忆、不可用时合理 fallback |
+| GE-DIF-003 | P0 | All Files、递归改动目录计数、默认折叠、筛选、打开定位只展开祖先 |
+| GE-DIF-004 | P1 | Files button、Popover、Opened Files、Pin、Resize：filter/selection/scroll 保留，无多余竖线 |
+| GE-DIF-005 | P0 | Unchanged file 精确 snapshot 预览、目录定位、无冗余空行 |
+| GE-DIF-006 | P0 | Continuous/Single File、多文件慢加载、lazy rendering：视区优先，取消 stale，保持 anchor |
+| GE-DIF-007 | P0 | Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键 |
+| GE-DIF-008 | P0 | Split Diff 左/右与普通代码、Markdown 只读 caret、选择/Copy、Unicode/CRLF（不能编辑） |
+| GE-DIF-009 | P0 | Markdown Raw/New/Old/Diff 默认及选择记忆、hydrate 异步位置稳定 |
+| GE-DIF-010 | P1 | PNG/SVG/其它类型/大文件/编码异常，安全 preview、Raw fallback、提示 |
+| GE-DIF-011 | P0 | Cmd/Ctrl hover 下划线、same-file/local-var/this/Monorepo Definition：精确 symbol/位置，松键消失 |
+| GE-DIF-012 | P0 | Find References/Peek、unchanged/cross-repo 版本：准确 commit 或明确 partial/unsupported |
+| GE-DIF-013 | P0 | file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消；物理 Mac 另验 |
+| GE-DIF-014 | P1 | Quick Open、全 MR 搜索、Copy path、syntax/options、跳转/回退：目标正确 |
+| GE-DIF-015 | P1 | 100+ 文件、大 Full File 连续滚动：bounded DOM/read 请求、不全量 render |
+
+### E. AI、Agent、Review、集成
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-AI-001 | P0 | Review Quick Run 用户 Skill/最近 Skill/无 Skill 的 MR Prompt，一键运行且显示真实来源 |
+| GE-AI-002 | P0 | Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale |
+| GE-AI-003 | P0 | Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话 |
+| GE-AI-004 | P0 | Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次 |
+| GE-AI-005 | P0 | Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision |
+| GE-AI-006 | P0 | Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确 |
+| GE-AG-001 | P0 | Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session |
+| GE-AG-002 | P0 | 多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync |
+| GE-AG-003 | P0 | 原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复 |
+| GE-AG-004 | P1 | Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数 |
+| GE-AG-005 | P1 | Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知 |
+| GE-AG-006 | P0 | 插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core |
+| GE-INT-001 | P0 | Jira link/hover/字段、不同 host/account、未授权失败；不误发送敏感信息 |
+| GE-INT-002 | P0 | Chrome/Edge extension→GitEverything：授权 URL 自动前台打开 exact MR；拒绝未允许 host |
+| GE-INT-003 | P1 | Tools/Scripts/Research/Terminal/Automation：用户确认命令/范围与实际结果、无隐式写入 |
+| GE-INT-004 | P1 | Security Findings、Code TODO、Pipeline、CI Artifacts：来源、状态、分页、partial/error 真实 |
+
+### F. 系统、原生、升级、数据、性能、安全
+
+| Case | 级别 | 用户操作和可核验预期 |
+|---|---|---|
+| GE-NAT-001 | P0 | macOS Finder / Windows Explorer Open in GitEverything 实际菜单、准确目录、卸载自己的入口 |
+| GE-NAT-002 | P0 | Tray macOS 向下、Windows 向上；active Worktrees first、独立时间筛选、点击精确定位 |
+| GE-NAT-003 | P1 | 休眠/唤醒、前后台、离线恢复：准确状态、无高频轮询或重复 Session |
+| GE-NAT-004 | P0 | 三平台实际安装、启动、升级、卸载，签名、版本、旧配置数据均核对 |
+| GE-NAT-005 | P0 | Updater 无更新/更新/下载失败/取消/错误签名：拒绝错签、保留原版、manifest 一致 |
+| GE-NAT-006 | P0 | 旧 Config 迁移、回滚、并发窗口：保留 Repo/Review/Watch/Session/Tab/Pref、不重复写入 |
+| GE-NAT-007 | P1 | 日志导出、保留策略、敏感值：范围准确、无 token/private payload |
+| GE-NAT-008 | P1 | Native 读屏（VoiceOver/NVDA/Orca）、窗口/dialog、键盘/zoom：正确焦点、可读标签 |
+| GE-SEC-001 | P0 | 路径 traversal/symlink、跨账号/repo/host、stale revision、恶意 MR/Repo 文本：拒绝越权、不动数据 |
+| GE-SEC-002 | P0 | 未许可网络目的地、secret、日志与 Artifact：无泄漏、误动作被拒绝 |
+| GE-SEC-003 | P0 | 插件平台：恶意 ZIP/Manifest/签名/越权/死循环/慢 Host operation/disable 后晚结果：独立超时、取消、Core 不受影响 |
+| GE-PERF-001 | P1 | cold start、idle、100+ repos/文件：同机 P50/P95/CPU/RSS 比对、无超预算退化 |
+| GE-PERF-002 | P1 | 多窗口/MR/Repo/Agent 并发、可视区滚动：不重复运行/泄漏、不显示 stale 响应 |
+
+**全模块查漏**：accounts、actions、activity、agent-progress、app-menu、automations、branch-rules、code-todos、commit、compare、conversations、diff、discussions、errors、explore、help、history、hooks、issues、mywork、notifications、plan、projects、pulls、repo-settings、repo-windows、repository、research、review-windows、scripts、security-findings、sessions、settings、shortcuts、tags、terminal、updates、welcome。对应实际代码目录逐个审查 route、用户操作和状态，区分未启用/实验能力；例如 branch-rules、explore、projects、plan 的真实可用入口需要补专用 Case，不能因目录存在假定已覆盖。0 个未分类的可见功能是基线准入条件。
+
+## 5. Case 管理、维护机制与 PR 质量 Gate
+
+仓库建议结构（可复用既有 test 目录，不强求重建）：
+
+    test/e2e/catalog/cases.yml       # 单一机器可读 Case catalog
+    test/e2e/fixtures/               # synthetic forge / agent / git repos
+    test/e2e/{contract,web,native,package,migration,parity,visual}/
+    test/e2e/helpers/
+    docs/quality/E2E-MASTER-TEST-PLAN.md
+    docs/quality/baseline/manifest.json
+    docs/quality/manual-acceptance.md
+    docs/quality/known-issues.md
+    .github/workflows/{e2e-pr,e2e-regression,e2e-reusable,e2e-schedule-audit}.yml
+
+Case schema 示例：
+
+    id: GE-MR-006
+    title: Associate MR with its Local Changes Worktree
+    area: mr
+    priority: P0
+    owner: mr-review
+    source_issue: '#317'
+    tags: [core, MR, worktree]
+    platforms: [linux, windows, macos]
+    levels: [contract, renderer-e2e, native]
+    fixture: multi-clone@v1
+    preconditions: [verified source identity, unique worktree]
+    steps: [Open MR, Select Changes, Open Local Changes, Open file]
+    expected: [exact Worktree files, remote snapshot unchanged, no implicit mutation]
+    automation:
+      contract: test/e2e/contract/mr-worktree.spec.ts
+      renderer: test/e2e/web/mr-worktree.spec.ts
+      native: test/e2e/native/mr-worktree.spec.ts
+    state: planned  # verified 必须有实际证据
+
+开发每个新功能/修复的 PR 必须：
+1. Issue 描述清楚可用情景、失败/权限/竞态、实际入口，ID 对应已有 Case 或新增 Case。
+2. 新用户可见功能至少一条真实 UI E2E；核心/权限/数据操作有 contract negative 与真实 state；新 UI 提供浅/深色实际 renderer 截图；native 变化须相应原生 Case。
+3. 已有缺陷 fix 必须有失败可复现的 regression Case，保留修复前后证据；不能通过修改断言或删除原 Case 过关。
+4. Catalog 是唯一测试登记来源；新增 Case 写 owner/fixtures/预期、运行 profile。提供 lint-e2e-catalog guard 检查唯一 ID、路径、runner discovery、必要 coverage、PR 关联、未实现/孤儿/skip。
+5. 仅在用户明确有意改变产品行为时更新 expectation/golden，并记录改变范围与截图；不能批量重生成 baseline 掩盖其他 regression。
+6. 所有测试使用同一 team convention 与固定 data；新插件将 provider capability、UI、权限、安全、迁移列为 Case；每 PR 保持相应原有 CI。
+7. Case status: planned/implemented/verified/failing/flaky/blocked/quarantined/retired。每个 OS/engine/theme 有独立实际结果。退役需关联功能移除，不复用 ID；临时例外必须有 owner、Issue、风险/复验期限。P0 不可静默 quarantine。
+
+测试报告不是只计总 case 数，而是按 feature×OS×层×布局/主题矩阵，覆盖率分子为实际通过、分母为应执行 Case。每周审查覆盖缺口、flaky、慢测试和长期阻塞。功能 新增→case 注册→test→merge→daily/weekly 回归→正式版验证。Catalog 和此 Markdown 自动一致性校验，Help/README/design.md/双语手册/实际截图一起更新。
+
+## 6. GitHub Actions：实时 PR + 每日/每周持续回归
+
+| Workflow | Trigger / 时段 | 内容 | Gate |
+|---|---|---|---|
+| e2e-pr | pull_request，支持 merge_group 时同时启用 | P0 smoke、变更影响域 E2E/Contract；Core/插件 Refactor PR 必须 full profile，保留现有 CI | required aggregate |
+| e2e-regression daily | master 每日 02:17 北京（18:17 UTC） | 全量 L1/L2、全部 P0/P1、Light/Dark 三布局、三 OS native P0 smoke、迁移与安全 | nightly health + release gate |
+| e2e-regression weekly | 周日 03:47 北京（周六 19:47 UTC） | L1–L4 全量、所有支持 OS/架构/主题、P2/性能/可访问性/包安装、必要物理验收 | weekly report |
+| e2e-manual | workflow_dispatch | 选择允许的 exact source SHA、profile 或 Case tag；记录复验原因 | 可随时重跑 |
+| e2e-schedule-audit | daily due 后约 2h + PR/Push | 记录实际预期 run 是否存在/异常状态/超时；不得无 run 当 success，明确补跑 | 健康检查 |
+| release-candidate | 现有 signed-release workflow 的预发布 Gate 或 exact-SHA valid run reuse | planner 选中的精确 commit；全量 required 测试、三平台、必要 physical case，验证证据与 source SHA | 不修改既有四小时签名发版规则 |
+
+GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支缺 workflow 文件也不能运行，公开仓库长期不活跃会停用。故选择非整点，保留 manual dispatch 并核验实际 run。独立 Actions audit + PR/Push 查最近状态；如果 Actions 整体不触发，内部 audit 无法保证及时报警，因此发布前必须再次核对近期证据，漏跑需明确补跑，不能默认为绿。[GitHub schedule 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+
+建议 YAML 入口（实现示意，不是已经部署的代码）：
+
+    name: E2E Regression
+    on:
+      schedule:
+        - cron: '17 18 * * *'   # BJT daily 02:17
+        - cron: '47 19 * * 6'   # BJT Sunday 03:47
+      workflow_dispatch:
+        inputs:
+          profile:
+            type: choice
+            required: true
+            default: daily
+            options: [daily, weekly, refactor-baseline]
+          source_sha:
+            type: string
+            required: false
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: git-everything-e2e-regression
+      cancel-in-progress: false
+    jobs:
+      # plan: resolve/validate permitted exact source_sha; emit profile,
+      # expected cases and expected platform matrix
+      # run: reuse e2e-reusable; production bundle/test-only native build,
+      # isolated fixture; upload trace/JUnit/screenshots/report
+      # verify: if always; verify all expected jobs & case IDs; fail missing,
+      # skipped, cancelled, failing, unresolved flaky, stale evidence
+      # summary: link artifacts and discrepancy list
+
+开发时补全实际 steps、固定 Node/pnpm/Rust/Tauri/WebView 版本与 Action SHA、native runner dependency 并验证真实 workflow；不存在的 runner 不得标为已部署。复用现有 repo scripts，新增建议命令 pnpm e2e:catalog / smoke / full / native / parity / report（实施后实际存在才可调用）。通过 shard/matrix 缩短 PR 与 nightly 时间；执行 profile 由可信 plan 生成，不允许插件/PR 随意禁用测试。
+
+安全：不可信 PR 只用 pull_request 最小 permissions；不在 pull_request_target 中执行不可信 PR 代码或注入 production tokens/签名 keys。self-hosted 物理设备必须专用隔离 test runner、有授权、采用干净镜像，不能把用户个人日常电脑交给未审查 PR。自动化使用测试凭据/本地模拟，禁止在真实 MR/仓库上执行 Merge/Delete/Push 测试。所有 test-only bridge 和 fixtures 均不得进入生产包。
+
+## 7. Test Report 与可核验运行证据
+
+- 每次记录 run id、source SHA/tree、fixture commit、Case catalog digest、OS/架构/WebView/font/toolchain、profile、时间、预计 job 与 Case IDs。
+- 汇总 actual pass/fail/flaky/skip/blocked/missing；按 feature×platform×layer×theme/layout 分组，包含首个失败、trace 链接、delta、耗时、覆盖率和异常说明。
+- Artifact 保存 JUnit/JSON/HTML、失败截图与 expected/actual/diff、sanitized trace、server/Git assert、native smoke 证据。成功报告建议 14–30 天，失败/重大基线 30–90 天（服从 Repository 策略）；关键基线 SHA/hash/case catalog 放 Git，不能依赖过期 Artifact。参考 [Workflow artifacts](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)。
+- 首次失败保留证据，仅允许诊断性重试，首次 fail 后 retry pass 判定 flaky，不当作正常绿。P0 flaky/skip/blocked/missing 禁止自动合并/发版。P1 exception 必有明确 issue、owner、到期复验，实际报告仍标非 pass。
+- 以 GitHub run conclusion + 各 Case expected report 双重校验。aggregate 无论上游成功/取消/skipped 均执行，检查实际报告数量和 SHA，而非单个 job green。
+- Visual baseline 固定 OS/renderer/version/viewport/font/DPR，比较相同环境；人工审查 intentional delta，只更新受影响 case，不全量 regenerate。参考 [Playwright visual comparisons](https://playwright.dev/docs/test-snapshots) 与 [Trace Viewer](https://playwright.dev/docs/trace-viewer)。
+
+## 8. 插件化 Refactor START GATE（现有功能零退化目标）
+
+必须先完成：
+- [ ] 以真实已合并的完整 #340 后 master/release 冻结基准，生成 manifest、包/测试证据索引。
+- [ ] 逐 Case 映射旧有测试，补齐所有现有 P0、P1 的明确入口与期望，0 个未分类的可见功能；任何未测物理场景有清楚证据计划。
+- [ ] daily/weekly/pr workflow 落地并各实际跑出首轮报告；需要全部平台能力与可复现证据。
+- [ ] 获得基准所有 required E2E 及原有单元和 Rust/CI 全部绿，覆盖缺口和 native physical 验收已处理；未知风险没有假装通过。
+- [ ] 同机记录 cold/idle、P95、memory、100+ file 滚动、active Worktree latency。定义预算并验证不因 runner 噪声无效。
+- [ ] 旧配置升级/原有 Session/Review 保留、旧路径 rollback 演练通过。
+
+在独立 Worktree/分支做重构；默认旧 Core 行为，新增 Adapter 时接入同一测试合约。在相同隔离 fixture 和固定 revision 上 Legacy vs New 跑同一套行为，比较 UI、exact API result、Git index/refs、持久化、事件、权限、错误、性能、视觉截图。只在用户批准的明确行为变化时调整 oracle。对写操作、AI 请求、审批、评论或进程执行**不得真实 shadow 双执行**；用隔离 fixture 或 dry-run 比较预期 action/target，实际有副作用操作只执行一次。feature flag 仅内部迁移保护，新能力完整验收后一次切换正式发行；旧版可恢复，基础 Core 不依赖第三方插件存活。
+
+插件新增特有负测：签名与旧版/撤销、registry/version/provider conflict、permission scope、WASM guest 无限循环独立于允许的 host API stall、Native Adapter 超时与权限真实验证、取消/disable 后 late result 丢弃、所有窗口不重复 activation、插件崩溃 Raw Diff/Core 仍可操作、迁移后原用户配置和已保存 Review/Agent Session 不丢、第三方 GitHub/npm/local 安装不执行不可信脚本。
+
+**最终交付准入：** 复用同一整套长期 E2E 计划；所有新增插件和现有功能经过真实入口、全量回归、完整 CI、跨平台 native、升级/回滚、物理必要验证和性能对照，才发布完整插件平台。从第一项新功能开始，每次开发持续维护这套规范，而不是项目结束时再补。

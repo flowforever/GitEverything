@@ -1,0 +1,8 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isTestOnlyDelta } from "./e2e-source-identity.mjs";
+test("only reviewed E2E test-only paths qualify as an equivalent product",()=>{
+  assert.ok(isTestOnlyDelta(["test/e2e/catalog/cases.json","scripts/run-e2e-contract.mjs","docs/quality/baseline/manifest.json",".github/workflows/e2e-regression.yml","src/test/checkout.test.tsx","test/apple-review-browser/check.mjs"]));
+  for(const file of ["src/features/pulls/PrContinuousFiles.tsx","src-tauri/src/git/worktree.rs","package.json","pnpm-lock.yaml",".github/workflows/fork-stable-release.yml","scripts/production.js"])
+    assert.equal(isTestOnlyDelta(["test/e2e/catalog/cases.json",file]),false);
+});

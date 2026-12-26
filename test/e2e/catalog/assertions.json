@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "scope": "Explicit named contract subchecks; passing entries do not complete broader Case or renderer/native/physical cells.",
+  "cases": [
+    {
+      "id": "GE-REP-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repository-auto-scan.test.tsx",
+          "title": "hides existing checkouts and adds only the selected checkout, not its same-name sibling"
+        },
+        {
+          "path": "src/test/repository-auto-scan.test.tsx",
+          "title": "hides only the saved checkout and its filesystem alias, not case-distinct or linked checkouts"
+        },
+        {
+          "path": "src/test/repository-auto-scan.test.tsx",
+          "title": "adds all eligible results on one click and selects only failed items for retry"
+        },
+        {
+          "path": "src/test/repository-auto-scan.test.tsx",
+          "title": "does not scan if the native folder picker is cancelled"
+        },
+        {
+          "path": "src/test/repository-auto-scan.test.tsx",
+          "title": "distinguishes empty results from an incomplete scan and failure"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-003",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repository-folder-grid.test.ts",
+          "title": "defaults to grid and stores the explicit layout and group folds"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "defaults to grid, retains List choice and folder collapse, and shares the linked Worktree menu"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "temporarily opens matching collapsed folders for search, then restores folds; the persisted choice survives remount"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/repository-folder-grid.test.ts",
+          "title": "navigates by actual rendered column and crosses uneven folder rows"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "opens the exact keyboard-selected worktree in its own app tab"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "preserves filter navigation and the Shift-open main-workspace escape"
+        }
+      ]
+    },
+    {
+      "id": "GE-WT-002",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "lists all unique local worktrees across repositories by HEAD commit, excluding main checkouts and internal sessions"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "uses linked-only passive reads, filters by repository, branch and path, and sorts known HEAD times"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "filters status across unloaded rows, protects current and locked checkouts, and previews dirty removal"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens the exact selected checkout and refreshes the inventory"
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "shows both statuses of a renamed file and untracked files, then explicitly forces removal"
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "requires a new confirmation when a new path appears"
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "does not force a clean worktree"
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "prevents removal if the status read fails"
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "keeps locked worktrees protected even with a known list"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-005",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "verifies first, saves only after explicit Watch and persists canonical URL after remount"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "refuses duplicate, closed, and failed links without a write"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "supports merged MR and actionable 100-watch limit"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "serializes add/remove and supports unwatch without a remote request"
+        }
+      ]
+    },
+    {
+      "id": "GE-MY-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "does not persist a prefilled clipboard proposal on Not now"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "explicit clipboard Watch requires the same verified account and nonparticipation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "qualifies only exact open/merged verified nonparticipant GitLab identity"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "offers exactly once after a qualifying clipboard MR opens and decline does not reoffer"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "suppresses a slow proposal when another MR was copied without a focus event"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "suppresses a slow proposal after the same host's authenticated account changes"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "requires explicit source identity and rejects malformed names"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "finds one exact linked branch across repeated repo paths"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not guess amongst distinct matching worktrees"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "refuses main, detached and case-different branch rows"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not display stale status after a branch switch, deletion or replacement"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects a local branch with a conflicting tracking route"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-006",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "in continuous mode draws only the active file until a near-viewport card is observed"
+        },
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "defaults to a viewport per file and remembers the content-height choice"
+        },
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "selects a short final card at the bottom and returns to the sticky threshold when scrolling up"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "applies shared mode through continuous scroll and lazy remount"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "automatically recovers only the current file in continuous Changes"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "does not guess a patch when comparison belongs to an older revision"
+        }
+      ]
+    },
+    {
+      "id": "GE-DIF-015",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "in continuous mode draws only the active file until a near-viewport card is observed"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "restores the global mode when reopening, without reading every offscreen file"
+        }
+      ]
+    },
+    {
+      "id": "GE-AI-001",
+      "level": "contract",
+      "platform": "linux",
+      "coverage": "partial-subchecks",
+      "assertions": [
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "runs only a deliberately selected discovered skill; suggestions are local/editable"
+        }
+      ]
+    }
+  ]
+}
