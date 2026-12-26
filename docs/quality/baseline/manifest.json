@@ -2,9 +2,9 @@
   "schema_version": 1,
   "state": "awaiting-release-and-complete-regression-evidence",
   "integrated_pull_request": 340,
-  "merged_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
-  "tree": "cd8b25225eb8eded57adf8db37733089f3245711",
-  "replay_equivalent_local_commit": "c3f662b1190b3905093c6280cc159c7a675c159c",
+  "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "replay_equivalent_local_commit": "235f5fefd81cf43a11e69dbe31ea7609d11955a9",
   "release_tag": null,
   "release_sha": null,
   "package_digests": [],
@@ -79,6 +79,22 @@
       "local_browser_execution": "repository geometry passed all three nested-select cases; exact V2 CI pending",
       "fix_ci_run_id": 51936325321,
       "fix_merge_sha": "42e4bb394976c76ede49878450cef9d25734cf02"
+    },
+    {
+      "case_ids": [
+        "GE-DIF-009",
+        "GE-DIF-015"
+      ],
+      "run_id": 51938943926,
+      "job_id": 160584832102,
+      "finding": "Explicit Markdown tree jump drifts during slow lazy hydration (-67 px in CI, +119 px in local 4x stress). Fixed live header alignment, cancellation and stale selection ordering; retained the original tolerance and six samples.",
+      "status": "fix-merged-exact-ci-passed-release-pending",
+      "issue": 344,
+      "fix_pr": 345,
+      "fix_head_sha": "19515575817f29e0cec93e4052e882f8ce3cf941",
+      "fix_tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "fix_ci_run_id": 51943751478,
+      "fix_merge_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520"
     }
   ],
   "original_integrated_merge": {
@@ -95,9 +111,31 @@
       51936340694
     ]
   },
-  "candidate_release": {
+  "prior_release_candidate": {
     "version": "0.15.111",
     "workflow_run_id": 51937517067,
-    "status": "dispatched-not-published"
+    "status": "dispatched-not-yet-published; does not contain #345",
+    "merged_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
+    "tree": "cd8b25225eb8eded57adf8db37733089f3245711"
+  },
+  "candidate_release": {
+    "version": null,
+    "workflow_run_id": null,
+    "status": "awaiting-next-eligible-stable-release",
+    "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "latest_correction_ci": {
+    "pr": 345,
+    "issue": 344,
+    "status": "passed",
+    "head_sha": "19515575817f29e0cec93e4052e882f8ce3cf941",
+    "run_ids": [
+      51943751478,
+      51943751504,
+      51943751522
+    ],
+    "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
   }
 }

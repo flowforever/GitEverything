@@ -309,6 +309,9 @@ try {
         }
       }
     }
+    // Stress the explicit tree jump before the new Markdown body and nearby
+    // comparisons settle, not just the later distant wheel.
+    await send("Emulation.setCPUThrottlingRate", { rate: 4 });
     await evaluate(`(() => {
       document.activeElement.blur();
       const row = document.querySelector('button[data-path="README.md"]');
@@ -342,7 +345,18 @@ try {
         ),
       "default rendered Markdown Diff visible after tree jump",
       5000,
-    );
+    ).catch(async (error) => {
+      const details = await evaluate(`(() => {
+        const card=document.querySelector('[data-flow-current="true"]');
+        const host=document.querySelector('[data-mr-review-flow]');
+        const row=card?.querySelector('[data-markdown-change]')?.getBoundingClientRect();
+        return {path:card?.dataset.reviewFlowPath,top:card?.getBoundingClientRect().top-host?.getBoundingClientRect().top,scrollTop:host?.scrollTop,loading:!!host?.querySelector('[data-review-file-loading]'),row:row?{top:row.top,bottom:row.bottom}:null,windowHeight:innerHeight};
+      })()`);
+      throw new Error(
+        error.message + " " + JSON.stringify({ layout, details }),
+        { cause: error },
+      );
+    });
     // The production jump uses a brief easing/realignment. Wait for physical
     // geometry to stabilize before delivering the OS-level pointer click.
     // Once the header has first landed, lazy neighboring bodies may grow
@@ -364,6 +378,7 @@ try {
       );
     }
 
+    await send("Emulation.setCPUThrottlingRate", { rate: 1 });
     // Fresh user intent must release the explicit tree-jump lock even
     // during its bounded settling interval. A real wheel within README
     // must scroll naturally instead of snapping back to its header.

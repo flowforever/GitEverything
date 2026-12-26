@@ -195,3 +195,9 @@ observer callbacks. A fresh wheel takes control; lazy neighboring cards must
 not move the landed code or select an offscreen file, including under a
 slower renderer. The nested menu exit test checks immediate pointer release
 and the actual bounded fade-out, not a fixed wall-clock sleep.
+
+Explicit file-tree navigation animates only the final viewport leg against the
+live file-header position, then keeps the actual header aligned through lazy
+hydration. A new wheel, pointer or keyboard interaction takes control promptly.
+The Chromium fixture also stresses the Markdown tree jump under 4× CPU
+throttling, retaining the six successive anchor/visibility checks.

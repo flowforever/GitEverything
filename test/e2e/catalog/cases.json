@@ -2,9 +2,9 @@
   "schema_version": 1,
   "plan": "docs/quality/E2E-MASTER-TEST-PLAN.md",
   "baseline": {
-    "merged_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
-    "tree": "cd8b25225eb8eded57adf8db37733089f3245711",
-    "status": "corrected merged source; 0.15.111 workflow dispatched; signed release and complete coverage pending"
+    "merged_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+    "status": "corrected merged candidate including #345; signed release and complete coverage pending"
   },
   "cases": [
     {

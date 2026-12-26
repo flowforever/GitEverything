@@ -139,21 +139,28 @@ def keyboard_picker(window):
     capture("native-picker-open.png")
     key("ctrl+l")
     time.sleep(.4)
-    subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "25", REPO + os.sep],
-                   check=True, timeout=10)
+    # GTK autocomplete selected the only child (.git/) when the previous
+    # runner typed a trailing slash character-by-character. Paste the exact
+    # directory without the slash; require independent clipboard readback.
+    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=REPO.encode(),
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
+    key("ctrl+a", "ctrl+v")
+    time.sleep(.25)
     actual = copy_location()
-    assert os.path.normpath(actual) == REPO, "Native location clipboard does not match fixture"
     capture("native-picker-path.png")
+    assert os.path.normpath(actual) == REPO, "Native location clipboard does not match fixture: " + repr(actual)
     key("Return")
     time.sleep(.7)
     if native_window():
         # If GTK navigates instead of accepting, only submit again after
         # verifying its current native location, never an unverified selection.
         focus_window(window)
-        key("ctrl+l")
-        time.sleep(.3)
         actual = copy_location()
-        assert os.path.normpath(actual) == REPO, "Native current location differs from fixture"
+        if os.path.normpath(actual) != REPO:
+            key("ctrl+l")
+            time.sleep(.3)
+            actual = copy_location()
+        assert os.path.normpath(actual) == REPO, "Native current location differs from fixture: " + repr(actual)
         capture("native-picker-confirm.png")
         key("Return")
     wait(lambda: native_window() is None, "native picker dismissed after exact keyboard path confirmation")
@@ -171,7 +178,7 @@ try:
     capture("native-picker-open.png")
     key("ctrl+l")
     entry = wait(location_entry, "focused editable location control")
-    entry.queryEditableText().setTextContents(REPO + os.sep)
+    entry.queryEditableText().setTextContents(REPO)
     actual = entry.queryText().getText(0, -1)
     assert os.path.normpath(actual) == REPO, "Location entry does not match fixture"
     capture("native-picker-path.png")
