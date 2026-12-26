@@ -19,6 +19,7 @@ import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import {
   closeDocumentTab,
+  HELP_WORK_TAB_ID,
   SETTINGS_WORK_TAB_ID,
   useCloseActiveWorkTabShortcut,
   useWorkTabNavigation,
@@ -94,6 +95,7 @@ const NOTHING_HIDDEN: readonly RepoTab[] = [];
 
 function App() {
   const view = useUiStore((s) => s.view);
+  const helpTabOpen = useUiStore((s) => s.helpTabOpen);
   const focusedDocument = useUiStore(focusedWorkDocument);
   const focusedRepository = useUiStore(focusedRepositoryDocument);
   const focusedTab = focusedDocument ?? focusedRepository;
@@ -102,7 +104,12 @@ function App() {
     ? repositoryDocumentId(sourceDocument)
     : null;
   const closeableTab =
-    sourceTabId ?? (view === "settings" ? SETTINGS_WORK_TAB_ID : focusedTab);
+    sourceTabId ??
+    (view === "settings"
+      ? SETTINGS_WORK_TAB_ID
+      : view === "help"
+        ? HELP_WORK_TAB_ID
+        : focusedTab);
   const layout = useWorkTabLayout();
   const [workspaceHeaderHost, setWorkspaceHeaderHost] =
     useState<HTMLDivElement | null>(null);
@@ -134,7 +141,7 @@ function App() {
       ? null
       : view === "repo"
         ? (focusedTab ?? repoPath)
-        : view === "mywork" || view === "welcome"
+        : view === "mywork" || view === "welcome" || view === "help"
           ? view
           : null;
   const titlebarHost =
@@ -405,7 +412,8 @@ function App() {
     view === "mywork" ||
     view === "welcome" ||
     view === "repo" ||
-    view === "settings";
+    view === "settings" ||
+    view === "help";
   useWorkTabNavigation(workTabsVisible && !dialogOpen, layout.vertical);
   useHotkeyAction(
     "work-close-document",
@@ -595,7 +603,20 @@ function App() {
                   />
                 </div>
               )}
-              {view === "help" && <HelpScreen />}
+              {helpTabOpen && (
+                <TabPanel active={view === "help"}>
+                  <div
+                    id="work-help-panel"
+                    role="tabpanel"
+                    aria-labelledby="work-tab-help"
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    <HelpScreen
+                      titlebarHost={view === "help" ? titlebarHost : null}
+                    />
+                  </div>
+                </TabPanel>
+              )}
               {view === "explore" && <ExploreScreen />}
               <TabPanel active={view === "mywork"}>
                 <div

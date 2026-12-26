@@ -38,6 +38,8 @@ activity from Codex and Claude Code.
   Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
   Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
+- **Find help without leaving your work.** The dedicated User Guide tab has
+  searchable, grouped topics and current shortcuts.
 - **Keep feedback with the review.** MR AI Chat keeps its conversation with the
   MR. Compatible Codex sessions also accept follow-ups during the active turn.
 
@@ -58,6 +60,10 @@ GitEverything views using synthetic repository and MR data. Development follows 
 **Compact vertical tabs**
 
 ![My Works with the compact icon rail and the same grouped merge requests](user-manual/assets/readme/workspace-compact.webp)
+
+**Searchable Help in its own workspace tab**
+
+![Searchable Help workspace in Compact layout](user-manual/assets/screenshots/help-compact.webp)
 
 ## Install
 

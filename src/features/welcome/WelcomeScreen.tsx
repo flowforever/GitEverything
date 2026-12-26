@@ -58,12 +58,13 @@ export function WelcomeScreen({
   const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null);
   const t = useT();
   const openSettings = useUiStore((s) => s.openSettings);
+  const openHelp = useUiStore((s) => s.openHelp);
   const language = useLanguage();
   const openExplore = useUiStore((s) => s.openExplore);
   const settings = useSettings();
   const bindings = useEffectiveBindings();
 
-  function openGuide() {
+  function openOnlineGuide() {
     const suffix = language === "zh-CN" ? "" : "en/";
     void openUrl(`https://flowforever.github.io/GitEverything/${suffix}`).catch(
       (error) => toastErrorWithNote(error, t("Couldn't open the user guide")),
@@ -122,9 +123,13 @@ export function WelcomeScreen({
                       <GearIcon aria-hidden />
                       {t("Settings")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={openGuide}>
+                    <DropdownMenuItem onClick={openHelp}>
                       <BookOpenIcon aria-hidden />
                       {t("User guide")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={openOnlineGuide}>
+                      <BookOpenIcon aria-hidden />
+                      {t("Online manual")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

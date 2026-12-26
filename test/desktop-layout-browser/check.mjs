@@ -257,6 +257,9 @@ try {
     ["settings", "vertical", 1440, 900, false],
     ["settings", "compact", 1024, 768, true],
     ["help", "horizontal", 1024, 768, false],
+    ["help", "vertical", 1440, 900, false],
+    ["help", "compact", 1440, 900, false],
+    ["help", "compact", 1024, 768, true],
   ]) {
     const url =
       fixture + `?page=${surface}&layout=${layout}&dark=${dark ? 1 : 0}`;
@@ -445,12 +448,12 @@ try {
     );
     if (
       layout !== "horizontal" &&
-      (surface === "mywork" || surface === "repositories")
+      (surface === "mywork" || surface === "repositories" || surface === "help")
     ) {
       const alignment = await evaluate(`(() => {
         const anchor = document.querySelector("[data-workspace-toolbar-align]");
         const host = document.querySelector(".work-titlebar-workspace-host");
-        const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues']");
+        const first = host?.querySelector(".work-status-switch, .repositories-action, select[aria-label='Work queues'], .ge-help-toolbar .ge-workbench-control");
         return {heading: anchor?.getBoundingClientRect().left, host: host?.getBoundingClientRect().left, first: first?.getBoundingClientRect().left, title: document.querySelector(".work-vertical-chrome-title")?.textContent};
       })()`);
       assert.ok(

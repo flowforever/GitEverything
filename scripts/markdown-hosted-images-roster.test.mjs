@@ -166,7 +166,7 @@ const EXCLUDED = [
   },
   {
     file: "src/features/help/HelpScreen.tsx",
-    snippet: "{body}",
+    snippet: "{active.resolved}",
     reason: "app text",
   },
   {
@@ -567,8 +567,8 @@ test("an excluded body that starts passing hostedImages= fails", () => {
   const next = edited(
     corpus(),
     "src/features/help/HelpScreen.tsx",
-    "<Markdown>{body}</Markdown>",
-    "<Markdown hostedImages={h}>{body}</Markdown>",
+    "<Markdown className=",
+    "<Markdown hostedImages={h} className=",
   );
   assert.match(audit(next).join("\n"), /HelpScreen.*excluded body passes/);
 });

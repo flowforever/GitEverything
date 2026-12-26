@@ -8,7 +8,9 @@
 
 Use **Pin repository** in a row's menu to keep that local checkout in **Pinned**; use **Unpin repository** to remove the shortcut. A pinned checkout with recent activity appears only once, in **Recent activity**, until its activity expires. Other rows group by owner and sort by repository name, then local path, ignoring case.
 
-The compact toolbar's **User guide** item opens the matching English or Chinese online manual.
+The compact toolbar’s **User guide** opens a dedicated Help tab. Search the guide by a feature, action, or shortcut, or browse its grouped topics. Switching back to a Repo or Review tab preserves the open guide and search. **Online manual** opens the matching English or Chinese website.
+
+![Dedicated Help tab with searchable topics in Vertical layout](../assets/screenshots/help-vertical.webp)
 
 ## Open a checkout in another window
 

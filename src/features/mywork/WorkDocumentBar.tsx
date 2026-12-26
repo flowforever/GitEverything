@@ -133,8 +133,13 @@ export async function closeMrDocument(id: string) {
 }
 
 export const SETTINGS_WORK_TAB_ID = "settings";
+export const HELP_WORK_TAB_ID = "help";
 
 export async function closeDocumentTab(id: string) {
+  if (id === HELP_WORK_TAB_ID) {
+    useUiStore.getState().closeHelp();
+    return;
+  }
   if (id === SETTINGS_WORK_TAB_ID) {
     useUiStore.getState().requestCloseSettingsTab();
     return;
@@ -165,15 +170,21 @@ const FIXED_TABS = [
   },
 ];
 
-const workTabIds = (documents: WorkDocuments, settingsTabOpen: boolean) => [
+const workTabIds = (
+  documents: WorkDocuments,
+  settingsTabOpen: boolean,
+  helpTabOpen: boolean,
+) => [
   ...FIXED_TABS.map((tab) => tab.id),
   ...workDocumentTabs(documents).map((tab) => tab.id),
   ...(settingsTabOpen ? [SETTINGS_WORK_TAB_ID] : []),
+  ...(helpTabOpen ? [HELP_WORK_TAB_ID] : []),
 ];
 
 function selectedWorkTab(state: UiState): string {
   const source = focusedRepositorySource(state);
   if (source) return repositoryDocumentId(source);
+  if (state.view === "help") return HELP_WORK_TAB_ID;
   if (state.view === "settings") return SETTINGS_WORK_TAB_ID;
   return state.view === "mywork"
     ? "home"
@@ -187,12 +198,17 @@ function activateWorkTab(id: string) {
   if (id === "home") state.openMyWork();
   else if (id === "repositories") state.openRepositories();
   else if (id === SETTINGS_WORK_TAB_ID) state.openSettings();
+  else if (id === HELP_WORK_TAB_ID) state.openHelp();
   else void state.activateWorkDocument(id);
 }
 
 function cycleWorkTab(direction: 1 | -1) {
   const state = useUiStore.getState();
-  const ids = workTabIds(state.workDocuments, state.settingsTabOpen);
+  const ids = workTabIds(
+    state.workDocuments,
+    state.settingsTabOpen,
+    state.helpTabOpen,
+  );
   const index = Math.max(0, ids.indexOf(selectedWorkTab(state)));
   activateWorkTab(ids[(index + direction + ids.length) % ids.length]);
 }
@@ -360,7 +376,8 @@ export function WorkDocumentBar({
   const documents = useUiStore((state) => state.workDocuments);
   const selected = useUiStore(selectedWorkTab);
   const settingsTabOpen = useUiStore((state) => state.settingsTabOpen);
-  const ids = workTabIds(documents, settingsTabOpen);
+  const helpTabOpen = useUiStore((state) => state.helpTabOpen);
+  const ids = workTabIds(documents, settingsTabOpen, helpTabOpen);
   const tabs = workDocumentTabs(documents);
   const checkoutPaths = tabs.flatMap((tab) =>
     tab.kind === "repository" ? [tab.document.repoPath] : [],
@@ -484,23 +501,29 @@ export function WorkDocumentBar({
   const flyoutAvailable = vertical && collapsed && Boolean(onQueueFlyoutHost);
   const previousSelected = useRef(selected);
   const returnFocusFromSettingsClose = useRef(false);
+  const returnFocusFromHelpClose = useRef(false);
   useLayoutEffect(() => {
     const selectionChanged = previousSelected.current !== selected;
-    const leftSettings =
-      selectionChanged && previousSelected.current === SETTINGS_WORK_TAB_ID;
+    const leftUtility =
+      selectionChanged &&
+      [SETTINGS_WORK_TAB_ID, HELP_WORK_TAB_ID].includes(
+        previousSelected.current,
+      );
     const removedFocusedClose =
-      !settingsTabOpen && returnFocusFromSettingsClose.current;
+      (!settingsTabOpen && returnFocusFromSettingsClose.current) ||
+      (!helpTabOpen && returnFocusFromHelpClose.current);
     previousSelected.current = selected;
     if (selectionChanged) dismissFlyout();
-    if (removedFocusedClose) returnFocusFromSettingsClose.current = false;
+    if (!settingsTabOpen) returnFocusFromSettingsClose.current = false;
+    if (!helpTabOpen) returnFocusFromHelpClose.current = false;
     if (
-      (leftSettings || removedFocusedClose) &&
+      (leftUtility || removedFocusedClose) &&
       document.activeElement === document.body
     )
       document
         .getElementById(`work-tab-${encodeURIComponent(selected)}`)
         ?.focus({ preventScroll: true });
-  }, [selected, settingsTabOpen, dismissFlyout]);
+  }, [selected, settingsTabOpen, helpTabOpen, dismissFlyout]);
   useEffect(() => {
     if (!flyoutAvailable || !queuesOpen) return;
     const onOutsidePointer = (event: globalThis.PointerEvent) => {
@@ -596,7 +619,7 @@ export function WorkDocumentBar({
       `work-tab-${encodeURIComponent(selected)}`,
     );
     const tab = control?.closest<HTMLElement>(
-      "[data-work-document], [data-settings-work-tab]",
+      "[data-work-document], [data-settings-work-tab], [data-help-work-tab]",
     );
     if (
       !rail ||
@@ -604,7 +627,9 @@ export function WorkDocumentBar({
       !rail.contains(tab) ||
       (selected === SETTINGS_WORK_TAB_ID
         ? !settingsTabOpen
-        : !documents.activeId)
+        : selected === HELP_WORK_TAB_ID
+          ? !helpTabOpen
+          : !documents.activeId)
     )
       return;
     const sync = () => revealTab(rail, tab, vertical);
@@ -618,7 +643,7 @@ export function WorkDocumentBar({
       : null;
     if (queueHost) observer.observe(queueHost);
     return () => observer.disconnect();
-  }, [selected, documents, vertical, settingsTabOpen]);
+  }, [selected, documents, vertical, settingsTabOpen, helpTabOpen]);
 
   useLayoutEffect(() => {
     const cancel = (event: KeyboardEvent) => {
@@ -1323,7 +1348,8 @@ export function WorkDocumentBar({
             );
           })}
           {settingsTabOpen && (
-            <SettingsWorkTab
+            <UtilityWorkTab
+              kind="settings"
               selected={selected === SETTINGS_WORK_TAB_ID}
               vertical={vertical}
               compact={vertical && collapsed}
@@ -1331,6 +1357,19 @@ export function WorkDocumentBar({
               closeBinding={bindings.get("work-close-review")}
               onFocusedClose={() => {
                 returnFocusFromSettingsClose.current = true;
+              }}
+            />
+          )}
+          {helpTabOpen && (
+            <UtilityWorkTab
+              kind="help"
+              selected={selected === HELP_WORK_TAB_ID}
+              vertical={vertical}
+              compact={vertical && collapsed}
+              railEntry={vertical && tabs.length === 0 && !settingsTabOpen}
+              closeBinding={bindings.get("work-close-review")}
+              onFocusedClose={() => {
+                returnFocusFromHelpClose.current = true;
               }}
             />
           )}
@@ -1432,7 +1471,7 @@ export function WorkDocumentBar({
           Drop here to dock
         </div>
       )}
-      {!vertical && (tabs.length > 0 || settingsTabOpen) && (
+      {!vertical && (tabs.length > 0 || settingsTabOpen || helpTabOpen) && (
         <DropdownMenu>
           <DropdownMenuTrigger
             className="work-titlebar-more"
@@ -1459,6 +1498,14 @@ export function WorkDocumentBar({
                 </span>
               </DropdownMenuItem>
             ))}
+            {helpTabOpen && (
+              <DropdownMenuItem
+                aria-current={selected === HELP_WORK_TAB_ID || undefined}
+                onClick={() => activateWorkTab(HELP_WORK_TAB_ID)}
+              >
+                <BookOpenIcon /> {t("Help")}
+              </DropdownMenuItem>
+            )}
             {settingsTabOpen && (
               <DropdownMenuItem
                 aria-current={selected === SETTINGS_WORK_TAB_ID || undefined}
@@ -1487,7 +1534,8 @@ export function WorkDocumentBar({
   );
 }
 
-function SettingsWorkTab({
+function UtilityWorkTab({
+  kind,
   selected,
   vertical,
   compact,
@@ -1495,6 +1543,7 @@ function SettingsWorkTab({
   closeBinding,
   onFocusedClose,
 }: {
+  kind: "settings" | "help";
   selected: boolean;
   vertical: boolean;
   compact: boolean;
@@ -1503,13 +1552,17 @@ function SettingsWorkTab({
   onFocusedClose: () => void;
 }) {
   const t = useT();
-  const label = t("Settings");
-  const closeLabel = t("Close Settings tab");
-  const close = () => void closeDocumentTab(SETTINGS_WORK_TAB_ID);
+  const label = t(kind === "settings" ? "Settings" : "Help");
+  const closeLabel = t(
+    kind === "settings" ? "Close Settings tab" : "Close Help tab",
+  );
+  const close = () => void closeDocumentTab(kind);
+  const Icon = kind === "settings" ? GearIcon : BookOpenIcon;
   const pill = (
     <div
-      data-settings-work-tab=""
-      data-document-kind="settings"
+      data-settings-work-tab={kind === "settings" ? "" : undefined}
+      data-help-work-tab={kind === "help" ? "" : undefined}
+      data-document-kind={kind}
       className={cn(
         "work-document-pill work-titlebar-document flex h-8 shrink-0 items-center rounded-sm border border-transparent",
         selected ? "is-current bg-muted" : "hover:bg-muted/60",
@@ -1518,18 +1571,18 @@ function SettingsWorkTab({
       <WorkTabPreview
         vertical={vertical}
         label={label}
-        detail={t("Application settings")}
+        detail={t(kind === "settings" ? "Application settings" : "User guide")}
         control={
           <button
             type="button"
             role="tab"
-            id="work-tab-settings"
-            data-work-tab={SETTINGS_WORK_TAB_ID}
+            id={`work-tab-${kind}`}
+            data-work-tab={kind}
             aria-label={label}
             aria-selected={selected}
-            aria-controls={selected ? "work-settings-panel" : undefined}
+            aria-controls={selected ? `work-${kind}-panel` : undefined}
             tabIndex={selected || railEntry ? 0 : -1}
-            onClick={() => activateWorkTab(SETTINGS_WORK_TAB_ID)}
+            onClick={() => activateWorkTab(kind)}
             className={cn(
               "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm px-2 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
               selected
@@ -1537,7 +1590,7 @@ function SettingsWorkTab({
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <GearIcon aria-hidden className="size-4 shrink-0" />
+            <Icon aria-hidden className="size-4 shrink-0" />
             <span className={compact ? "sr-only" : "truncate"}>{label}</span>
           </button>
         }

@@ -626,6 +626,12 @@
   flex-wrap: nowrap;
   min-width: max-content;
 }
+.work-titlebar-workspace-host .ge-help-toolbar {
+  padding-inline: 0;
+}
+.work-titlebar-workspace-host .ge-help-toolbar > div:first-child {
+  min-width: 0;
+}
 .work-titlebar-workspace-host .repositories-actions {
   max-width: 100%;
   flex-wrap: nowrap;

@@ -1,0 +1,1 @@
+- Redesigned the User Guide as a dedicated workspace tab with searchable grouped topics, refreshed GitEverything branding, current features and shortcut help.

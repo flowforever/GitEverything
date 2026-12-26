@@ -11,6 +11,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  HELP_WORK_TAB_ID,
   MR_WINDOW_DRAG_TYPE,
   useCloseActiveWorkTabShortcut,
   useWorkTabNavigation,
@@ -182,6 +183,58 @@ describe("Settings work tab", () => {
       resume?.();
     });
     expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
+    expect(tab(/Second merge request/)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+});
+
+describe("Help work tab", () => {
+  it("opens once, survives switching tabs, participates in cycling and closes independently", async () => {
+    const user = userEvent.setup();
+    render(<WorkTabsHost />);
+    act(() => store().openHelp());
+    act(() => store().openHelp());
+    expect(screen.getAllByRole("tab", { name: "Help" })).toHaveLength(1);
+    expect(tab("Help")).toHaveAttribute("aria-controls", "work-help-panel");
+    expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("Repositories"));
+    expect(tab("Help")).toHaveAttribute("aria-selected", "false");
+    act(() => dispatchAction("work-next-document"));
+    expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+    await user.click(tab("My works"));
+    await user.click(screen.getByRole("button", { name: "Close Help tab" }));
+    expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
+    expect(tab("My works")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it.each([false, true])(
+    "offers the Help tab in vertical layout (compact=%s)",
+    async (collapsed) => {
+      const user = userEvent.setup();
+      store().openHelp();
+      render(<WorkDocumentBar vertical collapsed={collapsed} />);
+      expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+      await user.click(tab("Repositories"));
+      await user.click(tab("Help"));
+      expect(tab("Help")).toHaveAttribute("aria-selected", "true");
+    },
+  );
+
+  it("closes through the existing shortcut and restores the active MR", () => {
+    function Host() {
+      const active = useUiStore((s) =>
+        s.view === "help" ? HELP_WORK_TAB_ID : null,
+      );
+      useCloseActiveWorkTabShortcut(active);
+      return <WorkDocumentBar vertical collapsed />;
+    }
+    openDocuments();
+    store().openHelp();
+    render(<Host />);
+    act(() => dispatchAction("work-close-review"));
+    expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
     expect(tab(/Second merge request/)).toHaveAttribute(
       "aria-selected",
       "true",
