@@ -81,14 +81,23 @@ class AdmissionAudit(unittest.TestCase):
              "artifactSha256":"a"*64,"testedSourceSha":"b"*40,"testedTree":"c"*40}
         run={"id":123,"repository":{"id":m.REPO_ID},"head_sha":env["headSha"],
              "path":".github/workflows/e2e-regression.yml","status":"completed","conclusion":"success","run_attempt":2,"event":"pull_request"}
-        job={"id":456,"run_id":123,"name":"native-linux","status":"completed","conclusion":"success","started_at":"x","completed_at":"y"}
-        artifact={"id":789,"expired":False,"name":"e2e-native-linux-123","digest":"sha256:"+env["artifactSha256"],"size_in_bytes":123,
+        job={"id":456,"run_id":123,"run_attempt":1,"name":"native-linux","status":"completed","conclusion":"success","started_at":"x","completed_at":"y"}
+        artifact={"id":789,"expired":False,"name":"e2e-native-linux-123-attempt-1","digest":"sha256:"+env["artifactSha256"],"size_in_bytes":123,
                   "workflow_run":{"id":123,"head_sha":env["headSha"],"repository_id":m.REPO_ID}}
         commit={"sha":env["testedSourceSha"],"tree":{"sha":env["testedTree"]},"parents":[{"sha":env["headSha"]}]}
         m.validate_api(env,run,job,artifact,commit)
+        old_env={**env,"runId":51994833981}
+        old_run={**run,"id":51994833981}
+        old_job={**job,"run_id":51994833981}
+        old_artifact={**artifact,"name":"e2e-native-linux-51994833981",
+                      "workflow_run":{**artifact["workflow_run"],"id":51994833981}}
+        m.validate_api(old_env,old_run,old_job,old_artifact,commit)
         for r,j,a,c in [({**run,"conclusion":"failure"},job,artifact,commit),
                         (run,{**job,"conclusion":"cancelled"},artifact,commit),
                         (run,job,{**artifact,"expired":True},commit),
+                        (run,job,{**artifact,"name":"e2e-native-linux-123-attempt-2"},commit),
+                        (run,{**job,"run_attempt":2},artifact,commit),
+                        (run,job,{**artifact,"name":"e2e-native-linux-123"},commit),
                         (run,job,artifact,{**commit,"parents":[]})]:
             with self.assertRaises(AssertionError):
                 m.validate_api(env,r,j,a,c)

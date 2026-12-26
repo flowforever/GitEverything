@@ -66,9 +66,9 @@
     "rust_attempt": 2
   },
   "baseline_gates": {
-    "catalog_mapping": "85 existing Cases / 345 named partial subchecks verified in exact hosted #347 CI; full matrix still pending",
-    "full_contract_and_renderer": "Exact test-only #347 product-equivalent source: 5685/5685 Vitest, 5 real renderer fixture suites, 39 variant subchecks; full Case coverage pending",
-    "native_packaged_physical": "All three hosted native (macOS Intel, Windows, Linux) Stage/Unstage/Commit partial subchecks verified; macOS seeded checkout, not picker; signed package runtime, ARM64 and physical coverage pending",
+    "catalog_mapping": "85 existing Cases; 348 named contract partial assertions; 5 independently audited full matrix cells pending proof PR merge",
+    "full_contract_and_renderer": "5687/5687 Vitest; 118 named renderer variants; GE-DIF-009 contract/renderer complete evidence; other Cases incomplete",
+    "native_packaged_physical": "Hosted native Linux, Windows, macOS Intel 7/7 partial each; published 0.15.110 to 0.15.111 package runtime and synthetic profile retention smoke all three; native GE-GIT-001 evidence 3 cells; ARM64, physical, native Mac picker/updater and full Case coverage pending",
     "migration_rollback": "not-verified",
     "performance": "not-verified",
     "daily_weekly_workflows": "deployed by #343, actual scheduled daily/weekly evidence pending"
@@ -320,6 +320,102 @@
       "os_version": "26.7.3",
       "scope": "real hosted WKWebView with test-only overlay, fresh profile and second seeded checkout. Actual GUI Stage/Unstage/Commit, unique WebView identity both launches verified; no native picker, ARM64 or physical proof",
       "committed_sha": "8756854c8e650eeac5b2265c13e0083b033570c9"
+    }
+  },
+  "packaged_and_worktree_evidence": {
+    "pr": 348,
+    "merged_sha": "48325adb3d692bb47a002abd2eb78b9e3c75bfcb",
+    "merged_at": "2026-12-26T21:07:26Z",
+    "tree": "1cef00acfb68a1e6bd08a2d7ba428d95f03ed4b6",
+    "tested_merge_ref": "128d331b8d5840b95aa0b861e4e30301c6bac130",
+    "head_sha": "0f876c3cc37739276bd9ddd59a26bdf3126b692f",
+    "run_id": 51994833981,
+    "all_six_workflows_passed": [
+      51994833960,
+      51994833962,
+      51994833975,
+      51994833976,
+      51994833981,
+      51994833990
+    ],
+    "scope": "Hosted test-only product-equivalent results; partial native/package checks; exact Case evidence audited separately. No physical evidence.",
+    "reports": {
+      "contract": {
+        "job_id": 160761165294,
+        "run_attempt": 1,
+        "artifact_id": 17930955575,
+        "artifact_sha256": "a7e254608d264b86ae35751ff0128017f427dce6347213faf83512d261fe64da",
+        "report_sha256": "bafd7f28b2ff2845c025730127c10d7f31f6705c75e8a54978aaac7624b5680a",
+        "vitest_passed": 5687,
+        "vitest_total": 5687,
+        "named_assertions_passed": 348,
+        "cases_partially_mapped": 85
+      },
+      "packaged_macos": {
+        "job_id": 160761165645,
+        "run_attempt": 1,
+        "artifact_id": 17930800703,
+        "artifact_sha256": "716824f6387892ba348c8fa7b61bc769cbd37bf208746eaa0f4b5dae05fe70ac",
+        "report_sha256": "31e1889eb8fbe06fdbd02a26e8932c07ac1d50102a2e6937b36c31c88f3530bc",
+        "checks_passed": 2,
+        "scope": "actual DMG mount/copy/replacement and native window startup; seeded profile retained. Local codesign integrity, not Gatekeeper/notarization, actual updater or physical proof."
+      },
+      "packaged_windows": {
+        "job_id": 160761165577,
+        "run_attempt": 1,
+        "artifact_id": 17930391476,
+        "artifact_sha256": "8c2c07219a1edec5247267bcfc7433ca3bb02d30cf3b216f89bed008c5f0fdd5",
+        "report_sha256": "015eec852a90efd79232d5c2084aa9ad7c962fc12f16b3f22405ba46046eb723",
+        "checks_passed": 4,
+        "scope": "Actual NSIS install/in-place upgrade/uninstall and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof"
+      },
+      "renderer": {
+        "job_id": 160761165701,
+        "run_attempt": 1,
+        "artifact_id": 17930351468,
+        "artifact_sha256": "a48214aee9e0205c23ef47558afbf1c029190af47ebd21688b36db0645de8b84",
+        "report_sha256": "50e14bb7409afa3b9e6f723267aa86f2516ed4501a42cae723c8bb986aca2609",
+        "named_variant_checks_passed": 118
+      },
+      "packaged_linux": {
+        "job_id": 160761165602,
+        "run_attempt": 1,
+        "artifact_id": 17929458450,
+        "artifact_sha256": "b62476ac7a3ea7a4a2e971d14f27fa4798dd7f8b73d9c1e55847928d9955ffd1",
+        "report_sha256": "2cf6c56b77ba26dfaf846f9ed50376e4dc9523fb1502f41c4378972640ba23e3",
+        "checks_passed": 2,
+        "scope": "Actual signed-release AppImage extracted AppRun, offline; two versions, seeded profile retained. No FUSE or physical proof; not updater installation."
+      },
+      "native_linux": {
+        "job_id": 160761165647,
+        "run_attempt": 1,
+        "artifact_id": 17930288596,
+        "artifact_sha256": "0327d107cbe7fa83beaaa09478fa6455116d1c36f64d946e95fcdb12e08dd790",
+        "report_sha256": "7e8b0041cf2ce0106dbbae54d0bcd038f011d6950c5801616d499b4e683be099",
+        "checks_passed": 7,
+        "scope": "real Linux WebView/native dialog and Git fixture; partial subchecks, not installed package or physical proof",
+        "committed_sha": "6e19cb3aa0711a8017495a40d320c77487054f90"
+      },
+      "native_windows": {
+        "job_id": 160761165690,
+        "run_attempt": 1,
+        "artifact_id": 17930348554,
+        "artifact_sha256": "cf6e5a67e537d207f7e08cc8841f086ce11ecf705fa7bb150fbee3ae00a72bb2",
+        "report_sha256": "d0b60717f9f3977c62cbcdeba5bf8214ea76a5a41ee09ad47ba0ebc611e2e253",
+        "checks_passed": 7,
+        "scope": "real Windows WebView2/native dialog and Git fixture in test-instrumented binary; partial subchecks, not installed package or physical proof",
+        "committed_sha": "746ff0a15072c9d24ccfe97a4d3c3f71d300cd23"
+      },
+      "native_macos": {
+        "job_id": 160782614167,
+        "run_attempt": 2,
+        "artifact_id": 17935202018,
+        "artifact_sha256": "9cbf1880e230503161b8004972dd29f84f0f2056844901d77d7115f60aa16c39",
+        "report_sha256": "9d058ee1abd769067aec360c2fa34b440f5b855c956e41d234ddf33c8a2f9fb4",
+        "checks_passed": 7,
+        "scope": "actual WKWebView in test-instrumented binary; seeded repo in second phase; no native picker, signed-package or physical proof",
+        "committed_sha": "0038903161942ffd0ea6e0a6100bb33565ecafcb"
+      }
     }
   }
 }

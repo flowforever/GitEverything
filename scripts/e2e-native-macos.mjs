@@ -49,11 +49,17 @@ assert.equal(instrumentation.sourceSha, report.sourceSha);
 assert.equal(instrumentation.instrumented, true);
 assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
 assert.equal(instrumentation.runtimeMacDataStoreIdentity, true);
-const webviewIdentity = readFileSync(path.join(out, "test-webview-id.txt"), "utf8").trim();
+const webviewIdentity = readFileSync(
+  path.join(out, "test-webview-id.txt"),
+  "utf8",
+).trim();
 assert.match(webviewIdentity, /^[0-9a-f]{32}$/);
 assert.equal(process.env.GE_NATIVE_WEBVIEW_ID, webviewIdentity);
-assert.ok(readFileSync(path.join(out, `app-${phase}.log`), "utf8")
-  .split(/\r?\n/).includes(`GE_NATIVE_WEBVIEW_ID_APPLIED=${webviewIdentity}`));
+assert.ok(
+  readFileSync(path.join(out, `app-${phase}.log`), "utf8")
+    .split(/\r?\n/)
+    .includes(`GE_NATIVE_WEBVIEW_ID_APPLIED=${webviewIdentity}`),
+);
 report.runtimeMacDataStoreIdentityApplied = true;
 const git = (...args) => {
   const r = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
@@ -139,12 +145,39 @@ try {
     );
     writeFileSync(path.join(out, name), b);
   };
+  const readinessStarted = Date.now();
+  report.readinessAttempts = [];
   await until(
-    () =>
-      dom(
-        "return Boolean(window.__TAURI_INTERNALS__) && document.readyState === 'complete'",
-      ),
+    async () => {
+      try {
+        const ready = await dom(
+          "return Boolean(window.__TAURI_INTERNALS__) && document.readyState === 'complete'",
+        );
+        report.readinessAttempts.push({
+          elapsedMs: Date.now() - readinessStarted,
+          ready: ready === true,
+        });
+        return ready === true;
+      } catch (error) {
+        const attempt = {
+          elapsedMs: Date.now() - readinessStarted,
+          ready: false,
+          error: String(error.message),
+        };
+        report.readinessAttempts.push(attempt);
+        console.warn(
+          "WKWebView readiness probe failed",
+          JSON.stringify(attempt),
+        );
+        throw error;
+      }
+    },
     "native WKWebView",
+    // On hosted Intel, the first embedded execute can time out while the
+    // native screenshot already shows the product UI. Retry only this
+    // read-only readiness predicate within a bounded startup window.
+    // Every actual GUI and Git assertion still must pass.
+    120000,
   );
   // Read-only platform diagnostic: confirm actual resolver honors the isolated
   // configuration before accepting any fixture-store evidence.

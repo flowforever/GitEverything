@@ -60,6 +60,7 @@ def validate_api(env, run, job, artifact, commit):
     assert run["run_attempt"] >= env["attempt"]
     assert run["event"] in ("pull_request", "push", "schedule", "workflow_dispatch")
     assert job["id"] == env["jobId"] and job["run_id"] == env["runId"]
+    assert job["run_attempt"] == env["attempt"]
     renderer = renderer_markdown(env)
     contract = contract_markdown(env)
     assert renderer or contract or (env["level"] == "native" and env["caseId"] == "GE-GIT-001")
@@ -67,7 +68,11 @@ def validate_api(env, run, job, artifact, commit):
     assert job["status"] == "completed" and job["conclusion"] == "success"
     assert job.get("started_at") and job.get("completed_at")
     assert artifact["id"] == env["artifactId"] and not artifact["expired"]
-    assert artifact["name"] == ("e2e-renderer-" if renderer else "e2e-contract-" if contract else "e2e-native-" + env["platform"] + "-") + str(env["runId"])
+    artifact_base = ("e2e-renderer-" if renderer else "e2e-contract-" if contract else "e2e-native-" + env["platform"] + "-") + str(env["runId"])
+    # Preserve the exact legacy #348 archives (created before attempt-specific
+    # names), not a blanket exception for later retry artifacts.
+    expected_name = artifact_base if env["runId"] == 51994833981 else artifact_base + "-attempt-" + str(env["attempt"])
+    assert artifact["name"] == expected_name
     assert artifact["digest"] == "sha256:" + env["artifactSha256"]
     assert artifact["workflow_run"]["id"] == env["runId"]
     assert artifact["workflow_run"]["head_sha"] == env["headSha"]
