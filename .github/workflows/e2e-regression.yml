@@ -180,7 +180,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
-    runs-on: macos-26
+    # Hosted ARM64 allocation cancelled twice before any step; use the
+    # existing release Intel runner. This does not cover ARM64 runtime.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - name: Set native macOS artifact directory

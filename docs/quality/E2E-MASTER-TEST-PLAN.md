@@ -325,3 +325,5 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 ### 0.15.111 verified Windows and Linux smoke (23:36)
 
 #346 已通过全部六个对应 CI workflow，合并到 master `d26c6c55a0d1fffbf11e9a93f26aff226e55f076`，与已测 merge ref `0f019ea5843c04eb203205b6788d35cd2b7822cc` 精确 tree 一致且仅有测试/文档变化。真实 Windows WebView2 和 Linux WebKit 各 4/4 原生子断言通过：fresh profile、原生 picker 打开准确 checkout、Stage/Unstage 的独立真实 Git index/HEAD 检验。Windows 实际控件日志确认 Edit ID 1152、Select Folder ID 1，截图与 artifact SHA 均核验。5682/5682 Vitest、80/326 具名 partial contract、五个 renderer suite 通过。更新 baseline manifest 的精确 proof index。没有声称所有 Case、macOS、正式安装包及物理设备通过；#342 继续保持开放。E2E 环境明确将 VITE_POSTHOG_KEY/HOST 置空，避免测试构建访问生产 analytics（不是对用户设置或产品版本的更改）。
+
+- #347 macOS hosted ARM64 `macos-26` job 在同一 exact CI run 51969701625 两次尝试 (160681547645、160690647979) 均在未实际执行任何 step 前取消，没有日志或运行证据；这不是产品运行失败，原因尚未确认。改用已在正式发布流程实际运行过、GitHub 官方支持的 `macos-26-intel`，真实记录架构与 WKWebView 证据。Intel 测试不能代替真实 ARM64 或物理设备验证，ARM64 仍需补齐。其余 Linux/Windows native Commit、Contract 及 Renderer 结果实际通过；新 exact head 重新验证。
