@@ -10,7 +10,42 @@ export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-e2e.XXXXXX")
 export GE_E2E_OUTPUT_DIR="${GE_E2E_OUTPUT_DIR:-$RUNNER_TEMP/ge-native-e2e-evidence}"
 mkdir -p "$GE_E2E_OUTPUT_DIR" "$GE_NATIVE_DIR"/{home,cache,config,data,runtime} "$GE_NATIVE_DIR/home/FixtureCheckout"
-trap 'rm -rf -- "$GE_NATIVE_DIR"' EXIT
+# A disconnected xdg-document-portal FUSE mount can survive dbus-run-session.
+# Read the kernel mount table (mountpoint/stat can fail on a disconnected
+# endpoint). Only unmount this fixture's exact portal mount, never a real one.
+cleanup() {
+  local result=$? doc="$GE_NATIVE_DIR/runtime/doc" kind
+  local attempt
+  # GitHub's disposable runner temp path contains no mountinfo escapes.
+  case "$doc" in *[[:space:]]*|*\\*) echo "Unexpected escaped fixture path" >&2; exit 1;; esac
+  fixture_mount_type() {
+    awk -v path="$doc" '$5 == path {for (i=7;i<=NF;i++) if ($i=="-") {print $(i+1); break}}' /proc/self/mountinfo
+  }
+  for attempt in $(seq 1 50); do
+    kind=$(fixture_mount_type) || exit 1
+    if test -z "$kind"; then break; fi
+    if test "$kind" != fuse.portal; then
+      echo "Refusing cleanup with unexpected fixture mount type: $kind" >&2
+      exit 1
+    fi
+    # Lazy detach is appropriate only for this private, already-terminated
+    # fixture portal. It also handles ENOTCONN without walking the mount.
+    if command -v fusermount3 >/dev/null; then
+      fusermount3 -uz -- "$doc" 2>/dev/null || true
+    elif command -v fusermount >/dev/null; then
+      fusermount -uz -- "$doc" 2>/dev/null || true
+    fi
+    sleep .2
+  done
+  kind=$(fixture_mount_type) || exit 1
+  if test -n "$kind"; then
+    echo "Fixture document portal mount remains; leave fixture directory intact" >&2
+    exit 1
+  fi
+  rm -rf --one-file-system -- "$GE_NATIVE_DIR" || exit 1
+  exit "$result"
+}
+trap cleanup EXIT
 # Unique identifier and loopback-only updater; build a local test binary,
 # never use production signing credentials or a real configured account.
 cat > "$GE_NATIVE_DIR/test-config.json" <<'JSON'
