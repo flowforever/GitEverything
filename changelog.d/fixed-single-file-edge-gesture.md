@@ -1,0 +1,1 @@
+- Single-file Changes now stops fast trackpad scrolling at the current file's boundary. Pause and push again to preview, then release when the cue is armed to switch; a reverse or insufficient push springs back. A deliberate three-notch mouse wheel gesture switches once. Shared by Repo and MR Changes.

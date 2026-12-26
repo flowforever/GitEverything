@@ -387,7 +387,7 @@ describe("changed-file full source", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     try {
       const gesture = (direction: 1 | -1) => {
-        for (const delta of [5, 8, 6, 9, 7, 8, 6, 9, 6, 8, 7, 8, 9, 6]) {
+        for (const delta of Array<number>(16).fill(8)) {
           fireEvent.wheel(code(), { deltaY: direction * delta });
           act(() => vi.advanceTimersByTime(16));
         }
@@ -399,19 +399,26 @@ describe("changed-file full source", () => {
       gesture(1);
       // Reaching the edge mid-gesture must not page, even with noisy deltas.
       expect(current()).toBe(PATH);
-      act(() => vi.advanceTimersByTime(88));
+      act(() => vi.advanceTimersByTime(160));
       gesture(1);
+      expect(current()).toBe(PATH);
+      expect(screen.getByText("Release to switch")).toBeVisible();
+      act(() => vi.advanceTimersByTime(160));
       expect(current()).toBe("other.txt");
       expect(full()).toHaveAttribute("aria-pressed", "false");
       expect(pane.scrollTop).toBe(0);
-      act(() => vi.advanceTimersByTime(88));
+      act(() => vi.advanceTimersByTime(160));
       gesture(-1);
+      expect(current()).toBe("other.txt");
+      act(() => vi.advanceTimersByTime(160));
       expect(current()).toBe(PATH);
       expect(full()).toHaveAttribute("aria-pressed", "true");
       expect(pane.scrollTop).toBe(500);
-      act(() => vi.advanceTimersByTime(88));
+      act(() => vi.advanceTimersByTime(160));
       pane.scrollTop = 0;
       gesture(-1);
+      expect(current()).toBe(PATH);
+      act(() => vi.advanceTimersByTime(160));
       expect(current()).toBe("a.txt");
       expect(full()).toHaveAttribute("aria-pressed", "false");
     } finally {
@@ -423,7 +430,7 @@ describe("changed-file full source", () => {
     { position: "first", direction: 1 as const },
     { position: "last", direction: -1 as const },
   ])(
-    "pages inward from the $position Full file after a gradual renewed push",
+    "only pages inward from the $position Full file after quiet and a fresh push-and-release",
     async ({ direction }) => {
       const files = FILES.slice(0, 2);
       if (direction < 0) files.reverse();
@@ -464,6 +471,13 @@ describe("changed-file full source", () => {
         ).toBeNull();
         for (const delta of [5, 6, 7, 8, ...Array<number>(18).fill(8)])
           send(delta);
+        expect(current()).toBe(PATH);
+        expect(screen.queryByText("Release to switch")).toBeNull();
+        act(() => vi.advanceTimersByTime(160));
+        for (const delta of Array<number>(16).fill(8)) send(delta);
+        expect(current()).toBe(PATH);
+        expect(screen.getByText("Release to switch")).toBeVisible();
+        act(() => vi.advanceTimersByTime(160));
         expect(current()).toBe("other.txt");
         expect(full()).toHaveAttribute("aria-pressed", "false");
         expect(pane.scrollTop).toBe(direction > 0 ? 0 : 500);

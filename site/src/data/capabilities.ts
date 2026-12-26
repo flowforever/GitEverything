@@ -120,7 +120,7 @@ export const capabilities: Capability[] = [
   {
     group: "Diffs & staging",
     label:
-      "Full file context, single-file scrolling with elastic paging, and continuous scrolling in Local Changes and MR diffs",
+      "Full file context, single-file scrolling with deliberate elastic push-and-release paging, and continuous scrolling in Local Changes and MR diffs",
   },
   {
     group: "Diffs & staging",

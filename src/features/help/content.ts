@@ -784,8 +784,11 @@ The two **Fit file height** icons are shared with MR Changes. Choose
 **Continuous files** for continuous scrolling with sticky file headers, or
 **Single file** for a code scroll area within the current file. Hover over an
 icon or focus it with the keyboard for its description.
-Keep scrolling at an edge to change files. If trackpad momentum takes you to
-the edge, pause and swipe again. Stop or reverse before switching to spring back. **Diff** / **Full file** is remembered per staged or unstaged
+A quick scroll stops at the current file's edge. Pause, then start a new outward
+trackpad push at that edge. A small push previews the adjacent file; release
+when **Release to switch** appears to open it. Release earlier or reverse to
+spring back. A line-mode mouse wheel switches after three deliberate notches;
+pixel-mode mouse wheels follow the continuous push behavior. **Diff** / **Full file** is remembered per staged or unstaged
 file while browsing; staging controls still apply to their original side.
 
 Focus the code area and use {{key:space}} for the next change or
@@ -1899,14 +1902,15 @@ palette, and can have separate bindings under **Settings → Keyboard**.
 
 In **Changes**, choose the **Continuous files** icon for continuous scrolling
 with sticky headings and gaps between files. Choose **Single file** to keep the file toolbar fixed
-above the code scrollbar. In both **Diff** and **Full file**, keep scrolling
-at the top or bottom of the code to go to the adjacent file.
+above the code scrollbar. In both **Diff** and **Full file**, pause at the top or bottom of the code, then make a fresh outward gesture
+to go to the adjacent file.
 A continued push at the edge shifts the code and file toolbar slightly before
 switching. At the top, the viewer and its toolbar move down and the previous file enters
 from above. At the bottom, the viewer lifts and the next file enters from
-below. If trackpad momentum takes you to the edge, pause and swipe again.
-Stopping or reversing
-before the switch makes the viewer spring back. The next file opens at the top; the
+below. Trackpad momentum stops at the edge. After a short pause, start a fresh
+outward push; release when **Release to switch** appears. Release earlier or
+reverse to spring back. A line-mode mouse wheel switches after three
+deliberate notches; pixel-mode mouse wheels follow the same push behavior. The next file opens at the top; the
 previous file opens at the bottom. Only the active
 file header shows all review controls; each file remembers Diff or Full file for
 the same MR revision. In **All files**, opening an unchanged file inserts a

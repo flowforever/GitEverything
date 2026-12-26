@@ -207,7 +207,7 @@ if (documentation) {
   localStorage.setItem(
     "giteverything.work-tab-layout",
     JSON.stringify({
-      vertical: true,
+      vertical: layout !== "horizontal",
       railCollapsed: layout === "compact",
       railWidth: 216,
       queuesCollapsed: false,
@@ -284,17 +284,25 @@ function DocumentationFrame({
     <TooltipProvider>
       <PanelPortalBoundary>
         <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
-          <VerticalWorkTitleBar
-            native={false}
-            collapsed={tabs.railCollapsed}
-            title={renderContent ? "" : "Resolve package sources"}
-            workspaceHeaderKey={renderContent ? "fixture-mr" : null}
-            onWorkspaceHeaderHost={setHost}
-            bindings={new Map()}
-            onSwitchLayout={tabs.cycleLayout}
-            dockDragActive={false}
-          />
-          <div className="gd-desktop-frame flex min-h-0 flex-1">
+          {tabs.vertical && (
+            <VerticalWorkTitleBar
+              native={false}
+              collapsed={tabs.railCollapsed}
+              title={renderContent ? "" : "Resolve package sources"}
+              workspaceHeaderKey={renderContent ? "fixture-mr" : null}
+              onWorkspaceHeaderHost={setHost}
+              bindings={new Map()}
+              onSwitchLayout={tabs.cycleLayout}
+              dockDragActive={false}
+            />
+          )}
+          <div
+            className={
+              tabs.vertical
+                ? "gd-desktop-frame flex min-h-0 flex-1"
+                : "contents"
+            }
+          >
             <WorkDocumentBar
               vertical={tabs.vertical}
               collapsed={tabs.railCollapsed}
@@ -306,7 +314,9 @@ function DocumentationFrame({
               onToggleQueues={tabs.toggleQueues}
             />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-              {renderContent ? renderContent(host) : children}
+              {renderContent
+                ? renderContent(tabs.vertical ? host : null)
+                : children}
             </div>
           </div>
         </div>

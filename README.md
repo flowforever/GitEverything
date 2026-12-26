@@ -36,7 +36,7 @@ activity from Codex and Claude Code.
   Floating vertical navigation, native interface typography, and compact review
   toolbars keep the workbench focused on your code. Customize the top-row
   Tools menu, and use Full file to see context around
-  supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging between files.
+  supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
   Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
   Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
@@ -70,6 +70,10 @@ GitEverything views using synthetic repository and MR data. Development follows 
 **All Worktrees manager**
 
 ![All linked worktrees with unified table controls and automatic paging](user-manual/assets/screenshots/all-worktrees-compact.webp)
+
+**Single file boundary preview**
+
+![MR Changes after a deliberate outward push, showing Release to switch](user-manual/assets/screenshots/review-single-file-release-compact.webp)
 
 ## Install
 
