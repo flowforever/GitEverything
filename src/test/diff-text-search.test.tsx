@@ -249,7 +249,10 @@ describe("find in the shared diff", () => {
     // Scrolling can mount another diff or replace syntax spans in the viewport.
     view.rerender(wrap(<Code text="needle needle" />));
     await screen.findByText("1 of 4");
-    expect(highlights.get("gd-diff-find")?.size).toBe(4);
+    // Match count is committed by React before its passive highlight effect.
+    // Wait for that actual effect, keeping the exact count and no-scroll
+    // assertion instead of assuming the effect ran before the DOM query.
+    await waitFor(() => expect(highlights.get("gd-diff-find")?.size).toBe(4));
     expect(scroll).not.toHaveBeenCalled();
 
     fireEvent.keyDown(input, { key: "Enter" });

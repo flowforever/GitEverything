@@ -8,6 +8,7 @@ private display and D-Bus session.
 import csv
 import io
 import os
+import re
 import subprocess
 import sys
 import time
@@ -100,7 +101,7 @@ def exact_breadcrumb(dialog):
                 names.add(node.name)
         except Exception:
             pass
-    return os.path.basename(ROOT) in names and os.path.basename(REPO) in names
+    return os.path.basename(os.path.dirname(REPO)) in names and os.path.basename(REPO) in names
 
 def capture(name):
     # Bounded evidence of the actual isolated native desktop, not WebView-only.
@@ -121,51 +122,57 @@ def focus_window(window):
     focused = subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=5).strip()
     assert focused == window, "Native picker is not active"
 
-def visible_text(window, label, name):
-    # The actual GitHub Linux GTK picker opens in Recent with a disabled Open
-    # button. Typing an exact location did not enable it. Use its visible Home
-    # navigation, then click the synthetic folder row and Open. OCR coordinates
-    # are derived from the live private desktop, not a hardcoded screen layout.
+def window_geometry(window):
+    # Obtain absolute root coordinates; relative xdotool coordinates can land
+    # above/below a GTK row when the window manager adds decorations.
+    info = subprocess.check_output(["xwininfo", "-id", window], text=True, timeout=5)
+    result = []
+    for key_name in ("Absolute upper-left X", "Absolute upper-left Y", "Width", "Height"):
+        value = re.search(r"^\s*" + re.escape(key_name) + r":\s*(-?\d+)", info, re.MULTILINE)
+        assert value, "Missing native window geometry: " + key_name
+        result.append(int(value.group(1)))
+    return result
+
+def visible_text(window, label, name, region):
+    # OCR the actual root screenshot; constrain all matches to the specific
+    # current dialog and semantic region. Never click a stale relative point.
     screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
-    subprocess.run(["import", "-window", window, screenshot], check=True, timeout=10)
+    capture(name)
+    x, y, w, h = window_geometry(window)
     ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
                          capture_output=True, text=True, check=True, timeout=12)
     rows = list(csv.DictReader(io.StringIO(ocr.stdout), delimiter="\t"))
-    matches = [row for row in rows if row.get("text", "").casefold() == label.casefold()
-               and float(row.get("conf", "-1")) >= 50]
-    # Restrict Open to the bottom action area; the dialog title or another
-    # incidental label must never qualify as an accept button.
-    if label == "Open":
-        page = next((row for row in rows if row.get("level") == "1"), None)
-        if not page:
-            return None
-        matches = [row for row in matches
-                   if int(row["top"]) > int(page["height"]) * .8
-                   and int(row["left"]) > int(page["width"]) * .6]
-    if len(matches) == 1:
-        row = matches[0]
-        return (int(row["left"]) + int(row["width"]) // 2,
-                int(row["top"]) + int(row["height"]) // 2)
-    return None
+    matches = []
+    for row in rows:
+        if row.get("text", "").casefold() != label.casefold() or float(row.get("conf", "-1")) < 50:
+            continue
+        cx = int(row["left"]) + int(row["width"]) // 2
+        cy = int(row["top"]) + int(row["height"]) // 2
+        px, py = (cx - x) / w, (cy - y) / h
+        if region[0] <= px <= region[2] and region[1] <= py <= region[3]:
+            matches.append((cx, cy))
+    return matches[0] if len(matches) == 1 else None
 
-def click_text(window, label, name):
-    target = wait(lambda: visible_text(window, label, name), "unique visible text " + label)
+def click_text(window, label, name, region, clicks=1):
     focus_window(window)
-    subprocess.run(["xdotool", "mousemove", "--sync", "--window", window, str(target[0]), str(target[1]), "click", "1"],
+    target = wait(lambda: visible_text(window, label, name, region), "unique visible text " + label)
+    assert native_window() == window, "Native dialog changed"
+    subprocess.run(["xdotool", "mousemove", "--sync", str(target[0]), str(target[1]),
+                    "click", "--repeat", str(clicks), "--delay", "100", "1"],
                    check=True, timeout=10)
 
 def keyboard_picker(window):
-    # GTK's Recent view never enabled the Open action after exact location
-    # entry. Browse the private Home instead; its unique FixtureCheckout row
-    # is the only intended checkout. The app and portal share this isolated
-    # HOME, and the later real Git index assertions independently verify it.
-    focus_window(window)
-    click_text(window, "Home", "native-picker-home.png")
-    click_text(window, os.path.basename(REPO), "native-picker-checkout.png")
+    # Navigate to the real folder first and require the actual new breadcrumb
+    # before accepting. The previous screenshot showed the row still white
+    # and Open enabled for Home; merely dismissing did not prove selection.
+    click_text(window, "Home", "native-picker-home.png", (0, 0, .25, .30))
+    click_text(window, os.path.basename(REPO), "native-picker-checkout.png", (.14, .045, .99, .85), clicks=2)
+    wait(lambda: visible_text(window, os.path.basename(REPO), "native-picker-breadcrumb.png", (.14, 0, .99, .06)),
+         "exact fixture checkout breadcrumb after navigating into folder")
     capture("native-picker-confirm.png")
-    click_text(window, "Open", "native-picker-open-button.png")
-    wait(lambda: native_window() is None, "native picker dismissed after selecting exact fixture folder")
-    print("Native picker selected the uniquely visible isolated Home checkout", flush=True)
+    click_text(window, "Open", "native-picker-open-button.png", (.6, .8, 1, 1))
+    wait(lambda: native_window() is None, "native picker dismissed after entering exact fixture folder")
+    print("Native picker navigated to and verified the exact isolated checkout breadcrumb", flush=True)
 
 try:
     window = wait(native_window, "unique visible native GTK X11 dialog")

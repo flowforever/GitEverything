@@ -85,6 +85,10 @@ try {
   console.log(pickerLog.trim());
   assert.equal(nativeChoice.status,0,"Native picker failed to confirm exact fixture location");
   await open;
+  // If the chooser closes without the exact fixture being open, keep visible
+  // UI evidence immediately (including any transient validation notice).
+  const afterPicker = await evalDom("return document.body.innerText.slice(0, 2000)");
+  writeFileSync(path.join(out,"after-picker-visible.txt"),afterPicker);
   await until(()=>evalDom("return Boolean(document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]'))"),"actual local Changes row",35000);
   assert.equal(git("rev-parse","HEAD"),baseline.head);
   assert.equal(git("branch","--show-current"),baseline.branch);
