@@ -79,7 +79,7 @@ try {
   // Do not block Node's event loop while waiting for the native dialog;
   // the WebDriver click above needs the same loop to dispatch its request.
   const nativeChoice = await promisify(execFile)("powershell.exe",
-    ["-NoProfile","-NonInteractive","-File","scripts/e2e-native-picker-windows.ps1"],
+    ["-NoProfile","-STA","-NonInteractive","-File","scripts/e2e-native-picker-windows.ps1"],
     {encoding:"utf8",timeout:60000}).then(
       ({stdout,stderr}) => ({status:0,stdout,stderr}),
       (error) => ({status:error.code,stdout:error.stdout,stderr:error.stderr ?? error.message})

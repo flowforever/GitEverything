@@ -82,6 +82,7 @@ try {
   if ($listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $app.Id -or $listeners[0].LocalAddress -ne '127.0.0.1') {
     throw 'Embedded test server not listening exclusively on loopback in the fixture application'
   }
+  $env:GE_NATIVE_PID=[string]$app.Id
   node scripts/e2e-native-windows.mjs
   if ($LASTEXITCODE -ne 0) { throw 'Actual Windows native smoke failed' }
 } catch {

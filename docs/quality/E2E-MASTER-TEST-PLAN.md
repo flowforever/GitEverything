@@ -296,3 +296,5 @@ GitHub 官方说明 cron 在高负载时可能延迟甚至丢失，默认分支�
 
 - 第二次 Windows 托管验证（run 51957450756）证实嵌入式驱动与固定依赖能正常编译；但 app 启动时 HTTP plugin 初始化报 unknown path（exit 101），仍未获得 native 子断言通过证据。测试运行器改用 Tauri 自带的专用 appDirectoriesOverride，保留 Windows 原 Known Folder 环境；从实际 Path API 读回隔离路径再继续。没有改动正式产品或系统目录设置。
 - 同次 Linux 托管测试发现 GTK Home 过渡动画使 OCR 文件夹行坐标在两帧间移动约 19px，旧坐标点击到标题；修复为验证文字和窗口几何坐标稳定后才操作，并保留实际 breadcrumb 与 Git 元数据断言。
+
+- Windows run 51960635399 已真实启动 WebView2 并验证隔离 appData（GE-APP-001 partial passed）。实际失败截图明确显示系统 Open repository 文件夹选择器已经打开，但 UI Automation desktop-root Children 探测未找到窗口；这不是产品未打开 picker 的证据。改为按已证明 loopback server 对应的精确原生进程 PID/可执行文件、可见 HWND、对话框 class 与标题筛选，然后从该 HWND 获取真实 UIA 控件。仍验证实际输入的 fixture 路径、对话框关闭以及真实 checkout/index/HEAD；保留窗口与控件诊断。Linux 同一 run 的实际 GTK picker 和 Git 子断言已经通过。Windows picker 尚须下一次实际运行证明。
