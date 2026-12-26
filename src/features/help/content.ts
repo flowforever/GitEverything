@@ -444,6 +444,8 @@ From a row menu, choose **Use as default Review clone** to pick which checkout n
 use for that remote. **Review default** marks that row; without a choice, the
 first matching checkout in recent-open order is used.
 
+In repository History, the graph connects exact Git parents within the loaded commit list. Select a commit for **Commit details**, including message, author, changed files and parent commits. Select **Open commit changes** (or a file) for the diff; **Back to commit details** returns.
+
 **Reviewed by me** marks your approval or recent comment with an LGTM line
 in My Works and GitLab MR Detail. Formal **Approval requirements** remain in
 MR Detail. My Works and Repo Merge Requests show the target branch below the
@@ -458,10 +460,12 @@ Review tab, or the standalone Review window. In the collapsed rail, right-click
 a repository or Review tab and choose **Close Tab**. A normal click only switches
 tabs. Change the shortcut in **Settings → Keyboard**.
 
+Review and commit file trees provide **Filter files by path** to narrow visible paths within the current scope without changing the open file. Clear the filter to restore folder expansion; Locate current file clears it and reveals that file.
+
 In all three layouts, a repository name and MR numbers for the same remote
 share a path-based color. The current project tab shows a tinted background.
 Vertical and Compact layouts use a softly tinted floating sidebar, while
-Horizontal keeps tabs in the title bar. The workbench uses system interface
+Horizontal keeps tabs in the title bar. The layout switch stays at the top left, after the macOS window controls. In the two vertical layouts, Quick search opens the command palette; User guide and Settings stay at the bottom. Expanded navigation separates Workspace from Open tabs. MR and Repo detail, My Works, and Repositories use an aligned single-row toolbar without duplicate window titles. The full MR title is in Conversation and the tab preview. My Works opens directly to overview cards and the filtered work list. The workbench uses system interface
 type with monospaced source code. Switching screens replaces the old view
 without overlapping text. Local-only repositories stay neutral.
 

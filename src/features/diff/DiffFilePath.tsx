@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/runtime";
 export function DiffFilePath({ path }: { path: string }) {
   const t = useT();
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-0.5">
+    <span className="diff-file-path flex min-w-0 flex-1 items-center gap-0.5">
       <PathText
         path={path}
         className="font-mono text-xs text-muted-foreground"

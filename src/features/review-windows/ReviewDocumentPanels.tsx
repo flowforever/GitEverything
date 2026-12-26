@@ -15,7 +15,9 @@ const APP_TITLE = import.meta.env.DEV
 export function ReviewDocumentPanels({
   focused,
   moving,
+  titlebarHost,
 }: {
+  titlebarHost?: HTMLElement | null;
   focused: string | null;
   moving: string | null;
 }) {
@@ -29,6 +31,7 @@ export function ReviewDocumentPanels({
         id={id}
         active={focused === id}
         moving={moving === id}
+        titlebarHost={focused === id && moving !== id ? titlebarHost : null}
       />
     );
   });
@@ -37,11 +40,13 @@ export function ReviewDocumentPanels({
 function ReviewDocumentPanel({
   active,
   moving,
+  titlebarHost,
   id,
   doc,
 }: {
   active: boolean;
   moving: boolean;
+  titlebarHost?: HTMLElement | null;
   id: string;
   doc: MrDocument;
 }) {
@@ -66,6 +71,7 @@ function ReviewDocumentPanel({
               number={doc.number}
               windowTitleSuffix={APP_TITLE}
               retainedDocument
+              titlebarHost={titlebarHost}
             />
           </MrDocumentDraftScope>
         </ReviewScrollScope>

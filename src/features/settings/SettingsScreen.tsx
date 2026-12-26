@@ -799,111 +799,117 @@ export function SettingsScreen({
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden px-3 py-3">
-          <NavRail
-            ariaLabel={t("Settings sections")}
-            variant="settings"
-            groups={railGroups}
-            activeId={activePanel}
-            onSelect={(id) => setPanel(id as PanelId)}
-            className="gd-section-rail w-40 overflow-y-auto overscroll-contain px-2 py-3 sm:w-52 sm:px-3 lg:w-[236px]"
-          />
-          {/* overflow-hidden contains the panel's natural height (vendored Root is
-              `relative`-only) so a tall settings panel can't leak a window scrollbar. */}
-          <ScrollArea className="gd-settings-surface min-h-0 min-w-0 flex-1 overflow-hidden">
-            <div className="flex w-full items-center gap-2 px-4 pt-4 text-xs text-muted-foreground sm:px-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-3 py-3 sm:px-5">
+          <header className="ge-page-heading">
+            <div aria-hidden className="ge-page-title">
               {t("Settings")}
-              <span aria-hidden="true">›</span>
-              <h1 className="font-semibold text-foreground">
-                {current?.label}
-              </h1>
             </div>
-            <main className="w-full min-w-0 space-y-5 px-4 py-4 sm:px-6">
-              {/* Stays mounted, hidden, while its draft is unsaved or writing, so
+            <p>{t("Personalize GitEverything and manage integrations")}</p>
+          </header>
+          <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+            <NavRail
+              ariaLabel={t("Settings sections")}
+              variant="settings"
+              groups={railGroups}
+              activeId={activePanel}
+              onSelect={(id) => setPanel(id as PanelId)}
+              className="gd-section-rail w-40 overflow-y-auto overscroll-contain px-2 py-3 sm:w-52 sm:px-3 lg:w-[236px]"
+            />
+            {/* overflow-hidden contains the panel's natural height (vendored Root is
+              `relative`-only) so a tall settings panel can't leak a window scrollbar. */}
+            <ScrollArea className="gd-settings-surface min-h-0 min-w-0 flex-1 overflow-hidden">
+              <div className="w-full px-4 pt-4 sm:px-6">
+                <h1 className="text-lg font-semibold tracking-tight">
+                  {current?.label}
+                </h1>
+              </div>
+              <main className="w-full min-w-0 space-y-5 px-4 py-4 sm:px-6">
+                {/* Stays mounted, hidden, while its draft is unsaved or writing, so
                   a panel switch keeps the draft and its registered handles; while
                   hidden it renders nothing and dismisses its own open prompt. Not
                   <Activity>: its hide runs effect cleanups, nulling the handles.
                   First, since space-y-6 spaces every child but the last: a
                   hidden trailing wrapper would leave a gap under the panel. */}
-              {(activePanel === "automations" ||
-                automationsDirty ||
-                automationsSaving) && (
-                <div hidden={activePanel !== "automations"}>
-                  <AutomationsSection
-                    form={form}
-                    active={activePanel === "automations"}
-                    onDirtyChange={setAutomationsDirty}
-                    onRegisterSave={(fn) => {
-                      saveAutomationsRef.current = fn;
-                    }}
-                    onSavingChange={setAutomationsSaving}
-                    onRegisterJoin={(fn) => {
-                      joinAutomationsRef.current = fn;
-                    }}
-                    onRegisterDiscard={(fn) => {
-                      discardAutomationsRef.current = fn;
-                    }}
-                  />
-                </div>
-              )}
-              {activePanel === "general" && <GeneralSection form={form} />}
-              {activePanel === "appearance" && (
-                <AppearanceSection layoutPicker={layoutPicker} />
-              )}
-              {activePanel === "ai" && (
-                <>
-                  <AiProviderSection form={form} />
-                  <InstructionsSection form={form} />
-                </>
-              )}
-              {activePanel === "commands" && <CommandsSection form={form} />}
-              {activePanel === "mcp-servers" && (
-                <McpServersSection form={form} secrets={secrets} />
-              )}
-              {activePanel === "notifications" && (
-                <NotificationsSection form={form} />
-              )}
-              {activePanel === "keyboard" && <KeyboardSection form={form} />}
-              {activePanel === "jira" && <JiraConnectionsSection />}
-              {activePanel === "browser-integration" && (
-                <BrowserIntegrationSection />
-              )}
-              {activePanel === "accounts" && <AccountsSection />}
-              {activePanel === "git" && (
-                <>
-                  <GitSection />
-                  <LineEndingsSection />
-                  <GitIdentitySection />
-                  {repoPath && <RepoIdentitySection repoPath={repoPath} />}
-                </>
-              )}
-              {activePanel === "syntax" && (
-                <Suspense
-                  fallback={
-                    <LazyPanelFallback
-                      name="syntax settings"
-                      className="gap-4 p-0"
-                      rows={[
-                        "h-5 w-36",
-                        "h-4 w-2/3",
-                        "h-9 w-full",
-                        "h-9 w-full",
-                        "h-24 w-full",
-                      ]}
+                {(activePanel === "automations" ||
+                  automationsDirty ||
+                  automationsSaving) && (
+                  <div hidden={activePanel !== "automations"}>
+                    <AutomationsSection
+                      form={form}
+                      active={activePanel === "automations"}
+                      onDirtyChange={setAutomationsDirty}
+                      onRegisterSave={(fn) => {
+                        saveAutomationsRef.current = fn;
+                      }}
+                      onSavingChange={setAutomationsSaving}
+                      onRegisterJoin={(fn) => {
+                        joinAutomationsRef.current = fn;
+                      }}
+                      onRegisterDiscard={(fn) => {
+                        discardAutomationsRef.current = fn;
+                      }}
                     />
-                  }
-                >
-                  <SyntaxSection form={form} />
-                </Suspense>
-              )}
-              {activePanel === "editor" && <EditorSection form={form} />}
-              {activePanel === "terminal" && <TerminalSection form={form} />}
-              {activePanel === "about" && <AboutSection />}
-              {activePanel === "agent-integrations" && (
-                <AgentIntegrationsSection />
-              )}
-            </main>
-          </ScrollArea>
+                  </div>
+                )}
+                {activePanel === "general" && <GeneralSection form={form} />}
+                {activePanel === "appearance" && (
+                  <AppearanceSection layoutPicker={layoutPicker} />
+                )}
+                {activePanel === "ai" && (
+                  <>
+                    <AiProviderSection form={form} />
+                    <InstructionsSection form={form} />
+                  </>
+                )}
+                {activePanel === "commands" && <CommandsSection form={form} />}
+                {activePanel === "mcp-servers" && (
+                  <McpServersSection form={form} secrets={secrets} />
+                )}
+                {activePanel === "notifications" && (
+                  <NotificationsSection form={form} />
+                )}
+                {activePanel === "keyboard" && <KeyboardSection form={form} />}
+                {activePanel === "jira" && <JiraConnectionsSection />}
+                {activePanel === "browser-integration" && (
+                  <BrowserIntegrationSection />
+                )}
+                {activePanel === "accounts" && <AccountsSection />}
+                {activePanel === "git" && (
+                  <>
+                    <GitSection />
+                    <LineEndingsSection />
+                    <GitIdentitySection />
+                    {repoPath && <RepoIdentitySection repoPath={repoPath} />}
+                  </>
+                )}
+                {activePanel === "syntax" && (
+                  <Suspense
+                    fallback={
+                      <LazyPanelFallback
+                        name="syntax settings"
+                        className="gap-4 p-0"
+                        rows={[
+                          "h-5 w-36",
+                          "h-4 w-2/3",
+                          "h-9 w-full",
+                          "h-9 w-full",
+                          "h-24 w-full",
+                        ]}
+                      />
+                    }
+                  >
+                    <SyntaxSection form={form} />
+                  </Suspense>
+                )}
+                {activePanel === "editor" && <EditorSection form={form} />}
+                {activePanel === "terminal" && <TerminalSection form={form} />}
+                {activePanel === "about" && <AboutSection />}
+                {activePanel === "agent-integrations" && (
+                  <AgentIntegrationsSection />
+                )}
+              </main>
+            </ScrollArea>
+          </div>
         </div>
       )}
 

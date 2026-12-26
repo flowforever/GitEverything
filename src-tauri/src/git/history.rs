@@ -598,22 +598,33 @@ pub(crate) fn parse_commit_log(text: &str) -> Vec<CommitSummary> {
 
 /// Reads one `LOG_FORMAT` record's fields, in that order, from `parts`.
 fn parse_commit_record<'a>(parts: &mut impl Iterator<Item = &'a str>) -> Option<CommitSummary> {
+    let hash = parts.next()?.to_string();
+    let subject = parts.next()?.to_string();
+    let author = parts.next()?.to_string();
+    let author_email = parts.next()?.to_string();
+    let date = parts.next()?.to_string();
+    let tags = parts
+        .next()
+        .unwrap_or("")
+        .split(", ")
+        .filter_map(|d| d.strip_prefix("tag: "))
+        .map(str::to_string)
+        .collect();
+    let parents: Vec<String> = parts
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
     Some(CommitSummary {
-        hash: parts.next()?.to_string(),
-        subject: parts.next()?.to_string(),
-        author: parts.next()?.to_string(),
-        author_email: parts.next()?.to_string(),
-        date: parts.next()?.to_string(),
-        // %D: "HEAD -> main, tag: v1.0, origin/main" — keep the tags.
-        tags: parts
-            .next()
-            .unwrap_or("")
-            .split(", ")
-            .filter_map(|d| d.strip_prefix("tag: "))
-            .map(str::to_string)
-            .collect(),
-        // %P: space-separated parent hashes.
-        is_merge: parts.next().unwrap_or("").split_whitespace().count() > 1,
+        hash,
+        subject,
+        author,
+        author_email,
+        date,
+        tags,
+        is_merge: parents.len() > 1,
+        parents,
     })
 }
 
@@ -1600,6 +1611,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].date, "2020-01-02T03:04:05+02:00");
         assert_eq!(rows[0].tags, vec!["v1".to_string()]);
+        assert_eq!(rows[0].parents, vec!["p1".to_string(), "p2".to_string()]);
         assert!(rows[0].is_merge);
     }
 
@@ -1861,6 +1873,7 @@ mod tests {
                 author_email: "a@x".into(),
                 date: "d".into(),
                 tags: vec![],
+                parents: vec![],
                 is_merge: false,
             },
             path: "p.txt".into(),
@@ -1874,6 +1887,7 @@ mod tests {
             "date",
             "tags",
             "isMerge",
+            "parents",
             "path",
         ] {
             assert!(json.get(key).is_some(), "missing {key}: {json}");
@@ -3067,6 +3081,7 @@ mod tests {
                 author_email: "t@t".into(),
                 date: "d".into(),
                 tags: vec![],
+                parents: vec![],
                 is_merge: false,
             },
             on_branch: true,
@@ -3086,6 +3101,7 @@ mod tests {
                 "date",
                 "hash",
                 "isMerge",
+                "parents",
                 "subject",
                 "tags"
             ]

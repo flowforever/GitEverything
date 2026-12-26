@@ -5,6 +5,13 @@ marketing site in `site/`. This file is the standing brief for Claude/agents; th
 full human conventions live in [CONTRIBUTING.md](CONTRIBUTING.md), product intent in
 [PRODUCT.md](PRODUCT.md), and ongoing project state in `memory/` (auto-loaded).
 
+## Visual design contract
+
+Before any UI work, read and follow [design.md](design.md) and the visual
+acceptance rule in [AGENTS.md](AGENTS.md#visual-design-is-a-binding-requirement).
+Use its approved reference views, shared tokens and actual-render comparison
+workflow; a passing function test alone does not establish visual fidelity.
+
 ## Keep docs in sync with features — every time, unprompted
 
 **When you add or ship a user-facing feature, update its docs in the SAME change —

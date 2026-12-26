@@ -137,7 +137,10 @@ export function conversationReads({
     reviewId: "",
   });
   const user = (name: string) => ({
-    id: name, label: name, avatarUrl: "", isBot: false,
+    id: name,
+    label: name,
+    avatarUrl: "",
+    isBot: false,
   });
   const details: PrDetails = {
     id: String(number),
@@ -153,14 +156,50 @@ export function conversationReads({
     additions: files.reduce((sum, file) => sum + file.additions, 0),
     deletions: files.reduce((sum, file) => sum + file.deletions, 0),
     url,
-    commits: [],
+    commits: [
+      {
+        oid: "b".repeat(40),
+        headline: "feat: index workspace package sources",
+        date: date(54),
+        author: "alex.lee",
+        messageBody: "Prefer the package's tracked TypeScript entry point.",
+      },
+      {
+        oid: "c".repeat(40),
+        headline: "fix: resolve unbuilt ESM package imports",
+        date: date(35),
+        author: "alex.lee",
+        messageBody: "Map declaration output back to source files.",
+      },
+      {
+        oid: headSha,
+        headline: "test: cover internal package navigation",
+        date: date(11),
+        author: "alex.lee",
+        messageBody:
+          "Add regression tests for package exports and inherited tsconfig.",
+      },
+    ],
     files,
     reviews: [],
     comments: [
-      comment("1001", "maya.chen", "The workspace fallback is much clearer now. Please keep the original package export mapping when a source entry is unavailable.", 22),
-      comment("1002", "alex.lee", "Added the fallback check and a regression test for an unbuilt workspace package.", 11),
+      comment(
+        "1001",
+        "maya.chen",
+        "The workspace fallback is much clearer now. Please keep the original package export mapping when a source entry is unavailable.",
+        22,
+      ),
+      comment(
+        "1002",
+        "alex.lee",
+        "Added the fallback check and a regression test for an unbuilt workspace package.",
+        11,
+      ),
     ],
-    checks: [{ name: "Frontend tests", status: "SUCCESS" }, { name: "TypeScript", status: "SUCCESS" }],
+    checks: [
+      { name: "Frontend tests", status: "SUCCESS" },
+      { name: "TypeScript", status: "SUCCESS" },
+    ],
     checksUnknown: false,
     checksTruncated: false,
     commentsUnknown: false,
@@ -187,21 +226,35 @@ export function conversationReads({
   };
   const reviewThreads: ReviewThreadsOut = {
     threadsTruncated: false,
-    threads: inlineDiscussion ? [{
-      id: "fixture-inline-discussion",
-      reviewId: "",
-      path: files[0].path,
-      line: 13,
-      startLine: 0,
-      side: "new",
-      isResolved: false,
-      isOutdated: false,
-      diffHunk: "",
-      comments: [
-        comment("1003", "maya.chen", "Keep this lookup on the selected workspace snapshot.", 8),
-        comment("1004", "alex.lee", "Agreed. This also covers unbuilt internal packages.", 3),
-      ],
-    }] : [],
+    threads: inlineDiscussion
+      ? [
+          {
+            id: "fixture-inline-discussion",
+            reviewId: "",
+            path: files[0].path,
+            line: 13,
+            startLine: 0,
+            side: "new",
+            isResolved: false,
+            isOutdated: false,
+            diffHunk: "",
+            comments: [
+              comment(
+                "1003",
+                "maya.chen",
+                "Keep this lookup on the selected workspace snapshot.",
+                8,
+              ),
+              comment(
+                "1004",
+                "alex.lee",
+                "Agreed. This also covers unbuilt internal packages.",
+                3,
+              ),
+            ],
+          },
+        ]
+      : [],
   };
   return new Map<string, unknown>([
     ["forge_status", status],
@@ -211,10 +264,39 @@ export function conversationReads({
     ["forge_pr_timeline", []],
     ["forge_pr_reactions", { body: [], comments: {} }],
     ["forge_pr_mergeability", { state: "mergeable", detail: null }],
-    ["forge_pr_approvals", { viewerHasApproved: false, approvedBy: [], approvalsRequired: 1, approvalsLeft: 1, viewerRequestedChanges: false }],
-    ["forge_gl_mr_merge_state", { autoMergeEnabled: false, detailedMergeStatus: "mergeable", pipelineStatus: "success", pipelineUrl: `https://${host}/${repoFullName}/-/pipelines/1` }],
-    ["forge_repo_write_access", { canPush: true, canTriage: true, role: "Developer", repo: repoFullName, unknownReason: null }],
-    ["gitlab_work_mr_statuses", [{ url, pipelineStatus: "success", approved: false, myReview: null }]],
+    [
+      "forge_pr_approvals",
+      {
+        viewerHasApproved: false,
+        approvedBy: [],
+        approvalsRequired: 1,
+        approvalsLeft: 1,
+        viewerRequestedChanges: false,
+      },
+    ],
+    [
+      "forge_gl_mr_merge_state",
+      {
+        autoMergeEnabled: false,
+        detailedMergeStatus: "mergeable",
+        pipelineStatus: "success",
+        pipelineUrl: `https://${host}/${repoFullName}/-/pipelines/1`,
+      },
+    ],
+    [
+      "forge_repo_write_access",
+      {
+        canPush: true,
+        canTriage: true,
+        role: "Developer",
+        repo: repoFullName,
+        unknownReason: null,
+      },
+    ],
+    [
+      "gitlab_work_mr_statuses",
+      [{ url, pipelineStatus: "success", approved: false, myReview: null }],
+    ],
     ["git_default_branch", "master"],
     ["git_branches", []],
     ["git_remotes", ["origin"]],
@@ -224,14 +306,26 @@ export function conversationReads({
     ["forge_pr_list_page", { rows: [], capped: false }],
     ["forge_pr_list", []],
     ["forge_issue_list", []],
-    ["git_status", {
-      branch: {
-        name: "master", detached: false, oid: headSha, upstream: "origin/master",
-        ahead: 0, behind: 0, upstreamGone: false, upstreamRemote: "origin",
-        upstreamBranch: "master", pushNameMismatch: false, upstreamIsRemoteDefault: null,
-        pushRemote: "origin", pushBranch: "master",
+    [
+      "git_status",
+      {
+        branch: {
+          name: "master",
+          detached: false,
+          oid: headSha,
+          upstream: "origin/master",
+          ahead: 0,
+          behind: 0,
+          upstreamGone: false,
+          upstreamRemote: "origin",
+          upstreamBranch: "master",
+          pushNameMismatch: false,
+          upstreamIsRemoteDefault: null,
+          pushRemote: "origin",
+          pushBranch: "master",
+        },
+        entries: [],
       },
-      entries: [],
-    }],
+    ],
   ]);
 }

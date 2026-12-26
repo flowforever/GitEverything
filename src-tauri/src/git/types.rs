@@ -231,6 +231,8 @@ pub struct CommitSummary {
     pub date: String,
     /// Tags pointing at this commit (from %D decorations).
     pub tags: Vec<String>,
+    /// Parents in Git order; History uses exact ancestry for its graph.
+    pub parents: Vec<String>,
     /// More than one parent — history rewriting must not cross it.
     pub is_merge: bool,
 }

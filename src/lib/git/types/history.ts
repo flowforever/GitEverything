@@ -7,6 +7,8 @@ export interface CommitSummary {
   date: string;
   /** Tags pointing at this commit. */
   tags: string[];
+  /** Exact Git parent hashes, omitted only by older cached/fixture data. */
+  parents?: string[];
   /** More than one parent — history rewriting must not cross it. */
   isMerge: boolean;
 }

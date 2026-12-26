@@ -56,6 +56,7 @@ const commits: CommitSummary[] = hashes.map((hash, i) => ({
   date: new Date(now - (i + 1) * 3600000).toISOString(),
   tags: i === 2 ? ["v1.8.2"] : [],
   isMerge: i === 2,
+  parents: i === 2 ? [hashes[3], hashes[4]] : i === 3 ? [hashes[5]] : i + 1 < hashes.length ? [hashes[i+1]] : [],
 }));
 const tagRows = commits.map((commit, i) => ({
   name: "v1.8." + (8 - i),
@@ -275,6 +276,8 @@ installTransport({
         const commit = commits.find(({ hash }) => hash === args.hash) ?? commits[0];
         return { ...commit, body: "Resolve source entries directly when generated output is absent.", committerDate: commit.date } as T;
       }
+      case "git_commit_parents":
+        return (commits.find(({hash})=>hash===args.hash)?.parents??[]).map(hash=>({hash,subject:commits.find(c=>c.hash===hash)?.subject??""})) as T;
       case "git_commit_files":
         return files as T;
       case "git_commit_on_remote":

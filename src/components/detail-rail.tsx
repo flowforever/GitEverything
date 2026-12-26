@@ -30,8 +30,8 @@ import { cn } from "@/lib/utils";
 // Below this the surrounding pane can't hold the 288px rail plus a diff wide
 // enough to read, so the rail is forced to its strip whatever the preference.
 const RAIL_MIN_CONTAINER_PX = 512;
-// The row's two 6px insets and 8px gap belong to the shell, not the diff.
-const DETAIL_ROW_GUTTER_PX = 20;
+// The row's two 8px insets and 8px gap belong to the shell, not the diff.
+const DETAIL_ROW_GUTTER_PX = 24;
 
 // Names the landmark when the caller's own label belongs to a list role nested
 // inside it — one name per element, or landmark navigation announces it twice.
@@ -68,6 +68,8 @@ export function DetailRail({
   headerClassName,
   defaultWidth = 288,
   role,
+  beforeList,
+  afterList,
   children,
 }: {
   ariaLabel: string;
@@ -79,6 +81,8 @@ export function DetailRail({
   /** Initial width for this view; a user resize always wins. */
   defaultWidth?: number;
   role?: AriaRole;
+  beforeList?: ReactNode;
+  afterList?: ReactNode;
   children: ReactNode;
 }) {
   const rowWidth = useContext(RailWidthContext);
@@ -246,6 +250,7 @@ export function DetailRail({
           <CaretLeftIcon />
         </Button>
       </div>
+      {beforeList}
       {/* The caller's role (e.g. listbox) belongs on the list itself — the
           toggle above is not one of its options. */}
       <div
@@ -255,6 +260,7 @@ export function DetailRail({
       >
         {children}
       </div>
+      {afterList}
       {maxWidth > minWidth && (
         <ResizeSeparator
           label="Resize file list"

@@ -1,6 +1,7 @@
 import { GearIcon, QuestionIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { BranchJiraBadge } from "@/features/actions/BranchJiraBadge";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import { useUserWorktreesPeek } from "@/lib/git/queries/worktrees";
@@ -18,10 +19,12 @@ export function RepoHeader({
   repoPath,
   tools,
   navigation,
+  titlebarHost,
 }: {
   repoPath: string;
   tools?: (sync: SyncTools) => ReactNode;
   navigation?: ReactNode;
+  titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
   const openWorktree = useOpenWorktree();
@@ -37,49 +40,52 @@ export function RepoHeader({
 
   return (
     // The named container drives the compact layout of the branch and badges.
-    <header className="gd-workspace-toolbar ge-repo-toolbar @container/repo-header flex min-w-0 shrink-0 items-center gap-1.5">
-      {navigation}
-      <div className="ge-repo-context flex min-w-0 shrink items-center gap-1">
-        <RepoWorktreeMenu
-          compactHeaderLabel={navigation != null}
-          repoPath={repoPath}
-          repoName={repoNameFromPath(repoPath)}
-          showLabel
-          onSelectPath={(path) => {
-            const preserveChanges = useUiStore.getState().repoTab === "changes";
-            void openWorktree(path, undefined, {
-              tab: preserveChanges ? "changes" : undefined,
-            });
-          }}
-        />
-        <BranchSwitcher
-          key={repoPath}
-          repoPath={repoPath}
-          canSwitchBranch={canSwitchBranch}
-        />
-        <BranchJiraBadge repoPath={repoPath} />
-      </div>
-      {navigation == null && <div className="flex-1" />}
-      <SyncControls repoPath={repoPath} renderTools={tools} />
-      <ActivityDock />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t("User guide")}
-        title={t("User guide (F1)")}
-        onClick={openHelp}
-      >
-        <QuestionIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t("Settings")}
-        title={t("Settings")}
-        onClick={() => openSettings()}
-      >
-        <GearIcon />
-      </Button>
-    </header>
+    <WorkspaceToolbar host={titlebarHost}>
+      <header className="gd-workspace-toolbar ge-repo-toolbar @container/repo-header flex min-w-0 shrink-0 items-center gap-1.5">
+        {navigation}
+        <div className="ge-repo-context flex min-w-0 shrink items-center gap-1">
+          <RepoWorktreeMenu
+            compactHeaderLabel={navigation != null}
+            repoPath={repoPath}
+            repoName={repoNameFromPath(repoPath)}
+            showLabel
+            onSelectPath={(path) => {
+              const preserveChanges =
+                useUiStore.getState().repoTab === "changes";
+              void openWorktree(path, undefined, {
+                tab: preserveChanges ? "changes" : undefined,
+              });
+            }}
+          />
+          <BranchSwitcher
+            key={repoPath}
+            repoPath={repoPath}
+            canSwitchBranch={canSwitchBranch}
+          />
+          <BranchJiraBadge repoPath={repoPath} />
+        </div>
+        {navigation == null && <div className="flex-1" />}
+        <SyncControls repoPath={repoPath} renderTools={tools} />
+        <ActivityDock />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("User guide")}
+          title={t("User guide (F1)")}
+          onClick={openHelp}
+        >
+          <QuestionIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("Settings")}
+          title={t("Settings")}
+          onClick={() => openSettings()}
+        >
+          <GearIcon />
+        </Button>
+      </header>
+    </WorkspaceToolbar>
   );
 }

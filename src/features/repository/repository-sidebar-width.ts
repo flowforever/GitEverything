@@ -7,17 +7,18 @@ const MIN_DETAIL_WIDTH = 320;
 export function repositorySidebarWidth(
   containerWidth: number | null,
   preference: number | null,
+  mode: "detail" | "overview" = "detail",
 ): { min: number; max: number; width: number } {
   const available = Math.floor(containerWidth ?? 1200);
   const max = Math.min(
-    MAX_SIDEBAR_WIDTH,
+    mode === "overview" ? 1200 : MAX_SIDEBAR_WIDTH,
     Math.max(0, available - MIN_DETAIL_WIDTH),
   );
   const min = Math.min(MIN_PREFERRED_WIDTH, max);
-  const defaultWidth = Math.min(
-    384,
-    Math.round((containerWidth ?? 1000) * 0.32),
-  );
+  const defaultWidth =
+    mode === "overview"
+      ? Math.round((containerWidth ?? 1000) * 0.64)
+      : Math.min(384, Math.round((containerWidth ?? 1000) * 0.32));
   return {
     min,
     max,

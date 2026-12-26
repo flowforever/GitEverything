@@ -8,6 +8,7 @@ import {
   GitForkIcon,
 } from "@phosphor-icons/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { dispatchAction, useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import { useLanguage, useT } from "@/lib/i18n/runtime";
@@ -48,7 +50,12 @@ const ACTIONS = [
   },
 ] as const;
 
-export function WelcomeScreen() {
+export function WelcomeScreen({
+  titlebarHost,
+}: {
+  titlebarHost?: HTMLElement | null;
+} = {}) {
+  const [searchHost, setSearchHost] = useState<HTMLDivElement | null>(null);
   const t = useT();
   const openSettings = useUiStore((s) => s.openSettings);
   const language = useLanguage();
@@ -67,63 +74,79 @@ export function WelcomeScreen() {
     <div className="repositories-workbench flex min-h-0 flex-1 flex-col">
       <ScrollArea className="repositories-outer min-h-0 flex-1 overflow-hidden">
         <main className="repositories-frame">
-          <header className="repositories-header">
-            <h1 className="repositories-heading">{t("Repositories")}</h1>
-            <div
-              className="repositories-actions"
-              role="group"
-              aria-label="Repository actions"
-            >
-              {ACTIONS.map(({ id, label, icon: Icon, variant }) => {
-                const binding = bindings.get(id);
-                return (
-                  <Button
-                    key={id}
-                    variant={variant}
-                    size="sm"
-                    className="repositories-action"
-                    title={
-                      binding ? `${label} (${formatBinding(binding)})` : label
-                    }
-                    onClick={() => dispatchAction(id)}
-                  >
-                    <Icon aria-hidden />
-                    {label}
-                  </Button>
-                );
-              })}
-              <RepositoryAutoScan />
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
+          <header className={titlebarHost ? "contents" : "repositories-header"}>
+            <h1 className="sr-only">{t("Repositories")}</h1>
+            <WorkspaceToolbar host={titlebarHost}>
+              <div
+                className="repositories-actions"
+                role="group"
+                aria-label="Repository actions"
+              >
+                {ACTIONS.map(({ id, label, icon: Icon, variant }) => {
+                  const binding = bindings.get(id);
+                  return (
                     <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="More repository actions"
-                    />
-                  }
-                >
-                  <DotsThreeIcon aria-hidden weight="bold" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={openExplore}>
-                    <CompassIcon aria-hidden />
-                    {t("Explore repositories")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => openSettings()}>
-                    <GearIcon aria-hidden />
-                    {t("Settings")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={openGuide}>
-                    <BookOpenIcon aria-hidden />
-                    {t("User guide")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                      key={id}
+                      variant={variant}
+                      size="sm"
+                      className="repositories-action"
+                      title={
+                        binding ? `${label} (${formatBinding(binding)})` : label
+                      }
+                      onClick={() => dispatchAction(id)}
+                    >
+                      <Icon aria-hidden />
+                      {label}
+                    </Button>
+                  );
+                })}
+                <RepositoryAutoScan />
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="More repository actions"
+                      />
+                    }
+                  >
+                    <DotsThreeIcon aria-hidden weight="bold" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={openExplore}>
+                      <CompassIcon aria-hidden />
+                      {t("Explore repositories")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openSettings()}>
+                      <GearIcon aria-hidden />
+                      {t("Settings")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={openGuide}>
+                      <BookOpenIcon aria-hidden />
+                      {t("User guide")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {titlebarHost && (
+                  <div
+                    ref={setSearchHost}
+                    className="repositories-titlebar-search-host"
+                  />
+                )}
+              </div>
+            </WorkspaceToolbar>
           </header>
-          <div className="repositories-layout" aria-busy={settings.isPending}>
-            {!settings.isPending && <RecentRepoList />}
+          <div
+            className="repositories-layout"
+            data-workspace-toolbar-align=""
+            aria-busy={settings.isPending}
+          >
+            {!settings.isPending && (
+              <RecentRepoList
+                titlebarSearchHost={titlebarHost ? searchHost : null}
+              />
+            )}
             <aside
               className="repositories-side"
               aria-label={t("Worktree shortcuts")}

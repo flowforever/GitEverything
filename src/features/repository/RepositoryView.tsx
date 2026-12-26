@@ -47,6 +47,10 @@ import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
 import { CommitDetailView } from "@/features/history/CommitDetailView";
 import { HistoryPanel, StatusLogSync } from "@/features/history/HistoryPanel";
+import {
+  type HistoryChangesSelection,
+  HistoryWorkspaceDetail,
+} from "@/features/history/HistoryWorkspaceDetail";
 import { IssuesPanel } from "@/features/issues/IssuesPanel";
 import { JiraIssueView } from "@/features/issues/JiraIssueView";
 import { LocalIssueView } from "@/features/issues/LocalIssueView";
@@ -198,9 +202,11 @@ function findingKey(f: SelectedFinding): string {
 export function RepositoryView({
   detailOnly = false,
   actionsOnly = false,
+  titlebarHost,
 }: {
   detailOnly?: boolean;
   actionsOnly?: boolean;
+  titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
   const repoPath = useUiStore((s) => s.repoPath);
@@ -210,6 +216,15 @@ export function RepositoryView({
   const setRepoTab = useUiStore((s) => s.setRepoTab);
   const requestCreate = useUiStore((s) => s.requestCreate);
   const selectedCommitHash = useUiStore((s) => s.selectedCommitHash);
+  const [historyChanges, setHistoryChanges] =
+    useState<HistoryChangesSelection | null>(null);
+  const historyDiffOpen = Boolean(
+    historyChanges &&
+      historyChanges.repo === repoPath &&
+      historyChanges.hash === selectedCommitHash,
+  );
+  if (historyChanges && !historyDiffOpen) setHistoryChanges(null);
+
   const compareCommitHash = useUiStore((s) => s.compareCommitHash);
   const compareBranch = useUiStore((s) => s.compareBranch);
   const selectedPr = useUiStore((s) => s.selectedPr);
@@ -384,7 +399,11 @@ export function RepositoryView({
     min: minSidebar,
     max: maxSidebar,
     width: sidebarWidth,
-  } = repositorySidebarWidth(splitWidth, preferredSidebarWidth);
+  } = repositorySidebarWidth(
+    splitWidth,
+    preferredSidebarWidth,
+    repoTab === "history" && !historyDiffOpen ? "overview" : "detail",
+  );
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const sidebarPanelsId = useId();
   const bindings = useEffectiveBindings();
@@ -702,6 +721,7 @@ export function RepositoryView({
               renderHeader={(tools, navigation) => (
                 <RepoHeader
                   repoPath={repoPath}
+                  titlebarHost={titlebarHost}
                   tools={tools}
                   navigation={
                     <>
@@ -977,7 +997,13 @@ export function RepositoryView({
           </TabPanel>
           <TabPanel active={repoTab === "history"}>
             {deferredCommitHash ? (
-              <CommitDetailView repoPath={repoPath} hash={deferredCommitHash} />
+              <HistoryWorkspaceDetail
+                repoPath={repoPath}
+                hash={deferredCommitHash}
+                currentHash={selectedCommitHash}
+                changes={historyChanges}
+                onChange={setHistoryChanges}
+              />
             ) : (
               <DiffPlaceholder
                 icon={GitCommitIcon}

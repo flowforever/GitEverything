@@ -956,9 +956,9 @@ describe("RemotePrView header disclosure", () => {
     expect(metadata).toBeVisible();
     expect(metadata.parentElement).toBe(navigation);
     expect(metadata.nextElementSibling).toContainElement(openLocally);
-    expect(navigation.nextElementSibling).not.toHaveClass(
-      "review-workbench-nav-meta",
-    );
+    expect(
+      document.querySelectorAll(".review-workbench-nav-meta"),
+    ).toHaveLength(1);
     expect(metadata).toHaveTextContent("@someone");
     expect(metadata).toHaveTextContent("feat");
     expect(metadata).toHaveTextContent("main");

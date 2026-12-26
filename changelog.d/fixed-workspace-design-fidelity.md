@@ -1,0 +1,1 @@
+- Improve workspace design fidelity with a fixed top-left layout switch, aligned single-row toolbars without duplicate titles, quieter floating navigation, glass menus, consistently sized controls, compact review files and muted diff colors, a My Works overview with personal scopes, and a History commit graph with an explicit commit overview and changes view.

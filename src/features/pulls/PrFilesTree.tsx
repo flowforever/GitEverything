@@ -1,3 +1,4 @@
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   type CSSProperties,
@@ -22,6 +23,7 @@ import {
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
@@ -29,6 +31,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FileRowActions } from "@/features/history/FileRowActions";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import type { BinaryKind } from "@/lib/git/types";
 import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
@@ -121,6 +124,14 @@ export function PrFilesTree({
   revealRequest?: { path: string; id: number };
   defaultWidth?: number;
 }) {
+  const t = useT();
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLowerCase();
+  const [searchFolders, setSearchFolders] = useState<FolderState>(() => ({
+    allFiles,
+    defaultCollapsed: false,
+    expanded: new Map(),
+  }));
   const [folders, setFolders] = useState<FolderState>(() => ({
     allFiles,
     defaultCollapsed: allFiles,
@@ -140,6 +151,12 @@ export function PrFilesTree({
   if (folders.allFiles !== allFiles) {
     setFolders({ allFiles, defaultCollapsed: true, expanded: new Map() });
     setCursor(null);
+    setFilter("");
+    setSearchFolders({
+      allFiles,
+      defaultCollapsed: false,
+      expanded: new Map(),
+    });
   }
   // Compaction stays independent of expansion so each child folder keeps its
   // own expansion choice when its parent opens.
@@ -147,7 +164,45 @@ export function PrFilesTree({
     () => flattenPathTree(files, (file) => file.path, new Set<string>()),
     [files],
   );
-  const maxDepth = useMemo(() => fileTreeMaxDepth(allRows), [allRows]);
+  const matchingFiles = useMemo(
+    () =>
+      query
+        ? files.filter((file) => file.path.toLowerCase().includes(query))
+        : files,
+    [files, query],
+  );
+  const matchingRows = useMemo(
+    () =>
+      query
+        ? flattenPathTree(matchingFiles, (file) => file.path, new Set<string>())
+        : allRows,
+    [matchingFiles, query, allRows],
+  );
+  const shownFolders = query ? searchFolders : folders;
+  const maxDepth = useMemo(
+    () => fileTreeMaxDepth(matchingRows),
+    [matchingRows],
+  );
+  const changedCount = files.filter((file) => !file.sourceOnly).length;
+  const currentIndex = files.findIndex((file) => file.path === effectivePath);
+  function changeFilter(next: string) {
+    const wasFiltered = Boolean(query);
+    const isFiltered = Boolean(next.trim());
+    if (!wasFiltered && isFiltered) {
+      recordDiagnostic("file_tree_filter_started");
+      setSearchFolders({
+        allFiles,
+        defaultCollapsed: false,
+        expanded: new Map(),
+      });
+    } else if (wasFiltered && !isFiltered) {
+      recordDiagnostic("file_tree_filter_cleared");
+    }
+    setFilter(next);
+    if (!wasFiltered && isFiltered)
+      recordDiagnostic("file_tree_filter_applied");
+  }
+
   const statStyle = useMemo(
     () => reviewFileStatStyle(files, binaryPaths),
     [files, binaryPaths],
@@ -155,11 +210,11 @@ export function PrFilesTree({
   const rows = useMemo(
     () =>
       layout === "tree"
-        ? visibleTreeRows(allRows, folders)
-        : allRows.flatMap((row) =>
+        ? visibleTreeRows(matchingRows, shownFolders)
+        : matchingRows.flatMap((row) =>
             row.kind === "leaf" ? [{ ...row, depth: 0 }] : [],
           ),
-    [allRows, folders, layout],
+    [matchingRows, shownFolders, layout],
   );
   const changedFolders = useMemo(() => {
     const paths = new Set<string>();
@@ -202,6 +257,10 @@ export function PrFilesTree({
       pendingFocus.current = null;
       const target = findRevealTarget(path);
       if (!target) return;
+      if (query) {
+        setFilter("");
+        recordDiagnostic("file_tree_filter_cleared");
+      }
       if (layout === "tree") {
         setFolders((previous) => {
           const expanded = new Map(previous.expanded);
@@ -218,7 +277,7 @@ export function PrFilesTree({
       pendingReveal.current = { key, allFiles };
       setCursor({ selectedPath: effectivePath, key });
     },
-    [allFiles, effectivePath, findRevealTarget, layout],
+    [allFiles, effectivePath, findRevealTarget, layout, query],
   );
 
   useLayoutEffect(() => {
@@ -246,7 +305,7 @@ export function PrFilesTree({
 
   function toggleFolder(row: PathTreeFolderRow) {
     pendingReveal.current = null;
-    setFolders((previous) => {
+    (query ? setSearchFolders : setFolders)((previous) => {
       const expanded = new Map(previous.expanded);
       expanded.set(row.path, !folderExpanded(previous, row.path));
       return { ...previous, expanded };
@@ -312,12 +371,15 @@ export function PrFilesTree({
       event.preventDefault();
       if (event.key === "ArrowRight") {
         if (row.kind !== "folder") return;
-        if (!folderExpanded(folders, row.path)) toggleFolder(row);
+        if (!folderExpanded(shownFolders, row.path)) toggleFolder(row);
         else {
           const child = rows[focusIndex + 1];
           if (child && child.depth > row.depth) focusRow(child);
         }
-      } else if (row.kind === "folder" && folderExpanded(folders, row.path)) {
+      } else if (
+        row.kind === "folder" &&
+        folderExpanded(shownFolders, row.path)
+      ) {
         toggleFolder(row);
       } else {
         for (let index = focusIndex - 1; index >= 0; index--) {
@@ -346,7 +408,8 @@ export function PrFilesTree({
       row.kind === "leaf" && row.item.sourceOnly && row.item.undecodable;
     const selected =
       !unreadable && row.kind === "leaf" && row.item.path === effectivePath;
-    const expanded = row.kind === "folder" && folderExpanded(folders, row.path);
+    const expanded =
+      row.kind === "folder" && folderExpanded(shownFolders, row.path);
     const containsChanges =
       row.kind === "folder" && changedFolders.has(row.path);
     const label =
@@ -464,9 +527,9 @@ export function PrFilesTree({
     </FileRowActions>
   );
 
-  const hasFolders = allRows.some((row) => row.kind === "folder");
+  const hasFolders = matchingRows.some((row) => row.kind === "folder");
   const canCollapse = rows.some(
-    (row) => row.kind === "folder" && folderExpanded(folders, row.path),
+    (row) => row.kind === "folder" && folderExpanded(shownFolders, row.path),
   );
   const actions = (
     <FileTreeDirectoryActions
@@ -476,7 +539,7 @@ export function PrFilesTree({
       onToggle={() => {
         pendingReveal.current = null;
         pendingFocus.current = null;
-        setFolders({
+        (query ? setSearchFolders : setFolders)({
           allFiles,
           defaultCollapsed: canCollapse,
           expanded: new Map(),
@@ -497,6 +560,53 @@ export function PrFilesTree({
       defaultWidth={defaultWidth}
       header={typeof header === "function" ? header(actions) : header}
       headerClassName="flex-1 pl-0"
+      beforeList={
+        <div className="ge-file-tree-filter">
+          <div className="relative">
+            <MagnifyingGlassIcon
+              className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              aria-label={t("Filter files by path")}
+              placeholder={t("Filter files by path")}
+              value={filter}
+              onChange={(event) => changeFilter(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && filter) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  changeFilter("");
+                }
+              }}
+              className="ge-file-tree-filter-input pl-7"
+            />
+          </div>
+          <div className="ge-file-tree-heading">
+            <span>
+              {allFiles ? t("All files") : t("Changes")} (
+              {allFiles ? files.length : changedCount})
+            </span>
+            {query && (
+              <span className="font-normal text-muted-foreground">
+                {matchingFiles.length} / {files.length}
+              </span>
+            )}
+          </div>
+        </div>
+      }
+      afterList={
+        <div className="ge-file-tree-footer">
+          <span>
+            {changedCount} {t("Changed files").toLowerCase()}
+          </span>
+          {currentIndex >= 0 && (
+            <span>
+              {currentIndex + 1} / {files.length}
+            </span>
+          )}
+        </div>
+      }
     >
       {notice}
       {virtual ? (

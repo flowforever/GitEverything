@@ -180,13 +180,14 @@
   flex: none;
   min-width: 0;
   gap: 3px;
-  padding: 10px 7px 6px;
+  padding: 10px 8px 6px;
 }
 
 /* Keep short windows scrollable without detaching queues from My Works. */
 .work-vertical-fixed:has(#work-sidebar-queue-host:not([hidden])) {
-  max-height: min(440px, 66vh);
+  max-height: min(440px, 55vh);
   overflow-y: auto;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
 }
 
@@ -226,14 +227,17 @@
 
 .work-sidebar-queues {
   background: transparent;
-  margin: 0 0 5px 9px;
-  padding: 6px 0 5px;
-  border-block: 1px solid var(--ge-line);
+  margin: 0 0 3px 7px;
+  padding: 4px 0 3px;
+  border: 0;
 }
 
 .work-sidebar-queues .work-queue-button {
   min-height: 28px;
   font-size: 0.75rem;
+  white-space: nowrap;
+  gap: 5px;
+  padding-inline: 7px;
 }
 
 .work-vertical-tabs .work-titlebar-rail {
@@ -509,4 +513,165 @@
     margin-inline: 5px;
     margin-block-start: 3px;
   }
+}
+
+.work-open-tabs-heading {
+  margin-block: 5px 3px;
+  padding-block-start: 10px;
+  border-top: 1px solid var(--ge-line);
+}
+
+.work-vertical-tabs .work-sidebar-queues .work-queue-button > svg {
+  flex-shrink: 0;
+}
+
+/* Both titlebars begin with the layout toggle after any native traffic lights. */
+.work-titlebar-tabs .work-layout-toggle {
+  flex-shrink: 0;
+}
+
+.work-sidebar-search,
+.work-sidebar-footer-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  gap: 7px;
+  padding-inline: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  border-radius: var(--ge-control-radius);
+}
+.work-sidebar-search {
+  margin: 10px 8px 0;
+  border: 1px solid var(--ge-line);
+  background: var(--ge-surface);
+}
+.work-sidebar-shortcut {
+  flex: none;
+  font-size: 0.625rem;
+  color: var(--muted-foreground);
+}
+.work-vertical-footer {
+  display: grid;
+  flex: none;
+  min-width: 0;
+  gap: 3px;
+  padding: 5px 8px 8px;
+}
+.work-sidebar-search:hover,
+.work-sidebar-footer-button:hover {
+  background: var(--ge-subtle);
+  color: var(--foreground);
+}
+.work-sidebar-search:focus-visible,
+.work-sidebar-footer-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.work-vertical-tabs[data-collapsed] .work-sidebar-search,
+.work-vertical-tabs[data-collapsed] .work-sidebar-footer-button {
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.work-vertical-tabs[data-collapsed] .work-sidebar-search:hover,
+.work-vertical-tabs[data-collapsed] .work-sidebar-footer-button:hover {
+  background: var(--ge-subtle);
+}
+
+/* The active MR/Repo owns one shared titlebar slot. Keep the fallback title
+   only when no toolbar has loaded (e.g. error or unavailable detail). */
+.work-titlebar-workspace-host {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  overflow: hidden;
+  --review-base: var(--ge-surface, var(--background));
+  --review-panel: var(--ge-surface, var(--card));
+  --review-raised: var(--ge-subtle, var(--muted));
+}
+.work-titlebar-workspace-host:empty {
+  display: none;
+}
+.work-titlebar-workspace-host:not(:empty) ~ .work-vertical-chrome-title,
+.work-titlebar-workspace-host:not(:empty) ~ .work-vertical-chrome-spacer {
+  display: none;
+}
+.work-titlebar-workspace-host :is(.review-workbench-nav, .ge-repo-toolbar) {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  min-height: 0;
+  padding-block: 0;
+}
+.work-titlebar-workspace-host .ge-repo-toolbar {
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.work-titlebar-workspace-host .ge-workbench-toolbar {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+  height: 36px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.work-titlebar-workspace-host .ge-workbench-toolbar > div:first-child {
+  flex-wrap: nowrap;
+  min-width: max-content;
+}
+.work-titlebar-workspace-host .repositories-actions {
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  margin-inline-start: 0;
+}
+.work-titlebar-workspace-host .repositories-actions > * {
+  flex-shrink: 0;
+}
+
+.work-titlebar-workspace-host .repositories-actions {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.work-titlebar-workspace-host .repositories-titlebar-search-host {
+  display: flex;
+  flex: 0 1 320px;
+  min-width: 170px;
+  margin-inline-start: auto;
+}
+.repositories-titlebar-search-host .repositories-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--ge-toolbar-height, 32px);
+}
+
+/* Do not expose an inner native vertical scrollbar in the single-line titlebar. */
+.work-titlebar-workspace-host :is(.ge-repo-navigation, .ge-repo-segments) {
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.work-titlebar-workspace-host
+  :is(.ge-repo-navigation, .ge-repo-segments)::-webkit-scrollbar {
+  display: none;
+}
+
+/* Left rail has only the layout switch and native drag space. Page controls
+   begin on the same grid line as the visible right-hand workspace. */
+.work-titlebar-leading-space {
+  flex: 0 0 var(--work-titlebar-leading-space, 0px);
+  align-self: stretch;
+}
+.work-titlebar-leading-space:has(+ .work-titlebar-workspace-host:empty) {
+  display: none;
+}
+.work-titlebar-workspace-host :is(.review-workbench-nav, .ge-repo-toolbar) {
+  padding-inline-start: 0;
 }

@@ -56,6 +56,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import {
   OFFLINE_ROWS_NOTICE,
   offlinePendingMessage,
@@ -117,6 +118,7 @@ import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ConnectWorkRepoDialog } from "./ConnectWorkRepoDialog";
 import { CustomWorkFilterDialog } from "./CustomWorkFilterDialog";
+import { MyWorkOverview } from "./MyWorkOverview";
 import {
   filterMyWork,
   groupMyWorkByRepository,
@@ -509,6 +511,7 @@ function openRowContextMenu(url: string): void {
  */
 export function MyWorkScreen({
   active = true,
+  titlebarHost,
   verticalTabs = false,
   queueHost = null,
   queuePicker = false,
@@ -516,6 +519,7 @@ export function MyWorkScreen({
   onMrStatusChange,
 }: {
   active?: boolean;
+  titlebarHost?: HTMLElement | null;
   verticalTabs?: boolean;
   queueHost?: HTMLDivElement | null;
   queuePicker?: boolean;
@@ -539,6 +543,9 @@ export function MyWorkScreen({
   >(null);
   const [watchOpen, setWatchOpen] = useState(false);
   const [defaultMrStatus, setDefaultMrStatus] = useState<MrListStatus>("open");
+  const [personalScope, setPersonalScope] = useState<
+    "mine" | "assigned" | "reviewing" | "authored"
+  >("mine");
   const mrStatus = controlledMrStatus ?? defaultMrStatus;
   const setMrStatus = onMrStatusChange ?? setDefaultMrStatus;
   const [connectItem, setConnectItem] = useState<MyWorkItem | null>(null);
@@ -632,7 +639,7 @@ export function MyWorkScreen({
     customFilters,
   );
   const gitlab = useGitLabWorkItems(
-    section === "todos" ? "mine" : section,
+    section === "todos" ? "mine" : section === "mine" ? personalScope : section,
     queueLabels,
     active && gitlabOn && category !== "todos",
     mrStatus,
@@ -1139,7 +1146,12 @@ export function MyWorkScreen({
                 className="work-queue-button min-h-9 flex-none rounded-sm border-0 px-2.5 text-left whitespace-normal lg:min-h-[38px] lg:text-[13px]"
               >
                 <Icon className="size-3.5" aria-hidden />
-                <span className="flex-1">{custom ? label : t(label)}</span>
+                <span
+                  className="min-w-0 flex-1 truncate"
+                  title={custom ? label : t(label)}
+                >
+                  {custom ? label : t(label)}
+                </span>
                 <Count n={gitlabOn ? categoryCounts[value] : null} />
               </TabsTrigger>
             );
@@ -1167,249 +1179,279 @@ export function MyWorkScreen({
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 px-3 py-3 sm:px-5 lg:px-6"
         aria-label={t("My Work")}
       >
-        <h1 className="text-xl font-semibold tracking-tight">{t("My Work")}</h1>
-        <header
-          className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2"
-          role="group"
-          aria-label={t("My Work controls")}
-        >
-          <div className="flex min-w-52 flex-1 flex-wrap items-center gap-2.5">
-            {verticalTabs && queuePicker && (
-              <select
-                aria-label={t("Work queues")}
-                className="h-[34px] max-w-full rounded-md border bg-background px-2 text-xs font-medium"
-                value={category}
-                onChange={(event) =>
-                  setCategory(event.currentTarget.value as WorkQueueId)
+        <h1 className="sr-only">{t("My Work")}</h1>
+        {verticalTabs && (
+          <MyWorkOverview
+            active={active}
+            gitlabOn={gitlabOn}
+            recents={recents}
+            aiEnabled={settings.data?.hideAi === false}
+            personalScope={personalScope}
+            category={category}
+            onScope={(scope) => {
+              setPersonalScope(scope);
+              setCategory("mine");
+            }}
+            onTeam={() => setCategory("team")}
+          />
+        )}
+        <WorkspaceToolbar host={active ? titlebarHost : null}>
+          <header
+            className="ge-workbench-toolbar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2"
+            role="group"
+            aria-label={t("My Work controls")}
+          >
+            <div className="flex min-w-52 flex-1 flex-wrap items-center gap-2">
+              {verticalTabs && queuePicker && (
+                <select
+                  aria-label={t("Work queues")}
+                  className="ge-workbench-control max-w-full border bg-background px-2"
+                  value={category}
+                  onChange={(event) =>
+                    setCategory(event.currentTarget.value as WorkQueueId)
+                  }
+                >
+                  {queueItems.map(({ value, label, custom }) => (
+                    <option key={value} value={value}>
+                      {custom ? label : t(label)}
+                      {gitlabOn && categoryCounts[value] !== null
+                        ? ` (${categoryCounts[value]})`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {category !== "todos" && category !== "issues" && (
+                <ToggleGroup
+                  aria-label={t("MR status")}
+                  size="sm"
+                  spacing={1}
+                  className="ge-workbench-control work-status-switch border p-0.5"
+                  value={[mrStatus]}
+                  onValueChange={(next) => {
+                    const status = next[0];
+                    if (
+                      status === "open" ||
+                      status === "merged" ||
+                      status === "closed"
+                    ) {
+                      setMrStatus(status);
+                    }
+                  }}
+                >
+                  <ToggleGroupItem
+                    value="open"
+                    className="ge-workbench-segment px-2.5"
+                  >
+                    {t("Open")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="merged"
+                    className="ge-workbench-segment px-2.5"
+                  >
+                    {t("Merged")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="closed"
+                    className="ge-workbench-segment px-2.5"
+                  >
+                    {t("Closed")}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              <div
+                className={cn(
+                  "relative max-w-[316px] flex-1",
+                  verticalTabs ? "min-w-44" : "min-w-28",
+                )}
+              >
+                <MagnifyingGlassIcon
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  ref={filterRef}
+                  data-work-filter=""
+                  aria-describedby={
+                    category === "todos" ? undefined : "my-work-keyboard-hint"
+                  }
+                  aria-keyshortcuts={
+                    filterKey ? bindingToAriaKeyshortcuts(filterKey) : undefined
+                  }
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  onKeyDown={onInputKeyDown}
+                  title={
+                    category === "todos"
+                      ? undefined
+                      : t("Use ↑/↓ to select and Enter to open.")
+                  }
+                  placeholder="Filter by title, repository, or number"
+                  aria-label={t("Filter your work")}
+                  role={category === "todos" ? undefined : "combobox"}
+                  aria-expanded={
+                    category === "todos" ? undefined : interactive.length > 0
+                  }
+                  // Same predicate as aria-expanded, and the same set the list renders:
+                  // the listbox only mounts in the list branch, so pointing at its id
+                  // from any other state — including the grace window's skeletons —
+                  // would reference a node that isn't there.
+                  aria-controls={
+                    category !== "todos" && interactive.length > 0
+                      ? MY_WORK_LISTBOX_ID
+                      : undefined
+                  }
+                  aria-autocomplete={category === "todos" ? undefined : "list"}
+                  aria-activedescendant={
+                    category === "todos" ? undefined : activeId
+                  }
+                  className={cn(
+                    "ge-workbench-control work-search pl-8",
+                    filterKey && "lg:pr-20",
+                  )}
+                />
+                {filterKey && (
+                  <kbd
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-background px-1 text-[10px] text-muted-foreground lg:block"
+                  >
+                    {formatBinding(filterKey)}
+                  </kbd>
+                )}
+                <span id="my-work-keyboard-hint" className="sr-only">
+                  {t("Use ↑/↓ to select and Enter to open.")}
+                </span>
+              </div>
+              {category !== "todos" && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <MyWorkFacet
+                    name="Author"
+                    triggerRef={authorRef}
+                    shortcut={bindings.get("work-filter-author")}
+                    selection={author}
+                    values={items.flatMap((item) =>
+                      item.authorLogin ? [item.authorLogin] : [],
+                    )}
+                    onChange={setAuthor}
+                  />
+                  <MyWorkFacet
+                    name="Label"
+                    triggerRef={labelRef}
+                    shortcut={bindings.get("work-filter-label")}
+                    selection={label}
+                    values={items.flatMap((item) => item.labels ?? [])}
+                    onChange={setLabel}
+                  />
+                </div>
+              )}
+              {verticalTabs && queuePicker && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ge-workbench-control"
+                  onClick={() => setCustomFilter("new")}
+                  disabled={settings.isPending}
+                >
+                  {t("Add filter")}
+                </Button>
+              )}
+              {selectedFilter && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ge-workbench-control"
+                  onClick={() => setCustomFilter(selectedFilter)}
+                >
+                  {t("Edit filter")}
+                </Button>
+              )}
+              {category === "team" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ge-workbench-control"
+                  onClick={() => setLabelsOpen(true)}
+                >
+                  Configure labels
+                  {teamLabels.length > 0 ? ` (${teamLabels.length})` : ""}
+                </Button>
+              )}
+            </div>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {showCounts && (
+                <span className="shrink-0 text-xs whitespace-nowrap tabular-nums text-muted-foreground">
+                  {category === "todos"
+                    ? `${todos.data?.items.length ?? 0} to-dos`
+                    : filtering
+                      ? `${visible.length} of ${items.length} items`
+                      : `${items.length} items`}
+                </span>
+              )}
+
+              <MyWorkNotices
+                legs={fatal ? NO_LEGS : enabledLegs}
+                bodyOffline={offline}
+                sourcesFailed={!fatal && sources.isError}
+                capped={
+                  category !== "todos" &&
+                  !loading &&
+                  items.length > 0 &&
+                  page.truncated
+                }
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="ge-workbench-control border-primary/25 bg-accent text-primary dark:border-primary/25 dark:bg-accent"
+                onClick={() => setWatchOpen(true)}
+                title={
+                  bindings.get("work-watch-mr")
+                    ? `${t("Watch MR")} (${formatBinding(bindings.get("work-watch-mr") ?? "")})`
+                    : t("Watch MR")
                 }
               >
-                {queueItems.map(({ value, label, custom }) => (
-                  <option key={value} value={value}>
-                    {custom ? label : t(label)}
-                    {gitlabOn && categoryCounts[value] !== null
-                      ? ` (${categoryCounts[value]})`
-                      : ""}
-                  </option>
-                ))}
-              </select>
-            )}
-            {category !== "todos" && category !== "issues" && (
-              <ToggleGroup
-                aria-label={t("MR status")}
+                <EyeIcon aria-hidden />
+                {t("Watch MR")}
+              </Button>
+              <Button
+                variant="ghost"
                 size="sm"
-                spacing={1}
-                className="work-status-switch h-[34px] rounded-[6px] border p-0.5 data-[size=sm]:rounded-[6px]"
-                value={[mrStatus]}
-                onValueChange={(next) => {
-                  const status = next[0];
-                  if (
-                    status === "open" ||
-                    status === "merged" ||
-                    status === "closed"
-                  ) {
-                    setMrStatus(status);
-                  }
-                }}
+                className="ge-workbench-control"
+                onClick={openHelp}
               >
-                <ToggleGroupItem
-                  value="open"
-                  className="h-7 rounded-[5px] px-2.5"
-                >
-                  {t("Open")}
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="merged"
-                  className="h-7 rounded-[5px] px-2.5"
-                >
-                  {t("Merged")}
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="closed"
-                  className="h-7 rounded-[5px] px-2.5"
-                >
-                  {t("Closed")}
-                </ToggleGroupItem>
-              </ToggleGroup>
-            )}
-            <div
-              className={cn(
-                "relative max-w-[316px] flex-1",
-                verticalTabs ? "min-w-44" : "min-w-28",
-              )}
-            >
-              <MagnifyingGlassIcon
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                ref={filterRef}
-                data-work-filter=""
-                aria-describedby={
-                  category === "todos" ? undefined : "my-work-keyboard-hint"
+                {t("Help")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ge-workbench-control"
+                onClick={() => openSettings()}
+              >
+                {t("Settings")}
+              </Button>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                className="ge-workbench-control size-8"
+                aria-label={t("Refresh")}
+                title={
+                  refreshShortcut
+                    ? `${t("Refresh")} (${formatBinding(refreshShortcut)})`
+                    : t("Refresh")
                 }
                 aria-keyshortcuts={
-                  filterKey ? bindingToAriaKeyshortcuts(filterKey) : undefined
-                }
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                onKeyDown={onInputKeyDown}
-                title={
-                  category === "todos"
-                    ? undefined
-                    : t("Use ↑/↓ to select and Enter to open.")
-                }
-                placeholder="Filter by title, repository, or number"
-                aria-label={t("Filter your work")}
-                role={category === "todos" ? undefined : "combobox"}
-                aria-expanded={
-                  category === "todos" ? undefined : interactive.length > 0
-                }
-                // Same predicate as aria-expanded, and the same set the list renders:
-                // the listbox only mounts in the list branch, so pointing at its id
-                // from any other state — including the grace window's skeletons —
-                // would reference a node that isn't there.
-                aria-controls={
-                  category !== "todos" && interactive.length > 0
-                    ? MY_WORK_LISTBOX_ID
+                  refreshShortcut
+                    ? bindingToAriaKeyshortcuts(refreshShortcut)
                     : undefined
                 }
-                aria-autocomplete={category === "todos" ? undefined : "list"}
-                aria-activedescendant={
-                  category === "todos" ? undefined : activeId
-                }
-                className={cn(
-                  "work-search h-[34px] rounded-[6px] pl-8",
-                  filterKey && "lg:pr-20",
-                )}
-              />
-              {filterKey && (
-                <kbd
-                  aria-hidden
-                  className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-background px-1 text-[10px] text-muted-foreground lg:block"
-                >
-                  {formatBinding(filterKey)}
-                </kbd>
-              )}
-              <span id="my-work-keyboard-hint" className="sr-only">
-                {t("Use ↑/↓ to select and Enter to open.")}
-              </span>
+                disabled={refreshing}
+                onClick={refresh}
+              >
+                {refreshing ? <Spinner /> : <ArrowsClockwiseIcon />}
+              </Button>
             </div>
-            {category !== "todos" && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                <MyWorkFacet
-                  name="Author"
-                  triggerRef={authorRef}
-                  shortcut={bindings.get("work-filter-author")}
-                  selection={author}
-                  values={items.flatMap((item) =>
-                    item.authorLogin ? [item.authorLogin] : [],
-                  )}
-                  onChange={setAuthor}
-                />
-                <MyWorkFacet
-                  name="Label"
-                  triggerRef={labelRef}
-                  shortcut={bindings.get("work-filter-label")}
-                  selection={label}
-                  values={items.flatMap((item) => item.labels ?? [])}
-                  onChange={setLabel}
-                />
-              </div>
-            )}
-            {verticalTabs && queuePicker && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setCustomFilter("new")}
-                disabled={settings.isPending}
-              >
-                {t("Add filter")}
-              </Button>
-            )}
-            {selectedFilter && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setCustomFilter(selectedFilter)}
-              >
-                {t("Edit filter")}
-              </Button>
-            )}
-            {category === "team" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setLabelsOpen(true)}
-              >
-                Configure labels
-                {teamLabels.length > 0 ? ` (${teamLabels.length})` : ""}
-              </Button>
-            )}
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {showCounts && (
-              <span className="shrink-0 text-xs whitespace-nowrap tabular-nums text-muted-foreground">
-                {category === "todos"
-                  ? `${todos.data?.items.length ?? 0} to-dos`
-                  : filtering
-                    ? `${visible.length} of ${items.length} items`
-                    : `${items.length} items`}
-              </span>
-            )}
-
-            <MyWorkNotices
-              legs={fatal ? NO_LEGS : enabledLegs}
-              bodyOffline={offline}
-              sourcesFailed={!fatal && sources.isError}
-              capped={
-                category !== "todos" &&
-                !loading &&
-                items.length > 0 &&
-                page.truncated
-              }
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-sm border-primary/25 bg-accent text-primary dark:border-primary/25 dark:bg-accent"
-              onClick={() => setWatchOpen(true)}
-              title={
-                bindings.get("work-watch-mr")
-                  ? `${t("Watch MR")} (${formatBinding(bindings.get("work-watch-mr") ?? "")})`
-                  : t("Watch MR")
-              }
-            >
-              <EyeIcon aria-hidden />
-              {t("Watch MR")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={openHelp}>
-              {t("Help")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => openSettings()}>
-              {t("Settings")}
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className="size-8 rounded-sm"
-              aria-label={t("Refresh")}
-              title={
-                refreshShortcut
-                  ? `${t("Refresh")} (${formatBinding(refreshShortcut)})`
-                  : t("Refresh")
-              }
-              aria-keyshortcuts={
-                refreshShortcut
-                  ? bindingToAriaKeyshortcuts(refreshShortcut)
-                  : undefined
-              }
-              disabled={refreshing}
-              onClick={refresh}
-            >
-              {refreshing ? <Spinner /> : <ArrowsClockwiseIcon />}
-            </Button>
-          </div>
-        </header>
+          </header>
+        </WorkspaceToolbar>
 
         {category === "todos" ? (
           <WorkTodosList
@@ -1892,7 +1934,7 @@ function MyWorkFacet({
         }
         aria-label={`Filter by ${name.toLowerCase()}`}
         className={cn(
-          "h-[34px] max-w-36 shrink-0 rounded-[6px]",
+          "ge-workbench-control max-w-36 shrink-0",
           selection !== null && "border-primary/40 bg-accent",
         )}
         title={shortcut ? `${title} (${formatBinding(shortcut)})` : title}

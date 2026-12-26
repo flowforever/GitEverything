@@ -12,7 +12,8 @@
    The floating rail's resize grip stays visible outside its edge. */
 .ge-detail-row {
   gap: 0.5rem;
-  padding-inline: 0.375rem;
+  padding-inline: 0.5rem;
+  padding-block-end: 0.5rem;
   background: var(--ge-shell, var(--background));
 }
 
@@ -32,6 +33,7 @@
   border: 1px solid var(--ge-line, var(--border));
   border-radius: var(--ge-panel-radius, 0.75rem);
   background: var(--ge-surface, var(--card));
+  overflow: clip;
 }
 
 /* Shared compact controls, with soft wells and separate selected segments. */
@@ -165,4 +167,55 @@
     grid-row: 1;
     grid-column: 3;
   }
+}
+
+.ge-file-tree-filter {
+  flex: none;
+  padding: 8px 8px 2px;
+}
+.ge-file-tree-filter-input {
+  height: 28px;
+  min-height: 28px;
+  border-radius: var(--ge-control-radius);
+  background: var(--ge-subtle);
+  font-size: 0.75rem;
+}
+.ge-file-tree-heading,
+.ge-file-tree-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding-block: 8px 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.ge-file-tree-footer {
+  flex: none;
+  padding: 6px 8px;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  border-top: 1px solid var(--ge-line);
+}
+
+/* The unified gutter has two separate numbers. Grid tracks keep them aligned
+   even if the vendor flex children shrink to min-content in a native WebView. */
+.diff-tailwindcss-wrapper
+  td.diff-line-num
+  > div:has([data-line-old-num], [data-line-new-num]) {
+  display: grid;
+  grid-template-columns: minmax(3ch, 1fr) 10px minmax(3ch, 1fr);
+  width: 100%;
+  align-items: start;
+}
+.diff-tailwindcss-wrapper
+  td.diff-line-num
+  > div:has([data-line-old-num], [data-line-new-num])
+  > span {
+  display: block;
+  width: auto;
+  min-width: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }

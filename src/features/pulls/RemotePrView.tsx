@@ -78,6 +78,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { CommentComposer } from "@/features/conversations/CommentComposer";
 import { CommitsList } from "@/features/conversations/CommitsList";
 import {
@@ -546,6 +547,7 @@ function PrLoadingFrame({
   strip,
   composer,
   titleInWindow = false,
+  titlebarHost,
 }: {
   noun: string;
   title?: string;
@@ -557,6 +559,7 @@ function PrLoadingFrame({
   strip: boolean;
   composer: ReactNode;
   titleInWindow?: boolean;
+  titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
   return (
@@ -564,9 +567,11 @@ function PrLoadingFrame({
       <span role="status" className="sr-only">
         {PR_SWITCH_LOADING_REASON}
       </span>
-      <nav aria-label={t("Review sections")} className="review-workbench-nav">
-        <div className="review-workbench-nav-tabs">{tabs}</div>
-      </nav>
+      <WorkspaceToolbar host={titlebarHost}>
+        <nav aria-label={t("Review sections")} className="review-workbench-nav">
+          <div className="review-workbench-nav-tabs">{tabs}</div>
+        </nav>
+      </WorkspaceToolbar>
       {showOverview && (
         <header className="@container/pr-header space-y-2 border-b px-4 py-2">
           {titleInWindow && title !== undefined && (
@@ -772,11 +777,13 @@ export function RemotePrView({
   number,
   windowTitleSuffix,
   retainedDocument = false,
+  titlebarHost,
 }: {
   repoPath: string;
   number: number;
   windowTitleSuffix?: string;
   retainedDocument?: boolean;
+  titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
   const titleInWindow = windowTitleSuffix !== undefined;
@@ -3830,6 +3837,7 @@ export function RemotePrView({
       <PrLoadingFrame
         noun={prNoun}
         titleInWindow={titleInWindow}
+        titlebarHost={isSelectedPr && panelActive ? titlebarHost : null}
         title={row?.title}
         number={row?.number ?? number}
         actions={
@@ -4806,155 +4814,167 @@ export function RemotePrView({
 
   const chrome = (
     <>
-      <nav aria-label={t("Review sections")} className="review-workbench-nav">
-        <div className="review-workbench-nav-tabs">{sectionTabs}</div>
-        {retainedDocument && (
-          <>
-            <span className="inline-flex size-3 shrink-0 items-center justify-center">
-              {quietRefreshing && (
-                <Spinner
-                  aria-label={t("Refreshing review")}
-                  className="size-3 motion-reduce:animate-none"
-                />
-              )}
-            </span>
-            {newRevision &&
-            !missingComparison &&
-            targetRevisionDiff.data !== undefined ? (
-              <Button variant="ghost" size="xs" onClick={acceptRevision}>
-                {t("Load new changes")}
-              </Button>
-            ) : quietRefreshFailed ? (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => {
-                  void details.refetch();
-                  if (newRevision && !missingComparison)
-                    void targetRevisionDiff.refetch();
-                  else if (refreshFailed(prDiff)) void prDiff.refetch();
-                  if (refreshFailed(reviewThreads))
-                    void reviewThreads.refetch();
-                  if (section === "conversation" && refreshFailed(timeline))
-                    void timeline.refetch();
-                  if (refreshFailed(mergeState)) void mergeState.refetch();
-                }}
-              >
-                {t("Retry refresh")}
-              </Button>
-            ) : null}
-          </>
-        )}
-        {sectionFind}
-        {/* MR-wide search is independent of the current Review section. */}
-        <PrDiffSearch
-          ref={allFind}
-          selectionHostRef={reviewSearchRef}
-          showTrigger={false}
-          returnFocusRef={reviewFindTrigger}
-          onReturnToPage={(seed) => pageFind.current?.show(seed)}
-          key={reviewSearchKey}
-          unchangedScope={unchangedScope}
-          onMinimizedSearchesChange={(searches) =>
-            setPersistentSearch({ key: reviewSearchKey, searches })
-          }
-          sections={fileSections}
-          enabled={
-            isSelectedPr && !detailsStale && hold.interactive && !diffStale
-          }
-          pending={prDiff.isPending || prDiff.isFetching}
-          failed={prDiff.isError}
-          paused={prDiff.isPaused}
-          incomplete={
-            pr.filesUnknown ||
-            pr.filesTruncated ||
-            pr.files.some((file) => !fileSections.has(file.path))
-          }
-          onRetry={() => {
-            void details.refetch();
-            void prDiff.refetch();
-          }}
-          onSelect={(match) => {
-            if (
-              !chatIdentity ||
-              !fileHeadSha ||
-              !FULL_OID_RE.test(fileHeadSha)
-            ) {
-              toast.info(
-                "Reload this MR to open results at their exact revision.",
-              );
-              return false;
-            }
-            if (
-              match.source !== "unchanged" &&
-              !pr.files.some((file) => file.path === match.path)
-            ) {
-              toast.info(
-                "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
-              );
-              return false;
-            }
-            void chatFiles.onOpenFile(
-              `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
-              match.source === "unchanged" ? undefined : match.side,
-            );
-            return true;
-          }}
-        />
-        <ReviewNavMetadata
-          author={
-            pr.author
-              ? `${provider === "bitbucket" ? "" : "@"}${displayLogin(pr.author).replace(/^@/, "")}`
-              : undefined
-          }
-          source={pr.headRefName}
-          target={pr.baseRefName}
-        />
-        <div className="review-workbench-nav-actions">
-          {chatIdentity && provider && !detailsStale && (
-            <ReviewOpenLocally
-              identity={chatIdentity}
-              url={pr.url}
-              provider={provider}
-              repoPath={repoPath}
-              recents={settings.data?.recentRepos ?? []}
-              lens={lens}
-              headRefName={pr.headRefName}
-              headRepositoryOwner={pr.headRepositoryOwner}
-              crossRepository={pr.crossRepository}
-              headSha={fileHeadSha}
-              canCreate={canCheckout && isOpen && !checkoutRunning}
-            />
-          )}
-          <div className="review-workbench-link-group">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="review-workbench-mr-link"
-              aria-label={t(provider === "gitlab" ? "MR Link" : "PR Link")}
-              title={t(
-                provider === "gitlab"
-                  ? "Open MR in browser"
-                  : "Open PR in browser",
-              )}
-              onClick={() => openUrl(pr.url)}
-            >
-              <ArrowSquareOutIcon aria-hidden />
-            </Button>
-            {pr.url && (
-              <CopyIconButton
-                text={pr.url}
-                label={t(
-                  provider === "gitlab" ? "Copy MR Link" : "Copy PR Link",
+      <WorkspaceToolbar
+        host={isSelectedPr && panelActive ? titlebarHost : null}
+      >
+        <nav
+          aria-label={t("Review sections")}
+          data-review-keyboard=""
+          inert={hold.holding}
+          className="review-workbench-nav"
+        >
+          <div className="review-workbench-nav-tabs">{sectionTabs}</div>
+          {retainedDocument && (
+            <>
+              <span className="inline-flex size-3 shrink-0 items-center justify-center">
+                {quietRefreshing && (
+                  <Spinner
+                    aria-label={t("Refreshing review")}
+                    className="size-3 motion-reduce:animate-none"
+                  />
                 )}
-                toast={t("Link copied")}
-                className="shrink-0"
+              </span>
+              {newRevision &&
+              !missingComparison &&
+              targetRevisionDiff.data !== undefined ? (
+                <Button variant="ghost" size="xs" onClick={acceptRevision}>
+                  {t("Load new changes")}
+                </Button>
+              ) : quietRefreshFailed ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    void details.refetch();
+                    if (newRevision && !missingComparison)
+                      void targetRevisionDiff.refetch();
+                    else if (refreshFailed(prDiff)) void prDiff.refetch();
+                    if (refreshFailed(reviewThreads))
+                      void reviewThreads.refetch();
+                    if (section === "conversation" && refreshFailed(timeline))
+                      void timeline.refetch();
+                    if (refreshFailed(mergeState)) void mergeState.refetch();
+                  }}
+                >
+                  {t("Retry refresh")}
+                </Button>
+              ) : null}
+            </>
+          )}
+          {sectionFind}
+          {/* MR-wide search is independent of the current Review section. */}
+          <PrDiffSearch
+            ref={allFind}
+            selectionHostRef={reviewSearchRef}
+            showTrigger={false}
+            returnFocusRef={reviewFindTrigger}
+            onReturnToPage={(seed) => pageFind.current?.show(seed)}
+            key={reviewSearchKey}
+            unchangedScope={unchangedScope}
+            onMinimizedSearchesChange={(searches) =>
+              setPersistentSearch({ key: reviewSearchKey, searches })
+            }
+            sections={fileSections}
+            enabled={
+              isSelectedPr && !detailsStale && hold.interactive && !diffStale
+            }
+            pending={prDiff.isPending || prDiff.isFetching}
+            failed={prDiff.isError}
+            paused={prDiff.isPaused}
+            incomplete={
+              pr.filesUnknown ||
+              pr.filesTruncated ||
+              pr.files.some((file) => !fileSections.has(file.path))
+            }
+            onRetry={() => {
+              void details.refetch();
+              void prDiff.refetch();
+            }}
+            onSelect={(match) => {
+              if (
+                !chatIdentity ||
+                !fileHeadSha ||
+                !FULL_OID_RE.test(fileHeadSha)
+              ) {
+                toast.info(
+                  "Reload this MR to open results at their exact revision.",
+                );
+                return false;
+              }
+              if (
+                match.source !== "unchanged" &&
+                !pr.files.some((file) => file.path === match.path)
+              ) {
+                toast.info(
+                  "This file is missing from the loaded MR file list. Reload the MR before opening this search result.",
+                );
+                return false;
+              }
+              void chatFiles.onOpenFile(
+                `${encodeURIComponent(match.path)}:${match.line}:${match.column}`,
+                match.source === "unchanged" ? undefined : match.side,
+              );
+              return true;
+            }}
+          />
+          <ReviewNavMetadata
+            author={
+              pr.author
+                ? `${provider === "bitbucket" ? "" : "@"}${displayLogin(pr.author).replace(/^@/, "")}`
+                : undefined
+            }
+            source={pr.headRefName}
+            target={pr.baseRefName}
+          />
+          <div className="review-workbench-nav-actions">
+            {chatIdentity && provider && !detailsStale && (
+              <ReviewOpenLocally
+                identity={chatIdentity}
+                url={pr.url}
+                provider={provider}
+                repoPath={repoPath}
+                recents={settings.data?.recentRepos ?? []}
+                lens={lens}
+                headRefName={pr.headRefName}
+                headRepositoryOwner={pr.headRepositoryOwner}
+                crossRepository={pr.crossRepository}
+                headSha={fileHeadSha}
+                canCreate={canCheckout && isOpen && !checkoutRunning}
               />
             )}
+            <div className="review-workbench-link-group">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="review-workbench-mr-link"
+                aria-label={t(provider === "gitlab" ? "MR Link" : "PR Link")}
+                title={t(
+                  provider === "gitlab"
+                    ? "Open MR in browser"
+                    : "Open PR in browser",
+                )}
+                onClick={() => openUrl(pr.url)}
+              >
+                <ArrowSquareOutIcon aria-hidden />
+              </Button>
+              {pr.url && (
+                <CopyIconButton
+                  text={pr.url}
+                  label={t(
+                    provider === "gitlab" ? "Copy MR Link" : "Copy PR Link",
+                  )}
+                  toast={t("Link copied")}
+                  className="shrink-0"
+                />
+              )}
+            </div>
           </div>
-        </div>
-        <div ref={setChatExpandHost} className="review-workbench-chat-toggle" />
-      </nav>
+          <div
+            ref={setChatExpandHost}
+            className="review-workbench-chat-toggle"
+          />
+        </nav>
+      </WorkspaceToolbar>
       <DegradedListNotice
         noun={`this ${prNoun}`}
         degraded={!retainedDocument && detailPane === "content-degraded"}

@@ -1386,19 +1386,19 @@ test("the Automations panel reads dirty as a save would write the draft", () => 
 });
 
 test("the Automations panel stays mounted, hidden, while unsaved or writing", () => {
-  const wrapper = '              {(activePanel === "automations" ||';
-  const wrapperEnd = "                </div>\n              )}\n";
+  const wrapper = '                {(activePanel === "automations" ||';
+  const wrapperEnd = "                  </div>\n                )}\n";
   pin(
     automationsMountProblems,
     source(SCREEN),
     // Mounted only while active: a panel switch drops the draft.
     once(
-      '{(activePanel === "automations" ||\n                automationsDirty ||\n                automationsSaving) && (',
+      '{(activePanel === "automations" ||\n                  automationsDirty ||\n                  automationsSaving) && (',
       '{activePanel === "automations" && (',
     ),
     // A switch mid-write unmounting the panel, and its join handle with it.
     once(
-      "automationsDirty ||\n                automationsSaving) && (",
+      "automationsDirty ||\n                  automationsSaving) && (",
       "automationsDirty) && (",
     ),
     once('<div hidden={activePanel !== "automations"}>', "<div>"),
@@ -1408,7 +1408,7 @@ test("the Automations panel stays mounted, hidden, while unsaved or writing", ()
       if (start === -1) return s;
       const end = s.indexOf(wrapperEnd, start) + wrapperEnd.length;
       const anchor =
-        "<McpServersSection form={form} secrets={secrets} />\n              )}\n";
+        "<McpServersSection form={form} secrets={secrets} />\n                )}\n";
       return once(
         anchor,
         anchor + s.slice(start, end),

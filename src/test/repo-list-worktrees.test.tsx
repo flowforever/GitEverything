@@ -363,6 +363,12 @@ it("shows tracked edits above pinned checkouts and pins from the repository menu
   await waitFor(() =>
     expect(setRepoPinned).toHaveBeenCalledWith("/repos/bravo", true),
   );
-  expect(await screen.findByRole("button", { name: /Pinned/ })).toBeVisible();
+  expect(
+    await screen.findByRole("button", { name: /^Pinned \d/ }),
+  ).toBeVisible();
+  const scope = screen.getByRole("group", { name: "Repository scope" });
+  await user.click(within(scope).getByRole("button", { name: "Pinned" }));
+  expect(screen.queryByRole("option", { name: /alpha/ })).toBeNull();
+  expect(screen.getByRole("option", { name: /bravo/ })).toBeVisible();
   expect(screen.getAllByRole("option", { name: /bravo/ })).toHaveLength(1);
 });

@@ -14,11 +14,14 @@ import "@/App.css";
 import { CopyIconButton } from "@/components/CopyIconButton";
 import { DetailRailRow } from "@/components/detail-rail";
 import { PanelPortalBoundary } from "@/components/panel-portal";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { VerticalWorkTitleBar, WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
-import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { DiffContent } from "@/features/diff/DiffSurfaceLazy";
+import {
+  VerticalWorkTitleBar,
+  WorkDocumentBar,
+} from "@/features/mywork/WorkDocumentBar";
+import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { MrChatPane } from "@/features/pulls/mr-chat/MrChatPane";
 import { MrChatSidebar } from "@/features/pulls/mr-chat/MrChatSidebar";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
@@ -32,18 +35,24 @@ import { PrFilesPane } from "@/features/pulls/RemotePrViewParts";
 import { ReviewNavMetadata } from "@/features/pulls/ReviewNavMetadata";
 import { ReviewOpenLocally } from "@/features/pulls/ReviewOpenLocally";
 import "@/features/pulls/review-workbench.css";
+import {
+  branchRulesOptions,
+  sharedBranchRulesOptions,
+} from "@/lib/branch-rules/queries";
+import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
 import type { PrSnapshotComparison } from "@/lib/git/api/pr-snapshot";
 import type { FileDiff } from "@/lib/git/types";
-import { branchRulesOptions, sharedBranchRulesOptions } from "@/lib/branch-rules/queries";
-import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
-import { reviewHistoryKey, reviewPartialsKey } from "@/lib/pulls/reviews-history";
+import {
+  reviewHistoryKey,
+  reviewPartialsKey,
+} from "@/lib/pulls/reviews-history";
 import { queryClient } from "@/lib/query-client";
-import { useUiStore } from "@/lib/stores/ui";
-import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
-import { commitTheme } from "@/lib/theme";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useDiffLayoutStore } from "@/lib/stores/diff-layout";
+import { useUiStore } from "@/lib/stores/ui";
+import { documentId, repositoryDocumentId } from "@/lib/stores/work-documents";
+import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const query = new URLSearchParams(location.search);
@@ -54,8 +63,18 @@ const documentation = query.get("docs") === "1";
 const conversation = documentation && mode === "conversation";
 const inlineDiscussion = documentation && mode === "inline-discussion";
 const aiReview = documentation && mode === "ai-review";
-const productionReview = conversation || inlineDiscussion || aiReview;
-const section = aiReview ? "review" : conversation ? "conversation" : "files";
+const designChat = documentation && mode === "design-diff-chat";
+const designDiff = documentation && (mode === "design-diff" || designChat);
+const commits = documentation && mode === "commits";
+const productionReview =
+  conversation || inlineDiscussion || aiReview || designDiff || commits;
+const section = aiReview
+  ? "review"
+  : conversation
+    ? "conversation"
+    : commits
+      ? "commits"
+      : "files";
 const source = "feat/workspace-navigation/resolver-and-package-source-mapping";
 const identity = {
   host: "git.example.test",
@@ -66,7 +85,9 @@ const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
 if (docked || productionReview) {
-  useDiffLayoutStore.setState({ mrChatCollapsed: productionReview });
+  useDiffLayoutStore.setState({
+    mrChatCollapsed: productionReview && !designChat,
+  });
   // The synthetic MR has no saved local sessions; never touch a real store.
   useMrChatStore.setState({ hydrated: true });
 }
@@ -77,7 +98,10 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
-    if (inlineDiscussion && command === "git_pr_snapshot_comparison") {
+    if (
+      (inlineDiscussion || designDiff) &&
+      command === "git_pr_snapshot_comparison"
+    ) {
       const path = args?.filePath;
       if (
         args?.repoPath !== repoPath ||
@@ -86,46 +110,80 @@ installTransport({
         args?.lens !== "origin" ||
         typeof path !== "string" ||
         !files.some((file) => file.path === path)
-      ) throw new Error("Unexpected fixture snapshot identity");
+      )
+        throw new Error("Unexpected fixture snapshot identity");
       return fixtureSnapshotComparison(path) as T;
     }
-    if (productionReview && conversationData.has(command)) return conversationData.get(command) as T;
+    if (productionReview && conversationData.has(command))
+      return conversationData.get(command) as T;
     if (documentation && command === "repo_origin_path")
-      return { path: identity.repoFullName, host: identity.host, authority: identity.host, provider: "gitlab" } as T;
+      return {
+        path: identity.repoFullName,
+        host: identity.host,
+        authority: identity.host,
+        provider: "gitlab",
+      } as T;
     if (documentation && command === "agent_progress_settings")
       return { scopeRoots: [], autoTrackRegistered: false } as T;
     throw new Error(`Unexpected fixture command: ${command}`);
   },
 });
-const client = documentation ? queryClient : new QueryClient({
-  defaultOptions: { queries: { retry: false } },
-});
+const client = documentation
+  ? queryClient
+  : new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 if (documentation) client.setDefaultOptions({ queries: { retry: false } });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
   diffFileListCollapsed: false,
-  ...(aiReview ? { reviewAi: { ...DEFAULT_SETTINGS.reviewAi, provider: "ollama" as const, model: "qwen3-coder:30b" } } : {}),
+  ...(designDiff ? { diffViewMode: "split" as const } : {}),
+  ...(aiReview
+    ? {
+        reviewAi: {
+          ...DEFAULT_SETTINGS.reviewAi,
+          provider: "ollama" as const,
+          model: "qwen3-coder:30b",
+        },
+      }
+    : {}),
   autoCheckUpdates: false,
   seenGuideNudge: true,
   theme: query.get("theme") === "dark" ? ("dark" as const) : ("light" as const),
   recentRepos: documentation
-    ? [{
-      name: "project", repoName: "project", path: repoPath,
-      owner: "team", host: identity.host, provider: "gitlab" as const,
-      visibility: "private" as const, isFork: false,
-      lastOpenedAt: "2026-10-01T08:00:00Z",
-    }]
+    ? [
+        {
+          name: "project",
+          repoName: "project",
+          path: repoPath,
+          owner: "team",
+          host: identity.host,
+          provider: "gitlab" as const,
+          visibility: "private" as const,
+          isFork: false,
+          lastOpenedAt: "2026-10-01T08:00:00Z",
+        },
+      ]
     : DEFAULT_SETTINGS.recentRepos,
 };
 client.setQueryData(settingsKeys.settings, fixtureSettings);
 if (documentation) {
   commitTheme(fixtureSettings);
   if (productionReview) {
-    client.setQueryData(branchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
-    client.setQueryData(sharedBranchRulesOptions(repoPath).queryKey, EMPTY_BRANCH_RULES);
+    client.setQueryData(
+      branchRulesOptions(repoPath).queryKey,
+      EMPTY_BRANCH_RULES,
+    );
+    client.setQueryData(
+      sharedBranchRulesOptions(repoPath).queryKey,
+      EMPTY_BRANCH_RULES,
+    );
   }
   if (inlineDiscussion || aiReview) {
-    client.setQueryData(["repo", repoPath, "pr", "origin", identity.number, "review-drafts"], []);
+    client.setQueryData(
+      ["repo", repoPath, "pr", "origin", identity.number, "review-drafts"],
+      [],
+    );
   }
   if (aiReview) {
     // The model catalog is deliberately left unopened. These are empty local
@@ -134,7 +192,10 @@ if (documentation) {
     const reads = [
       { key: reviewHistoryKey(repoPath, "origin", "remote", ref), data: [] },
       { key: reviewPartialsKey(repoPath, "origin", "remote", ref), data: [] },
-      { key: ["external-reviews", repoPath, ref, "gitlab"], data: { items: [], reviewers: [], incomplete: false } },
+      {
+        key: ["external-reviews", repoPath, ref, "gitlab"],
+        data: { items: [], reviewers: [], incomplete: false },
+      },
       { key: ["reviewer-notes", repoPath, ref, "gitlab"], data: {} },
       { key: settingsKeys.secret("ollama"), data: null },
     ];
@@ -173,10 +234,11 @@ function fixtureSnapshotComparison(path: string): PrSnapshotComparison {
   const displayed = patch(path);
   const rows = displayed.split("\n").slice(5, -1);
   const bytes = (excluded: "+" | "-") => {
-    const text = rows
-      .filter((row) => row[0] !== excluded)
-      .map((row) => row.slice(1))
-      .join("\n") + "\n";
+    const text =
+      rows
+        .filter((row) => row[0] !== excluded)
+        .map((row) => row.slice(1))
+        .join("\n") + "\n";
     return {
       base64: btoa(text),
       size: new TextEncoder().encode(text).length,
@@ -209,8 +271,15 @@ const conversationData = productionReview
 
 // Documentation mode mounts the same real desktop shell components as the
 // desktop layout fixture. Ordinary geometry cases retain their size-only rail.
-function DocumentationFrame({ children }: { children: ReactNode }) {
+function DocumentationFrame({
+  children,
+  renderContent,
+}: {
+  children?: ReactNode;
+  renderContent?: (host: HTMLElement | null) => ReactNode;
+}) {
   const tabs = useWorkTabLayout();
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
     <TooltipProvider>
       <PanelPortalBoundary>
@@ -218,7 +287,9 @@ function DocumentationFrame({ children }: { children: ReactNode }) {
           <VerticalWorkTitleBar
             native={false}
             collapsed={tabs.railCollapsed}
-            title="Resolve package sources"
+            title={renderContent ? "" : "Resolve package sources"}
+            workspaceHeaderKey={renderContent ? "fixture-mr" : null}
+            onWorkspaceHeaderHost={setHost}
             bindings={new Map()}
             onSwitchLayout={tabs.cycleLayout}
             dockDragActive={false}
@@ -235,7 +306,7 @@ function DocumentationFrame({ children }: { children: ReactNode }) {
               onToggleQueues={tabs.toggleQueues}
             />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-              {children}
+              {renderContent ? renderContent(host) : children}
             </div>
           </div>
         </div>
@@ -459,10 +530,9 @@ if (!root) throw new Error("Missing fixture mount");
 async function initializeDocumentation(shell: HTMLElement) {
   shell.dataset.fixtureInit = "open-repository";
   await new Promise<void>((onApplied) => {
-    useUiStore.getState().openRepo(
-      { root: repoPath, name: "project" },
-      { onApplied },
-    );
+    useUiStore
+      .getState()
+      .openRepo({ root: repoPath, name: "project" }, { onApplied });
   });
   for (const [number, title] of [
     [38, "Refine document preview"],
@@ -514,9 +584,15 @@ function mountFixture(shell: HTMLElement) {
   createRoot(shell).render(
     productionReview ? (
       <QueryClientProvider client={client}>
-        <DocumentationFrame>
-          <RemotePrView repoPath={repoPath} number={identity.number} />
-        </DocumentationFrame>
+        <DocumentationFrame
+          renderContent={(host) => (
+            <RemotePrView
+              repoPath={repoPath}
+              number={identity.number}
+              titlebarHost={host}
+            />
+          )}
+        />
       </QueryClientProvider>
     ) : (
       <Fixture />

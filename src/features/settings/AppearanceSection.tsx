@@ -25,6 +25,7 @@ import {
   type ThemeSetting,
   WHITE_WORKSPACE_THEMES,
 } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 import {
   formatZoom,
   ZOOM_DEFAULT,
@@ -60,6 +61,21 @@ export function AppearanceSection({
   const applyTheme = useApplyTheme();
   const labelId = useId();
   const theme = settings.data?.theme ?? "system";
+  const mode =
+    theme === "system"
+      ? "system"
+      : DARK_THEMES.some((id) => id === theme)
+        ? "dark"
+        : "light";
+  const schemes = [
+    { mode: "system", label: "System", theme: "system" },
+    {
+      mode: "light",
+      label: "Light",
+      theme: settings.data?.lightTheme ?? "light",
+    },
+    { mode: "dark", label: "Dark", theme: settings.data?.darkTheme ?? "dark" },
+  ] as const;
 
   function selectTheme(next: ThemeSetting) {
     if (settings.data) applyTheme(settings.data, next);
@@ -72,6 +88,42 @@ export function AppearanceSection({
           {t("Applies immediately")}
         </span>
       </div>
+      <SettingsGroup title={t("Color scheme")}>
+        <div
+          className="grid grid-cols-3 gap-2 p-3"
+          role="group"
+          aria-label={t("Color scheme")}
+        >
+          {schemes.map((scheme) => (
+            <button
+              key={scheme.mode}
+              type="button"
+              disabled={!settings.data}
+              aria-pressed={mode === scheme.mode}
+              className={cn(
+                "gd-color-scheme rounded-lg border p-2 text-xs font-medium",
+                mode === scheme.mode
+                  ? "border-primary/60 bg-accent text-primary"
+                  : "bg-background hover:bg-muted/50",
+              )}
+              onClick={() => selectTheme(scheme.theme)}
+            >
+              <span
+                className="gd-color-preview"
+                data-color-scheme={scheme.mode}
+                aria-hidden
+              >
+                <span />
+                <span>
+                  <i />
+                  <i />
+                </span>
+              </span>
+              {t(scheme.label)}
+            </button>
+          ))}
+        </div>
+      </SettingsGroup>
       <SettingsGroup title={t("Theme")}>
         <SettingsRow
           control={

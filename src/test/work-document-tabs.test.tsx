@@ -22,7 +22,11 @@ import { workTabColor } from "@/features/mywork/work-tab-color";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { repoOriginPath, validateRepo } from "@/lib/git/api/repo";
 import { hasLiveHandler } from "@/lib/hotkeys/handler-registry";
-import { dispatchAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import {
+  dispatchAction,
+  useHotkeyAction,
+  useHotkeysListener,
+} from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -1270,3 +1274,26 @@ it("keeps a read-only source tab distinct from the origin MR and checkout tab", 
   ).toBe(false);
   expect(focusedWorkDocument(store())).toBe(original);
 });
+
+it.each([false, true])(
+  "opens persistent sidebar actions in vertical layout (compact=%s)",
+  async (compact) => {
+    const user = userEvent.setup();
+    const search = vi.fn();
+    const help = vi.fn();
+    const settings = vi.fn();
+    function SidebarActions() {
+      useHotkeyAction("command-palette", search);
+      useHotkeyAction("show-help", help);
+      useHotkeyAction("open-settings", settings);
+      return <WorkDocumentBar vertical collapsed={compact} />;
+    }
+    render(<SidebarActions />);
+    await user.click(screen.getByRole("button", { name: "Command palette" }));
+    await user.click(screen.getByRole("button", { name: "Open user guide" }));
+    await user.click(screen.getByRole("button", { name: "Open settings" }));
+    expect(search).toHaveBeenCalledOnce();
+    expect(help).toHaveBeenCalledOnce();
+    expect(settings).toHaveBeenCalledOnce();
+  },
+);
