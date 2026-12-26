@@ -7,6 +7,8 @@ import { writeFileSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeWorktree } from "./e2e-native-worktree.mjs";
+import { sourceIdentity } from "./e2e-source-identity.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
@@ -26,6 +28,11 @@ const tested = spawnSync("git", ["rev-parse","HEAD"], {encoding:"utf8"});
 assert.equal(tested.status,0);
 assert.match(report.sourceSha ?? "",/^[a-f0-9]{40}$/);
 assert.equal(tested.stdout.trim(), report.sourceSha, "Runner checkout must equal claimed source SHA");
+report.sourceIdentity=sourceIdentity();
+report.sourceTree=report.sourceIdentity.sourceTree;
+assert.equal(report.sourceIdentity.sourceSha,report.sourceSha);
+// For ordinary feature PR CI, record actual source relation without refusing
+// new product code. Full baseline admission independently requires equivalence.
 assert.equal(report.instrumentation.sourceSha, report.sourceSha);
 assert.equal(report.instrumentation.instrumented, true);
 assert.equal(report.instrumentation.existingPackageIdentitiesUnchanged, true);
@@ -103,7 +110,9 @@ try {
   await until(()=>git("diff","--cached","--name-only")==="e2e-file.txt","Git index stage");
   assert.equal(git("show",":e2e-file.txt"),"base\nchanged");
   assert.equal(git("rev-parse","HEAD"),baseline.head);
-  record("GE-GIT-001","real GUI Stage changes only index",{exactIndex:true,headUnchanged:true});
+  assert.equal(readFileSync(path.join(repo,"e2e-file.txt"),"utf8"),baseline.file);
+  assert.equal(git("branch","--show-current"),baseline.branch);
+  record("GE-GIT-001","real GUI Stage changes only index",{exactIndex:true,headUnchanged:true,workingFileUnchanged:true,branchUnchanged:true});
   await until(()=>evalDom("return Boolean(document.querySelector('[data-row=\"staged:e2e-file.txt\"]'))"),"staged row");
   await click("css selector",'[data-row="staged:e2e-file.txt"]');
   await click("css selector",'button[aria-label="Unstage e2e-file.txt"]');
@@ -111,10 +120,11 @@ try {
   assert.equal(readFileSync(path.join(repo,"e2e-file.txt"),"utf8"),baseline.file);
   assert.equal(git("rev-parse","HEAD"),baseline.head);
   assert.equal(git("branch","--show-current"),baseline.branch);
-  record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true});
+  record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true,branchUnchanged:true});
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
+  await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

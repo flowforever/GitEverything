@@ -38,15 +38,15 @@ test("a candidate mapping is never a pass; future features do not block the old-
   assert.equal(report.missingRequiredCells, 1);
   assert.equal(report.complete, false);
 }));
-test("exact SHA and actual run outcome are required to satisfy a matrix", () => withRoot((root) => {
+test("a raw pass flag, SHA and run URL are not admitted Case evidence", () => withRoot((root) => {
   const c = fixture();
-  c.cases[0].verified_results = [{ level: "renderer-e2e", platform: "linux", source_sha: otherSha, run_url: "https://github.com/flowforever/GitEverything/actions/runs/123", conclusion: "passed" }];
-  assert.equal(coverageReport(validateCatalog(c, plan, root), sha).complete, false);
-  c.cases[0].verified_results[0].source_sha = sha;
+  c.cases[0].verified_results = [{ level: "renderer-e2e", platform: "linux", source_sha: sha, run_url: "https://github.com/flowforever/GitEverything/actions/runs/123", conclusion: "passed" }];
+  assert.throws(() => validateCatalog(c, plan, root));
   c.cases[0].verified_results[0].conclusion = "flaky";
   assert.equal(coverageReport(validateCatalog(c, plan, root), sha).complete, false);
-  c.cases[0].verified_results[0].conclusion = "passed";
-  assert.equal(coverageReport(validateCatalog(c, plan, root), sha).complete, true);
+  // Trying to supply the derived admitted flag directly cannot make it valid.
+  c.cases[0].verified_results[0].admitted = true;
+  assert.equal(coverageReport(validateCatalog(c, plan, root), sha).complete, false);
 }));
 test("false verified status, missing/duplicate cases, unsafe evidence and incorrect source SHA fail", () => withRoot((root) => {
   const falseVerified = fixture(); falseVerified.cases[0].status = "verified";

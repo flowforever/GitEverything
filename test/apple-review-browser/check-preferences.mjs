@@ -9,6 +9,10 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
 
+// Record only after the corresponding real renderer assertions have run.
+const evidence = (id, check, variant) =>
+  console.log("GE_RENDERER_CHECK " + JSON.stringify({ id, check, variant }));
+
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
 // A persistent output directory makes it possible to reuse a successful
 // production build if the browser runtime itself is unavailable.
@@ -583,7 +587,166 @@ try {
         ),
       "restore Diff and Single",
     );
+    const variant = layout + "/" + theme;
+    evidence(
+      "GE-DIF-002",
+      "full-file-global-preference-reload-and-restore",
+      variant,
+    );
+    evidence(
+      "GE-DIF-006",
+      "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
+      variant,
+    );
+    evidence(
+      "GE-DIF-015",
+      "over100-files-bounded-mount-and-comparison-reads",
+      variant,
+    );
+    evidence(
+      "GE-DIF-009",
+      "default-markdown-diff-and-slow-tree-anchor",
+      variant,
+    );
+    evidence("GE-DIF-007", "rendered-markdown-space-next-change", variant);
+    evidence(
+      "GE-DIF-008",
+      "rendered-markdown-both-side-caret-and-selection",
+      variant,
+    );
+    if (layout !== "compact")
+      evidence(
+        "GE-DIF-008",
+        "full-code-both-side-changed-unchanged-caret-and-selection",
+        variant,
+      );
+    evidence(
+      "GE-DIF-003",
+      "exact-tree-target-visible-after-distant-wheel",
+      variant,
+    );
     console.log("review preference", layout, count, later);
+  }
+
+  // Separate actual Markdown mode journey: run after the original slow
+  // anchor/Space/caret stress so changes in display mode cannot mask those
+  // existing checks. Reset only the synthetic browser's relevant preference.
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 1000, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    const url =
+      fixture +
+      `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1&md-modes=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector('button[aria-label="Full file"]')`,
+        ),
+      "real mode fixture",
+      30000,
+    );
+    const key = "gitdesktop.review.markdown-view.v1";
+    await evaluate(`localStorage.removeItem(${JSON.stringify(key)}); true`);
+    await send("Page.reload");
+    const openReadme = async () => {
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('button[aria-label="Full file"]')`,
+          ),
+        "restored real MR controls",
+        30000,
+      );
+      await evaluate(`(()=>{const row=document.querySelector('button[data-path="README.md"]'); if(row){row.click();return true;}
+        const filter=document.querySelector('input[aria-label="Filter files by path"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(filter,"README.md");
+        filter.dispatchEvent(new Event("input",{bubbles:true}));return true;})()`);
+      await until(
+        () =>
+          evaluate(`!!document.querySelector('button[data-path="README.md"]')`),
+        "exact README tree item",
+      );
+      await evaluate(
+        `document.querySelector('button[data-path="README.md"]').click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-flow-current="true"]')?.dataset.reviewFlowPath==="README.md" && !!document.querySelector('[data-flow-current="true"] [aria-label="Markdown view"]')`,
+          ),
+        "real README mode controls",
+        30000,
+      );
+    };
+    const active = '[data-flow-current="true"]';
+    const mode = (label) =>
+      active +
+      ' [aria-label="Markdown view"] button[aria-label=' +
+      JSON.stringify(label) +
+      "]";
+    const pressed = (label) =>
+      evaluate(
+        `document.querySelector(${JSON.stringify(mode(label))})?.getAttribute("aria-pressed")==="true"`,
+      );
+    const both = () =>
+      evaluate(
+        `(()=>{const c=document.querySelector('[data-flow-current="true"]');return !!c?.querySelector('[data-markdown-comparison]') && c.innerText.includes("Old first paragraph")&&c.innerText.includes("New first paragraph");})()`,
+      );
+    const selectMode = async (label, value) => {
+      await evaluate(
+        `document.querySelector(${JSON.stringify(mode(label))}).click()`,
+      );
+      await until(() => pressed(label), "actual selected Markdown " + label);
+      assert.equal(
+        await evaluate(`localStorage.getItem(${JSON.stringify(key)})`),
+        value,
+      );
+    };
+    const correctSide = (side) =>
+      evaluate(
+        `(()=>{const c=document.querySelector('[data-flow-current="true"] [data-markdown-source-mode="preview"]');return !!c&&!c.querySelector('[data-markdown-comparison]')&&c.innerText.includes(${JSON.stringify(side + " first paragraph")})&&c.innerText.includes(${JSON.stringify(side + " second paragraph")})&&!c.innerText.includes(${JSON.stringify((side === "New" ? "Old" : "New") + " first paragraph")});})()`,
+      );
+    await openReadme();
+    await until(
+      () => pressed("Markdown Diff"),
+      "default Markdown Diff selected",
+    );
+    await until(both, "both verified synthetic snapshots rendered");
+    await selectMode("Raw", "raw");
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const c=document.querySelector('[data-flow-current="true"]');return !!c?.querySelector('tr[data-line]')&&!c.querySelector('[data-markdown-comparison]')&&c.innerText.includes("New first paragraph")&&c.innerText.includes("Old first paragraph");})()`,
+        ),
+      "actual raw diff of both snapshots",
+    );
+    await selectMode("New", "preview");
+    await until(() => correctSide("New"), "only new rendered snapshot");
+    await selectMode("Old", "old");
+    await until(() => correctSide("Old"), "only old rendered snapshot");
+    await send("Page.reload");
+    await openReadme();
+    await until(
+      () => pressed("Old"),
+      "remembered Old selection after real reload",
+    );
+    await until(() => correctSide("Old"), "remembered exact old snapshot");
+    await selectMode("Markdown Diff", "diff");
+    await until(both, "restore default comparison");
+    evidence(
+      "GE-DIF-009",
+      "actual-markdown-four-modes-exact-synthetic-sides-and-reload",
+      layout + "/" + theme,
+    );
   }
 } finally {
   socket?.close();

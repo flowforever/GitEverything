@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "scope": "Public stable assets pinned from actual release API, updater signature verification at publication distinct from package runtime proof",
+  "previous": {
+    "tag": "fork-v0.15.110",
+    "commit": "0bb96913c5fab7bff92aeb100b486742067f3d68",
+    "version": "0.15.110",
+    "assets": [
+      {
+        "name": "BUILD.json",
+        "bytes": 915,
+        "digest": "sha256:fec0289eaba4d3e28ffd5d6e692bdf3efab95adf83ac08f38e2004a0cc185068"
+      },
+      {
+        "name": "fork-stable.json",
+        "bytes": 5437,
+        "digest": "sha256:1ae3706906801b2af69493e0882b04d1e22021bd5d66de03d986b7e66a362511"
+      },
+      {
+        "name": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+        "bytes": 106195448,
+        "digest": "sha256:12398605649866dd8615175a862f1e152cb31c2656e3d1110315ade56616cc5c"
+      },
+      {
+        "name": "GitDesktop-Flowforever-linux-x86_64.AppImage.sig",
+        "bytes": 452,
+        "digest": "sha256:5a6cc61f06d67688ab008c5497ff2c746cfc4e542453d268a83f78097b2afe12"
+      },
+      {
+        "name": "GitDesktop-Flowforever-macos-universal.dmg",
+        "bytes": 54466359,
+        "digest": "sha256:f17e2788554a9faf67b81c363326300d683f9fc9334c981226f359057ade525c"
+      },
+      {
+        "name": "GitDesktop-Flowforever-macos-universal.dmg.sig",
+        "bytes": 452,
+        "digest": "sha256:fca78f9dd3b02cb4e5b7092a61b498104a67abe73debec03dd7ff8b3e9c66eeb"
+      },
+      {
+        "name": "GitDesktop-Flowforever-windows-x86_64.exe",
+        "bytes": 20479137,
+        "digest": "sha256:6906db29209d4360c168ce91c17e5cd26e60b83803714d914f2fc8015d428e13"
+      },
+      {
+        "name": "GitDesktop-Flowforever-windows-x86_64.exe.sig",
+        "bytes": 464,
+        "digest": "sha256:90eb624cd20f34ac7ebc26490b7c93bb5295cc67971c397ad748bb46005a0869"
+      }
+    ]
+  },
+  "baseline": {
+    "tag": "fork-v0.15.111",
+    "commit": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "version": "0.15.111",
+    "assets": [
+      {
+        "name": "BUILD.json",
+        "bytes": 915,
+        "digest": "sha256:052fc60d0d7c29fd99d10564c254fed6d6f0e42df0e237b8a5e2f11380fd9980"
+      },
+      {
+        "name": "fork-stable.json",
+        "bytes": 5437,
+        "digest": "sha256:12f47bb7253084f8ea445af1588aa3ed90cde012a26881fb4df6785ad603d00a"
+      },
+      {
+        "name": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+        "bytes": 106289656,
+        "digest": "sha256:cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2"
+      },
+      {
+        "name": "GitDesktop-Flowforever-linux-x86_64.AppImage.sig",
+        "bytes": 452,
+        "digest": "sha256:cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f"
+      },
+      {
+        "name": "GitDesktop-Flowforever-macos-universal.dmg",
+        "bytes": 54890104,
+        "digest": "sha256:5051a476ff35929b09aca12c2ddecd91b7780d84319fb026abc2ded2fdef0d83"
+      },
+      {
+        "name": "GitDesktop-Flowforever-macos-universal.dmg.sig",
+        "bytes": 452,
+        "digest": "sha256:0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c"
+      },
+      {
+        "name": "GitDesktop-Flowforever-windows-x86_64.exe",
+        "bytes": 20805855,
+        "digest": "sha256:c2a39084d1592c0a514ec2c2b710b895c1e2caebdc625547d8ee2e2bde3325ea"
+      },
+      {
+        "name": "GitDesktop-Flowforever-windows-x86_64.exe.sig",
+        "bytes": 464,
+        "digest": "sha256:9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719"
+      }
+    ]
+  }
+}

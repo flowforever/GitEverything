@@ -15,6 +15,10 @@ import {
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
 
+// Record only after the corresponding real renderer assertions have run.
+const evidence = (id, check, variant) =>
+  console.log("GE_RENDERER_CHECK " + JSON.stringify({ id, check, variant }));
+
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
 // A persistent output directory makes it possible to reuse a successful
 // production build if the browser runtime itself is unavailable.
@@ -705,6 +709,11 @@ try {
       await evaluate('!!document.querySelector(".review-file-edge-cue")'),
       false,
     );
+    evidence(
+      "GE-DIF-013",
+      "browser-synthetic-wheel-fling-armed-release-and-reverse",
+      layout + "/" + theme,
+    );
     console.log(
       `Single File production ${layout}: fling stop, armed preview, release, reverse verified`,
     );
@@ -872,6 +881,21 @@ try {
       "expanded same tree",
     );
     await shot("pinned-files");
+    evidence(
+      "GE-DIF-003",
+      "all-files-folder-count-and-flat-tree-navigation",
+      layout,
+    );
+    evidence(
+      "GE-DIF-005",
+      "unchanged-file-open-preview-and-independent-close",
+      layout,
+    );
+    evidence(
+      "GE-DIF-004",
+      "retained-file-tree-hover-pin-opened-files-no-resting-line",
+      layout,
+    );
   }
   // Hold an actual production MR-detail read, then let that exact read settle.
   // No fixture-only skeletons or fake status/action DOM.
@@ -981,6 +1005,11 @@ try {
         Math.abs(before.pane.x - after.pane.x) <= 2,
         "file rail keeps code pane position",
       );
+    evidence(
+      "GE-APP-009",
+      "real-mr-pending-no-fake-status-and-stable-toolbar",
+      mode + "/" + layout,
+    );
     console.log("MR loading " + mode + "/" + layout + " passed");
   }
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;

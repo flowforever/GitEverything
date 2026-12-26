@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 export async function testNativeCommit({
   api,
@@ -157,13 +158,20 @@ export async function testNativeCommit({
   assert.equal(git("status", "--porcelain"), "");
   assert.equal(git("branch", "--show-current"), baseline.branch);
   assert.equal(readFileSync(file, "utf8"), baseline.file);
-  await until(
-    () =>
-      dom(
-        "return document.body.innerText.includes('No local changes')&&!document.querySelector('[data-row=\"staged:e2e-file.txt\"]')&&!document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]')",
-      ),
-    "settled clean Changes UI after commit",
-  );
+  const clean = () =>
+    dom(
+      "return document.body.innerText.includes('No local changes')&&!document.querySelector('[data-row=\"staged:e2e-file.txt\"]')&&!document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]')",
+    );
+  await until(async () => {
+    for (let sample = 0; sample < 3; sample++) {
+      if (!(await clean())) return false;
+      await delay(200);
+    }
+    return await clean();
+  }, "settled clean Changes UI after commit");
+  // Actual #347 Linux proof had a correct Git/DOM result but the immediate
+  // screenshot still showed the compositor's prior committing frame. Require
+  // sustained clean state before capture instead of counting a stale image.
   assert.equal(git("rev-parse", "HEAD"), newHead, "No duplicate commit");
   await screenshot("native-commit-complete.png");
   record(
@@ -177,6 +185,11 @@ export async function testNativeCommit({
       workingFileUnchanged: true,
       cleanIndex: true,
       singleCommit: true,
+      commitParentExact: true,
+      commitTreeExact: true,
+      commitMessageExact: true,
+      committedFileExact: true,
+      cleanWorkingTree: true,
       remoteFree: true,
     },
   );

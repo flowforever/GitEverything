@@ -15,6 +15,10 @@ import {
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
 
+// Partial evidence only, emitted after actual renderer assertions settle.
+const evidence = (id, check, variant) =>
+  console.log("GE_RENDERER_CHECK " + JSON.stringify({ id, check, variant }));
+
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-apple-repo-"));
 const savedDist = process.env.APPLE_REPO_FIXTURE_DIST;
 const dist = savedDist ? path.resolve(savedDist) : path.join(scratch, "dist");
@@ -207,6 +211,11 @@ try {
         target: selector(id),
         name: `repo-${name}-${layout}-${palette}`,
       });
+      evidence(
+        "GE-APP-007",
+        "repo-tab-liquid-glass-transition",
+        `${layout}/${palette}/${name}`,
+      );
       if (name === "worktrees") {
         await until(
           () =>
@@ -300,6 +309,11 @@ try {
             ),
           "dialog dismissed",
         );
+        evidence(
+          "GE-APP-005",
+          "nested-dialog-select-escape-pointer-release",
+          `${layout}/${palette}`,
+        );
       }
     }
   }
@@ -360,6 +374,11 @@ try {
         "row visible below toolbar",
       );
       assert.ok(geometry.row.right <= width + 2, "row must fit its viewport");
+      evidence(
+        "GE-APP-007",
+        "repo-compact-toolbar-and-viewport-fit",
+        `${mode}/${width}`,
+      );
     }
   }
   // Long real table must load on scroll, not present a Show more button.
@@ -400,6 +419,7 @@ try {
       ),
     "automatic load next worktree batch",
   );
+  evidence("GE-WT-002", "worktree-list-loads-next-batch-on-scroll", "1440/768");
   // Explicit docs-only captures; never change the normal geometry gate.
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
@@ -523,6 +543,11 @@ try {
         Buffer.from(image.data, "base64"),
       );
     }
+    evidence(
+      "GE-MY-007",
+      "repo-single-global-activity-and-empty-popover",
+      layout,
+    );
     console.log("Repository global activity " + layout + " passed");
   }
   // Large titlebar, history and file tree panels must remain neutral even
@@ -563,6 +588,12 @@ try {
             observed,
             baseline,
             mode + " neutral chrome " + palette,
+          );
+        if (palette === "light-white")
+          evidence(
+            "GE-APP-007",
+            "repo-neutral-surface-across-light-palettes",
+            `${layout}/${mode}`,
           );
         if (themeShots && palette === "light-white") {
           const image = await send("Page.captureScreenshot", { format: "png" });
@@ -630,6 +661,11 @@ try {
         Math.abs(after.y - before.y) <= 1 &&
         Math.abs(after.h - before.h) <= 1,
       "repository toolbar aligned through load",
+    );
+    evidence(
+      "GE-APP-009",
+      "repo-loading-no-false-empty-stable-toolbar",
+      `${mode}/${layout}`,
     );
     console.log("Repo loading " + mode + "/" + layout + " passed");
   }
@@ -878,6 +914,11 @@ try {
       () =>
         evaluate("document.documentElement.dataset.fixtureDocked === 'true'"),
       "dock action",
+    );
+    evidence(
+      "GE-APP-006",
+      "detached-repo-compact-frame-and-dock-action",
+      `${platform}/${width}`,
     );
     console.log("Detached repo", platform, width, geometry);
   }

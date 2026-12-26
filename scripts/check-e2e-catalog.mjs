@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verifyCaseAdmission } from "./e2e-case-admission.mjs";
 
 const ID = /^GE-[A-Z]+-\d+$/;
 const SHA = /^[a-f0-9]{40}$/;
@@ -64,6 +65,7 @@ export function validateCatalog(catalog, plan, root) {
     for (const candidate of c.candidate_evidence) safeRepoPath(root, candidate);
     assert.ok(Array.isArray(c.verified_results), `Missing verified results ${c.id}`);
     const records = new Set();
+    const admitted = [];
     for (const result of c.verified_results) {
       const key = matrixKey(result);
       assert.ok(matrix.has(key) && !records.has(key), `Unexpected/duplicate result ${c.id} ${key}`);
@@ -72,11 +74,18 @@ export function validateCatalog(catalog, plan, root) {
         (result.level === "physical" && typeof result.evidence_id === "string" && result.evidence_id.trim()), `Missing run/evidence ${c.id}`);
       assert.ok(["passed", "failed", "flaky", "blocked", "skipped"].includes(result.conclusion), `Invalid result ${c.id}`);
       records.add(key);
+      if (result.conclusion === "passed") {
+        // A raw pass flag, SHA, and public run URL do not establish coverage.
+        // Admission independently checks exact Case assertions and durable proof.
+        safeRepoPath(root, result.evidence_file);
+        verifyCaseAdmission(c, result, catalog.baseline, root);
+        admitted.push({ ...result, admitted: true });
+      } else admitted.push({ ...result, admitted: false });
     }
     if (c.status === "verified")
       assert.ok(c.verified_results.length === matrix.size &&
-        c.verified_results.every((r) => r.conclusion === "passed" && r.source_sha === catalog.baseline.merged_sha), `False verified status ${c.id}`);
-    rows.set(c.id, c);
+        admitted.every((r) => r.admitted && r.conclusion === "passed" && r.source_sha === catalog.baseline.merged_sha), `False verified status ${c.id}`);
+    rows.set(c.id, { ...c, verified_results: admitted });
   }
   assert.equal(rows.size, expected.size, "Case catalog and plan have different case counts");
   for (const id of expected.keys()) assert.ok(rows.has(id), `Missing case ${id}`);
@@ -89,7 +98,7 @@ export function coverageReport(rows, exactSha) {
   const future = [...rows.values()].filter((c) => c.scope === "future-plugin");
   const missing = [];
   for (const c of existing) {
-    const passed = new Set(c.verified_results.filter((r) => r.conclusion === "passed" &&
+    const passed = new Set(c.verified_results.filter((r) => r.admitted === true && r.conclusion === "passed" &&
       r.source_sha === exactSha).map(matrixKey));
     for (const cell of c.required_matrix)
       if (!passed.has(matrixKey(cell))) missing.push({ id: c.id, priority: c.priority, ...cell });

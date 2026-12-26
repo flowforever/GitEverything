@@ -1,0 +1,296 @@
+// Create/open/cancel removal/force-remove only a disposable linked checkout,
+// through REAL native app controls. Git CLI below is strictly read-only;
+// one synthetic untracked file is created inside the verified fixture.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const norm = (p) =>
+  /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(p)
+    ? p.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")
+    : p.replace(/\/+$/, "");
+const tabId = (p) => JSON.stringify(["repository", norm(p)]);
+
+export async function testNativeWorktree({
+  api,
+  dom,
+  until,
+  git,
+  repo,
+  out,
+  record,
+}) {
+  const root = path.join(process.env.GE_NATIVE_DIR, "home");
+  assert.equal(
+    realpathSync(repo),
+    realpathSync(path.join(root, "FixtureCheckout")),
+  );
+  const linked = path.join(root, "FixtureLinked");
+  const branch = "e2e-native-linked";
+  const dirty = path.join(linked, "e2e-dirty.txt");
+  const dirtyText = "fixture dirty changes; removal confirmation test\n";
+  assert.ok(!existsSync(linked));
+  assert.equal(git("remote"), "");
+  assert.equal(git("branch", "--show-current"), "main");
+  assert.equal(git("status", "--porcelain"), "");
+  const head = git("rev-parse", "HEAD"),
+    tree = git("write-tree");
+  const before = git("worktree", "list", "--porcelain");
+  assert.equal(
+    before.split(/\r?\n/).filter((l) => l.startsWith("worktree ")).length,
+    1,
+  );
+  assert.ok(!git("branch", "--list", branch));
+  const mainContent = readFileSync(path.join(repo, "e2e-file.txt"), "utf8");
+
+  const element = async (using, value) =>
+    until(async () => {
+      const e = await api("POST", "/element", { using, value });
+      return e?.["element-6066-11e4-a52e-4f735466cecf"];
+    }, "exact Worktree control " + value);
+  const click = async (using, value) => {
+    const id = await element(using, value);
+    await api("POST", "/element/" + id + "/click", {});
+  };
+  const textButton = (text, scope = "") =>
+    click(
+      "xpath",
+      (scope || "") + "//button[normalize-space(.)='" + text + "']",
+    );
+  const type = async (selector, value) => {
+    const id = await element("css selector", selector);
+    if (
+      (await dom(
+        "return document.querySelector(" + JSON.stringify(selector) + ").value",
+      )) !== ""
+    )
+      await api("POST", "/element/" + id + "/clear", {});
+    await api("POST", "/element/" + id + "/click", {});
+    await api("POST", "/element/" + id + "/value", {
+      text: value,
+      value: [...value],
+    });
+    await until(
+      () =>
+        dom(
+          "return document.querySelector(" +
+            JSON.stringify(selector) +
+            ").value===" +
+            JSON.stringify(value),
+        ),
+      "exact typed Worktree value",
+    );
+  };
+  const shot = async (name) => {
+    const png = Buffer.from(await api("GET", "/screenshot"), "base64");
+    assert.ok(
+      png.length > 1000 &&
+        png
+          .subarray(0, 8)
+          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    );
+    writeFileSync(path.join(out, name), png);
+  };
+  const buttonForTab = (wanted) =>
+    `return Array.from(document.querySelectorAll('[data-work-tab][role="tab"]')).find(b=>b.getAttribute('data-work-tab')===${JSON.stringify(wanted)})?.id??null`;
+  const isActive = (wanted) =>
+    dom(
+      `return Array.from(document.querySelectorAll('[data-work-tab][role="tab"]')).some(b=>b.getAttribute('data-work-tab')===${JSON.stringify(wanted)}&&b.getAttribute('aria-selected')==='true')`,
+    );
+  assert.equal(await isActive(tabId(repo)), true);
+  await textButton("Worktrees");
+  await until(
+    () => dom("return Boolean(document.querySelector('.ge-worktrees-page'))"),
+    "actual Worktrees page",
+  );
+  await textButton("New worktree");
+  await until(
+    () =>
+      dom(
+        "return Boolean(document.querySelector('#wt-new-branch'))&&Boolean(document.querySelector('#wt-path'))",
+      ),
+    "actual New worktree dialog",
+  );
+  await type("#wt-new-branch", branch);
+  // The path is derived after branch typing; explicitly overwrite the
+  // visible value with our safe, not-yet-existing fixture destination.
+  await until(
+    () => dom("return document.querySelector('#wt-path').value.length>0"),
+    "derived path resolved",
+  );
+  await type("#wt-path", linked);
+  await until(
+    () =>
+      dom(
+        "return document.querySelector('#wt-base')?.innerText.trim()==='main'",
+      ),
+    "exact base main",
+  );
+  await shot("native-worktree-create.png");
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("worktree", "list", "--porcelain"), before);
+  await textButton("Create worktree", "//*[@data-slot='dialog-content']");
+  await until(
+    () =>
+      existsSync(path.join(linked, ".git")) &&
+      git("worktree", "list", "--porcelain")
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith("worktree ")).length === 2,
+    "actual linked checkout creation",
+  );
+  const linkedGit = (...args) => {
+    const r = spawnSync("git", ["-C", linked, ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  assert.equal(
+    realpathSync(linked),
+    realpathSync(path.join(root, "FixtureLinked")),
+  );
+  assert.equal(linkedGit("branch", "--show-current"), branch);
+  assert.equal(linkedGit("rev-parse", "HEAD"), head);
+  assert.equal(linkedGit("status", "--porcelain"), "");
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("write-tree"), tree);
+  assert.equal(git("status", "--porcelain"), "");
+  await until(
+    () =>
+      dom(
+        'return Boolean(document.querySelector(\'[data-slot="dialog-content"][data-open] button[data-slot="dialog-close"]\'))',
+      ),
+    "real list dialog after creation",
+  );
+  await click(
+    "css selector",
+    '[data-slot="dialog-content"][data-open] button[data-slot="dialog-close"]',
+  );
+  await until(
+    () =>
+      dom(
+        "return !document.querySelector('[data-slot=\"dialog-content\"][data-open]')",
+      ),
+    "Worktrees list dialog closed",
+  );
+  const linkedNorm = norm(linked);
+  const rowPath = await until(
+    () =>
+      dom(
+        `return Array.from(document.querySelectorAll("button[data-wt-page-path]")).map(b=>b.getAttribute("data-wt-page-path")).find(p=>${process.platform === "win32" ? 'p.replace(/\\\\/g,"/").toLowerCase()' : "p"}===${JSON.stringify(linkedNorm)})??null`,
+      ),
+    "exact linked row",
+  );
+  await shot("native-worktree-created.png");
+  await click(
+    "css selector",
+    "button[data-wt-page-path=" + JSON.stringify(rowPath) + "]",
+  );
+  await until(
+    () => isActive(tabId(linked)),
+    "exact linked Repository tab active",
+  );
+  await shot("native-worktree-opened.png");
+  record(
+    "GE-WT-001",
+    "real GUI creates worktree on exact branch, opens exact checkout tab",
+    { branch, head, mainIndexUnchanged: true, linkedHeadVerified: true },
+  );
+
+  // Only inside this verified new linked path, create synthetic dirty data.
+  assert.ok(!existsSync(dirty));
+  writeFileSync(dirty, dirtyText, { flag: "wx" });
+  assert.equal(linkedGit("status", "--porcelain"), "?? e2e-dirty.txt");
+  const origTab = await until(
+    () => dom(buttonForTab(tabId(repo))),
+    "exact original repo tab",
+  );
+  await click("css selector", "button[id=" + JSON.stringify(origTab) + "]");
+  await until(() => isActive(tabId(repo)), "main Repository tab active");
+  if (
+    !(await dom("return Boolean(document.querySelector('.ge-worktrees-page'))"))
+  )
+    await textButton("Worktrees");
+  await until(
+    () => dom("return Boolean(document.querySelector('.ge-worktrees-page'))"),
+    "main Worktrees page",
+  );
+  const rowXPath =
+    "//li[contains(concat(' ',normalize-space(@class),' '),' ge-worktree-row ')][.//button[@data-wt-page-path='" +
+    rowPath +
+    "']]";
+  const remove = () => textButton("Remove", rowXPath);
+  const dialog = "//*[@data-slot='dialog-content']";
+  const preview = () =>
+    until(
+      () =>
+        dom(
+          "return Array.from(document.querySelectorAll('[data-slot=\"dialog-content\"][data-open] [aria-label=\"Files with uncommitted changes\"] li')).some(li=>li.innerText.includes('e2e-dirty.txt'))",
+        ),
+      "dirty exact-file removal preview",
+    );
+  await remove();
+  await preview();
+  await shot("native-worktree-remove-preview.png");
+  await textButton("Cancel", dialog);
+  await until(
+    () =>
+      dom(
+        "return !document.querySelector('[data-slot=\"dialog-content\"][data-open]')",
+      ),
+    "Cancel closes dirty preview",
+  );
+  assert.equal(readFileSync(dirty, "utf8"), dirtyText);
+  assert.equal(linkedGit("status", "--porcelain"), "?? e2e-dirty.txt");
+  assert.equal(
+    git("worktree", "list", "--porcelain")
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("worktree ")).length,
+    2,
+  );
+  // Reopen and explicitly confirm the force removal of only OUR test checkout.
+  await remove();
+  await preview();
+  assert.equal(
+    realpathSync(linked),
+    realpathSync(path.join(root, "FixtureLinked")),
+  );
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(linkedGit("branch", "--show-current"), branch);
+  await textButton("Force remove", dialog);
+  await until(
+    () =>
+      !existsSync(linked) &&
+      git("worktree", "list", "--porcelain")
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith("worktree ")).length === 1,
+    "actual linked checkout removed",
+    60000,
+  );
+  assert.equal(git("rev-parse", "refs/heads/" + branch), head);
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(git("write-tree"), tree);
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(
+    readFileSync(path.join(repo, "e2e-file.txt"), "utf8"),
+    mainContent,
+  );
+  await until(
+    () =>
+      dom(
+        `return !Array.from(document.querySelectorAll("button[data-wt-page-path]")).some(b=>b.getAttribute("data-wt-page-path")===${JSON.stringify(rowPath)})`,
+      ),
+    "removed row absent",
+  );
+  await shot("native-worktree-removed.png");
+  record(
+    "GE-WT-002",
+    "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+    {
+      cancelPreservedDirtyFile: true,
+      mainHeadUnchanged: true,
+      mainIndexUnchanged: true,
+      branchRetained: true,
+      linkedRemoved: true,
+    },
+  );
+}

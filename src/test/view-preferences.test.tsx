@@ -65,6 +65,36 @@ describe("durable review view preferences", () => {
       "true",
     );
   });
+  it("persists every Markdown mode across viewers and fresh mounts", () => {
+    const modes = [
+      ["Raw", "raw"],
+      ["New", "preview"],
+      ["Old", "old"],
+      ["Markdown Diff", "diff"],
+    ] as const;
+    expect(window.localStorage.getItem(MARKDOWN_VIEW_KEY)).toBeNull();
+    const initial = render(<Pane name="Initial" />);
+    expect(
+      screen.getByRole("button", { name: "Markdown Diff" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    initial.unmount();
+    for (const [name, stored] of modes) {
+      const active = render(<Pane name="MR" />);
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(window.localStorage.getItem(MARKDOWN_VIEW_KEY)).toBe(stored);
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      active.unmount();
+      const restored = render(<Pane name="Commit" />);
+      expect(screen.getByRole("button", { name })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      restored.unmount();
+    }
+  });
   it("uses only available exact versions, without overwriting remembered mode", () => {
     expect(effectiveMarkdownView("diff", { newRev: "head" })).toBe("preview");
     expect(effectiveMarkdownView("diff", { oldRev: "base" })).toBe("old");

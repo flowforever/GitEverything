@@ -66,9 +66,9 @@
     "rust_attempt": 2
   },
   "baseline_gates": {
-    "catalog_mapping": "80 existing Cases / 326 named partial subchecks verified in actual hosted #346 CI; 85/345 mapped for next run, full coverage pending",
-    "full_contract_and_renderer": "Exact test-only #346 product-equivalent source: 5682/5682 Vitest and five actual Chromium fixture suites passed; full Case coverage pending",
-    "native_packaged_physical": "Linux and Windows each 4 native hosted partial subchecks passed; real macOS, Commit, installed/physical coverage pending",
+    "catalog_mapping": "85 existing Cases / 345 named partial subchecks verified in exact hosted #347 CI; full matrix still pending",
+    "full_contract_and_renderer": "Exact test-only #347 product-equivalent source: 5685/5685 Vitest, 5 real renderer fixture suites, 39 variant subchecks; full Case coverage pending",
+    "native_packaged_physical": "All three hosted native (macOS Intel, Windows, Linux) Stage/Unstage/Commit partial subchecks verified; macOS seeded checkout, not picker; signed package runtime, ARM64 and physical coverage pending",
     "migration_rollback": "not-verified",
     "performance": "not-verified",
     "daily_weekly_workflows": "deployed by #343, actual scheduled daily/weekly evidence pending"
@@ -258,6 +258,68 @@
       "artifact_sha256": "58dad1cafb1dfd54207a8e22141abddfcd89fd620b3c294bf419a5f185eef15f",
       "checks_passed": 4,
       "scope": "real hosted WebView2 in test-instrumented binary; actual native picker and Git index"
+    }
+  },
+  "three_platform_hosted_evidence": {
+    "pr": 347,
+    "merged_sha": "42e790b74abeb7ba2f9c903514b3d6479089e64b",
+    "merged_at": "2026-12-26T18:21:21Z",
+    "tree": "e3718b7ffeeb281cf36a7fa4cfc6983ab353b8e5",
+    "tested_merge_ref": "8db78bc4ac7b2f9a16616edbe999b03adc3a5da8",
+    "head_sha": "666aa36c60cb933531b0c4e8ed93c65204ca8ce4",
+    "run_id": 51983712727,
+    "all_six_workflows_passed": [
+      51983712727,
+      51983712699,
+      51983712695,
+      51983712687,
+      51983712700,
+      51983712709
+    ],
+    "scope": "Exact product-equivalent test-only source, partial checks. No full Case admission, signed package runtime or physical proof.",
+    "contract": {
+      "job_id": 160725842151,
+      "artifact_id": 17926058675,
+      "artifact_sha256": "f995a092600f01678002a0e6c1a1d40221e025fd855153936372b9b75ba35847",
+      "inner_report_digest_verified": true,
+      "vitest_passed": 5685,
+      "vitest_total": 5685,
+      "cases_partially_mapped": 85,
+      "named_assertions_passed": 345
+    },
+    "renderer": {
+      "job_id": 160725841873,
+      "artifact_id": 17926211488,
+      "artifact_sha256": "60d08be37c2a5fa936c8a08a7d7b012c62b9fa5a174377d3f7a3a72b252444bd",
+      "suite_count": 5,
+      "named_variant_checks_passed": 39,
+      "raw_marker_count_verified": true
+    },
+    "native_linux": {
+      "job_id": 160725842091,
+      "artifact_id": 17926851740,
+      "artifact_sha256": "97e19fce2a7bf71ab30603d95361e2bb3442670d66671313de33cd7546a73cfe",
+      "checks_passed": 5,
+      "scope": "real hosted native WebKit, actual folder picker and GUI Stage/Unstage/Commit",
+      "committed_sha": "382756324fa011b8adf48b68f99204912bde4d25"
+    },
+    "native_windows": {
+      "job_id": 160725842191,
+      "artifact_id": 17925909601,
+      "artifact_sha256": "9d2dcfb41d5a7f42a1d31f7f83f3d79469a5513dac79eda4e8a6a44fb49d1ad0",
+      "checks_passed": 5,
+      "scope": "real hosted instrumented WebView2, actual folder picker and GUI Stage/Unstage/Commit",
+      "committed_sha": "846bc193fff18ae1e91d227034628fa8fc8a7c19"
+    },
+    "native_macos": {
+      "job_id": 160725842186,
+      "artifact_id": 17928085412,
+      "artifact_sha256": "051d83c53bfa58ed8a5327bf77f5bd21409d80d8a19e3691772ab77a5fa2cb6c",
+      "checks_passed": 5,
+      "architecture": "x86_64",
+      "os_version": "26.7.3",
+      "scope": "real hosted WKWebView with test-only overlay, fresh profile and second seeded checkout. Actual GUI Stage/Unstage/Commit, unique WebView identity both launches verified; no native picker, ARM64 or physical proof",
+      "committed_sha": "8756854c8e650eeac5b2265c13e0083b033570c9"
     }
   }
 }
