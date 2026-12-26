@@ -1,0 +1,42 @@
+name: E2E catalog
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalog:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs
+      - run: node scripts/check-e2e-catalog.mjs
+      - name: Require E2E case upkeep for product changes
+        if: github.event_name == 'pull_request'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/check-e2e-pr-scope.mjs
+      - name: Coverage inventory (not a readiness verdict)
+        run: |
+          node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json
+          node scripts/check-e2e-catalog.mjs >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-coverage-inventory
+          path: coverage-inventory.json
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,3762 @@
+{
+  "schema_version": 1,
+  "plan": "docs/quality/E2E-MASTER-TEST-PLAN.md",
+  "baseline": {
+    "merged_sha": "42e4bb394976c76ede49878450cef9d25734cf02",
+    "tree": "cd8b25225eb8eded57adf8db37733089f3245711",
+    "status": "corrected merged source; 0.15.111 workflow dispatched; signed release and complete coverage pending"
+  },
+  "cases": [
+    {
+      "id": "GE-APP-001",
+      "priority": "P0",
+      "area": "app",
+      "journey": "新 profile 启动、Welcome、打开 Repo、退出重启：无 crash，状态恢复，不重复实例",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/welcome-layout.test.tsx",
+        "src/test/work-document-tabs.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-002",
+      "priority": "P0",
+      "area": "app",
+      "journey": "升级旧配置、可选记录缺失/损坏：保留原数据，清楚错误，不自动清空",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/session-defaults.test.tsx",
+        "src/test/last-checkout-store.test.ts",
+        "src/test/app-update-removal.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-003",
+      "priority": "P1",
+      "area": "app",
+      "journey": "horizontal、vertical expanded、compact 切换、拖宽、缩放：布局和偏好持久",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/workspace-layout-picker.test.tsx",
+        "src/test/appearance-zoom.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-004",
+      "priority": "P1",
+      "area": "app",
+      "journey": "Workspace Tab 打开/切换/关闭/恢复 My Work、Repo/MR、Repositories、Settings、Help：去重、active 跟内容、inactive 无特殊背景",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/work-document-tabs.test.tsx",
+        "src/test/repository-document-tabs.test.tsx",
+        "src/test/close-review-tab-hotkey.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-005",
+      "priority": "P1",
+      "area": "app",
+      "journey": "Hover Popover、My Work queues、快速切换、Pin、Esc：焦点恢复，不误切 Tab",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/myworks-navigation.test.ts",
+        "src/test/go-back-forward.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-006",
+      "priority": "P0",
+      "area": "app",
+      "journey": "Detached MR/Repo、Move to Main、关闭窗口：原 revision/选区/草稿/Session 保留",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-repo-browser/check.mjs",
+        "test/apple-review-browser/check.mjs",
+        "src/test/detached-review-navigation.test.ts",
+        "src/test/repo-window-lifecycle.test.tsx",
+        "src/test/review-window-handoff.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-007",
+      "priority": "P1",
+      "area": "app",
+      "journey": "全部 Light/Dark 主题，逐页视觉断言（My Work、MR/Repo Detail、Repositories 等）、Liquid Glass、reduced motion",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "test/apple-review-browser/check.mjs",
+        "test/modal-layout-browser/check.mjs",
+        "src/test/glass-motion.test.tsx",
+        "src/test/theme-preferences.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-008",
+      "priority": "P1",
+      "area": "app",
+      "journey": "快捷键和 Command Palette，输入框/菜单/代码焦点：最终已配置键位正确、不劫持输入/冲突",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "test/apple-review-browser/check.mjs",
+        "src/test/default-binding.test.ts",
+        "src/test/keyboard-section-nav-defaults.test.tsx",
+        "src/test/chorded-arrows.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-009",
+      "priority": "P1",
+      "area": "app",
+      "journey": "Skeleton/empty/error/retry、慢请求：几何和最终布局一致、不伪造状态、不闪旧数据",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "test/apple-review-browser/check.mjs",
+        "src/test/diff-pane-fallback.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-APP-010",
+      "priority": "P1",
+      "area": "app",
+      "journey": "English/中文、窗口宽度、缩放、Help 搜索、文档跳转：可读无裁切、内容同步",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/app-language.test.tsx",
+        "src/test/help-screen.test.tsx",
+        "src/test/help-content.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "app"
+    },
+    {
+      "id": "GE-REP-001",
+      "priority": "P0",
+      "area": "rep",
+      "journey": "Open Repo/Clone 隔离 Git remote，身份、path、branch 正确，失败不留无效 Repo",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/repository-checkout-tools.test.tsx",
+        "src/test/repo-list-reopen-rows.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-002",
+      "priority": "P0",
+      "area": "rep",
+      "journey": "Auto Scan 父目录、nested repo、main Worktree、选择批量加入：不误扫、误 clone",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/repository-auto-scan.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-003",
+      "priority": "P1",
+      "area": "rep",
+      "journey": "Folder Grid/List 默认和记忆、搜索输入位置与无额外文本、重启恢复",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/repository-folder-grid.test.ts",
+        "src/test/repo-keyword-search.test.ts",
+        "src/test/repo-list-worktrees.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-004",
+      "priority": "P1",
+      "area": "rep",
+      "journey": "Pinned 顶部 collapse group、Pin/Unpin、Expand/Collapse All：不重复、持久、非独立 Tab",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/repository-folder-grid.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-005",
+      "priority": "P1",
+      "area": "rep",
+      "journey": "Grid 空间方向键、键盘 focus、Enter/Shift+Enter、hover/右键：打开准确 checkout",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/repo-list-worktrees.test.tsx",
+        "src/test/repository-folder-grid.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-006",
+      "priority": "P1",
+      "area": "rep",
+      "journey": "Copy name/path、alias、默认 Review clone、菜单 IDE/Terminal/Explorer：完整动作及准确目标",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/repository-checkout-tools.test.tsx",
+        "src/test/repo-list-worktrees.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-REP-007",
+      "priority": "P0",
+      "area": "rep",
+      "journey": "多 clone 同名 repo、跨 host 和账户、MR 默认 review repo：精确 identity",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/repo-identity-unmemoized.test.ts",
+        "src/test/review-checkouts.test.ts",
+        "src/test/mr-local-worktree.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "rep"
+    },
+    {
+      "id": "GE-GIT-001",
+      "priority": "P0",
+      "area": "git",
+      "journey": "Stage/Unstage/Commit、Index/working files/commit SHA 精确验证",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/commit-form-disclosure.test.tsx",
+        "src/test/changes-context-menu.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "git"
+    },
+    {
+      "id": "GE-GIT-002",
+      "priority": "P0",
+      "area": "git",
+      "journey": "Fetch/Pull/Push 真实隔离 remote，冲突、离线、失败：refs 正确，不覆写用户未提交内容",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/branch-push-hold.test.tsx",
+        "src/test/create-pr-keep-local.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "git"
+    },
+    {
+      "id": "GE-GIT-003",
+      "priority": "P0",
+      "area": "git",
+      "journey": "Checkout/branch switch/dirty/detached：保护未提交变更，取消无写入",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/branch-switcher-keep-local.test.tsx",
+        "src/test/branch-switcher-start-point.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "git"
+    },
+    {
+      "id": "GE-GIT-004",
+      "priority": "P0",
+      "area": "git",
+      "journey": "Stash create/apply/pop、Discard：正确状态及确认，失败不误删",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/stashes-dialog-controls.test.tsx",
+        "src/test/conflict-refusal-mark-resolved.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "git"
+    },
+    {
+      "id": "GE-GIT-005",
+      "priority": "P1",
+      "area": "git",
+      "journey": "History、Tags、Branches、Compare、Blame、搜索/Copy：exact commit/分页",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-repo-browser/check.mjs",
+        "src/test/history-search.test.tsx",
+        "src/test/repo-tag-table.test.tsx",
+        "src/test/blame-dialog-rev.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "git"
+    },
+    {
+      "id": "GE-WT-001",
+      "priority": "P0",
+      "area": "wt",
+      "journey": "Create/Open Worktree、同名 branch 不同 repo、切换：真实 Git metadata 对齐",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-repo-browser/check.mjs",
+        "src/test/pr-worktree-checkout.test.tsx",
+        "src/test/worktrees-dialog-browse.test.tsx",
+        "src/test/mr-local-worktree.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "wt"
+    },
+    {
+      "id": "GE-WT-002",
+      "priority": "P0",
+      "area": "wt",
+      "journey": "All Worktrees 查找/排序/打开/Remove clean/dirty：仅 linked，主 workspace 不删，确认预览",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "src/test/list-user-worktrees-payload.test.ts",
+        "src/test/delete-worktree-preview.test.tsx",
+        "src/test/worktree-removal-cleanup.test.tsx",
+        "src/test/recent-worktrees-panel.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "wt"
+    },
+    {
+      "id": "GE-WT-003",
+      "priority": "P0",
+      "area": "wt",
+      "journey": "Agent 修改多个文件，Follow Latest、观察开关关闭：每个 Git 确认变化准确显示、不抢焦点",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-file-progress.test.tsx",
+        "src/test/agent-progress-work-tabs.test.tsx",
+        "src/test/worktree-file-preview.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "wt"
+    },
+    {
+      "id": "GE-WT-004",
+      "priority": "P1",
+      "area": "wt",
+      "journey": "活动开始/结束/暂停、重连、时间筛选/刷新：无虚构 Editing now",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/repository-activity.test.ts",
+        "src/test/tray-worktree-navigation.test.tsx",
+        "src/test/recent-worktrees-panel.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "wt"
+    },
+    {
+      "id": "GE-MY-001",
+      "priority": "P0",
+      "area": "my",
+      "journey": "GitLab/GitHub 多账户 My/Team/Mentioned/Todos：统一列表、来源、计数/状态正确",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/myworks-home.test.tsx",
+        "src/test/mywork-github-pagination.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-002",
+      "priority": "P0",
+      "area": "my",
+      "journey": "200+ Repo 分页、同 iid 不同 host：无遗漏重复、显式 partial",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/mywork-github-pagination.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-003",
+      "priority": "P1",
+      "area": "my",
+      "journey": "Open/Merged/Closed、Author/Label、搜索、Saved Filter：正确语义与状态持久",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/pr-list-state-tabs.test.tsx",
+        "src/test/myworks-home.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-004",
+      "priority": "P0",
+      "area": "my",
+      "journey": "My Work Issues 打开正确 Repo Tab/Issue、无 checkout fallback，不自动 clone",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/myworks-navigation.test.ts",
+        "src/test/mywork-existing-checkout.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-005",
+      "priority": "P0",
+      "area": "my",
+      "journey": "Watched MR 独立列表、Add Popup、remove，merged/closed 正确",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/mywork-watch-dialog.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-006",
+      "priority": "P0",
+      "area": "my",
+      "journey": "MR 剪贴板角色判定：Author/Reviewer/Assignee/非本人/未知/重复/账号与 A/B 竞态；只在资格明确时询问，绝不自动 Watch",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/clipboard-mr-activation.test.ts",
+        "src/test/clipboard-mr-open.test.tsx",
+        "src/test/mywork-watch-dialog.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MY-007",
+      "priority": "P1",
+      "area": "my",
+      "journey": "顶栏通知数量/mark read、打开 MR/Repo，静默刷新不重刷全页",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "src/test/global-activity-dock.test.tsx",
+        "src/test/focus-restore-notifications.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "my"
+    },
+    {
+      "id": "GE-MR-001",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "MR 从 My Work、Repo、URL、通知进入：host/repo/iid 正确、Tab 去重",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/review-mr-link-tabs.test.tsx",
+        "src/test/browser-mr-handoff.test.tsx",
+        "src/test/repo-identity-unmemoized.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-002",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "Conversation Description、作者、分支、reviewers、assignees、labels、pipeline、approval、Copy：数据准确、not unknown-as-success",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/review-nav-metadata.test.tsx",
+        "src/test/review-branch-copy.test.tsx",
+        "src/test/labels-popover.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-003",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "Draft/Post/Reply/Edit Comment（fake Forge）与确认取消：私有 draft，远端调用一次且目标准确",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/pr-review-panel-post.test.tsx",
+        "src/test/review-history-post.test.tsx",
+        "src/test/attachment-pr-feed-quote.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-004",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "Approve/LGTM/Withdraw/Close/Merge：用户 reviewed 与正式审批区分，权限和 revision gate",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/pr-review-panel-post.test.tsx",
+        "src/test/review-history-post.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-005",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "新 Commit 静默刷新、当前 Diff 有草稿/选区：精确旧版本或明确 reload/stale，不贴错行",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/watch-pr-heads.test.tsx",
+        "src/test/pr-file-history.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-006",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "唯一/模糊/无匹配 Local Changes：真实 source repo/branch 精确关联，远程 Diff 不被更改",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/mr-local-worktree.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-007",
+      "priority": "P1",
+      "area": "mr",
+      "journey": "Conversation 大图/链接/Discussion/折叠/焦点、三布局：正确尺寸和可复制",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "test/modal-layout-browser/check.mjs",
+        "src/test/conversation-code-highlighting.test.tsx",
+        "src/test/attachment-pr-view.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-008",
+      "priority": "P1",
+      "area": "mr",
+      "journey": "Commit/Changes/Review 切换、MR 搜索、独立窗口：保留 context 和 toolbar 功能",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/detached-review-navigation.test.ts",
+        "src/test/review-workbench.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-009",
+      "priority": "P0",
+      "area": "mr",
+      "journey": "401/403/429/5xx、断网、切账户、撤销登录：错误/unknown/empty区分，无跨账户数据",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/review-partial-null.test.ts",
+        "src/test/pr-diff-context.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-MR-010",
+      "priority": "P1",
+      "area": "mr",
+      "journey": "Repo 内 MR/Issue 打开/过滤/新建/分页：模拟服务实际状态一致，写入须确认",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-repo-browser/check.mjs",
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/create-local-issue-drafts.test.tsx",
+        "src/test/issue-picker-status.test.tsx",
+        "src/test/pr-list-state-tabs.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "mr"
+    },
+    {
+      "id": "GE-DIF-001",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "MR/Repo/Commit Diff 的 add/delete/rename/modify、+/−/hunk/行号 exact revision",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "src/test/diff-file-versions.test.tsx",
+        "src/test/diff-stat-binary-labels.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-002",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Split/Inline、Diff/Full File、跨所有文件和重启记忆、不可用时合理 fallback",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "src/test/diff-show-full-focus.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-003",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "All Files、递归改动目录计数、默认折叠、筛选、打开定位只展开祖先",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/all-files-context-menus.test.tsx",
+        "src/test/repository-workbench-redesign.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-004",
+      "priority": "P1",
+      "area": "dif",
+      "journey": "Files button、Popover、Opened Files、Pin、Resize：filter/selection/scroll 保留，无多余竖线",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs",
+        "src/test/detail-rail-resize.test.tsx",
+        "src/test/pr-file-history.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-005",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Unchanged file 精确 snapshot 预览、目录定位、无冗余空行",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/all-files-context-menus.test.tsx",
+        "src/test/review-definition-navigation.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-006",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Continuous/Single File、多文件慢加载、lazy rendering：视区优先，取消 stale，保持 anchor",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/pr-continuous-files.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-007",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Space/Shift+Space hunk、上下文件、左右历史按最终键位；Markdown Diff 同样支持、输入不抢键",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/chorded-arrows.test.tsx",
+        "src/test/diff-row-focus.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-008",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Split Diff 左/右与普通代码、Markdown 只读 caret、选择/Copy、Unicode/CRLF（不能编辑）",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/diff-row-focus.test.tsx",
+        "src/test/diff-show-full-focus.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-009",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Markdown Raw/New/Old/Diff 默认及选择记忆、hydrate 异步位置稳定",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-010",
+      "priority": "P1",
+      "area": "dif",
+      "journey": "PNG/SVG/其它类型/大文件/编码异常，安全 preview、Raw fallback、提示",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/binary-file-summary.test.tsx",
+        "src/test/image-diff-captions.test.tsx",
+        "src/test/source-language-preview.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-011",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Cmd/Ctrl hover 下划线、same-file/local-var/this/Monorepo Definition：精确 symbol/位置，松键消失",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/review-definition-navigation.test.tsx",
+        "src/test/review-definition.test.ts",
+        "src/test/code-import-resolution.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-012",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "Find References/Peek、unchanged/cross-repo 版本：准确 commit 或明确 partial/unsupported",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/review-reference-engine.test.ts",
+        "src/test/review-definition-navigation.test.tsx",
+        "src/test/load-package-source.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-013",
+      "priority": "P0",
+      "area": "dif",
+      "journey": "file edge gesture：惯性/coasting 不切；重新推动仅一次、反向取消；物理 Mac 另验",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "physical"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-014",
+      "priority": "P1",
+      "area": "dif",
+      "journey": "Quick Open、全 MR 搜索、Copy path、syntax/options、跳转/回退：目标正确",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/pr-diff-search.test.tsx",
+        "src/test/persistent-review-search-highlights.test.tsx",
+        "src/test/pr-file-history.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-DIF-015",
+      "priority": "P1",
+      "area": "dif",
+      "journey": "100+ 文件、大 Full File 连续滚动：bounded DOM/read 请求、不全量 render",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "src/test/pr-continuous-files.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "dif"
+    },
+    {
+      "id": "GE-AI-001",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Review Quick Run 用户 Skill/最近 Skill/无 Skill 的 MR Prompt，一键运行且显示真实来源",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/review-quick-run.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AI-002",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Review progress/流式/取消/失败/结果、切 Tab/重启：真实状态、历史、partial、stale",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/review-quick-run.test.tsx",
+        "src/test/ai-review-store-refusal.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AI-003",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Finding severity/evidence/side/path/line、recheck/Open Session：精确 anchor、真实原会话",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check.mjs",
+        "src/test/finding-recheck.test.tsx",
+        "src/test/review-definition-navigation.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AI-004",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Review draft→Post Comment：默认私有、用户确认后向正确 MR 发送一次",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/review-history-post.test.tsx",
+        "src/test/reviews-history-posted.test.ts",
+        "src/test/pr-review-panel-post.test.tsx",
+        "src/test/ai-review-refusal.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AI-005",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Chat 当前 MR/Repo/file/selection context、Skill/slash：受控数据、exact revision",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/pr-diff-context.test.tsx",
+        "src/test/pr-diff-context-warmup.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AI-006",
+      "priority": "P0",
+      "area": "ai",
+      "journey": "Chat send/补充消息/Copy/取消/恢复：实际 session、先后次序及 queued/steer/unsupported 明确",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-session-resume.test.ts",
+        "src/test/agent-session-mcp.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ai"
+    },
+    {
+      "id": "GE-AG-001",
+      "priority": "P0",
+      "area": "ag",
+      "journey": "Codex/Claude session discovery、Hook、隔离真实 Worktree 修改、Open Session",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-file-progress.test.tsx",
+        "src/test/agent-progress-work-tabs.test.tsx",
+        "src/test/agent-session-resume.test.ts",
+        "src/test/hooks-dialog-managed.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-AG-002",
+      "priority": "P0",
+      "area": "ag",
+      "journey": "多 Agent 同 repo/branch/多 worktree、重复/丢失/乱序/断连事件：准确认领、去重/resync",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-file-progress.test.tsx",
+        "src/test/agent-session-resume.test.ts",
+        "src/test/repo-identity-unmemoized.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-AG-003",
+      "priority": "P0",
+      "area": "ag",
+      "journey": "原 Session 发 Review Comment/Followup：明确目标确认、失败不创建新 session，不重复",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-session-resume.test.ts",
+        "src/test/agent-session-permissions.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-AG-004",
+      "priority": "P1",
+      "area": "ag",
+      "journey": "Token、Main/SubAgent、费用：真实 usage 与估算/unknown 区分、重试不重复计数",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "scripts/agent-number-reconcile.test.mjs"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-AG-005",
+      "priority": "P1",
+      "area": "ag",
+      "journey": "Tray/Repositories 活动、时间过滤、状态更新、多窗口：单一状态、不重复通知",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/tray-worktree-navigation.test.tsx",
+        "src/test/repository-activity.test.ts",
+        "src/test/agent-progress-work-tabs.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-AG-006",
+      "priority": "P0",
+      "area": "ag",
+      "journey": "插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "future-plugin",
+      "status": "planned",
+      "candidate_evidence": [],
+      "verified_results": [],
+      "gaps": [
+        "Implement when plugin platform surface is available; preserve current Codex parity."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "ag"
+    },
+    {
+      "id": "GE-INT-001",
+      "priority": "P0",
+      "area": "int",
+      "journey": "Jira link/hover/字段、不同 host/account、未授权失败；不误发送敏感信息",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/jira-connections.test.tsx",
+        "src/test/linked-issue-extraction-prs.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "int"
+    },
+    {
+      "id": "GE-INT-002",
+      "priority": "P0",
+      "area": "int",
+      "journey": "Chrome/Edge extension→GitEverything：授权 URL 自动前台打开 exact MR；拒绝未允许 host",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "scripts/browser-extension.test.mjs",
+        "src/test/browser-integration-settings.test.tsx",
+        "src/test/browser-mr-handoff.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "int"
+    },
+    {
+      "id": "GE-INT-003",
+      "priority": "P1",
+      "area": "int",
+      "journey": "Tools/Scripts/Research/Terminal/Automation：用户确认命令/范围与实际结果、无隐式写入",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/automation-delivery-outcome.test.ts",
+        "src/test/automation-run-now-local-head.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "int"
+    },
+    {
+      "id": "GE-INT-004",
+      "priority": "P1",
+      "area": "int",
+      "journey": "Security Findings、Code TODO、Pipeline、CI Artifacts：来源、状态、分页、partial/error 真实",
+      "required_levels": [
+        "contract",
+        "renderer-e2e"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/actions-panel-workflows.test.tsx",
+        "src/test/actions-panel-filters.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "int"
+    },
+    {
+      "id": "GE-NAT-001",
+      "priority": "P0",
+      "area": "nat",
+      "journey": "macOS Finder / Windows Explorer Open in GitEverything 实际菜单、准确目录、卸载自己的入口",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "physical",
+        "packaged"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src-tauri/src/path_launcher.rs"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "windows"
+        },
+        {
+          "level": "packaged",
+          "platform": "linux"
+        },
+        {
+          "level": "packaged",
+          "platform": "windows"
+        },
+        {
+          "level": "packaged",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-002",
+      "priority": "P0",
+      "area": "nat",
+      "journey": "Tray macOS 向下、Windows 向上；active Worktrees first、独立时间筛选、点击精确定位",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "physical"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/tray-worktree-navigation.test.tsx",
+        "src/test/agent-file-progress.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "windows"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-003",
+      "priority": "P1",
+      "area": "nat",
+      "journey": "休眠/唤醒、前后台、离线恢复：准确状态、无高频轮询或重复 Session",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/watch-pr-heads.test.tsx",
+        "src/test/agent-session-resume.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-004",
+      "priority": "P0",
+      "area": "nat",
+      "journey": "三平台实际安装、启动、升级、卸载，签名、版本、旧配置数据均核对",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "packaged"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        ".github/workflows/fork-stable-release.yml",
+        ".github/workflows/appimage-check.yml"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "packaged",
+          "platform": "linux"
+        },
+        {
+          "level": "packaged",
+          "platform": "windows"
+        },
+        {
+          "level": "packaged",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-005",
+      "priority": "P0",
+      "area": "nat",
+      "journey": "Updater 无更新/更新/下载失败/取消/错误签名：拒绝错签、保留原版、manifest 一致",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "packaged"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        ".github/workflows/preview-updater-check.yml",
+        ".github/workflows/preview-updater-native.yml",
+        ".github/workflows/preview-updater-windows.yml",
+        "src/test/preview-update.test.tsx",
+        "src/test/app-update-removal.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "packaged",
+          "platform": "linux"
+        },
+        {
+          "level": "packaged",
+          "platform": "windows"
+        },
+        {
+          "level": "packaged",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-006",
+      "priority": "P0",
+      "area": "nat",
+      "journey": "旧 Config 迁移、回滚、并发窗口：保留 Repo/Review/Watch/Session/Tab/Pref、不重复写入",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "packaged"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/repo-window-store-handoff.test.ts",
+        "src/test/last-checkout-store.test.ts",
+        "src/test/release-history.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "packaged",
+          "platform": "linux"
+        },
+        {
+          "level": "packaged",
+          "platform": "windows"
+        },
+        {
+          "level": "packaged",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-007",
+      "priority": "P1",
+      "area": "nat",
+      "journey": "日志导出、保留策略、敏感值：范围准确、无 token/private payload",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/diagnostics-section.test.tsx",
+        "src/test/analytics-privacy.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-NAT-008",
+      "priority": "P1",
+      "area": "nat",
+      "journey": "Native 读屏（VoiceOver/NVDA/Orca）、窗口/dialog、键盘/zoom：正确焦点、可读标签",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native",
+        "physical"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/modal-layout-browser/check.mjs",
+        "src/test/insights-a11y-names.test.tsx",
+        "src/test/appearance-zoom.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        },
+        {
+          "level": "physical",
+          "platform": "linux"
+        },
+        {
+          "level": "physical",
+          "platform": "windows"
+        },
+        {
+          "level": "physical",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "nat"
+    },
+    {
+      "id": "GE-SEC-001",
+      "priority": "P0",
+      "area": "sec",
+      "journey": "路径 traversal/symlink、跨账号/repo/host、stale revision、恶意 MR/Repo 文本：拒绝越权、不动数据",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/agent-session-permissions.test.ts",
+        "src/test/ai-review-refusal.test.ts",
+        "src/test/repo-identity-unmemoized.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "sec"
+    },
+    {
+      "id": "GE-SEC-002",
+      "priority": "P0",
+      "area": "sec",
+      "journey": "未许可网络目的地、secret、日志与 Artifact：无泄漏、误动作被拒绝",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "src/test/ai-automation-refusal.test.ts",
+        "src/test/analytics-privacy.test.tsx",
+        "src/test/agent-session-permissions.test.ts"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "sec"
+    },
+    {
+      "id": "GE-SEC-003",
+      "priority": "P0",
+      "area": "sec",
+      "journey": "插件平台：恶意 ZIP/Manifest/签名/越权/死循环/慢 Host operation/disable 后晚结果：独立超时、取消、Core 不受影响",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "native"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "future-plugin",
+      "status": "planned",
+      "candidate_evidence": [],
+      "verified_results": [],
+      "gaps": [
+        "Implement when plugin platform surface is available; preserve current Codex parity."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "linux"
+        },
+        {
+          "level": "native",
+          "platform": "windows"
+        },
+        {
+          "level": "native",
+          "platform": "macos"
+        }
+      ],
+      "owner_area": "sec"
+    },
+    {
+      "id": "GE-PERF-001",
+      "priority": "P1",
+      "area": "perf",
+      "journey": "cold start、idle、100+ repos/文件：同机 P50/P95/CPU/RSS 比对、无超预算退化",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "performance"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "scripts/cold-start.ps1",
+        "scripts/cold-start-instance.ps1"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "performance",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "perf"
+    },
+    {
+      "id": "GE-PERF-002",
+      "priority": "P1",
+      "area": "perf",
+      "journey": "多窗口/MR/Repo/Agent 并发、可视区滚动：不重复运行/泄漏、不显示 stale 响应",
+      "required_levels": [
+        "contract",
+        "renderer-e2e",
+        "performance"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "scope": "existing-product",
+      "status": "candidate-mapped",
+      "candidate_evidence": [
+        "test/apple-review-browser/check-preferences.mjs",
+        "test/desktop-layout-browser/check.mjs",
+        "src/test/agent-file-progress.test.tsx",
+        "src/test/pr-diff-context.test.tsx"
+      ],
+      "verified_results": [],
+      "gaps": [
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      ],
+      "required_matrix": [
+        {
+          "level": "contract",
+          "platform": "linux"
+        },
+        {
+          "level": "renderer-e2e",
+          "platform": "linux"
+        },
+        {
+          "level": "performance",
+          "platform": "linux"
+        }
+      ],
+      "owner_area": "perf"
+    }
+  ]
+}

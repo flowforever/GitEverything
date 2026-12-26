@@ -1,0 +1,162 @@
+name: E2E regression
+run-name: E2E regression (${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }})
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/e2e-*.yml'
+      - 'test/e2e/**'
+      - 'docs/quality/**'
+      - 'scripts/*e2e*'
+  schedule:
+    - cron: '17 18 * * *'
+    - cron: '47 19 * * 6'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Regression profile
+        type: choice
+        required: true
+        default: daily
+        options: [daily, weekly, refactor-baseline]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-regression-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-e2e-contract
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/e2e-contract-evidence.test.mjs
+      - name: Full Vitest run with explicit named contract subchecks
+        run: node scripts/run-e2e-contract.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-contract-${{ github.run_id }}
+          path: |
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
+          if-no-files-found: error
+          retention-days: 14
+  renderer:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
+      CHROME_BIN: google-chrome
+      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-e2e-regression
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-e2e-catalog.mjs
+      - name: Run all existing renderer suites on production components
+        run: node scripts/run-e2e-browser.mjs
+      - name: Publish renderer summary and catalog coverage
+        if: always()
+        run: |
+          mkdir -p "$GE_E2E_OUTPUT_DIR"
+          node scripts/check-e2e-catalog.mjs --json > "$GE_E2E_OUTPUT_DIR/coverage-inventory.json"
+          node scripts/check-e2e-catalog.mjs >> "$GITHUB_STEP_SUMMARY"
+          if test -f "$GE_E2E_OUTPUT_DIR/browser-suite-result.json"; then
+            node -e "const r=require(process.env.GE_E2E_OUTPUT_DIR+'/browser-suite-result.json'); console.log('Renderer suite result: '+r.conclusion+'; source '+r.sourceSha+'; '+r.evidenceScope)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Renderer suite evidence missing' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-renderer-${{ github.run_id }}
+          path: |
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
+            ${{ env.GE_E2E_OUTPUT_DIR }}/desktop
+            ${{ env.GE_E2E_OUTPUT_DIR }}/repo
+            ${{ env.GE_E2E_OUTPUT_DIR }}/review
+            ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
+          if-no-files-found: error
+          retention-days: 14
+  native-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GE_E2E_OUTPUT_DIR: ${{ runner.temp }}/ge-native-e2e-evidence
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Install WebKit and isolated native-driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool
+          cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Actual Tauri GUI + native folder picker and isolated Git index
+        run: bash scripts/e2e-native-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-linux-${{ github.run_id }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  baseline-readiness:
+    needs: [renderer, contract, native-linux]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Require actual complete exact-source baseline evidence
+        env:
+          RENDERER_RESULT: ${{ needs.renderer.result }}
+          CONTRACT_RESULT: ${{ needs.contract.result }}
+          NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
+        run: |
+          test "$RENDERER_RESULT" = success
+          test "$CONTRACT_RESULT" = success
+          test "$NATIVE_LINUX_RESULT" = success
+          node scripts/e2e-source-identity.mjs
+          node scripts/check-e2e-catalog.mjs --require-complete
