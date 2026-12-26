@@ -35,6 +35,28 @@ export function pathBasename(path: string): string {
   return cut === -1 ? path : path.slice(cut + 1);
 }
 
+/** Count unique changed repository paths under each ancestor independently of
+ * collapse, compaction, search, and the current viewport. Only "/" separates
+ * Git paths; a literal backslash is not a directory boundary. */
+export function changedAncestorCounts(
+  paths: Iterable<string>,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const path of new Set(
+    Array.from(paths, (path) => path.replace(/\/$/, "")),
+  )) {
+    for (
+      let separator = path.indexOf("/");
+      separator !== -1;
+      separator = path.indexOf("/", separator + 1)
+    ) {
+      const directory = path.slice(0, separator);
+      if (directory) counts.set(directory, (counts.get(directory) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /** Hoisted: a per-comparison collator is the expensive half of a sort this size. */
 const NAME_COLLATOR = new Intl.Collator(undefined, {
   numeric: true,

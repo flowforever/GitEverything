@@ -454,3 +454,39 @@ describe("MR visited-file history", () => {
     expect(selected()).toBe(A);
   });
 });
+
+it("keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover", async () => {
+  const user = userEvent.setup();
+  const view = mount();
+  await openFileList();
+  await user.click(await screen.findByRole("link", { name: "./context" }));
+  await screen.findByRole("region", { name: `Source of ${SOURCE}` });
+  expect(
+    screen.getByRole("button", { name: `Open file ${SOURCE}` }),
+  ).toHaveAttribute("aria-current", "true");
+  await user.click(screen.getByRole("button", { name: "Show conversation" }));
+  await user.click(screen.getByRole("button", { name: "Show files" }));
+  await openFileList();
+  expect(
+    screen.getByRole("button", { name: `Open file ${SOURCE}` }),
+  ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Collapse file list" }));
+  const trigger = screen.getByRole("button", { name: "Expand file list" });
+  await user.hover(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("tree")).toBeVisible();
+  await user.click(
+    screen.getByRole("button", { name: `Close file ${SOURCE}` }),
+  );
+  await screen.findByRole("group", { name: `Diff of ${A}` });
+  expect(
+    screen.queryByRole("button", { name: `Open file ${SOURCE}` }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: /Opened Files/ })).toBeNull();
+
+  // Another commit head starts with its own exact opened-file set.
+  view.update({ head: "b".repeat(40) });
+  expect(
+    screen.queryByRole("button", { name: `Open file ${SOURCE}` }),
+  ).toBeNull();
+});

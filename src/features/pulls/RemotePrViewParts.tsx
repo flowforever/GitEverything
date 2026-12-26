@@ -23,6 +23,7 @@ import {
   FileListScopeIcon,
 } from "@/components/file-list-layout-toggle";
 import { InfoNote } from "@/components/info-note";
+import { openedFileFallback } from "@/components/opened-files";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -477,7 +478,7 @@ export function PrFilesPane({
   const continuousEnabled = continuous !== undefined;
   const flowPreviews = useMemo(() => {
     if (!continuousEnabled) return NO_OPEN_PREVIEWS;
-    const entries = new Set(openedPreviews);
+    const entries = new Set([...history.openedPaths, ...openedPreviews]);
     if (restoreSource) entries.add(restoreSource);
     return new Set(
       [...entries].filter(
@@ -486,6 +487,7 @@ export function PrFilesPane({
     );
   }, [
     continuousEnabled,
+    history.openedPaths,
     openedPreviews,
     restoreSource,
     snapshot.data,
@@ -503,6 +505,11 @@ export function PrFilesPane({
   const shownSource = continuous
     ? shownPath !== null && flowPreviews.has(shownPath)
     : sourcePath !== null;
+  const openedPaths = history.openedPaths.filter(
+    (path) =>
+      !changedPaths.has(path) &&
+      (snapshot.data === undefined || sourcePaths.has(path)),
+  );
   const showFileViewToggle =
     shownPath !== null && !shownSource && changedPaths.has(shownPath);
   const fullFile = showFileViewToggle && fullFilePaths.has(shownPath);
@@ -770,10 +777,15 @@ export function PrFilesPane({
   }
   function closePreview(path: string) {
     if (!interactionEnabled || lineComposerOpen()) return;
+    history.closeSource(path);
     const index = flowRows.findIndex((row) => row.path === path);
+    const nextSource = openedFileFallback(openedPaths, path);
     const fallback =
+      nextSource ??
       flowRows.slice(index + 1).find((row) => !row.temporary)?.path ??
-      flowRows.slice(0, index).findLast((row) => !row.temporary)?.path ??
+      flowRows.slice(0, Math.max(0, index)).findLast((row) => !row.temporary)
+        ?.path ??
+      effectivePath ??
       null;
     const wasCurrent = shownPath === path;
     const jump =
@@ -786,14 +798,29 @@ export function PrFilesPane({
       path: wasCurrent ? fallback : flowPath,
       jump,
     });
-    if (wasCurrent && fallback)
-      navigateFile(
-        { path: fallback, kind: "change", allFiles: scope.allFiles },
-        { instant: true },
-      );
-    else useUiStore.getState().noteUserInteraction();
-    // Keep keyboard navigation in the scrolling area when its close button goes away.
-    contentRef.current?.focus({ preventScroll: true });
+    if (wasCurrent) {
+      if (fallback)
+        navigateFile(
+          {
+            path: fallback,
+            kind: nextSource ? "source" : "change",
+            allFiles: scope.allFiles || Boolean(nextSource),
+          },
+          { instant: true },
+        );
+      else history.clear();
+      // Keep keyboard navigation in the scrolling area when the active preview closes.
+      contentRef.current?.focus({ preventScroll: true });
+    } else {
+      if (history.current?.path === path && shownPath) {
+        history.visit({
+          path: shownPath,
+          kind: shownSource ? "source" : "change",
+          allFiles: scope.allFiles,
+        });
+      }
+      useUiStore.getState().noteUserInteraction();
+    }
   }
   const fileActions = (
     path?: string,
@@ -1029,6 +1056,14 @@ export function PrFilesPane({
         files={treeFiles}
         defaultWidth={fileRailWidth}
         binaryPaths={binaryPaths}
+        openedFiles={{
+          paths: openedPaths,
+          current: shownSource ? shownPath : null,
+          disabled: !interactionEnabled || composerOpen,
+          onSelect: (path) =>
+            navigateFile({ path, kind: "source", allFiles: true }),
+          onClose: closePreview,
+        }}
         effectivePath={shownPath}
         revealRequest={
           treeReveal?.active &&

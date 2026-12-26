@@ -1,0 +1,128 @@
+/* The actual tree is retained on this layer; only its layout changes. The
+   collapsed layer is a sibling of the code in the same active workbench. */
+/* Collapsed sidebar occupies no flex width. Its trigger is visually docked
+   in the adjacent file header without moving or remounting the real tree. */
+.ge-detail-row,
+.repo-workbench-split {
+  position: relative;
+}
+
+.ge-detail-row > .ge-sidebar-docked,
+.repo-workbench .repo-workbench-split > .ge-sidebar-docked {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block: 0 8px;
+  inline-size: 0;
+  border: 0;
+  z-index: 45;
+  background: transparent;
+}
+
+.ge-sidebar-docked > .ge-rail-flyout-trigger {
+  position: absolute;
+  inset-inline-start: 4px;
+  inset-block-start: 3px;
+  inline-size: 26px;
+  block-size: 26px;
+  color: var(--muted-foreground);
+}
+.ge-rail-flyout-trigger[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--primary);
+}
+
+/* Reserve room only in the header, never the code surface. When an empty
+   pane or non-diff tab has no file header, use its own top-left dock row. */
+.ge-detail-row
+  > .ge-sidebar-docked
+  + main
+  :is([data-diff-path-row], [data-review-file-header]),
+.repo-workbench-split[data-repo-tab="changes"]
+  > .ge-sidebar-docked
+  + main
+  :is([data-diff-path-row], [data-review-file-header]) {
+  padding-inline-start: 38px;
+}
+.ge-detail-row
+  > .ge-sidebar-docked
+  + main:not(
+    :has(:is([data-diff-path-row], [data-review-file-header]):not([inert] *))
+  ),
+.repo-workbench-split[data-repo-tab="changes"]
+  > .ge-sidebar-docked
+  + main:not(
+    :has(:is([data-diff-path-row], [data-review-file-header]):not([inert] *))
+  ),
+.repo-workbench-split:not([data-repo-tab="changes"])
+  > .ge-sidebar-docked
+  + main {
+  padding-block-start: 32px;
+}
+
+.ge-rail-content[data-rail-flyout-layer] {
+  position: absolute;
+  z-index: 40;
+  inset-inline-start: 0;
+  inset-block-start: 34px;
+  inline-size: min(var(--ge-rail-flyout-width, 320px), calc(100vw - 92px));
+  block-size: min(640px, calc(100% - 40px));
+  min-block-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+  border: 1px solid var(--ge-glass-edge, var(--border));
+  border-radius: var(--ge-panel-radius, 12px);
+  background: var(--ge-glass-background, var(--popover));
+  color: var(--popover-foreground);
+  box-shadow: var(--ge-glass-shadow, 0 10px 30px #0002);
+}
+
+.ge-rail-content[data-rail-flyout-visible] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Bridge the tiny visual gap for natural pointer travel between icon and sheet. */
+.ge-rail-content[data-rail-flyout-visible]::before {
+  content: "";
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline: 0;
+  block-size: 6px;
+}
+
+@supports (backdrop-filter: blur(18px)) {
+  .ge-rail-content[data-rail-flyout-visible] {
+    backdrop-filter: blur(18px) saturate(115%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ge-rail-content[data-rail-flyout-layer] {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+}
+
+.ge-rail-flyout-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-block-size: 38px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.ge-rail-flyout-chip {
+  color: var(--muted-foreground);
+  background: var(--ge-subtle, var(--muted));
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ge-opened-files-list {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

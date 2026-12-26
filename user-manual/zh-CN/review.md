@@ -69,6 +69,12 @@ Description 和 Discussion 的大图采用限高、等比例预览；点击未�
 
 在 TypeScript、JavaScript、TSX 或 JSX 文件中，按住 **⌘**（macOS）或 **Ctrl**（Windows / Linux）点击符号，也可以右键选择 **Go to definition**。点击 import 路径链接会在 MR head 打开解析后的模块文件开头；在导入名称上使用 **Go to definition** 则按选定侧定位定义。两条入口均支持从已跟踪源码解析未 Build 的 Package。MR head 中唯一定位的未改动文件直接打开，在 **All files** 中选中文件并定位定义行；旧侧、同文件、改动文件、部分或多义结果仍使用 Peek；跨 Repo 的定义在单独的只读 Repo Tab 中打开。两者都不切换本地分支。点 **Back to review** 返回原来的 diff。旧侧只在 GitLab 对比版本已验证时支持，缺少的依赖不会用当前工作区猜测。已确认的同文件变量和显式声明的 class 成员无需等待无关依赖加载。
 
+侧栏底部的 **Opened Files（已打开的文件）** 保留从 **All files** 或 **Go to definition** 打开的未改动文件，可单独展开或收起；点击路径重新查看，或点击旁边的 X 关闭。侧栏收起后，悬停或聚焦文件标题栏中的唯一侧栏图标，即可打开原文件工具栏、筛选框、文件树及底部已打开文件，不改变代码区域宽度。点击图标恢复展开侧栏，按 Esc 或点击外部关闭临时浮窗。侧栏收起再展开时保留筛选、目录展开状态和滚动位置。
+
+![已打开文件保留在完整侧栏底部](../assets/screenshots/review-opened-files.webp)
+
+![一个侧栏按钮在浮窗中打开原文件树](../assets/screenshots/review-sidebar-popover.webp)
+
 按住 **⌘**（macOS）或 **Ctrl**（Windows/Linux），鼠标悬停在可能跳转定义的 TS/JS 标识符上时显示下划线。下划线表示可尝试导航的候选符号，并非已确认解析成功；点击时才实际解析定义。Peek 和未改动源码文件同样支持，释放按键或移开鼠标即可取消下划线。
 
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析已验证的 MR head中的源码。

@@ -57,6 +57,15 @@ Use [MR AI Chat](ai-chat.md) for review prompts, attachments and saved conversat
 
 In a TypeScript, JavaScript, TSX or JSX file, **Cmd-click** (macOS), **Ctrl-click** (Windows or Linux), or use **Go to definition** from the code context menu. Click the decorated import path to open the resolved module at its start in the MR head; use **Go to definition** on an imported name to locate its definition at the selected side. Path links and semantic navigation both resolve missing package build outputs from tracked source. A uniquely resolved unchanged file at the MR head opens in **All files**, with its row selected and the definition line revealed. Old-side, same-file, changed-file, partial or ambiguous results remain in Peek. A definition in another repository opens in a separate read-only Repo tab at the exact file and commit. Neither path changes your checkout. **Back to review** restores the original diff. The selected side supplies the revision; old-side jumps require a verified GitLab comparison. Files or dependencies missing from that revision cannot be resolved. Confirmed same-file variables and explicitly declared class members do not require unrelated dependencies to finish loading.
 
+
+In **All files**, a theme-colored count beside each affected folder shows the number of unique changed files in its descendants, even when the folder is collapsed. Unchanged folders have no count.
+
+The **Opened Files** section at the bottom of the sidebar keeps unchanged files opened from **All files** or **Go to definition**. Expand or collapse it independently; select a path to revisit it, or use the X beside the path to close it. When the sidebar is collapsed, hover or focus the single sidebar icon in the file header to reveal the original toolbar, filter, tree, and Opened Files without resizing the code pane. Click it to restore the expanded sidebar; Escape or an outside click dismisses the temporary popover. The normal sidebar keeps its filter, expanded folders and scroll when collapsed.
+
+![Opened Files retained at the bottom of the normal sidebar](../assets/screenshots/review-opened-files.webp)
+
+![One sidebar button reveals the original tree in a popover](../assets/screenshots/review-sidebar-popover.webp)
+
 Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) and hover over a potential TS/JS definition identifier to see its underline. The underline indicates a navigation candidate, not a confirmed resolution; click to resolve the actual definition. This also works in Peek and unchanged source files. Release the modifier or move away to clear it.
 
 Unchanged TS/JS files opened from **All files** also support **Go to definition** and **Find References**, using the verified MR head.

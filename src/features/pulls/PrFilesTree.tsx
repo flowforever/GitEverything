@@ -14,6 +14,7 @@ import {
 import { DetailRail } from "@/components/detail-rail";
 import { DiffStatSlot } from "@/components/diff-stat";
 import {
+  FileTreeChangedCount,
   FileTreeDirectoryActions,
   FileTreeFileGlyph,
   FileTreeFolderGlyph,
@@ -23,6 +24,7 @@ import {
   fileTreeRowClass,
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
+import type { OpenedFilesModel } from "@/components/opened-files";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -37,6 +39,7 @@ import { hasChordModifier } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
 import {
+  changedAncestorCounts,
   flattenPathTree,
   type PathTreeFolderRow,
   type PathTreeRow,
@@ -107,6 +110,8 @@ export function PrFilesTree({
   sourceLabel = "Unchanged",
   revealRequest,
   defaultWidth,
+  openedFiles,
+  extraSections,
 }: {
   files: PrFile[];
   binaryPaths?: ReadonlySet<string>;
@@ -123,6 +128,8 @@ export function PrFilesTree({
   sourceLabel?: string;
   revealRequest?: { path: string; id: number };
   defaultWidth?: number;
+  openedFiles?: OpenedFilesModel;
+  extraSections?: ReactNode;
 }) {
   const t = useT();
   const [filter, setFilter] = useState("");
@@ -216,20 +223,15 @@ export function PrFilesTree({
           ),
     [matchingRows, shownFolders, layout],
   );
-  const changedFolders = useMemo(() => {
-    const paths = new Set<string>();
-    if (!allFiles) return paths;
-    for (const file of files) {
-      if (file.sourceOnly) continue;
-      for (
-        let separator = file.path.indexOf("/");
-        separator !== -1;
-        separator = file.path.indexOf("/", separator + 1)
-      )
-        paths.add(file.path.slice(0, separator));
-    }
-    return paths;
-  }, [allFiles, files]);
+  const changedFolders = useMemo(
+    () =>
+      changedAncestorCounts(
+        allFiles
+          ? files.filter((file) => !file.sourceOnly).map((file) => file.path)
+          : [],
+      ),
+    [allFiles, files],
+  );
   const activeKey =
     cursor?.selectedPath === effectivePath &&
     (layout === "tree" || !cursor.key.startsWith("folder:"))
@@ -410,8 +412,8 @@ export function PrFilesTree({
       !unreadable && row.kind === "leaf" && row.item.path === effectivePath;
     const expanded =
       row.kind === "folder" && folderExpanded(shownFolders, row.path);
-    const containsChanges =
-      row.kind === "folder" && changedFolders.has(row.path);
+    const folderChanges =
+      row.kind === "folder" ? (changedFolders.get(row.path) ?? 0) : 0;
     const label =
       row.kind === "folder"
         ? row.label
@@ -432,7 +434,9 @@ export function PrFilesTree({
               aria-disabled={unreadable || undefined}
               aria-label={row.kind === "folder" ? row.label : undefined}
               aria-description={
-                containsChanges ? "Contains MR changes" : undefined
+                folderChanges > 0
+                  ? `${t("Changed files")}: ${folderChanges}`
+                  : undefined
               }
               data-file-tree-key={rowKey(row)}
               data-path={
@@ -455,8 +459,14 @@ export function PrFilesTree({
               {row.kind === "folder" ? (
                 <>
                   <FileTreeFolderGlyph expanded={expanded} />
-                  <FileTreeName label={label} className="font-medium" />
-                  {containsChanges && <span className="sr-only">Changes</span>}
+                  <FileTreeName
+                    label={label}
+                    className={cn(
+                      "font-medium",
+                      folderChanges > 0 && "text-primary",
+                    )}
+                  />
+                  <FileTreeChangedCount count={folderChanges} />
                 </>
               ) : (
                 <>
@@ -558,6 +568,9 @@ export function PrFilesTree({
       role="tree"
       className={cn("min-w-0", className)}
       defaultWidth={defaultWidth}
+      openedFiles={openedFiles}
+      extraSections={extraSections}
+      flyoutScope={JSON.stringify([repoPath, blameRev])}
       header={typeof header === "function" ? header(actions) : header}
       headerClassName="flex-1 pl-0"
       beforeList={
@@ -582,6 +595,10 @@ export function PrFilesTree({
               className="ge-file-tree-filter-input pl-7"
             />
           </div>
+        </div>
+      }
+      beforeTree={
+        <div className="ge-file-tree-filter">
           <div className="ge-file-tree-heading">
             <span>
               {allFiles ? t("All files") : t("Changes")} (

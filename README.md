@@ -21,6 +21,9 @@ activity from Codex and Claude Code.
   search across the MR, preview changed images, and share direct links to inline discussions.
   Open Review tabs refresh in place; load a changed GitLab comparison when you're ready.
   Find TS/JS references in the selected diff and open dependencies in a read-only Repo tab pinned to the source commit.
+  Fold the entire file sidebar into one hoverable header icon without losing its filter or scroll position.
+  Revisit unchanged files opened from All files or definition navigation in the
+  collapsible Opened Files list.
   Open Jira tickets in your browser from review text, or hover for a resizable preview. Configure Cloud or self-hosted Data Center once, without repo setup.
 - **Watch an AI coding session from the worktree.** See files Codex or Claude
   Code is editing. Follow latest opens each Git-confirmed file in turn and
@@ -38,6 +41,7 @@ activity from Codex and Claude Code.
   Tools menu, and use Full file to see context around
   supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
   Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
+  All Files highlights changed folders with recursively aggregated changed-file counts.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
   Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
 - **Find help without leaving your work.** The dedicated User Guide tab has

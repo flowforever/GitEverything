@@ -37,6 +37,8 @@ Markdown 的 **Preview** 支持常见 Mermaid `flowchart` 和 `graph` 代码块�
 
 同一菜单的 **Go to definition** 可直接打开当前版本唯一定位的未改动文件，在 **All files** 中选中该文件并定位定义行；其他本地结果仍使用 Peek，跨 Repo 则打开固定 Commit 的只读 Tab。同一 Monorepo 的内部包不弹出 Repo 或 Branch 选择。选择外部包源码和版本的方式见 [Review 指南](review.md)。
 
+侧栏底部的 **Opened Files（已打开的文件）** 保留从 **All files** 或 **Go to definition** 打开的未改动文件，可单独展开或收起；点击路径重新查看，或点击旁边的 X 关闭。侧栏收起后，悬停或聚焦文件标题栏中的唯一侧栏图标，即可打开原文件工具栏、筛选框、文件树及底部已打开文件，不改变代码区域宽度。点击图标恢复展开侧栏，按 Esc 或点击外部关闭临时浮窗。侧栏收起再展开时保留筛选、目录展开状态和滚动位置。 Repo Changes 浮窗包含原提交表单，草稿不会丢失。
+
 按住 **⌘**（macOS）或 **Ctrl**（Windows/Linux），鼠标悬停在可能跳转定义的 TS/JS 标识符上时显示下划线。下划线表示可尝试导航的候选符号，并非已确认解析成功；点击时才实际解析定义。Peek 和未改动源码文件同样支持，释放按键或移开鼠标即可取消下划线。
 
 从 **All files** 打开未改动的 TS/JS 文件后，也可使用 **Go to definition** 和 **Find References**，分析Working copy中的源码。 当共享 build config 缺失时，若子项目的 TypeScript 配置明确指定了 declaration-only 输出、源码目录和包含／排除规则，仍可解析未 Build 的 workspace Package；引用结果标记为部分覆盖。
