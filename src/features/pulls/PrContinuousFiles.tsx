@@ -38,6 +38,7 @@ import {
   FILE_EDGE_MIN_PIXEL_STEP,
   type FileScrollDirection,
   fileEdgePullOffset,
+  releaseFileEdgeGesture,
 } from "./pr-file-edge-gesture";
 
 const HEIGHT_KEY = "gitdesktop.review.follow-file-content";
@@ -242,7 +243,7 @@ export function FitFileHeightButton({
                   "Continuous files — Scroll all files continuously, each file fits its content.",
                 )
               : t(
-                  "Single file — Scroll within this file. Continue at an edge to switch files.",
+                  "Single file — Scroll within this file. Pause at an edge, then push and release to switch files.",
                 )}
           </TooltipContent>
         </Tooltip>
@@ -798,6 +799,7 @@ function PrPagedFiles({
     path: string;
     neighbor: string;
     direction: FileScrollDirection;
+    armed: boolean;
   } | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);
   const sheet = useRef<HTMLDivElement | null>(null);
@@ -810,6 +812,7 @@ function PrPagedFiles({
   const lastJumpSequence = useRef<number | undefined>(undefined);
   const quietTimer = useRef(0);
   const detachPin = useRef<(() => void) | null>(null);
+  const started = useRef(false);
 
   const endPull = useCallback(() => {
     const view = sheet.current;
@@ -817,12 +820,68 @@ function PrPagedFiles({
     view.removeAttribute("data-edge-pulling");
     view.style.removeProperty("--review-edge-translation");
   }, []);
+  const finishDiagnostic = useCallback((requested: boolean) => {
+    if (!started.current) return;
+    started.current = false;
+    recordDiagnostic(
+      requested ? "file_edge_switch_requested" : "file_edge_cancelled",
+    );
+  }, []);
   const cancelGesture = useCallback(() => {
     window.clearTimeout(quietTimer.current);
     wheel.current = emptyFileEdgeGesture;
     setCue(null);
     endPull();
-  }, [endPull]);
+    finishDiagnostic(false);
+  }, [endPull, finishDiagnostic]);
+
+  const switchNeighbor = useEffectEvent((direction: FileScrollDirection) => {
+    const neighbor = rows[Math.max(0, index) + direction];
+    if (!neighbor || !enabled || !path || !scrollRef.current) {
+      cancelGesture();
+      return;
+    }
+    finishDiagnostic(true);
+    wheel.current = { ...wheel.current, switched: true };
+    landing.current = { path: neighbor.path, direction };
+    onVisible(neighbor.path);
+    // A discrete wheel can keep firing after the switch. Latch that sequence
+    // until quiet; a released pixel-mode gesture is finished immediately.
+    if (wheel.current.discrete) {
+      window.clearTimeout(quietTimer.current);
+      quietTimer.current = window.setTimeout(cancelGesture, FILE_EDGE_IDLE_MS);
+    } else cancelGesture();
+  });
+
+  const releaseGesture: () => void = useEffectEvent(() => {
+    const state = wheel.current;
+    const remaining = FILE_EDGE_IDLE_MS - (performance.now() - state.at);
+    // Native webviews may round timer deadlines to milliseconds. Never
+    // mistake an early callback for an unarmed release.
+    if (remaining > 0) {
+      quietTimer.current = window.setTimeout(
+        releaseGesture,
+        Math.ceil(remaining),
+      );
+      return;
+    }
+    const host = scrollRef.current;
+    if (
+      state.direction &&
+      host &&
+      enabled &&
+      !host.querySelector("[data-diff-line-widget]") &&
+      releaseFileEdgeGesture(state, performance.now())
+    ) {
+      const limit = Math.max(0, host.scrollHeight - host.clientHeight);
+      const top = Math.max(0, Math.min(limit, host.scrollTop));
+      if (limit <= 1 || (state.direction === 1 ? limit - top <= 1 : top <= 1)) {
+        switchNeighbor(state.direction);
+        return;
+      }
+    }
+    cancelGesture();
+  });
 
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     const host = scrollRef.current;
@@ -835,12 +894,17 @@ function PrPagedFiles({
       cancelGesture();
       return;
     }
-    // A horizontal packet or tiny reverse delta between vertical samples
-    // is normal on a trackpad. Ignore it without flickering the edge cue.
+    // Tiny horizontal/sign noise is normal on a trackpad. A deliberate
+    // horizontal scroll, however, should preserve normal sideways scrolling
+    // and cancel an armed vertical switch.
+    if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
+      if (Math.abs(event.deltaX) >= (event.deltaMode === 0 ? 12 : 1))
+        cancelGesture();
+      return;
+    }
     if (
-      Math.abs(event.deltaX) >= Math.abs(event.deltaY) ||
-      (event.deltaMode === 0 &&
-        Math.abs(event.deltaY) < FILE_EDGE_MIN_PIXEL_STEP)
+      event.deltaMode === 0 &&
+      Math.abs(event.deltaY) < FILE_EDGE_MIN_PIXEL_STEP
     )
       return;
     if (
@@ -879,15 +943,24 @@ function PrPagedFiles({
           : 1);
     const now = performance.now();
     const carry =
-      wheel.current.switched &&
-      (shortFile || wheel.current.direction === direction) &&
-      now - wheel.current.at < FILE_EDGE_IDLE_MS;
+      wheel.current.switched && now - wheel.current.at < FILE_EDGE_IDLE_MS;
     if (!carry) detachPin.current?.();
-    // At the first/last file, outward wheel input isn't a scroll within this
-    // file. Don't leave a phantom inside-file gesture for the other edge.
+    // At the first/last file, outward wheel input cannot select a neighbor.
     if (edge && !neighbor && !carry) {
       event.preventDefault();
-      cancelGesture();
+      // No adjacent file; cancel a pull but keep the sequence latched so
+      // reversing a short file at the list boundary cannot switch instantly.
+      if (wheel.current.cueSince !== undefined) finishDiagnostic(false);
+      wheel.current = {
+        ...emptyFileEdgeGesture,
+        direction,
+        at: now,
+        blocked: true,
+      };
+      setCue(null);
+      endPull();
+      window.clearTimeout(quietTimer.current);
+      quietTimer.current = window.setTimeout(cancelGesture, FILE_EDGE_IDLE_MS);
       return;
     }
     const result = advanceFileEdgeGesture(wheel.current, {
@@ -897,6 +970,15 @@ function PrPagedFiles({
       discrete: event.deltaMode !== 0,
     });
     wheel.current = result.next;
+    if (result.cue && !started.current) {
+      started.current = true;
+      recordDiagnostic("file_edge_push_started");
+    }
+    if (result.switchFile && !started.current) {
+      started.current = true;
+      recordDiagnostic("file_edge_push_started");
+    }
+    if (!result.cue && !result.switchFile) finishDiagnostic(false);
     if (edge || carry) event.preventDefault();
     if (result.cue && neighbor) {
       const view = sheet.current;
@@ -908,20 +990,24 @@ function PrPagedFiles({
         );
       }
       setCue((previous) =>
-        previous?.neighbor === neighbor.path && previous.path === path
+        previous?.neighbor === neighbor.path &&
+        previous.path === path &&
+        previous.armed === result.next.armed
           ? previous
-          : { path, neighbor: neighbor.path, direction },
+          : {
+              path,
+              neighbor: neighbor.path,
+              direction,
+              armed: result.next.armed,
+            },
       );
     } else {
       setCue(null);
       endPull();
     }
     window.clearTimeout(quietTimer.current);
-    quietTimer.current = window.setTimeout(cancelGesture, FILE_EDGE_IDLE_MS);
-    if (result.switchFile && neighbor) {
-      landing.current = { path: neighbor.path, direction };
-      onVisible(neighbor.path);
-    }
+    quietTimer.current = window.setTimeout(releaseGesture, FILE_EDGE_IDLE_MS);
+    if (result.switchFile && neighbor) switchNeighbor(direction);
   });
 
   useLayoutEffect(() => {
@@ -934,10 +1020,11 @@ function PrPagedFiles({
     lastJumpSequence.current = jump?.sequence;
     if (explicitJump || !pending || pending.path !== path) {
       landing.current = null;
-      wheel.current = emptyFileEdgeGesture;
+      cancelGesture();
       host.scrollTop = 0;
       return;
     }
+    landing.current = null;
     const stopArrival = animateFileEdgeArrival(
       sheet.current,
       pending.direction,
@@ -965,7 +1052,7 @@ function PrPagedFiles({
       dispose();
       stopArrival?.();
     };
-  }, [path, jump?.sequence, scrollRef, endPull]);
+  }, [path, jump?.sequence, scrollRef, endPull, cancelGesture]);
 
   useEffect(() => {
     if (!hasFile) return;
@@ -984,6 +1071,7 @@ function PrPagedFiles({
     window.addEventListener("blur", cancel);
     return () => {
       window.clearTimeout(quietTimer.current);
+      finishDiagnostic(false);
       host.removeEventListener("wheel", onWheel);
       host.removeEventListener("pointerdown", cancel);
       host.removeEventListener("keydown", cancel);
@@ -991,7 +1079,7 @@ function PrPagedFiles({
       host.removeEventListener("pointerleave", cancel);
       window.removeEventListener("blur", cancel);
     };
-  }, [cancelGesture, hasFile]);
+  }, [cancelGesture, finishDiagnostic, hasFile]);
 
   useEffect(() => {
     if (!enabled) cancelGesture();
@@ -1051,9 +1139,17 @@ function PrPagedFiles({
             <div
               className="review-file-edge-cue"
               data-direction={shownCue.direction}
+              data-armed={shownCue.armed || undefined}
+              role="status"
             >
               <span>
-                {t(shownCue.direction === 1 ? "Next file" : "Previous file")}
+                {t(
+                  shownCue.armed
+                    ? "Release to switch"
+                    : shownCue.direction === 1
+                      ? "Next file"
+                      : "Previous file",
+                )}
               </span>
               <PathText
                 path={

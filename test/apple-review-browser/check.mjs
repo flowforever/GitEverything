@@ -517,6 +517,121 @@ try {
     }
   }
 
+  // Real RemotePrView, shared Single File implementation, browser wheel
+  // samples (not a claim about native macOS hardware phase detection).
+  const gestureOutput = process.env.GE_FILE_EDGE_SCREENSHOT_DIR;
+  if (gestureOutput) await mkdir(gestureOutput, { recursive: true });
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 1000, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    const url =
+      fixture + `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await waitForDocumentation(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && document.getElementById("root")?.dataset.fixtureInit === "ready" && !!document.querySelector(".review-paged-scroll tr[data-line]")`,
+        ),
+      "production Single File gesture " + layout,
+      30000,
+    );
+    const selector = ".review-paged-scroll";
+    const current = () =>
+      evaluate(
+        `document.querySelector('${selector} [data-flow-current]')?.dataset.reviewFlowPath`,
+      );
+    const first = await current();
+    const snapshot = await evaluate(`(() => {
+      const pane = document.querySelector('${selector}');
+      return {max:pane.scrollHeight-pane.clientHeight, header:pane.closest(".review-paged-sheet").querySelector("[data-review-file-header]").getBoundingClientRect().height};
+    })()`);
+    assert.ok(snapshot.max > 1, JSON.stringify(snapshot));
+    assert.ok(snapshot.header <= 34, JSON.stringify(snapshot));
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      const wheel = (deltaY) => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
+      const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+      pane.scrollTop = pane.scrollHeight-pane.clientHeight-20;
+      wheel(130);
+      pane.scrollTop = pane.scrollHeight-pane.clientHeight;
+      for (const delta of [70,55,45,30,20,12,9,8,12,10,9,8,8,8]) {
+        await wait(16); wheel(delta);
+      }
+      await wait(210);
+      return true;
+    })()`);
+    assert.equal(await current(), first, "fling remains in current file");
+    assert.equal(
+      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
+      false,
+    );
+
+    // Keep pushing while capturing the armed cue. The timer is driven by the
+    // production wheel handler; no CSS/DOM state is manufactured for the image.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      const wheel = (deltaY) => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
+      for (let i=0; i<16; i++) {wheel(8); await new Promise(r=>setTimeout(r,16));}
+      window.edgeFixtureTicker = setInterval(()=>wheel(8), 25);
+      return true;
+    })()`);
+    await until(
+      () =>
+        evaluate(
+          '!!document.querySelector(".review-file-edge-cue[data-armed]")',
+        ),
+      "armed release cue",
+    );
+    assert.equal(await current(), first, "still current before release");
+    const offset = await evaluate(
+      'document.querySelector(".review-paged-sheet").style.getPropertyValue("--review-edge-translation")',
+    );
+    assert.equal(offset, "0 -36px");
+    if (gestureOutput) {
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(gestureOutput, `single-file-release-${layout}.png`),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await evaluate("clearInterval(window.edgeFixtureTicker); true");
+    await until(
+      async () => (await current()) !== first,
+      "release commits next file",
+    );
+    const next = await current();
+    assert.ok(next);
+    assert.equal(
+      await evaluate(`document.querySelector('${selector}').scrollTop`),
+      0,
+    );
+    // Reverse at the top after an armed previous-file push: no navigation.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      const wheel = (deltaY) => pane.dispatchEvent(new WheelEvent("wheel", {deltaY,bubbles:true,cancelable:true}));
+      for (let i=0; i<16; i++) {wheel(-8); await new Promise(r=>setTimeout(r,16));}
+      wheel(8);
+      await new Promise(r=>setTimeout(r,210));
+      return true;
+    })()`);
+    assert.equal(await current(), next, "armed reversal stays in file");
+    assert.equal(
+      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
+      false,
+    );
+    console.log(
+      `Single File production ${layout}: fling stop, armed preview, release, reverse verified`,
+    );
+  }
+
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
     await mkdir(confirmationOutput, { recursive: true });

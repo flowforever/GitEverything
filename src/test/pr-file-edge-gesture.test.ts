@@ -2,193 +2,179 @@ import { expect, it } from "vitest";
 import {
   advanceFileEdgeGesture,
   emptyFileEdgeGesture,
+  FILE_EDGE_IDLE_MS,
   fileEdgePullOffset,
+  releaseFileEdgeGesture,
 } from "@/features/pulls/pr-file-edge-gesture";
 
-function replay(events: [number, number, boolean][]) {
+type Packet = [number, number, boolean, boolean?];
+function replay(events: Packet[]) {
   let state = emptyFileEdgeGesture;
-  return events.map(([now, delta, atEdge]) => {
+  return events.map(([now, delta, atEdge, discrete = false]) => {
     const result = advanceFileEdgeGesture(state, {
       now,
       delta,
       atEdge,
-      discrete: false,
+      discrete,
     });
     state = result.next;
     return result;
   });
 }
-it("cannot page from reaching the edge or from a decaying touchpad tail", () => {
-  const result = replay([
-    [0, 60, false],
-    [30, 53, true],
-    [60, 45, true],
-    [90, 35, true],
-    [120, 22, true],
-    [150, 13, true],
-  ]);
-  expect(result.some((event) => event.cue || event.switchFile)).toBe(false);
-});
-it("switches once after sustained outward input, suppressing inertial carry-over", () => {
-  const result = replay([
-    [0, 44, true],
-    [40, 44, true],
-    [80, 44, true],
-    [120, 44, true],
-    [160, 44, true],
-    [200, 44, true],
-    [240, 44, true],
-  ]);
-  expect(result[0].cue).toBe(false);
-  expect(result[1].cue).toBe(true);
-  expect(result.filter((x) => x.switchFile)).toHaveLength(1);
-});
-it("cancels a cue on reversal or idle gap", () => {
-  const result = replay([
-    [0, -44, true],
-    [40, -44, true],
-    [60, 35, true],
-    [100, 35, true],
-    [220, 35, true],
-  ]);
-  expect(result[1].cue).toBe(true);
-  expect(result[2].cue).toBe(false);
-  expect(result[4].cue).toBe(false);
-  expect(result.some((x) => x.switchFile)).toBe(false);
-});
-it("does not cue or page during shallow momentum decay", () => {
-  const result = replay([
-    [0, 56, false],
-    [30, 53, true],
-    [60, 50, true],
-    [90, 47, true],
-    [120, 44, true],
-    [150, 41, true],
-  ]);
-  expect(result.some((event) => event.cue || event.switchFile)).toBe(false);
-});
-
-it.each([1, -1])("pages with uneven small pixel deltas (%s)", (direction) => {
-  const result = replay(
-    [5, 8, 6, 9, 7, 8, 6, 9, 6, 8, 7, 8, 9, 6, 5, 4, 3].map((delta, tick) => [
-      tick * 16,
-      delta * direction,
-      true,
-    ]),
-  );
-  expect(result[0].switchFile).toBe(false);
-  expect(result.filter((event) => event.switchFile)).toHaveLength(1);
-});
-
-it("accepts a renewed small push after inertial decay without an idle gap", () => {
-  const result = replay([
-    [0, 36, false],
-    [16, 31, true],
-    [32, 26, true],
-    [48, 20, true],
-    [64, 12, true],
-    [80, 5, true],
-    [96, 9, true],
-    [112, 8, true],
-    [128, 9, true],
-    [144, 8, true],
-    [160, 10, true],
-    [176, 9, true],
-    [192, 8, true],
-    [208, 9, true],
-    [224, 8, true],
-    [240, 9, true],
-    [256, 8, true],
-    [272, 9, true],
-    [288, 8, true],
-    [304, 9, true],
-  ]);
-  expect(
-    result.slice(0, 6).some((event) => event.cue || event.switchFile),
-  ).toBe(false);
-  expect(result.slice(6).filter((event) => event.switchFile)).toHaveLength(1);
-});
 
 it.each([1, -1])(
-  "accepts a gradual renewed push before the old tail goes idle (%s)",
+  "locks a fling inside the same file, including a long noisy acceleration (%s)",
   (direction) => {
-    const tail = [30, 21, 13, 7, 4];
-    const nextPush = [5, 6, 7, 8, ...Array<number>(18).fill(8)];
-    const result = replay(
-      [...tail, ...nextPush].map((delta, tick) => [
-        tick * 16,
-        direction * delta,
-        tick > 0,
-      ]),
+    const results = replay([
+      [0, 290 * direction, false],
+      ...Array.from(
+        { length: 35 },
+        (_, i): Packet => [
+          16 * (i + 1),
+          [12, 11, 12, 10, 11, 24][i % 6] * direction,
+          true,
+        ],
+      ),
+    ]);
+    expect(results.some((r) => r.cue || r.next.armed || r.switchFile)).toBe(
+      false,
     );
-    expect(result.slice(0, tail.length).some((event) => event.cue)).toBe(false);
-    expect(result.filter((event) => event.switchFile)).toHaveLength(1);
+    const last = results.at(-1)!.next;
+    expect(releaseFileEdgeGesture(last, last.at + FILE_EDGE_IDLE_MS)).toBe(
+      false,
+    );
   },
 );
 
-it("keeps the cue readable through small fluctuations without paging early", () => {
+it.each([1, -1])(
+  "requires fresh 120px held for at least 180ms and commits on release, not while fingers push (%s)",
+  (direction) => {
+    const results = replay([
+      [0, 50 * direction, false],
+      [120, 10 * direction, true],
+      ...Array.from(
+        { length: 15 },
+        (_, i): Packet => [280 + i * 16, 8 * direction, true],
+      ),
+    ]);
+    expect(results.slice(0, 2).some((r) => r.cue)).toBe(false);
+    expect(results.slice(0, -1).some((r) => r.next.armed)).toBe(false);
+    const last = results.at(-1)!.next;
+    expect(last.distance).toBe(120);
+    expect(last.armed).toBe(true);
+    expect(results.some((r) => r.switchFile)).toBe(false);
+    expect(releaseFileEdgeGesture(last, last.at + 159)).toBe(false);
+    expect(releaseFileEdgeGesture(last, last.at + 160)).toBe(true);
+  },
+);
+
+it("does not arm for distance alone or duration alone", () => {
+  const fast = replay([
+    [0, 50, true],
+    [20, 50, true],
+    [40, 50, true],
+  ]);
+  expect(fast.at(-1)!.next.armed).toBe(false);
+  const slow = replay(
+    Array.from({ length: 18 }, (_, i): Packet => [16 * i, 5, true]),
+  );
+  expect(slow.at(-1)!.next.armed).toBe(false);
+});
+
+it("ignores a decelerating fling beginning at the boundary", () => {
   const result = replay(
-    [5, 8, 6, 9, 7, 8, 6, 9, 6, 8, 7, 8, 9, 6].map((delta, tick) => [
-      tick * 16,
+    [60, 55, 48, 42, 38, 25, 14, 8, 5, 3, 2, 2, 2].map((delta, i) => [
+      i * 16,
       delta,
       true,
     ]),
   );
-  expect(result.slice(1, 12).every((event) => event.cue)).toBe(true);
-  expect(result.slice(0, 12).some((event) => event.switchFile)).toBe(false);
-  expect(result[12].switchFile).toBe(true);
+  expect(result.at(-1)!.next.blocked).toBe(true);
+  expect(result.some((r) => r.next.armed || r.switchFile)).toBe(false);
 });
 
 it.each([1, -1])(
-  "ignores a long noisy coast after reaching either edge (%s)",
+  "cancels even an armed gesture on reversal or entering another scroll range (%s)",
+  (direction) => {
+    const events: Packet[] = Array.from({ length: 16 }, (_, i) => [
+      16 * i,
+      8 * direction,
+      true,
+    ]);
+    const reversed = replay([
+      ...events,
+      [250, -8 * direction, true],
+      [265, 30 * direction, true],
+    ]);
+    expect(reversed[15].next.armed).toBe(true);
+    expect(reversed.slice(16).every((r) => !r.cue && r.next.blocked)).toBe(
+      true,
+    );
+    expect(releaseFileEdgeGesture(reversed.at(-1)!.next, 425)).toBe(false);
+    const moved = replay([...events, [250, 8 * direction, false]]);
+    expect(moved.at(-1)!.next.blocked).toBe(true);
+  },
+);
+
+it("keeps a release arm through harmless decay and subpixel sign noise", () => {
+  const events: Packet[] = Array.from({ length: 16 }, (_, i) => [
+    16 * i,
+    8,
+    true,
+  ]);
+  const result = replay([
+    ...events,
+    [248, -0.5, true],
+    [256, 7, true],
+    [272, 5, true],
+    [288, 3, true],
+  ]);
+  expect(result.slice(15).every((r) => r.cue && r.next.armed)).toBe(true);
+  expect(releaseFileEdgeGesture(result.at(-1)!.next, 448)).toBe(true);
+});
+
+it.each([1, -1])(
+  "discrete wheel switches when three notches span 180ms and consumes the rest of the burst (%s)",
   (direction) => {
     const result = replay([
-      [0, direction * 22, false],
-      ...Array.from({ length: 30 }, (_, i): [number, number, boolean] => [
-        (i + 1) * 16,
-        direction * [12, 11, 12, 10, 11][i % 5],
-        true,
-      ]),
+      [0, 16 * direction, true, true],
+      [90, 16 * direction, true, true],
+      [180, 16 * direction, true, true],
+      [245, 16 * direction, true, true],
+      [300, -16 * direction, true, true],
     ]);
-    expect(result.some((event) => event.cue || event.switchFile)).toBe(false);
-  },
-);
-
-it.each([1, -1])(
-  "keeps the pull stable through small sign noise and decay (%s)",
-  (direction) => {
-    const result = replay(
-      [20, 21, -0.5, 19, 16, 13, 11, 16, 11, 2, 10].map((delta, tick) => [
-        tick * 16,
-        delta * direction,
-        true,
-      ]),
-    );
-    expect(result.slice(1).every((event) => event.cue)).toBe(true);
-    expect(result[2].next.distance).toBe(result[1].next.distance);
-    expect(result[8].next.distance).toBe(result[6].next.distance);
-    expect(result.some((event) => event.switchFile)).toBe(false);
-  },
-);
-
-it("counts 80 fresh pixels after the user pauses and pushes again", () => {
-  const result = replay([
-    [0, 290, false],
-    [24, 11, true],
-    ...Array.from({ length: 16 }, (_, i): [number, number, boolean] => [
-      160 + i * 16,
-      5,
+    expect(result.map((r) => r.switchFile)).toEqual([
+      false,
+      false,
       true,
-    ]),
+      false,
+      false,
+    ]);
+    expect(releaseFileEdgeGesture(result[2].next, 340)).toBe(false);
+  },
+);
+
+it("does not page a discrete fast burst from inside or a three-notch burst under 180ms", () => {
+  const initial = replay([
+    [0, 16, false, true],
+    [90, 16, true, true],
+    [180, 16, true, true],
+    [270, 16, true, true],
   ]);
-  expect(result.slice(0, -1).every((event) => !event.switchFile)).toBe(true);
-  expect(result.at(-1)?.switchFile).toBe(true);
+  expect(initial.some((r) => r.switchFile || r.cue)).toBe(false);
+  const fast = replay([
+    [0, 16, true, true],
+    [50, 16, true, true],
+    [100, 16, true, true],
+  ]);
+  expect(fast.some((r) => r.switchFile)).toBe(false);
 });
-it("pulls down at the top, lifts the bottom, and caps movement at 20 pixels", () => {
+
+it("pulls down at the top, lifts the bottom, and caps movement at 36 pixels", () => {
   expect(fileEdgePullOffset(-1, 0)).toBe(0);
   expect(fileEdgePullOffset(1, 24)).toBeLessThan(0);
-  expect(fileEdgePullOffset(1, 24)).toBeGreaterThan(-20);
-  expect(fileEdgePullOffset(1, 80)).toBe(-20);
-  expect(fileEdgePullOffset(-1, 80)).toBe(20);
-  expect(fileEdgePullOffset(-1, 150)).toBe(20);
+  expect(fileEdgePullOffset(1, 24)).toBeGreaterThan(-36);
+  expect(fileEdgePullOffset(1, 120)).toBe(-36);
+  expect(fileEdgePullOffset(-1, 120)).toBe(36);
+  expect(fileEdgePullOffset(-1, 150)).toBe(36);
 });

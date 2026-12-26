@@ -983,7 +983,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .review-paged-sheet {
     translate: var(--review-edge-translation, none);
-    transition: translate 165ms cubic-bezier(0.22, 0.7, 0.25, 1);
+    transition: translate 200ms cubic-bezier(0.22, 0.7, 0.25, 1);
   }
   .review-paged-sheet[data-edge-pulling],
   .review-paged-sheet[data-edge-entering] {
@@ -1023,10 +1023,11 @@
   max-inline-size: min(90%, 31rem);
   transform: translateX(-50%);
   padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--ge-glass-edge, var(--border));
+  border-radius: var(--ge-panel-radius, 12px);
   z-index: 4;
   background: var(--review-panel);
+  box-shadow: var(--ge-glass-shadow);
   color: var(--foreground);
   font-size: 0.6875rem;
   pointer-events: none;
@@ -1035,6 +1036,11 @@
 .review-file-edge-cue > :first-child {
   flex: none;
   color: var(--muted-foreground);
+}
+
+.review-file-edge-cue[data-armed] > :first-child {
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .review-file-edge-cue[data-direction="-1"] {

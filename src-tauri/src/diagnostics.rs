@@ -85,6 +85,9 @@ pub enum DiagnosticEvent {
     WorkOverviewApiFailed,
     RepositoryScopeStarted,
     RepositoryScopeSelected,
+    FileEdgePushStarted,
+    FileEdgeSwitchRequested,
+    FileEdgeCancelled,
     FileHeightSingleStarted,
     FileHeightContinuousStarted,
     FileHeightSaved,
@@ -286,6 +289,9 @@ impl DiagnosticEvent {
             Self::WorkOverviewApiFailed => "work_overview.api_failed",
             Self::RepositoryScopeStarted => "repository.scope_started",
             Self::RepositoryScopeSelected => "repository.scope_selected",
+            Self::FileEdgePushStarted => "file_edge.push_started",
+            Self::FileEdgeSwitchRequested => "file_edge.switch_requested",
+            Self::FileEdgeCancelled => "file_edge.cancelled",
             Self::FileHeightSingleStarted => "file_height.single_started",
             Self::FileHeightContinuousStarted => "file_height.continuous_started",
             Self::FileHeightSaved => "file_height.saved",
@@ -939,6 +945,24 @@ mod tests {
         assert!(serde_json::from_value::<DiagnosticEvent>(
             serde_json::json!({"all_worktrees_filter_applied": {"query": "private"}})
         ).is_err());
+    }
+
+    #[test]
+    fn file_edge_report_has_only_allowlisted_codes() {
+        let codes = [
+            ("file_edge_push_started", "file_edge.push_started"),
+            ("file_edge_switch_requested", "file_edge.switch_requested"),
+            ("file_edge_cancelled", "file_edge.cancelled"),
+        ];
+        let records: Vec<_> = codes.iter().map(|(code, _)| Record {
+            at: NOW,
+            event: serde_json::from_value(serde_json::json!(code)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.107", NOW - 1, NOW, NOW).unwrap();
+        for (code, rendered) in codes {
+            assert!(report.contains(rendered));
+            assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(code): {"path": "private"}})).is_err());
+        }
     }
 
     #[test]

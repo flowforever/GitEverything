@@ -112,6 +112,7 @@ export const zhCN = {
   "Read-only preview": "只读预览",
   "File changes": "文件更改",
   "Next file": "下一个文件",
+  "Release to switch": "松手切换文件",
   "Previous file": "上一个文件",
   "Next change": "下一处改动",
   "Previous change": "上一处改动",
@@ -122,8 +123,8 @@ export const zhCN = {
   "Fit file height": "按内容调整高度",
   "Single file": "单文件",
   "Continuous files": "连续文件",
-  "Single file — Scroll within this file. Continue at an edge to switch files.":
-    "单文件：在当前文件内滚动，在边缘继续滚动可切换文件。",
+  "Single file — Scroll within this file. Pause at an edge, then push and release to switch files.":
+    "单文件：滚动当前文件。在边缘停顿，再向外滑动并松手切换文件。",
   "Continuous files — Scroll all files continuously, each file fits its content.":
     "连续文件：连续滚动所有文件，每个文件按内容调整高度。",
   "Temporary preview": "临时预览",

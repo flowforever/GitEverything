@@ -274,10 +274,13 @@ it("uses shared file paging and retains Full file independently for index and wo
   expect(within(header).getByText("Staged")).toBeVisible();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   try {
-    for (const delta of [5, 8, 6, 9, 7, 8, 6, 9, 6, 8, 7, 8, 9, 6]) {
+    for (const delta of Array<number>(16).fill(8)) {
       fireEvent.wheel(viewer, { deltaY: delta });
       act(() => vi.advanceTimersByTime(16));
     }
+    expect(useUiStore.getState().selectedFile).toEqual(staged);
+    expect(screen.getByText("Release to switch")).toBeVisible();
+    act(() => vi.advanceTimersByTime(160));
     expect(useUiStore.getState().selectedFile).toEqual(unstaged);
   } finally {
     vi.useRealTimers();
