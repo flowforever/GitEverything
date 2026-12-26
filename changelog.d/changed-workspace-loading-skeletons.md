@@ -1,0 +1,2 @@
+- Match the current Apple-inspired workspace and section geometry while MR details, repository panels, My Works and Repositories load. Neutral placeholders avoid misleading merge status, actions, counts or diff content.
+- Keep the Repositories search field stationary while typing by moving keyboard guidance to its tooltip and accessible description.

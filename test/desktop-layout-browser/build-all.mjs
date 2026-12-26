@@ -14,11 +14,14 @@ await build({
     emptyOutDir: true,
     copyPublicDir: false,
     rolldownOptions: {
-      input: [
-        "test/desktop-layout-browser/fixture.html",
-        "test/apple-repo-browser/fixture.html",
-        "test/apple-review-browser/fixture.html",
-      ].map((entry) => path.resolve(entry)),
+      // Vite merges the production tray's named HTML entries with these
+      // named entries. Mixing an array with the production object inserts
+      // that object into the array, which Rolldown cannot accept.
+      input: {
+        desktopFixture: path.resolve("test/desktop-layout-browser/fixture.html"),
+        repoFixture: path.resolve("test/apple-repo-browser/fixture.html"),
+        reviewFixture: path.resolve("test/apple-review-browser/fixture.html"),
+      },
     },
   },
 });

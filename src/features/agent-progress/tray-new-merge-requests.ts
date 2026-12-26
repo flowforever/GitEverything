@@ -12,6 +12,7 @@ export interface TrayMergeRequest {
   author: string | null;
   number: number;
   createdAt: number;
+  isDraft: boolean;
 }
 
 /** Prefer My Work when the same GitLab MR occurs in both queues. */
@@ -52,6 +53,7 @@ export function trayNewMergeRequests(
         author: item.authorLogin?.trim() || null,
         number: item.number,
         createdAt,
+        isDraft: item.isDraft,
       });
       used.add(key);
       if (rows.length === PER_QUEUE_LIMIT) break;

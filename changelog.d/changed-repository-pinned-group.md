@@ -1,0 +1,1 @@
+- Pinned repositories now appear once in a collapsible group at the top of both Grid and List, with shared remembered collapse state and live activity, instead of a separate filter.

@@ -4,6 +4,7 @@ import {
   gitFetchObjects,
   gitRemoveWorktree,
   gitReviewWorktree,
+  readAgentCommands,
 } from "@/lib/git/api";
 import { toastError } from "@/lib/toast";
 import { cancelAgentReview, providerKind, runAgentReview } from "./agent";
@@ -22,6 +23,8 @@ export interface CliStreamOpts {
    *  runs in a detached review worktree pinned at this commit, so it reads the PR's
    *  files instead of the user's current branch. Released when the run settles. */
   headSha?: string;
+  strictReviewHead?: boolean;
+  reviewSkill?: { name: string; scope?: "project" | "global" };
   setText: (text: string) => void;
   setStatus: (status: string) => void;
   registerId: (id: string) => void;
@@ -70,6 +73,8 @@ export async function runCliStream({
   prompt,
   repoPath,
   headSha,
+  strictReviewHead,
+  reviewSkill,
   setText,
   setStatus,
   registerId,
@@ -93,19 +98,47 @@ export async function runCliStream({
   // commit so it reads the PR's files, not the user's current branch. The backend
   // hands out one reused per-repo worktree, and a throwaway mint when another
   // review already holds it.
+  if (
+    strictReviewHead &&
+    (!headSha || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(headSha))
+  )
+    throw new Error("Exact review revision unavailable.");
   let cwd = repoPath;
   let worktree: string | null = null;
-  if (ai.cliRepoAware && headSha) {
+  if ((ai.cliRepoAware || strictReviewHead) && headSha) {
     setStatus("Preparing review workspace…");
     // A remote PR head (fork / pushed elsewhere) may not be a local object, so
     // best-effort fetch it first — otherwise the worktree can't pin it and the
     // agent silently falls back to the user's checked-out branch.
     await gitFetchObjects(repoPath, [headSha]).catch(() => undefined);
-    worktree = await gitReviewWorktree(repoPath, headSha).catch(() => null);
+    worktree = await gitReviewWorktree(
+      repoPath,
+      headSha,
+      strictReviewHead,
+    ).catch(() => null);
     if (worktree) cwd = worktree;
+    else if (strictReviewHead)
+      throw new Error(
+        "Could not prepare the exact review revision. Retry after fetching the MR head.",
+      );
   }
 
   try {
+    if (reviewSkill) {
+      const installed = await readAgentCommands(cwd, kind);
+      if (
+        !installed.some(
+          (row) =>
+            row.kind === "skill" &&
+            row.name === reviewSkill.name &&
+            row.scope === reviewSkill.scope,
+        )
+      ) {
+        throw new Error(
+          "The selected skill is unavailable in the exact review checkout. Install it for this provider or select another skill.",
+        );
+      }
+    }
     await new Promise<void>((resolve, reject) => {
       const run = createCliSettle({ setText, setStatus });
       const settle = (outcome: CliSettleOutcome | null) => {
@@ -168,6 +201,8 @@ export interface StreamAiOpts {
   repoPath: string;
   /** PR head SHA for a CLI repo-aware worktree; omit for non-PR flows. */
   headSha?: string;
+  strictReviewHead?: boolean;
+  reviewSkill?: { name: string; scope?: "project" | "global" };
   /** Attach GitDesktop's own read-only MCP server to the run (reviews only); omitted by
    *  non-review callers (Debug with AI, generation). */
   mcpSelf?: boolean;
@@ -222,6 +257,8 @@ export async function streamAi({
   prompt,
   repoPath,
   headSha,
+  strictReviewHead,
+  reviewSkill,
   mcpSelf,
   timeoutSecs,
   timeoutConfigurable,
@@ -243,6 +280,8 @@ export async function streamAi({
       prompt,
       repoPath,
       headSha,
+      strictReviewHead,
+      reviewSkill,
       mcpSelf,
       timeoutSecs,
       timeoutConfigurable,

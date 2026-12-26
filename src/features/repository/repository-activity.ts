@@ -50,10 +50,10 @@ export function repositorySections<
     )
     .flatMap((event) => {
       const repo = local.get(event.repoPath);
-      return repo ? [repo] : [];
+      return repo && repo.pinned !== true ? [repo] : [];
     });
-  const pinned = repos.filter(
-    (repo) => repo.pinned === true && !latest.has(repo.path),
-  );
+  // Pinned takes precedence over recent activity, but latest still supplies
+  // live edit status to its card or row.
+  const pinned = repos.filter((repo) => repo.pinned === true);
   return { recent, pinned, latest };
 }

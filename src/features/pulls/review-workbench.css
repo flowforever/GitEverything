@@ -792,6 +792,7 @@
   background: var(--review-base);
 }
 .review-continuous-flow[data-follow-content="true"] {
+  overflow-anchor: none;
   background: var(--review-raised);
 }
 .review-continuous-flow[data-follow-content="true"]
@@ -807,6 +808,12 @@
 }
 .review-continuous-flow[data-follow-content="true"] .review-continuous-card {
   min-block-size: 0;
+}
+.review-continuous-flow[data-follow-content="true"]
+  .review-continuous-card[data-review-flow-body="false"],
+.review-continuous-flow[data-follow-content="true"]
+  .review-continuous-card:has([data-review-file-loading]) {
+  min-block-size: var(--review-flow-placeholder, 200px);
 }
 .review-continuous-file-header {
   position: sticky;
@@ -1061,4 +1068,39 @@
 .ge-detail-row > .review-workbench-diff {
   border-radius: var(--ge-panel-radius);
   overflow: clip;
+}
+
+/* Loading uses the live review geometry with neutral non-interactive blocks.
+   The actual requested section remains visually identified. */
+[data-review-loading-nav] .review-workbench-tab[aria-pressed="true"] {
+  opacity: 1;
+}
+.ge-loading-conversation-card,
+.ge-loading-commit-panel,
+.ge-loading-conversation-composer {
+  background: var(--review-panel, var(--ge-surface));
+  border-radius: var(--ge-panel-radius, 12px);
+}
+.ge-loading-conversation-card {
+  padding: 12px 16px;
+}
+.ge-loading-conversation-composer {
+  margin: 0 8px 8px;
+}
+[data-loading-rail-collapsed] + main [data-diff-path-row] {
+  padding-inline-start: 38px;
+}
+
+[data-loading-rail-collapsed] + main [data-diff-path-row]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: 7px;
+  width: 17px;
+  height: 17px;
+  border-radius: var(--ge-control-radius);
+  background: color-mix(in oklab, var(--foreground) 10%, var(--ge-surface));
+}
+[data-loading-rail-collapsed] + main [data-diff-path-row] {
+  position: relative;
 }

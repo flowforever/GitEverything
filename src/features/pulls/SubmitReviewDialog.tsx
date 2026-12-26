@@ -32,6 +32,7 @@ import {
   useClearReviewDrafts,
   useReviewDrafts,
 } from "@/lib/pulls/review-drafts";
+import { expectedReviewRefs } from "@/lib/pulls/review-workbench";
 import { errorMessage } from "@/lib/tauri/invoke";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -94,7 +95,11 @@ export function SubmitReviewDialog({
   caps,
   remoteLabel,
   lens,
+  aiReviewComparisonKey,
+  aiReviewHeadSha,
 }: {
+  aiReviewComparisonKey?: string;
+  aiReviewHeadSha?: string;
   repoPath: string;
   number: number;
   open: boolean;
@@ -129,6 +134,13 @@ export function SubmitReviewDialog({
   }, []);
 
   const draftList = drafts.data ?? [];
+  const staleAiDraft = draftList.some(
+    (draft) =>
+      draft.aiReviewAnchor &&
+      (!expectedReviewRefs(aiReviewComparisonKey) ||
+        draft.aiReviewAnchor.comparisonKey !== aiReviewComparisonKey ||
+        draft.aiReviewAnchor.headSha !== aiReviewHeadSha),
+  );
   const count = draftList.length;
   // Clamp to a verdict whose radio is actually offered: a stale
   // `approve`/`request_changes` (e.g. caps changed while the dialog was closed,
@@ -191,7 +203,8 @@ export function SubmitReviewDialog({
   }
 
   async function submit() {
-    if (summaryMissing || submitHeld || refuseWhileOffline()) return;
+    if (staleAiDraft || summaryMissing || submitHeld || refuseWhileOffline())
+      return;
     setError(null);
     const comments: DraftCommentIn[] = draftList.map((d) => ({
       path: d.path,
@@ -199,6 +212,13 @@ export function SubmitReviewDialog({
       side: d.side,
       ...(d.startLine ? { startLine: d.startLine } : {}),
       body: d.body,
+      ...(d.aiReviewAnchor
+        ? {
+            aiReviewExpectedRefs: expectedReviewRefs(
+              d.aiReviewAnchor.comparisonKey,
+            ),
+          }
+        : {}),
     }));
     let result: Awaited<ReturnType<typeof submitReview.mutateAsync>>;
     try {
@@ -252,6 +272,12 @@ export function SubmitReviewDialog({
         </DialogHeader>
 
         <div className={cn(DIALOG_SCROLL_X_HIDDEN, "min-w-0 space-y-3")}>
+          {staleAiDraft && (
+            <p className="text-warning text-xs">
+              An AI finding draft belongs to an older comparison. Discard or
+              recreate it before submitting.
+            </p>
+          )}
           <RadioGroup
             aria-label="Review verdict"
             value={effectiveVerdict}
@@ -313,11 +339,15 @@ export function SubmitReviewDialog({
             Cancel
           </DisabledReasonButton>
           <DisabledReasonButton
-            disabled={summaryMissing || submitHeld || !!offlineHold}
+            disabled={
+              staleAiDraft || summaryMissing || submitHeld || !!offlineHold
+            }
             // The running submit outranks the offline hold; giving it a reason
             // keeps the button aria-disabled through either flip.
             reason={(() => {
               switch (true) {
+                case staleAiDraft:
+                  return "An AI finding draft belongs to an older comparison. Discard or recreate it before submitting.";
                 case summaryMissing:
                   return "A summary is required to request changes.";
                 case submitInFlight:

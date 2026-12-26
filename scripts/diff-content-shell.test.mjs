@@ -320,6 +320,23 @@ export function diffShellViolations(surfaceRaw, imageRaw, rowRaw) {
       ),
     "the landing body maps busy onto aria-busy",
   );
+  const loadingRowsDecl = /\bconst\s+loadingRows\s*=\s*\(/g;
+  loadingRowsDecl.lastIndex = body.open;
+  const loadingRowsMatch = loadingRowsDecl.exec(masked);
+  const loadingRowsOpen =
+    loadingRowsMatch === null
+      ? -1
+      : loadingRowsMatch.index + loadingRowsMatch[0].length - 1;
+  const loadingRowsClose =
+    loadingRowsOpen < 0 ? -1 : matchBrace(masked, loadingRowsOpen);
+  need(
+    loadingRowsClose > loadingRowsOpen &&
+      loadingRowsClose < body.close &&
+      /<LoadingCodeRows\b/.test(
+        masked.slice(loadingRowsOpen, loadingRowsClose),
+      ),
+    "the busy loading arms share real code-row placeholders",
+  );
   const pendingArm = /\bif\s*\(\s*isPending\s*\)\s*\{/g;
   pendingArm.lastIndex = body.open;
   const pa = pendingArm.exec(masked);
@@ -328,7 +345,9 @@ export function diffShellViolations(surfaceRaw, imageRaw, rowRaw) {
   const paClose = paOpen < 0 ? -1 : matchBrace(masked, paOpen);
   need(
     paClose > paOpen &&
-      flat(masked.slice(paOpen, paClose)).includes(":landing(null,true)"),
+      flat(masked.slice(paOpen, paClose)).includes(
+        ":landing(loadingRows,true)",
+      ),
     "the blank pending body is busy",
   );
   const staleArm = /\bif\s*\(\s*retainedOther\s*\)/g;
@@ -338,7 +357,7 @@ export function diffShellViolations(surfaceRaw, imageRaw, rowRaw) {
     sa !== null &&
       sa.index < body.close &&
       flat(masked.slice(sa.index, sa.index + 120)).startsWith(
-        "if(retainedOther)returnshell(landing(null,true));",
+        "if(retainedOther)returnshell(landing(loadingRows,true));",
       ),
     "the stale-path body is busy",
   );
@@ -581,7 +600,7 @@ export function diffShellViolations(surfaceRaw, imageRaw, rowRaw) {
     ],
     [
       captureAt(
-        String.raw`${CONTENTS}(?<child><MarkdownDocPreview\b)`,
+        String.raw`${CONTENTS}<div\s+ref=\{requestMarkdownRaw\}\s+data-diff-file-path=\{filePath\}\s+data-diff-head-sha=\{anchorCommit\}\s+data-markdown-source-mode="preview"\s*>\s*(?<child><MarkdownDocPreview\b)`,
         "<MarkdownDocPreview",
       ),
       "the Preview body renders inside a capture node",
@@ -709,7 +728,7 @@ test("diff shell: negative controls trip the pin named beside them", () => {
   caught(
     swap(
       surface,
-      "if (retainedOther) return shell(landing(null, true));",
+      "if (retainedOther) return shell(landing(loadingRows, true));",
       "if (retainedOther) return null;",
     ),
     image,
@@ -777,12 +796,21 @@ test("diff shell: negative controls trip the pin named beside them", () => {
     ),
     "ImageDiff neither imports nor renders PathText",
   );
+  caught(
+    swap(
+      surface,
+      '<LoadingCodeRows split={viewMode.effective === "split"} />',
+      "<span />",
+    ),
+    image,
+    "the busy loading arms share real code-row placeholders",
+  );
   // The blank bodies losing their busy state.
   caught(
     swap(
       surface,
-      "if (retainedOther) return shell(landing(null, true));",
-      "if (retainedOther) return shell(landing(null));",
+      "if (retainedOther) return shell(landing(loadingRows, true));",
+      "if (retainedOther) return shell(landing(loadingRows));",
     ),
     image,
     "the stale-path body is busy",
@@ -810,7 +838,7 @@ test("diff shell: negative controls trip the pin named beside them", () => {
     "the settle report waits out a retained answer",
   );
   caught(
-    swap(surface, ": landing(null, true),", ": landing(null),"),
+    swap(surface, ": landing(loadingRows, true),", ": landing(loadingRows),"),
     image,
     "the blank pending body is busy",
   );
@@ -1034,7 +1062,7 @@ test("diff shell: negative controls trip the pin named beside them", () => {
   caught(
     unref(
       surface,
-      '<span className="contents" ref={captureHeldRef}>\n            <MarkdownDocPreview',
+      '<span className="contents" ref={captureHeldRef}>\n            <div\n              ref={requestMarkdownRaw}',
     ),
     image,
     "eight capture nodes carry captureHeldRef",
@@ -1056,7 +1084,7 @@ test("diff shell: negative controls trip the pin named beside them", () => {
     swap(
       unref(
         surface,
-        '<span className="contents" ref={captureHeldRef}>\n            <MarkdownDocPreview',
+        '<span className="contents" ref={captureHeldRef}>\n            <div\n              ref={requestMarkdownRaw}',
       ),
       '<InfoNote className="shrink-0">',
       '<InfoNote ref={captureHeldRef} className="shrink-0">',
@@ -1190,13 +1218,13 @@ test("diff shell: negative controls trip the pin named beside them", () => {
   for (const [arm, from, to] of [
     [
       "pending",
-      "        : landing(null, true),\n    );",
-      "        : landing(null, true),\n      notice,\n    );",
+      "        : landing(loadingRows, true),\n    );",
+      "        : landing(loadingRows, true),\n      notice,\n    );",
     ],
     [
       "stale-path",
-      "return shell(landing(null, true));",
-      "return shell(landing(null, true), notice);",
+      "return shell(landing(loadingRows, true));",
+      "return shell(landing(loadingRows, true), notice);",
     ],
     [
       "no-data",

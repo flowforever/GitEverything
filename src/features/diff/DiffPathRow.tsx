@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, type Ref, useContext } from "react";
 import { createPortal } from "react-dom";
+import { LoadingCodeRows } from "@/components/workspace-loading";
 import { DiffFilePath } from "./DiffFilePath";
 import "./diff-toolbar.css";
 
@@ -83,7 +84,12 @@ export function DiffPaneFallback({ filePath }: { filePath: string }) {
       <span role="status" className="sr-only">
         Loading the diff…
       </span>
-      <div aria-busy className="min-h-0 flex-1" />
+      <div
+        aria-busy
+        className="ge-loading-deferred min-h-0 flex-1 overflow-hidden"
+      >
+        <LoadingCodeRows />
+      </div>
     </div>
   );
 }

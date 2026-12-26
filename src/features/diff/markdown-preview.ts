@@ -11,9 +11,10 @@ export const MARKDOWN_SOURCE_REQUEST = "gd-markdown-source-request";
 
 /** Explicit line navigation needs the raw source, even if Preview is the default. */
 export function requestMarkdownSourceForLine(marker: HTMLElement): boolean {
-  const preview = marker.querySelector<HTMLElement>(
-    '[data-markdown-source-mode="preview"]',
-  );
+  const selector = '[data-markdown-source-mode="preview"]';
+  const preview = marker.matches(selector)
+    ? marker
+    : marker.querySelector<HTMLElement>(selector);
   if (!preview) return false;
   preview.dispatchEvent(new Event(MARKDOWN_SOURCE_REQUEST));
   return true;

@@ -1,0 +1,188 @@
+.review-center {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--ge-shell);
+}
+.review-center-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.review-center-card {
+  background: var(--ge-surface);
+  border-radius: var(--ge-panel-radius, 12px);
+  padding: 15px 17px;
+  min-width: 0;
+}
+.review-center-quick,
+.review-center-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-center-subheading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.review-center-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ge-line);
+}
+.review-center-row:last-child {
+  border-bottom: 0;
+}
+.review-center-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+.review-center-tag {
+  background: var(--ge-subtle);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  text-transform: none;
+  font-weight: 400;
+}
+.review-center-note {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  padding: 5px 0;
+}
+.review-center-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--ge-subtle);
+  padding: 10px;
+  border-radius: 9px;
+}
+.review-center-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--ge-subtle);
+}
+.review-center-metric strong {
+  font-size: 24px;
+}
+.review-center-metric small {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.review-finding-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.4;
+  border-radius: 5px;
+  padding: 3px 8px;
+  background: var(--ge-subtle);
+  flex-shrink: 0;
+}
+[data-review-severity="high"] {
+  color: var(--destructive);
+}
+[data-review-severity="medium"] {
+  color: var(--warning);
+}
+[data-review-severity="low"] {
+  color: var(--muted-foreground);
+}
+.review-finding-badge[data-review-severity="high"] {
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+}
+.review-finding-badge[data-review-severity="medium"] {
+  background: color-mix(in oklab, var(--warning) 12%, transparent);
+}
+.review-finding-link:not(:disabled):hover {
+  background: var(--ge-subtle);
+  border-radius: 7px;
+}
+.review-finding-link:disabled {
+  cursor: default;
+}
+.review-center-table th {
+  text-align: left;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  background: var(--ge-subtle);
+  padding: 7px 9px;
+}
+.review-center-table td {
+  border-bottom: 1px solid var(--ge-line);
+  padding: 6px 9px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.review-center-table tr:last-child td {
+  border-bottom: 0;
+}
+.review-center-history {
+  margin-top: 12px;
+}
+.review-inline-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--ge-surface) 96%, var(--primary));
+  border: 1px solid color-mix(in oklab, var(--primary) 24%, transparent);
+}
+.review-findings-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 250px;
+  min-width: 220px;
+  flex-shrink: 0;
+  min-height: 0;
+  margin: 0 4px 4px;
+  padding: 12px;
+  background: var(--ge-surface);
+  border-radius: var(--ge-panel-radius, 12px);
+}
+.review-finding-side-row {
+  padding: 9px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.review-finding-side-row[data-selected],
+.review-finding-side-row:hover {
+  background: color-mix(in oklab, var(--primary) 10%, var(--ge-surface));
+}
+.review-center-advanced {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--ge-line);
+}
+@container (max-width: 790px) {
+  .review-center-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

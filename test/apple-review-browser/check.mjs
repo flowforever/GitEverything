@@ -8,6 +8,12 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { verifyGlassMove } from "../glass-motion-probe.mjs";
+import {
+  assertSemanticDiff,
+  diffSemanticProbe,
+  neutralSurfaceProbe,
+} from "../theme-surface-probe.mjs";
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-review-layout-"));
 // A persistent output directory makes it possible to reuse a successful
@@ -156,6 +162,59 @@ try {
     return result.value;
   }
 
+  for (const [layout, theme, width] of [
+    ["vertical", "light", 1440],
+    ["compact", "dark", 1024],
+    ["horizontal", "dark", 1440],
+  ]) {
+    const url =
+      fixture + `?docs=1&mode=conversation&layout=${layout}&theme=${theme}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector('[data-glass-group="review"][data-glass-ready]') && !!document.querySelector('.review-conversation-content') && !document.querySelector('[data-review-loading-nav]')`,
+        ),
+      "MR glass fixture",
+      30000,
+    );
+    await verifyGlassMove({
+      evaluate,
+      send,
+      until,
+      group: "review",
+      selector: '[data-review-section="commits"]',
+      active: '.review-workbench-tab[aria-pressed="true"]',
+      target: '[data-review-section="commits"]',
+      name: `review-${layout}-${theme}`,
+    });
+    await verifyGlassMove({
+      evaluate,
+      send,
+      until,
+      group: "review",
+      selector: '[data-review-section="files"]',
+      active: '.review-workbench-tab[aria-pressed="true"]',
+      target: '[data-review-section="files"]',
+      name: `review-files-${layout}-${theme}`,
+    });
+    await verifyGlassMove({
+      evaluate,
+      send,
+      until,
+      group: "review",
+      selector: '[data-review-section="conversation"]',
+      active: '.review-workbench-tab[aria-pressed="true"]',
+      target: '[data-review-section="conversation"]',
+      name: `review-return-${layout}-${theme}`,
+    });
+  }
   const measure = `(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
     const rail = document.querySelector(".ge-file-list-toolbar");
@@ -814,6 +873,116 @@ try {
     );
     await shot("pinned-files");
   }
+  // Hold an actual production MR-detail read, then let that exact read settle.
+  // No fixture-only skeletons or fake status/action DOM.
+  const loadingOutput = process.env.GE_LOADING_SCREENSHOTS;
+  if (loadingOutput) await mkdir(loadingOutput, { recursive: true });
+  for (const [
+    mode,
+    layout,
+    theme,
+    section,
+    width,
+    height,
+    white,
+    collapsed,
+  ] of [
+    [
+      "conversation",
+      "vertical",
+      "light",
+      "conversation",
+      1440,
+      900,
+      false,
+      false,
+    ],
+    ["commits", "compact", "dark", "commits", 1024, 768, false, false],
+    ["design-diff", "vertical", "light", "files", 1440, 900, true, false],
+    ["review-center", "compact", "dark", "review", 1024, 768, false, false],
+    ["design-diff", "horizontal", "light", "files", 1024, 768, false, true],
+    ["detached", "horizontal", "dark", "conversation", 1024, 768, false, false],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const url =
+      fixture +
+      `?docs=1&loading=1&mode=${mode}&layout=${layout}&theme=${theme}${white ? "&palette=light-white" : ""}${collapsed ? "&collapsed-file-list" : ""}`;
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-review-loading-section="${section}"]') && !!document.querySelector('[data-review-loading-nav]')`,
+        ),
+      "actual pending review " + section,
+      30000,
+    );
+    await delay(220);
+    const readGeometry = () =>
+      evaluate(`(() => {
+      const nav=document.querySelector(".review-workbench-nav"); const r=nav.getBoundingClientRect();
+      const pane=document.querySelector(".review-workbench-diff"); const p=pane?.getBoundingClientRect();
+      return {nav:{x:r.x,y:r.y,w:r.width,h:r.height}, pane:p?{x:p.x,w:p.width}:null};
+    })()`);
+    const before = await readGeometry();
+    const safety = await evaluate(`(() => {
+      const root=document.querySelector("[data-review-loading-section]");
+      const nav=document.querySelector("[data-review-loading-nav]");
+      return {busy:root.closest("[aria-busy=true]")!==null, tabs:[...nav.querySelectorAll("[data-review-section]")].length, disabled:[...nav.querySelectorAll("[data-review-section]")].every(b=>b.disabled), unsafe:root.querySelectorAll("button,input,textarea,[role=button],[data-slot=badge]").length, fake:/Pipeline passed|Merge request open|Ready for review|Convert to draft/i.test(root.innerText), white:document.documentElement.hasAttribute("data-white-workspace")};
+    })()`);
+    assert.ok(
+      safety.busy &&
+        safety.tabs === 4 &&
+        safety.disabled &&
+        safety.unsafe === 0 &&
+        !safety.fake &&
+        (!white || safety.white),
+      "safe actual loading frame, no fake MR status/actions",
+    );
+    if (collapsed)
+      assert.ok(
+        await evaluate(
+          '!!document.querySelector("[data-loading-rail-collapsed]") && !document.querySelector("[data-loading-file-rail]")',
+        ),
+        "collapsed loading rail takes no width",
+      );
+    if (loadingOutput) {
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(loadingOutput, `mr-loading-${mode}-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    await evaluate(
+      'window.dispatchEvent(new Event("fixture-release-loading"))',
+    );
+    await until(
+      () =>
+        evaluate(
+          '!document.querySelector("[data-review-loading-section]") && !!document.querySelector(".review-workbench-nav:not([data-review-loading-nav])")',
+        ),
+      "settled actual MR " + section,
+      30000,
+    );
+    await delay(300);
+    const after = await readGeometry();
+    assert.ok(
+      Math.abs(before.nav.y - after.nav.y) <= 1 &&
+        Math.abs(before.nav.h - after.nav.h) <= 1 &&
+        Math.abs(before.nav.x - after.nav.x) <= 2,
+      "real toolbar remains aligned through loading",
+    );
+    if (section === "files" && before.pane && after.pane)
+      assert.ok(
+        Math.abs(before.pane.x - after.pane.x) <= 2,
+        "file rail keeps code pane position",
+      );
+    console.log("MR loading " + mode + "/" + layout + " passed");
+  }
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
     await mkdir(confirmationOutput, { recursive: true });
@@ -841,7 +1010,11 @@ try {
         ],
       ]) {
         const url =
-          fixture + `?mode=${mode}&layout=${layout}&theme=light&docs=1`;
+          fixture +
+          `?mode=${mode}&layout=${layout}&theme=light&docs=1` +
+          (process.env.GE_REFERENCE_PALETTE
+            ? `&palette=${process.env.GE_REFERENCE_PALETTE}`
+            : "");
         await send("Emulation.setDeviceMetricsOverride", {
           width: 1440,
           height: 1000,
@@ -866,6 +1039,8 @@ try {
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");
+        if (section === "files")
+          assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
         const shot = await send("Page.captureScreenshot", { format: "png" });
         await writeFile(
           path.join(confirmationOutput, `mr-${section}-${layout}.png`),
@@ -1159,6 +1334,47 @@ try {
     }
   }
 
+  const themeShots = process.env.GE_THEME_MATRIX_DIR;
+  if (themeShots) await mkdir(themeShots, { recursive: true });
+  for (const layout of ["vertical", "compact"]) {
+    let baseline;
+    for (const palette of ["light", "light-white"]) {
+      const url =
+        fixture +
+        `?mode=design-diff&layout=${layout}&docs=1&palette=${palette}`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await send("Page.navigate", { url });
+      await waitForDocumentation(
+        () =>
+          evaluate(
+            `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette)} && !!document.querySelector(".review-workbench-nav") && !!document.querySelector(".gd-workspace-list-rail") && !!document.querySelector("[data-diff-file-path]")`,
+          ),
+        "MR theme " + palette,
+      );
+      await evaluate("document.fonts.ready.then(() => true)");
+      const observed = await evaluate(
+        neutralSurfaceProbe([
+          ".work-titlebar-tabs",
+          ".review-workbench-nav",
+          ".gd-workspace-list-rail",
+        ]),
+      );
+      if (!baseline) baseline = observed;
+      else assert.deepEqual(observed, baseline, "MR neutral chrome " + palette);
+      if (themeShots && palette === "light-white") {
+        const shot = await send("Page.captureScreenshot", { format: "png" });
+        await writeFile(
+          path.join(themeShots, `mr-changes-${layout}-${palette}.png`),
+          Buffer.from(shot.data, "base64"),
+        );
+      }
+    }
+  }
   const localDocs = process.env.GE_MR_LOCAL_CHANGES_SCREENSHOT_DIR;
   if (localDocs) await mkdir(localDocs, { recursive: true });
   for (const [layout, width, height, theme] of [
@@ -1284,6 +1500,87 @@ try {
     );
   }
 
+  // Production detached window chrome hosts the document toolbar itself,
+  // not a second row beneath it. macOS reservation and native-decoration
+  // variant both keep the far-right dock button reachable at minimum width.
+  const detachedShots = process.env.GE_DETACHED_REVIEW_SHOTS;
+  if (detachedShots) await mkdir(detachedShots, { recursive: true });
+  for (const [platform, width] of [
+    ["mac", 1440],
+    ["mac", 640],
+    ["native", 1024],
+  ]) {
+    const url = fixture + "?mode=detached&docs=1&platform=" + platform;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector('.detached-window-toolbar-host .review-workbench-nav') && document.querySelector(".review-workbench-diff [data-mr-review-scroller]")?.innerText.includes("targetSnapshot") && !document.body.innerText.includes("Unexpected fixture command")`,
+        ),
+      "detached toolbar and code",
+    );
+    await until(
+      () =>
+        evaluate(`(() => {
+      const dock = document.querySelector('button[aria-label="Move to Main Window"]');
+      if (!dock) return false;
+      const r = dock.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("button") === dock;
+    })()`),
+      "detached dock pointer reachability",
+    );
+    const geometry = await evaluate(`(() => {
+      const frame = document.querySelector('.detached-window-chrome');
+      const toolbar = frame.querySelector(".review-workbench-nav");
+      const dock = frame.querySelector('button[aria-label="Move to Main Window"]');
+      const drag = frame.querySelector('.detached-window-drag-region');
+      const reserve = frame.querySelector('.detached-window-native-reservation');
+      const code = document.querySelector(".review-workbench-diff [data-mr-review-scroller]");
+      const a=frame.getBoundingClientRect(), b=toolbar.getBoundingClientRect(),
+        c=dock.getBoundingClientRect(), d=drag.getBoundingClientRect(),
+        e=reserve.getBoundingClientRect(), f=code.getBoundingClientRect();
+      return { header:a.height, toolbar:b.height, toolbarY:b.y, dockY:c.y, dockRight:c.right,
+        dragWidth:d.width, reserveWidth:e.width, codeTop:f.y, scroll:document.documentElement.scrollWidth,
+        codeHeight:f.height, dockReachable:document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)?.closest("button")===dock };
+    })()`);
+    assert.ok(
+      geometry.header <= 40 &&
+        geometry.toolbar <= 38 &&
+        geometry.toolbarY < 8 &&
+        geometry.dockY < 12 &&
+        geometry.dockRight <= width + 1 &&
+        geometry.dockReachable &&
+        geometry.dragWidth >= 14 &&
+        geometry.reserveWidth === (platform === "mac" ? 76 : 0) &&
+        geometry.codeTop < 128 &&
+        geometry.codeHeight > 600 &&
+        geometry.scroll <= width + 1,
+      JSON.stringify({ platform, width, geometry }),
+    );
+    if (detachedShots && width === 1440) {
+      await evaluate("document.fonts.ready.then(() => true)");
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(detachedShots, "detached-review.png"),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await evaluate(
+      `document.querySelector('button[aria-label="Move to Main Window"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate("document.documentElement.dataset.fixtureDocked === 'true'"),
+      "dock action",
+    );
+    console.log("Detached review", platform, width, geometry);
+  }
   console.log(
     "Review and shared diff geometry and pointer reachability passed.",
   );

@@ -28,6 +28,7 @@ import { useIsDark } from "@/lib/use-is-dark";
 import { initZoom } from "@/lib/zoom/zoom";
 import App from "./App.tsx";
 import "./App.css";
+import "./components/glass-motion.css";
 // Position is load-bearing: the vendored diff-view CSS must be imported plain
 // (UNLAYERED) and LAST, so its rules win utility-name ties on the library's own
 // markup — e.g. the add-widget "+" button reveals via `group-hover:visible`,

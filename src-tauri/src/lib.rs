@@ -141,6 +141,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tray::WINDOW_STATE_FLAGS)
+                .with_denylist(&["tray-popover"])
                 .build(),
         )
         .setup(|app| {
@@ -232,6 +233,8 @@ pub fn run() {
             agent_progress::agent_progress_active,
             agent_progress::agent_progress_recent_repositories,
             tray::tray_set_merge_requests,
+            tray::tray_popover_snapshot,
+            tray::tray_popover_action,
             git::repo::check_git_installed,
             git::repo::validate_repo,
             git::repo_scan::scan_local_repositories,
@@ -487,6 +490,9 @@ pub fn run() {
             forge::forge_list_repos,
             forge::forge_owned_namespaces,
             forge::forge_my_work,
+            forge::work_paging::github_work_accounts,
+            forge::work_paging::github_work_items,
+            forge::work_paging::work_repo_page,
             forge::gitlab_work::gitlab_work_hosts,
             forge::gitlab_work::gitlab_work_accounts,
             forge::gitlab_work::gitlab_work_items,

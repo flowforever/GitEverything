@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -359,4 +365,84 @@ describe("Show full diff keeps the reading position", () => {
       restore();
     }
   });
+});
+
+it("keeps the remembered Full preference but truthfully shows Diff when an exact commit version is unreadable", async () => {
+  localStorage.setItem("gitdesktop.review.file-view.v1", "full");
+  vi.mocked(gitFileBase64).mockResolvedValue({
+    base64: null,
+    mime: null,
+    size: 50_000_000,
+    tooLarge: true,
+  });
+  render(
+    wrap(
+      <DiffContent
+        filePath={PATH}
+        data={fileDiff(PATH, SHORT)}
+        isPending={false}
+        isError={false}
+        repoPath="/project"
+        anchorCommit={"a".repeat(40)}
+        contentRevs={{ oldRev: "b".repeat(40), newRev: "a".repeat(40) }}
+      />,
+    ),
+  );
+  await screen.findByRole("group", { name: `Diff of ${PATH}` });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Diff" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(localStorage.getItem("gitdesktop.review.file-view.v1")).toBe("full");
+});
+
+it("restores Full file on a compatible exact read-only commit comparison", async () => {
+  localStorage.setItem("gitdesktop.review.file-view.v1", "full");
+  const before =
+    Array.from({ length: 30 }, (_, i) =>
+      i < 20 ? `old 0.${i}` : `tail ${i}`,
+    ).join("\n") + "\n";
+  const after = before.replaceAll("old 0.", "new 0.");
+  vi.mocked(gitFileBase64).mockImplementation(async (_repo, rev) => {
+    const text = rev === "b".repeat(40) ? before : after;
+    return {
+      base64: btoa(text),
+      mime: null,
+      size: text.length,
+      tooLarge: false,
+    };
+  });
+  render(
+    wrap(
+      <DiffContent
+        filePath={PATH}
+        data={fileDiff(PATH, SHORT)}
+        isPending={false}
+        isError={false}
+        repoPath="/project"
+        anchorCommit={"a".repeat(40)}
+        contentRevs={{ oldRev: "b".repeat(40), newRev: "a".repeat(40) }}
+      />,
+    ),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Full file" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    ),
+  );
+  expect(screen.getByRole("button", { name: "Full file" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
 });

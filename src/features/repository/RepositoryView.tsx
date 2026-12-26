@@ -29,6 +29,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { useGlassRouteFade } from "@/components/glass-motion";
 import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
 import { openedFileFallback, useOpenedFiles } from "@/components/opened-files";
 import {
@@ -225,6 +226,8 @@ export function RepositoryView({
   const closeRepo = useUiStore((s) => s.closeRepo);
   const repoName = useUiStore((s) => s.repoName);
   const repoTab = useUiStore((s) => s.repoTab);
+  const repoMotionContent = useRef<HTMLElement>(null);
+  useGlassRouteFade(repoMotionContent, repoTab);
   const setRepoTab = useUiStore((s) => s.setRepoTab);
   const requestCreate = useUiStore((s) => s.requestCreate);
   const selectedCommitHash = useUiStore((s) => s.selectedCommitHash);
@@ -1068,6 +1071,7 @@ export function RepositoryView({
         {/* Worktrees owns its vertical scroll. Give its flex child the
             available height instead of letting it size to the entire list. */}
         <main
+          ref={repoMotionContent}
           className={cn(
             "min-w-0 flex-1",
             !detailOnly && !fullPanel && "ge-repo-detail-pane",
@@ -1155,6 +1159,7 @@ export function RepositoryView({
                 repoPath={repoPath}
                 number={Number(deferredPr.id)}
                 windowTitleSuffix={detailOnly ? APP_TITLE : undefined}
+                titlebarHost={detailOnly ? titlebarHost : undefined}
               />
             ) : deferredPr?.kind === "local" ? (
               <LocalPrView repoPath={repoPath} id={deferredPr.id} />

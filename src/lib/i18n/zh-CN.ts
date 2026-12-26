@@ -1,5 +1,140 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Open original result": "打开原始结果",
+  "Hide original result": "隐藏原始结果",
+  "Back to latest review": "返回最近 Review",
+  "Review result": "Review 结果",
+
+  "Quick Run": "快速运行",
+  Advanced: "高级配置",
+  "Installed skills": "已安装 Skill",
+  "Show less": "收起",
+  "All Skills": "所有 Skills",
+  "Choose a CLI provider to discover installed skills.":
+    "选择 CLI Provider 查看已安装的 Skills。",
+  "No installed skills were found for this provider.":
+    "此 Provider 未发现已安装 Skill。",
+  Global: "全局",
+  Project: "项目",
+  "Installed skill": "已安装 Skill",
+  Run: "运行",
+  "Wait for the review, provider and exact revision to be ready.":
+    "等待 Review、Provider 和准确版本就绪。",
+  "Saved prompts": "已保存 Prompt",
+  "New prompt": "新建 Prompt",
+  "Save a checklist you want to reuse.": "保存常用 Review 清单。",
+  "Edit saved prompt": "编辑已保存 Prompt",
+  "Delete saved prompt": "删除已保存 Prompt",
+  "Wait for the review and provider to be ready.":
+    "等待 Review 和 Provider 就绪。",
+  "Suggested prompt": "建议 Prompt",
+  "From this MR": "根据当前 MR",
+  "From my saved prompts": "根据我的已保存 Prompt",
+  "Save a personal review checklist first.": "先保存个人 Review 清单。",
+  "Prompt name": "Prompt 名称",
+  "Review focus": "Review 重点",
+  "Private recheck sessions": "私有重新审查记录",
+  "Not saved": "未保存",
+  "Re-check finding": "重新审查 Finding",
+  "Rechecking this finding only…": "仅重新审查此 Finding…",
+  "Recheck failed. Original finding unchanged.":
+    "重新审查失败，原 Finding 保持不变。",
+  "Private recheck sessions · original finding unchanged":
+    "私有重新审查记录 · 原 Finding 保持不变",
+  "Selected file patch supplied": "已提供选中文件的 Diff",
+  "Selected file patch truncated": "选中文件的 Diff 已截断",
+  "Feedback while opted in": "主动启用后的反馈",
+  "Accepted drafts": "接受并加入 Draft",
+  "Dismissed findings": "隐藏的 Findings",
+  "Edited prompts": "编辑的 Prompt",
+  "Clear personal feedback": "清除个人反馈",
+  "Prioritize concrete evidence and reduce false positives; state uncertainty when verification is incomplete.":
+    "优先使用具体证据，减少误报；验证不完整时明确说明不确定性。",
+  "Review habits": "Review 习惯",
+  "Disable personal suggestions": "停用个人建议",
+  "Enable personal suggestions": "启用个人建议",
+  "Personal suggestions use your saved and reused checklists and recent skill choices on this device. No comment history is imported or sent.":
+    "个人建议使用本机已保存与复用的清单及近期选择的 Skill，不会导入或发送历史评论。",
+  "Recent skills": "最近使用的 Skill",
+  "None yet": "暂无",
+  "Enable local review habits and save a personal checklist first.":
+    "请先启用本地 Review 习惯并保存个人清单。",
+  "Generate prompt with AI": "用 AI 生成 Prompt",
+  "Explicitly sends this MR metadata to the selected provider, never starts a review.":
+    "仅在主动请求时向所选 Provider 发送 MR 元数据，不会开始 Review。",
+  "Prompt generation failed. Try again or edit a local prompt.":
+    "Prompt 生成失败。请重试或编辑本地 Prompt。",
+  "Editable before running. Local suggestions stay on this device; AI generation sends MR metadata only when requested.":
+    "运行前可编辑；建议仅保存在本地，点击运行才发送。",
+  "Run prompt": "运行 Prompt",
+  "Custom review": "自定义 Review",
+  "Could not save review prompt": "无法保存 Review Prompt",
+  "MR review": "MR Review",
+  "My review checklist": "我的 Review 清单",
+  "Review this MR for correctness, edge cases, regressions and missing tests. Check changed behavior against the stated intent. Report concrete findings with evidence and exact file and line.":
+    "审查此 MR 的正确性、边缘情况、回归问题及缺失测试。核对改动是否符合预期，并提供明确的证据、文件路径和行号。",
+  " Pay extra attention to authentication and authorization boundaries.":
+    " 尤其关注认证和权限边界。",
+  " Pay extra attention to assertions and missing regression cases.":
+    " 尤其关注断言和缺失回归测试用例。",
+  " Pay extra attention to performance regressions and stale state.":
+    " 尤其关注性能回退及过期状态。",
+  "Latest Review": "最近 Review",
+  "Previous completed review": "上一条已完成 Review",
+  "Running new review": "正在运行新 Review",
+  "No completed review yet. Run a review from Quick Run.":
+    "暂无已完成的 Review。从快速运行开始。",
+  "Older revision": "旧版本",
+  Scope: "范围",
+  "files supplied": "个文件作为上下文提供",
+  "Partial diff or file list": "Diff 或文件列表不完整",
+  "Diff supplied": "已提供 Diff",
+  "Additional reads and tests not reported": "其他读取及测试未报告",
+  "Open all in Changes": "在 Changes 中打开全部",
+  "No structured findings reported. Read the original result below.":
+    "未报告结构化 Finding，请查看下方原始结果。",
+  "Location not verified in current comparison": "当前 comparison 未验证此位置",
+  "This earlier review has no structured findings or recorded coverage. Its original result is preserved.":
+    "旧 Review 未记录结构化 Finding 或覆盖信息，保留原始结果。",
+  "Review History": "Review 历史",
+  "No completed review history": "暂无已完成 Review 记录",
+  "Not recorded": "未记录",
+  "Open result": "打开结果",
+  "Verified location · AI finding": "已验证位置 · AI Finding",
+  "Dismiss finding": "忽略 Finding",
+  "Draft added": "已添加 Draft",
+  "Add review draft": "添加 Review Draft",
+  "Ask AI in MR Chat": "在 MR Chat 中询问 AI",
+  "AI Findings": "AI Findings",
+  "Close findings": "关闭 Findings",
+  "Verified current comparison": "已验证当前 comparison",
+  "Previous finding": "上一个 Finding",
+  "Next finding": "下一个 Finding",
+  "View Review result": "查看 Review 结果",
+  "Verified locations do not prove findings are correct. Nothing is posted automatically.":
+    "位置已验证，但 Finding 正确性仍需确认。不会自动发布。",
+  "verified finding locations": "个已验证 Finding 位置",
+  "Hide findings": "隐藏 Findings",
+  "Added to pending review": "已添加到待提交 Review",
+  "Could not save review draft": "无法保存 Review Draft",
+  "Private result": "私有结果",
+  "Results stay private until you explicitly post a review draft.":
+    "结果保持私有，直到你主动提交 Review Draft。",
+
+  "Repository layout": "仓库布局",
+  Grid: "网格",
+  List: "列表",
+  "Expand all folders": "展开全部文件夹",
+  "Collapse all folders": "折叠全部文件夹",
+  visible: "可见",
+  repositories: "个仓库",
+  "Include GitHub pull requests in My Works":
+    "在 My Works 中包含 GitHub Pull Requests",
+  "Combine GitHub pull requests with GitLab merge requests. Turn off to exclude GitHub from My Works and stop its queries.":
+    "聚合 GitHub PR 和 GitLab MR。关闭后 My Works 不再查询或显示 GitHub PR。",
+  "Work provider": "平台",
+  "All providers": "所有平台",
+
   "Browser Integration": "浏览器集成",
   Browsers: "浏览器",
   "Browser integration is available on macOS and Windows.":
@@ -332,6 +467,23 @@ export const zhCN = {
   "Open MR on GitLab": "在 GitLab 打开 MR",
   "Close tab": "关闭标签页",
   "Watch MR": "关注 MR",
+  Watched: "已关注",
+  "Add Watch": "添加关注",
+  "Stop watching": "取消关注",
+  "Verify link": "验证链接",
+  "Not now": "暂不关注",
+  "Watched merge requests": "已关注的 Merge Requests",
+  "Merge request URL": "Merge Request 链接",
+  "Saved watch links": "保存的关注链接",
+  "You are not an author, assignee, or reviewer of this merge request. Watch it to keep it in My Work.":
+    "你不是该 MR 的 Author、Assignee 或 Reviewer。关注后可在 My Work 持续查看。",
+  "Watch a GitLab merge request in My Work. Manage your watches in the Watched queue.":
+    "在 My Work 关注 GitLab MR，并在 Watched 队列管理。",
+  "Only a verified merge request from a configured GitLab host can be watched.":
+    "只能关注来自已配置 GitLab 主机且验证通过的 MR。",
+  "Some merge requests could not be loaded. You can still stop watching a saved link.":
+    "部分 MR 无法加载，你仍可取消关注已保存的链接。",
+
   "Watch merge request": "关注合并请求",
   Author: "作者",
   Label: "标签",
@@ -355,6 +507,9 @@ export const zhCN = {
   "Remove filter": "删除筛选项",
   "Save filter": "保存筛选项",
   "Mentioned Me": "提到我的",
+  "Merge request": "合并请求",
+  "Pull / merge request": "PR / MR",
+  Issue: "议题",
   Todos: "待办",
   Issues: "议题",
   "Open repository": "打开仓库",
@@ -1006,4 +1161,6 @@ export const zhCN = {
   "Focus the filter": "聚焦筛选框",
   "Refresh My Works": "刷新我的工作",
   "Review: Changes": "评审：更改",
+  "Full file context is unavailable for this comparison; showing Diff.":
+    "当前对比无法安全显示全文，已显示 Diff。",
 } as const;

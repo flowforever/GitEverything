@@ -1,0 +1,87 @@
+/* A quiet, neutral loading language for the real workspace geometry. */
+.ge-loading-block {
+  border-radius: 4px;
+  background: color-mix(
+    in oklab,
+    var(--foreground) 10%,
+    var(--ge-surface, var(--background))
+  );
+  animation-duration: 2.4s;
+}
+.dark .ge-loading-block {
+  background: color-mix(
+    in oklab,
+    var(--foreground) 13%,
+    var(--ge-surface, var(--background))
+  );
+}
+.ge-loading-grid-row {
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--ge-line, var(--border)) 55%, transparent);
+}
+.ge-loading-code {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+.ge-loading-code-row {
+  display: flex;
+  block-size: 20px;
+  align-items: stretch;
+}
+.ge-loading-code-gutter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  inline-size: 46px;
+  padding-inline-end: 8px;
+  background: var(--ge-subtle, var(--muted));
+}
+.ge-loading-file-rows {
+  min-height: 0;
+  overflow: hidden;
+  padding-block: 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ge-loading-block {
+    animation: none;
+  }
+}
+
+.ge-loading-block.rounded-full {
+  border-radius: 9999px;
+}
+.ge-loading-deferred {
+  animation: ge-loading-enter 0s 150ms both;
+}
+@keyframes ge-loading-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ge-loading-code {
+  display: flex;
+  container-type: inline-size;
+}
+.ge-loading-code-side {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ge-loading-code-split > .ge-loading-code-side + .ge-loading-code-side {
+  border-inline-start: 1px solid
+    color-mix(in oklab, var(--ge-line, var(--border)) 60%, transparent);
+}
+@container (max-width: 480px) {
+  .ge-loading-code-split > .ge-loading-code-side + .ge-loading-code-side {
+    display: none;
+  }
+}

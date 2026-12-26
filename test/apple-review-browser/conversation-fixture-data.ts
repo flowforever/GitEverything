@@ -21,6 +21,7 @@ export function conversationReads({
   diff,
   inlineDiscussion = false,
   localChanges = false,
+  reviewCenter = false,
 }: {
   host: string;
   repoFullName: string;
@@ -32,6 +33,7 @@ export function conversationReads({
   diff: string;
   inlineDiscussion?: boolean;
   localChanges?: boolean;
+  reviewCenter?: boolean;
 }) {
   const status: ForgeStatus = {
     provider: "gitlab",
@@ -210,6 +212,15 @@ export function conversationReads({
     commitsUnknown: false,
     commitsTruncated: false,
     headSha,
+    ...(reviewCenter
+      ? {
+          gitlabDiffRefs: {
+            baseSha: "b".repeat(40),
+            startSha: "c".repeat(40),
+            headSha,
+          },
+        }
+      : {}),
     filesUnknown: false,
     filesTruncated: false,
     reviewersUnknown: false,

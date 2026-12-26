@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/popover";
 import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
+import { LoadingCodeRows } from "@/components/workspace-loading";
 import { DegradedListNotice } from "@/features/conversations/ConversationListPanel";
 import {
   detailNoticeMessage,
@@ -74,6 +75,7 @@ import {
 import { useFileAtRev } from "@/lib/git/queries";
 import type { FileDiff } from "@/lib/git/types";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { useT } from "@/lib/i18n/runtime";
 import type { AppSettings, CustomLanguage } from "@/lib/settings/api";
 import {
   useHideWhitespace,
@@ -103,6 +105,8 @@ import {
   realLineCount,
   shortenLongLines,
 } from "./cap-diff";
+import { DiffFileViewToggle } from "./DiffFileViewToggle";
+import { useFullFilePreference, useMarkdownFileView } from "./view-preferences";
 import "./diff-toolbar.css";
 import { DiffErrorBoundary } from "./DiffErrorBoundary";
 import { DiffLanguagePicker } from "./DiffLanguagePicker";
@@ -158,7 +162,6 @@ import { useLineComposerOpen } from "./line-composer-store";
 import {
   canPreviewMarkdown,
   chooseMarkdownPreview,
-  type MarkdownDiffView,
   MarkdownDocPreview,
   MarkdownViewToggle,
 } from "./MarkdownPreview";
@@ -397,6 +400,8 @@ export function GitDiffView({
   text,
   anchorCommit,
   fullContext = false,
+  preferFullFile = false,
+  onFullFileAvailable,
   fileContent,
   repoPath,
   contentRevs,
@@ -419,6 +424,8 @@ export function GitDiffView({
   /** Caller-verified, bounded complete context: skip only the row preview cap.
    *  Generated-line and shortening guards remain active. */
   fullContext?: boolean;
+  preferFullFile?: boolean;
+  onFullFileAvailable?: (available: boolean) => void;
   fileContent?: DiffFileContent;
   /** The diff's own repo, for reading full file text (highlight context). */
   repoPath?: string;
@@ -458,6 +465,8 @@ export function GitDiffView({
           text={text}
           anchorCommit={anchorCommit}
           fullContext={fullContext}
+          preferFullFile={preferFullFile}
+          onFullFileAvailable={onFullFileAvailable}
           fileContent={fileContent}
           repoPath={repoPath}
           contentRevs={contentRevs}
@@ -1209,6 +1218,8 @@ function RenderedDiff({
   text,
   anchorCommit,
   fullContext = false,
+  preferFullFile = false,
+  onFullFileAvailable,
   fileContent,
   repoPath,
   contentRevs,
@@ -1226,6 +1237,8 @@ function RenderedDiff({
   text: string;
   anchorCommit?: string | null;
   fullContext?: boolean;
+  preferFullFile?: boolean;
+  onFullFileAvailable?: (available: boolean) => void;
   fileContent?: DiffFileContent;
   repoPath?: string;
   contentRevs?: DiffContentRevs;
@@ -1422,6 +1435,10 @@ function RenderedDiff({
     // since a new build would drop the user's expanded context.
     file?.buildSplitDiffLines();
     file?.buildUnifiedDiffLines();
+    if (preferFullFile && file?.getExpandEnabled()) {
+      file.onAllExpand("split");
+      file.onAllExpand("unified");
+    }
     return file;
   }, [
     shown,
@@ -1434,6 +1451,7 @@ function RenderedDiff({
     holdForGrammar,
     contentHold,
     grammarState,
+    preferFullFile,
   ]);
   // Retain the model and provenance through content refreshes. Only verified
   // caller content can name its head; a raw forge patch may outlive that head.
@@ -1459,6 +1477,16 @@ function RenderedDiff({
   );
   const paintedModel = useRetained(builtModel, !contentHold);
   const diffFile = paintedModel.file;
+  const fullFileAvailable =
+    !!diffFile?.getExpandEnabled() &&
+    content !== null &&
+    hidden === 0 &&
+    !blocked &&
+    !contentPending &&
+    !contentHold;
+  useLayoutEffect(() => {
+    onFullFileAvailable?.(fullFileAvailable);
+  }, [onFullFileAvailable, fullFileAvailable]);
   const shownHighlighter = useRetained(workerHighlighter, !contentHold);
 
   // Per-side extendData maps, keyed by String(line). Memoized for referential
@@ -2450,10 +2478,6 @@ export function DiffContent({
   // The picker's trigger is hidden below @md, so the palette action is its only
   // route at narrow widths — which makes the open state the toolbar's to own.
   const [langOpen, setLangOpen] = useState(false);
-  // Raw ⇄ Preview for markdown/MDX files. Per-file and never persisted — a
-  // sticky global "preview" would be meaningless on the non-markdown files
-  // that are most of a diff list, so every file opens on Raw.
-  const [mdView, setMdView] = useState<MarkdownDiffView>("raw");
   const [svgImage, setSvgImage] = useState(false);
   const [prevMdPath, setPrevMdPath] = useState(filePath);
   // Guarded same-component reset during render (React's adjust-state-when-
@@ -2461,7 +2485,6 @@ export function DiffContent({
   // before commit, where an effect would paint the outgoing file's view first.
   if (prevMdPath !== filePath) {
     setPrevMdPath(filePath);
-    if (mdView !== "raw") setMdView("raw");
     if (svgImage) setSvgImage(false);
   }
   const {
@@ -2517,15 +2540,73 @@ export function DiffContent({
     fileContent?.versions?.after
       ? fileContent
       : undefined;
-  const previewRevs: DiffContentRevs | undefined = verifiedPreview
+  const sourcePreviewRevs: DiffContentRevs | undefined = verifiedPreview
     ? {
-        oldRev: verifiedPreview.versions?.before?.revision,
-        newRev: verifiedPreview.versions?.after?.revision,
+        oldRev:
+          verifiedPreview.old === null
+            ? undefined
+            : verifiedPreview.versions?.before?.revision,
+        newRev:
+          verifiedPreview.new === null
+            ? undefined
+            : verifiedPreview.versions?.after?.revision,
       }
     : (contentRevs ??
       (previewRev === undefined
         ? undefined
         : { newRev: previewRev, oldRev: previewOldRev }));
+  const mdSide = oneSidedTextDiff(data?.text ?? "");
+  const previewRevs =
+    mdSide === "added"
+      ? { newRev: sourcePreviewRevs?.newRev }
+      : mdSide === "deleted"
+        ? { oldRev: sourcePreviewRevs?.oldRev }
+        : sourcePreviewRevs;
+  const [preferFullFile, setPreferredFullFile] = useFullFilePreference();
+  const supportsFullChoice =
+    showsToolbar &&
+    !data?.isTruncated &&
+    !dataIsPlaceholder &&
+    !!repoPath &&
+    !!contentRevs;
+  const fullChoiceHeld = useLineComposerOpen();
+  const t = useT();
+  const fullChoiceIdentity = JSON.stringify([
+    repoPath,
+    filePath,
+    contentRevs?.oldRev,
+    contentRevs?.newRev,
+    anchorCommit,
+    data?.text.length,
+  ]);
+  const [fullAvailability, setFullAvailability] = useState<{
+    identity: string;
+    available: boolean;
+  } | null>(null);
+  const reportFullAvailability = useCallback(
+    (available: boolean) => {
+      setFullAvailability((previous) =>
+        previous?.identity === fullChoiceIdentity &&
+        previous.available === available
+          ? previous
+          : { identity: fullChoiceIdentity, available },
+      );
+    },
+    [fullChoiceIdentity],
+  );
+  const fullAvailable =
+    fullAvailability?.identity === fullChoiceIdentity &&
+    fullAvailability.available;
+  const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
+    JSON.stringify([
+      repoPath,
+      filePath,
+      anchorCommit,
+      previewRevs?.oldRev,
+      previewRevs?.newRev,
+    ]),
+    previewRevs,
+  );
   const canPreview =
     showsToolbar &&
     !dataIsPlaceholder &&
@@ -2706,12 +2787,29 @@ export function DiffContent({
         meta={truncatedMeta}
         controlsRef={controlsRef}
       >
-        {!externalChangeNavigation && showsToolbar && !previewOn && (
-          <PrChangesNav
-            key={filePath}
-            contentRef={scrollerRef}
-            disabled={!interactive}
-            standalone
+        {!externalChangeNavigation &&
+          showsToolbar &&
+          (!previewOn || mdView === "diff") && (
+            <PrChangesNav
+              key={filePath}
+              contentRef={scrollerRef}
+              disabled={!interactive}
+              standalone
+            />
+          )}
+        {supportsFullChoice && !previewOn && (
+          <DiffFileViewToggle
+            full={preferFullFile && fullAvailable}
+            onChange={setPreferredFullFile}
+            disabled={!interactive || fullChoiceHeld}
+            fullDisabled={!interactive || fullChoiceHeld || !fullAvailable}
+            fullReason={
+              !fullAvailable
+                ? t(
+                    "Full file context is unavailable for this comparison; showing Diff.",
+                  )
+                : undefined
+            }
           />
         )}
         {canPreview && (
@@ -2794,25 +2892,25 @@ export function DiffContent({
     </div>
   );
 
-  // Diffs load near-instantly from local git, so a skeleton only adds a flash
-  // and a layout shift on the way to the real content: the body stays blank
-  // under the path row until it's ready. A read parked offline would stay
-  // blank forever, so it says why instead.
+  // Keep the path row and delay the neutral code placeholder briefly so a
+  // near-instant local Git read doesn't flash. A parked read still says why.
+  const loadingRows = (
+    <div className="ge-loading-deferred h-full overflow-hidden">
+      <LoadingCodeRows split={viewMode.effective === "split"} />
+    </div>
+  );
   if (isPending) {
     return shell(
       isPaused
         ? landing(
             <DiffPlaceholder message={offlinePendingMessage("this diff")} />,
           )
-        : landing(null, true),
+        : landing(loadingRows, true),
     );
   }
-  // Every backend diff command echoes the requested path back verbatim, so a
-  // mismatch means `data` is a stale placeholder from the previously selected
-  // file's key. Re-scope this if the backend ever normalizes the path it returns.
-  // A retained whitespace-only answer with the mode off (`modeStale`) lands
-  // here too.
-  if (retainedOther) return shell(landing(null, true));
+  // A different path or whitespace mode is still retained from another key.
+  // Do not paint its code into the new file while the exact answer loads.
+  if (retainedOther) return shell(landing(loadingRows, true));
   // Only a failure with nothing to show replaces the body: react-query keeps the
   // last good diff beside `isError`, and that stays up under a notice.
   if (!data) {
@@ -3036,14 +3134,21 @@ export function DiffContent({
           // truncated diffs content mode gives up on. Its own capture node,
           // since the scroller persists when only Preview leaves.
           <span className="contents" ref={captureHeldRef}>
-            <MarkdownDocPreview
-              repoPath={repoPath}
-              filePath={filePath}
-              oldPath={verifiedPreview?.versions?.before?.path ?? oldSidePath}
-              snapshot={verifiedPreview}
-              revs={previewRevs}
-              view={mdView}
-            />
+            <div
+              ref={requestMarkdownRaw}
+              data-diff-file-path={filePath}
+              data-diff-head-sha={anchorCommit}
+              data-markdown-source-mode="preview"
+            >
+              <MarkdownDocPreview
+                repoPath={repoPath}
+                filePath={filePath}
+                oldPath={verifiedPreview?.versions?.before?.path ?? oldSidePath}
+                snapshot={verifiedPreview}
+                revs={previewRevs}
+                view={mdView}
+              />
+            </div>
           </span>
         ) : (
           <>
@@ -3055,6 +3160,10 @@ export function DiffContent({
               anchorCommit={anchorCommit}
               fullContext={
                 fullContext && !data.isTruncated && !dataIsPlaceholder
+              }
+              preferFullFile={supportsFullChoice && preferFullFile}
+              onFullFileAvailable={
+                supportsFullChoice ? reportFullAvailability : undefined
               }
               fileContent={
                 !data.isTruncated && !dataIsPlaceholder

@@ -162,7 +162,10 @@ describe("repository document tabs", () => {
     });
     render(<WorkDocumentBar />);
 
-    expect(tab("Repositories")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Repositories")).toHaveAttribute("aria-selected", "false");
+    expect(tab("alpha")).toHaveAttribute("aria-selected", "true");
+    expect(store().repoPath).toBe(ALPHA.root);
+    expect(store().selectedIssue).toEqual({ kind: "remote", id: "11" });
     expect(tab("Alpha")).toHaveAttribute("aria-selected", "false");
     await user.click(tab("Alpha"));
     await waitFor(() => expect(store().repoPath).toBe("/repos/Alpha"));

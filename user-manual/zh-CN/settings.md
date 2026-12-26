@@ -18,13 +18,29 @@
 
 ## 工作区布局
 
-在 **Settings → Appearance → Workspace layout** 选择横排标签、竖排标签（展开）或竖排标签（收起）。这与标题栏的布局按钮共用同一项设定；切换后保留已打开标签、当前选中项和展开侧栏的宽度。
+在 **Settings → Appearance → Workspace layout** 选择横排标签、竖排标签（展开）或竖排标签（收起）。这与标题栏的布局按钮共用同一项设定；切换后保留已打开标签、当前选中项和展开侧栏的宽度。Horizontal 标签宽度跟随图标、标题及关闭按钮，长 MR 标题在上限内展开，超长标题尾部截断；标签过多时可横向滚动。
+
+![Horizontal 短 MR 选中标签，标题和关闭按钮紧邻](../assets/screenshots/workspace-horizontal-short-tab.webp)
+
+[长 MR 标签深色模式](../assets/screenshots/workspace-horizontal-long-tab-dark.webp)
 
 ## 界面语言
 
 在 **Settings → Appearance → Interface language** 选择 **跟随系统 / English / 简体中文**。保存成功后立即更新界面，无需重启。跟随系统模式会为简体中文系统使用中文，其他未支持的系统语言回退到英文。菜单中未翻译的部分、原生系统对话框、代码、分支名、评论和工具输出不会被自动翻译。
 
-外观提供 **30 套主题**：十套白底不同强调色、十套白色工作区搭配有色导航栏、十套深色。蓝绿、靛蓝、琥珀、玫瑰和墨灰在三组均可选。第一组的背景、侧栏和边框一致，只改强调色。第二组的 **经典白 · 白色工作区** 使用淡红色导航栏，保留 GitEverything 原有的红色强调色。首次使用 **跟随系统** 时默认是 **经典白** 和 **经典黑**，之后分别记住你选过的浅色和深色主题。状态色及 Diff 的新增、删除配色不变。
+外观提供 **30 套主题**：十套白底不同强调色、十套白色工作区搭配有色导航栏、十套深色。蓝绿、靛蓝、琥珀、玫瑰和墨灰在三组均可选。两组浅色主题采用相同的中性白色工作区、工具栏、文件树、历史、表格和分隔线；白色工作区变体只在浮动导航栏保留轻微色调。第二组的 **经典白 · 白色工作区** 使用淡红色导航栏，保留 GitEverything 原有的红色强调色。首次使用 **跟随系统** 时默认是 **经典白** 和 **经典黑**，之后分别记住你选过的浅色和深色主题。深色变体共享中性深色工作区，保留各自强调色和轻微导航色调；Slate 保留冷中性色阶。状态色及 Diff 的新增、删除配色不变。
+
+![经典白 · 白色工作区：文件树与代码区使用中性色](../assets/screenshots/repo-changes-compact-light-white.webp)
+
+![同一主题下的 History](../assets/screenshots/repo-history-compact-light-white.webp)
+
+**深色主题示例**
+
+![MR Changes · Dark](../assets/design-reference-dark/mr-files-compact.webp)
+
+![Repositories · Rose Dark](../assets/screenshots/repositories-rose-dark.webp)
+
+![My Works · Deep Ocean](../assets/screenshots/mywork-deep-ocean-dark.webp)
 
 ![Appearance 外观设置中的主题、Workspace layout、界面语言和缩放](../assets/screenshots/core-settings-appearance.webp)
 
@@ -51,6 +67,16 @@ CLI 未登录会影响对应远端操作，但 GitEverything 正式版检查更�
 在 **设置 → 关于 → 诊断日志** 选择 **最近 2 小时**、**最近 24 小时** 或按本地时间选择 **自定义范围**。点 **生成日志报告** 查看纯文本，再复制或另存为 `.txt`。如需反馈，可以自行把文件附到 GitHub Issue；GitEverything 不会自动上传或附加报告。
 
 桌面应用在容量上限内最多保留 30 天的启动、更新、界面错误和代码导航等诊断事件。Go to Definition、Find References、Quick Open 和 Peek 的记录包含操作及阶段代码、结果和失败类别，并在可用时记录有上限的耗时及读取数量。报告也包含 UTC 时间、应用版本和平台，不包含原始报错、凭据、目录路径、仓库或符号名称、API 请求或响应内容、代码或聊天内容。建议先复现导航失败，再生成报告，以包含最近一次操作。
+
+## Activity & notifications（活动与通知）
+
+在 Horizontal、Vertical 或 Compact 布局中，点击窗口右上角快捷键图标旁的 **Activity & notifications** 铃铛。只有存在未读通知时才显示数字，正在执行任务时显示小型进度图标。悬停不会将通知标为已读；点击铃铛或使用命令面板打开收件箱，按 Esc 关闭。底部不再有单独的活动栏。Repo 的 **Notifications…** 独立设置仍在 Tools 菜单中。
+
+![Vertical 的 My Works 右上角通知浮窗](../assets/screenshots/activity-top-vertical.webp)
+
+![Compact 深色 Repositories 通知浮窗](../assets/screenshots/activity-top-compact.webp)
+
+![Repo Changes 无未读通知时仍保留入口](../assets/screenshots/activity-top-repo.webp)
 
 ## 顶栏标签页导航
 

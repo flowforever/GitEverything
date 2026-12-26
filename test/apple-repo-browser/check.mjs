@@ -8,6 +8,12 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { verifyGlassMove, verifyPopup } from "../glass-motion-probe.mjs";
+import {
+  assertSemanticDiff,
+  diffSemanticProbe,
+  neutralSurfaceProbe,
+} from "../theme-surface-probe.mjs";
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), "gd-apple-repo-"));
 const savedDist = process.env.APPLE_REPO_FIXTURE_DIST;
@@ -155,6 +161,137 @@ try {
     return result.value;
   }
 
+  for (const [layout, palette, width] of [
+    ["vertical", "light", 1440],
+    ["compact", "dark", 1024],
+    ["horizontal", "dark", 1440],
+  ]) {
+    const url =
+      fixture + `?docs=1&mode=changes&layout=${layout}&palette=${palette}`;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector('[data-glass-group="repo"][data-glass-ready]') && !!document.querySelector('[data-docs-repo-tab="changes"]')`,
+        ),
+      "Repo glass fixture",
+      30000,
+    );
+    const make = (label) =>
+      evaluate(
+        `(()=>{let t=[...document.querySelectorAll('.ge-repo-segment')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!t)return null;return t.id;})()`,
+      );
+    const pullsId = await make("Merge Requests"),
+      worktreeId = await make("Worktrees"),
+      changesId = await make("Changes");
+    const selector = (id) => `[id="${id}"]`;
+    for (const [id, name] of [
+      [pullsId, "pulls"],
+      [worktreeId, "worktrees"],
+      [changesId, "changes"],
+    ]) {
+      assert.ok(id);
+      await verifyGlassMove({
+        evaluate,
+        send,
+        until,
+        group: "repo",
+        selector: selector(id),
+        active: ".ge-repo-segment[data-active]",
+        target: selector(id),
+        name: `repo-${name}-${layout}-${palette}`,
+      });
+      if (name === "worktrees") {
+        await until(
+          () =>
+            evaluate(
+              `[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="New worktree")`,
+            ),
+          "actual worktree dialog trigger",
+        );
+        await evaluate(
+          `[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="New worktree").click()`,
+        );
+        await verifyPopup({
+          evaluate,
+          send,
+          until,
+          selector: '[data-slot="dialog-content"]',
+          name: `dialog-${layout}-${palette}`,
+        });
+        await until(
+          () => evaluate('!!document.querySelector("#wt-base")'),
+          "worktree base select",
+        );
+        const baseTrigger = await evaluate(
+          `(()=>{const r=document.querySelector("#wt-base").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+        );
+        await send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          button: "left",
+          clickCount: 1,
+          ...baseTrigger,
+        });
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          button: "left",
+          clickCount: 1,
+          ...baseTrigger,
+        });
+        await verifyPopup({
+          evaluate,
+          send,
+          until,
+          selector: '[data-slot="select-content"]',
+          name: `stacked-select-${layout}-${palette}`,
+        });
+        const esc = async () => {
+          await send("Input.dispatchKeyEvent", {
+            type: "rawKeyDown",
+            key: "Escape",
+            code: "Escape",
+            windowsVirtualKeyCode: 27,
+          });
+          await send("Input.dispatchKeyEvent", {
+            type: "keyUp",
+            key: "Escape",
+            code: "Escape",
+            windowsVirtualKeyCode: 27,
+          });
+        };
+        await esc();
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector("#wt-base")?.getAttribute("aria-expanded")==="false" && !!document.querySelector('[data-slot="dialog-content"][data-open]') && !document.querySelector('[data-slot="select-content"][data-open]')`,
+            ),
+          "stack closes just select",
+        );
+        await delay(160);
+        const closedSelect = await evaluate(
+          `(()=>{const e=document.querySelector('[data-slot="select-content"]');if(!e)return true;const s=getComputedStyle(e);const r=e.getBoundingClientRect();return (s.display==="none"||s.visibility==="hidden"||Number(s.opacity)===0||r.width===0||r.height===0||!!e.closest("[hidden]")) && !e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+        );
+        assert.ok(
+          closedSelect,
+          "closed nested select is not visible or hit-testable",
+        );
+        await esc();
+        await until(
+          () =>
+            evaluate(
+              `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+            ),
+          "dialog dismissed",
+        );
+      }
+    }
+  }
   const output = process.env.APPLE_REPO_SCREENSHOT_DIR;
   if (output) await mkdir(output, { recursive: true });
   const expected = {
@@ -264,7 +401,12 @@ try {
     });
     for (const layout of ["vertical", "compact"]) {
       for (const mode of ["pulls", "worktrees", "tags", "history", "changes"]) {
-        const url = fixture + `?docs=1&mode=${mode}&layout=${layout}`;
+        const url =
+          fixture +
+          `?docs=1&mode=${mode}&layout=${layout}` +
+          (process.env.GE_REFERENCE_PALETTE
+            ? `&palette=${process.env.GE_REFERENCE_PALETTE}`
+            : "");
         const selector =
           mode === "changes" ? "[data-diff-file-path]" : expected[mode];
         await send("Page.navigate", { url });
@@ -295,6 +437,8 @@ try {
           JSON.stringify(alignment),
         );
         assert.equal(alignment.title, "");
+        if (mode === "changes")
+          assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
         const shot = await send("Page.captureScreenshot", { format: "png" });
         await writeFile(
           path.join(confirmationOutput, `repo-${mode}-${layout}.png`),
@@ -304,6 +448,180 @@ try {
     }
   }
 
+  // The Activity bell is global chrome, not another repository action. In
+  // the repo document shell it must occur only once and stay reachable even
+  // with an empty inbox, without an extra row below the work area.
+  const activityOutput = process.env.GE_ACTIVITY_DOCK_SCREENSHOT_DIR;
+  if (activityOutput) await mkdir(activityOutput, { recursive: true });
+  for (const [layout, width, height] of [
+    ["vertical", 1440, 900],
+    ["compact", 1024, 768],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", {
+      url: fixture + `?docs=1&mode=changes&layout=${layout}`,
+    });
+    await until(
+      () =>
+        evaluate(
+          '!!document.querySelector("[data-global-activity]") && document.documentElement.dataset.docsOpenApplied==="true"',
+        ),
+      "repository global activity bell",
+    );
+    await until(
+      () =>
+        evaluate(
+          `(() => {const b=document.querySelector("[data-global-activity]");const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`,
+        ),
+      "reachable repository bell after view transition",
+    );
+    const check = await evaluate(`(() => {
+      const b=document.querySelector("[data-global-activity]");
+      const k=b.parentElement.querySelector('button[aria-label="Keyboard shortcuts"]');
+      const r=b.getBoundingClientRect(); const kr=k.getBoundingClientRect();
+      return {count:document.querySelectorAll("[data-global-activity]").length, inRepo:!!document.querySelector(".ge-repo-toolbar [data-global-activity]"), badge:!!b.querySelector("[data-activity-unread]"), hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), gap:kr.left-r.right, y:r.top, ky:kr.top};
+    })()`);
+    assert.ok(
+      check.count === 1 &&
+        !check.inRepo &&
+        !check.badge &&
+        check.hit &&
+        check.gap >= 0 &&
+        check.gap <= 8 &&
+        Math.abs(check.y - check.ky) <= 3,
+      "single reachable global bell outside repository toolbar",
+    );
+    await evaluate('document.querySelector("[data-global-activity]").click()');
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(".ge-global-activity-popover")?.textContent.includes("You're all caught up")`,
+        ),
+      "empty repository activity popup",
+    );
+    if (activityOutput) {
+      await delay(180);
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(activityOutput, `activity-repository-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    console.log("Repository global activity " + layout + " passed");
+  }
+  // Large titlebar, history and file tree panels must remain neutral even
+  // when a white-workspace palette carries a colored floating sidebar.
+  const themeShots = process.env.GE_THEME_MATRIX_DIR;
+  if (themeShots) await mkdir(themeShots, { recursive: true });
+  for (const layout of ["vertical", "compact"]) {
+    for (const mode of ["history", "changes"]) {
+      const selectors = [
+        ".work-titlebar-tabs",
+        ".ge-repo-toolbar",
+        ".gd-desktop-content",
+        ".ge-repo-list-pane",
+      ];
+      let baseline;
+      for (const palette of ["light", "light-white"]) {
+        const url =
+          fixture + `?docs=1&mode=${mode}&layout=${layout}&palette=${palette}`;
+        await send("Emulation.setDeviceMetricsOverride", {
+          width: 1440,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await send("Page.navigate", { url });
+        await until(
+          () =>
+            evaluate(
+              `location.href === ${JSON.stringify(url)} && document.documentElement?.dataset.theme === ${JSON.stringify(palette)} && document.documentElement?.dataset.docsOpenApplied === "true" && !!document.querySelector('.ge-repo-list-pane') && !!document.querySelector(${JSON.stringify(mode === "history" ? ".ge-history-row" : "[data-diff-file-path]")})`,
+            ),
+          "repo theme " + mode,
+        );
+        await delay(300);
+        const observed = await evaluate(neutralSurfaceProbe(selectors));
+        if (!baseline) baseline = observed;
+        else
+          assert.deepEqual(
+            observed,
+            baseline,
+            mode + " neutral chrome " + palette,
+          );
+        if (themeShots && palette === "light-white") {
+          const image = await send("Page.captureScreenshot", { format: "png" });
+          await writeFile(
+            path.join(themeShots, `repo-${mode}-${layout}-${palette}.png`),
+            Buffer.from(image.data, "base64"),
+          );
+        }
+      }
+    }
+  }
+  const loadingDir = process.env.GE_LOADING_SCREENSHOTS;
+  if (loadingDir) await mkdir(loadingDir, { recursive: true });
+  for (const [mode, layout, width, height] of [
+    ["changes", "vertical", 1440, 900],
+    ["pulls", "compact", 1024, 768],
+    ["worktrees", "vertical", 1440, 900],
+    ["tags", "compact", 1024, 768],
+    ["history", "vertical", 1440, 900],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", {
+      url: fixture + `?docs=1&loading=1&mode=${mode}&layout=${layout}`,
+    });
+    await until(
+      () => evaluate('!!document.querySelector("[data-workspace-loading]")'),
+      "actual repo " + mode + " loading",
+      30000,
+    );
+    await delay(220);
+    const before = await evaluate(
+      `(() => {const r=document.querySelector(".ge-repo-toolbar").getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`,
+    );
+    assert.ok(
+      await evaluate(
+        '!!document.querySelector("[data-workspace-loading][aria-busy=true]") && !document.body.innerText.includes("No matching worktrees.") && !document.body.innerText.includes("No local changes")',
+      ),
+      "no false empty while pending",
+    );
+    if (loadingDir) {
+      const image = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(loadingDir, `repo-loading-${mode}-${layout}.png`),
+        Buffer.from(image.data, "base64"),
+      );
+    }
+    await evaluate(
+      'window.dispatchEvent(new Event("fixture-release-loading"))',
+    );
+    await until(
+      () => evaluate('!document.querySelector("[data-workspace-loading]")'),
+      "settled repo " + mode,
+      30000,
+    );
+    const after = await evaluate(
+      `(() => {const r=document.querySelector(".ge-repo-toolbar").getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`,
+    );
+    assert.ok(
+      Math.abs(after.x - before.x) <= 2 &&
+        Math.abs(after.y - before.y) <= 1 &&
+        Math.abs(after.h - before.h) <= 1,
+      "repository toolbar aligned through load",
+    );
+    console.log("Repo loading " + mode + "/" + layout + " passed");
+  }
   const docsOutput = process.env.APPLE_REPO_DOCS_DIR;
   if (docsOutput) {
     await mkdir(docsOutput, { recursive: true });
@@ -466,6 +784,91 @@ try {
         await capture("repo-changes-tools");
       }
     }
+  }
+  // Production detached window chrome hosts the document toolbar itself,
+  // not a second row beneath it. macOS reservation and native-decoration
+  // variant both keep the far-right dock button reachable at minimum width.
+  const detachedShots = process.env.GE_DETACHED_REPO_SHOTS;
+  if (detachedShots) await mkdir(detachedShots, { recursive: true });
+  for (const [platform, width] of [
+    ["mac", 1440],
+    ["mac", 640],
+    ["native", 1024],
+  ]) {
+    const url =
+      fixture + "?mode=changes&docs=1&detached=1&platform=" + platform;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          `location.href === ${JSON.stringify(url)} && !!document.querySelector('.detached-window-toolbar-host .ge-repo-toolbar') && document.querySelector(".ge-repo-detail-pane")?.innerText.includes("candidate")`,
+        ),
+      "detached toolbar and code",
+    );
+    // Navigation may have mounted the toolbar while a transient overlay or
+    // font/layout transition is still painting. Check the real pointer target
+    // after it becomes reachable; retain the same geometry assertions below.
+    await until(
+      () =>
+        evaluate(`(() => {
+      const dock = document.querySelector('button[aria-label="Move to Main Window"]');
+      if (!dock) return false;
+      const r = dock.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("button") === dock;
+    })()`),
+      "detached dock pointer reachability",
+    );
+    const geometry = await evaluate(`(() => {
+      const frame = document.querySelector('.detached-window-chrome');
+      const toolbar = frame.querySelector(".ge-repo-toolbar");
+      const dock = frame.querySelector('button[aria-label="Move to Main Window"]');
+      const drag = frame.querySelector('.detached-window-drag-region');
+      const reserve = frame.querySelector('.detached-window-native-reservation');
+      const code = document.querySelector(".ge-repo-detail-pane");
+      const a=frame.getBoundingClientRect(), b=toolbar.getBoundingClientRect(),
+        c=dock.getBoundingClientRect(), d=drag.getBoundingClientRect(),
+        e=reserve.getBoundingClientRect(), f=code.getBoundingClientRect();
+      return { header:a.height, toolbar:b.height, toolbarY:b.y, dockY:c.y, dockRight:c.right,
+        dragWidth:d.width, reserveWidth:e.width, codeTop:f.y, scroll:document.documentElement.scrollWidth,
+        codeHeight:f.height, dockReachable:document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)?.closest("button")===dock };
+    })()`);
+    assert.ok(
+      geometry.header <= 40 &&
+        geometry.toolbar <= 38 &&
+        geometry.toolbarY < 8 &&
+        geometry.dockY < 12 &&
+        geometry.dockRight <= width + 1 &&
+        geometry.dockReachable &&
+        geometry.dragWidth >= 14 &&
+        geometry.reserveWidth === (platform === "mac" ? 76 : 0) &&
+        geometry.codeTop < 128 &&
+        geometry.codeHeight > 600 &&
+        geometry.scroll <= width + 1,
+      JSON.stringify({ platform, width, geometry }),
+    );
+    if (detachedShots && width === 1440) {
+      await evaluate("document.fonts.ready.then(() => true)");
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(detachedShots, "detached-repo.png"),
+        Buffer.from(shot.data, "base64"),
+      );
+    }
+    await evaluate(
+      `document.querySelector('button[aria-label="Move to Main Window"]').click()`,
+    );
+    await until(
+      () =>
+        evaluate("document.documentElement.dataset.fixtureDocked === 'true'"),
+      "dock action",
+    );
+    console.log("Detached repo", platform, width, geometry);
   }
   console.log("Repository workbench browser geometry passed.");
 } finally {

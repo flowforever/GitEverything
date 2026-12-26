@@ -1,0 +1,1 @@
+- Add an anchored macOS and Windows tray activity popover with always-pinned active Worktrees, separate recent Worktree and new MR range selectors, a three-day bounded local Worktree activity summary, and notification-setting-aware edit-wave pings. Right-click retains the native fallback; select a verified checkout or MR directly.

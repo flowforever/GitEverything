@@ -119,6 +119,15 @@ export default defineConfig(async () => ({
     babel({ presets: [reactCompilerPreset()] }),
   ],
 
+  build: {
+    rolldownOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        tray: path.resolve(__dirname, "tray-popover.html"),
+      },
+    },
+  },
+
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

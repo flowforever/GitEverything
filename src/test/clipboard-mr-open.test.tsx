@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import type { MyWorkItem } from "@/lib/git/types/forge-repos";
 import type { RecentRepo } from "@/lib/settings/api";
+import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 import { documentId } from "@/lib/stores/work-documents";
 import { installTransport } from "@/lib/transport";
@@ -29,6 +31,9 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("@/lib/git/api/gitlab-work", () => ({
   gitlabClipboardMergeRequestUrl: native.read,
   gitlabResolveMergeRequest: native.resolve,
+  gitlabWorkAccounts: vi.fn(async () => [
+    { host: "git.example.test", login: "viewer", accountId: "42" },
+  ]),
 }));
 
 const path = "/work/project";
@@ -54,14 +59,21 @@ const item = {
 } satisfies Partial<MyWorkItem>;
 const store = () => useUiStore.getState();
 const originRead = vi.fn();
-function start(recent: RecentRepo[], enabled = true) {
+function start(recent: RecentRepo[], enabled = true, watched: string[] = []) {
   const client = new QueryClient();
+  client.setQueryData(settingsKeys.settings, {
+    ...DEFAULT_SETTINGS,
+    myWorkWatchedMergeRequests: watched,
+  });
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useClipboardMergeRequest(enabled, false, recent), {
-    wrapper,
-  });
+  return {
+    ...renderHook(() => useClipboardMergeRequest(enabled, false, recent), {
+      wrapper,
+    }),
+    client,
+  };
 }
 const focus = (focused: boolean) => {
   act(() => native.focus?.({ payload: focused }));
@@ -148,5 +160,102 @@ describe("opening a copied MR in the app", () => {
     focus(true);
     expect(native.focus).toBeUndefined();
     expect(native.read).not.toHaveBeenCalled();
+  });
+  it("offers exactly once after a qualifying clipboard MR opens and decline does not reoffer", async () => {
+    native.resolve.mockResolvedValue({
+      item,
+      state: "opened",
+      eligibility: { accountId: "42", login: "viewer", nonparticipant: true },
+    });
+    const view = start([repo]);
+    await waitFor(() =>
+      expect(view.result.current.proposal?.item.url).toBe(item.url),
+    );
+    act(() => view.result.current.dismiss());
+    focus(false);
+    focus(true);
+    await waitFor(() => expect(native.read).toHaveBeenCalledTimes(3));
+    expect(native.resolve).toHaveBeenCalledTimes(2);
+    expect(view.result.current.proposal).toBeNull();
+    expect(store().selectedPr?.id).toBe("88");
+  });
+  it.each(["participant", "unknown", "already-watched", "closed"])(
+    "does not propose for %s",
+    async (kind) => {
+      native.resolve.mockResolvedValue({
+        item,
+        state: kind === "closed" ? "closed" : "opened",
+        eligibility:
+          kind === "unknown"
+            ? null
+            : {
+                accountId: "42",
+                login: "viewer",
+                nonparticipant: kind !== "participant",
+              },
+      });
+      const view = start(
+        [repo],
+        true,
+        kind === "already-watched" ? [item.url] : [],
+      );
+      await waitFor(() => expect(store().selectedPr?.id).toBe("88"));
+      expect(view.result.current.proposal).toBeNull();
+    },
+  );
+  it("suppresses a slow proposal when another MR was copied without a focus event", async () => {
+    const resolved = {
+      item,
+      state: "opened",
+      eligibility: { accountId: "42", login: "viewer", nonparticipant: true },
+    };
+    let finish!: (value: typeof resolved) => void;
+    native.resolve
+      .mockResolvedValueOnce({ item, state: "opened" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const view = start([repo]);
+    await waitFor(() =>
+      expect(native.resolve).toHaveBeenCalledWith(item.url, true),
+    );
+    native.read.mockResolvedValue(
+      "https://git.example.test/team/sub/project/-/merge_requests/89",
+    );
+    act(() => finish(resolved));
+    await waitFor(() => expect(native.read).toHaveBeenCalledTimes(2));
+    expect(view.result.current.proposal).toBeNull();
+  });
+  it("suppresses a slow proposal after the same host's authenticated account changes", async () => {
+    const resolved = {
+      item,
+      state: "opened",
+      eligibility: { accountId: "42", login: "viewer", nonparticipant: true },
+    };
+    let finish!: (value: typeof resolved) => void;
+    native.resolve
+      .mockResolvedValueOnce({ item, state: "opened" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const view = start([repo]);
+    await waitFor(() =>
+      expect(native.resolve).toHaveBeenCalledWith(item.url, true),
+    );
+    act(() =>
+      view.client.setQueryData(
+        ["gitlab-work-accounts"],
+        [{ host: "git.example.test", login: "other", accountId: "43" }],
+      ),
+    );
+    act(() => finish(resolved));
+    await waitFor(() => expect(native.read).toHaveBeenCalledTimes(2));
+    expect(view.result.current.proposal).toBeNull();
   });
 });

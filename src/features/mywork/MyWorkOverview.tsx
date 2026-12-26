@@ -7,7 +7,9 @@ import {
 } from "@/features/repository/repository-activity";
 import { listedWorktrees } from "@/features/welcome/recent-worktrees";
 import { recordDiagnostic } from "@/lib/diagnostics";
+import type { WorkAccount } from "@/lib/git/api/work-paging";
 import { normPath } from "@/lib/git/path";
+import { useGitHubWorkItems } from "@/lib/git/queries/github-work";
 import { useGitLabWorkItems } from "@/lib/git/queries/gitlab-work";
 import {
   USER_WORKTREES_STALE_TIME,
@@ -54,6 +56,8 @@ function SummaryCard({
 export function MyWorkOverview({
   active,
   gitlabOn,
+  githubOn,
+  githubAccounts,
   recents,
   aiEnabled,
   personalScope,
@@ -63,6 +67,8 @@ export function MyWorkOverview({
 }: {
   active: boolean;
   gitlabOn: boolean;
+  githubOn: boolean;
+  githubAccounts: readonly WorkAccount[];
   recents: readonly RecentRepo[];
   aiEnabled: boolean;
   personalScope: PersonalScope;
@@ -83,6 +89,18 @@ export function MyWorkOverview({
     NO_LABELS,
     active && gitlabOn,
     "open",
+  );
+  const githubReviewing = useGitHubWorkItems(
+    githubAccounts,
+    "reviewing",
+    "open",
+    active && githubOn,
+  );
+  const githubAuthored = useGitHubWorkItems(
+    githubAccounts,
+    "authored",
+    "open",
+    active && githubOn,
   );
   const activity = useRecentRepositoryActivity(active && aiEnabled);
   const activeSessions = useActiveAgentEdits(active && aiEnabled);
@@ -125,10 +143,14 @@ export function MyWorkOverview({
       .filter((e) => e.status !== "ended")
       .map((event) => event.sessionId),
   ).size;
-  const count = (result: typeof reviewing) =>
-    !gitlabOn || !result.isSuccess
-      ? "—"
-      : `${result.data.items.length}${result.data.truncated ? "+" : ""}`;
+  const count = (result: typeof reviewing, gh: typeof githubReviewing) => {
+    const reads = [...(gitlabOn ? [result] : []), ...(githubOn ? [gh] : [])];
+    const ready = reads.filter(
+      (read) => read.isSuccess && !read.isPlaceholderData,
+    );
+    if (!ready.length) return "—";
+    return `${ready.reduce((sum, read) => sum + (read.data?.items.length ?? 0), 0)}${ready.length !== reads.length || ready.some((read) => read.data?.truncated) ? "+" : ""}`;
+  };
   const select = (scope: PersonalScope | "team") => {
     recordDiagnostic("work_overview_scope_started");
     if (scope === "team") onTeam();
@@ -140,13 +162,13 @@ export function MyWorkOverview({
       <div className="ge-overview-grid">
         <SummaryCard
           label={t("Review requests")}
-          count={count(reviewing)}
+          count={count(reviewing, githubReviewing)}
           description={t("Assigned as reviewer")}
           accent
         />
         <SummaryCard
           label={t("Your merge requests")}
-          count={count(authored)}
+          count={count(authored, githubAuthored)}
           description={t("Open merge requests")}
         />
         <SummaryCard

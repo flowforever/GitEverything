@@ -6787,6 +6787,8 @@ pub struct DraftCommentIn {
     #[serde(default)]
     pub start_line: Option<u64>,
     pub body: String,
+    #[serde(default)]
+    pub ai_review_expected_refs: Option<GitLabReviewDiffRefs>,
 }
 
 /// The outcome of a batched review submission. `posted` = inline comments that
@@ -6827,7 +6829,7 @@ pub struct CommitCommentOut {
     pub position: Option<u64>,
 }
 
-#[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GitLabReviewDiffRefs {
     pub base_sha: String,

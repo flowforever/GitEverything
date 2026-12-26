@@ -4,6 +4,7 @@ import {
   ClockIcon,
   FolderOpenIcon,
 } from "@phosphor-icons/react";
+import type { ReactNode } from "react";
 import {
   type ComponentProps,
   lazy,
@@ -61,6 +62,7 @@ import {
 } from "@/features/diff/file-slot";
 import { imageMime, isSvgDiffPath } from "@/features/diff/ImageDiff";
 import { subscribeLineComposer } from "@/features/diff/line-composer-store";
+import { useFullFilePreference } from "@/features/diff/view-preferences";
 import {
   LAYOUT_COMPOSER_HELD,
   lineComposerOpen,
@@ -86,6 +88,7 @@ import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import type { ReviewDraft } from "@/lib/pulls/review-drafts";
+import type { ReviewFinding } from "@/lib/pulls/review-workbench";
 import { useUiStore } from "@/lib/stores/ui";
 import { DefinitionSourceOpenContext } from "./definition/open-unchanged-source";
 import { ReviewDefinitionNavigation } from "./definition/ReviewDefinitionNavigation";
@@ -222,7 +225,14 @@ export function PrFilesPane({
   navigationRequest,
   onNavigationConsumed,
   continuous,
+  aiFindings,
+  aiFindingCounts,
 }: {
+  aiFindings?: readonly { finding: ReviewFinding; render: () => ReactNode }[];
+  aiFindingCounts?: ReadonlyMap<
+    string,
+    { count: number; severity: "high" | "medium" | "low" }
+  >;
   fileRailWidth?: number;
   files: PrFile[];
   localWorktree?: MrLocalWorktree | null;
@@ -386,15 +396,15 @@ export function PrFilesPane({
         ? { path: history.current.path, headSha: blameRev }
         : null,
   };
-  const fileViewKey = JSON.stringify([scopeKey, provider]);
-  const [fileView, setFileView] = useState<{
-    key: string;
-    paths: ReadonlySet<string>;
-  }>({ key: fileViewKey, paths: NO_OPEN_PREVIEWS });
-  if (fileView.key !== fileViewKey)
-    setFileView({ key: fileViewKey, paths: NO_OPEN_PREVIEWS });
-  const fullFilePaths =
-    fileView.key === fileViewKey ? fileView.paths : NO_OPEN_PREVIEWS;
+  const [preferFullFile, setPreferredFullFile] = useFullFilePreference();
+  const [navigationFull, setNavigationFull] = useState<{
+    scope: string;
+    path: string;
+  } | null>(null);
+  if (navigationFull && (navigationFull.scope !== scopeKey || preferFullFile))
+    setNavigationFull(null);
+  const navigationPath =
+    navigationFull?.scope === scopeKey ? navigationFull.path : null;
   const composerOpen = useSyncExternalStore(
     subscribeLineComposer,
     lineComposerOpen,
@@ -410,7 +420,11 @@ export function PrFilesPane({
     number ?? 0,
     blameRev,
     lens ?? "origin",
-    (scope.allFiles || fullFilePaths.size > 0) && snapshotReady,
+    (scope.allFiles ||
+      ((preferFullFile || navigationPath !== null) &&
+        provider === "gitlab" &&
+        (lens ?? "origin") === "origin")) &&
+      snapshotReady,
   );
   const changedPaths = useMemo(
     () => new Set(files.map((file) => file.path)),
@@ -542,6 +556,8 @@ export function PrFilesPane({
       ? flowPath
       : (restoreSource ?? effectivePath)
     : (sourcePath?.path ?? effectivePath);
+  if (navigationFull && shownPath !== navigationFull.path)
+    setNavigationFull(null);
   const shownSource = continuous
     ? shownPath !== null && flowPreviews.has(shownPath)
     : sourcePath !== null;
@@ -552,19 +568,30 @@ export function PrFilesPane({
   );
   const showFileViewToggle =
     shownPath !== null && !shownSource && changedPaths.has(shownPath);
-  const fullFile = showFileViewToggle && fullFilePaths.has(shownPath);
   const comparisonSupported =
     provider === "gitlab" && (lens ?? "origin") === "origin";
+  const compatibleFile = (path: string) => {
+    const patch = fileDiffLookup?.(path);
+    return !imageMime(path) && !(patch && sectionIsBinary(patch));
+  };
+  const fullFile =
+    showFileViewToggle &&
+    (preferFullFile || navigationPath === shownPath) &&
+    comparisonSupported &&
+    snapshotReady &&
+    compatibleFile(shownPath);
   const interactionReason = "Wait for the selected request to finish opening.";
   const fullFileReason = !interactionEnabled
     ? interactionReason
     : !comparisonSupported
       ? "Full file comparison is available for GitLab merge requests on origin."
-      : !snapshotReady
-        ? "Reload this request to read the file at its head commit."
-        : composerOpen
-          ? LAYOUT_COMPOSER_HELD
-          : undefined;
+      : shownPath && !compatibleFile(shownPath)
+        ? "Full file comparison is available for text files."
+        : !snapshotReady
+          ? "Reload this request to read the file at its head commit."
+          : composerOpen
+            ? LAYOUT_COMPOSER_HELD
+            : undefined;
   function toggleFileScope() {
     recordDiagnostic(
       scope.allFiles ? "file_scope_changes_started" : "file_scope_all_started",
@@ -589,17 +616,17 @@ export function PrFilesPane({
   }
   function setFileMode(full: boolean, path = shownPath) {
     if (!path || !interactionEnabled || !showFileViewToggle) return;
-    if (full && (!snapshotReady || !comparisonSupported || lineComposerOpen()))
+    if (
+      full &&
+      (!snapshotReady ||
+        !comparisonSupported ||
+        !compatibleFile(path) ||
+        lineComposerOpen())
+    )
       return;
     useUiStore.getState().noteUserInteraction();
-    setFileView((previous) => {
-      const paths = new Set(
-        previous.key === fileViewKey ? previous.paths : NO_OPEN_PREVIEWS,
-      );
-      if (full) paths.add(path);
-      else paths.delete(path);
-      return { key: fileViewKey, paths };
-    });
+    setNavigationFull(null);
+    setPreferredFullFile(full);
   }
   useHotkeyAction(
     "pr-toggle-all-files",
@@ -892,8 +919,8 @@ export function PrFilesPane({
       <DiffFileViewToggle
         full={fullFile}
         onChange={setFileMode}
-        disabled={!interactionEnabled}
-        reason={interactionReason}
+        disabled={!interactionEnabled || composerOpen}
+        reason={composerOpen ? LAYOUT_COMPOSER_HELD : interactionReason}
         fullDisabled={fullFileReason !== undefined}
         fullReason={fullFileReason}
       />
@@ -917,14 +944,16 @@ export function PrFilesPane({
         settled={flowReady}
         canExpandFull={fullFileReason === undefined}
         onNavigate={(visit) => navigateFile(visit, { instant: true })}
-        onExpandFull={() => setFileMode(true)}
+        onExpandFull={() =>
+          shownPath && setNavigationFull({ scope: scopeKey, path: shownPath })
+        }
         onConsumed={consumeNavigation}
       />
       {flowRows.length === 0 ? (
         <DiffPlaceholder message="Select a file to see its changes" />
       ) : (
         <PrContinuousFiles
-          key={scopeKey}
+          key={statsScopeKey}
           rows={flowRows}
           active={shownPath}
           jump={flowJump}
@@ -999,7 +1028,8 @@ export function PrFilesPane({
             }
             if (
               !row.temporary &&
-              fullFilePaths.has(row.path) &&
+              (preferFullFile || navigationPath === row.path) &&
+              compatibleFile(row.path) &&
               comparisonSupported &&
               snapshotReady &&
               blameRev &&
@@ -1040,6 +1070,7 @@ export function PrFilesPane({
                 : undefined;
             return (
               <PrFileDiffSlot
+                aiFindings={aiFindings}
                 path={row.path}
                 entity={diffEntity}
                 fileDiff={rowDiff}
@@ -1102,6 +1133,7 @@ export function PrFilesPane({
       <PrFilesTree
         key={`${repoPath ?? ""}:${lens ?? ""}:${number ?? ""}`}
         files={treeFiles}
+        aiFindingCounts={aiFindingCounts}
         defaultWidth={fileRailWidth}
         binaryPaths={binaryPaths}
         openedFiles={{
@@ -1386,7 +1418,10 @@ export function PrFilesPane({
                   }
                   canExpandFull={fullFileReason === undefined}
                   onNavigate={navigateFile}
-                  onExpandFull={() => setFileMode(true)}
+                  onExpandFull={() =>
+                    shownPath &&
+                    setNavigationFull({ scope: scopeKey, path: shownPath })
+                  }
                   onConsumed={consumeNavigation}
                 />
                 <FileSlots
@@ -1449,6 +1484,12 @@ export function PrFilesPane({
                         )
                       ) : (
                         <PrFileDiffSlot
+                          aiFindings={
+                            view.file.headSha === blameRev &&
+                            view.repo === repoPath
+                              ? aiFindings
+                              : undefined
+                          }
                           path={view.file.path}
                           entity={view.entity}
                           fileDiff={fileDiff}
@@ -1746,6 +1787,7 @@ function NearbyCodeNotice({ resource }: { resource: PrDiffContextResource }) {
  *  patch, and the threads and drafts anchored to it, so a held file never shows
  *  the next one's. */
 function PrFileDiffSlot({
+  aiFindings,
   path,
   entity,
   fileDiff,
@@ -1780,6 +1822,7 @@ function PrFileDiffSlot({
   contextEnabled,
   composerOpen,
 }: {
+  aiFindings?: readonly { finding: ReviewFinding; render: () => ReactNode }[];
   path: string;
   /** The pull request (lens and number) this slot's view belongs to. */
   entity: string;
@@ -1870,7 +1913,21 @@ function PrFileDiffSlot({
         else draftsBySideLine.set(key, [d]);
       }
     }
-    const keys = new Set([...openThreads.keys(), ...draftsBySideLine.keys()]);
+    const findingGroups = new Map<
+      string,
+      { finding: ReviewFinding; render: () => ReactNode }[]
+    >();
+    if (contextEnabled && !dataIsPlaceholder && own)
+      for (const item of aiFindings ?? []) {
+        if (item.finding.path !== path) continue;
+        const key = item.finding.side + ":" + item.finding.line;
+        findingGroups.set(key, [...(findingGroups.get(key) ?? []), item]);
+      }
+    const keys = new Set([
+      ...openThreads.keys(),
+      ...draftsBySideLine.keys(),
+      ...findingGroups.keys(),
+    ]);
     return [...keys].map((key) => {
       const [side, line] = key.split(":");
       const threadGroup = openThreads.get(key) ?? [];
@@ -1880,6 +1937,9 @@ function PrFileDiffSlot({
         line: Number(line),
         render: () => (
           <div className="flex flex-col gap-2">
+            {findingGroups.get(key)?.map((item) => (
+              <div key={item.finding.id}>{item.render()}</div>
+            ))}
             {threadGroup.length > 0 && (
               <InlineReviewThreads
                 threads={threadGroup}
@@ -1912,6 +1972,10 @@ function PrFileDiffSlot({
     });
   }, [
     path,
+    aiFindings,
+    contextEnabled,
+    dataIsPlaceholder,
+    own,
     discussionGroups,
     discussionExpansion,
     drafts,

@@ -129,6 +129,16 @@ interface MrChatSidebarProps {
   onSelectionConsumed?: (id: string) => void;
   onOpenFile?: (reference: string) => void;
   reviewRequest?: string;
+  onFindingConsumed?: (id: string) => void;
+  findingRequest?: {
+    id: string;
+    repoPath: string;
+    number: number;
+    lens: RemoteLens;
+    headSha: string;
+    comparisonKey: string;
+    text: string;
+  } | null;
 }
 
 function comparisonFileContext(
@@ -179,6 +189,8 @@ function ScopedMrChat({
   onSelectionConsumed,
   onOpenFile,
   reviewRequest,
+  findingRequest,
+  onFindingConsumed,
 }: MrChatSidebarProps) {
   const t = useT();
   const panelActive = usePanelActive();
@@ -539,6 +551,35 @@ function ScopedMrChat({
   useEffect(() => {
     if (panelEnabled && hydrated && reviewRequest) openReview(reviewRequest);
   }, [panelEnabled, hydrated, reviewRequest]);
+
+  const handledFinding = useRef<string | null>(null);
+  const openFindingDraft = useEffectEvent(
+    (request: NonNullable<MrChatSidebarProps["findingRequest"]>) => {
+      if (
+        !interactive ||
+        request.repoPath !== context.repoPath ||
+        request.number !== context.mr.number ||
+        request.lens !== lens ||
+        request.headSha !== context.headSha ||
+        request.comparisonKey !== comparisonKey
+      )
+        return;
+      if (handledFinding.current === request.id) return;
+      handledFinding.current = request.id;
+      onFindingConsumed?.(request.id);
+      // No provider-native resumable review session is exposed by the review runner.
+      // Prepare an explicit new MR Chat draft rather than representing it as a resume.
+      draft.setFor(draftKey("new"), (previous) =>
+        previous ? previous + "\n\n" + request.text : request.text,
+      );
+      chooseConversation(null);
+      requestAnimationFrame(focusComposer);
+    },
+  );
+  useEffect(() => {
+    if (panelEnabled && hydrated && findingRequest)
+      openFindingDraft(findingRequest);
+  }, [panelEnabled, hydrated, findingRequest]);
 
   const newChat = () => {
     chooseConversation(null);

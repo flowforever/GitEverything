@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityDock, ActivityStrip } from "@/features/activity/ActivityDock";
+import { ActivityDock } from "@/features/activity/ActivityDock";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { emitNotification } from "@/lib/notifications/emit";
@@ -52,8 +52,9 @@ function Host({ activity }: { activity: boolean }) {
   const view = useUiStore((s) => s.view);
   return (
     <>
-      <WorkDocumentBar />
-      {activity && (view === "repo" ? <ActivityDock /> : <ActivityStrip />)}
+      <WorkDocumentBar
+        activityControl={activity ? <ActivityDock /> : undefined}
+      />
       {view === "settings" && <SettingsScreen />}
     </>
   );

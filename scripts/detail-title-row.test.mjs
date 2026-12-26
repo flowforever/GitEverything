@@ -31,7 +31,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const COMPONENT = "src/components/detail-title-row.tsx";
 
 const ROSTER = {
-  "src/features/pulls/RemotePrView.tsx": 3,
+  "src/features/pulls/RemotePrView.tsx": 2,
   "src/features/pulls/LocalPrView.tsx": 2,
   "src/features/issues/RemoteIssueView.tsx": 1,
   "src/features/issues/RemoteIssueViewParts.tsx": 1,
@@ -185,15 +185,12 @@ test("DetailTitleRow stays stateless", () => {
 test("a skeleton-holding title row never renders an empty heading", () => {
   const { sites, problems } = skeletonHeadings(CORPUS);
   assert.deepEqual(problems, []);
-  // The PR and issue loading frames; zero sites would make the pin vacuous.
-  assert.equal(sites.length, 2, sites.join(", "));
-  const PR = "src/features/pulls/RemotePrView.tsx";
+  // The issue frame still uses DetailTitleRow. The redesigned MR frame
+  // renders a dedicated placeholder, so pin its real title/placeholder split.
+  assert.equal(sites.length, 1, sites.join(", "));
   const ISSUE = "src/features/issues/RemoteIssueViewParts.tsx";
+  const FRAME = "src/features/pulls/PrLoadingFrame.tsx";
   const anchor = 'headingAs={title === undefined ? "div" : "h2"}';
-  const prAnchor =
-    'headingAs={titleInWindow || title === undefined ? "div" : "h2"}';
-  assert.equal(CORPUS.get(PR).split(prAnchor).length, 2, "the PR frame's arm");
-  // A cached title is a heading: the frame switches to h2 the moment it has one.
   assert.equal(
     CORPUS.get(ISSUE).split(anchor).length,
     2,
@@ -201,9 +198,34 @@ test("a skeleton-holding title row never renders an empty heading", () => {
   );
   const dropped = new Map([
     ...CORPUS,
-    [PR, CORPUS.get(PR).replace(prAnchor, "")],
+    [ISSUE, CORPUS.get(ISSUE).replace(anchor, "")],
   ]);
   assert.equal(skeletonHeadings(dropped).problems.length, 1, "control");
+  const frame = CORPUS.get(FRAME);
+  assert.ok(frame, "the MR frame is present");
+  const frameTitle = (source) =>
+    /\{title\s*\?\s*\(\s*<h2\b[^>]*>\s*\{title\}\s*<\/h2>\s*\)\s*:\s*\(\s*<LoadingBlock\b[^>]*\/>\s*\)\}/.test(
+      source,
+    );
+  assert.ok(
+    frameTitle(frame),
+    "cached MR title is a heading; blank loading block is not",
+  );
+  assert.equal(
+    frameTitle(frame.replace("<h2", "<div").replace("</h2>", "</div>")),
+    false,
+    "a cached title losing its semantic heading fails",
+  );
+  assert.equal(
+    frameTitle(
+      frame.replace(
+        '<LoadingBlock className="my-2 h-6 w-3/5 sm:h-7" />',
+        "<h2><LoadingBlock /></h2>",
+      ),
+    ),
+    false,
+    "an empty loading heading fails",
+  );
 });
 
 test("mutation controls go red", () => {

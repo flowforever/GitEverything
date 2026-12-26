@@ -25,7 +25,6 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -56,6 +55,7 @@ import {
 import { clipTitleFromText } from "@/lib/clip-title";
 import { copyText } from "@/lib/clipboard";
 import { useForgeStatus } from "@/lib/git/queries";
+import { useT } from "@/lib/i18n/runtime";
 import { quickTransition } from "@/lib/motion";
 import {
   ACT_PENDING_REASON,
@@ -74,6 +74,7 @@ import {
   reviewPostedToast,
 } from "@/lib/pulls/review-post-confirm";
 import { stampReviewPosted } from "@/lib/pulls/review-posted-stamp";
+import type { ReviewFinding, ReviewFocus } from "@/lib/pulls/review-workbench";
 import {
   getLatestPartialReview,
   type PersistedReview,
@@ -95,6 +96,12 @@ import { useUiStore } from "@/lib/stores/ui";
 import { formatDuration, validEpochMs } from "@/lib/time";
 import { useLatestRef } from "@/lib/use-latest-ref";
 import { PR_SWITCH_LOADING_REASON } from "./PrMergeabilityBanner";
+import {
+  LatestReviewSummary,
+  ReviewHistorySummary,
+} from "./ReviewFindingCenter";
+import { ReviewQuickRun } from "./ReviewQuickRun";
+import "./review-center.css";
 import { ReviewHistory } from "./ReviewHistory";
 import { ThoughtsDisclosure } from "./ThoughtsDisclosure";
 
@@ -125,6 +132,9 @@ export function PrReviewPanel({
   posting,
   stale = false,
   conversationHoldReason = null,
+  changedFileCount,
+  onOpenFinding,
+  canNavigateFinding,
 }: {
   context: ReviewContext;
   /** Whether this PR is a GitHub PR or a local-only one. */
@@ -143,7 +153,19 @@ export function PrReviewPanel({
    *  Posts (live and history) with it. A post in flight outranks it; it outranks
    *  `stale`. Local PRs pass none. */
   conversationHoldReason?: string | null;
+  changedFileCount?: number;
+  onOpenFinding?: (record: PersistedReview, finding?: ReviewFinding) => void;
+  canNavigateFinding?: (
+    record: PersistedReview,
+    finding: ReviewFinding,
+  ) => boolean;
 }) {
+  const t = useT();
+  const [advanced, setAdvanced] = useState(!context.comparisonKey);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+    null,
+  );
+  const [showOriginal, setShowOriginal] = useState(false);
   const settings = useSettings();
   const repoName = useUiStore((s) => s.repoName) ?? "";
   // The review run is keyed by repo + lens + PR so it survives this panel
@@ -179,6 +201,7 @@ export function PrReviewPanel({
     endedAt,
     recordId,
     timedOut,
+    workbench,
   } = useReviewRun(target);
   const queryClient = useQueryClient();
 
@@ -379,8 +402,10 @@ export function PrReviewPanel({
     setReviewOverride({ ...reviewAi, ...patch });
   }
 
-  function run(mode: ReviewMode) {
+  function run(mode: ReviewMode, focus?: ReviewFocus) {
     if (stale) return;
+    setSelectedHistoryId(null);
+    setShowOriginal(false);
     // An explicit in-panel pick wins for BOTH buttons; untouched, a security
     // audit uses the dedicated `securityReviewAi` when configured, and every
     // other mode uses the global review model.
@@ -400,6 +425,8 @@ export function PrReviewPanel({
       // hides when the query refetches into an error/empty result, and a stale
       // `ignoreNotes` would then keep skipping them with no affordance to undo.
       ignoreNotes: ignoreNotes && hasNotes,
+      structured: Boolean(context.headSha || focus),
+      ...(focus ? { focus } : {}),
     });
   }
 
@@ -410,6 +437,18 @@ export function PrReviewPanel({
   // control holds is left alone. The panel is unkeyed across PR switches, so an
   // arm for another target is dropped (a render-time adjustment).
   const scopeKey = `${prKind}:${context.repoPath}#${context.lens}#${prRef}`;
+  const [historySelectionScope, setHistorySelectionScope] = useState(scopeKey);
+  if (historySelectionScope !== scopeKey) {
+    setHistorySelectionScope(scopeKey);
+    setSelectedHistoryId(null);
+    setShowOriginal(false);
+  } else if (
+    history.data &&
+    selectedHistoryId !== null &&
+    !history.data.some((record) => record.id === selectedHistoryId)
+  ) {
+    setSelectedHistoryId(null);
+  }
   const scopeKeyRef = useLatestRef(scopeKey);
   const holdRef = useLatestRef(conversationHoldReason);
   const staleRef = useLatestRef(stale);
@@ -427,7 +466,11 @@ export function PrReviewPanel({
     setFocusArmedFor(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const pickerRef = useRef<HTMLButtonElement>(null);
-  const showPost = Boolean(onPost) && text.trim() !== "" && !generating;
+  const showPost =
+    Boolean(onPost) &&
+    text.trim() !== "" &&
+    !generating &&
+    selectedHistoryId === null;
   useLayoutEffect(() => {
     if (showPost || focusArmedFor === null) return;
     setFocusArmedFor(null);
@@ -530,431 +573,647 @@ export function PrReviewPanel({
       });
   }
 
+  const inspected = (history.data ?? []).find(
+    (record) => record.id === selectedHistoryId,
+  );
+  const latest =
+    inspected ??
+    (liveRecord?.phase ? undefined : liveRecord) ??
+    history.data?.[0];
+  const reviewReady = Boolean(
+    reviewAi &&
+      !stale &&
+      (!needsKey || keyPreview.data) &&
+      (!cliKind || (context.headSha && cliDetect.data?.found !== false)) &&
+      cliDetect.data?.authed !== "notAuthed",
+  );
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* shrink-0: the header holds growable content (banners, the history disclosure),
+    <div className="review-center ph-no-capture">
+      <div className="review-center-grid">
+        <section className="review-center-card">
+          <ReviewQuickRun
+            key={
+              scopeKey + ":" + (context.comparisonKey ?? context.headSha ?? "")
+            }
+            context={context}
+            promptAi={reviewAi}
+            agent={cliKind}
+            ready={reviewReady}
+            busy={generating}
+            onRun={(focus) => run("general", focus)}
+            prRef={prRef}
+            files={changedFileCount}
+            advanced={advanced}
+            providerName={
+              PROVIDER_LABELS[provider] +
+              (reviewAi?.model ? " · " + reviewAi.model : "")
+            }
+            onAdvanced={() => setAdvanced((v) => !v)}
+          />
+          {/* shrink-0: the header holds growable content (banners, the history disclosure),
           and a flex child that may shrink would squeeze the output ScrollArea below to
           nothing instead of scrolling itself. Also ReviewHistory's confirm-swap
           host: a clear or last delete takes the whole disclosure along, so
           focus lands on the provider picker (its Enter only opens a menu,
           never a run), else here. */}
-      <div
-        ref={hostRef}
-        data-confirm-host
-        tabIndex={-1}
-        className="shrink-0 space-y-2 border-b p-3 outline-none"
-      >
-        {/* DOM capture, not Base UI event props. Pointer-down is load-bearing:
+          <div
+            ref={hostRef}
+            data-confirm-host
+            tabIndex={-1}
+            className="review-center-advanced space-y-2 outline-none"
+          >
+            {/* DOM capture, not Base UI event props. Pointer-down is load-bearing:
             WebKit doesn't focus buttons on click, and the Select moves focus into
             a portalled popup outside this container. */}
-        <div
-          className="grid grid-cols-2 gap-2"
-          onFocusCapture={() => setModelsWanted(true)}
-          onPointerDownCapture={() => setModelsWanted(true)}
-        >
-          <Select
-            items={PROVIDER_LABELS}
-            value={provider}
-            onValueChange={(v) => {
-              // Re-picking the current provider (a held Enter landing here)
-              // must not mint a per-review override.
-              if (!v || !reviewAi || v === provider) return;
-              const next = v as AiProviderId;
-              modelMemory.current[provider] = reviewAi.model;
-              updateReview({
-                provider: next,
-                model:
-                  modelMemory.current[next] ?? defaultModelForProvider(next),
-              });
-            }}
-          >
-            <SelectTrigger
-              ref={pickerRef}
-              data-confirm-fallback
-              className="w-full"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PROVIDER_IDS.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {PROVIDER_LABELS[id]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Combobox
-            items={models}
-            inputValue={reviewAi?.model ?? ""}
-            onInputValueChange={(v) => updateReview({ model: v })}
-            // UNCLAMPED on purpose: Base UI syncs the input to the selected
-            // item's label as the popup finishes closing, and a null selection
-            // syncs it to "" — clamping to the catalog would wipe a typed id.
-            value={reviewAi?.model || null}
-            onValueChange={(v) => v && updateReview({ model: v })}
-            openOnInputClick
-          >
-            <ComboboxInput
-              className="w-full"
-              placeholder={
-                defaultModelForProvider(provider) || "Account default"
-              }
-            />
-            <ComboboxContent>
-              <ComboboxEmpty>
-                {modelPickerEmptyText(available.isFetching)}
-              </ComboboxEmpty>
-              <ComboboxList>
-                {(item: string) => (
-                  <ComboboxItem key={item} value={item}>
-                    <span
-                      className="truncate font-mono"
-                      onMouseEnter={clipTitleFromText}
-                    >
-                      {item}
-                    </span>
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-        </div>
-        {reviewOverride && (
-          <p className="text-xs text-muted-foreground">
-            Model set for this review only — the default lives in Settings → AI.
-          </p>
-        )}
-        {!reviewOverride &&
-          securityReviewAi &&
-          globalReviewAi &&
-          (securityReviewAi.provider !== globalReviewAi.provider ||
-            securityReviewAi.model !== globalReviewAi.model) && (
-            <p className="text-xs text-muted-foreground">
-              Security audits use {PROVIDER_LABELS[securityReviewAi.provider]} ·{" "}
-              {securityReviewAi.model || "default model"} — set in Settings →
-              AI.
-            </p>
-          )}
-        {needsKey && !keyPreview.data && (
-          <p className="text-xs text-warning">
-            No {PROVIDER_LABELS[provider]} API key saved — add one in Settings
-            to run a review.
-          </p>
-        )}
-        {cliKind && cliDetect.data && !cliDetect.data.found && (
-          <p className="text-xs text-warning">
-            {PROVIDER_LABELS[provider]} not found — install it or set its path
-            in Settings.
-          </p>
-        )}
-        {cliKind &&
-          cliDetect.data?.found &&
-          cliDetect.data.authed === "notAuthed" && (
-            <p className="text-xs text-warning">
-              {PROVIDER_LABELS[provider]} is installed but not signed in — run{" "}
-              <code className="font-mono">{LOGIN_COMMAND[cliKind]}</code> in a
-              terminal.
-            </p>
-          )}
-        {providerDiffers && secNeedsKey && !secKeyPreview.data && (
-          <p className="text-xs text-warning">
-            No {PROVIDER_LABELS[secProvider]} API key saved — add one in
-            Settings to run a security audit.
-          </p>
-        )}
-        {(providerDiffers || cliPathDiffers) &&
-          secCliKind &&
-          secCliDetect.data &&
-          !secCliDetect.data.found && (
-            <p className="text-xs text-warning">
-              {PROVIDER_LABELS[secProvider]} not found — install it or set its
-              path in Settings; security audits use it.
-            </p>
-          )}
-        {(providerDiffers || cliPathDiffers) &&
-          secCliKind &&
-          secCliDetect.data?.found &&
-          secCliDetect.data.authed === "notAuthed" && (
-            <p className="text-xs text-warning">
-              {PROVIDER_LABELS[secProvider]} is installed but not signed in —
-              run <code className="font-mono">{LOGIN_COMMAND[secCliKind]}</code>{" "}
-              in a terminal to run a security audit.
-            </p>
-          )}
-        <div className="flex flex-wrap items-center gap-2">
-          <AnimatePresence mode="wait" initial={false}>
-            {generating ? (
-              <m.div
-                key="cancel"
-                className="flex flex-wrap items-center gap-2"
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={quickTransition}
+            <div hidden={!advanced}>
+              <div
+                className="grid grid-cols-2 gap-2"
+                onFocusCapture={() => setModelsWanted(true)}
+                onPointerDownCapture={() => setModelsWanted(true)}
               >
-                <Button variant="outline" size="sm" onClick={cancel}>
-                  <XIcon data-icon="inline-start" />
-                  Cancel
-                </Button>
-                {/* Queued runs have no startedAt yet — Cancel shows alone until
-                    the run is actually running. */}
-                {startedAt != null && (
-                  <ElapsedTime
-                    since={startedAt}
-                    className="text-xs text-muted-foreground"
+                <Select
+                  items={PROVIDER_LABELS}
+                  value={provider}
+                  onValueChange={(v) => {
+                    // Re-picking the current provider (a held Enter landing here)
+                    // must not mint a per-review override.
+                    if (!v || !reviewAi || v === provider) return;
+                    const next = v as AiProviderId;
+                    modelMemory.current[provider] = reviewAi.model;
+                    updateReview({
+                      provider: next,
+                      model:
+                        modelMemory.current[next] ??
+                        defaultModelForProvider(next),
+                    });
+                  }}
+                >
+                  <SelectTrigger
+                    ref={pickerRef}
+                    data-confirm-fallback
+                    className="w-full"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROVIDER_IDS.map((id) => (
+                      <SelectItem key={id} value={id}>
+                        {PROVIDER_LABELS[id]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Combobox
+                  items={models}
+                  inputValue={reviewAi?.model ?? ""}
+                  onInputValueChange={(v) => updateReview({ model: v })}
+                  // UNCLAMPED on purpose: Base UI syncs the input to the selected
+                  // item's label as the popup finishes closing, and a null selection
+                  // syncs it to "" — clamping to the catalog would wipe a typed id.
+                  value={reviewAi?.model || null}
+                  onValueChange={(v) => v && updateReview({ model: v })}
+                  openOnInputClick
+                >
+                  <ComboboxInput
+                    className="w-full"
+                    placeholder={
+                      defaultModelForProvider(provider) || "Account default"
+                    }
                   />
+                  <ComboboxContent>
+                    <ComboboxEmpty>
+                      {modelPickerEmptyText(available.isFetching)}
+                    </ComboboxEmpty>
+                    <ComboboxList>
+                      {(item: string) => (
+                        <ComboboxItem key={item} value={item}>
+                          <span
+                            className="truncate font-mono"
+                            onMouseEnter={clipTitleFromText}
+                          >
+                            {item}
+                          </span>
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+              </div>
+              {reviewOverride && (
+                <p className="text-xs text-muted-foreground">
+                  Model set for this review only — the default lives in Settings
+                  → AI.
+                </p>
+              )}
+              {!reviewOverride &&
+                securityReviewAi &&
+                globalReviewAi &&
+                (securityReviewAi.provider !== globalReviewAi.provider ||
+                  securityReviewAi.model !== globalReviewAi.model) && (
+                  <p className="text-xs text-muted-foreground">
+                    Security audits use{" "}
+                    {PROVIDER_LABELS[securityReviewAi.provider]} ·{" "}
+                    {securityReviewAi.model || "default model"} — set in
+                    Settings → AI.
+                  </p>
                 )}
-                {/* Queue the OTHER mode to run next — one output surface, so it
+              {needsKey && !keyPreview.data && (
+                <p className="text-xs text-warning">
+                  No {PROVIDER_LABELS[provider]} API key saved — add one in
+                  Settings to run a review.
+                </p>
+              )}
+              {cliKind && cliDetect.data && !cliDetect.data.found && (
+                <p className="text-xs text-warning">
+                  {PROVIDER_LABELS[provider]} not found — install it or set its
+                  path in Settings.
+                </p>
+              )}
+              {cliKind &&
+                cliDetect.data?.found &&
+                cliDetect.data.authed === "notAuthed" && (
+                  <p className="text-xs text-warning">
+                    {PROVIDER_LABELS[provider]} is installed but not signed in —
+                    run{" "}
+                    <code className="font-mono">{LOGIN_COMMAND[cliKind]}</code>{" "}
+                    in a terminal.
+                  </p>
+                )}
+              {providerDiffers && secNeedsKey && !secKeyPreview.data && (
+                <p className="text-xs text-warning">
+                  No {PROVIDER_LABELS[secProvider]} API key saved — add one in
+                  Settings to run a security audit.
+                </p>
+              )}
+              {(providerDiffers || cliPathDiffers) &&
+                secCliKind &&
+                secCliDetect.data &&
+                !secCliDetect.data.found && (
+                  <p className="text-xs text-warning">
+                    {PROVIDER_LABELS[secProvider]} not found — install it or set
+                    its path in Settings; security audits use it.
+                  </p>
+                )}
+              {(providerDiffers || cliPathDiffers) &&
+                secCliKind &&
+                secCliDetect.data?.found &&
+                secCliDetect.data.authed === "notAuthed" && (
+                  <p className="text-xs text-warning">
+                    {PROVIDER_LABELS[secProvider]} is installed but not signed
+                    in — run{" "}
+                    <code className="font-mono">
+                      {LOGIN_COMMAND[secCliKind]}
+                    </code>{" "}
+                    in a terminal to run a security audit.
+                  </p>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <AnimatePresence mode="wait" initial={false}>
+                {generating ? (
+                  <m.div
+                    key="cancel"
+                    className="flex flex-wrap items-center gap-2"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={quickTransition}
+                  >
+                    <Button variant="outline" size="sm" onClick={cancel}>
+                      <XIcon data-icon="inline-start" />
+                      Cancel
+                    </Button>
+                    {/* Queued runs have no startedAt yet — Cancel shows alone until
+                    the run is actually running. */}
+                    {startedAt != null && (
+                      <ElapsedTime
+                        since={startedAt}
+                        className="text-xs text-muted-foreground"
+                      />
+                    )}
+                    {/* Queue the OTHER mode to run next — one output surface, so it
                     starts when this run finishes. Hidden once something's queued
                     (only two modes exist). */}
-                {!queuedMode && (
-                  <DisabledReasonButton
-                    variant="ghost"
-                    size="sm"
-                    disabled={stale}
-                    reason={PR_SWITCH_LOADING_REASON}
-                    onClick={() =>
-                      run(mode === "security" ? "general" : "security")
-                    }
-                  >
-                    {mode === "security" ? (
-                      <SparkleIcon data-icon="inline-start" />
-                    ) : (
-                      <ShieldCheckIcon data-icon="inline-start" />
+                    {!queuedMode && (
+                      <DisabledReasonButton
+                        variant="ghost"
+                        size="sm"
+                        disabled={stale}
+                        reason={PR_SWITCH_LOADING_REASON}
+                        onClick={() =>
+                          run(mode === "security" ? "general" : "security")
+                        }
+                      >
+                        {mode === "security" ? (
+                          <SparkleIcon data-icon="inline-start" />
+                        ) : (
+                          <ShieldCheckIcon data-icon="inline-start" />
+                        )}
+                        Queue{" "}
+                        {mode === "security" ? "review" : "security audit"}
+                      </DisabledReasonButton>
                     )}
-                    Queue {mode === "security" ? "review" : "security audit"}
-                  </DisabledReasonButton>
-                )}
-              </m.div>
-            ) : (
-              <m.div
-                key="run"
-                className="flex items-center gap-2"
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={quickTransition}
-              >
-                <DisabledReasonButton
-                  size="sm"
-                  disabled={stale}
-                  reason={PR_SWITCH_LOADING_REASON}
-                  onClick={() => run("general")}
-                >
-                  <SparkleIcon data-icon="inline-start" />
-                  Review
-                </DisabledReasonButton>
-                <DisabledReasonButton
-                  variant="outline"
-                  size="sm"
-                  disabled={stale}
-                  reason={PR_SWITCH_LOADING_REASON}
-                  onClick={() => run("security")}
-                >
-                  <ShieldCheckIcon data-icon="inline-start" />
-                  Security audit
-                </DisabledReasonButton>
-              </m.div>
-            )}
-          </AnimatePresence>
-          {text.trim() && !generating && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => copyText(text, "Review copied")}
-            >
-              <CopyIcon data-icon="inline-start" />
-              Copy
-            </Button>
-          )}
-          {/* ONE element across the posted flip, so focus stays on it. */}
-          {showPost && (
-            <DisabledReasonButton
-              variant="ghost"
-              size="sm"
-              disabled={posting || conversationHoldReason !== null || stale}
-              reason={
-                posting
-                  ? postPendingReason
-                  : (conversationHoldReason ?? PR_SWITCH_LOADING_REASON)
-              }
-              onClick={post}
-            >
-              {posting && <Spinner data-icon="inline-start" />}
-              {livePosted ? "Post again" : "Post as comment"}
-            </DisabledReasonButton>
-          )}
-          {phase === "done" &&
-            text.trim() &&
-            !generating &&
-            startedAt != null &&
-            endedAt != null &&
-            endedAt > startedAt && (
-              <span className="text-xs text-muted-foreground">
-                took {formatDuration(endedAt - startedAt)}
-              </span>
-            )}
-        </div>
-        {queuedMode && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <ClockIcon className="size-3 shrink-0" />
-            <span className="min-w-0">
-              {queuedMode === "security" ? "Security audit" : "Review"} queued —
-              runs when the {mode === "security" ? "security audit" : "review"}{" "}
-              finishes.
-            </span>
-            <button
-              type="button"
-              className="cursor-pointer underline-offset-2 hover:underline"
-              onClick={dismissQueued}
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-        {REVIEW_MODES.map((m) => {
-          const prior = latestByMode[m];
-          if (!prior) return null;
-          const ignored = ignoredModes.has(m);
-          const label = m === "security" ? "security audit" : "review";
-          return (
-            <div
-              key={m}
-              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
-            >
-              <SparkleIcon className="size-3 shrink-0" />
-              <span className="min-w-0">
-                {ignored ? (
-                  `Next ${label} starts fresh, ignoring your previous one.`
-                ) : validEpochMs(prior.finishedAt) ? (
-                  <>
-                    {`Next ${label} builds on your last (`}
-                    <RelativeTime
-                      date={new Date(prior.finishedAt).toISOString()}
-                    />
-                    {")."}
-                  </>
+                  </m.div>
                 ) : (
-                  // A corrupt persisted stamp would throw in `toISOString` —
-                  // drop the parenthetical, never the sentence.
-                  `Next ${label} builds on your last.`
+                  <m.div
+                    key="run"
+                    className="flex items-center gap-2"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={quickTransition}
+                  >
+                    <DisabledReasonButton
+                      size="sm"
+                      disabled={stale}
+                      reason={PR_SWITCH_LOADING_REASON}
+                      onClick={() => run("general")}
+                    >
+                      <SparkleIcon data-icon="inline-start" />
+                      Review
+                    </DisabledReasonButton>
+                    <DisabledReasonButton
+                      variant="outline"
+                      size="sm"
+                      disabled={stale}
+                      reason={PR_SWITCH_LOADING_REASON}
+                      onClick={() => run("security")}
+                    >
+                      <ShieldCheckIcon data-icon="inline-start" />
+                      Security audit
+                    </DisabledReasonButton>
+                  </m.div>
                 )}
-              </span>
-              <button
-                type="button"
-                aria-pressed={ignored}
-                disabled={generating}
-                className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
-                onClick={() => toggleIgnore(m)}
-              >
-                {ignored ? "Use previous review" : "Ignore previous review"}
-              </button>
+              </AnimatePresence>
+              {text.trim() && !generating && selectedHistoryId === null && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => copyText(text, "Review copied")}
+                >
+                  <CopyIcon data-icon="inline-start" />
+                  Copy
+                </Button>
+              )}
+              {/* ONE element across the posted flip, so focus stays on it. */}
+              {showPost && (
+                <DisabledReasonButton
+                  variant="ghost"
+                  size="sm"
+                  disabled={posting || conversationHoldReason !== null || stale}
+                  reason={
+                    posting
+                      ? postPendingReason
+                      : (conversationHoldReason ?? PR_SWITCH_LOADING_REASON)
+                  }
+                  onClick={post}
+                >
+                  {posting && <Spinner data-icon="inline-start" />}
+                  {livePosted ? "Post again" : "Post as comment"}
+                </DisabledReasonButton>
+              )}
+              {phase === "done" &&
+                text.trim() &&
+                !generating &&
+                startedAt != null &&
+                endedAt != null &&
+                endedAt > startedAt && (
+                  <span className="text-xs text-muted-foreground">
+                    took {formatDuration(endedAt - startedAt)}
+                  </span>
+                )}
             </div>
-          );
-        })}
-        {hasNotes && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <NotePencilIcon className="size-3 shrink-0" />
-            <span className="min-w-0">
-              {ignoreNotes
-                ? "Ignoring the author's notes for reviewers."
-                : "Next review reads the author's notes for reviewers."}
-            </span>
-            <button
-              type="button"
-              aria-pressed={ignoreNotes}
-              disabled={generating}
-              className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
-              onClick={() => setIgnoreNotes((v) => !v)}
-            >
-              {ignoreNotes ? "Use author notes" : "Ignore author notes"}
-            </button>
-          </div>
-        )}
-        {notesIncomplete && !ignoreNotes && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <WarningIcon className="size-3 shrink-0" />
-            <span className="min-w-0">
-              Newer notes from the author may be missing.
-            </span>
-          </div>
-        )}
-        {externalCount > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <RobotIcon className="size-3 shrink-0" />
-            <span className="min-w-0">
-              {ignoreExternal
-                ? `Ignoring ${externalCount} finding${externalCount === 1 ? "" : "s"} from ${externalReviewers.join(", ")}.`
-                : `Next review weighs ${externalCount} finding${externalCount === 1 ? "" : "s"} from ${externalReviewers.join(", ")} as context.`}
-            </span>
-            <button
-              type="button"
-              aria-pressed={ignoreExternal}
-              disabled={generating}
-              className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
-              onClick={() => setIgnoreExternal((v) => !v)}
-            >
-              {ignoreExternal
-                ? "Use external reviews"
-                : "Ignore external reviews"}
-            </button>
-          </div>
-        )}
-        {/* The zero-findings arm has no Ignore toggle, so it never hides. */}
-        {externalIncomplete && (externalCount === 0 || !ignoreExternal) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <WarningIcon className="size-3 shrink-0" />
-            <span className="min-w-0">
-              {externalCount > 0
-                ? "Some external reviewer findings may be missing."
-                : "External reviewer findings may be missing."}
-            </span>
-          </div>
-        )}
-        {cliKind !== "codex" && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Switch
-              size="sm"
-              checked={Boolean(reviewAi?.cliRepoAware)}
-              onCheckedChange={(checked) =>
-                updateReview({ cliRepoAware: checked })
-              }
-              disabled={generating}
-            />
-            Agentic review — read repo files and query the PR with GitDesktop
-            tools (slower, deeper)
-          </label>
-        )}
-        {cliKind === "codex" && (
-          <p className="text-xs text-muted-foreground">
-            Codex reads repo files for context (read-only sandbox).
-          </p>
-        )}
-        {/* The last run saw a truncated diff with no tools to compensate. Every
+            {queuedMode && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <ClockIcon className="size-3 shrink-0" />
+                <span className="min-w-0">
+                  {queuedMode === "security" ? "Security audit" : "Review"}{" "}
+                  queued — runs when the{" "}
+                  {mode === "security" ? "security audit" : "review"} finishes.
+                </span>
+                <button
+                  type="button"
+                  className="cursor-pointer underline-offset-2 hover:underline"
+                  onClick={dismissQueued}
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <div hidden={!advanced}>
+              {REVIEW_MODES.map((m) => {
+                const prior = latestByMode[m];
+                if (!prior) return null;
+                const ignored = ignoredModes.has(m);
+                const label = m === "security" ? "security audit" : "review";
+                return (
+                  <div
+                    key={m}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
+                  >
+                    <SparkleIcon className="size-3 shrink-0" />
+                    <span className="min-w-0">
+                      {ignored ? (
+                        `Next ${label} starts fresh, ignoring your previous one.`
+                      ) : validEpochMs(prior.finishedAt) ? (
+                        <>
+                          {`Next ${label} builds on your last (`}
+                          <RelativeTime
+                            date={new Date(prior.finishedAt).toISOString()}
+                          />
+                          {")."}
+                        </>
+                      ) : (
+                        // A corrupt persisted stamp would throw in `toISOString` —
+                        // drop the parenthetical, never the sentence.
+                        `Next ${label} builds on your last.`
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      aria-pressed={ignored}
+                      disabled={generating}
+                      className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
+                      onClick={() => toggleIgnore(m)}
+                    >
+                      {ignored
+                        ? "Use previous review"
+                        : "Ignore previous review"}
+                    </button>
+                  </div>
+                );
+              })}
+              {hasNotes && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <NotePencilIcon className="size-3 shrink-0" />
+                  <span className="min-w-0">
+                    {ignoreNotes
+                      ? "Ignoring the author's notes for reviewers."
+                      : "Next review reads the author's notes for reviewers."}
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={ignoreNotes}
+                    disabled={generating}
+                    className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
+                    onClick={() => setIgnoreNotes((v) => !v)}
+                  >
+                    {ignoreNotes ? "Use author notes" : "Ignore author notes"}
+                  </button>
+                </div>
+              )}
+              {notesIncomplete && !ignoreNotes && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <WarningIcon className="size-3 shrink-0" />
+                  <span className="min-w-0">
+                    Newer notes from the author may be missing.
+                  </span>
+                </div>
+              )}
+              {externalCount > 0 && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <RobotIcon className="size-3 shrink-0" />
+                  <span className="min-w-0">
+                    {ignoreExternal
+                      ? `Ignoring ${externalCount} finding${externalCount === 1 ? "" : "s"} from ${externalReviewers.join(", ")}.`
+                      : `Next review weighs ${externalCount} finding${externalCount === 1 ? "" : "s"} from ${externalReviewers.join(", ")} as context.`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={ignoreExternal}
+                    disabled={generating}
+                    className="cursor-pointer underline-offset-2 hover:underline disabled:opacity-50"
+                    onClick={() => setIgnoreExternal((v) => !v)}
+                  >
+                    {ignoreExternal
+                      ? "Use external reviews"
+                      : "Ignore external reviews"}
+                  </button>
+                </div>
+              )}
+              {/* The zero-findings arm has no Ignore toggle, so it never hides. */}
+              {externalIncomplete &&
+                (externalCount === 0 || !ignoreExternal) && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    <WarningIcon className="size-3 shrink-0" />
+                    <span className="min-w-0">
+                      {externalCount > 0
+                        ? "Some external reviewer findings may be missing."
+                        : "External reviewer findings may be missing."}
+                    </span>
+                  </div>
+                )}
+              {cliKind !== "codex" && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch
+                    size="sm"
+                    checked={Boolean(reviewAi?.cliRepoAware)}
+                    onCheckedChange={(checked) =>
+                      updateReview({ cliRepoAware: checked })
+                    }
+                    disabled={generating}
+                  />
+                  Agentic review — read repo files and query the PR with
+                  GitDesktop tools (slower, deeper)
+                </label>
+              )}
+              {cliKind === "codex" && (
+                <p className="text-xs text-muted-foreground">
+                  Codex reads repo files for context (read-only sandbox).
+                </p>
+              )}
+              {/* The last run saw a truncated diff with no tools to compensate. Every
             non-codex provider is now upgradable in place — the tool-capable CLIs
             (claude/opencode/copilot) and all HTTP providers (null cliKind) gain
             the same agentic explore capability. Codex (already repo-aware) and
             an already-agentic run set the flag false, so they never reach here —
             but the guards hold anyway. */}
-        {truncatedCoverage &&
-          !generating &&
-          cliKind !== "codex" &&
-          !reviewAi?.cliRepoAware && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-              <WarningIcon className="size-3 shrink-0" />
-              <span className="min-w-0">
-                This review saw a truncated diff — agentic review lets it read
-                the full changes.
-              </span>
-              <button
-                type="button"
-                className="cursor-pointer underline-offset-2 hover:underline"
-                onClick={() => updateReview({ cliRepoAware: true })}
-              >
-                Enable agentic review
-              </button>
+              {truncatedCoverage &&
+                !generating &&
+                cliKind !== "codex" &&
+                !reviewAi?.cliRepoAware && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    <WarningIcon className="size-3 shrink-0" />
+                    <span className="min-w-0">
+                      This review saw a truncated diff — agentic review lets it
+                      read the full changes.
+                    </span>
+                    <button
+                      type="button"
+                      className="cursor-pointer underline-offset-2 hover:underline"
+                      onClick={() => updateReview({ cliRepoAware: true })}
+                    >
+                      Enable agentic review
+                    </button>
+                  </div>
+                )}
             </div>
+          </div>
+        </section>
+        <section className="review-center-card min-w-0">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="font-semibold text-base">
+              {inspected
+                ? t("Review result")
+                : (generating ||
+                      phase === "error" ||
+                      phase === "cancelled" ||
+                      keptPartial) &&
+                    latest
+                  ? t("Previous completed review")
+                  : t("Latest Review")}
+            </h2>
+            {generating ? (
+              <span className="review-center-tag">
+                {t("Running new review")}
+              </span>
+            ) : latest ? (
+              <span className="review-center-tag">{t("Completed")}</span>
+            ) : null}
+          </div>
+          {inspected && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => setSelectedHistoryId(null)}
+            >
+              {t("Back to latest review")}
+            </Button>
           )}
+          <LatestReviewSummary
+            record={latest}
+            currentHead={context.headSha}
+            comparisonKey={context.comparisonKey}
+            canNavigate={canNavigateFinding}
+            onOpen={onOpenFinding}
+          />
+          {workbench && generating && (
+            <p className="review-center-note">
+              {workbench.suppliedFiles} {t("files supplied")}
+            </p>
+          )}
+          <div className="min-h-0">
+            {latest?.workbench &&
+              !generating &&
+              !inspected &&
+              phase !== "error" &&
+              phase !== "cancelled" &&
+              !keptPartial && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={showOriginal}
+                  onClick={() => setShowOriginal((v) => !v)}
+                >
+                  {showOriginal
+                    ? t("Hide original result")
+                    : t("Open original result")}
+                </Button>
+              )}
+            <div className="mt-3 text-xs text-muted-foreground">
+              {t("Private result")}
+            </div>
+            {/* ph-no-capture: AI review output quotes the user's code — block from replay.
+          overflow-hidden contains the content's natural height (vendored Root is
+          `relative`-only) so long review output can't leak a window scrollbar. */}
+            <div
+              className="ph-no-capture min-w-0 overflow-hidden"
+              hidden={Boolean(
+                latest?.workbench &&
+                  !generating &&
+                  !inspected &&
+                  phase !== "error" &&
+                  phase !== "cancelled" &&
+                  !keptPartial &&
+                  !showOriginal,
+              )}
+            >
+              <div className="py-3">
+                {deltaState &&
+                  DELTA_NOTE[deltaState] &&
+                  (text.trim() || generating) && (
+                    <p className="mb-3 flex items-center gap-1.5 text-xs text-warning">
+                      <WarningIcon className="size-3.5 shrink-0" />
+                      {DELTA_NOTE[deltaState]}
+                    </p>
+                  )}
+                {inspected && !generating ? (
+                  <Markdown refs={refs}>{reviewText(inspected)}</Markdown>
+                ) : phase === "error" ? (
+                  <div className="space-y-2">
+                    <p className="flex items-start gap-1.5 text-xs text-destructive">
+                      <WarningIcon className="mt-0.5 size-3.5 shrink-0" />
+                      <span>
+                        {error ||
+                          "The review failed. Check the model and try again."}
+                      </span>
+                    </p>
+                    {/* Keep any partial output that streamed before it failed. */}
+                    {text.trim() && <Markdown refs={refs}>{text}</Markdown>}
+                  </div>
+                ) : text.trim() ? (
+                  <>
+                    <Markdown refs={refs}>{text}</Markdown>
+                    {thoughts.trim() && (
+                      <ThoughtsDisclosure thoughts={thoughts} />
+                    )}
+                  </>
+                ) : generating ? (
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Spinner className="size-3" />
+                    {status || "Starting review…"}
+                  </p>
+                ) : keptPartial ? (
+                  <div className="space-y-2">
+                    <p className="flex items-start gap-1.5 text-xs text-warning">
+                      <ClockIcon className="mt-0.5 size-3.5 shrink-0" />
+                      <span>
+                        {partialReviewReason(keptPartial).timedOut
+                          ? "Timed out"
+                          : "Stopped early"}{" "}
+                        — partial output kept. Run it again for a full review.
+                      </span>
+                    </p>
+                    <Markdown refs={refs}>{reviewText(keptPartial)}</Markdown>
+                    {/* After a restart this record is the only copy of the output, so it needs
+                  its own copy path — the live run's Copy above is gone with the run. */}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="text-muted-foreground"
+                      onClick={() =>
+                        copyText(
+                          reviewText(keptPartial),
+                          "Partial output copied",
+                        )
+                      }
+                    >
+                      <CopyIcon data-icon="inline-start" />
+                      Copy
+                    </Button>
+                  </div>
+                ) : latest ? (
+                  <Markdown refs={refs}>{reviewText(latest)}</Markdown>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Run a general review or a security audit of this {prNoun}'s
+                    changes with the selected model. The result appears here and
+                    isn't shared unless you post it.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section className="review-center-card review-center-history">
+        <h2 className="font-semibold text-base mb-3">{t("Review History")}</h2>
+        <ReviewHistorySummary
+          records={history.data ?? []}
+          currentHead={context.headSha}
+          comparisonKey={context.comparisonKey}
+          onSelect={setSelectedHistoryId}
+        />
         <ReviewHistory
           repoPath={context.repoPath}
           lens={context.lens}
@@ -965,77 +1224,10 @@ export function PrReviewPanel({
           stale={stale}
           conversationHoldReason={conversationHoldReason}
         />
-      </div>
-
-      {/* ph-no-capture: AI review output quotes the user's code — block from replay.
-          overflow-hidden contains the content's natural height (vendored Root is
-          `relative`-only) so long review output can't leak a window scrollbar. */}
-      <ScrollArea className="ph-no-capture min-h-0 flex-1 overflow-hidden">
-        <div className="p-4">
-          {deltaState &&
-            DELTA_NOTE[deltaState] &&
-            (text.trim() || generating) && (
-              <p className="mb-3 flex items-center gap-1.5 text-xs text-warning">
-                <WarningIcon className="size-3.5 shrink-0" />
-                {DELTA_NOTE[deltaState]}
-              </p>
-            )}
-          {phase === "error" ? (
-            <div className="space-y-2">
-              <p className="flex items-start gap-1.5 text-xs text-destructive">
-                <WarningIcon className="mt-0.5 size-3.5 shrink-0" />
-                <span>
-                  {error || "The review failed. Check the model and try again."}
-                </span>
-              </p>
-              {/* Keep any partial output that streamed before it failed. */}
-              {text.trim() && <Markdown refs={refs}>{text}</Markdown>}
-            </div>
-          ) : text.trim() ? (
-            <>
-              <Markdown refs={refs}>{text}</Markdown>
-              {thoughts.trim() && <ThoughtsDisclosure thoughts={thoughts} />}
-            </>
-          ) : generating ? (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Spinner className="size-3" />
-              {status || "Starting review…"}
-            </p>
-          ) : keptPartial ? (
-            <div className="space-y-2">
-              <p className="flex items-start gap-1.5 text-xs text-warning">
-                <ClockIcon className="mt-0.5 size-3.5 shrink-0" />
-                <span>
-                  {partialReviewReason(keptPartial).timedOut
-                    ? "Timed out"
-                    : "Stopped early"}{" "}
-                  — partial output kept. Run it again for a full review.
-                </span>
-              </p>
-              <Markdown refs={refs}>{reviewText(keptPartial)}</Markdown>
-              {/* After a restart this record is the only copy of the output, so it needs
-                  its own copy path — the live run's Copy above is gone with the run. */}
-              <Button
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
-                onClick={() =>
-                  copyText(reviewText(keptPartial), "Partial output copied")
-                }
-              >
-                <CopyIcon data-icon="inline-start" />
-                Copy
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Run a general review or a security audit of this {prNoun}'s
-              changes with the selected model. The result appears here and isn't
-              shared unless you post it.
-            </p>
-          )}
-        </div>
-      </ScrollArea>
+      </section>
+      <p className="review-center-note">
+        {t("Results stay private until you explicitly post a review draft.")}
+      </p>
     </div>
   );
 }

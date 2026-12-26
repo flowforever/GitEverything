@@ -47,11 +47,13 @@ export const capabilities: Capability[] = [
   },
   {
     group: "Repository & workspace",
-    label: "Open individual repository and worktree tabs in separate windows",
+    label:
+      "Open individual repository and worktree tabs in separate windows with a compact one-row toolbar",
   },
   {
     group: "Pull requests & review",
-    label: "Open MR reviews in separate windows and dock them back as tabs",
+    label:
+      "Open MR reviews in separate windows with a compact toolbar and dock them back as tabs",
   },
   {
     group: "Pull requests & review",
@@ -120,7 +122,7 @@ export const capabilities: Capability[] = [
   {
     group: "Diffs & staging",
     label:
-      "Full file context, single-file scrolling with deliberate elastic push-and-release paging, and continuous scrolling in Local Changes and MR diffs",
+      "Remembered Diff / Full file and Markdown modes, lazy file rendering, single-file scrolling with deliberate elastic push-and-release paging, and continuous scrolling in Local Changes and MR diffs",
   },
   {
     group: "Diffs & staging",
@@ -688,7 +690,7 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
-      "My works — five GitLab categories in a sidebar, repository-grouped MRs, Open / Merged / Closed filters, author, pipeline and target branch, shared personal review marks in the list and MR detail, native Todos and complete MR detail tabs",
+      "My works — personal GitHub PR and GitLab MR aggregation, independent per-repository Load more (200), provider filter and opt-out, five GitLab categories, Open / Merged / Closed filters, author, pipeline and target branch, native Todos and MR detail tabs",
     ai: false,
     highlight: true,
   },
@@ -705,7 +707,7 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
-      "Repositories chooser with a full-height searchable list, pinned local checkouts, per-repository worktree menus, and separate checkout tabs",
+      "Repositories chooser with a searchable local-parent Folder Grid or List, remembered layout and group collapse, a collapsible Pinned group at the top, per-repository worktree menus, and separate checkout tabs",
     ai: false,
   },
   {
@@ -814,7 +816,7 @@ export const capabilities: Capability[] = [
   {
     group: "Repository & workspace",
     label:
-      "Activity & notifications inbox — never miss a finished review or check",
+      "Activity & notifications inbox — top-right bell in every layout, never miss a finished review or check",
     highlight: true,
   },
   {
@@ -1030,6 +1032,18 @@ export const capabilities: Capability[] = [
     group: "AI · generate & review",
     ai: true,
     label: "Reviews keep running in the background & finish in the tray",
+  },
+  {
+    group: "AI · generate & review",
+    ai: true,
+    label:
+      "Review Quick Run for installed CLI skills and saved prompts, private revision-aware results and verified GitLab finding drafts",
+  },
+  {
+    group: "AI · generate & review",
+    ai: true,
+    label:
+      "macOS and Windows tray activity popover — live Worktrees, three-day local history, independent MR range and edit-wave notifications",
   },
   {
     group: "AI · generate & review",

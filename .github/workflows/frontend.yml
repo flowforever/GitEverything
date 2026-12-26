@@ -98,6 +98,7 @@ jobs:
           GE_DESKTOP_CAPTURE_DIR: ${{ runner.temp }}/giteverything-visuals/desktop
           APPLE_REPO_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/repo
           GE_REVIEW_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/review
+          GE_REVIEW_PREFS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/review-preferences
           GE_TITLEBAR_CONFIRM_DIR: ${{ runner.temp }}/giteverything-visuals/confirmed-layouts
           GE_DESIGN_DIFF_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/confirmed-layouts
           GE_DESKTOP_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/giteverything-visuals/docs/desktop
@@ -110,6 +111,7 @@ jobs:
           node test/desktop-layout-browser/check.mjs || status=1
           node test/apple-repo-browser/check.mjs || status=1
           node test/apple-review-browser/check.mjs || status=1
+          node test/apple-review-browser/check-preferences.mjs || status=1
           exit "$status"
 
       - name: Retain synthetic visual checks

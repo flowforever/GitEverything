@@ -65,6 +65,7 @@ beforeEach(() => {
       args?: Record<string, unknown>,
     ): Promise<T> => {
       calls.push({ command, args });
+      if (command === "github_work_accounts") return [] as T;
       if (command === "gitlab_work_hosts")
         return ["git.one.test", "git.two.test"] as T;
       if (command === "gitlab_work_accounts")

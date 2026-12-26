@@ -1,0 +1,263 @@
+/* Shared motion contract. Only the selection material moves; its labels,
+   content geometry, hit targets and native popup positioning stay fixed. */
+:root {
+  --ge-motion-selection: 200ms;
+  --ge-motion-route: 100ms;
+  --ge-motion-popup-in: 170ms;
+  --ge-motion-popup-out: 120ms;
+  --ge-motion-dialog: 200ms;
+  --ge-motion-press: 100ms;
+  --ge-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --ge-selection-glass: color-mix(
+    in oklab,
+    var(--primary) 11%,
+    var(--ge-surface, var(--card))
+  );
+}
+
+:root.dark {
+  /* Dark navigation needs a restrained highlight, especially Slate where
+     a bright accent under a neutral label can otherwise reduce contrast. */
+  --ge-selection-glass: color-mix(
+    in oklab,
+    var(--primary) 7%,
+    var(--ge-surface, var(--card))
+  );
+}
+
+[data-glass-group] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-glass-selection] {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--glass-width, 0px);
+  height: var(--glass-height, 0px);
+  transform: translate(var(--glass-x, 0px), var(--glass-y, 0px));
+  border-radius: var(--ge-control-radius, 7px);
+  background: var(--ge-selection-glass);
+  box-shadow:
+    inset 0 1px 0 var(--ge-glass-highlight),
+    inset 0 0 0 1px color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+[data-glass-selection][data-glass-animate="true"] {
+  transition:
+    transform var(--ge-motion-selection) var(--ge-motion-ease),
+    width var(--ge-motion-selection) var(--ge-motion-ease),
+    height var(--ge-motion-selection) var(--ge-motion-ease);
+}
+
+:root
+  [data-glass-group][data-glass-ready]
+  :is(.work-document-pill, .review-workbench-tab, .ge-repo-segment) {
+  transition:
+    box-shadow var(--ge-motion-press) ease-out,
+    background-position var(--ge-motion-press) ease-out;
+}
+:root
+  [data-glass-group][data-glass-ready]
+  :is(
+    .work-document-pill.is-current,
+    .review-workbench-tab[aria-pressed="true"],
+    .ge-repo-segment[data-active]
+  ) {
+  /* Shared material is the only selected background, even when existing
+     toolbar selectors would paint a second aria-pressed sheen. */
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent;
+  box-shadow: none !important;
+  color: var(--primary);
+}
+:root
+  [data-glass-group][data-glass-ready]
+  :is(
+    .work-document-pill.is-current,
+    .review-workbench-tab[aria-pressed="true"],
+    .ge-repo-segment[data-active]
+  ):active {
+  box-shadow: inset 0 1px 4px
+    color-mix(in oklab, var(--foreground) 15%, transparent) !important;
+}
+:root
+  [data-glass-ready].work-document-strip:not([data-vertical])
+  .work-titlebar-rail {
+  background: transparent;
+}
+
+/* Anchor-side sheen grows with the fade. Foreground text/hit targets keep
+   their full dimensions; no foreground scale, transform or clip. */
+@keyframes ge-glass-enter {
+  from {
+    opacity: 0.88;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ge-glass-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ge-glass-bottom {
+  from {
+    opacity: 0.88;
+    background-size: 100% 86%;
+  }
+  to {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+}
+@keyframes ge-glass-top {
+  from {
+    opacity: 0.88;
+    background-size: 100% 86%;
+  }
+  to {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+}
+@keyframes ge-glass-right {
+  from {
+    opacity: 0.88;
+    background-size: 86% 100%;
+  }
+  to {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+}
+@keyframes ge-glass-left {
+  from {
+    opacity: 0.88;
+    background-size: 86% 100%;
+  }
+  to {
+    opacity: 1;
+    background-size: 100% 100%;
+  }
+}
+:root
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"]
+  )[data-open] {
+  animation: var(--ge-popup-animation, ge-glass-enter) var(--ge-motion-popup-in)
+    var(--ge-motion-ease);
+}
+:root
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"]
+  )[data-closed] {
+  animation: ge-glass-exit var(--ge-motion-popup-out) ease-out both;
+  pointer-events: none;
+}
+:root [data-slot$="-content"][data-side="bottom"] {
+  --ge-popup-animation: ge-glass-bottom;
+  background-position: top;
+  background-repeat: no-repeat;
+}
+:root [data-slot$="-content"][data-side="top"] {
+  --ge-popup-animation: ge-glass-top;
+  background-position: bottom;
+  background-repeat: no-repeat;
+}
+:root [data-slot$="-content"][data-side="right"] {
+  --ge-popup-animation: ge-glass-right;
+  background-position: left;
+  background-repeat: no-repeat;
+}
+:root [data-slot$="-content"][data-side="left"] {
+  --ge-popup-animation: ge-glass-left;
+  background-position: right;
+  background-repeat: no-repeat;
+}
+
+:root
+  :is([data-slot="dialog-content"], [data-slot="dialog-overlay"])[data-open] {
+  animation: ge-glass-enter var(--ge-motion-dialog) var(--ge-motion-ease);
+}
+:root
+  :is([data-slot="dialog-content"], [data-slot="dialog-overlay"])[data-closed] {
+  animation: ge-glass-exit var(--ge-motion-popup-out) ease-out both;
+}
+@keyframes ge-glass-dim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+:root [data-slot="dialog-overlay"][data-open] {
+  animation: ge-glass-dim-in var(--ge-motion-dialog) var(--ge-motion-ease);
+}
+/* Existing manual popovers have their own placement/hover lifecycle. */
+:root :is(.ge-rail-content[data-rail-flyout-visible], .work-queue-flyout) {
+  animation: ge-glass-enter var(--ge-motion-popup-in) var(--ge-motion-ease);
+}
+
+:root
+  :is(
+    [data-slot="button"],
+    [data-slot="select-trigger"],
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="popover-trigger"],
+    .work-document-pill,
+    .review-workbench-tab,
+    .ge-repo-segment
+  ):not(:disabled):not([data-disabled]):active {
+  box-shadow: inset 0 1px 4px
+    color-mix(in oklab, var(--foreground) 15%, transparent);
+  translate: none;
+  scale: none;
+  transition: box-shadow var(--ge-motion-press) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ge-motion-selection: 0ms;
+    --ge-motion-route: 0ms;
+    --ge-motion-popup-in: 0ms;
+    --ge-motion-popup-out: 0ms;
+    --ge-motion-dialog: 0ms;
+    --ge-motion-press: 0ms;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-glass-selection] {
+    background: var(--ge-selection-glass);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ge-rail-content[data-rail-flyout-visible],
+  .work-queue-flyout {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+}

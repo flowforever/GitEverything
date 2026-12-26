@@ -1,5 +1,12 @@
 # Install, sign in and update
 
+Loading My Works, Repositories and repository details uses the same workspace toolbar, list and panel geometry as the settled page. A neutral skeleton indicates the wait rather than a false zero count or an empty repository.
+
+![My Works loading](../assets/screenshots/loading-mywork.webp)
+
+![Repositories loading in Compact layout](../assets/screenshots/loading-repositories-compact.webp)
+
+
 ![Open, clone, or create a repository](../assets/screenshots/core-repositories.webp)
 
 Download your platform's package under **Assets** on the [official GitEverything release](https://github.com/flowforever/GitEverything/releases/latest). Files ending in `.sig` are updater signatures, not installers.
@@ -16,15 +23,31 @@ The Mac app is ad hoc signed and not Apple-notarized. Windows installers are not
 
 On macOS, drag the blank space in the title bar to move the main window, even when no repository or review tabs are open.
 
+
+The workspace, MR and repository tab groups share a restrained theme-aware selection highlight. Page content changes without sliding, scaling text or duplicating screens. Menus and dialogs use subtle anchored motion and keep their keyboard/Escape behavior. System reduced-motion and reduced-transparency preferences are respected.
+
+
+![Actual workspace tab motion in Light theme](../assets/screenshots/glass-workspace-light-motion.gif)
+
+![Actual workspace tab motion in Dark theme](../assets/screenshots/glass-workspace-dark-motion.gif)
+
+![Actual Light anchored menu](../assets/screenshots/glass-dropdown-light.webp)
+
+![Actual Dark modal while opening](../assets/screenshots/glass-dialog-dark.webp)
+
 ## Arrange work tabs
 
 In the collapsed rail, right-click a repository or Review tab and choose **Close Tab**. A normal click only switches tabs. Press **⌘W** on macOS or **Ctrl+W** on Windows/Linux to close the active repository or Review tab.
 
-![Vertical tabs with the My Works queues in the sidebar](../assets/screenshots/vertical-tabs-my-works.webp)
+![Vertical tabs with My Works and its queue selector](../assets/screenshots/vertical-tabs-my-works.webp)
 
 ![Collapsed vertical navigation with the MR controls aligned to the workspace](../assets/screenshots/vertical-tabs-review-compact.webp)
 
 ![My Works queue menu over Repositories while the sidebar remains collapsed](../assets/screenshots/vertical-tabs-my-works-flyout.webp)
+
+![Expanded Vertical uses the same Work Queues hover popover](../assets/screenshots/vertical-tabs-my-works-flyout-expanded.webp)
+
+[Compact dark queue hover](../assets/screenshots/vertical-tabs-my-works-flyout-compact-dark.webp)
 
 Open tabs belonging to the same remote repository stay together, with its Repo tabs before its MR tabs in all three layouts.
 
@@ -32,16 +55,16 @@ The title bar defaults to horizontal tabs. Use **Use vertical tabs** next to the
 
 Repository names and MR numbers share a fixed accent based on the full remote repository path, not the local clone location. The same accent applies in all three layouts. The active project tab uses a tinted background; tabs without a remote identity stay neutral. Vertical and Compact use a softly tinted floating sidebar instead of a hard divider. Interface text uses the system font, while code stays monospaced. Switching workspace screens replaces the old view without overlapping old and new text.
 
-Each click of the layout button cycles horizontal → expanded vertical → collapsed vertical → horizontal. Work queues are directly below My Works, before Repositories. Manage GitLab connections in Settings, not in the queue sidebar. The arrow beside My Works collapses or expands **Work queues** without collapsing the entire sidebar. When queues are hidden, switch queues from the dropdown on the list toolbar. Expanded work queues only appear on My Works; the collapsed flyout is available from any workspace page. Switching layout does not close tabs or reset the current queue or filters. The app remembers the layout and both collapse preferences.
+Each click of the layout button cycles horizontal → expanded vertical → collapsed vertical → horizontal. In both vertical layouts, Work queues use the same hover popover from My Works, with a queue picker in the page toolbar. Manage GitLab connections in Settings. There is no separate arrow or persistent duplicate queue list. The popover is available from any workspace page. Switching layout does not close tabs or reset the current queue or filters. The app remembers the layout and rail width.
 
-The layout button stays at the top left in all three layouts, immediately after the macOS window controls. Its icon shows the current layout. The expanded and compact rails keep Quick search at the top and User guide and Settings at the bottom. Expanded tabs also separate Workspace and Open tabs; work queues remain collapsible. You can also select it directly in **Settings → Appearance → Workspace layout**. Drag the right edge of an expanded vertical
-sidebar to resize it. The app remembers the width. With the sidebar collapsed,
+The layout button stays at the top left in all three layouts, immediately after the macOS window controls. Its icon shows the current layout. The expanded and compact rails keep Quick search at the top and User guide and Settings at the bottom. Expanded tabs also separate Workspace and Open tabs. You can also select it directly in **Settings → Appearance → Workspace layout**. Drag the right edge of an expanded vertical
+sidebar to resize it. The app remembers the width. In either vertical layout,
 hover over **My Works** to reveal its queues. Move straight or diagonally into
-the menu to select a queue. Moving away from both dismisses it. Clicking the icon only switches to My Works.
+the menu to select a queue. Moving away from both dismisses it. Clicking the My Works row only switches to My Works.
 Keyboard focus or Right Arrow opens the menu; use the arrow keys and Enter
 to select a queue. Escape, an outside click, or opening an MR closes it.
 
-**Team Merge Requests** is the default label-based custom filter. Its existing labels carry over. In **Work queues**, choose **Add filter**, name it, and enter up to six GitLab labels (one per line). A request matches if it has any of those labels. Select a custom queue and choose **Edit filter** to rename, update, or remove it. When the queues are collapsed, **Add filter** is next to the queue picker in My Works.
+**Team Merge Requests** is the default label-based custom filter. Its existing labels carry over. In My Works, choose **Add filter**, name it, and enter up to six GitLab labels (one per line). A request matches if it has any of those labels. Select a custom queue and choose **Edit filter** to rename, update, or remove it. In Vertical and Compact, **Add filter** is next to the queue picker in My Works.
 
 Page zoom only scales the page content. It does not change the size of the title bar or the vertical sidebar. Cmd/Ctrl + mouse wheel and trackpad pinch do not zoom the page. Two-finger scrolling and the existing zoom in, zoom out, and reset shortcuts still work.
 

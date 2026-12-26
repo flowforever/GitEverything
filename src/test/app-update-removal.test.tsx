@@ -116,7 +116,7 @@ vi.mock("@/features/explore/ExploreScreen", () => ({
 }));
 vi.mock("@/features/help/HelpScreen", () => ({ HelpScreen: () => null }));
 vi.mock("@/features/activity/ActivityDock", () => ({
-  ActivityStrip: () => null,
+  ActivityDock: () => null,
 }));
 vi.mock("@/features/automations/AutomationHistoryDialog", () => ({
   AutomationHistoryDialogHost: () => null,

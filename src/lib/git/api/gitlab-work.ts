@@ -11,7 +11,9 @@ import type {
 
 export const gitlabWorkHosts = () => invoke<string[]>("gitlab_work_hosts");
 export const gitlabWorkAccounts = () =>
-  invoke<{ host: string; login: string | null }[]>("gitlab_work_accounts");
+  invoke<{ host: string; login: string | null; accountId?: string | null }[]>(
+    "gitlab_work_accounts",
+  );
 export const gitlabWorkItems = async (
   section: GitLabWorkSection,
   labels: string[],
@@ -38,8 +40,14 @@ export const gitlabWorkItems = async (
 export const gitlabClipboardMergeRequestUrl = () =>
   invoke<string | null>("gitlab_work_clipboard_url");
 // This command fetches an exact MR; Watch MR persists its result separately.
-export const gitlabResolveMergeRequest = (url: string) =>
-  invoke<WatchedMergeRequest>("gitlab_work_watch_mr", { url });
+export const gitlabResolveMergeRequest = (
+  url: string,
+  checkParticipation = false,
+) =>
+  invoke<WatchedMergeRequest>(
+    "gitlab_work_watch_mr",
+    checkParticipation ? { url, checkParticipation } : { url },
+  );
 export const gitlabWatchMergeRequest = gitlabResolveMergeRequest;
 export const gitlabWorkTodos = () => invoke<WorkTodoPage>("gitlab_work_todos");
 export const gitlabWorkTodoDone = (host: string, id: string) =>

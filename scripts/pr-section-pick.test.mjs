@@ -16,8 +16,9 @@ const read = (file) =>
 
 const VIEWS = {
   "src/features/pulls/RemotePrView.tsx": {
-    // Section buttons, tasks chip, feed commit, chat file links and four hotkeys.
-    userCalls: 8,
+    // Section buttons, tasks chip, feed commit, chat file links, AI Findings
+    // View Review result and four hotkeys.
+    userCalls: 9,
     // The activity feed's "View thread" route.
     userProps: 1,
   },
@@ -311,4 +312,15 @@ test("mutation control: an automatic call through a child's pick prop fails the 
   );
   assert.notEqual(auto, source, "mutation target not found");
   assert.notDeepEqual(auditChild(auto, PICK_PROP_CHILDREN[file]), []);
+});
+
+test("mutation control: AI Findings View Review result must note interaction", () => {
+  const file = "src/features/pulls/RemotePrView.tsx";
+  const source = read(file);
+  const silent = source.replace(
+    'onReview={() => pickSection("review")}',
+    'onReview={() => setSection("review")}',
+  );
+  assert.notEqual(silent, source, "mutation target not found");
+  assert.notDeepEqual(audit(silent, VIEWS[file]), []);
 });

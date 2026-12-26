@@ -49,6 +49,7 @@ import { DiffStat } from "@/components/diff-stat";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { ForgeUserAvatar } from "@/components/forge-user-avatar";
 import { SelectControl } from "@/components/form/fields";
+import { GlassSelection, useGlassRouteFade } from "@/components/glass-motion";
 import { HeldFrame, heldParentProps } from "@/components/held-frame";
 import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
 import { ListRowSkeletons } from "@/components/list-row-skeleton";
@@ -76,8 +77,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { LoadingBlock } from "@/components/workspace-loading";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { CommentComposer } from "@/features/conversations/CommentComposer";
 import { CommitsList } from "@/features/conversations/CommitsList";
@@ -164,6 +165,7 @@ import {
   useEffectiveBranchRulesSettling,
 } from "@/lib/branch-rules/queries";
 import { copyText } from "@/lib/clipboard";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { entityKeyNumber, entityKeyScope } from "@/lib/entity-hold";
 import { isPrArchivedRefusal, presentError } from "@/lib/error-summary";
 import {
@@ -273,7 +275,6 @@ import {
   type ForgeProvider,
   type ForgeUserRef,
   listPageRows,
-  OPEN_IN_BROWSER,
   type PrDetails,
   type PrInfo,
   type PrListPage,
@@ -307,12 +308,22 @@ import {
 import { useMrCommentDraft } from "@/lib/pulls/mr-document-drafts";
 import type { PrSection } from "@/lib/pulls/pr-section";
 import { PR_NOUN } from "@/lib/pulls/pr-state";
+import { useReviewHistory } from "@/lib/pulls/queries";
 import {
   type ClearReviewDraftsVars,
   LOCAL_REVIEW_WRITES_FAMILY,
+  useAddReviewDraft,
   useClearReviewDrafts,
   useReviewDrafts,
 } from "@/lib/pulls/review-drafts";
+import {
+  currentReviewAnchor,
+  hasPatchAnchor,
+  type ReviewFinding,
+  recordReviewFeedback,
+  suppliedFindingPath,
+} from "@/lib/pulls/review-workbench";
+import type { PersistedReview } from "@/lib/pulls/reviews-history";
 import { remoteStateMatches } from "@/lib/remote-state-filter";
 import { useRepoLens } from "@/lib/repo-lens/queries";
 import { useAiEnabled, useSettings } from "@/lib/settings/queries";
@@ -352,6 +363,7 @@ import {
   PrDiffSearch,
   type PrDiffSearchHandle,
 } from "./PrDiffSearch";
+import { PrLoadingFrame } from "./PrLoadingFrame";
 import {
   blockedMergeLine,
   gitlabBlockedLine,
@@ -362,9 +374,7 @@ import {
 import { PrReviewPanel } from "./PrReviewPanel";
 import { PrTasksChip, PrTasksSection } from "./PrTasksSection";
 import {
-  CHECKOUT_SPLIT_CLASS,
   checkoutRunningReason,
-  HeldCheckoutCaret,
   PrWorktreeCheckout,
   type PrWorktreeCheckoutHandle,
   plainCheckoutTarget,
@@ -377,6 +387,11 @@ import {
 } from "./ResolveRemotePrView";
 import { ReviewComposer } from "./ReviewComposer";
 import { ReviewersPopover, userRefHint } from "./ReviewersPopover";
+import {
+  findingRows,
+  ReviewFindingCard,
+  ReviewFindingsPanel,
+} from "./ReviewFindingCenter";
 import { ReviewNavMetadata } from "./ReviewNavMetadata";
 import { ReviewOpenLocally } from "./ReviewOpenLocally";
 import { ReviewThreadsBlock, type SuggestionApply } from "./ReviewThreads";
@@ -531,104 +546,6 @@ function cachedPrRow(
     if (row) return row;
   }
   return undefined;
-}
-
-/**
- * A loading frame keeps the title, state, actions, and tabs in place.
- * A cached list row supplies the title and state; absent a row, an open PR is
- * assumed for the controls and composer.
- */
-function PrLoadingFrame({
-  noun,
-  title,
-  number,
-  actions,
-  state,
-  tabs,
-  showOverview,
-  strip,
-  composer,
-  titleInWindow = false,
-  titlebarHost,
-}: {
-  noun: string;
-  title?: string;
-  number: number;
-  actions: ReactNode;
-  state: ReactNode;
-  tabs: ReactNode;
-  showOverview: boolean;
-  strip: boolean;
-  composer: ReactNode;
-  titleInWindow?: boolean;
-  titlebarHost?: HTMLElement | null;
-}) {
-  const t = useT();
-  return (
-    <>
-      <span role="status" className="sr-only">
-        {PR_SWITCH_LOADING_REASON}
-      </span>
-      <WorkspaceToolbar host={titlebarHost}>
-        <nav aria-label={t("Review sections")} className="review-workbench-nav">
-          <div className="review-workbench-nav-tabs">{tabs}</div>
-        </nav>
-      </WorkspaceToolbar>
-      {showOverview && (
-        <header className="@container/pr-header space-y-2 border-b px-4 py-2">
-          {titleInWindow && title !== undefined && (
-            <h2 className="sr-only">
-              {title} #{number}
-            </h2>
-          )}
-          <DetailTitleRow
-            headingAs={titleInWindow || title === undefined ? "div" : "h2"}
-            heading={
-              <>
-                {state}{" "}
-                {title === undefined ? (
-                  <Skeleton
-                    aria-hidden
-                    className="inline-block h-4 w-80 max-w-full align-middle"
-                  />
-                ) : !titleInWindow ? (
-                  <>
-                    {title}{" "}
-                    <span className="font-normal text-muted-foreground">
-                      #{number}
-                    </span>
-                  </>
-                ) : null}
-              </>
-            }
-          >
-            {actions}
-          </DetailTitleRow>
-        </header>
-      )}
-      {strip && (
-        <div aria-hidden className="flex border-b px-3 py-1.5">
-          <div className="flex h-6 w-full items-center">
-            <Skeleton className="h-4 w-1/3" />
-          </div>
-        </div>
-      )}
-      <div aria-hidden className="min-h-0 flex-1 space-y-4 overflow-hidden p-4">
-        <div className="space-y-2 border-b pb-3">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-5/6" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
-        <ListRowSkeletons
-          rows={3}
-          lines={2}
-          indent={false}
-          name={`this ${noun}`}
-        />
-      </div>
-      {composer}
-    </>
-  );
 }
 
 const REVIEW_SECTION_ICON = {
@@ -788,7 +705,6 @@ export function RemotePrView({
   titlebarHost?: HTMLElement | null;
 }) {
   const t = useT();
-  const titleInWindow = windowTitleSuffix !== undefined;
   const panelActive = usePanelActive();
   const queryClient = useQueryClient();
   // The read view is provider-neutral; GitHub-only mutations (full reviews,
@@ -1479,6 +1395,30 @@ export function RemotePrView({
   // Pending-review drafts (local-only until submitted); shared by the Files-tab
   // anchors, the PendingReviewBar count, and the ReviewComposer's draft count.
   const drafts = useReviewDrafts(repoPath, lens, shownNumber);
+  const aiReviewHistory = useReviewHistory(
+    repoPath,
+    lens,
+    "remote",
+    String(shownNumber),
+  );
+  const addFindingDraft = useAddReviewDraft(repoPath, lens, shownNumber);
+  const [findingView, setFindingView] = useState<{
+    scope: string;
+    recordId: string;
+    selected?: string;
+    panel: boolean;
+    dismissed: string[];
+  } | null>(null);
+  const [findingChatRequest, setFindingChatRequest] = useState<{
+    id: string;
+    repoPath: string;
+    number: number;
+    lens: RemoteLens;
+    headSha: string;
+    comparisonKey: string;
+    text: string;
+  } | null>(null);
+  const addingFindings = useRef(new Set<string>());
   const clearDrafts = useClearReviewDrafts(repoPath, lens);
   // The shown PR's own draft clear, from the cache: a clear fired on another PR
   // (or from its bar or submit dialog) never holds this one's confirm.
@@ -3308,6 +3248,220 @@ export function RemotePrView({
     changedFiles: chatChangedFiles,
     onNavigate: () => pickSection("files"),
   });
+  const findingScope = JSON.stringify([
+    repoPath,
+    lens,
+    shownNumber,
+    fileHeadSha,
+    visibleComparisonKey,
+  ]);
+  const findingAvailable =
+    aiEnabled &&
+    chatInteractive &&
+    Boolean(visibleComparisonKey) &&
+    prDiff.data !== undefined &&
+    !prDiff.isPlaceholderData;
+  const activeFindingView =
+    findingView?.scope === findingScope ? findingView : null;
+  const findingRecord =
+    (aiReviewHistory.data ?? []).find(
+      (r) => r.id === activeFindingView?.recordId,
+    ) ??
+    (aiReviewHistory.data ?? []).find((r) =>
+      currentReviewAnchor(r, fileHeadSha, visibleComparisonKey),
+    );
+  function canNavigateFinding(record: PersistedReview, finding: ReviewFinding) {
+    return (
+      findingAvailable &&
+      currentReviewAnchor(record, fileHeadSha, visibleComparisonKey) &&
+      suppliedFindingPath(record, finding.path) &&
+      Boolean(pr?.files.some((file) => file.path === finding.path)) &&
+      hasPatchAnchor(fileSections.get(finding.path) ?? "", finding)
+    );
+  }
+  const findingNavigationRef = useLatestRef(canNavigateFinding);
+  const findingScopeRef = useLatestRef(findingScope);
+  const verifiedFindings = findingRecord
+    ? findingRows(findingRecord).filter(
+        (f) =>
+          canNavigateFinding(findingRecord, f) &&
+          !activeFindingView?.dismissed.includes(f.id),
+      )
+    : [];
+  function openFinding(record: PersistedReview, finding?: ReviewFinding) {
+    recordDiagnostic("review_finding_open_started");
+    const dismissed =
+      activeFindingView?.recordId === record.id
+        ? activeFindingView.dismissed
+        : [];
+    const verified = findingRows(record).filter(
+      (f) =>
+        canNavigateFinding(record, f) &&
+        (!dismissed.includes(f.id) || f.id === finding?.id),
+    );
+    const next = finding
+      ? verified.find((f) => f.id === finding.id)
+      : verified[0];
+    if (!next) {
+      recordDiagnostic("review_finding_open_blocked");
+      toast.info(t("Location not verified in current comparison"));
+      return;
+    }
+    setFindingView({
+      scope: findingScope,
+      recordId: record.id,
+      selected: next.id,
+      panel: true,
+      dismissed: dismissed.filter((id) => id !== next.id),
+    });
+    void chatFiles.onOpenFile(next.path + ":" + next.line, next.side);
+    recordDiagnostic("review_finding_open_requested");
+  }
+  function dismissFinding(finding: ReviewFinding) {
+    if (!findingRecord || !canNavigateFinding(findingRecord, finding)) return;
+    recordReviewFeedback("dismissedFinding");
+    setFindingView({
+      scope: findingScope,
+      recordId: findingRecord.id,
+      selected: activeFindingView?.selected,
+      panel: activeFindingView?.panel ?? false,
+      dismissed: [...(activeFindingView?.dismissed ?? []), finding.id],
+    });
+  }
+  function draftedFinding(finding: ReviewFinding) {
+    return Boolean(
+      findingRecord &&
+        drafts.data?.some(
+          (draft) =>
+            draft.aiReviewAnchor?.recordId === findingRecord.id &&
+            draft.aiReviewAnchor.findingId === finding.id,
+        ),
+    );
+  }
+  async function draftFinding(finding: ReviewFinding) {
+    if (
+      !findingRecord ||
+      !canCreateThread ||
+      !canNavigateFinding(findingRecord, finding) ||
+      !visibleComparisonKey ||
+      !fileHeadSha ||
+      draftedFinding(finding)
+    )
+      return;
+    const key = findingRecord.id + ":" + finding.id;
+    if (addingFindings.current.has(key)) return;
+    addingFindings.current.add(key);
+    recordDiagnostic("review_finding_draft_started");
+    try {
+      await addFindingDraft.mutateAsync({
+        id: crypto.randomUUID(),
+        path: finding.path,
+        line: finding.line,
+        side: finding.side,
+        body: "**" + finding.title + "**\n\n" + finding.detail,
+        createdAt: new Date().toISOString(),
+        aiReviewAnchor: {
+          headSha: fileHeadSha,
+          comparisonKey: visibleComparisonKey,
+          recordId: findingRecord.id,
+          findingId: finding.id,
+        },
+      });
+      await drafts.refetch();
+      recordDiagnostic("review_finding_draft_added");
+      recordReviewFeedback("acceptedDraft");
+      toast.success(t("Added to pending review"));
+    } catch {
+      recordDiagnostic("review_finding_draft_failed");
+      toast.error(t("Could not save review draft"));
+    } finally {
+      addingFindings.current.delete(key);
+    }
+  }
+  function askFinding(finding: ReviewFinding) {
+    if (
+      !findingRecord ||
+      !chatIdentity ||
+      !fileHeadSha ||
+      !visibleComparisonKey ||
+      !canNavigateFinding(findingRecord, finding)
+    )
+      return;
+    setFindingChatRequest({
+      id: crypto.randomUUID(),
+      repoPath,
+      number: shownNumber,
+      lens,
+      headSha: fileHeadSha,
+      comparisonKey: visibleComparisonKey,
+      text:
+        "Please re-check this private AI review finding against the current MR. Explain whether it is correct and provide evidence. Do not edit files or post comments.\n\n" +
+        finding.path +
+        ":" +
+        finding.line +
+        " (" +
+        finding.side +
+        ")\n" +
+        finding.title +
+        "\n" +
+        finding.detail,
+    });
+    if (activeFindingView)
+      setFindingView({ ...activeFindingView, panel: false });
+    useDiffLayoutStore.getState().setMrChatCollapsed(false);
+  }
+  const findingAnnotations = activeFindingView
+    ? verifiedFindings.map((finding) => ({
+        finding,
+        render: () => (
+          <ReviewFindingCard
+            key={finding.id}
+            finding={finding}
+            drafted={draftedFinding(finding)}
+            onDraft={
+              canCreateThread ? () => void draftFinding(finding) : undefined
+            }
+            recheck={
+              findingRecord && visibleComparisonKey
+                ? {
+                    record: findingRecord,
+                    finding,
+                    repoPath,
+                    comparisonKey: visibleComparisonKey,
+                    patch: fileSections.get(finding.path) ?? "",
+                    ai: settings.data?.reviewAi,
+                    isCurrent: () =>
+                      findingScopeRef.current === findingScope &&
+                      findingNavigationRef.current(findingRecord, finding),
+                    onSaved: () => {
+                      void aiReviewHistory.refetch();
+                    },
+                  }
+                : undefined
+            }
+            onAsk={chatIdentity ? () => askFinding(finding) : undefined}
+            onDismiss={() => dismissFinding(finding)}
+          />
+        ),
+      }))
+    : [];
+  const aiFindingCounts = new Map<
+    string,
+    { count: number; severity: "high" | "medium" | "low" }
+  >();
+  for (const finding of verifiedFindings) {
+    const previous = aiFindingCounts.get(finding.path);
+    const severity =
+      previous?.severity === "high" || finding.severity === "high"
+        ? "high"
+        : previous?.severity === "medium" || finding.severity === "medium"
+          ? "medium"
+          : "low";
+    aiFindingCounts.set(finding.path, {
+      count: (previous?.count ?? 0) + 1,
+      severity,
+    });
+  }
   const fileHistory = usePrFileHistory(
     JSON.stringify([
       repoPath,
@@ -3662,6 +3816,7 @@ export function RemotePrView({
   // survives an arm swap and the hold dims whichever arm the held PR showed.
   const chatCodeHostRef = useRef<HTMLDivElement>(null);
   const reviewSearchRef = useRef<HTMLDivElement>(null);
+  useGlassRouteFade(reviewSearchRef, section, true);
   const reviewSearchKey = JSON.stringify([
     repoPath,
     lens,
@@ -3840,126 +3995,17 @@ export function RemotePrView({
     reopenRef: reopenButtonRef,
   });
   if (showsLoadingFrame) {
-    // The loaded header's controls, held where they will stand and gated on the
-    // list row's state as the loaded ones are on the PR's. With no cached row an
-    // open PR is assumed, the common case.
+    // A list row may identify this exact request, but permission, state and
+    // mergeability aren't authoritative until the detail read settles.
     const row = frameRow?.key === liveKey ? frameRow.row : undefined;
-    const rowOpen = row === undefined || row.state === "OPEN";
     return framed(
       <PrLoadingFrame
         noun={prNoun}
-        titleInWindow={titleInWindow}
         titlebarHost={isSelectedPr && panelActive ? titlebarHost : null}
         title={row?.title}
-        number={row?.number ?? number}
-        actions={
-          <>
-            {rowOpen && draftPairVisible && (
-              <DisabledReasonButton
-                variant="outline"
-                size="xs"
-                disabled
-                reason={PR_SWITCH_LOADING_REASON}
-              >
-                {row?.isDraft ? "Ready for review" : "Convert to draft"}
-              </DisabledReasonButton>
-            )}
-            {rowOpen && canChangeState && (
-              <DisabledReasonButton
-                variant="outline"
-                size="xs"
-                disabled
-                reason={PR_SWITCH_LOADING_REASON}
-              >
-                {t("Close")}
-              </DisabledReasonButton>
-            )}
-            {rowOpen && canMerge && (
-              <DisabledReasonButton
-                size="xs"
-                disabled
-                reason={PR_SWITCH_LOADING_REASON}
-              >
-                <GitMergeIcon data-icon="inline-start" />
-                {t("Merge")}
-                <CaretDownIcon data-icon="inline-end" />
-              </DisabledReasonButton>
-            )}
-            {row?.state === "CLOSED" &&
-              canChangeState &&
-              provider !== "bitbucket" && (
-                <DisabledReasonButton
-                  variant="outline"
-                  size="xs"
-                  disabled
-                  reason={PR_SWITCH_LOADING_REASON}
-                >
-                  Reopen
-                </DisabledReasonButton>
-              )}
-            {rowOpen && canCheckout && (
-              <span className={CHECKOUT_SPLIT_CLASS}>
-                {/* The row carries no head owner, so only a known non-fork
-                    may claim the chip here; the loaded header decides forks. */}
-                {row?.crossRepository === false &&
-                repoStatus.data?.branch?.name === row.headRefName ? (
-                  <span
-                    data-checkout-status
-                    className="inline-flex h-6 shrink-0 items-center gap-1 border border-border bg-background pr-2 pl-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground"
-                  >
-                    <CheckCircleIcon className="size-3" aria-hidden />
-                    Checked out
-                  </span>
-                ) : (
-                  <DisabledReasonButton
-                    variant="outline"
-                    size="xs"
-                    disabled
-                    reason={PR_SWITCH_LOADING_REASON}
-                  >
-                    <GitBranchIcon data-icon="inline-start" />
-                    Checkout
-                  </DisabledReasonButton>
-                )}
-                <HeldCheckoutCaret
-                  number={row?.number ?? number}
-                  reason={PR_SWITCH_LOADING_REASON}
-                />
-              </span>
-            )}
-            {rowOpen && canEdit && (
-              <DisabledReasonButton
-                variant="outline"
-                size="xs"
-                disabled
-                reason={PR_SWITCH_LOADING_REASON}
-              >
-                <PencilSimpleIcon data-icon="inline-start" />
-                {t("Edit")}
-              </DisabledReasonButton>
-            )}
-            <DisabledReasonButton
-              variant="outline"
-              size="xs"
-              disabled
-              reason={PR_SWITCH_LOADING_REASON}
-            >
-              <ArrowSquareOutIcon data-icon="inline-start" />
-              {hostName ?? OPEN_IN_BROWSER}
-            </DisabledReasonButton>
-          </>
-        }
-        state={
-          <Badge variant={rowOpen ? "default" : "secondary"}>
-            {row === undefined ? (
-              <Skeleton className="h-4 w-8" />
-            ) : row.isDraft ? (
-              "Draft"
-            ) : (
-              row.state.toLowerCase()
-            )}
-          </Badge>
-        }
+        number={row?.number ?? (liveKey ? entityKeyNumber(liveKey) : number)}
+        mark={provider === "gitlab" ? "!" : "#"}
+        section={section}
         tabs={REVIEW_SECTIONS.map((s) => {
           const Icon = REVIEW_SECTION_ICON[s];
           const label = t(REVIEW_SECTION_NAME[s]);
@@ -3978,30 +4024,11 @@ export function RemotePrView({
             >
               <Icon aria-hidden data-icon="inline-start" />
               <span>{label}</span>
+              {s === "files" && <LoadingBlock className="h-4 w-5" />}
             </Button>
           );
         })}
-        showOverview={section === "conversation"}
-        strip={rowOpen && section === "conversation"}
-        composer={
-          section === "conversation" && canComment ? (
-            <CommentComposer
-              value=""
-              onChange={() => undefined}
-              onSubmit={() => undefined}
-              submitLabel="Comment"
-              ariaLabel="Leave a comment"
-              placeholder="Leave a comment…"
-              busy
-              disabled
-              reason={PR_SWITCH_LOADING_REASON}
-              hostedImages={hostedImagesFor(
-                mentions.refs?.repoPath,
-                mentions.ghHost,
-              )}
-            />
-          ) : null
-        }
+        showComposer={canComment}
       />,
     );
   }
@@ -4835,7 +4862,13 @@ export function RemotePrView({
           inert={hold.holding}
           className="review-workbench-nav"
         >
-          <div className="review-workbench-nav-tabs">{sectionTabs}</div>
+          <div className="review-workbench-nav-tabs" data-glass-group="review">
+            <GlassSelection
+              selector='.review-workbench-tab[aria-pressed="true"]'
+              selection={section}
+            />
+            {sectionTabs}
+          </div>
           {retainedDocument && (
             <>
               <span className="inline-flex size-3 shrink-0 items-center justify-center">
@@ -5702,6 +5735,9 @@ export function RemotePrView({
           prKind="remote"
           prRef={String(shownNumber)}
           prNoun={prNoun}
+          changedFileCount={pr.files.length}
+          onOpenFinding={openFinding}
+          canNavigateFinding={canNavigateFinding}
           context={{
             title: pr.title,
             body: pr.body,
@@ -5717,6 +5753,7 @@ export function RemotePrView({
             // The forge-reported head: tools read the tree here and the saved
             // review records it, and GitHub's capped commits list can end short.
             headSha: prHeadSha(pr),
+            comparisonKey: visibleComparisonKey,
             // Reuse the diff already cached by usePrDiff (mounted above) instead of
             // re-fetching it — PR diffs are among the slowest loads in the app.
             loadDiff: () =>
@@ -6304,77 +6341,118 @@ export function RemotePrView({
                 : "shrink-0 border-b px-4 py-1.5"
             }
           />
+          {verifiedFindings.length > 0 && (
+            <div className="flex shrink-0 items-center justify-between px-3 py-1 text-xs text-muted-foreground">
+              <span>
+                {t("AI Review")} · {verifiedFindings.length}{" "}
+                {t("verified finding locations")}
+              </span>
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => {
+                  if (activeFindingView?.panel)
+                    setFindingView({ ...activeFindingView, panel: false });
+                  else if (findingRecord) openFinding(findingRecord);
+                }}
+              >
+                {activeFindingView?.panel ? t("Hide findings") : t("Findings")}
+              </Button>
+            </div>
+          )}
           {!filesMissing && (
-            <PrFilesPane
-              key={visibleComparisonKey}
-              files={pr.files}
-              localWorktree={localWorktree}
-              fileRailWidth={
-                aiEnabled && chatIdentity && !chatCollapsed ? 220 : 258
-              }
-              interactionEnabled={
-                isSelectedPr && !detailsStale && hold.interactive
-              }
-              changesIncomplete={pr.filesUnknown || pr.filesTruncated}
-              binaryPaths={binaryPaths}
-              effectivePath={effectivePath}
-              onSelectPath={pickPath}
-              fileHistory={fileHistory}
-              navigationRequest={chatFiles.request}
-              onNavigationConsumed={chatFiles.consume}
-              fileDiff={fileDiff}
-              isPending={prDiff.data === undefined && prDiff.isPending}
-              isError={prDiff.data === undefined && prDiff.isError}
-              isPaused={prDiff.isPaused}
-              isFetching={prDiff.isFetching}
-              onRetry={() => {
-                void details.refetch();
-                void prDiff.refetch();
-              }}
-              dataIsPlaceholder={prDiff.isPlaceholderData}
-              // The same threads + handlers/gates the Conversation block uses — one
-              // filtered list off the top-level read, not a second fetch, so an
-              // unsubmitted GitHub review's drafts stay out of BOTH tabs rather than
-              // anchoring here as ordinary Reply/Resolve threads. The app's own drafts
-              // arrive separately below, badged. Quoting from a diff card feeds the
-              // view-level composer (persists to Conversation).
-              threads={threadClaims.visibleThreads}
-              drafts={drafts.data}
-              repoPath={repoPath}
-              lens={lens}
-              number={shownNumber}
-              continuous={{
-                follow: followFileContent,
-                onToggleHeight: toggleFollowFileContent,
-                lineWidgetFor: reviewLineWidget,
-              }}
-              onQuote={quoteHeld ? undefined : quoteReply}
-              onReply={
-                canThreadReply
-                  ? (threadId, body) =>
-                      threadReply.mutateAsync({ number, lens, threadId, body })
-                  : undefined
-              }
-              onResolve={
-                canThreadResolve
-                  ? (threadId, resolved) =>
-                      threadResolve.mutateAsync({
-                        number,
-                        lens,
-                        threadId,
-                        resolved,
-                      })
-                  : undefined
-              }
-              pendingWrites={pendingThreadWrites}
-              provider={providerKey}
-              apply={suggestionApply}
-              fileDiffLookup={fileDiffLookup}
-              mentions={mentions}
-              // Pin the file-row Blame at the forge-reported tip: GitHub's capped
-              // commits list can end short of it.
-              blameRev={fileHeadSha}
-            />
+            <div className="flex min-h-0 flex-1 gap-1">
+              <PrFilesPane
+                aiFindings={findingAnnotations}
+                aiFindingCounts={aiFindingCounts}
+                key={visibleComparisonKey}
+                files={pr.files}
+                localWorktree={localWorktree}
+                fileRailWidth={
+                  aiEnabled && chatIdentity && !chatCollapsed ? 220 : 258
+                }
+                interactionEnabled={
+                  isSelectedPr && !detailsStale && hold.interactive
+                }
+                changesIncomplete={pr.filesUnknown || pr.filesTruncated}
+                binaryPaths={binaryPaths}
+                effectivePath={effectivePath}
+                onSelectPath={pickPath}
+                fileHistory={fileHistory}
+                navigationRequest={chatFiles.request}
+                onNavigationConsumed={chatFiles.consume}
+                fileDiff={fileDiff}
+                isPending={prDiff.data === undefined && prDiff.isPending}
+                isError={prDiff.data === undefined && prDiff.isError}
+                isPaused={prDiff.isPaused}
+                isFetching={prDiff.isFetching}
+                onRetry={() => {
+                  void details.refetch();
+                  void prDiff.refetch();
+                }}
+                dataIsPlaceholder={prDiff.isPlaceholderData}
+                // The same threads + handlers/gates the Conversation block uses — one
+                // filtered list off the top-level read, not a second fetch, so an
+                // unsubmitted GitHub review's drafts stay out of BOTH tabs rather than
+                // anchoring here as ordinary Reply/Resolve threads. The app's own drafts
+                // arrive separately below, badged. Quoting from a diff card feeds the
+                // view-level composer (persists to Conversation).
+                threads={threadClaims.visibleThreads}
+                drafts={drafts.data}
+                repoPath={repoPath}
+                lens={lens}
+                number={shownNumber}
+                continuous={{
+                  follow: followFileContent,
+                  onToggleHeight: toggleFollowFileContent,
+                  lineWidgetFor: reviewLineWidget,
+                }}
+                onQuote={quoteHeld ? undefined : quoteReply}
+                onReply={
+                  canThreadReply
+                    ? (threadId, body) =>
+                        threadReply.mutateAsync({
+                          number,
+                          lens,
+                          threadId,
+                          body,
+                        })
+                    : undefined
+                }
+                onResolve={
+                  canThreadResolve
+                    ? (threadId, resolved) =>
+                        threadResolve.mutateAsync({
+                          number,
+                          lens,
+                          threadId,
+                          resolved,
+                        })
+                    : undefined
+                }
+                pendingWrites={pendingThreadWrites}
+                provider={providerKey}
+                apply={suggestionApply}
+                fileDiffLookup={fileDiffLookup}
+                mentions={mentions}
+                // Pin the file-row Blame at the forge-reported tip: GitHub's capped
+                // commits list can end short of it.
+                blameRev={fileHeadSha}
+              />
+              {activeFindingView?.panel &&
+                findingRecord &&
+                verifiedFindings.length > 0 && (
+                  <ReviewFindingsPanel
+                    findings={verifiedFindings}
+                    selectedId={activeFindingView.selected}
+                    onSelect={(f) => openFinding(findingRecord, f)}
+                    onClose={() =>
+                      setFindingView({ ...activeFindingView, panel: false })
+                    }
+                    onReview={() => pickSection("review")}
+                  />
+                )}
+            </div>
           )}
         </div>
       )}
@@ -6536,6 +6614,8 @@ export function RemotePrView({
         }}
         remoteLabel={remoteLabel}
         lens={lens}
+        aiReviewComparisonKey={detailsStale ? undefined : visibleComparisonKey}
+        aiReviewHeadSha={detailsStale ? undefined : fileHeadSha}
       />
 
       {/* Palette-triggered "Discard pending review" confirmation (the bar has its
@@ -6599,6 +6679,12 @@ export function RemotePrView({
               onSelectionConsumed={chatSelection.consume}
               onOpenFile={chatFiles.onOpenFile}
               reviewRequest={reviewRequest}
+              findingRequest={findingChatRequest}
+              onFindingConsumed={(id) =>
+                setFindingChatRequest((current) =>
+                  current?.id === id ? null : current,
+                )
+              }
               enabled={chatInteractive}
             />
           </Suspense>

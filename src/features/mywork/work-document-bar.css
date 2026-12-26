@@ -63,20 +63,34 @@
 
 .work-titlebar-document {
   box-sizing: border-box;
-  flex: 0 0 min(132px, 100cqw);
   min-width: 0;
 }
 
-/* MR numbers and the close target consume a fixed share of the pill.
-   Let the rail scroll instead of squeezing the title to a few characters.
-   The active MR has three normal tab widths, up to the available rail. */
-.work-titlebar-document[data-document-kind="mr"] {
-  --review-tab-width: 208px;
-  flex-basis: min(var(--review-tab-width), 100cqw);
+/* Horizontal tabs have an intrinsic width, capped rather than stretched.
+   A short title keeps the close control beside its content in either state;
+   a long active MR may use the larger cap to expose more of the title. The
+   rail scrolls when the fixed icon/number/close targets cannot fit. Keep this
+   rule off the Vertical/Compact rail (whose rows deliberately fill the rail). */
+.work-document-strip:not([data-vertical]) .work-titlebar-document {
+  --work-tab-max: 132px;
+  --work-tab-scroll-floor: 64px;
+  flex: 0 0 auto;
+  inline-size: max-content;
+  max-inline-size: min(
+    var(--work-tab-max),
+    max(var(--work-tab-scroll-floor), 100cqw)
+  );
 }
 
-.work-titlebar-document.is-current[data-document-kind="mr"] {
-  flex-basis: min(calc(3 * var(--review-tab-width)), 100cqw);
+.work-document-strip:not([data-vertical])
+  .work-titlebar-document[data-document-kind="mr"] {
+  --work-tab-max: 208px;
+  --work-tab-scroll-floor: 112px;
+}
+
+.work-document-strip:not([data-vertical])
+  .work-titlebar-document.is-current[data-document-kind="mr"] {
+  --work-tab-max: 624px;
 }
 
 .work-titlebar-empty {
@@ -159,15 +173,25 @@
   background: linear-gradient(
     160deg,
     var(--ge-rail-tint),
-    var(--sidebar) 48%,
+    var(--ge-rail-base) 48%,
     var(--ge-rail-tint-end)
   );
   box-shadow: var(--ge-rail-shadow);
 }
 
 .work-vertical-tabs[data-collapsed] {
-  z-index: 2;
   flex-basis: 58px;
+}
+
+/* The same right-side flyout can extend beyond either vertical rail. Keep
+   the rail clipped at rest, and elevate only while the popup is mounted. */
+.work-vertical-tabs[data-collapsed] {
+  z-index: 2;
+  overflow: visible;
+}
+
+.work-vertical-tabs[data-queue-popover-open] {
+  z-index: 20;
   overflow: visible;
 }
 
@@ -183,14 +207,6 @@
   padding: 10px 8px 6px;
 }
 
-/* Keep short windows scrollable without detaching queues from My Works. */
-.work-vertical-fixed:has(#work-sidebar-queue-host:not([hidden])) {
-  max-height: min(440px, 55vh);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
-}
-
 .work-vertical-fixed-row {
   display: flex;
   align-items: center;
@@ -202,10 +218,6 @@
   flex: 1;
   min-width: 0;
   min-height: 32px;
-}
-
-.work-queue-caret[aria-expanded="false"] svg {
-  transform: rotate(-90deg);
 }
 
 .work-sidebar-heading {
@@ -223,21 +235,6 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 0 7px 5px;
-}
-
-.work-sidebar-queues {
-  background: transparent;
-  margin: 0 0 3px 7px;
-  padding: 4px 0 3px;
-  border: 0;
-}
-
-.work-sidebar-queues .work-queue-button {
-  min-height: 28px;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  gap: 5px;
-  padding-inline: 7px;
 }
 
 .work-vertical-tabs .work-titlebar-rail {
@@ -385,51 +382,51 @@
 }
 
 /* Project hue supplements, rather than replaces, the label and selection. */
-.work-titlebar-document[data-repo-color="blue"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="blue"] {
   --work-tab-project-light: #2059a0;
   --work-tab-project-dark: #9dc6ff;
 }
 
-.work-titlebar-document[data-repo-color="teal"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="teal"] {
   --work-tab-project-light: #0f6460;
   --work-tab-project-dark: #83e1d8;
 }
 
-.work-titlebar-document[data-repo-color="violet"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="violet"] {
   --work-tab-project-light: #5f339a;
   --work-tab-project-dark: #c9b2f8;
 }
 
-.work-titlebar-document[data-repo-color="ochre"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="ochre"] {
   --work-tab-project-light: #805308;
   --work-tab-project-dark: #edca84;
 }
 
-.work-titlebar-document[data-repo-color="rose"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="rose"] {
   --work-tab-project-light: #922b4f;
   --work-tab-project-dark: #f0a8bd;
 }
 
-.work-titlebar-document[data-repo-color="indigo"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="indigo"] {
   --work-tab-project-light: #4349a1;
   --work-tab-project-dark: #b7b9fb;
 }
 
-.work-titlebar-document[data-repo-color="green"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="green"] {
   --work-tab-project-light: #37632e;
   --work-tab-project-dark: #b3d79f;
 }
 
-.work-titlebar-document[data-repo-color="plum"] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color="plum"] {
   --work-tab-project-light: #75367a;
   --work-tab-project-dark: #e6afe8;
 }
 
-.work-titlebar-document[data-repo-color] {
+:is(.work-titlebar-document, .repositories-provider)[data-repo-color] {
   --work-tab-project: var(--work-tab-project-light);
 }
 
-.dark .work-titlebar-document[data-repo-color] {
+.dark :is(.work-titlebar-document, .repositories-provider)[data-repo-color] {
   --work-tab-project: var(--work-tab-project-dark);
 }
 
@@ -465,28 +462,25 @@
   border-radius: var(--ge-control-radius);
 }
 
-.work-vertical-fixed-row > .work-document-pill.is-current {
-  border-color: transparent;
-  background: var(--ge-rail-selected);
-  color: var(--ge-rail-selected-fg);
+.work-document-strip .work-document-pill:not(.is-current):not(:hover) {
+  background: transparent;
 }
 
-.work-document-strip:not([data-vertical]) .work-titlebar-document.is-current {
+.work-document-strip:not([data-vertical]) .work-document-pill.is-current {
   background: var(--ge-surface);
   border-color: var(--ge-line);
   box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
 }
 
-.work-vertical-tabs .work-titlebar-document.is-current {
+/* Fixed workspace entries and open documents share one active treatment;
+   inactive tabs are transparent and the existing hover/focus styles remain. */
+.work-vertical-tabs .work-document-pill.is-current {
   border-color: transparent;
   background: color-mix(in oklab, var(--primary) 9%, var(--ge-surface));
+  color: var(--primary);
 }
 
-.work-vertical-tabs[data-collapsed] .work-titlebar-document {
-  background: color-mix(in oklab, var(--ge-surface) 45%, transparent);
-}
-
-.work-vertical-tabs[data-collapsed] .work-titlebar-document.is-current {
+.work-vertical-tabs[data-collapsed] .work-document-pill.is-current {
   background: color-mix(in oklab, var(--primary) 13%, var(--ge-surface));
 }
 
@@ -519,10 +513,6 @@
   margin-block: 5px 3px;
   padding-block-start: 10px;
   border-top: 1px solid var(--ge-line);
-}
-
-.work-vertical-tabs .work-sidebar-queues .work-queue-button > svg {
-  flex-shrink: 0;
 }
 
 /* Both titlebars begin with the layout toggle after any native traffic lights. */

@@ -1,4 +1,3 @@
-import { ArrowLineLeftIcon, FolderIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -6,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { Spinner } from "@/components/ui/spinner";
+import { ActivityDock } from "@/features/activity/ActivityDock";
 import { RepositoryView } from "@/features/repository/RepositoryView";
-import "@/features/review-windows/review-windows.css";
+import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
-import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
 import { useT } from "@/lib/i18n/runtime";
 import { hasParkedWrites } from "@/lib/parked-writes";
@@ -43,6 +44,7 @@ const mirrorParked = serializedMirror((parked: boolean) =>
 
 export function DetachedRepoWindow() {
   const t = useT();
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const [initial, setInitial] = useState<RepoWindowSnapshot | null>(null);
   const [active, setActive] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -54,10 +56,17 @@ export function DetachedRepoWindow() {
     (state) => state.workDocuments.activeId === id && id !== null,
   );
   useHotkeysListener();
+  useHotkeyAction(
+    "toggle-notifications",
+    () => useUiStore.getState().toggleActivity(),
+    !modal && !moving,
+  );
 
   const dock = useCallback(async () => {
     if (!active || !id || resolving.current || modal) return;
+    recordDiagnostic("detached_repo_dock_started");
     if (repoWindowWritesInProgress(id)) {
+      recordDiagnostic("detached_repo_dock_failed");
       toastError(
         new Error(
           "Finish the pending repository action before moving the window.",
@@ -66,12 +75,17 @@ export function DetachedRepoWindow() {
       return;
     }
     const snapshot = captureRepoWindow(id);
-    if (!snapshot) return;
+    if (!snapshot) {
+      recordDiagnostic("detached_repo_dock_failed");
+      return;
+    }
     resolving.current = true;
     flushSync(() => setMoving(true));
     try {
       await invoke("repo_window_return", { snapshot });
+      recordDiagnostic("detached_repo_dock_requested");
     } catch (error) {
+      recordDiagnostic("detached_repo_dock_failed");
       resolving.current = false;
       setMoving(false);
       toastError(error);
@@ -99,6 +113,7 @@ export function DetachedRepoWindow() {
         if (!live || payload !== current.label) return;
         resolving.current = false;
         setMoving(false);
+        recordDiagnostic("detached_repo_dock_cancelled");
       }),
       listen("repo-window-close-requested", () => {
         if (live) void dockRef.current();
@@ -172,29 +187,20 @@ export function DetachedRepoWindow() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <header className="detached-review-title">
-        <FolderIcon aria-hidden />
-        <span className="min-w-0 truncate text-sm font-semibold">
-          {initial?.document.repoName ?? t("Repositories")}
-        </span>
-        <div className="min-w-2 flex-1 self-stretch" data-tauri-drag-region />
-        <button
-          type="button"
-          className="detached-review-dock"
-          disabled={!active || moving}
-          onClick={() => void dock()}
-        >
-          <ArrowLineLeftIcon aria-hidden />
-          {t("Move to Main Window")}
-        </button>
-      </header>
+      <DetachedWindowChrome
+        onToolbarHost={setToolbarHost}
+        disabled={!active || moving || modal}
+        inert={moving}
+        onDock={() => void dock()}
+        activity={<ActivityDock />}
+      />
       {bootError ? (
         <p role="alert" className="p-6">
           {t("The repository could not open in this window.")}
         </p>
       ) : applied && active ? (
         <main className="flex min-h-0 flex-1 flex-col" inert={moving}>
-          <RepositoryView />
+          <RepositoryView titlebarHost={toolbarHost} />
         </main>
       ) : (
         <div className="grid flex-1 place-items-center">

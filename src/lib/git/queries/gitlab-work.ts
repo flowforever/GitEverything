@@ -25,6 +25,7 @@ export const GITLAB_WORK_ACCOUNTS_KEY = ["gitlab-work-accounts"] as const;
 
 const WORK_SECTIONS = [
   "mine",
+  "watched",
   "team",
   "mentioned",
   "issues",
@@ -43,13 +44,14 @@ export function useGitLabWorkBackground(
   const connected = enabled && (hosts.data?.length ?? 0) > 0;
   useGitLabWorkAccounts(connected);
   useQueries({
-    queries: WORK_SECTIONS.flatMap((section) =>
-      (section === "issues" ? ["open" as const] : MR_STATUSES).map(
-        (status) => ({
-          ...gitlabWorkItemsOptions(section, labels, status, watchedUrls),
-          enabled: connected && (section !== "team" || labels.length > 0),
-        }),
-      ),
+    queries: WORK_SECTIONS.filter((section) => section !== "watched").flatMap(
+      (section) =>
+        (section === "issues" ? ["open" as const] : MR_STATUSES).map(
+          (status) => ({
+            ...gitlabWorkItemsOptions(section, labels, status, watchedUrls),
+            enabled: connected && (section !== "team" || labels.length > 0),
+          }),
+        ),
     ),
   });
   useGitLabWorkTodos(connected);
@@ -93,11 +95,15 @@ export function useGitLabWorkCategoryCounts(
         (queue.section === "team" && queue.labels.length === 0) ||
         position === undefined
           ? null
-          : (pages[position].data?.items.length ?? null),
+          : pages[position].data
+            ? pages[position].data.truncated
+              ? `${pages[position].data.items.length}+`
+              : pages[position].data.items.length
+            : null,
       ];
     }),
     ["todos", todos.data?.items.length ?? null],
-  ]) as Record<WorkQueueId, number | null>;
+  ]) as Record<WorkQueueId, number | string | null>;
 }
 
 export function useGitLabWorkAccounts(enabled: boolean) {
@@ -149,7 +155,10 @@ export function gitlabWorkItemsOptions(
 ) {
   const teamLabels = section === "team" ? [...labels].sort() : [];
   const state = section === "issues" ? "open" : status;
-  const watches = section === "mine" ? [...new Set(watchedUrls)].sort() : [];
+  const watches =
+    section === "mine" || section === "watched"
+      ? [...new Set(watchedUrls)].sort()
+      : [];
   return queryOptions({
     queryKey: [...GITLAB_WORK_KEY, section, teamLabels, state, watches],
     queryFn: () => api.gitlabWorkItems(section, teamLabels, state, watches),
@@ -160,7 +169,10 @@ export function gitlabWorkItemsOptions(
         ? previous
         : undefined,
     staleTime: 60_000,
-    refetchInterval: section === "mine" && watches.length > 0 ? 60_000 : false,
+    refetchInterval:
+      (section === "mine" || section === "watched") && watches.length > 0
+        ? 60_000
+        : false,
     retry: false,
   });
 }

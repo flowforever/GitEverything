@@ -512,13 +512,21 @@ describe("a split symlink-to-binary typechange", () => {
     // Copy belongs to the shared path header, not the read-only diff body.
     const copyPath = screen.getByRole("button", { name: "Copy file path" });
     expect(copyPath.closest("[data-diff-path-row]")).not.toBeNull();
+    const caret = container.querySelector<HTMLElement>(
+      '[data-gd-diff-row-focus="true"][tabindex="0"]',
+    );
+    expect(caret).not.toBeNull();
+    expect(caret).toHaveTextContent("target");
+    expect(
+      caret?.querySelector("input,textarea,[contenteditable=true]"),
+    ).toBeNull();
     expect(
       Array.from(
         container.querySelectorAll(
           "button, a, input, textarea, [tabindex]:not([tabindex='-1'])",
         ),
       ),
-    ).toEqual([copyPath]);
+    ).toEqual([copyPath, caret]);
   });
 });
 

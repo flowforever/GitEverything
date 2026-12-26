@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { LoadingGridRows, LoadingRegion } from "@/components/workspace-loading";
 import { ForgeNotReady } from "@/features/repository/ForgeNotReady";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
@@ -646,7 +647,22 @@ export function ConversationListPanel<
           </p>
         );
       case "gh-skeleton":
-        return (
+        return fullWidth && !ghProbeFailed ? (
+          <LoadingRegion name={remoteNoun}>
+            <LoadingGridRows
+              columns="repo-pr-columns"
+              className="min-h-12 px-3 py-2"
+              cellClasses={[
+                "",
+                "repo-pr-author",
+                "",
+                "repo-pr-wide-status",
+                "",
+              ]}
+              rows={remoteSkeletonRows}
+            />
+          </LoadingRegion>
+        ) : (
           <ListRowSkeletons
             rows={ghProbeFailed ? 1 : remoteSkeletonRows}
             lines={skeletonRowLines}
@@ -664,7 +680,22 @@ export function ConversationListPanel<
           )
         );
       case "list-skeleton":
-        return (
+        return fullWidth ? (
+          <LoadingRegion name={remoteNoun}>
+            <LoadingGridRows
+              columns="repo-pr-columns"
+              className="min-h-12 px-3 py-2"
+              cellClasses={[
+                "",
+                "repo-pr-author",
+                "",
+                "repo-pr-wide-status",
+                "",
+              ]}
+              rows={remoteSkeletonRows}
+            />
+          </LoadingRegion>
+        ) : (
           <ListRowSkeletons
             rows={remoteSkeletonRows}
             lines={skeletonRowLines}
@@ -1007,15 +1038,17 @@ export function ConversationListPanel<
             />
           )}
           {!remoteCollapsed && pinnedBody}
-          {fullWidth && !remoteCollapsed && visibleRemote.length > 0 && (
-            <div className="repo-pr-columns repo-pr-heading" aria-hidden>
-              <span>{feature}</span>
-              <span className="repo-pr-author">{t("Author")}</span>
-              <span>{t("Status")}</span>
-              <span className="repo-pr-wide-status">{t("Pipeline")}</span>
-              <span>{t("Updated")}</span>
-            </div>
-          )}
+          {fullWidth &&
+            !remoteCollapsed &&
+            (visibleRemote.length > 0 || ghPending || listPending) && (
+              <div className="repo-pr-columns repo-pr-heading" aria-hidden>
+                <span>{feature}</span>
+                <span className="repo-pr-author">{t("Author")}</span>
+                <span>{t("Status")}</span>
+                <span className="repo-pr-wide-status">{t("Pipeline")}</span>
+                <span>{t("Updated")}</span>
+              </div>
+            )}
           {!remoteCollapsed && remoteContent}
 
           {jira && (

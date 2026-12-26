@@ -768,8 +768,13 @@ pub async fn git_review_worktree(
     state: State<'_, AppState>,
     repo_path: String,
     sha: String,
+    force_isolated: Option<bool>,
 ) -> AppResult<Option<String>> {
-    git_review_worktree_core(state.inner(), repo_path, sha).await
+    if force_isolated == Some(true) {
+        git_review_worktree_impl(state.inner(), repo_path, sha, true).await
+    } else {
+        git_review_worktree_core(state.inner(), repo_path, sha).await
+    }
 }
 
 /// [`git_review_worktree`] over a bare state, so tests drive it without a Tauri app.
@@ -778,10 +783,19 @@ async fn git_review_worktree_core(
     repo_path: String,
     sha: String,
 ) -> AppResult<Option<String>> {
+    git_review_worktree_impl(state, repo_path, sha, false).await
+}
+
+async fn git_review_worktree_impl(
+    state: &AppState,
+    repo_path: String,
+    sha: String,
+    force_isolated: bool,
+) -> AppResult<Option<String>> {
     validate_ref(&sha)?;
     // Already on this commit → the repo's own working tree already matches.
     let head = run_git_raw(Some(&repo_path), &["rev-parse", "HEAD"], DEFAULT_TIMEOUT).await?;
-    if head.code == 0 && head.stdout_lossy().trim() == sha {
+    if !force_isolated && head.code == 0 && head.stdout_lossy().trim() == sha {
         return Ok(None);
     }
     // The commit must be a local object (a remote PR may not be fetched).
@@ -2296,6 +2310,21 @@ mod tests {
             "an untracked nested git repo is cleaned too — single-force `clean` skips it"
         );
         git_remove_worktree_core(&state, repo, second).await.unwrap();
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn strict_review_gets_isolated_checkout_even_at_current_head() {
+        let (base, repo, _sha1, sha2) = seed_review_repo("review-strict-head").await;
+        let root = base.path().join("worktrees");
+        std::fs::create_dir_all(&root).unwrap();
+        let _serialized = test_root_lock();
+        let _override = TestRootOverride::set(&root);
+        let state = AppState::default();
+        let path = git_review_worktree_impl(&state, repo.clone(), sha2, true)
+            .await.unwrap().expect("strict review must have an isolated checkout");
+        assert_ne!(path, repo);
+        git_remove_worktree_core(&state, repo, path).await.unwrap();
     }
 
     /// Releasing the persistent worktree leaves the checkout AND its registration on

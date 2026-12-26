@@ -1075,6 +1075,18 @@ describe("RemotePrView header disclosure", () => {
     expect(tab).toBeDisabled();
     expect(tab).toHaveTextContent("Conversation");
     expect(row.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(
+      document.querySelector('[data-review-loading-section="conversation"]'),
+    ).toBeVisible();
+    expect(
+      document.querySelector('[data-workspace-loading][aria-busy="true"]'),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Checkout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Leave a comment" }),
+    ).toBeNull();
     await waitFor(() =>
       expect(setWindowTitle).toHaveBeenCalledWith(
         "merge request #7 — GitDesktop (Dev)",

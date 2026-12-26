@@ -1,0 +1,69 @@
+import { ArrowLineLeftIcon } from "@phosphor-icons/react";
+import type { ComponentProps, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { useT } from "@/lib/i18n/runtime";
+import "./review-windows.css";
+
+type DockPointerProps = Pick<
+  ComponentProps<typeof Button>,
+  | "onPointerDown"
+  | "onPointerMove"
+  | "onPointerUp"
+  | "onPointerCancel"
+  | "onLostPointerCapture"
+>;
+
+/** The only application toolbar in a detached window. The document's existing
+ * WorkspaceToolbar portal owns its controls, keeping focus and menus intact.
+ * Native controls and a real drag target never overlap the interactive host. */
+export function DetachedWindowChrome({
+  onToolbarHost,
+  disabled,
+  inert = false,
+  onDock,
+  dockPointerProps,
+  activity,
+}: {
+  onToolbarHost: (host: HTMLDivElement | null) => void;
+  disabled: boolean;
+  inert?: boolean;
+  onDock: NonNullable<ComponentProps<typeof Button>["onClick"]>;
+  dockPointerProps?: DockPointerProps;
+  activity?: ReactNode;
+}) {
+  const t = useT();
+  const dockLabel = t("Move to Main Window");
+  return (
+    <header className="detached-window-chrome gd-workspace-toolbar">
+      <div
+        className="detached-window-native-reservation"
+        aria-hidden
+        data-tauri-drag-region
+      />
+      <div
+        ref={onToolbarHost}
+        inert={inert}
+        className="detached-window-toolbar-host"
+      />
+      <div
+        className="detached-window-drag-region"
+        aria-hidden
+        data-tauri-drag-region
+      />
+      {activity}
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        className="detached-window-dock"
+        aria-label={dockLabel}
+        title={dockLabel}
+        disabled={disabled}
+        onClick={onDock}
+        {...dockPointerProps}
+      >
+        <ArrowLineLeftIcon aria-hidden />
+      </Button>
+    </header>
+  );
+}

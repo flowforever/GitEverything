@@ -1,6 +1,12 @@
+import {
+  ClipboardTextIcon,
+  EyeIcon,
+  GitPullRequestIcon,
+} from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,99 +17,126 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useWatchGitLabMergeRequest } from "@/lib/git/queries/gitlab-work";
-import { useT } from "@/lib/i18n/runtime";
-import { useRovingRows } from "@/lib/list-keyboard-nav";
-import { isOfflineNow, useOfflineHold } from "@/lib/offline-writes";
-import type { AppSettings } from "@/lib/settings/api";
 import {
-  settingsKeys,
-  useSaveSettingsPatch,
-  useSettings,
-} from "@/lib/settings/queries";
+  gitlabClipboardMergeRequestUrl,
+  gitlabResolveMergeRequest,
+} from "@/lib/git/api/gitlab-work";
+import type { WatchedMergeRequest } from "@/lib/git/types/gitlab-work";
+import { useModalGateRegistration } from "@/lib/hotkeys/modal-gate";
+import { useT } from "@/lib/i18n/runtime";
+import { isOfflineNow, useOfflineHold } from "@/lib/offline-writes";
+import { useSaveSettingsPatch, useSettings } from "@/lib/settings/queries";
 import { errorMessage } from "@/lib/tauri/invoke";
 import { useSeedOnOpen } from "@/lib/use-seed-on-open";
+import { changeWatch, proposalKey, sameWatch } from "./watch-mr-actions";
 
-const WATCH_LIMIT = 100;
-
+/** The popup adds exactly one watch. The dedicated Watched queue owns the list. */
 export function WatchMrDialog({
   open,
   onOpenChange,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initial?: WatchedMergeRequest;
 }) {
   const t = useT();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initial?.item.url ?? "");
+  const [preview, setPreview] = useState<WatchedMergeRequest | null>(
+    initial ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [pending, setPending] = useState<"preview" | "watch" | "paste" | null>(
+    null,
+  );
   const running = useRef(false);
   const session = useRef<object | null>(null);
-  const summary = useRef<HTMLElement | null>(null);
   const inputId = useId();
   const helpId = useId();
-  const errorId = useId();
   const settings = useSettings();
   const client = useQueryClient();
-  const watch = useWatchGitLabMergeRequest();
   const save = useSaveSettingsPatch();
   const offlineHold = useOfflineHold();
   const watched = settings.data?.myWorkWatchedMergeRequests ?? [];
-  const watchedRows = useRovingRows({
-    items: watched,
-    rowKey: (value) => value,
-  });
-
+  useModalGateRegistration(open);
   useSeedOnOpen(open, () => {
     session.current = {};
-    setUrl("");
+    setUrl(initial?.item.url ?? "");
+    setPreview(initial ?? null);
     setError(null);
   });
 
-  const pendingReason = removing
-    ? "Removing this watched merge request…"
-    : "Watching this merge request…";
-  const holdReason = pending
-    ? pendingReason
+  const already =
+    !!preview && watched.some((saved) => sameWatch(saved, preview.item.url));
+  const unavailable = pending
+    ? "Wait for the current request."
     : (offlineHold ??
-      (settings.data === undefined
+      (!settings.data
         ? "Wait for your watched merge requests to load."
         : !url.trim()
           ? "Paste a GitLab merge request URL."
-          : undefined));
+          : already
+            ? "You already watch this merge request."
+            : undefined));
 
-  async function submit() {
-    if (running.current || !url.trim() || !settings.data || isOfflineNow())
-      return;
+  function edit(value: string) {
+    setUrl(value);
+    setPreview(null);
+    setError(null);
+  }
+  async function paste() {
+    if (running.current || initial) return;
     const owner = session.current;
     running.current = true;
-    setPending(true);
+    setPending("paste");
+    try {
+      const copied = await gitlabClipboardMergeRequestUrl();
+      if (session.current !== owner) return;
+      if (!copied)
+        throw new Error(
+          "No supported GitLab merge request URL was found in the clipboard.",
+        );
+      edit(copied);
+    } catch (cause) {
+      if (session.current === owner) setError(errorMessage(cause));
+    } finally {
+      running.current = false;
+      setPending(null);
+    }
+  }
+  async function submit() {
+    if (running.current || unavailable || isOfflineNow()) return;
+    const owner = session.current;
+    const confirming = preview !== null;
+    running.current = true;
+    setPending(confirming ? "watch" : "preview");
     setError(null);
     try {
-      const resolved = await watch.mutateAsync(url.trim());
-      if (resolved.state === "closed") {
+      // Preview is a read. Revalidate on the explicit Watch click: the MR
+      // could close, or the clipboard suggestion's authenticated account or
+      // role membership could have changed since the first read.
+      const resolved = await gitlabResolveMergeRequest(url.trim(), !!initial);
+      if (session.current !== owner) return;
+      if (resolved.state === "closed")
         throw new Error(
           "This merge request is closed. Choose an open or merged merge request.",
         );
-      }
-      const current = client.getQueryData<AppSettings>(settingsKeys.settings);
-      if (!current)
+      if (
+        initial &&
+        (!proposalKey(resolved) ||
+          proposalKey(resolved) !== proposalKey(initial))
+      )
         throw new Error(
-          "Couldn't load your watched merge requests. Try again.",
+          "Your account or merge request participation changed. Watch from the Watched queue if you still want to add it.",
         );
-      const watched = current.myWorkWatchedMergeRequests;
-      const canonical = resolved.item.url;
-      if (!watched.includes(canonical)) {
-        if (watched.length >= WATCH_LIMIT) {
-          throw new Error(
-            "You can watch up to 100 merge requests. Stop watching another request below before adding one.",
-          );
-        }
-        await save.mutateAsync({
-          myWorkWatchedMergeRequests: [...watched, canonical],
-        });
+      if (!confirming) {
+        setPreview(resolved);
+        setUrl(resolved.item.url);
+        return;
       }
+      if (!sameWatch(resolved.item.url, preview.item.url))
+        throw new Error("The merge request changed. Verify the link again.");
+      await changeWatch(client, save.mutateAsync, resolved.item.url, true);
       if (session.current === owner) {
         session.current = null;
         onOpenChange(false);
@@ -112,55 +145,22 @@ export function WatchMrDialog({
       if (session.current === owner) setError(errorMessage(cause));
     } finally {
       running.current = false;
-      setPending(false);
+      setPending(null);
     }
   }
-
-  async function stopWatching(target: string) {
-    if (running.current) return;
-    const owner = session.current;
-    const focused = document.activeElement;
-    running.current = true;
-    setPending(true);
-    setRemoving(target);
-    setError(null);
-    try {
-      const current = client.getQueryData<AppSettings>(settingsKeys.settings);
-      if (!current)
-        throw new Error(
-          "Couldn't load your watched merge requests. Try again.",
-        );
-      const next = current.myWorkWatchedMergeRequests.filter(
-        (value) => value !== target,
-      );
-      if (next.length !== current.myWorkWatchedMergeRequests.length) {
-        await save.mutateAsync({ myWorkWatchedMergeRequests: next });
-      }
-      if (
-        session.current === owner &&
-        (document.activeElement === focused ||
-          document.activeElement === document.body)
-      )
-        summary.current?.focus();
-    } catch (cause) {
-      if (session.current === owner) setError(errorMessage(cause));
-    } finally {
-      running.current = false;
-      setPending(false);
-      setRemoving(null);
-    }
+  function close() {
+    if (pending === "watch") return;
+    session.current = null;
+    onOpenChange(false);
   }
-
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (running.current) return;
-        if (!next) session.current = null;
-        onOpenChange(next);
+        if (!next) close();
       }}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -169,101 +169,102 @@ export function WatchMrDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle className="pr-8">{t("Watch MR")}</DialogTitle>
+            <DialogTitle className="pr-8">{t("Add Watch")}</DialogTitle>
             <DialogDescription>
-              Add a GitLab merge request to My Merge Requests. Merged requests
-              stay in the Merged list; closed requests leave the list.
+              {initial
+                ? t(
+                    "You are not an author, assignee, or reviewer of this merge request. Watch it to keep it in My Work.",
+                  )
+                : t(
+                    "Watch a GitLab merge request in My Work. Manage your watches in the Watched queue.",
+                  )}
             </DialogDescription>
           </DialogHeader>
-          <label htmlFor={inputId} className="grid gap-2 text-xs">
-            Merge request URL
-            <Input
-              id={inputId}
-              autoFocus
-              value={url}
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setError(null);
-              }}
-              readOnly={pending}
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="https://gitlab.example.com/group/repo/-/merge_requests/42"
-              aria-describedby={error ? `${helpId} ${errorId}` : helpId}
-            />
-          </label>
+          <div className="grid gap-1.5 text-xs font-medium">
+            <label htmlFor={inputId}>{t("Merge request URL")}</label>
+            <div className="flex min-w-0 gap-2">
+              <Input
+                id={inputId}
+                value={url}
+                onChange={(event) => edit(event.target.value)}
+                readOnly={!!pending || !!initial}
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="https://gitlab.example.com/group/repo/-/merge_requests/42"
+                aria-describedby={helpId}
+                aria-label={t("Merge request URL")}
+                className="min-w-0 flex-1"
+                autoFocus={!initial}
+              />
+              {!initial && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!!pending}
+                  onClick={() => void paste()}
+                >
+                  <ClipboardTextIcon aria-hidden />
+                  {t("Paste")}
+                </Button>
+              )}
+            </div>
+          </div>
           <p id={helpId} className="text-xs text-muted-foreground">
-            Paste the merge request link from a GitLab host you're signed in to.
+            {t(
+              "Only a verified merge request from a configured GitLab host can be watched.",
+            )}
           </p>
+          {preview && (
+            <div data-watch-preview className="rounded-lg bg-muted/60 p-3">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <GitPullRequestIcon aria-hidden />
+                <span className="min-w-0 truncate">
+                  {preview.item.repoFullName}
+                </span>
+                <span className="shrink-0">!{preview.item.number}</span>
+                <span className="ml-auto shrink-0">
+                  {preview.state === "opened" ? t("Open") : t("Merged")}
+                </span>
+              </div>
+              <p className="mt-2 text-sm font-semibold break-words">
+                {preview.item.title}
+              </p>
+              <p className="mt-1 truncate text-xs text-muted-foreground">
+                {preview.item.authorLogin
+                  ? `@${preview.item.authorLogin} · `
+                  : ""}
+                {preview.item.host}
+              </p>
+            </div>
+          )}
           {error && (
-            <p id={errorId} role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive">
               {error}
             </p>
           )}
-          <details className="border px-3">
-            <summary
-              ref={summary}
-              className="cursor-pointer py-2 text-xs font-medium"
-            >
-              Watched merge requests ({watched.length})
-            </summary>
-            {watched.length > 0 ? (
-              <ul
-                className="max-h-48 overflow-y-auto"
-                onKeyDown={watchedRows.onRowKeyDown}
-              >
-                {watched.map((savedUrl) => (
-                  <li
-                    key={savedUrl}
-                    className="flex items-start gap-2 border-t py-2"
-                  >
-                    <span className="min-w-0 flex-1 break-all font-mono text-[11px] text-muted-foreground">
-                      {savedUrl}
-                    </span>
-                    <DisabledReasonButton
-                      {...watchedRows.rowProps(savedUrl)}
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={pending}
-                      reason={pendingReason}
-                      aria-label={`Stop watching ${savedUrl}`}
-                      onClick={() => void stopWatching(savedUrl)}
-                    >
-                      Stop watching
-                    </DisabledReasonButton>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="border-t py-2 text-xs text-muted-foreground">
-                No saved watches.
-              </p>
-            )}
-          </details>
           <DialogFooter>
-            <DisabledReasonButton
+            <Button
               type="button"
               variant="outline"
-              disabled={pending}
-              reason="Wait for this merge request to finish saving."
-              onClick={() => {
-                session.current = null;
-                onOpenChange(false);
-              }}
+              disabled={pending === "watch"}
+              onClick={close}
             >
-              {t("Cancel")}
-            </DisabledReasonButton>
+              {initial ? t("Not now") : t("Cancel")}
+            </Button>
             <DisabledReasonButton
               type="submit"
-              disabled={!!holdReason}
-              reason={holdReason}
-              aria-busy={pending}
+              disabled={!!unavailable}
+              reason={unavailable}
+              aria-busy={pending !== null}
             >
-              {pending && <Spinner data-icon="inline-start" />}
-              {t("Watch MR")}
+              {pending ? (
+                <Spinner data-icon="inline-start" />
+              ) : preview ? (
+                <EyeIcon aria-hidden />
+              ) : null}
+              {preview ? t("Watch MR") : t("Verify link")}
             </DisabledReasonButton>
           </DialogFooter>
         </form>

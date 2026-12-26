@@ -26,6 +26,13 @@ export interface ReviewDraft {
   startLine?: number;
   body: string;
   createdAt: string;
+  /** Exact AI-finding comparison provenance; a later revision must never silently post this draft. */
+  aiReviewAnchor?: {
+    headSha: string;
+    comparisonKey: string;
+    recordId: string;
+    findingId: string;
+  };
 }
 
 /** Drafts for one PR/MR, keyed `${lens}#${number}`. The lens is part of the key

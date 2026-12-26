@@ -1,30 +1,31 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
+import { changeWatch, proposalKey } from "@/features/mywork/watch-mr-actions";
 import type { MyWorkItem } from "@/lib/git/types";
+import type { WatchedMergeRequest } from "@/lib/git/types/gitlab-work";
 import {
   type AppSettings,
   loadSettings,
   saveSettingsPatch,
 } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
-import { useSettings } from "@/lib/settings/queries";
+import { settingsKeys, useSettings } from "@/lib/settings/queries";
 
-type WatchResolution = {
-  item: MyWorkItem;
-  state: "opened" | "merged" | "closed";
-};
+type WatchResolution = WatchedMergeRequest;
 type WatchSettings = AppSettings & { myWorkWatchedMergeRequests: string[] };
 
 const native = vi.hoisted(() => ({
-  resolve: vi.fn<(url: string) => Promise<WatchResolution>>(),
+  resolve: vi.fn<(url: string, check: boolean) => Promise<WatchResolution>>(),
+  paste: vi.fn<() => Promise<string | null>>(),
 }));
 vi.mock("@/lib/git/api/gitlab-work", async (original) => ({
   ...(await original<typeof import("@/lib/git/api/gitlab-work")>()),
-  gitlabWatchMergeRequest: native.resolve,
+  gitlabResolveMergeRequest: native.resolve,
+  gitlabClipboardMergeRequestUrl: native.paste,
 }));
 vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
@@ -61,6 +62,8 @@ beforeEach(() => {
     myWorkWatchedMergeRequests: [],
   };
   native.resolve.mockReset();
+  native.paste.mockReset();
+  native.paste.mockResolvedValue(CANONICAL);
   native.resolve.mockResolvedValue({ item: ITEM, state: "opened" });
   vi.mocked(loadSettings).mockImplementation(async () =>
     structuredClone(stored),
@@ -72,8 +75,8 @@ beforeEach(() => {
   });
 });
 
-function Host() {
-  const [open, setOpen] = useState(false);
+function Host({ initial }: { initial?: WatchResolution }) {
+  const [open, setOpen] = useState(!!initial);
   const settings = useSettings();
   const watched =
     (settings.data as WatchSettings | undefined)?.myWorkWatchedMergeRequests ??
@@ -83,29 +86,29 @@ function Host() {
       <button type="button" onClick={() => setOpen(true)}>
         Watch MR…
       </button>
-      <WatchMrDialog open={open} onOpenChange={setOpen} />
+      <WatchMrDialog open={open} onOpenChange={setOpen} initial={initial} />
       <output aria-label="Watched merge requests">{watched.join("\n")}</output>
     </>
   );
 }
 
-function show() {
+function show(initial?: WatchResolution) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <Host />
+      <Host initial={initial} />
     </QueryClientProvider>,
   );
 }
 
 async function open(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Watch MR…" }));
-  return screen.findByRole("dialog", { name: "Watch MR" });
+  return screen.findByRole("dialog", { name: "Add Watch" });
 }
 
-async function pasteAndWatch(
+async function pasteAndVerify(
   user: ReturnType<typeof userEvent.setup>,
   url = PASTED,
 ) {
@@ -114,207 +117,184 @@ async function pasteAndWatch(
   });
   await user.click(input);
   await user.paste(url);
-  await user.click(screen.getByRole("button", { name: "Watch MR" }));
+  await user.click(screen.getByRole("button", { name: "Verify link" }));
   return input;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
+const ELIGIBILITY = { accountId: "42", login: "viewer", nonparticipant: true };
+const CLIP: WatchResolution = {
+  item: ITEM,
+  state: "opened",
+  eligibility: ELIGIBILITY,
+};
+async function confirm(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByText(ITEM.title);
+  expect(saveSettingsPatch).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Watch MR" }));
 }
 
-describe("Watch MR dialog", () => {
-  it("persists the resolved canonical URL and keeps it after remounting", async () => {
+describe("Add Watch popup", () => {
+  it("verifies first, saves only after explicit Watch and persists canonical URL after remount", async () => {
     stored.myWorkWatchedMergeRequests = [OTHER];
     const user = userEvent.setup();
     const first = show();
     await open(user);
-    await pasteAndWatch(user, `  ${PASTED}  `);
-
+    await pasteAndVerify(user, `  ${PASTED}  `);
+    await confirm(user);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(native.resolve).toHaveBeenCalledWith(PASTED);
+    expect(native.resolve).toHaveBeenNthCalledWith(1, PASTED, false);
+    expect(native.resolve).toHaveBeenNthCalledWith(2, CANONICAL, false);
     expect(saveSettingsPatch).toHaveBeenCalledWith({
       myWorkWatchedMergeRequests: [OTHER, CANONICAL],
     });
-    expect(stored.myWorkWatchedMergeRequests).toEqual([OTHER, CANONICAL]);
     first.unmount();
-
     show();
     await waitFor(() =>
       expect(screen.getByLabelText("Watched merge requests")).toHaveTextContent(
         CANONICAL,
       ),
     );
-    await open(user);
-    expect(
-      screen.getByRole("textbox", { name: "Merge request URL" }),
-    ).toHaveValue("");
   });
-
-  it("watching the same canonical MR again succeeds without a duplicate write", async () => {
+  it("uses only the native qualified explicit Paste action", async () => {
+    const user = userEvent.setup();
+    show();
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Paste" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: "Merge request URL" }),
+      ).toHaveValue(CANONICAL),
+    );
+    expect(native.paste).toHaveBeenCalledOnce();
+    expect(native.resolve).not.toHaveBeenCalled();
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+  });
+  it("refuses duplicate, closed, and failed links without a write", async () => {
     stored.myWorkWatchedMergeRequests = [CANONICAL];
     const user = userEvent.setup();
     show();
     await open(user);
-    await pasteAndWatch(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(stored.myWorkWatchedMergeRequests).toEqual([CANONICAL]);
-    expect(saveSettingsPatch).not.toHaveBeenCalled();
-  });
-
-  it("rejects a closed MR inline without losing the pasted link", async () => {
-    native.resolve.mockResolvedValueOnce({ item: ITEM, state: "closed" });
-    const user = userEvent.setup();
-    show();
-    await open(user);
-    const input = await pasteAndWatch(user);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/closed/i);
-    expect(screen.getByRole("dialog", { name: "Watch MR" })).toBeVisible();
-    expect(input).toHaveValue(PASTED);
-    expect(saveSettingsPatch).not.toHaveBeenCalled();
-  });
-
-  it("accepts a merged MR so it can remain in the Merged list", async () => {
-    native.resolve.mockResolvedValueOnce({ item: ITEM, state: "merged" });
-    const user = userEvent.setup();
-    show();
-    await open(user);
-    await pasteAndWatch(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(stored.myWorkWatchedMergeRequests).toEqual([CANONICAL]);
-  });
-
-  it("keeps remote failures inline and lets the same link be retried", async () => {
-    native.resolve.mockRejectedValueOnce({
-      kind: "glab",
-      message: "Cannot reach GitLab. Try again.",
-    });
-    const user = userEvent.setup();
-    show();
-    await open(user);
-    const input = await pasteAndWatch(user);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cannot reach GitLab. Try again.",
+    await pasteAndVerify(user);
+    await screen.findByText(ITEM.title);
+    expect(screen.getByRole("button", { name: "Watch MR" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
     );
-    expect(input).toHaveValue(PASTED);
     expect(saveSettingsPatch).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Watch MR" }));
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(stored.myWorkWatchedMergeRequests).toEqual([CANONICAL]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    native.resolve.mockResolvedValueOnce({ item: ITEM, state: "closed" });
+    await open(user);
+    await pasteAndVerify(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/closed/i);
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
   });
-
-  it("keeps a failed settings save open and persists on retry", async () => {
+  it("rechecks changed state at confirmation", async () => {
+    native.resolve
+      .mockResolvedValueOnce({ item: ITEM, state: "opened" })
+      .mockResolvedValueOnce({ item: ITEM, state: "closed" });
+    const user = userEvent.setup();
+    show();
+    await open(user);
+    await pasteAndVerify(user);
+    await confirm(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/closed/i);
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+  });
+  it("supports merged MR and actionable 100-watch limit", async () => {
+    stored.myWorkWatchedMergeRequests = Array.from(
+      { length: 100 },
+      (_, i) => `${OTHER.slice(0, -1)}${i + 100}`,
+    );
+    native.resolve.mockResolvedValue({ item: ITEM, state: "merged" });
+    const user = userEvent.setup();
+    show();
+    await open(user);
+    await pasteAndVerify(user);
+    await confirm(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/100/);
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+  });
+  it("keeps resolver and settings errors inline and retries", async () => {
+    native.resolve.mockRejectedValueOnce(new Error("Cannot reach GitLab"));
     vi.mocked(saveSettingsPatch).mockRejectedValueOnce(new Error("disk full"));
     const user = userEvent.setup();
     show();
     await open(user);
-    const input = await pasteAndWatch(user);
-
+    await pasteAndVerify(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cannot reach GitLab",
+    );
+    await user.click(screen.getByRole("button", { name: "Verify link" }));
+    await confirm(user);
     expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
-    expect(input).toHaveValue(PASTED);
-    expect(stored.myWorkWatchedMergeRequests).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Watch MR" }));
-
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(stored.myWorkWatchedMergeRequests).toEqual([CANONICAL]);
   });
-
-  it("holds submission while resolution and persistence are pending", async () => {
-    const resolution = deferred<WatchResolution>();
-    const save = deferred<AppSettings>();
-    native.resolve.mockReturnValueOnce(resolution.promise);
-    vi.mocked(saveSettingsPatch).mockReturnValueOnce(save.promise);
+  it("does not persist a prefilled clipboard proposal on Not now", async () => {
     const user = userEvent.setup();
-    show();
-    await open(user);
-    await pasteAndWatch(user);
-    const submit = screen.getByRole("button", { name: /Watch/ });
-    expect(submit).toHaveAttribute("aria-disabled", "true");
-    await user.keyboard("{Enter}{Enter}");
-    expect(native.resolve).toHaveBeenCalledTimes(1);
-
-    await act(async () => resolution.resolve({ item: ITEM, state: "opened" }));
-    await waitFor(() => expect(saveSettingsPatch).toHaveBeenCalledTimes(1));
-    expect(submit).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("dialog", { name: "Watch MR" })).toBeVisible();
-    await act(async () => {
-      stored = { ...stored, myWorkWatchedMergeRequests: [CANONICAL] };
-      save.resolve(stored);
+    show(CLIP);
+    await screen.findByText(ITEM.title);
+    await user.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(native.resolve).not.toHaveBeenCalled();
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+  });
+  it("explicit clipboard Watch requires the same verified account and nonparticipation", async () => {
+    native.resolve
+      .mockResolvedValueOnce({
+        ...CLIP,
+        eligibility: { ...ELIGIBILITY, accountId: "43" },
+      })
+      .mockResolvedValueOnce(CLIP);
+    const user = userEvent.setup();
+    show(CLIP);
+    await confirm(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/account/);
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Watch MR" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(native.resolve).toHaveBeenLastCalledWith(CANONICAL, true);
+    expect(stored.myWorkWatchedMergeRequests).toEqual([CANONICAL]);
+  });
+  it("serializes add/remove and supports unwatch without a remote request", async () => {
+    const client = new QueryClient();
+    client.setQueryData(settingsKeys.settings, {
+      ...stored,
+      myWorkWatchedMergeRequests: [OTHER],
     });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  });
-
-  it("refuses a 101st watch with an actionable limit message", async () => {
-    stored.myWorkWatchedMergeRequests = Array.from(
-      { length: 100 },
-      (_, index) => `${OTHER.slice(0, -1)}${index + 100}`,
+    const save = vi.fn(
+      async (patch: { myWorkWatchedMergeRequests: string[] }) => {
+        const next = { ...stored, ...patch };
+        client.setQueryData(settingsKeys.settings, next);
+        return next;
+      },
     );
-    const user = userEvent.setup();
-    show();
-    await open(user);
-    await pasteAndWatch(user);
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(/100/);
-    expect(screen.getByRole("alert")).toHaveTextContent(/stop watching/i);
-    expect(stored.myWorkWatchedMergeRequests).toHaveLength(100);
-    expect(saveSettingsPatch).not.toHaveBeenCalled();
-  });
-
-  it("allows an existing watch when the list is at its limit", async () => {
-    stored.myWorkWatchedMergeRequests = [
-      CANONICAL,
-      ...Array.from(
-        { length: 99 },
-        (_, index) => `${OTHER.slice(0, -1)}${index + 100}`,
-      ),
-    ];
-    const user = userEvent.setup();
-    show();
-    await open(user);
-    await pasteAndWatch(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(stored.myWorkWatchedMergeRequests).toHaveLength(100);
-    expect(saveSettingsPatch).not.toHaveBeenCalled();
-  });
-
-  it("stops watching a saved URL without resolving it and frees room for another MR", async () => {
-    stored.myWorkWatchedMergeRequests = Array.from(
-      { length: 100 },
-      (_, index) => `${OTHER.slice(0, -1)}${index + 100}`,
-    );
-    const removed = stored.myWorkWatchedMergeRequests[0];
-    const remaining = stored.myWorkWatchedMergeRequests.slice(1);
-    const user = userEvent.setup();
-    show();
-    await open(user);
-
-    const summary = screen.getByText("Watched merge requests (100)");
-    expect(summary.closest("details")).not.toHaveAttribute("open");
-    await user.click(summary);
-    await user.click(
-      screen.getByRole("button", { name: `Stop watching ${removed}` }),
-    );
-
-    await screen.findByText("Watched merge requests (99)");
-    expect(stored.myWorkWatchedMergeRequests).toEqual(remaining);
-    expect(saveSettingsPatch).toHaveBeenCalledWith({
-      myWorkWatchedMergeRequests: remaining,
+    await Promise.all([
+      changeWatch(client, save, CANONICAL, true),
+      changeWatch(client, save, OTHER, false),
+    ]);
+    expect(save).toHaveBeenNthCalledWith(1, {
+      myWorkWatchedMergeRequests: [OTHER, CANONICAL],
+    });
+    expect(save).toHaveBeenNthCalledWith(2, {
+      myWorkWatchedMergeRequests: [CANONICAL],
     });
     expect(native.resolve).not.toHaveBeenCalled();
-    await pasteAndWatch(user);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(stored.myWorkWatchedMergeRequests).toHaveLength(100);
-    expect(stored.myWorkWatchedMergeRequests).toContain(CANONICAL);
-    expect(stored.myWorkWatchedMergeRequests).not.toContain(removed);
+  });
+  it("qualifies only exact open/merged verified nonparticipant GitLab identity", () => {
+    expect(proposalKey(CLIP)).toBeTruthy();
+    expect(proposalKey({ ...CLIP, state: "merged" })).toBe(proposalKey(CLIP));
+    expect(proposalKey({ ...CLIP, state: "closed" })).toBeNull();
+    expect(proposalKey({ ...CLIP, eligibility: null })).toBeNull();
+    expect(
+      proposalKey({
+        ...CLIP,
+        eligibility: { ...ELIGIBILITY, nonparticipant: false },
+      }),
+    ).toBeNull();
+    expect(
+      proposalKey({ ...CLIP, item: { ...ITEM, provider: "github" } }),
+    ).toBeNull();
   });
 });

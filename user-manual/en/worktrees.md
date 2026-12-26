@@ -40,4 +40,14 @@ Repository tabs show a static dot and file count while a connected local agent i
 
 ## Tray worktree activity
 
-On macOS and Windows, the tray icon shows a dot while a connected agent is editing tracked worktrees and for 15 seconds after a reported or observed edit, so quick edits are not missed. Click it to list recent activity, newest first. Each row shows the repository, worktree, distinct file count, and whether activity is active or recent. Select a row to open that checkout’s **Changes** tab. The menu can also show newly created open GitLab MRs in **My Merge Requests** and **Team Merge Requests**, with each author shown when available. The shared **Merge Requests · 24h** submenu above both groups applies **24h**, **3 days**, or **1 week** to both lists. Click a row to open its Review tab. New MRs alone do not add a dot. Left-click and right-click open the same menu, even if there are no active edits or new MRs. The MR time filter and **Open GitEverything** are always available.
+On macOS and Windows, a dot marks active editing or a recently reported or observed edit (15 seconds). Left-click the icon to open the anchored activity popover; right-click retains the native menu fallback.
+
+- **Active Worktrees** are pinned first and never filtered by time. Choose a row to open that verified checkout’s **Changes**.
+- **Recent Worktrees** are sorted newest-first, with a separate **1h**, **4h**, **Today** (local midnight), or **3 days** selector. Counts refer to the latest recorded change, not all dirty files. The bounded local summary collects activity while GitEverything runs and does not reconstruct older activity from before the upgrade.
+- **Merge Requests** lists new open GitLab MRs in My Merge Requests and Team Merge Requests. Its own **24h**, **3 days**, and **1 week** selection does not change Worktree history. Click a row to open Review, or View all to open the matching My Works queue.
+- A new continuous edit wave produces an Agents notification, not one notification per file. Existing global and repository notification preferences determine delivery.
+- Escape or clicking away dismisses the popover. **Open GitEverything** and **Quit** remain available with no activity; quitting retains the normal safeguards.
+
+![Tray activity in a light theme, using sample Worktrees and MRs (actual rendered component).](../assets/screenshots/tray-activity-light.webp)
+
+![Tray activity in a dark theme, using the same sample data.](../assets/screenshots/tray-activity-dark.webp)

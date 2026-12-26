@@ -10,22 +10,37 @@ import type {
 import type { UserWorktree } from "@/lib/git/worktree";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import type { RepoTab } from "@/lib/stores/ui";
+import { THEME_ORDER } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 export const params = new URLSearchParams(location.search);
+const loadingDemo = params.has("loading");
+const loadingGate = loadingDemo
+  ? new Promise<void>((resolve) =>
+      window.addEventListener("fixture-release-loading", () => resolve(), {
+        once: true,
+      }),
+    )
+  : Promise.resolve();
 export const initialTab: RepoTab =
   params.get("mode") === "changes"
     ? "changes"
     : params.get("mode") === "pulls"
-    ? "pulls"
-    : params.get("mode") === "worktrees"
-      ? "worktrees"
-      : params.get("mode") === "history"
-        ? "history"
-        : "tags";
+      ? "pulls"
+      : params.get("mode") === "worktrees"
+        ? "worktrees"
+        : params.get("mode") === "history"
+          ? "history"
+          : "tags";
 export const repo = "/synthetic/orbit-ui/.worktrees/nav";
 const mainRepo = "/synthetic/orbit-ui";
-export const settings = { ...DEFAULT_SETTINGS, autoCheckUpdates: false };
+export const settings = {
+  ...DEFAULT_SETTINGS,
+  autoCheckUpdates: false,
+  theme:
+    THEME_ORDER.find((t) => t === params.get("palette")) ??
+    DEFAULT_SETTINGS.theme,
+};
 const now = Date.now();
 const names = ["Maya", "Sam", "Nora", "Alex"];
 const hashes = [
@@ -56,7 +71,14 @@ const commits: CommitSummary[] = hashes.map((hash, i) => ({
   date: new Date(now - (i + 1) * 3600000).toISOString(),
   tags: i === 2 ? ["v1.8.2"] : [],
   isMerge: i === 2,
-  parents: i === 2 ? [hashes[3], hashes[4]] : i === 3 ? [hashes[5]] : i + 1 < hashes.length ? [hashes[i+1]] : [],
+  parents:
+    i === 2
+      ? [hashes[3], hashes[4]]
+      : i === 3
+        ? [hashes[5]]
+        : i + 1 < hashes.length
+          ? [hashes[i + 1]]
+          : [],
 }));
 const tagRows = commits.map((commit, i) => ({
   name: "v1.8." + (8 - i),
@@ -82,12 +104,14 @@ const trees: UserWorktree[] = [
   headCommitMs: now - (i + 1) * 3600000,
 }));
 if (params.has("paging")) {
-  trees.push(...Array.from({ length: 17 }, (_, index) => ({
-    ...trees[1],
-    path: `/synthetic/orbit-ui/.worktrees/sample-${index + 1}`,
-    branch: `feat/sample-${index + 1}`,
-    headCommitMs: now - (index + 6) * 3600000,
-  })));
+  trees.push(
+    ...Array.from({ length: 17 }, (_, index) => ({
+      ...trees[1],
+      path: `/synthetic/orbit-ui/.worktrees/sample-${index + 1}`,
+      branch: `feat/sample-${index + 1}`,
+      headCommitMs: now - (index + 6) * 3600000,
+    })),
+  );
 }
 const forge: ForgeStatus = {
   provider: "gitlab",
@@ -126,13 +150,18 @@ const prs: PrInfo[] = subjects.map((title, i) => ({
   updatedAt: new Date(now - (i + 1) * 60000).toISOString(),
   headSha: hashes[i],
 }));
-export const demoPaths = ["src/navigation/resolve.ts", "src/navigation/source-map.ts"] as const;
+export const demoPaths = [
+  "src/navigation/resolve.ts",
+  "src/navigation/source-map.ts",
+] as const;
 const files = [
   { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
   { path: demoPaths[1], added: 4, deleted: 2, isBinary: false },
 ];
 const entries: FileEntry[] = files.map(({ path }) => ({
-  path, staged: null, unstaged: "modified",
+  path,
+  staged: null,
+  unstaged: "modified",
 }));
 const status = {
   branch: {
@@ -163,20 +192,37 @@ const codex = {
   status: "pending" as const,
   timestamp: now,
 };
-let events: AgentFileEvent[] = params.has("docs") && initialTab === "changes"
-  ? [codex]
-  : [
-      { ...codex, paths: [demoPaths[0]] },
-      ...(params.has("docs") && initialTab === "worktrees"
-        ? [{ ...codex, provider: "claude" as const, sessionId: "synthetic-claude", worktreePath: trees[1].path, paths: ["src/search/index.ts"] }]
-        : []),
-    ];
+let events: AgentFileEvent[] =
+  params.has("docs") && initialTab === "changes"
+    ? [codex]
+    : [
+        { ...codex, paths: [demoPaths[0]] },
+        ...(params.has("docs") && initialTab === "worktrees"
+          ? [
+              {
+                ...codex,
+                provider: "claude" as const,
+                sessionId: "synthetic-claude",
+                worktreePath: trees[1].path,
+                paths: ["src/search/index.ts"],
+              },
+            ]
+          : []),
+      ];
 export function confirmDemoEdit(path: string) {
   if (!params.has("docs") || !demoPaths.some((candidate) => candidate === path))
     throw new Error("Unknown documentation edit");
   events = [
-    ...events.filter((event) => event.paths[0] !== path && event.paths.length > 0),
-    { ...codex, paths: [path], toolUseId: path, status: "observed", timestamp: Date.now() },
+    ...events.filter(
+      (event) => event.paths[0] !== path && event.paths.length > 0,
+    ),
+    {
+      ...codex,
+      paths: [path],
+      toolUseId: path,
+      status: "observed",
+      timestamp: Date.now(),
+    },
   ];
 }
 function sourceLines(file: string) {
@@ -184,40 +230,43 @@ function sourceLines(file: string) {
   const name = sourceMap ? "mapPackageSource" : "resolvePackage";
   return [
     'import { join } from "./path";',
-    '',
-    'export interface PackageEntry {',
-    '  name: string;',
-    '  root: string;',
-    '  source?: string;',
-    '}',
-    '',
-    'export function ' + name + '(entry: PackageEntry) {',
-    '  const base = entry.root;',
+    "",
+    "export interface PackageEntry {",
+    "  name: string;",
+    "  root: string;",
+    "  source?: string;",
+    "}",
+    "",
+    "export function " + name + "(entry: PackageEntry) {",
+    "  const base = entry.root;",
     '  const output = join(base, "es/index.js");',
-    '  return output;',
-    '}',
-    '',
-    'export function isWorkspace(entry: PackageEntry) {',
-    '  return entry.root.length > 0;',
-    '}',
-    '',
-    'export function normalizeName(name: string) {',
-    '  return name.trim().toLowerCase();',
-    '}',
+    "  return output;",
+    "}",
+    "",
+    "export function isWorkspace(entry: PackageEntry) {",
+    "  return entry.root.length > 0;",
+    "}",
+    "",
+    "export function normalizeName(name: string) {",
+    "  return name.trim().toLowerCase();",
+    "}",
   ];
 }
 function updatedSource(file: string) {
   const lines = sourceLines(file);
-  lines.splice(10, 2,
+  lines.splice(
+    10,
+    2,
     '  const source = entry.source ?? "src/index.ts";',
-    '  const candidate = join(base, source);',
-    '  if (isWorkspace(entry)) return candidate;',
+    "  const candidate = join(base, source);",
+    "  if (isWorkspace(entry)) return candidate;",
     '  return join(base, "es/index.js");',
   );
   return lines;
 }
 function fileDiff(file: string) {
-  const before = sourceLines(file), after = updatedSource(file);
+  const before = sourceLines(file),
+    after = updatedSource(file);
   const lines = [
     "diff --git a/" + file + " b/" + file,
     "--- a/" + file,
@@ -228,7 +277,12 @@ function fileDiff(file: string) {
     ...after.slice(10, 14).map((line) => "+" + line),
     ...before.slice(12).map((line) => " " + line),
   ];
-  return { filePath: file, text: lines.join("\n") + "\n", isBinary: false, isTruncated: false };
+  return {
+    filePath: file,
+    text: lines.join("\n") + "\n",
+    isBinary: false,
+    isTruncated: false,
+  };
 }
 
 // All backend reads stay within this synthetic fixture. Writes and unknown
@@ -249,7 +303,20 @@ mockIPC(
 );
 installTransport({
   async invoke<T>(command: string, payload?: unknown): Promise<T> {
-    const args = payload as { filePath?: string; hash?: string; rev?: string | null };
+    const args = payload as {
+      filePath?: string;
+      hash?: string;
+      rev?: string | null;
+    };
+    if (
+      loadingDemo &&
+      ((initialTab === "changes" && command === "git_status") ||
+        (initialTab === "pulls" && command === "forge_pr_list_page") ||
+        (initialTab === "worktrees" && command === "git_worktree_list_user") ||
+        (initialTab === "tags" && command === "git_list_tags") ||
+        (initialTab === "history" && command === "git_log"))
+    )
+      await loadingGate;
     switch (command) {
       case "forge_status":
         return forge as T;
@@ -277,15 +344,33 @@ installTransport({
         return fileDiff(args.filePath ?? demoPaths[0]) as T;
       case "git_file_base64": {
         const file = args.filePath ?? demoPaths[0];
-        const content = (args.rev === null ? updatedSource(file) : sourceLines(file)).join("\n") + "\n";
-        return { base64: btoa(content), mime: null, size: content.length, tooLarge: false } as T;
+        const content =
+          (args.rev === null ? updatedSource(file) : sourceLines(file)).join(
+            "\n",
+          ) + "\n";
+        return {
+          base64: btoa(content),
+          mime: null,
+          size: content.length,
+          tooLarge: false,
+        } as T;
       }
       case "git_commit_details": {
-        const commit = commits.find(({ hash }) => hash === args.hash) ?? commits[0];
-        return { ...commit, body: "Resolve source entries directly when generated output is absent.", committerDate: commit.date } as T;
+        const commit =
+          commits.find(({ hash }) => hash === args.hash) ?? commits[0];
+        return {
+          ...commit,
+          body: "Resolve source entries directly when generated output is absent.",
+          committerDate: commit.date,
+        } as T;
       }
       case "git_commit_parents":
-        return (commits.find(({hash})=>hash===args.hash)?.parents??[]).map(hash=>({hash,subject:commits.find(c=>c.hash===hash)?.subject??""})) as T;
+        return (
+          commits.find(({ hash }) => hash === args.hash)?.parents ?? []
+        ).map((hash) => ({
+          hash,
+          subject: commits.find((c) => c.hash === hash)?.subject ?? "",
+        })) as T;
       case "git_commit_files":
         return files as T;
       case "git_commit_on_remote":

@@ -15,7 +15,7 @@ type ViewTransitionDocument = Document & {
  * otherwise applies the update immediately. `flushSync` lands
  * the React update synchronously so the transition captures before/after.
  *
- * `animate: false` skips the visual snapshot but keeps the ORDER: the transition
+ * Always skip the visual snapshot but keep the ORDER: the transition
  * is skipped at once, and its update is applied without animation in a later task,
  * after any pending transition's update — still one atomic action. A plain
  * synchronous update could land first and be overwritten by that pending one.
@@ -24,7 +24,7 @@ type ViewTransitionDocument = Document & {
  */
 export function startViewTransition(
   update: () => void,
-  { animate = true }: { animate?: boolean } = {},
+  _options: { animate?: boolean } = {},
 ): void {
   const doc = document as ViewTransitionDocument;
   if (reduceMotion?.matches || typeof doc.startViewTransition !== "function") {
@@ -37,5 +37,7 @@ export function startViewTransition(
   // Both are claimed so the unhandledrejection hook never reports a navigation.
   transition.ready.catch(() => undefined);
   transition.finished.catch(() => undefined);
-  if (!animate) transition.skipTransition();
+  // This API is an ordered state transaction only. Actual visible content
+  // and glass seats animate in place; do not composite a second root snapshot.
+  transition.skipTransition();
 }

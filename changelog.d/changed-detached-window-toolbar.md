@@ -1,0 +1,1 @@
+- Detached MR and repository windows share the compact workspace toolbar without a duplicate title row; native drag space and an icon-only Move to Main Window action stay available.

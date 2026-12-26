@@ -1,0 +1,1 @@
+- Keep Mentioned Me and the other My Works MR queues on a consistent grouped table with stable status and pipeline columns, even when repositories are collapsed.

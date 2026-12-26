@@ -140,8 +140,8 @@ export function PrChatFileNavigation(props: NavigationProps) {
       // The hunk-only model can paint before its verified context arrives.
       // Wait for that proof before deciding a line is absent from this Diff.
       if (paintedHead?.toLowerCase() !== request.headSha.toLowerCase()) return;
+      if (requestMarkdownSourceForLine(marker)) return;
       if (value.kind === "source") {
-        if (requestMarkdownSourceForLine(marker)) return;
         const editor = marker.querySelector<HTMLElement>(".cm-editor");
         if (editor) {
           // Large source already owns CodeMirror; load its API only when a

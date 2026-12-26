@@ -6,7 +6,25 @@ Press **Cmd+R / Ctrl+R** to refresh My Works without losing your place. The exis
 
 The repository tab opens directly to the search and filter toolbar.
 
-**My Works** is the cross-project GitLab inbox. Vertical and Compact layouts place status, search and filter controls in the aligned workspace toolbar; the page begins directly with overview cards showing reviewer requests, authored MRs, recent activity, and linked worktrees. Personal scope filters distinguish assigned, reviewing, and authored MRs. Unknown counts display a dash, and incomplete results use a plus sign. It groups your MRs, team-label matches, mentions, To-dos, and issues. Use **Author** or **Label** on the loaded list. **Watch MR** explicitly adds an MR link from a configured host to your watch list.
+In both Vertical layouts, hover over My Works for the same Work Queues popover,
+or click the My Works row to enter the page. Use Right Arrow from the focused
+row or use the queue picker in the page toolbar. Moving outside the popover
+dismisses it. There is no separate arrow or duplicate inline queue list.
+
+**My Works** combines personal GitHub pull requests and GitLab merge requests across projects. Vertical and Compact layouts place status, search and filter controls in the aligned workspace toolbar; the page begins directly with overview cards showing reviewer requests, authored MRs, recent activity, and linked worktrees. Personal scope filters distinguish assigned, reviewing, and authored MRs. Unknown counts display a dash, and incomplete results use a plus sign. It groups personal PRs and MRs by provider, host and repository; team-label matches, custom queues, mentions, To-dos and issues remain GitLab-only. Choose **Work provider** to filter the connected providers. **Settings → General → Include GitHub pull requests in My Works** is on by default. Turn it off and save to stop GitHub work queries and remove its PR rows and counts. Expand a repository group and choose **Load more** at the bottom to fetch up to 200 additional matching rows. Each group has an independent continuation; failures offer Retry and keep loaded rows. The initial discovery list and its totals may be incomplete. Use **Author** or **Label** on the loaded list. **Watch MR** opens the dedicated **Watched** queue. It uses the same repository groups, filters, status tabs and MR list as My Works. Choose **Add Watch**, paste/verify a supported GitLab link and explicitly confirm **Watch MR**. Use **Stop watching** in the queue or row context menu; the popup only adds a watch. Watched items also stay in My Merge Requests.
+
+![Watched queue, light theme](../assets/screenshots/watched-queue-light.webp)
+
+![Add Watch confirmation, dark theme](../assets/screenshots/watch-add-dark.webp)
+
+**Mentioned Me** keeps GitLab's existing mention-record scope, while using
+the same grouped MR table, status and pipeline columns, Author/Label filters,
+and repository pagination as other MR queues. Collapsing repositories does
+not change the table's columns.
+
+![Mentioned Me with the same repository groups, MR columns and status toolbar](../assets/screenshots/core-my-works-mentioned.webp)
+
+[Compact dark view](../assets/screenshots/core-my-works-mentioned-compact-dark.webp)
 
 The GitLab MR list in **My Works** shows **Pipeline** using an icon and short text. In a narrow window it appears under the MR title. A dash means GitLab did not provide a status or the MR has no head pipeline.
 
@@ -24,11 +42,19 @@ Before the search box, choose **Open**, **Merged**, or **Closed** to filter an M
 
 **Local** appears only when the repository has local pull requests. Otherwise, the provider list stays open under a plain label. Use **New → Local pull request…** even when the Local section is hidden.
 
+Open an issue from **My Works → Issues** to activate its matching Repo tab, switch to **Issues**, and reveal the exact selected issue. A selected issue outside the loaded page or filters is shown separately without changing saved filters. If no matching local checkout can be verified, the app opens the issue in your browser; it does not clone automatically.
+
+![Selected Issue displayed in the repository Issues list and detail pane](../assets/screenshots/core-mywork-issue-revealed.webp)
+
 ## Open from a row or a link
 
 A GitLab MR opens in a separate **Review Page** whether you select it from the repository list, **Notifications**, or a related issue or branch. An existing Review tab is focused instead of duplicated. The repository’s **Merge Requests** view stays a list for GitLab MRs. Connect or clone the matching checkout when prompted. GitHub and Bitbucket PRs and local PRs use their respective in-repo details.
 
-Switching back to the app with a copied GitLab MR link can open its review if the host is configured and clipboard access is allowed. This does **not** add it to **Watch MR**. Configure this behavior under **Settings → General**. Configure **Browser Integration** to open authorized GitLab MRs from Chrome or Edge on macOS and Windows. The integration brings GitEverything to the foreground and reuses or opens matching review tabs by default; background opening is optional. Select an unconnected MR tab to choose a local checkout; nothing is cloned automatically.
+Switching back to the app with a copied GitLab MR link can open its review if the host is configured and clipboard access is allowed. If the signed-in account is verified to be neither Author, Assignee nor Reviewer and the MR is open or merged, it may open the same prefilled Add Watch popup. Choose Watch to add it or Not now to dismiss. Clipboard recognition does **not** add it automatically.
+
+![Clipboard Watch confirmation](../assets/screenshots/watch-clipboard-light.webp)
+
+ Configure this behavior under **Settings → General**. Configure **Browser Integration** to open authorized GitLab MRs from Chrome or Edge on macOS and Windows. The integration brings GitEverything to the foreground and reuses or opens matching review tabs by default; background opening is optional. Select an unconnected MR tab to choose a local checkout; nothing is cloned automatically.
 
 ### My Works keyboard controls
 

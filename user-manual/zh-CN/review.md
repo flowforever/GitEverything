@@ -1,5 +1,18 @@
 # Review Page 与 AI Chat
 
+MR 加载期间，Conversation、Commits、Changes 与 AI Review 保持紧凑布局，并使用中性的占位骨架。加载画面不会假装 MR 已开启、Pipeline 已通过，或 Merge / Checkout 操作已可用；数据确认后才显示实际状态、数量与操作。
+
+![MR Conversation 加载中](../assets/screenshots/loading-mr-conversation.webp)
+
+![深色 Compact 布局 AI Review 加载中](../assets/screenshots/loading-ai-review-compact.webp)
+
+![Changes 双栏 Diff 加载占位](../assets/screenshots/loading-mr-changes.webp)
+
+
+独立 MR 窗口使用同一个紧凑单行工具栏，不重复显示标题。完整 MR 标题仍在 Conversation 和系统窗口名称中。拖动工具栏空白区域可移动窗口；最右侧的 **Move to Main Window** 图标可将 Review 移回主窗口，也可以把图标拖到主窗口标题栏。
+
+![独立 MR 窗口单行工具栏（合成数据的实际浏览器渲染；系统窗口按钮不在截图内）](../assets/screenshots/detached-mr-compact-header.webp)
+
 文件列表和代码视图的标题栏使用等高的紧凑控件，保留行号、语法配色和 Diff 的增删语义色。
 
 目录树中，同一显示层级的文件与文件夹图标对齐（包括合并显示的目录路径）。缩进与细目录引导线随面板宽度调整。名称超长时仅在末尾显示省略号，悬停可查看完整路径。选中文件使用背景高亮，不再显示左侧粗线。
@@ -37,6 +50,11 @@ Review 工具栏的 **Open locally** 文件夹图标打开菜单，菜单分为 
 如果 GitLab 改动文件的差异未随合并请求加载（例如生成文件被折叠，或整份 MR 的 diff 达到大小上限），打开文件时会自动对比 MR 对应的 base 和 head 版本。文件列表会补上已确认的新增和删除行数，未知时显示为「—」。若全文对比超限，仍可用 **Diff** 查看能读取的改动，并在 **Full file** 按版本浏览源码。只按需读取这一个文件，不会切换分支或修改工作区。如果无法读取或安全显示对比，可通过 **MR Link** 到 GitLab 查看。
 
 在 **Conversation** 中，GitLab Discussion 的受支持图片附件通过已有 GitLab CLI 登录直接显示。服务器需支持 GitLab 17.4 或更新版本的项目附件下载 API，且账号具有读取权限；无法读取或过大的图片会显示原因，不会修改仓库 checkout。
+
+
+![Vertical 浅色布局 MR Tab 实际动效](../assets/screenshots/glass-review-light-motion.gif)
+
+![Compact 深色布局 MR Tab 实际动效](../assets/screenshots/glass-review-dark-motion.gif)
 
 ## 浏览和评审 MR
 
@@ -93,7 +111,7 @@ Description 和 Discussion 的大图采用限高、等比例预览；点击未�
 
 点击 Changes 文件列表工具栏的 **Quick Open**，或按 **⌘+Option+O**（macOS）／**Ctrl+Alt+O**（Windows 或 Linux）。可在改动文件和整个 MR head 快照之间切换，输入文件名、路径，或在末尾加 `:行号`。在 TS、JS、TSX 或 JSX 预览中，可用 `@` 搜索当前文件符号，也可按住 ⌘／Ctrl 点击继续查看同版本的定义。用 Peek 的前进、后退按钮回看，点 **Back to review** 回到原处，保留 Diff 状态和草稿。 直接导入的符号优先沿明确的命名 re-export 查找；唯一的直接导出声明无需加载无关 imports，存在歧义时仍使用完整语义解析；较大的查找在有限时间和大小内分批读取更多版本快照文件。跳转失败时可从 **Settings → About → Diagnostics** 导出操作阶段与限制原因，不包含源码或私有路径。在 Peek 或跨 Repo 打开的只读源码 Tab 中按 **⌘/Ctrl+F** 可搜索整个当前文件；Enter / Shift+Enter 定位并高亮匹配项，包括其他分页的内容。Esc 先关闭搜索，再关闭 Peek。
 
-行内讨论会显示在 **Diff** 或 **Full file** 中原本对应的代码行下方。收起后不插入空行，点击行号旁的作者头像可展开；悬停或聚焦可识别参与者。展开后，每条评论和回复优先显示平台头像。切换 Diff / Full file 会保留展开状态和未发出的回复草稿。在同一个 MR 版本中连续滚动时，每个文件会记住自己的 Diff / Full file 状态。只有当前活动文件的标题行显示完整的审查控件。文件名、增删行数、上一处／下一处改动和 **Diff / Full file** 开关都在同一行，语法语言和 **Diff options** 在最右侧。过期的评论仍可在 **Conversation** 查看，不会被挪到其他行。
+行内讨论会显示在 **Diff** 或 **Full file** 中原本对应的代码行下方。收起后不插入空行，点击行号旁的作者头像可展开；悬停或聚焦可识别参与者。展开后，每条评论和回复优先显示平台头像。切换 Diff / Full file 会保留展开状态和未发出的回复草稿。Diff / Full file 全局记忆，适用于所有兼容文件，重启后保留。只有当前活动文件的标题行显示完整的审查控件。文件名、增删行数、上一处／下一处改动和 **Diff / Full file** 开关都在同一行，语法语言和 **Diff options** 在最右侧。过期的评论仍可在 **Conversation** 查看，不会被挪到其他行。
 
 文件超过 Full file 比较上限时，Review 会显示可用的只读原文，一次查看一个版本。用 **改动前原文** 或 **改动后原文** 切换版本，点 **返回差异** 回到改动。原文预览不做逐行对比。
 
@@ -101,7 +119,7 @@ Description 和 Discussion 的大图采用限高、等比例预览；点击未�
 
 ## 评审页键盘操作
 
-点击代码区或用 Tab 聚焦后，按 **空格键** 跳到下一处改动，按 **Shift+空格键** 跳到上一处改动。到最后或第一处改动后，继续按一次会显示相邻文件；松开后再按同一快捷键才打开该文件。不会在首尾循环，也不会抢占输入框或按钮的操作。
+点击代码区或用 Tab 聚焦后，按 **空格键** 跳到下一处改动，按 **Shift+空格键** 跳到上一处改动。到最后或第一处改动时停在当前文件；Markdown 渲染 Diff 同样支持此快捷键。不会在首尾循环，也不会抢占输入框或按钮的操作。
 
 在任意 Review 子页，都可以点工具栏的 **Search MR changes** 跨文件搜索整个 MR 的改动。默认快捷键为 Mac 的 **⌘⇧F** 或 Windows/Linux 的 **Ctrl+Shift+F**。普通 **Find** 只搜索当前子页或文件。
 
@@ -111,7 +129,17 @@ Description 和 Discussion 的大图采用限高、等比例预览；点击未�
 
 ![单文件模式下有意向边缘滑动，显示相邻文件名及松手切换文件提示](../assets/screenshots/review-single-file-release-vertical.webp)
 
-在有改动的 Markdown 文件中，通过紧凑的 **Raw / New / Old / Diff** 按钮组直接切换文本 Diff 和渲染版本。**New**（新版）占满面板宽度。当两个准确的版本都可用时，可选择 **Old** 或 **Diff**，左右对齐显示渲染后的内容（旧版改动为红色，新版为绿色），两列同步滚动。可拖动中间分割线，或聚焦分割线后按左右方向键调整宽度。复杂内容块可能整体对比。已删除文件默认展示可用的旧版；只有一个版本时仅提供该版本。
+在有改动的 Markdown 文件中，通过紧凑的 **Raw / New / Old / Diff** 按钮组直接切换文本 Diff 和渲染版本。Markdown 独立记忆该选择，两个准确版本均可用时默认 **Diff**；缺少一侧时临时展示可用版本，不改变已保存的选择。**New**（新版）占满面板宽度。当两个准确的版本都可用时，可选择 **Old** 或 **Diff**，左右对齐显示渲染后的内容（旧版改动为红色，新版为绿色），两列同步滚动。可拖动中间分割线，或聚焦分割线后按左右方向键调整宽度。复杂内容块可能整体对比。已删除文件默认展示可用的旧版；只有一个版本时仅提供该版本。
+
+点击实际文本可在代码 Diff、Full file、原文或 Markdown 渲染内容中定位只读光标。并排对比时，光标、键盘选择与复制留在点击的 Old 或 New 一侧；链接、图片和操作控件仍正常使用。
+
+![连续文件模式记忆 Full file，按需加载当前与附近文件](../assets/screenshots/review-full-preference-vertical.webp)
+
+![Markdown Diff：New 一侧的实际文本光标与第二处改动标记](../assets/screenshots/review-markdown-preference-vertical.webp)
+
+![Compact 深色 Full file](../assets/screenshots/review-full-preference-compact.webp)
+
+![Compact 深色 Markdown Diff](../assets/screenshots/review-markdown-preference-compact.webp)
 
 Markdown 的 **Preview** 支持常见 Mermaid `flowchart` 和 `graph` 代码块，包括节点、箭头、布局方向和分支标签。不支持的语法会保留为源码。切回 **Source** 可查看原始 Markdown。
 
@@ -139,3 +167,32 @@ Mac 上用 **Option+1/2/3/4**，Windows/Linux 上用 **Alt+1/2/3/4** 切换 **Co
 未改动的文本文件显示源码行号；Markdown 渲染模式与图片不显示源码行号。
 源码预览始终只读。代码使用固定行号和横向滚动；Markdown 保留渲染预览，图片显示透明网格、尺寸与全屏缩放，SVG 可在安全的图片和文本模式之间切换。
 点击文本可定位源码光标，支持方向键、Home/End 和 Shift 选中，可复制选中的代码，但不会修改文件。
+
+
+## AI Review 工作台
+
+打开 **Review**，即可使用 **Quick Run**、**Latest Review** 和 **Review History**。
+选择 CLI Provider 后，可查看真实的 Project / Global 已安装 Skill 并一键运行，
+也可创建、保存、编辑及复用个人 Prompt。根据当前 MR 或本人已保存清单建议的
+Prompt 可先编辑或取消；不会自动发送。点击 Generate prompt with AI 才会向选定 Provider 发送有限的 MR 元数据；生成结果可编辑，不会自动执行。Review habits 可自愿启用并查看本地 Skill 选择与已保存 Prompt，不会导入评论。Skill 必须在隔离的准确 Review 版本中
+可用，否则明确失败，不会静默切换到其他 checkout。
+
+结果显示实际 revision、Provider、耗时和提供给 Review 的文件数量，不会把模型
+未报告的读取或测试当成已完成。以前的自由格式结果仍可查看。具有完整 diff refs 的
+GitLab MR 中，可校验的结构化 Finding 会在 **Changes** 下以内联卡片展示。Findings
+Panel 可关闭，也可上下跳转。**Add review draft** 只加入本地待提交评论，并绑定
+原始 comparison；版本不一致时阻止提交。**Ask AI in MR Chat** 仅准备可编辑的问题，
+不会自动发送。现有 CLI Review 暂未暴露可恢复的 Provider session ID，因此这是
+新的 MR Chat 上下文，并非伪装为续接原会话。点击 **Re-check finding** 可针对相同准确 comparison 的选中文件 Diff 与 Finding 发起独立只读 Review，结果作为原 Review 的独立私有记录保存，不会自动解决或发送 Finding。主动启用 Review habits 后，仅记录接受 Draft、隐藏 Finding 和编辑 Prompt 的本地次数，可以查看或清除。
+
+使用示例数据的实际界面截图（Compact、Vertical 与深色主题）：
+
+![Review center — Compact](../assets/screenshots/ai-review-center-compact-light.webp)
+
+![Review center — Vertical](../assets/screenshots/ai-review-center-vertical-light.webp)
+
+![Review center — Dark](../assets/screenshots/ai-review-center-compact-dark.webp)
+
+![Review center — Horizontal](../assets/screenshots/ai-review-center-horizontal-light.webp)
+
+![Findings in Changes — Compact](../assets/screenshots/ai-review-findings-compact-light.webp)

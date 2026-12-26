@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { WorkspaceToolbar } from "@/components/workspace-toolbar";
 import { BranchJiraBadge } from "@/features/actions/BranchJiraBadge";
-import { ActivityDock } from "@/features/activity/ActivityDock";
 import { useUserWorktreesPeek } from "@/lib/git/queries/worktrees";
 import { rowAtPath } from "@/lib/git/worktree-default-path";
 import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
@@ -66,7 +65,6 @@ export function RepoHeader({
         </div>
         {navigation == null && <div className="flex-1" />}
         <SyncControls repoPath={repoPath} renderTools={tools} />
-        <ActivityDock />
         <Button
           variant="ghost"
           size="icon-sm"

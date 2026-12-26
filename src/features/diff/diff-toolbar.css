@@ -220,3 +220,8 @@
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+
+/* Keyboard navigation marks the actual aligned rendered change region. */
+[data-markdown-nav-current] > [data-markdown-change] {
+  box-shadow: inset 2px 0 var(--primary);
+}

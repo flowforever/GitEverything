@@ -128,6 +128,12 @@ describe("Repositories workbench", () => {
   it("shows the current repo and keeps alias and worktree actions in the row menu", async () => {
     const user = show();
     act(() => useUiStore.setState({ repoPath: RECENTS[0].path }));
+    expect(screen.getByRole("button", { name: "Grid" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByText("Current")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "List" }));
     expect(screen.getByText("Current")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Actions for alpha" }));
     expect(

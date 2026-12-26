@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  type FindingRecheckResult,
+  parseReviewFindings,
+} from "@/lib/pulls/review-workbench";
+import {
+  appendFindingRecheck,
   listReviews,
   markReviewPosted,
   type PersistedReview,
@@ -252,5 +257,57 @@ describe("reviewPostedAt", () => {
     ).toBeUndefined();
     expect(reviewPostedAt({ postedAt: Number.NaN })).toBeUndefined();
     expect(reviewPostedAt({ postedAt: 1e20 })).toBeUndefined();
+  });
+});
+
+describe("private finding recheck receipts", () => {
+  it("keeps original review text and date, rejects missing/stale/edited findings", async () => {
+    const text = "### [HIGH] [NEW] src/a.ts:3 — Missing check\nEvidence";
+    const finding = parseReviewFindings(text)[0];
+    const headSha = "a".repeat(40);
+    const comparisonKey = "fixture-comparison";
+    const original = record("source", {
+      text,
+      headSha,
+      workbench: {
+        format: "finding-headings-v1",
+        provider: "codex-cli",
+        comparisonKey,
+        suppliedFiles: 1,
+        eligiblePaths: ["src/a.ts"],
+        diffTruncated: false,
+        filesUnknown: false,
+      },
+    });
+    await saveReview(REPO, original);
+    const receipt: FindingRecheckResult = {
+      id: "recheck",
+      findingId: finding.id,
+      headSha,
+      comparisonKey,
+      provider: "codex-cli",
+      model: "model-a",
+      text: "Inconclusive",
+      startedAt: 3000,
+      finishedAt: 4000,
+      coverage: "single-file",
+    };
+    expect(
+      await appendFindingRecheck(REPO, "source", {
+        ...receipt,
+        headSha: "other",
+      }),
+    ).toBe(false);
+    expect(await appendFindingRecheck(REPO, "missing", receipt)).toBe(false);
+    expect(await appendFindingRecheck(REPO, "source", receipt)).toBe(true);
+    expect((await listReviews(REPO, "origin", "remote", "7"))[0]).toEqual({
+      ...original,
+      findingRechecks: [receipt],
+    });
+    await updateReviewText(REPO, "source", "Removed finding");
+    expect(
+      await appendFindingRecheck(REPO, "source", { ...receipt, id: "later" }),
+    ).toBe(false);
+    expect(stored()[0].findingRechecks).toEqual([receipt]);
   });
 });

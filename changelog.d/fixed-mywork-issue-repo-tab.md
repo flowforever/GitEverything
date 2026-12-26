@@ -1,0 +1,1 @@
+- Open issues from My Works in their matching Repo tab, reveal the exact issue even outside the loaded or filtered list, and fall back to the browser only when no local repository can be verified.

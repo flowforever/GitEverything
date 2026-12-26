@@ -1,4 +1,3 @@
-import { ArrowLineLeftIcon, GitBranchIcon } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -12,10 +11,10 @@ import {
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { Spinner } from "@/components/ui/spinner";
 import { RepositoryView } from "@/features/repository/RepositoryView";
+import { recordDiagnostic } from "@/lib/diagnostics";
 import { useCloseReviewTabAction } from "@/lib/hotkeys/close-review-tab";
 import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
-import { useT } from "@/lib/i18n/runtime";
 import { hasParkedWrites } from "@/lib/parked-writes";
 import {
   hasMrTextDraft,
@@ -33,17 +32,17 @@ import {
   detachedReviewKey,
   type ReviewSnapshot,
 } from "./bridge";
+import { DetachedWindowChrome } from "./DetachedWindowChrome";
 import { listenForDetachedNavigation } from "./navigation-handoff";
 import { ReviewScrollScope } from "./ReviewScrollScope";
 import { applyDetachedReviewDestination, landReview } from "./useReviewWindows";
-import "./review-windows.css";
 
 const pushParked = serializedMirror((parked: boolean) =>
   invoke<void>("review_window_set_parked", { parked }),
 );
 
 export function DetachedReviewWindow() {
-  const t = useT();
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const [initial, setInitial] = useState<ReviewSnapshot | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
@@ -123,6 +122,7 @@ export function DetachedReviewWindow() {
   async function exit(dock: boolean) {
     const current = latestDocument.current;
     if (!current || busy.current || modal || moving) return;
+    if (dock) recordDiagnostic("detached_review_dock_started");
     busy.current = true;
     try {
       if (queryClient.isMutating() || hasParkedWrites()) {
@@ -156,7 +156,9 @@ export function DetachedReviewWindow() {
         snapshot: captureReview(latestDocument.current ?? current),
         dock,
       });
+      if (dock) recordDiagnostic("detached_review_dock_requested");
     } catch (error) {
+      if (dock) recordDiagnostic("detached_review_dock_failed");
       setMoving(false);
       toastError(error);
     } finally {
@@ -175,6 +177,7 @@ export function DetachedReviewWindow() {
       listen("review-window-close-requested", () => exitRef.current(false)),
       listen<string>("review-window-dock-cancelled", ({ payload }) => {
         setMoving(false);
+        recordDiagnostic("detached_review_dock_cancelled");
         if (payload) toastError(new Error(payload));
       }),
     ];
@@ -190,8 +193,17 @@ export function DetachedReviewWindow() {
     y: number;
     moved: boolean;
   } | null>(null);
+  const dragged = useRef(false);
   function start(event: PointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0 || busy.current) return;
+    dragged.current = false;
+    if (
+      event.pointerType !== "mouse" ||
+      event.button !== 0 ||
+      event.getModifierState("Control") ||
+      busy.current ||
+      modal
+    )
+      return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     drag.current = {
       pointer: event.pointerId,
@@ -207,15 +219,19 @@ export function DetachedReviewWindow() {
     if (Math.hypot(event.screenX - current.x, event.screenY - current.y) < 10)
       return;
     current.moved = true;
-    void invoke("review_window_set_drag", { dragging: true }).catch(
-      () => undefined,
+    dragged.current = true;
+    recordDiagnostic("detached_review_drag_started");
+    void invoke("review_window_set_drag", { dragging: true }).catch(() =>
+      recordDiagnostic("detached_review_drag_failed"),
     );
   }
   const clear = useCallback(() => {
-    if (drag.current?.moved)
-      void invoke("review_window_set_drag", { dragging: false }).catch(
-        () => undefined,
+    if (drag.current?.moved) {
+      recordDiagnostic("detached_review_drag_ended");
+      void invoke("review_window_set_drag", { dragging: false }).catch(() =>
+        recordDiagnostic("detached_review_drag_failed"),
       );
+    }
     drag.current = null;
   }, []);
   function end(event: PointerEvent<HTMLButtonElement>) {
@@ -227,52 +243,45 @@ export function DetachedReviewWindow() {
       .then((overMain) => {
         if (overMain) exitRef.current(true);
       })
-      .catch(toastError);
+      .catch((error) => {
+        recordDiagnostic("detached_review_drag_failed");
+        toastError(error);
+      });
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") clear();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      clear();
+    };
   }, [clear]);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <header className="detached-review-title">
-        <button
-          type="button"
-          className="detached-review-handle"
-          title="Drag this tab to the main window to dock it"
-          onPointerDown={start}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={clear}
-          onLostPointerCapture={clear}
-          disabled={!doc || moving}
-        >
-          <GitBranchIcon aria-hidden />
-          <span>{doc ? `!${doc.number}  ${doc.title}` : "Merge request"}</span>
-        </button>
-        <div
-          className="min-w-2 flex-1 self-stretch"
-          data-tauri-drag-region
-          onDoubleClick={() => {
-            void getCurrentWindow()
-              .toggleMaximize()
-              .catch(() => undefined);
-          }}
-        />
-        <button
-          type="button"
-          className="detached-review-dock"
-          disabled={!doc || moving}
-          onClick={() => exitRef.current(true)}
-        >
-          <ArrowLineLeftIcon aria-hidden />
-          {t("Move to Main Window")}
-        </button>
-      </header>
+      <DetachedWindowChrome
+        onToolbarHost={setToolbarHost}
+        disabled={!doc || moving || modal}
+        inert={moving}
+        onDock={(event) => {
+          // A dock drag is not a click: dropping outside the main window
+          // must not return the review by accident.
+          if (dragged.current && event.detail !== 0) {
+            dragged.current = false;
+            return;
+          }
+          exitRef.current(true);
+        }}
+        dockPointerProps={{
+          onPointerDown: start,
+          onPointerMove: move,
+          onPointerUp: end,
+          onPointerCancel: clear,
+          onLostPointerCapture: clear,
+        }}
+      />
       {bootError ? (
         <p role="alert" className="p-6">
           {bootError}
@@ -281,7 +290,7 @@ export function DetachedReviewWindow() {
         <div inert={moving} className="flex min-h-0 flex-1 flex-col">
           <ReviewScrollScope id={id}>
             <MrDocumentDraftScope id={id}>
-              <RepositoryView detailOnly />
+              <RepositoryView detailOnly titlebarHost={toolbarHost} />
             </MrDocumentDraftScope>
           </ReviewScrollScope>
         </div>

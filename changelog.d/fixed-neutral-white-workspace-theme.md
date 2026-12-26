@@ -1,0 +1,1 @@
+- Keep all Light theme panels, toolbars, tables and dividers neutral while preserving a subtle navigation tint and theme accent.

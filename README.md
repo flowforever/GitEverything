@@ -14,12 +14,18 @@ activity from Codex and Claude Code.
 ## What you can do
 
 - **Review GitLab MRs across projects.** Open a review from My Works, a
-  notification, or an MR link. On macOS and Windows, install the local Chrome or Edge
+  notification, or an MR link. Activity & notifications stay at the top-right next to keyboard shortcuts in every workspace layout. On macOS and Windows, install the local Chrome or Edge
   integration to automatically open MRs from configured GitLab sites after
   local extension setup, without a browser store.
-  See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
+  My Works combines personal GitHub PRs with GitLab MRs by default (Settings → General to opt out), with a provider filter and per-repository Load more batches of 200. Mentioned Me uses the same grouped MR table and stable columns as other MR queues. My Works Issues opens the matched Repo tab and reveals the selected issue, with browser fallback when no verified checkout exists. See pipeline and approval status in My Works. Scroll through Changes with sticky file headers,
   search across the MR, preview changed images, and share direct links to inline discussions.
-  Open Review tabs refresh in place; load a changed GitLab comparison when you're ready. When one local Worktree matches the MR source repository and branch, review its staged and unstaged files in a separate Local Changes tree.
+  The Review tab offers Quick Run for installed CLI skills and locally saved
+  prompts, with private results and recorded revision/coverage context. Verified
+  GitLab MR findings link to exact Changes anchors and can be added as local
+  review drafts; one-click rechecks of a selected finding preserve the original private review. Nothing is posted automatically.
+  The dedicated Watched queue shares the MR list; Add Watch previews a verified GitLab link and only saves on explicit confirmation. Clipboard suggestions exclude the current author, assignee and reviewer.
+  A single theme-aware glass highlight follows workspace, MR and Repo tabs; menus and dialogs use restrained motion with reduced-motion support. [Actual light/dark motion examples](design.md#motion-acceptance-evidence-production-component-chromium-fixtures).
+  Loading views keep the same neutral workspace and section geometry without inventing merge status or controls. Open Review tabs refresh in place; load a changed GitLab comparison when you're ready. When one local Worktree matches the MR source repository and branch, review its staged and unstaged files in a separate Local Changes tree.
   Find TS/JS references in the selected diff and open dependencies in a read-only Repo tab pinned to the source commit.
   Fold the entire file sidebar into one hoverable header icon without losing its filter or scroll position.
   Revisit unchanged files opened from All files or definition navigation in the
@@ -29,21 +35,22 @@ activity from Codex and Claude Code.
   Code is editing. Follow latest opens each Git-confirmed file in turn and
   briefly highlights changed lines, so you can watch a multi-file edit without
   clicking through the list. Open the associated Codex session from the activity
-  strip; the tray also catches recently completed edits.
+  strip. On macOS and Windows, the tray offers an anchored activity popover with pinned active Worktrees, independently filtered recent Worktree history and new GitLab MRs, plus edit-wave notifications governed by your existing notification settings.
 - **Keep your workbench organized.** Pin frequently used clones, find recent
-  agent edits in Repositories, and bulk-add main worktrees with Auto Scan.
+  agent edits in Repositories, and bulk-add main worktrees with Auto Scan. Repositories defaults to a responsive local-parent Folder Grid; switch to List at any time, with remembered layout and collapsible groups, a top Pinned group, search, and the same repository/worktree actions.
   Manage linked worktrees across all registered repositories in a dedicated tab,
   with repository, branch, path and status filters.
   Open a checkout directly from Finder Services or the Windows Explorer folder menu.
-  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance or cycle them using the fixed top-left layout button. Vertical navigation has Quick search, grouped tabs, and persistent Help and Settings entries. MR and Repo detail, My Works and Repositories share a one-row workspace toolbar aligned with the content; duplicate window titles are removed.
+  Choose Horizontal, Vertical, or Compact tabs in Settings → Appearance or cycle them using the fixed top-left layout button. Horizontal tabs fit their content; long active MR titles can expand up to a bounded width and truncate at the end. Vertical navigation has Quick search, grouped tabs, and persistent Help and Settings entries. Hover My Works in either Vertical layout to open its Work Queues popover, or click to enter the page. MR and Repo detail, My Works and Repositories share a one-row workspace toolbar aligned with the content; duplicate window titles are removed, including in detached MR and repository windows. Use the far-right Move to Main Window icon to return the tab.
+  All Light themes share neutral work surfaces, with a subtle floating navigation tint and theme-colored active tabs only.
   Floating vertical navigation, native interface typography, and compact review
   toolbars keep the workbench focused on your code. Customize the top-row
   Tools menu, and use Full file to see context around
-  supported local text diffs. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
-  Preview Markdown at the new or old revision, or compare rendered documents side by side when both versions are available.
+  supported text diffs. The Diff / Full file preference follows compatible files across views and restarts; continuous scrolling loads only nearby file bodies. Repo Changes and MR Changes share continuous and single-file scrolling, with elastic paging that stops a fling at the current file's edge; a new deliberate push and release switches files.
+  Markdown remembers its independent Raw / New / Old / Diff mode, defaulting to side-by-side rendered Diff when both versions are available.
   All Files highlights changed folders with recursively aggregated changed-file counts.
   Right-click unchanged files in All Files, or browse the exact snapshot from Commit Changes.
-  Focus the diff and use Space or Shift+Space to review changes without the mouse. A gutter marker shows where you landed.
+  Focus code or rendered Markdown Diff and use Space or Shift+Space to review changes within the active file. Click real text to place a read-only caret and select or copy on either comparison side. [Review screenshot](user-manual/assets/screenshots/review-markdown-preference-vertical.webp).
 - **Find help without leaving your work.** The dedicated User Guide tab has
   searchable, grouped topics and current shortcuts.
 - **Keep feedback with the review.** MR AI Chat keeps its conversation with the
@@ -56,18 +63,34 @@ activity from Codex and Claude Code.
 ## Workspace layouts
 
 Use **Settings → Appearance → Workspace layout** to switch between Horizontal,
-Expanded vertical and Compact vertical tabs. The following screenshots are actual
+Expanded vertical and Compact vertical tabs. [Horizontal content-fit tabs](user-manual/assets/screenshots/workspace-horizontal-short-tab.webp) preserve space for other open documents. The following screenshots are actual
 GitEverything views using synthetic repository and MR data. Development follows the [visual design contract](design.md), including the approved reference layouts.
 
 **Expanded vertical tabs**
 
-![My Works with expanded floating navigation, work queues, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+![My Works with expanded floating navigation, queue picker, and grouped merge requests](user-manual/assets/screenshots/core-my-works.webp)
+
+![Repositories Folder Grid with a top Pinned group, 24 registered repositories and All Worktrees](user-manual/assets/screenshots/core-repositories.webp)
 
 ![MR Review with its separately associated local Worktree changes](user-manual/assets/screenshots/mr-local-changes-compact.webp)
+
+![AI Review center with installed skills, saved prompts, and private findings (actual fixture)](user-manual/assets/screenshots/ai-review-center-compact-light.webp)
+
+![Verified AI Review findings in Changes (actual fixture)](user-manual/assets/screenshots/ai-review-findings-compact-light.webp)
+
+![Detached MR Review with a single compact toolbar (synthetic browser rendering; native controls are not captured)](user-manual/assets/screenshots/detached-mr-compact-header.webp)
 
 **Compact vertical tabs**
 
 ![My Works with the compact icon rail and the same grouped merge requests](user-manual/assets/readme/workspace-compact.webp)
+
+[Work Queues hover in expanded Vertical](user-manual/assets/screenshots/vertical-tabs-my-works-flyout-expanded.webp).
+
+[The same MR table in Mentioned Me](user-manual/assets/screenshots/core-my-works-mentioned.webp).
+
+**Dark workspace**
+
+![MR Changes with neutral dark surfaces and semantic Diff highlighting](user-manual/assets/design-reference-dark/mr-files-compact.webp)
 
 **Searchable Help in its own workspace tab**
 

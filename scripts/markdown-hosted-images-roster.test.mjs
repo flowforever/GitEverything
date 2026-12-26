@@ -72,6 +72,16 @@ const EXCLUDED = [
     reason: "AI review output",
   },
   {
+    file: "src/features/pulls/PrReviewPanel.tsx",
+    snippet: "{reviewText(inspected)}",
+    reason: "Private historical AI review output, not a forge-authored body",
+  },
+  {
+    file: "src/features/pulls/PrReviewPanel.tsx",
+    snippet: "{reviewText(latest)}",
+    reason: "Private latest AI review output, not a forge-authored body",
+  },
+  {
     file: "src/features/pulls/ReviewHistory.tsx",
     snippet: "{reviewText(r)}",
     reason: "AI review output",
@@ -333,7 +343,7 @@ const EDITOR_SITES = [
   {
     file: "src/features/pulls/RemotePrView.tsx",
     tag: "CommentComposer",
-    count: 2,
+    count: 1,
   },
   { file: "src/features/pulls/RemotePrView.tsx", tag: "EditTitleBodyDialog" },
   { file: "src/features/conversations/Thread.tsx", tag: "CommentEditor" },
