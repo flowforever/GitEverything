@@ -10,16 +10,20 @@ type HistoryState = {
   identity: string;
   selectedPath: string | null;
   visits: readonly PrFileVisit[];
+  openedPaths: readonly string[];
   cursor: number;
 };
 
 export type PrFileHistory = {
   current: PrFileVisit | null;
+  openedPaths: readonly string[];
+  closeSource: (path: string) => void;
   previous: PrFileVisit | null;
   next: PrFileVisit | null;
   visit: (next: PrFileVisit) => void;
   back: () => PrFileVisit | null;
   forward: () => PrFileVisit | null;
+  clear: () => void;
 };
 
 function initialHistory(identity: string, path: string | null): HistoryState {
@@ -27,6 +31,7 @@ function initialHistory(identity: string, path: string | null): HistoryState {
     identity,
     selectedPath: path,
     visits: path ? [{ path, kind: "change", allFiles: false }] : [],
+    openedPaths: [],
     cursor: path ? 0 : -1,
   };
 }
@@ -38,6 +43,8 @@ function visit(state: HistoryState, next: PrFileVisit): HistoryState {
     ...next,
     allFiles: next.allFiles || next.kind === "source",
   };
+  if (location.kind === "source" && !state.openedPaths.includes(location.path))
+    state = { ...state, openedPaths: [...state.openedPaths, location.path] };
   if (current?.path === location.path) {
     if (
       current.kind === location.kind &&
@@ -50,6 +57,19 @@ function visit(state: HistoryState, next: PrFileVisit): HistoryState {
   }
   const visits = [...state.visits.slice(0, state.cursor + 1), location];
   return { ...state, visits, cursor: visits.length - 1 };
+}
+
+function move(value: HistoryState, cursor: number): HistoryState {
+  if (cursor < 0 || cursor >= value.visits.length) return value;
+  const target = value.visits[cursor];
+  return {
+    ...value,
+    cursor,
+    openedPaths:
+      target?.kind === "source" && !value.openedPaths.includes(target.path)
+        ? [...value.openedPaths, target.path]
+        : value.openedPaths,
+  };
 }
 
 /** The parent owns history while Files unmounts. Entries follow selection intent,
@@ -110,30 +130,37 @@ export function usePrFileHistory(
     [apply],
   );
   const back = useCallback(
-    () =>
-      apply((value) =>
-        value.cursor > 0 ? { ...value, cursor: value.cursor - 1 } : value,
-      ),
+    () => apply((value) => move(value, value.cursor - 1)),
     [apply],
   );
   const forward = useCallback(
-    () =>
-      apply((value) =>
-        value.cursor < value.visits.length - 1
-          ? { ...value, cursor: value.cursor + 1 }
-          : value,
-      ),
+    () => apply((value) => move(value, value.cursor + 1)),
     [apply],
   );
+  const closeSource = useCallback(
+    (path: string) => {
+      apply((value) => ({
+        ...value,
+        openedPaths: value.openedPaths.filter((entry) => entry !== path),
+      }));
+    },
+    [apply],
+  );
+  const clear = useCallback(() => {
+    apply((value) => ({ ...value, visits: [], cursor: -1 }));
+  }, [apply]);
   return useMemo(
     () => ({
       current: state.visits[state.cursor] ?? null,
+      openedPaths: state.openedPaths,
+      closeSource,
       previous: state.visits[state.cursor - 1] ?? null,
       next: state.visits[state.cursor + 1] ?? null,
       visit: record,
       back,
       forward,
+      clear,
     }),
-    [state, record, back, forward],
+    [state, record, back, forward, clear, closeSource],
   );
 }

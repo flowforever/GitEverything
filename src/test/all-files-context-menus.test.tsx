@@ -448,3 +448,52 @@ describe("All files context actions", () => {
     );
   });
 });
+
+it("marks collapsed All Files ancestor folders with unique local changed-file counts", async () => {
+  vi.mocked(gitListTracked).mockResolvedValue([
+    { path: "src/keep.ts", undecodable: false },
+    { path: "src/nested/a.ts", undecodable: false },
+    { path: "src/nested/b.ts", undecodable: false },
+    { path: "src/clean/c.ts", undecodable: false },
+    { path: "docs/guide.md", undecodable: false },
+  ]);
+  const { container } = mount(
+    <AllWorkingFiles
+      repoPath="/repo-folders"
+      entries={[
+        { path: "src/nested/a.ts", staged: "modified", unstaged: "modified" },
+        { path: "src/nested/b.ts", staged: null, unstaged: "modified" },
+      ]}
+      tree
+      mayStage
+      chosenPath={null}
+      onPreview={vi.fn()}
+      onDiff={vi.fn()}
+      onToggle={vi.fn()}
+    />,
+  );
+  const src = await screen.findByRole("button", { name: "src" });
+  expect(src).toHaveAttribute("aria-description", "Changed files: 2");
+  expect(src.querySelector("[data-changed-folder-count]")).toHaveTextContent(
+    "2",
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "docs" })
+      .querySelector("[data-changed-folder-count]"),
+  ).toBeNull();
+  await userEvent.click(src);
+  const nested = screen.getByRole("button", { name: "nested" });
+  expect(nested.querySelector("[data-changed-folder-count]")).toHaveTextContent(
+    "2",
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "clean" })
+      .querySelector("[data-changed-folder-count]"),
+  ).toBeNull();
+  await userEvent.click(src);
+  expect(
+    container.querySelectorAll("[data-changed-folder-count]"),
+  ).toHaveLength(1);
+});

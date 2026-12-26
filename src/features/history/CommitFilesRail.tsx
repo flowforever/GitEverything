@@ -4,6 +4,7 @@ import {
   FileListLayoutToggle,
   FileListScopeIcon,
 } from "@/components/file-list-layout-toggle";
+import { openedFileFallback, useOpenedFiles } from "@/components/opened-files";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -79,6 +80,7 @@ export function CommitFilesRail({
   // for that selected source without requiring a separate All files click.
   const sourceSelected =
     !!effectivePath && !files.some((file) => file.path === effectivePath);
+  const opened = useOpenedFiles(scope, sourceSelected ? effectivePath : null);
   if (sourceSelected && allFilesScope !== scope) setAllFilesScope(scope);
   const allFiles = allFilesScope === scope || sourceSelected;
   const [sourceReveal, setSourceReveal] = useState<{
@@ -134,6 +136,17 @@ export function CommitFilesRail({
           : undefined
       }
       binaryPaths={binaryPaths}
+      openedFiles={{
+        paths: opened.paths,
+        current: sourceSelected ? effectivePath : null,
+        disabled: !canList,
+        onSelect: onSource,
+        onClose: (path) => {
+          opened.close(path);
+          if (sourceSelected && effectivePath === path)
+            onSource(openedFileFallback(opened.paths, path));
+        },
+      }}
       onHoverPath={onHoverPath}
       className={className}
       onSelectPath={(path) => {

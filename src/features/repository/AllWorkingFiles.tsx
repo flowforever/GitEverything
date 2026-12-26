@@ -10,6 +10,7 @@ import {
 } from "react";
 import { DiffStatSlot } from "@/components/diff-stat";
 import {
+  FileTreeChangedCount,
   FileTreeDirectoryActions,
   FileTreeFileGlyph,
   FileTreeFolderGlyph,
@@ -46,7 +47,11 @@ import type { DiffStatEntry, FileEntry } from "@/lib/git/types";
 import { isWindows } from "@/lib/hotkeys/binding";
 import { useT } from "@/lib/i18n/runtime";
 import { listKeyboardNav } from "@/lib/list-keyboard-nav";
-import { flattenPathTree, pathBasename } from "@/lib/path-tree";
+import {
+  changedAncestorCounts,
+  flattenPathTree,
+  pathBasename,
+} from "@/lib/path-tree";
 import { useSettings } from "@/lib/settings/queries";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -270,6 +275,13 @@ export function AllWorkingFiles({
         (file) => !obscured?.(file.path),
       ),
     [data, entries, obscured],
+  );
+  const changedFolders = useMemo(
+    () =>
+      changedAncestorCounts(
+        inventory.flatMap((file) => (file.entry ? [file.path] : [])),
+      ),
+    [inventory],
   );
   const matches = useMemo(
     () =>
@@ -505,6 +517,9 @@ export function AllWorkingFiles({
               const path = row.dir ?? row.file?.path ?? "";
               const folder = !!row.dir || path.endsWith("/");
               const hidden = visibility?.ruleFor(path, folder);
+              const folderChanges = row.dir
+                ? (changedFolders.get(row.dir) ?? 0)
+                : 0;
               return (
                 <div
                   key={row.id}
@@ -533,6 +548,11 @@ export function AllWorkingFiles({
                       row.dir ? isExpanded(folders, row.dir) : undefined
                     }
                     aria-current={row.file?.path === chosenPath || undefined}
+                    aria-description={
+                      folderChanges > 0
+                        ? `${t("Changed files")}: ${folderChanges}`
+                        : undefined
+                    }
                     onFocus={() => setActive(virtual.index)}
                     onClick={() => activate(row)}
                   >
@@ -544,8 +564,12 @@ export function AllWorkingFiles({
                         <FileTreeName
                           label={row.label}
                           ariaHidden={false}
-                          className="font-medium"
+                          className={cn(
+                            "font-medium",
+                            folderChanges > 0 && "text-primary",
+                          )}
                         />
+                        <FileTreeChangedCount count={folderChanges} />
                       </>
                     ) : (
                       <>

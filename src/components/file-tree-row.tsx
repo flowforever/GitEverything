@@ -132,6 +132,22 @@ export function FileTreeName({
   );
 }
 
+/** A stable, compact indicator for a directory's changed descendants. */
+export function FileTreeChangedCount({ count }: { count: number }) {
+  const t = useT();
+  if (count < 1) return null;
+  return (
+    <span
+      data-changed-folder-count={count}
+      aria-hidden="true"
+      title={`${t("Changed files")}: ${count}`}
+      className="shrink-0 rounded-md bg-primary/10 px-1.5 text-[10px] font-semibold leading-4 text-primary tabular-nums"
+    >
+      {count}
+    </span>
+  );
+}
+
 export function FileTreeDirectoryActions({
   tree,
   hasFolders,

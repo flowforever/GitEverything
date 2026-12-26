@@ -32,3 +32,11 @@
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
+
+/* File-list panels have their own softly rounded boundaries. Keep their
+   8px resize hit area but avoid a second permanent line outside the card. */
+.gd-resize-separator--quiet:not(:hover):not(:focus-visible):not(
+  [data-resizing]
+)::after {
+  background: transparent;
+}

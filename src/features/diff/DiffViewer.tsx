@@ -210,7 +210,7 @@ export function DiffViewer({
   followHighlight?: AgentFollowHighlight | null;
   browsingRows?: readonly SelectedFile[] | null;
   previewPath?: string | null;
-  onClosePreview?: () => void;
+  onClosePreview?: () => boolean | void;
 }) {
   const selectedFile = useUiStore((s) => s.selectedFile);
   // Shared cache with the changes list — used only to tell "clean tree" apart
@@ -442,7 +442,7 @@ function RepoChangesViewport({
   rows: readonly SelectedFile[];
   selected: SelectedFile | null;
   previewPath?: string | null;
-  onClosePreview?: () => void;
+  onClosePreview?: () => boolean | void;
   followHighlight?: AgentFollowHighlight | null;
 }) {
   const t = useT();
@@ -531,8 +531,8 @@ function RepoChangesViewport({
           });
         }}
         onClosePreview={() => {
-          onClosePreview?.();
-          if (!selected) {
+          const handled = onClosePreview?.();
+          if (!handled && !selected) {
             const first = files.values().next().value;
             if (first) useUiStore.getState().selectFile(first);
           }

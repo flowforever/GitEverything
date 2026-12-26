@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useMemo, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DiffViewer } from "@/features/diff/DiffViewer";
@@ -411,4 +412,38 @@ it("places the repository collapse control in the file toolbar in both file scop
       within(restored).getByRole("button", { name: "Collapse sidebar" }),
     ).toHaveFocus(),
   );
+});
+
+it("keeps the actual repository file tree toolbar in a hover popover, with its retained commit form", async () => {
+  wrap(<RepositoryView />);
+  const user = userEvent.setup();
+  const group = await screen.findByRole("group", { name: "Working changes" });
+  const scope = within(group).getByRole("switch", { name: "All files" });
+  await user.click(scope);
+  const filter = await screen.findByRole("textbox", {
+    name: "Filter repository files",
+  });
+  await user.type(filter, "changed");
+  await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  const trigger = screen.getByRole("button", { name: "Expand sidebar" });
+  await user.hover(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const exposedFilter = await screen.findByRole("textbox", {
+    name: "Filter repository files",
+  });
+  expect(exposedFilter).toBe(filter);
+  expect(exposedFilter).toHaveValue("changed");
+  expect(screen.getByRole("switch", { name: "All files" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(screen.getByRole("region", { name: "Commit form" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Filter repository files" })).toBe(
+    filter,
+  );
+  await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
+  expect(
+    await screen.findByRole("textbox", { name: "Filter repository files" }),
+  ).toBe(filter);
+  expect(filter).toHaveValue("changed");
 });

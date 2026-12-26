@@ -641,14 +641,16 @@ describe("pull request file tree", () => {
     const { update, onSelectPath } = mountScopedTree(files, true);
     const expectMarkedFolder = (name: string, expanded = false) => {
       const folder = screen.getByRole("treeitem", { name, expanded });
-      expect(folder).toHaveAttribute("aria-description", "Contains MR changes");
-      expect(within(folder).getByText("Changes")).toHaveClass("sr-only");
+      expect(folder).toHaveAttribute("aria-description", "Changed files: 1");
+      expect(
+        folder.querySelector("[data-changed-folder-count]"),
+      ).toHaveTextContent("1");
       return folder;
     };
     const expectPlainFolder = (name: string) => {
       const folder = screen.getByRole("treeitem", { name, expanded: false });
       expect(folder).not.toHaveAttribute("aria-description");
-      expect(within(folder).queryByText("Changes")).not.toBeInTheDocument();
+      expect(folder.querySelector("[data-changed-folder-count]")).toBeNull();
     };
 
     const src = expectMarkedFolder("src");
@@ -675,7 +677,7 @@ describe("pull request file tree", () => {
       false,
     );
 
-    expect(screen.queryByText("Changes")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-changed-folder-count]")).toBeNull();
     for (const row of screen.getAllByRole("treeitem"))
       expect(row).not.toHaveAttribute("aria-description");
     expect(onSelectPath).not.toHaveBeenCalled();
@@ -1002,4 +1004,37 @@ it("filters all-file paths without replacing the current file or losing folder s
   expect(
     screen.getByRole("treeitem", { name: "docs", expanded: false }),
   ).toBeVisible();
+});
+
+it("keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it", async () => {
+  const user = userEvent.setup();
+  await mount();
+  const filter = screen.getByRole("textbox", { name: "Filter files by path" });
+  await user.type(filter, "z-last");
+  const row = screen.getByRole("treeitem", { name: /z-last\.ts/ });
+  const scope = screen.getByRole("button", { name: /File scope:/ });
+  await user.click(screen.getByRole("button", { name: "Collapse file list" }));
+  expect(filter.isConnected).toBe(true);
+  expect(row.isConnected).toBe(true);
+  expect(screen.queryByRole("tree")).toBeNull();
+
+  const trigger = screen.getByRole("button", { name: "Expand file list" });
+  await user.hover(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("textbox", { name: "Filter files by path" })).toBe(
+    filter,
+  );
+  expect(filter).toHaveValue("z-last");
+  expect(screen.getByRole("treeitem", { name: /z-last\.ts/ })).toBe(row);
+  expect(screen.getByRole("button", { name: /File scope:/ })).toBe(scope);
+  await user.click(filter);
+  await user.keyboard("{Escape}"); // clear the filter before dismissing the sheet
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(trigger).toHaveFocus();
+  expect(filter.isConnected).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Expand file list" }));
+  expect(screen.getByRole("textbox", { name: "Filter files by path" })).toBe(
+    filter,
+  );
 });

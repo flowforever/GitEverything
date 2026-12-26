@@ -4,11 +4,15 @@ import {
   GitBranchIcon,
   GitCommitIcon,
   GitPullRequestIcon,
+  ListBulletsIcon,
   ListChecksIcon,
   PlayIcon,
+  PushPinIcon,
+  RobotIcon,
   ShieldCheckIcon,
   SidebarSimpleIcon,
   TagIcon,
+  TreeStructureIcon,
 } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -26,7 +30,15 @@ import {
   useTransition,
 } from "react";
 import { LazyPanelFallback } from "@/components/lazy-panel-fallback";
+import { openedFileFallback, useOpenedFiles } from "@/components/opened-files";
+import {
+  RailFlyoutHeading,
+  RailFlyoutLayer,
+  RailFlyoutTrigger,
+  useRailFlyout,
+} from "@/components/rail-flyout";
 import { ResizeSeparator } from "@/components/resize-separator";
+import { Button } from "@/components/ui/button";
 import { ActionsPanel } from "@/features/actions/ActionsPanel";
 import { RunDetailView } from "@/features/actions/RunDetailView";
 import { RunSlots } from "@/features/actions/run-slots";
@@ -266,6 +278,7 @@ export function RepositoryView({
         : null;
   const [filePreview, setFilePreview] = useState<{
     repo: string;
+    scope: string;
     path: string;
   } | null>(null);
   const [browseRows, setBrowseRows] = useState<{
@@ -278,6 +291,22 @@ export function RepositoryView({
   const [followHighlight, setFollowHighlight] =
     useState<AgentFollowHighlight | null>(null);
   const status = useRepoStatus(repoPath ?? "");
+  const sourceScope = JSON.stringify([
+    repoPath,
+    status.data?.branch?.name,
+    status.data?.branch?.oid,
+  ]);
+  const previewPath =
+    filePreview?.repo === repoPath && filePreview.scope === sourceScope
+      ? filePreview.path
+      : null;
+  const opened = useOpenedFiles(sourceScope, previewPath);
+  const pickPreview = (path: string | null) => {
+    if (path && repoPath) {
+      useUiStore.getState().selectFile(null);
+      setFilePreview({ repo: repoPath, scope: sourceScope, path });
+    } else setFilePreview(null);
+  };
   const definitionVisibility = useWorkingPathVisibility(
     repoPath ?? "",
     repoTab === "changes",
@@ -294,8 +323,7 @@ export function RepositoryView({
       )
     )
       return false;
-    useUiStore.getState().selectFile(null);
-    setFilePreview({ repo: target.repoPath, path: target.path });
+    pickPreview(target.path);
     return true;
   });
   const worktreeSearchRef = useRef<HTMLDivElement>(null);
@@ -406,6 +434,48 @@ export function RepositoryView({
   );
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const sidebarPanelsId = useId();
+  const sidebarFlyout = useRailFlyout(
+    sidebarRef,
+    hasSidebar && sidebarCollapsed,
+    JSON.stringify([repoPath, repoTab, sourceScope]),
+  );
+  const openedPaths = opened.paths.filter(
+    (path) =>
+      !definitionVisibility.ruleFor(path) &&
+      !status.data?.entries.some(
+        (entry) => entry.path === path || entry.origPath === path,
+      ),
+  );
+  const closeOpened = (path: string) => {
+    opened.close(path);
+    if (previewPath !== path) return;
+    const next = openedFileFallback(openedPaths, path);
+    pickPreview(next);
+    if (!next) {
+      const first =
+        browseRows?.repoPath === repoPath ? browseRows.rows[0] : undefined;
+      const entry = status.data?.entries.find(
+        (e) =>
+          !definitionVisibility.ruleFor(e.path) &&
+          (e.staged !== null || e.unstaged !== null),
+      );
+      const fallback =
+        first ??
+        (entry && {
+          path: entry.path,
+          staged: entry.unstaged === null,
+          untracked: entry.unstaged === "untracked",
+        });
+      if (fallback) useUiStore.getState().selectFile(fallback);
+    }
+  };
+  const openedModel = {
+    paths: openedPaths,
+    current: previewPath,
+    onSelect: pickPreview,
+    onClose: closeOpened,
+    disabled: status.isError || status.isPlaceholderData,
+  };
   const bindings = useEffectiveBindings();
   const sidebarBinding = bindings.get("toggle-sidebar") ?? null;
   // Holds the collapse value whose commit should hand focus to the toggle (null
@@ -651,8 +721,10 @@ export function RepositoryView({
     handoffRef.current = true;
     requestAnimationFrame(() => {
       handoffRef.current = false;
-      sidebarToggleRef.current?.focus();
+      if (sidebarCollapsed) sidebarFlyout.focusTrigger();
+      else sidebarToggleRef.current?.focus();
     });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the handoff depends only on a committed sidebar transition.
   }, [sidebarCollapsed]);
 
   // Reset to the bare title only when the repo view unmounts (repo closed).
@@ -667,6 +739,25 @@ export function RepositoryView({
   if (!repoPath) return null;
 
   const secondaryTabs = secondaryTabRows(aiEnabled, bindings);
+  const sidebarSpecs = {
+    changes: [t("File tree"), TreeStructureIcon],
+    history: [t("History"), GitCommitIcon],
+    compare: [t("Compare"), GitBranchIcon],
+    pulls: [t("Merge requests"), GitPullRequestIcon],
+    issues: [t("Issues"), CircleDashedIcon],
+    discussions: [t("Discussions"), ChatCircleIcon],
+    actions: [t("Actions"), PlayIcon],
+    findings: [t("Findings"), ShieldCheckIcon],
+    tags: [t("Tags"), TagIcon],
+    "code-todos": [t("Code TODOs"), ListBulletsIcon],
+    tasks: [t("Tasks"), ListChecksIcon],
+    agent: [t("Agent"), RobotIcon],
+    // Full-panel routes have no left list; these labels are never shown.
+    worktrees: [t("Worktrees"), GitBranchIcon],
+    projects: [t("Projects"), ListChecksIcon],
+    insights: [t("Insights"), ListChecksIcon],
+  } as const;
+  const [sidebarLabel, sidebarIcon] = sidebarSpecs[repoTab];
   // Tooltip = the action with its effective shortcut appended, e.g. "Collapse
   // sidebar (Ctrl+Shift+B)"; unbound leaves the bare label. `aria-keyshortcuts`
   // carries the chord on the ARIA channel so it stays out of the button's name.
@@ -705,7 +796,9 @@ export function RepositoryView({
   // with the panel that would show them. The main pane keeps its own condition:
   // its detail view is what the user is looking at while the sidebar is closed.
   function sidebarTabActive(tab: RepoTab): boolean {
-    return repoTab === tab && !sidebarCollapsed;
+    return (
+      repoTab === tab && (!sidebarCollapsed || sidebarFlyout.open === "tree")
+    );
   }
   // One source for panel visibility: ChangesPanel gates its line-count poll on
   // the same flag that shows the panel, so the two can't drift apart.
@@ -739,11 +832,7 @@ export function RepositoryView({
                               match,
                             );
                             if (match.source === "unchanged") {
-                              useUiStore.getState().selectFile(null);
-                              setFilePreview({
-                                repo: repoPath,
-                                path: match.path,
-                              });
+                              pickPreview(match.path);
                             } else if (entry) {
                               setFilePreview(null);
                               useUiStore.getState().selectFile({
@@ -768,13 +857,6 @@ export function RepositoryView({
               taskRunning={taskRunning}
               onSelect={(tab) => {
                 changeTab(tab);
-                if (
-                  sidebarCollapsed &&
-                  tab !== "worktrees" &&
-                  tab !== "pulls"
-                ) {
-                  setSidebarCollapsed(false);
-                }
               }}
             />
           )}
@@ -803,11 +885,11 @@ export function RepositoryView({
             listOnly
               ? "w-full"
               : sidebarCollapsed
-                ? "w-10"
+                ? "ge-sidebar-docked"
                 : "w-[clamp(288px,32vw,384px)]",
           )}
         >
-          {hasSidebar && (sidebarCollapsed || repoTab !== "changes") && (
+          {hasSidebar && !sidebarCollapsed && repoTab !== "changes" && (
             <div
               className={cn(
                 "ge-repo-list-toolbar flex shrink-0 items-center px-1",
@@ -819,17 +901,45 @@ export function RepositoryView({
               )}
             </div>
           )}
-          {/* Hidden, never unmounted: the panels keep the state their Activity
-              wrappers exist to preserve (filters, selections, scroll) across a
-              collapse round-trip, and `hidden` also takes them out of the tab
-              order and the accessibility tree. */}
-          <div
+          {hasSidebar && sidebarCollapsed && (
+            <RailFlyoutTrigger
+              controller={sidebarFlyout}
+              label={sidebarToggleLabel}
+              title={sidebarToggleTitle}
+              controls={sidebarPanelsId}
+              keyshortcuts={
+                sidebarBinding === null
+                  ? undefined
+                  : bindingToAriaKeyshortcuts(sidebarBinding)
+              }
+              onExpand={toggleSidebar}
+              buttonRef={sidebarToggleRef}
+            />
+          )}
+          <RailFlyoutLayer
             id={sidebarPanelsId}
-            className={cn(
-              "flex min-h-0 flex-1 flex-col",
-              sidebarCollapsed && !listOnly && "hidden",
-            )}
+            kind="tree"
+            collapsed={hasSidebar && sidebarCollapsed}
+            controller={sidebarFlyout}
+            width={Math.max(sidebarWidth, 320)}
           >
+            {hasSidebar && sidebarCollapsed && (
+              <RailFlyoutHeading
+                title={sidebarLabel}
+                icon={sidebarIcon}
+                actions={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("Pin sidebar")}
+                    title={t("Pin sidebar")}
+                    onClick={toggleSidebar}
+                  >
+                    <PushPinIcon aria-hidden />
+                  </Button>
+                }
+              />
+            )}
             <TabPanel active={changesActive}>
               <ChangesPanel
                 repoPath={repoPath}
@@ -843,14 +953,11 @@ export function RepositoryView({
                 }
                 onFollowHighlight={setFollowHighlight}
                 onBrowseRows={updateBrowseRows}
-                previewPath={
-                  filePreview?.repo === repoPath ? filePreview.path : null
-                }
-                onPreview={(path) =>
-                  setFilePreview(path ? { repo: repoPath, path } : null)
-                }
+                previewPath={previewPath}
+                onPreview={pickPreview}
+                openedFiles={openedModel}
+                showOpenedFiles
               />
-              <CommitBox repoPath={repoPath} />
             </TabPanel>
             <TabPanel active={sidebarTabActive("history")}>
               <HistoryPanel repoPath={repoPath} />
@@ -936,7 +1043,15 @@ export function RepositoryView({
                 )}
               </TabPanel>
             )}
-          </div>
+            <div
+              hidden={repoTab !== "changes" || detailOnly || fullPanel}
+              className="shrink-0"
+            >
+              <TabPanel active={changesActive}>
+                <CommitBox repoPath={repoPath} />
+              </TabPanel>
+            </div>
+          </RailFlyoutLayer>
           {canResize && maxSidebar > minSidebar && (
             <ResizeSeparator
               label={t("Resize repository sidebar")}
@@ -945,7 +1060,7 @@ export function RepositoryView({
               max={maxSidebar}
               step={8}
               controls={sidebarPanelsId}
-              className="-right-1"
+              className="-right-1 gd-resize-separator--quiet"
               onValueChange={setSidebarWidth}
             />
           )}
@@ -985,10 +1100,12 @@ export function RepositoryView({
                           ? browseRows.rows
                           : null
                       }
-                      previewPath={
-                        filePreview?.repo === repoPath ? filePreview.path : null
-                      }
-                      onClosePreview={() => setFilePreview(null)}
+                      previewPath={previewPath}
+                      onClosePreview={() => {
+                        if (!previewPath) return false;
+                        closeOpened(previewPath);
+                        return true;
+                      }}
                     />
                   </Suspense>
                 </div>

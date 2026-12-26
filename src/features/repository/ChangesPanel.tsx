@@ -43,6 +43,10 @@ import {
   fileTreeRowStyle,
 } from "@/components/file-tree-row";
 import { InfoNote } from "@/components/info-note";
+import {
+  type OpenedFilesModel,
+  OpenedFilesSection,
+} from "@/components/opened-files";
 import { usePanelPortalContainer } from "@/components/panel-portal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -602,9 +606,13 @@ export function ChangesPanel({
   onFollowHighlight,
   onBrowseRows,
   toolbarEnd,
+  openedFiles,
+  showOpenedFiles = true,
 }: {
   repoPath: string;
   toolbarEnd?: ReactNode;
+  openedFiles?: OpenedFilesModel;
+  showOpenedFiles?: boolean;
   previewPath?: string | null;
   onFollowHighlight?: (highlight: AgentFollowHighlight | null) => void;
   onBrowseRows?: (repoPath: string, rows: SelectedFile[]) => void;
@@ -707,7 +715,7 @@ export function ChangesPanel({
     initialScope,
     previewPath != null,
   );
-  const allFiles = active && resolvedScope === true;
+  const allFiles = resolvedScope === true;
   if (
     active &&
     resolvedScope !== undefined &&
@@ -716,6 +724,7 @@ export function ChangesPanel({
     setFileScopes(new Map(fileScopes).set(repoPath, resolvedScope));
   }
   const [filterText, setFilterText] = useState("");
+  const [openedExpanded, setOpenedExpanded] = useState(true);
   const [activeKinds, setActiveKinds] = useState<Set<FilterKind>>(new Set());
   const [stashesOpen, setStashesOpen] = useState(false);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
@@ -3351,6 +3360,18 @@ export function ChangesPanel({
     </>
   );
 
+  const openedSection = (
+    <div hidden={!showOpenedFiles} className="shrink-0">
+      {openedFiles && (
+        <OpenedFilesSection
+          model={openedFiles}
+          expanded={openedExpanded}
+          onExpandedChange={setOpenedExpanded}
+        />
+      )}
+    </div>
+  );
+
   // Calm fade as data replaces the loading skeleton (runs once on mount; a
   // one-shot opacity fade is the existing tw-animate-css idiom, lighter than
   // wrapping this whole tree in a motion component). Reduced-motion-safe.
@@ -3688,6 +3709,7 @@ export function ChangesPanel({
           </>
         )}
 
+        {openedSection}
         {(stashCount.data ?? 0) > 0 && (
           <button
             type="button"

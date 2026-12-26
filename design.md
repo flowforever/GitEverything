@@ -26,6 +26,10 @@
 
 Use named tokens for these dimensions. Allow text to truncate and a toolbar to scroll horizontally at constrained widths; do not stretch rows, hide important actions without a reachable overflow entry, or overlap controls. Preserve the user's resizable rail and remembered preferences.
 
+All Files shows a subtle theme-colored changed-descendant count next to each affected directory, recursively aggregated and visible while collapsed. Unchanged directories keep their neutral appearance.
+
+File-list panel resize separators keep an invisible hit area at rest; show the handle only on hover, keyboard focus or active drag. Do not add a full-height line outside the rounded panel.
+
 ## 2. Titlebar and navigation / 单行顶栏
 
 - Horizontal, expanded **Vertical**, and **Compact** are distinct workspace layouts. The switch is always in the top-left position (after the three native macOS window controls when present). Never relocate it by screen or mode. Keep actual native window drag regions on blank space, including a narrow-width drag target, and keep controls clickable. Window title and accessibility identity can exist without a duplicated visual label.
@@ -86,3 +90,8 @@ The 22 baseline views below are actual UI renders with synthetic repository, MR 
 5. Update README, English and Chinese manual, in-app Help, capability catalog, changelog and affected **actual screenshots** in the same PR. Keep the approved design references stable unless the new visual is explicitly approved. Test manual links and docs build; do not claim an approved visual is shipped before the exact release and its assets are verified.
 
 **Review checklist:** no duplicate heading, no operation above the sidebar, all shared controls the same size, no unintended heavy border or blank row, proper panel radius/clip, real content and correct permissions, correct keyboard/scroll behavior, both layouts compared to the reference, screenshots/docs updated, diagnostics and tests verified.
+
+### Collapsed detail sidebars
+
+- MR, repository and commit detail use a single sidebar icon docked at the left of the file header when collapsed. Do not reserve a secondary rail, create a separate toolbar row if a header already exists, or duplicate tree state. Hover/focus reveals the entire retained left panel as a glass popover without reflowing code; click restores the expanded panel. Escape and outside click dismiss the temporary popover.
+- Opened Files stays at the bottom of the same tree, independently collapsible with a capped scroll region, count, current file highlight, relative path and individual close. Include manual unchanged previews and Go to Definition targets under exact checkout/snapshot identity. Preserve sidebar toolbar, filter, expanded folders, selection, scroll and applicable commit draft when folding/unfolding.

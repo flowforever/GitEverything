@@ -159,6 +159,9 @@ try {
   const measure = `(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
     const rail = document.querySelector(".ge-file-list-toolbar");
+    const dockedRail = document.querySelector(".ge-file-list-rail.ge-sidebar-docked");
+    const dock = dockedRail?.querySelector(":scope > [data-rail-flyout-trigger=tree]");
+    const dockGeometry = dock ? (()=>{const r=rect(dock); return { ...r, railWidth:rect(dockedRail).width, hit:dock.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)), count:dockedRail.querySelectorAll(":scope > [data-rail-flyout-trigger]").length};})() : null;
     const nav = document.querySelector(".review-workbench-nav");
     const file = [...document.querySelectorAll("[data-review-file-header], [data-diff-path-row]")].find(e => e.getBoundingClientRect().height > 0);
     const code = document.querySelector("[data-mr-review-scroller]");
@@ -172,8 +175,33 @@ try {
     const gutter = [...code.querySelectorAll("td.diff-line-num > div")].find(el=>el.querySelector("[data-line-old-num]") && el.querySelector("[data-line-new-num]"));
     const oldNum = gutter?.querySelector("[data-line-old-num]");
     const newNum = gutter?.querySelector("[data-line-new-num]");
-    return { panel: panel?{...rect(panel), radius:getComputedStyle(panel).borderTopLeftRadius, clip:getComputedStyle(panel).overflow}:null, gutter:oldNum && newNum?{old:rect(oldNum),new:rect(newNum)}:null, visibleRows:visibleRows.size, rail:rect(rail), nav:rect(nav), file:rect(file), code:rect(code), visibleCodeHeight:Math.min(rect(code).bottom,innerHeight)-Math.max(rect(code).y,0), buttons, bodyWidth:document.body.scrollWidth, viewport:innerWidth, diffRows:code.querySelectorAll("tr[data-line]").length };
+    return { panel: panel?{...rect(panel), radius:getComputedStyle(panel).borderTopLeftRadius, clip:getComputedStyle(panel).overflow}:null, gutter:oldNum && newNum?{old:rect(oldNum),new:rect(newNum)}:null, visibleRows:visibleRows.size, rail:rect(rail), dock: dockGeometry, nav:rect(nav), file:rect(file), code:rect(code), visibleCodeHeight:Math.min(rect(code).bottom,innerHeight)-Math.max(rect(code).y,0), buttons, bodyWidth:document.body.scrollWidth, viewport:innerWidth, diffRows:code.querySelectorAll("tr[data-line]").length };
   })()`;
+  // The approved collapsed state intentionally hides the full-width rail
+  // toolbar. Verify the actual one-button dock rather than hidden popup geometry.
+  function alignedFileRail(box) {
+    if (box.dock) {
+      const d = box.dock,
+        f = box.file;
+      return (
+        d.railWidth <= 1 &&
+        d.count === 1 &&
+        d.hit &&
+        d.width >= 20 &&
+        d.width <= 32 &&
+        d.height >= 20 &&
+        d.height <= 32 &&
+        d.x >= f.x - 1 &&
+        d.right <= f.x + 42 &&
+        d.y >= f.y - 1 &&
+        d.bottom <= f.bottom + 1
+      );
+    }
+    return (
+      Math.abs(box.rail.y - box.file.y) <= 2 &&
+      Math.abs(box.rail.height - box.file.height) <= 2
+    );
+  }
   const output = process.env.GE_REVIEW_SCREENSHOT_DIR;
   if (output) await mkdir(output, { recursive: true });
   for (const [width, height] of [
@@ -219,14 +247,7 @@ try {
               Buffer.from(capture.data, "base64"),
             );
           }
-          assert.ok(
-            Math.abs(box.rail.y - box.file.y) <= 2,
-            JSON.stringify(box),
-          );
-          assert.ok(
-            Math.abs(box.rail.height - box.file.height) <= 2,
-            JSON.stringify(box),
-          );
+          assert.ok(alignedFileRail(box), JSON.stringify(box));
           if (box.panel) {
             assert.notEqual(box.panel.radius, "0px");
             assert.ok(
@@ -388,9 +409,7 @@ try {
         JSON.stringify(assembly),
       );
       assert.ok(
-        box.nav.height <= 36 &&
-          box.file.height <= 34 &&
-          Math.abs(box.file.y - box.rail.y) <= 2,
+        box.nav.height <= 36 && box.file.height <= 34 && alignedFileRail(box),
         JSON.stringify(box),
       );
       assert.ok(
@@ -632,6 +651,169 @@ try {
     );
   }
 
+  // Retained original tree and Opened Files in one docked sidebar, using the exact
+  // synthetic request head. No fixture-only controls or DOM-edited content.
+  const railOutput = process.env.GE_RAIL_POPOVER_SCREENSHOT_DIR;
+  if (railOutput) await mkdir(railOutput, { recursive: true });
+  for (const layout of ["vertical", "compact", "horizontal"]) {
+    const url =
+      fixture +
+      (layout === "horizontal"
+        ? "?mode=mr&layout=horizontal&rail-demo=1"
+        : `?mode=design-diff&layout=${layout}&theme=${layout === "compact" ? "dark" : "light"}&docs=1&rail-demo=1`);
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: layout === "compact" ? 1024 : 1440,
+      height: layout === "compact" ? 768 : 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const label = (name) =>
+      `Array.from(document.querySelectorAll("button")).find(b=>b.getAttribute("aria-label")===${JSON.stringify(name)} && b.getClientRects().length && getComputedStyle(b).visibility==="visible")`;
+    const click = async (name) => {
+      await until(() => evaluate(`!!(${label(name)})`), name);
+      await evaluate(`(${label(name)}).click()`);
+    };
+    const hover = async (name) => {
+      await until(() => evaluate(`!!(${label(name)})`), name);
+      const rect = await evaluate(
+        `(()=>{const r=(${label(name)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+    };
+    const shot = async (name) => {
+      if (!railOutput) return;
+      const img = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        path.join(railOutput, `${name}-${layout}.png`),
+        Buffer.from(img.data, "base64"),
+      );
+    };
+    await click("File scope: MR changes");
+    await until(
+      () =>
+        evaluate(
+          '!!Array.from(document.querySelectorAll("[data-changed-folder-count]")).find(e=>e.getClientRects().length && Number(e.textContent)>0)',
+        ),
+      "visible All Files changed folder count",
+    );
+    await click("Switch to flat list");
+    for (const name of ["workspace.ts", "types.ts"]) {
+      const expr = `Array.from(document.querySelectorAll('[role="treeitem"]')).find(e=>e.textContent.includes(${JSON.stringify(name)}))`;
+      await until(() => evaluate(`!!(${expr})`), name, 30000);
+      await evaluate(`(${expr}).click()`);
+      await until(
+        () =>
+          evaluate(
+            `Array.from(document.querySelectorAll("[data-opened-file] button[aria-current]")).some(b=>b.getAttribute("aria-label").includes(${JSON.stringify(name)}))`,
+          ),
+        "opened unchanged file",
+        30000,
+      );
+    }
+    const bottom = await evaluate(
+      `(()=>{const tree=document.querySelector('[role="tree"]');const opened=document.querySelector('[data-opened-file]');return !!tree&&!!opened&&opened.getBoundingClientRect().top>=tree.getBoundingClientRect().bottom-1})()`,
+    );
+    assert.ok(bottom, "Opened Files region is below the tree");
+    await shot("opened-files-bottom");
+    await evaluate(
+      `Boolean(window.fixtureTreeFilter=document.querySelector('input[aria-label="Filter files by path"]'))`,
+    );
+    await click("Collapse file list");
+    await until(
+      () =>
+        evaluate(
+          `!!(${label("Expand file list")}) && document.querySelector('[data-rail-flyout-layer="tree"]')?.getAttribute("aria-hidden")==="true"`,
+        ),
+      "collapsed file tree",
+    );
+    await delay(250);
+    const before = await evaluate(
+      `document.querySelector("main.review-workbench-diff, .ge-detail-row > main")?.getBoundingClientRect().x`,
+    );
+    await hover("Expand file list");
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-rail-flyout-layer="tree"][data-rail-flyout-visible]')`,
+        ),
+      "hover tree",
+    );
+    assert.ok(
+      await evaluate(
+        `window.fixtureTreeFilter===document.querySelector('input[aria-label="Filter files by path"]')`,
+      ),
+      "same filter node",
+    );
+    const after = await evaluate(
+      `document.querySelector("main.review-workbench-diff, .ge-detail-row > main")?.getBoundingClientRect().x`,
+    );
+    assert.equal(typeof before, "number", "measure actual code pane");
+    assert.equal(after, before, "hover must not move the code pane");
+    await until(() => evaluate(`!!(${label("Pin file list")})`), "visible Pin");
+    assert.ok(
+      await evaluate(`!(${label("Collapse file list")})`),
+      "the hover panel has one Pin and no duplicate collapse control",
+    );
+    await shot("file-tree-hover");
+    assert.ok(
+      await evaluate(
+        `document.querySelectorAll('[data-rail-flyout-trigger]').length === 1`,
+      ),
+      "exactly one docked sidebar control",
+    );
+    assert.ok(
+      await evaluate(
+        `document.querySelector('.ge-sidebar-docked').getBoundingClientRect().width === 0`,
+      ),
+      "collapsed sidebar consumes no horizontal space",
+    );
+    await shot("opened-files-hover");
+    await click("Close file src/navigation/types.ts");
+    await until(
+      () =>
+        evaluate(
+          `!Array.from(document.querySelectorAll('[data-opened-file] button')).some(b=>b.getAttribute("aria-label")==="Open file src/navigation/types.ts")`,
+        ),
+      "close preview independently",
+    );
+    await hover("Expand file list");
+    await click("Pin file list");
+    await until(
+      () => evaluate('!!document.querySelector(".gd-resize-separator--quiet")'),
+      "resizable pinned file panel",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    assert.ok(
+      await evaluate(
+        `(() => {const grip=document.querySelector(".gd-resize-separator--quiet");return !!grip&&getComputedStyle(grip,"::after").backgroundColor==="rgba(0, 0, 0, 0)";})()`,
+      ),
+      "the resting resize grip has no vertical line",
+    );
+    const gripPoint = await evaluate(
+      `(() => {const r=document.querySelector(".gd-resize-separator--quiet").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...gripPoint,
+    });
+    await until(
+      () =>
+        evaluate(
+          `getComputedStyle(document.querySelector(".gd-resize-separator--quiet"),"::after").backgroundColor!=="rgba(0, 0, 0, 0)"`,
+        ),
+      "resize grip becomes visible on hover",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-rail-flyout-visible]') && window.fixtureTreeFilter===document.querySelector('input[aria-label="Filter files by path"]')`,
+        ),
+      "expanded same tree",
+    );
+    await shot("pinned-files");
+  }
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {
     await mkdir(confirmationOutput, { recursive: true });
@@ -790,8 +972,7 @@ try {
         30000,
       );
       assert.ok(
-        Math.abs(box.rail.y - box.file.y) <= 2 &&
-          Math.abs(box.rail.height - box.file.height) <= 2 &&
+        alignedFileRail(box) &&
           box.file.height <= 34 &&
           box.nav.height <= 36 &&
           box.file.right <= 1441 &&

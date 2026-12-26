@@ -1,4 +1,4 @@
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, PushPinIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type AriaRole,
@@ -11,12 +11,23 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  type OpenedFilesModel,
+  OpenedFilesSection,
+} from "@/components/opened-files";
 import { usePanelActive } from "@/components/panel-portal";
+import {
+  RailFlyoutHeading,
+  RailFlyoutLayer,
+  RailFlyoutTrigger,
+  useRailFlyout,
+} from "@/components/rail-flyout";
 import { ResizeSeparator } from "@/components/resize-separator";
 import { Button } from "@/components/ui/button";
 import "@/features/diff/diff-toolbar.css";
 import { shortcutAria, shortcutTitle } from "@/lib/hotkeys/hint";
 import { useEffectiveBindings, useHotkeyAction } from "@/lib/hotkeys/hotkeys";
+import { useT } from "@/lib/i18n/runtime";
 import type { AppSettings } from "@/lib/settings/api";
 import {
   settingsKeys,
@@ -69,7 +80,11 @@ export function DetailRail({
   defaultWidth = 288,
   role,
   beforeList,
+  beforeTree,
   afterList,
+  openedFiles,
+  extraSections,
+  flyoutScope = ariaLabel,
   children,
 }: {
   ariaLabel: string;
@@ -82,9 +97,14 @@ export function DetailRail({
   defaultWidth?: number;
   role?: AriaRole;
   beforeList?: ReactNode;
+  beforeTree?: ReactNode;
   afterList?: ReactNode;
+  openedFiles?: OpenedFilesModel;
+  extraSections?: ReactNode;
+  flyoutScope?: string;
   children: ReactNode;
 }) {
+  const t = useT();
   const rowWidth = useContext(RailWidthContext);
   const railId = useId();
   const preferredWidth = useDiffLayoutStore((s) => s.fileRailWidth);
@@ -121,6 +141,9 @@ export function DetailRail({
   const expanded = narrow
     ? transientExpand
     : !settings.data?.diffFileListCollapsed;
+
+  const treeId = useId();
+  const flyout = useRailFlyout(railRef, !expanded, flyoutScope);
 
   // Rejected-write rollback as an effect event so `narrow` is read at rejection
   // time, not capture time: a rollback landing while the row is narrow can't
@@ -178,44 +201,16 @@ export function DetailRail({
   // `narrow` is a trigger, not a read: a ResizeObserver width update can batch
   // with the flip, leaving `expanded` still, and an arm left unconsumed there
   // would fire on the next widening instead.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `narrow` is the trigger — a width crossing must consume a pending arm even when `expanded` holds still.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `flyout` reads latest refs; `narrow` is the trigger — a width crossing must consume a pending arm even when `expanded` holds still.
   useLayoutEffect(() => {
     if (refocus.current === null) return;
     const matched = refocus.current === expanded;
     refocus.current = null;
-    if (matched) toggleRef.current?.focus();
+    if (matched) {
+      if (expanded) toggleRef.current?.focus();
+      else flyout.focusTrigger();
+    }
   }, [expanded, narrow]);
-
-  if (!expanded) {
-    return (
-      <aside
-        ref={railRef}
-        aria-label={role ? LANDMARK_LABEL : ariaLabel}
-        className={cn(
-          "gd-workspace-list-rail ge-file-list-rail flex w-7 shrink-0 flex-col items-center",
-          className,
-        )}
-      >
-        {/* Same toolbar box as the expanded header strip, so the button doesn't
-            shift vertically as the rail toggles. */}
-        <div className="ge-file-list-toolbar flex shrink-0 items-center">
-          <Button
-            ref={toggleRef}
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-expanded="false"
-            aria-label="Expand file list"
-            title={shortcutTitle("Expand file list", shortcut)}
-            aria-keyshortcuts={shortcutAria(shortcut)}
-            onClick={toggle}
-          >
-            <CaretRightIcon />
-          </Button>
-        </div>
-      </aside>
-    );
-  }
 
   return (
     <aside
@@ -224,46 +219,87 @@ export function DetailRail({
       aria-label={role ? LANDMARK_LABEL : ariaLabel}
       className={cn(
         "gd-workspace-list-rail ge-file-list-rail relative flex min-w-0 shrink-0 flex-col",
+        !expanded && "ge-sidebar-docked",
         className,
       )}
-      style={{ width }}
+      style={expanded ? { width } : undefined}
     >
-      <div className="ge-file-list-toolbar flex shrink-0 items-center justify-end gap-2 border-b px-0.5">
-        {/* `pl-2.5` on top of the row's `px-0.5` puts the header's text column on
-            the same 12px inset as the `px-3` rows below it. */}
-        {header ? (
-          <div className={cn("mr-auto min-w-0 pl-2.5", headerClassName)}>
-            {header}
-          </div>
-        ) : null}
-        <Button
-          ref={toggleRef}
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-expanded="true"
-          aria-label="Collapse file list"
-          title={shortcutTitle("Collapse file list", shortcut)}
-          aria-keyshortcuts={shortcutAria(shortcut)}
-          onClick={toggle}
-        >
-          <CaretLeftIcon />
-        </Button>
-      </div>
-      {beforeList}
-      {/* The caller's role (e.g. listbox) belongs on the list itself — the
-          toggle above is not one of its options. */}
-      <div
-        className="flex min-h-0 flex-1 flex-col"
-        role={role}
-        aria-label={role ? ariaLabel : undefined}
+      {!expanded && (
+        <RailFlyoutTrigger
+          controller={flyout}
+          label="Expand file list"
+          title={shortcutTitle("Expand file list", shortcut)}
+          keyshortcuts={shortcutAria(shortcut)}
+          controls={treeId}
+          onExpand={toggle}
+          buttonRef={toggleRef}
+        />
+      )}
+      <RailFlyoutLayer
+        id={treeId}
+        kind="tree"
+        collapsed={!expanded}
+        controller={flyout}
+        width={Math.max(width, 320)}
       >
-        {children}
-      </div>
-      {afterList}
-      {maxWidth > minWidth && (
+        {!expanded && (
+          <RailFlyoutHeading
+            title={t("File tree")}
+            subtitle={t(ariaLabel)}
+            actions={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("Pin file list")}
+                title={t("Pin file list")}
+                onClick={toggle}
+              >
+                <PushPinIcon aria-hidden />
+              </Button>
+            }
+          />
+        )}
+        <div className="ge-file-list-toolbar flex shrink-0 items-center justify-end gap-2 border-b px-0.5">
+          {header ? (
+            <div className={cn("mr-auto min-w-0 pl-2.5", headerClassName)}>
+              {header}
+            </div>
+          ) : null}
+          {expanded && (
+            <Button
+              ref={toggleRef}
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-expanded="true"
+              aria-label="Collapse file list"
+              title={shortcutTitle("Collapse file list", shortcut)}
+              aria-keyshortcuts={shortcutAria(shortcut)}
+              onClick={toggle}
+            >
+              <CaretLeftIcon />
+            </Button>
+          )}
+        </div>
+        {beforeList}
+        {extraSections}
+        {beforeTree}
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          role={role}
+          aria-label={role ? ariaLabel : undefined}
+        >
+          {children}
+        </div>
+        {afterList}
+        <div className="shrink-0">
+          {openedFiles && <OpenedFilesSection model={openedFiles} />}
+        </div>
+      </RailFlyoutLayer>
+      {expanded && maxWidth > minWidth && (
         <ResizeSeparator
           label="Resize file list"
+          className="gd-resize-separator--quiet"
           controls={railId}
           value={width}
           min={minWidth}

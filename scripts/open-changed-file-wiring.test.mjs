@@ -390,11 +390,11 @@ test("negative controls: a DiffViewer moved into the sidebar fails", () => {
   const end = tagEnd(masked, start);
   assert.ok(end > start && masked[end - 1] === "/", "DiffViewer closes");
   const host = VIEW.slice(start, end + 1);
-  const sidebarPanel = "<TabPanel active={changesActive}>";
+  const sidebarPanel = "<TabPanel active={changesActive}>\n              <ChangesPanel";
   const moved = mutate(
     mutate(VIEW, host, "null"),
     sidebarPanel,
-    sidebarPanel + host,
+    "<TabPanel active={changesActive}>" + host + "\n              <ChangesPanel",
   );
   assert.notDeepEqual(placementFailures(moved), []);
   assert.notDeepEqual(

@@ -98,6 +98,10 @@ Unpinned tools stay in Tools.
 
 The sidebar can still be collapsed in list-and-detail views with the button
 at the end of the toolbar or {{kbd:toggle-sidebar}}. The tabs stay visible.
+Hover or focus the single sidebar icon in the content header to open the same
+sidebar as a popover without resizing the code. Click the icon to restore the
+expanded sidebar; press Escape or click outside to dismiss the temporary
+popover. Changes includes the existing commit form and its draft.
 Drag the divider to adjust the sidebar width, or focus it and use the Left
 and Right arrow keys. Full-width views have no divider.
 Unchanged files in **All files** also have a right-click menu for applicable file
@@ -117,6 +121,16 @@ Turn All files on to browse tracked and unignored untracked files alongside
 the current Git status. Select unchanged files for read-only syntax-highlighted
 code and Markdown source, plain text, or a PNG, JPEG, GIF, WebP, or SVG
 preview. Changed files open their diff.
+
+Unchanged files opened from All files or Go to definition are retained in
+
+In **All files**, affected folders show a compact count of unique changed descendant files, including while collapsed. Plain folders have no count.
+
+**Opened Files** at the bottom of the file sidebar. Expand or collapse that
+section independently. Select an opened path to revisit it, or close that
+entry with its X button. When the sidebar is collapsed, hover or focus the
+single sidebar icon to use the same list. The active file is highlighted. Each
+list belongs to its checkout or exact review/commit version.
 
 Right-click a file or folder to hide it from the list, and use the eye icon to
 reveal and unhide hidden paths. Linked worktrees share these display rules.
@@ -873,7 +887,9 @@ press shows the neighboring file; press again to open it.
   (palette-only by default — bind a key in Settings); a pane too narrow to hold both
   collapses it for you. You'll find that list on a commit's files, in **Compare**, on a
   pull request's **Changes** and **Commits** tabs, and anywhere else a file list
-  sits beside a diff.
+  sits beside a diff. Hover or focus the File tree icon on the collapsed strip
+  to use the existing toolbar, filter and tree without changing the diff width.
+  Pin the list to restore its full width.
 
 ## Committing
 

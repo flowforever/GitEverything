@@ -7,6 +7,7 @@ import {
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { type ReactNode, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { conversationReads } from "./conversation-fixture-data";
@@ -59,6 +60,12 @@ const query = new URLSearchParams(location.search);
 const mode = query.get("mode") ?? "mr";
 const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
+const railDemo = query.has("rail-demo");
+const extraPaths = [
+  "src/navigation/workspace.ts",
+  "src/navigation/types.ts",
+  "AGENTS.md",
+];
 const documentation = query.get("docs") === "1";
 const conversation = documentation && mode === "conversation";
 const inlineDiscussion = documentation && mode === "inline-discussion";
@@ -98,6 +105,36 @@ if (query.get("theme") === "dark")
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
+    if (
+      railDemo &&
+      (command === "git_pr_snapshot_files" ||
+        command === "git_pr_snapshot_file")
+    ) {
+      if (
+        args?.repoPath !== repoPath ||
+        args?.headSha !== headSha ||
+        args?.lens !== "origin"
+      )
+        throw Error("Unexpected synthetic file scope");
+      if (command === "git_pr_snapshot_files")
+        return [...files.map((file) => file.path), ...extraPaths].map(
+          (path) => ({ path, undecodable: false }),
+        ) as T;
+      if (!extraPaths.includes(String(args?.filePath)))
+        throw Error("Unknown synthetic source");
+      const text =
+        "export type WorkspacePath = string;\n" +
+        Array.from(
+          { length: 48 },
+          (_, i) => `export const entry${i + 1} = "workspace-${i + 1}";`,
+        ).join("\n");
+      return {
+        base64: btoa(text),
+        mime: null,
+        size: text.length,
+        tooLarge: false,
+      } as T;
+    }
     if (
       (inlineDiscussion || designDiff) &&
       command === "git_pr_snapshot_comparison"
@@ -166,6 +203,33 @@ const fixtureSettings = {
       ]
     : DEFAULT_SETTINGS.recentRepos,
 };
+if (railDemo) {
+  // Persist only a synthetic in-memory settings store: all host writes stay off.
+  let stored: unknown = fixtureSettings;
+  mockWindows("main");
+  mockIPC(
+    (command, args) => {
+      if (command === "plugin:store|load") return 1;
+      if (command === "app_store_lock_acquire") return null;
+      if (command === "plugin:store|entries") return [["settings", stored]];
+      if (command === "plugin:store|get")
+        return (args as { key?: string })?.key === "settings"
+          ? [stored, true]
+          : [null, false];
+      if (command === "plugin:store|reload" || command === "plugin:store|save")
+        return undefined;
+      if (
+        command === "plugin:store|set" &&
+        (args as { key?: string })?.key === "settings"
+      ) {
+        stored = (args as { value?: unknown }).value;
+        return undefined;
+      }
+      throw Error("Unexpected isolated fixture plugin command: " + command);
+    },
+    { shouldMockEvents: true },
+  );
+}
 client.setQueryData(settingsKeys.settings, fixtureSettings);
 if (documentation) {
   commitTheme(fixtureSettings);
@@ -332,7 +396,9 @@ function ReviewFrame({ children }: { children: ReactNode }) {
       <div
         aria-hidden
         className="shrink-0"
-        style={{ width: layout === "compact" ? 68 : 212 }}
+        style={{
+          width: layout === "horizontal" ? 0 : layout === "compact" ? 68 : 212,
+        }}
       />
       {children}
     </div>
@@ -473,6 +539,15 @@ function Fixture() {
             {mode === "mr" || docked ? (
               <PrFilesPane
                 files={files}
+                {...(railDemo
+                  ? {
+                      repoPath,
+                      number: identity.number,
+                      blameRev: headSha,
+                      lens: "origin" as const,
+                      provider: "gitlab" as const,
+                    }
+                  : {})}
                 effectivePath={path}
                 onSelectPath={(next) => next && setPath(next)}
                 fileDiff={data}
