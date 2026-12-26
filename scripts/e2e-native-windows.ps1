@@ -51,6 +51,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Post-build source and lock proof failed' }
   (Get-FileHash -Algorithm SHA256 -LiteralPath $env:GE_NATIVE_BIN).Hash | Set-Content (Join-Path $env:GE_E2E_OUTPUT_DIR 'test-binary-sha256.txt')
   $env:GIT_CONFIG_NOSYSTEM='1'
+  $env:GIT_ALLOW_PROTOCOL='file'
   $env:GIT_CONFIG_GLOBAL=Join-Path $env:GE_NATIVE_DIR 'gitconfig'
   New-Item -ItemType File -Path $env:GIT_CONFIG_GLOBAL | Out-Null
   git -C $env:GE_NATIVE_REPO init -b main

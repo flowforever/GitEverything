@@ -103,24 +103,137 @@ const markdownChecks = [
 ];
 const markdownVariants = ["vertical/light", "compact/dark", "horizontal/light"];
 export function verifyRendererMarkdownCase(report, platform) {
+  verifyRendererCase(
+    report,
+    platform,
+    "GE-DIF-009",
+    "preferences",
+    markdownChecks,
+    markdownVariants,
+  );
+}
+const gitRendererChecks = [
+  "real-renderer-stage-unstage-commit-exact-wire-unrelated-file",
+];
+const gitRendererVariants = ["1440/light", "1024/dark"];
+export function verifyRendererGitCase(report, platform) {
+  verifyRendererCase(
+    report,
+    platform,
+    "GE-GIT-001",
+    "repo",
+    gitRendererChecks,
+    gitRendererVariants,
+  );
+}
+const repoGridChecks = {
+  "remember-grid-list-on-reload": ["vertical/light"],
+  "responsive-grid-no-current-badge": [
+    "vertical/light/1440",
+    "vertical/dark/1440",
+    "compact/light/1440",
+    "compact/dark/1440",
+    "horizontal/light/1440",
+    "compact/light/640",
+    "compact/light/410",
+    "compact/light-white/1440",
+    "compact/rose-dark/1440",
+  ],
+  "search-geometry-stable-on-type-clear": ["compact", "vertical", "horizontal"],
+};
+export function verifyRendererRepoGridCase(report, platform) {
+  verifyRendererVariantMap(
+    report,
+    platform,
+    "GE-REP-003",
+    "desktop",
+    repoGridChecks,
+  );
+}
+export function verifyRendererRepoPinsCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-REP-004", "desktop", {
+    "pinned-fold-grid-list-reload-all": ["vertical/light"],
+    "actual-pin-unpin-settings-reload-grid-list": ["vertical/light"],
+  });
+}
+export function verifyRendererRepoNavigationCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-REP-005", "desktop", {
+    "spatial-focus-hover-menu": ["vertical/light"],
+    "real-repo-grid-checkout-navigation": [
+      "enter-linked",
+      "shift-enter-main",
+      "context-menu-main",
+    ],
+  });
+}
+export function verifyRendererRepoIdentityCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-REP-007", "desktop", {
+    "actual-mywork-review-clone-identity": [
+      "automatic",
+      "explicit",
+      "stale",
+      "host",
+      "namespace",
+      "port",
+    ],
+  });
+}
+function verifyRendererVariantMap(
+  report,
+  platform,
+  id,
+  suite,
+  variantsByCheck,
+) {
   assert.equal(platform, "linux");
   assert.equal(report.platform, platform);
   assert.equal(report.layer, "renderer-e2e");
   assert.equal(report.outcome, "subchecks-passed");
   assert.deepEqual(report.errors, []);
-  const checks = report.checks.filter((c) => c.id === "GE-DIF-009");
-  assert.equal(checks.length, markdownChecks.length * markdownVariants.length);
-  for (const check of markdownChecks) {
-    for (const variant of markdownVariants) {
+  const checks = report.checks.filter((c) => c.id === id);
+  const expected = Object.entries(variantsByCheck).flatMap(
+    ([check, variants]) => variants.map((variant) => [check, variant]),
+  );
+  assert.equal(checks.length, expected.length);
+  for (const [check, variant] of expected) {
+    const matches = checks.filter(
+      (c) => c.check === check && c.variant === variant,
+    );
+    assert.equal(
+      matches.length,
+      1,
+      `Missing or duplicate Case marker: ${check}/${variant}`,
+    );
+    assert.equal(matches[0].suite, suite);
+    assert.equal(matches[0].result, "passed");
+  }
+}
+function verifyRendererCase(
+  report,
+  platform,
+  id,
+  suite,
+  expectedChecks,
+  variants,
+) {
+  assert.equal(platform, "linux");
+  assert.equal(report.platform, platform);
+  assert.equal(report.layer, "renderer-e2e");
+  assert.equal(report.outcome, "subchecks-passed");
+  assert.deepEqual(report.errors, []);
+  const checks = report.checks.filter((c) => c.id === id);
+  assert.equal(checks.length, expectedChecks.length * variants.length);
+  for (const check of expectedChecks) {
+    for (const variant of variants) {
       const matches = checks.filter(
         (c) => c.check === check && c.variant === variant,
       );
       assert.equal(
         matches.length,
         1,
-        `Missing or duplicate Markdown marker: ${check}/${variant}`,
+        `Missing or duplicate Case marker: ${check}/${variant}`,
       );
-      assert.equal(matches[0].suite, "preferences");
+      assert.equal(matches[0].suite, suite);
       assert.equal(matches[0].result, "passed");
     }
   }
@@ -156,7 +269,168 @@ const markdownContract = [
     "holds rendered comparison until both exact asynchronous snapshots arrive",
   ],
 ];
+// Fixed reviewed Git contract set; never derive admission from a mutable catalog.
+const gitContract = [
+  [
+    "src/test/commit-form-disclosure.test.tsx",
+    "starts compact and never commits just by expanding",
+  ],
+  [
+    "src/test/commit-form-disclosure.test.tsx",
+    "keeps the draft when collapsed and starts closed in a different worktree",
+  ],
+  [
+    "src/test/changes-context-menu.test.tsx",
+    "F2: a staged row unstages and offers no Discard",
+  ],
+  [
+    "src/test/changes-context-menu.test.tsx",
+    "B2: Stage counts the reachable rows and disables at none",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "Stage sends exact checkout and paths offline, invalidating only mutable local reads",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "Unstage sends exact checkout and paths offline, invalidating only mutable local reads",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "Stage and Unstage refetch exact index state while a second changed file remains unstaged",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "an in-flight Stage settles against its original checkout after a view switch",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "Commit awaits fresh working-tree status, returns exact SHA and defers local history refresh",
+  ],
+  [
+    "src/test/e2e-git-mutation-contract.test.tsx",
+    "a refused Commit never claims success or invalidates another checkout",
+  ],
+];
+const repoGridContract = [
+  [
+    "src/test/repository-folder-grid.test.ts",
+    "defaults to grid and stores the explicit layout and group folds",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "defaults to grid, retains List choice and folder collapse, and shares the linked Worktree menu",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "temporarily opens matching collapsed folders for search, then restores folds; the persisted choice survives remount",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "keeps the repository search instructions accessible without adding visible toolbar text",
+  ],
+];
+export function verifyContractRepoGridCase(report, platform) {
+  verifyContractCase(report, platform, "GE-REP-003", repoGridContract);
+}
+const repoPinsContract = [
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "keeps Pinned above recent activity and preserves both sections after pinning",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "pins once at the top in Grid, persists shared fold, retains edit status, filters and unpins",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "pins once at the top in List, persists shared fold, retains edit status, filters and unpins",
+  ],
+];
+export function verifyContractRepoPinsCase(report, platform) {
+  verifyContractCase(report, platform, "GE-REP-004", repoPinsContract);
+}
+const repoNavigationContract = [
+  [
+    "src/test/repository-folder-grid.test.ts",
+    "navigates by actual rendered column and crosses uneven folder rows",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "opens the exact keyboard-selected worktree in its own app tab",
+  ],
+  [
+    "src/test/repo-list-worktrees.test.tsx",
+    "preserves filter navigation and the Shift-open main-workspace escape",
+  ],
+  [
+    "src/test/repo-list-reopen-rows.test.tsx",
+    "offers Open in main workspace first on a hinted row's menu, acting on the right-clicked row",
+  ],
+  [
+    "src/test/repo-list-reopen-rows.test.tsx",
+    "keeps repository search guidance out of layout while preserving keyboard entry",
+  ],
+  [
+    "src/test/repo-list-reopen-rows.test.tsx",
+    "arrows and Enter traverse a hinted list",
+  ],
+];
+export function verifyContractRepoNavigationCase(report, platform) {
+  verifyContractCase(report, platform, "GE-REP-005", repoNavigationContract);
+}
+const repoIdentityContract = [
+  [
+    "src/test/review-checkouts.test.ts",
+    "keeps nested namespaces and ports separate and ignores stale defaults",
+  ],
+  [
+    "src/test/repository-folder-grid.test.ts",
+    "groups by full parent path, Windows slash/case, and preserves separate clones",
+  ],
+  [
+    "src/test/repository-document-tabs.test.tsx",
+    "keeps case-distinct POSIX checkouts and their selections separate",
+  ],
+  [
+    "src/test/review-mr-link-tabs.test.tsx",
+    "opens a different project by its verified clone, not by the MR number alone",
+  ],
+  [
+    "src/test/review-mr-link-tabs.test.tsx",
+    "uses the selected default Review clone across projects",
+  ],
+  [
+    "src/test/review-mr-link-tabs.test.tsx",
+    "passes only the canonical MR URL when resolving links from another configured host",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "requires the full web authority before connecting a manually picked checkout",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "opens the matching clone with a automatic code-review preference",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "opens the matching clone with a explicit code-review preference",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "opens the matching clone with a stale code-review preference",
+  ],
+];
+export function verifyContractRepoIdentityCase(report, platform) {
+  verifyContractCase(report, platform, "GE-REP-007", repoIdentityContract);
+}
 export function verifyContractMarkdownCase(report, platform) {
+  verifyContractCase(report, platform, "GE-DIF-009", markdownContract);
+}
+export function verifyContractGitCase(report, platform) {
+  verifyContractCase(report, platform, "GE-GIT-001", gitContract);
+}
+function verifyContractCase(report, platform, id, expectedAssertions) {
   assert.equal(platform, "linux");
   assert.equal(report.platform, platform);
   assert.equal(report.profile, "all-contract");
@@ -167,14 +441,14 @@ export function verifyContractMarkdownCase(report, platform) {
   assert.equal(report.actualTests.passed, report.actualTests.total);
   assert.equal(report.actualTests.failed, 0);
   assert.equal(report.actualTests.pending, 0);
-  const matches = report.cases.filter((c) => c.id === "GE-DIF-009");
+  const matches = report.cases.filter((c) => c.id === id);
   assert.equal(matches.length, 1);
   const c = matches[0];
   assert.equal(c.level, "contract");
   assert.equal(c.platform, platform);
   assert.equal(c.result, "subchecks-passed");
-  assert.equal(c.assertions.length, markdownContract.length);
-  for (const [path, title] of markdownContract) {
+  assert.equal(c.assertions.length, expectedAssertions.length);
+  for (const [path, title] of expectedAssertions) {
     const a = c.assertions.filter((x) => x.path === path && x.title === title);
     assert.equal(a.length, 1, `Missing/duplicate contract: ${title}`);
     assert.equal(a[0].status, "passed");
@@ -200,8 +474,60 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     c.id === "GE-DIF-009" &&
     result.level === "contract" &&
     result.platform === "linux";
+  const rendererGit =
+    c.id === "GE-GIT-001" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractGit =
+    c.id === "GE-GIT-001" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererRepoGrid =
+    c.id === "GE-REP-003" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractRepoGrid =
+    c.id === "GE-REP-003" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererRepoPins =
+    c.id === "GE-REP-004" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractRepoPins =
+    c.id === "GE-REP-004" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererRepoNavigation =
+    c.id === "GE-REP-005" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractRepoNavigation =
+    c.id === "GE-REP-005" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererRepoIdentity =
+    c.id === "GE-REP-007" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractRepoIdentity =
+    c.id === "GE-REP-007" &&
+    result.level === "contract" &&
+    result.platform === "linux";
   assert.ok(
-    nativeGit || rendererMarkdown || contractMarkdown,
+    nativeGit ||
+      rendererMarkdown ||
+      contractMarkdown ||
+      rendererGit ||
+      contractGit ||
+      rendererRepoGrid ||
+      contractRepoGrid ||
+      rendererRepoPins ||
+      contractRepoPins ||
+      rendererRepoNavigation ||
+      contractRepoNavigation ||
+      rendererRepoIdentity ||
+      contractRepoIdentity,
     "Full Case admission contract not implemented",
   );
   assert.equal(
@@ -214,7 +540,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.evidence_file,
     nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/GE-DIF-009\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-007)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -298,6 +624,24 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)
     verifyRendererMarkdownCase(report, result.platform);
-  else verifyContractMarkdownCase(report, result.platform);
+  else if (contractMarkdown)
+    verifyContractMarkdownCase(report, result.platform);
+  else if (rendererGit) verifyRendererGitCase(report, result.platform);
+  else if (contractGit) verifyContractGitCase(report, result.platform);
+  else if (rendererRepoGrid)
+    verifyRendererRepoGridCase(report, result.platform);
+  else if (contractRepoGrid)
+    verifyContractRepoGridCase(report, result.platform);
+  else if (rendererRepoPins)
+    verifyRendererRepoPinsCase(report, result.platform);
+  else if (contractRepoPins)
+    verifyContractRepoPinsCase(report, result.platform);
+  else if (rendererRepoNavigation)
+    verifyRendererRepoNavigationCase(report, result.platform);
+  else if (contractRepoNavigation)
+    verifyContractRepoNavigationCase(report, result.platform);
+  else if (rendererRepoIdentity)
+    verifyRendererRepoIdentityCase(report, result.platform);
+  else verifyContractRepoIdentityCase(report, result.platform);
   return true;
 }

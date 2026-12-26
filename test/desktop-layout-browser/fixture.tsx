@@ -40,6 +40,8 @@ const page = params.get("page") ?? "mywork";
 const mode = params.get("layout") ?? "vertical";
 const docs = params.has("docs");
 const issueRoute = params.has("issue-route");
+const navDemo = params.has("repo-nav-demo");
+const reviewDemo = params.has("review-identity-demo");
 const settingsPanel =
   (
     [
@@ -110,8 +112,9 @@ if (params.has("activity")) {
   });
 }
 const store = useUiStore.getState();
-store.openRepo({ root: repos[0].path, name: repos[0].name });
-for (const item of rows.slice(0, 3)) {
+const startingRepo = reviewDemo ? repos.at(-1)! : navDemo ? repos[1] : repos[0];
+store.openRepo({ root: startingRepo.path, name: startingRepo.name });
+for (const item of navDemo || reviewDemo ? [] : rows.slice(0, 3)) {
   const repo = repos.find((candidate) => candidate.name === item.repoName)!;
   store.openPr({
     kind: "remote",
@@ -177,6 +180,13 @@ function Fixture() {
   const liveView = useUiStore((s) => s.view);
   const liveRepo = useUiStore((s) => s.repoPath);
   const liveTab = useUiStore((s) => s.repoTab);
+  const selectedDoc = useUiStore((s) =>
+    s.workDocuments.documents.find(
+      (d) =>
+        s.workDocuments.activeId ===
+        JSON.stringify([d.host.toLowerCase(), d.repoFullName, d.number]),
+    ),
+  );
   const selectedIssue = useUiStore((s) => s.selectedIssue);
   const issueOpened =
     issueRoute && liveView === "repo" && liveTab === "issues" && liveRepo;
@@ -251,7 +261,22 @@ function Fixture() {
                   ref={motionContent}
                   className={`gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip${layout.vertical ? " isolate" : ""}`}
                 >
-                  {issueOpened ? (
+                  {reviewDemo &&
+                  liveView === "repo" &&
+                  liveRepo &&
+                  selectedDoc ? (
+                    <div
+                      data-fixture-review-landing={liveRepo}
+                      data-fixture-review-url={selectedDoc.url}
+                      data-fixture-review-checkout={selectedDoc.repoPath}
+                    >
+                      Review opened: {selectedDoc.title}
+                    </div>
+                  ) : navDemo && liveView === "repo" && liveRepo ? (
+                    <div data-fixture-actual-repo-landing={liveRepo}>
+                      Checkout opened: {liveRepo}
+                    </div>
+                  ) : issueOpened ? (
                     <div
                       className="flex min-h-0 flex-1 gap-2 p-2"
                       data-fixture-issue-repository={issueOpened}

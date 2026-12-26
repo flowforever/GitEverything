@@ -759,7 +759,9 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/commit-form-disclosure.test.tsx",
-        "src/test/changes-context-menu.test.tsx"
+        "src/test/changes-context-menu.test.tsx",
+        "src/test/e2e-git-mutation-contract.test.tsx",
+        "test/apple-repo-browser/check.mjs"
       ],
       "verified_results": [
         {

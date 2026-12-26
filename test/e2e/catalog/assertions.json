@@ -47,6 +47,10 @@
         {
           "path": "src/test/repo-list-worktrees.test.tsx",
           "title": "temporarily opens matching collapsed folders for search, then restores folds; the persisted choice survives remount"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "keeps the repository search instructions accessible without adding visible toolbar text"
         }
       ]
     },
@@ -67,6 +71,18 @@
         {
           "path": "src/test/repo-list-worktrees.test.tsx",
           "title": "preserves filter navigation and the Shift-open main-workspace escape"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "offers Open in main workspace first on a hinted row's menu, acting on the right-clicked row"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "keeps repository search guidance out of layout while preserving keyboard entry"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "arrows and Enter traverse a hinted list"
         }
       ]
     },
@@ -543,6 +559,34 @@
         {
           "path": "src/test/repository-document-tabs.test.tsx",
           "title": "keeps case-distinct POSIX checkouts and their selections separate"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "opens a different project by its verified clone, not by the MR number alone"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "uses the selected default Review clone across projects"
+        },
+        {
+          "path": "src/test/review-mr-link-tabs.test.tsx",
+          "title": "passes only the canonical MR URL when resolving links from another configured host"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "requires the full web authority before connecting a manually picked checkout"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens the matching clone with a automatic code-review preference"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens the matching clone with a explicit code-review preference"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens the matching clone with a stale code-review preference"
         }
       ]
     },
@@ -567,6 +611,30 @@
         {
           "path": "src/test/changes-context-menu.test.tsx",
           "title": "B2: Stage counts the reachable rows and disables at none"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "Stage sends exact checkout and paths offline, invalidating only mutable local reads"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "Unstage sends exact checkout and paths offline, invalidating only mutable local reads"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "Stage and Unstage refetch exact index state while a second changed file remains unstaged"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "an in-flight Stage settles against its original checkout after a view switch"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "Commit awaits fresh working-tree status, returns exact SHA and defers local history refresh"
+        },
+        {
+          "path": "src/test/e2e-git-mutation-contract.test.tsx",
+          "title": "a refused Commit never claims success or invalidates another checkout"
         }
       ]
     },
@@ -1507,6 +1575,14 @@
         {
           "path": "src/test/repo-list-worktrees.test.tsx",
           "title": "keeps Pinned above recent activity and preserves both sections after pinning"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "pins once at the top in Grid, persists shared fold, retains edit status, filters and unpins"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "pins once at the top in List, persists shared fold, retains edit status, filters and unpins"
         }
       ]
     },

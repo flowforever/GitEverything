@@ -1,13 +1,19 @@
 // Exercise the production Tailwind stylesheet and real Base UI portal geometry
 // in Chromium; jsdom cannot detect viewport-height stretching or clipping.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import {
+  chromeTreeRss,
+  metricMap,
+  summarizeLayout,
+} from "../../scripts/e2e-performance-metrics.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -780,6 +786,202 @@ try {
       "actual-markdown-four-modes-exact-synthetic-sides-and-reload",
       layout + "/" + theme,
     );
+  }
+
+  // Optional baseline collection occurs only after every existing functional
+  // journey passes. No threshold or cross-run comparison is invented here:
+  // refactor verification must repeat the identical paired fixture on one
+  // runner, not compare noisy unrelated hosted machines.
+  const perfOutput = process.env.GE_REVIEW_PERF_OUTPUT;
+  if (perfOutput) {
+    assert.equal(process.platform, "linux");
+    const git = (...args) => {
+      const r = spawnSync("git", args, { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const version = await send("Browser.getVersion");
+    await send("Performance.enable", { timeDomain: "timeTicks" });
+    await send("Network.enable");
+    await send("Network.setCacheDisabled", { cacheDisabled: true });
+    await send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    const harness = createHash("sha256");
+    for (const name of [
+      "test/apple-review-browser/check-preferences.mjs",
+      "test/apple-review-browser/fixture.html",
+      "test/apple-review-browser/fixture.tsx",
+      "test/apple-review-browser/conversation-fixture-data.ts",
+      "scripts/e2e-performance-metrics.mjs",
+    ]) {
+      const bytes = await readFile(name);
+      harness.update(name).update("\0").update(bytes).update("\0");
+    }
+    const perf = {
+      schemaVersion: 1,
+      benchmarkRevision: 1,
+      pairedRunnerId: process.env.GE_PERF_PAIR_ID ?? null,
+      harnessSha256: harness.digest("hex"),
+      sourceSha: git("rev-parse", "HEAD"),
+      sourceTree: git("rev-parse", "HEAD^{tree}"),
+      sourceDirty: git("status", "--porcelain", "--untracked-files=all") !== "",
+      githubRunId: process.env.GITHUB_RUN_ID ?? null,
+      chrome: version.product,
+      machine: {
+        platform: os.platform(),
+        arch: os.arch(),
+        cpuModel: os.cpus()[0]?.model ?? "unknown",
+        logicalCpus: os.cpus().length,
+        totalMemoryBytes: os.totalmem(),
+        osRelease: os.release(),
+      },
+      scope:
+        "Real Chromium renderer navigation and 104-file synthetic MR fixture; cache-disabled warm browser process, CPU task time and aggregate chrome-tree RSS (shared pages counted), not native cold start or refactor comparison.",
+      cpuThrottleRate: 1,
+      cacheDisabled: true,
+      sampleCountPerLayout: process.env.GE_PERF_PAIR_ID ? 20 : 5,
+      idleWindowMs: 500,
+      percentile:
+        "nearest-rank empirical; P95 is max at five daily samples, rank 19 at 20 paired samples",
+      retainedHeapAfterGc: true,
+      layouts: {},
+    };
+    const origin = new URL(fixture).origin;
+    const metrics = async () => metricMap(await send("Performance.getMetrics"));
+    for (const [layout, width, height, theme] of [
+      ["vertical", 1440, 1000, "light"],
+      ["compact", 1024, 768, "dark"],
+      ["horizontal", 1440, 900, "light"],
+    ]) {
+      const samples = [];
+      for (let index = 0; index < perf.sampleCountPerLayout; index++) {
+        await send("Page.navigate", { url: "about:blank" });
+        await until(
+          () => evaluate('location.href === "about:blank"'),
+          "isolated perf reset",
+        );
+        // Fixture origin only; no user profile or external service.
+        await send("Storage.clearDataForOrigin", {
+          origin,
+          storageTypes: "local_storage",
+        });
+        await send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        const url =
+          fixture +
+          `?mode=design-diff&layout=${layout}&theme=${theme}&docs=1&prefs-demo=1&perf-sample=${index}`;
+        let start = performance.now();
+        await send("Page.navigate", { url });
+        await until(
+          () =>
+            evaluate(
+              `location.href===${JSON.stringify(url)}&&!!document.querySelector('button[aria-label="Full file"]')&&!!document.querySelector('tr[data-line]')`,
+            ),
+          "performance actual renderer controls",
+          30000,
+        );
+        const rendererReadyMs = performance.now() - start;
+        start = performance.now();
+        await evaluate(
+          `(()=>{const b=document.querySelector('button[aria-label="Continuous files"]'); if(!document.querySelector('.review-continuous-flow[data-follow-content="true"]'))b.click(); return true})()`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `!!document.querySelector('.review-continuous-flow[data-follow-content="true"]')`,
+            ),
+          "performance continuous mode",
+        );
+        await evaluate(
+          `(()=>{const b=document.querySelector('button[aria-label="Full file"]');if(b.getAttribute("aria-pressed")!=="true")b.click();return true})()`,
+        );
+        await until(
+          () =>
+            evaluate(
+              `document.querySelector('button[aria-label="Full file"]')?.getAttribute("aria-pressed")==="true"&&!!document.querySelector('[data-review-full-file-slot] tr[data-line]')`,
+            ),
+          "performance full comparison",
+        );
+        const fullFileReadyMs = performance.now() - start;
+        const initial = await evaluate(
+          `({reads:Number(document.documentElement.dataset.preferenceReads),mounted:document.querySelectorAll('[data-review-flow-body="true"]').length,total:document.querySelectorAll('[data-review-flow-path]').length})`,
+        );
+        assert.ok(
+          initial.total >= 100 && initial.mounted <= 10 && initial.reads <= 10,
+          JSON.stringify(initial),
+        );
+        // Sample settled idle and retained heap consistently; do not
+        // let garbage from earlier navigations dominate heap/DOM measurements.
+        await send("HeapProfiler.collectGarbage");
+        await delay(500);
+        const idleStart = await metrics();
+        await delay(perf.idleWindowMs);
+        const idleEnd = await metrics();
+        const idleTaskMs =
+          (idleEnd.TaskDuration - idleStart.TaskDuration) * 1000;
+        const wheel = await evaluate(
+          `(()=>{const host=document.querySelector('[data-mr-review-flow]');const target=[...host.children].find(n=>n.dataset.reviewFlowPath==="src/large/example-080.ts");const rect=host.getBoundingClientRect();return {x:rect.left+rect.width/2,y:rect.top+rect.height/2,deltaX:0,deltaY:target.getBoundingClientRect().top-rect.top-4}})()`,
+        );
+        const wheelStart = await metrics();
+        start = performance.now();
+        await send("Input.dispatchMouseEvent", {
+          type: "mouseWheel",
+          ...wheel,
+        });
+        await until(
+          () =>
+            evaluate(
+              `(()=>{const active=document.querySelector('[data-flow-current="true"]');const number=Number(active?.dataset.reviewFlowPath?.split("example-")[1]?.split(".")[0]);const host=document.querySelector('[data-mr-review-flow]');const viewport=host.getBoundingClientRect();return number>=30&&!!active&&!host.querySelector('[data-review-file-loading]')&&[...active.querySelectorAll('[data-review-full-file-slot] tr[data-line]')].some(row=>{const r=row.getBoundingClientRect();return r.top>=viewport.top&&r.bottom<=viewport.bottom;})})()`,
+            ),
+          "performance distant wheel actual visible rows",
+          15000,
+        );
+        const wheelReadyMs = performance.now() - start;
+        const wheelEnd = await metrics();
+        const counts = await evaluate(
+          `({reads:Number(document.documentElement.dataset.preferenceReads),mounted:document.querySelectorAll('[data-review-flow-body="true"]').length,current:document.querySelector('[data-flow-current="true"]')?.dataset.reviewFlowPath})`,
+        );
+        assert.ok(
+          counts.reads - initial.reads <= 10 && counts.mounted <= 10,
+          JSON.stringify(counts),
+        );
+        // Capture wheel CPU before explicit GC; measure retained JS/DOM
+        // after GC in both paired subjects rather than a random heap peak.
+        await send("HeapProfiler.collectGarbage");
+        const retained = await metrics();
+        const sample = {
+          index,
+          rendererReadyMs,
+          fullFileReadyMs,
+          wheelReadyMs,
+          idleTaskMs,
+          wheelTaskMs: (wheelEnd.TaskDuration - wheelStart.TaskDuration) * 1000,
+          wheelScriptMs:
+            (wheelEnd.ScriptDuration - wheelStart.ScriptDuration) * 1000,
+          heapBytes: retained.JSHeapUsedSize,
+          nodes: retained.Nodes,
+          rssBytes: chromeTreeRss(chrome.pid),
+          mountedBodies: counts.mounted,
+          comparisonReads: counts.reads,
+          landedPath: counts.current,
+        };
+        samples.push(sample);
+      }
+      perf.layouts[layout + "/" + theme] = {
+        viewport: { width, height },
+        samples,
+        statistics: summarizeLayout(samples),
+      };
+      console.log(
+        "renderer performance observations",
+        layout,
+        JSON.stringify(perf.layouts[layout + "/" + theme].statistics),
+      );
+    }
+    await writeFile(perfOutput, JSON.stringify(perf, null, 2) + "\n");
   }
 } finally {
   socket?.close();

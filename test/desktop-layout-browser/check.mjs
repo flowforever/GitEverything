@@ -1198,6 +1198,332 @@ try {
       layout + "/" + (palette ?? (dark ? "dark" : "light")) + "/" + width,
     );
   }
+  // Real pin/unpin via shared repository actions in Grid/List.
+  // Only the native settings store is replaced by an isolated persistent
+  // per-tab fixture; observe saved settings as well as the UI.
+  {
+    const url =
+      fixture +
+      "?page=repositories&layout=vertical&dark=0&folder-grid=1&pin-demo=1";
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelectorAll(".repositories-grid-card").length===24',
+        ),
+      "pin fixture Grid",
+    );
+    const target = "/Projects/api-gateway";
+    const pinState = (count, pinned) =>
+      evaluate(
+        '(()=>{const list=document.querySelector("#repo-list-listbox");if(!list)return false;const rows=[...list.querySelectorAll("[data-repo-path]")], matches=rows.filter(r=>r.dataset.repoPath===' +
+          JSON.stringify(target) +
+          '), group=list.querySelector("[data-pinned-group]");return rows.length===24 && new Set(rows.map(r=>r.dataset.repoPath)).size===24 && matches.length===1 && list.firstElementChild===group && group.querySelectorAll("[data-repo-path]").length===' +
+          count +
+          ' && Boolean(matches[0].closest("[data-pinned-group]"))===' +
+          pinned +
+          ";})()",
+      );
+    const savedState = (count, pinned) =>
+      evaluate(
+        '(()=>{const settings=JSON.parse(sessionStorage.getItem("fixture-repo-pin-settings-v1")||"null"), rows=settings?.recentRepos;return rows?.length===24 && new Set(rows.map(r=>r.path)).size===24 && rows.filter(r=>r.pinned===true).length===' +
+          count +
+          " && Boolean(rows.find(r=>r.path===" +
+          JSON.stringify(target) +
+          ")?.pinned)===" +
+          pinned +
+          ";})()",
+      );
+    async function choosePin(label) {
+      const rect = await evaluate(
+        '(()=>{const card=[...document.querySelectorAll("[data-repo-path]")].find(r=>r.dataset.repoPath===' +
+          JSON.stringify(target) +
+          ');const b=[...card.querySelectorAll("button")].find(n=>n.getAttribute("aria-label")==="Actions for api-gateway");b.scrollIntoView({block:"nearest"});const r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()',
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      await until(
+        () =>
+          evaluate(
+            '[...document.querySelectorAll("[role=menuitem]")].some(n=>n.innerText.trim()===' +
+              JSON.stringify(label) +
+              ")",
+          ),
+        label,
+      );
+      await evaluate(
+        '[...document.querySelectorAll("[role=menuitem]")].find(n=>n.innerText.trim()===' +
+          JSON.stringify(label) +
+          ").click()",
+      );
+      await until(
+        () => evaluate('!document.querySelector("[role=menu]")'),
+        "pin action menu closed",
+      );
+    }
+    assert.equal(await pinState(4, false), true);
+    await choosePin("Pin repository");
+    await until(() => pinState(5, true), "pin unique at top");
+    await until(() => savedState(5, true), "pin persisted settings");
+    await send("Page.navigate", { url: url + "&pin-reload=1" });
+    await until(() => pinState(5, true), "pin restored after reload");
+    await evaluate('document.querySelector("[aria-label=List]").click()');
+    await until(
+      () => evaluate('!!document.querySelector(".repositories-table-heading")'),
+      "pin in List",
+    );
+    assert.equal(await pinState(5, true), true);
+    await choosePin("Unpin repository");
+    await until(() => pinState(4, false), "unpin unique in original group");
+    await until(() => savedState(4, false), "unpin persisted settings");
+    await send("Page.navigate", { url: url + "&pin-reload=2" });
+    await until(() => pinState(4, false), "unpin restored after reload");
+    await evaluate('document.querySelector("[aria-label=Grid]").click()');
+    await until(
+      () =>
+        evaluate(
+          'document.querySelectorAll(".repositories-grid-card").length===24',
+        ),
+      "restore Grid after unpin",
+    );
+    assert.equal(await pinState(4, false), true);
+    evidence(
+      "GE-REP-004",
+      "actual-pin-unpin-settings-reload-grid-list",
+      "vertical/light",
+    );
+  }
+  // Real RepoList navigation, including the remembered linked checkout,
+  // the Shift+Enter main escape and the right-click menu main action.
+  // Assert both actual store landing and actual selected WorkDocumentBar tab.
+  for (const action of [
+    "enter-linked",
+    "shift-enter-main",
+    "context-menu-main",
+  ]) {
+    const url =
+      fixture +
+      "?page=repositories&layout=vertical&dark=0&folder-grid=1&repo-nav-demo=1&action=" +
+      action;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const main = "/Projects/orbit-ui",
+      linked = main + "/.worktrees/nav",
+      prior = "/Projects/api-gateway";
+    const locator = '[data-repo-path="/Projects/orbit-ui"] [role=option]';
+    await until(
+      () =>
+        evaluate(
+          "(()=>{const row=document.querySelector(" +
+            JSON.stringify(locator) +
+            ');if(!row)return false;const hint=document.getElementById(row.getAttribute("aria-describedby"));return !!hint && hint.textContent.includes("opens the main workspace") && row.querySelector(".repositories-branch")?.title.includes("Opens in worktree nav");})()',
+        ),
+      "verified remembered checkout hint",
+    );
+    await evaluate(
+      "document.querySelector(" + JSON.stringify(locator) + ").focus()",
+    );
+    assert.equal(
+      await evaluate(
+        'document.activeElement.closest("[data-repo-path]").dataset.repoPath',
+      ),
+      main,
+    );
+    if (action === "context-menu-main") {
+      const rect = await evaluate(
+        "(()=>{const r=document.activeElement.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()",
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "right",
+        clickCount: 1,
+        ...rect,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "right",
+        clickCount: 1,
+        ...rect,
+      });
+      await until(
+        () =>
+          evaluate(
+            '[...document.querySelectorAll("[role=menuitem]")].some(n=>n.innerText.trim()==="Open in main workspace")',
+          ),
+        "right click exact main escape",
+      );
+      assert.equal(
+        await evaluate(
+          '[...document.querySelectorAll("[role=menuitem]")].some(n=>n.innerText.trim()==="Copy repo path")',
+        ),
+        true,
+      );
+      await evaluate(
+        '[...document.querySelectorAll("[role=menuitem]")].find(n=>n.innerText.trim()==="Open in main workspace").click()',
+      );
+    } else {
+      const modifiers = action === "shift-enter-main" ? 8 : 0;
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        modifiers,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        modifiers,
+      });
+    }
+    const target = action === "enter-linked" ? linked : main;
+    const targetId = JSON.stringify(["repository", target]);
+    const priorId = JSON.stringify(["repository", prior]);
+    await until(
+      () =>
+        evaluate(
+          '(()=>{const landing=document.querySelector("[data-fixture-actual-repo-landing]");const tabs=[...document.querySelectorAll("[data-document-kind=repository]")];return landing?.dataset.fixtureActualRepoLanding===' +
+            JSON.stringify(target) +
+            " && tabs.length===2 && new Set(tabs.map(t=>t.dataset.workDocument)).size===2 && tabs.some(t=>t.dataset.workDocument===" +
+            JSON.stringify(priorId) +
+            ") && tabs.some(t=>t.dataset.workDocument===" +
+            JSON.stringify(targetId) +
+            ' && t.querySelector("[role=tab]")?.getAttribute("aria-selected")==="true");})()',
+        ),
+      "actual selected precise checkout tab: " + target,
+    );
+    evidence("GE-REP-005", "real-repo-grid-checkout-navigation", action);
+  }
+  // Same-name clone identity and Review default: actual My Work row click,
+  // exact live-origin proof through synthetic local Git, real selected MR tab.
+  for (const [mode, title, target, host, repoPath, authority] of [
+    [
+      "automatic",
+      "Identity primary review",
+      "/Fixture/first/repo",
+      "git.example.test",
+      "team-a/shared/repo",
+      "git.example.test",
+    ],
+    [
+      "explicit",
+      "Identity primary review",
+      "/Fixture/chosen/repo",
+      "git.example.test",
+      "team-a/shared/repo",
+      "git.example.test",
+    ],
+    [
+      "stale",
+      "Identity primary review",
+      "/Fixture/first/repo",
+      "git.example.test",
+      "team-a/shared/repo",
+      "git.example.test",
+    ],
+    [
+      "host",
+      "Identity alternate host review",
+      "/Fixture/other/repo",
+      "git.other.test",
+      "team-a/shared/repo",
+      "git.other.test",
+    ],
+    [
+      "namespace",
+      "Identity alternate namespace review",
+      "/Fixture/namespace/repo",
+      "git.example.test",
+      "team-b/shared/repo",
+      "git.example.test",
+    ],
+    [
+      "port",
+      "Identity alternate port review",
+      "/Fixture/port/repo",
+      "git.example.test",
+      "team-a/shared/repo",
+      "git.example.test:8443",
+    ],
+  ]) {
+    const url =
+      fixture +
+      "?page=mywork&layout=vertical&dark=0&review-identity-demo=" +
+      mode;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const titleExpr =
+      '[...document.querySelectorAll("button,span,a")].find(n=>n.textContent.trim()===' +
+      JSON.stringify(title) +
+      ")";
+    await until(
+      () =>
+        evaluate(
+          "location.href===" +
+            JSON.stringify(url) +
+            " && !!(" +
+            titleExpr +
+            ")",
+        ),
+      "My Work exact identity row " + title,
+    );
+    assert.equal(
+      await evaluate(
+        'document.querySelectorAll("[data-document-kind=mr]").length',
+      ),
+      0,
+    );
+    await evaluate("(" + titleExpr + ").click()");
+    const id = JSON.stringify([host, repoPath, 42]),
+      expectedUrl =
+        "https://" + authority + "/" + repoPath + "/-/merge_requests/42";
+    await until(
+      () =>
+        evaluate(
+          '(()=>{const landing=document.querySelector("[data-fixture-review-landing]"), tabs=[...document.querySelectorAll("[data-document-kind=mr]")];return landing?.dataset.fixtureReviewLanding===' +
+            JSON.stringify(target) +
+            " && landing.dataset.fixtureReviewCheckout===" +
+            JSON.stringify(target) +
+            " && landing.dataset.fixtureReviewUrl===" +
+            JSON.stringify(expectedUrl) +
+            " && tabs.length===1 && tabs[0].dataset.workDocument===" +
+            JSON.stringify(id) +
+            ' && tabs[0].querySelector("[role=tab]")?.getAttribute("aria-selected")==="true";})()',
+        ),
+      "exact selected MR clone " + mode,
+    );
+    evidence("GE-REP-007", "actual-mywork-review-clone-identity", mode);
+  }
   // My Works issue activation traverses the real store and issue panels,
   // with the selected issue deliberately absent from the first list page.
   for (const inList of [false, true]) {
@@ -2373,6 +2699,7 @@ try {
     ["mywork", "vertical", false, 1440, 900],
     ["repositories", "compact", true, 1024, 768],
     ["repositories", "vertical", false, 1440, 900],
+    ["repositories", "horizontal", false, 1440, 900],
     ["all-worktrees", "horizontal", false, 1440, 900],
   ]) {
     await send("Emulation.setDeviceMetricsOverride", {
@@ -2444,7 +2771,7 @@ try {
       );
       assert.ok(
         await evaluate(
-          `(() => {const e=${search};const h=document.getElementById(e.getAttribute("aria-describedby"));return h?.classList.contains("sr-only") && e.title.includes("Shift+Enter");})()`,
+          `(() => {const e=${search};const h=document.getElementById(e.getAttribute("aria-describedby"));return h?.classList.contains("sr-only") && h.getBoundingClientRect().width<=1 && h.getBoundingClientRect().height<=1 && e.title.includes("Shift+Enter");})()`,
         ),
         "keyboard hint remains in tooltip and accessible description",
       );

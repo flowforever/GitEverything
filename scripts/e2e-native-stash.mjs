@@ -1,0 +1,284 @@
+// Real native Stash/Apply/Pop and tracked Discard cancellation/confirmation.
+// Only a single synthetic tracked fixture file can be changed. No remote,
+// untracked deletion, or command-line implementation of operations under test.
+import assert from "node:assert/strict";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export function guardStashFixture({ repo, root, git }) {
+  assert.equal(
+    realpathSync(repo),
+    realpathSync(path.join(root, "FixtureCheckout")),
+  );
+  assert.equal(
+    realpathSync(path.join(repo, "e2e-file.txt")),
+    path.join(realpathSync(repo), "e2e-file.txt"),
+  );
+  assert.equal(git("remote"), "");
+  assert.equal(git("branch", "--show-current"), "main");
+  const status = git("status", "--porcelain");
+  assert.ok(
+    status === "" || status === "M e2e-file.txt",
+    "No writes outside the single tracked fixture",
+  );
+}
+
+export async function testNativeStash({
+  api,
+  dom,
+  until,
+  git,
+  repo,
+  out,
+  record,
+}) {
+  const root = path.join(process.env.GE_NATIVE_DIR, "home");
+  const guard = () => guardStashFixture({ repo, root, git });
+  const file = path.join(repo, "e2e-file.txt");
+  guard();
+  assert.equal(git("status", "--porcelain"), "");
+  assert.equal(git("stash", "list", "--format=%H"), "");
+  const head = git("rev-parse", "HEAD");
+  const index = git("write-tree");
+  const committed = readFileSync(file, "utf8");
+  const changed = committed + "\ne2e synthetic stash content\n";
+  assert.equal(git("show", "HEAD:e2e-file.txt"), committed.trimEnd());
+  const invariant = () => {
+    guard();
+    assert.equal(git("rev-parse", "HEAD"), head);
+    assert.equal(git("write-tree"), index);
+  };
+  const dirty = () => {
+    invariant();
+    assert.equal(readFileSync(file, "utf8"), changed);
+    assert.equal(git("status", "--porcelain"), "M e2e-file.txt");
+  };
+  const clean = () => {
+    invariant();
+    assert.equal(readFileSync(file, "utf8"), committed);
+    assert.equal(git("status", "--porcelain"), "");
+  };
+  const click = async (using, value) => {
+    // Real WebDriver element selection/click, not DOM-side state writes.
+    const id = await until(
+      async () => {
+        const result = await api("POST", "/element", { using, value });
+        return result?.["element-6066-11e4-a52e-4f735466cecf"];
+      },
+      "stash control " + value,
+      30000,
+    );
+    guard();
+    await api("POST", "/element/" + id + "/click", {});
+  };
+  const branch = '//button[@aria-expanded and normalize-space(.)="main"]';
+  const textButton = (name, scope = "") =>
+    click(
+      "xpath",
+      scope +
+        "//button[normalize-space(.)=" +
+        JSON.stringify(name) +
+        " and not(@disabled) and not(@aria-disabled='true')]",
+    );
+  const openBranchAction = async (name) => {
+    await click("xpath", branch);
+    await textButton(name);
+  };
+  const dialog = '[data-slot="dialog-content"][data-open]';
+  const confirmIn = (title, label) =>
+    textButton(
+      label,
+      "//*[@data-slot='dialog-content' and @data-open and .//*[normalize-space(.)=" +
+        JSON.stringify(title) +
+        "]]",
+    );
+  const hasTitle = (title) =>
+    dom(
+      `return [...document.querySelectorAll(${JSON.stringify(dialog)})].some(d => d.querySelector('[data-slot="dialog-title"]')?.textContent.trim() === ${JSON.stringify(title)})`,
+    );
+  const waitTitle = (title) =>
+    until(() => hasTitle(title), "actual confirmation " + title);
+  const awaitClosed = (title) =>
+    until(async () => !(await hasTitle(title)), "closed " + title);
+  const row = '[data-row="unstaged:e2e-file.txt"]';
+  const awaitDirtyRow = () =>
+    until(
+      () => dom(`return !!document.querySelector(${JSON.stringify(row)})`),
+      "watcher renders exact dirty row",
+      45000,
+    );
+  const awaitCleanRow = () =>
+    until(
+      () => dom(`return !document.querySelector(${JSON.stringify(row)})`),
+      "clean changes row cleared",
+      45000,
+    );
+  const shot = async (name) => {
+    const png = Buffer.from(await api("GET", "/screenshot"), "base64");
+    assert.ok(
+      png.length > 1000 &&
+        png
+          .subarray(0, 8)
+          .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    );
+    writeFileSync(path.join(out, name), png);
+  };
+
+  // Seed only ordinary synthetic unstaged content; the app watcher must load it.
+  writeFileSync(file, changed);
+  dirty();
+  await awaitDirtyRow();
+  const stashTitle = "Stash all changes?";
+  await openBranchAction("Stash all changes…");
+  await waitTitle(stashTitle);
+  await confirmIn(stashTitle, "Cancel");
+  await awaitClosed(stashTitle);
+  dirty();
+  assert.equal(git("stash", "list", "--format=%H"), "");
+
+  // Confirmation must be required before the first actual stash.
+  await openBranchAction("Stash all changes…");
+  await waitTitle(stashTitle);
+  await shot("native-stash-confirm.png");
+  dirty();
+  await confirmIn(stashTitle, "Stash changes");
+  const stash = await until(
+    () => {
+      const sha = git("stash", "list", "--format=%H");
+      return /^[a-f0-9]{40}$/.test(sha) && git("status", "--porcelain") === ""
+        ? sha
+        : null;
+    },
+    "actual stash object and clean checkout",
+    60000,
+  );
+  await awaitClosed(stashTitle);
+  clean();
+  assert.equal(git("rev-parse", stash + "^1"), head);
+  assert.equal(git("show", stash + ":e2e-file.txt"), changed.trimEnd());
+  await awaitCleanRow();
+  record(
+    "GE-GIT-004",
+    "actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file",
+    {
+      stash,
+      head,
+      index,
+      cancelPreserved: true,
+      stashContentExact: true,
+      headIndexUnchanged: true,
+    },
+  );
+
+  const openStashes = async () => {
+    await openBranchAction("View stashes (1)…");
+    await waitTitle("Stashes");
+    const sel = "[data-stash=" + JSON.stringify(stash + ":0") + "]";
+    await until(
+      () =>
+        dom(
+          `return document.querySelectorAll(${JSON.stringify(sel)}).length===1`,
+        ),
+      "exact stash SHA and slot",
+    );
+    await click("css selector", sel);
+  };
+  const closeStashes = async () => {
+    await click("css selector", dialog + ' button[data-slot="dialog-close"]');
+    await awaitClosed("Stashes");
+  };
+  await openStashes();
+  await shot("native-stash-exact-list.png");
+  await click("css selector", 'button[aria-label="Apply stash@{0}"]');
+  await waitTitle("Apply stash@{0}?");
+  clean();
+  assert.equal(git("stash", "list", "--format=%H"), stash);
+  await confirmIn("Apply stash@{0}?", "Apply stash");
+  await until(
+    () => readFileSync(file, "utf8") === changed,
+    "actual stash Apply content",
+    60000,
+  );
+  await awaitClosed("Apply stash@{0}?");
+  dirty();
+  assert.equal(git("stash", "list", "--format=%H"), stash);
+  await closeStashes();
+  await awaitDirtyRow();
+  record(
+    "GE-GIT-004",
+    "actual Apply restores tracked content and keeps exact stash object",
+    {
+      stash,
+      exactContent: true,
+      stashRetained: true,
+      headIndexUnchanged: true,
+    },
+  );
+
+  // Discard only the single modified *tracked* file in the disposable repo.
+  // Cancellation preserves bytes and stash; confirm restores the committed file.
+  const discard = async (withCancel) => {
+    const title = "Discard all changes?";
+    dirty();
+    if (withCancel) {
+      await openBranchAction("Discard all changes…");
+      await waitTitle(title);
+      await shot("native-discard-cancel-preview.png");
+      await confirmIn(title, "Cancel");
+      await awaitClosed(title);
+      dirty();
+      assert.equal(git("stash", "list", "--format=%H"), stash);
+    }
+    await openBranchAction("Discard all changes…");
+    await waitTitle(title);
+    dirty();
+    await confirmIn(title, "Discard all");
+    await until(
+      () => git("status", "--porcelain") === "",
+      "actual tracked Discard clean",
+      60000,
+    );
+    await awaitClosed(title);
+    clean();
+    await awaitCleanRow();
+  };
+  await discard(true);
+  assert.equal(git("stash", "list", "--format=%H"), stash);
+  record(
+    "GE-GIT-004",
+    "actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash",
+    {
+      stash,
+      cancelPreserved: true,
+      trackedRestored: true,
+      headIndexUnchanged: true,
+    },
+  );
+
+  await openStashes();
+  await click("css selector", 'button[aria-label="Pop stash@{0}"]');
+  await waitTitle("Pop stash@{0}?");
+  clean();
+  assert.equal(git("stash", "list", "--format=%H"), stash);
+  await confirmIn("Pop stash@{0}?", "Pop stash");
+  await until(
+    () =>
+      readFileSync(file, "utf8") === changed &&
+      git("stash", "list", "--format=%H") === "",
+    "actual Pop content and stack removed",
+    60000,
+  );
+  await awaitClosed("Pop stash@{0}?");
+  dirty();
+  await closeStashes();
+  await awaitDirtyRow();
+  record(
+    "GE-GIT-004",
+    "actual Pop restores exact content and removes only intended stash",
+    { stash, exactContent: true, stackEmpty: true, headIndexUnchanged: true },
+  );
+
+  // Restore clean fixture through real confirmed UI for following journeys.
+  await discard(false);
+  assert.equal(git("stash", "list", "--format=%H"), "");
+}

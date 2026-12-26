@@ -12,22 +12,25 @@ const norm = (p) =>
     : p.replace(/\/+$/, "");
 const tabId = (p) => JSON.stringify(["repository", norm(p)]);
 
-export async function testNativeWorktree({
-  api,
-  dom,
-  until,
-  git,
-  repo,
-  out,
-  record,
-}) {
+export async function testNativeWorktree(args) {
+  await testOneNativeWorktree(args, "dirty");
+  await testOneNativeWorktree(args, "clean");
+}
+
+async function testOneNativeWorktree(
+  { api, dom, until, git, repo, out, record },
+  mode,
+) {
+  assert.ok(["dirty", "clean"].includes(mode));
+  const clean = mode === "clean";
   const root = path.join(process.env.GE_NATIVE_DIR, "home");
   assert.equal(
     realpathSync(repo),
     realpathSync(path.join(root, "FixtureCheckout")),
   );
-  const linked = path.join(root, "FixtureLinked");
-  const branch = "e2e-native-linked";
+  const linkedName = clean ? "FixtureLinkedClean" : "FixtureLinked";
+  const linked = path.join(root, linkedName);
+  const branch = clean ? "e2e-native-linked-clean" : "e2e-native-linked";
   const dirty = path.join(linked, "e2e-dirty.txt");
   const dirtyText = "fixture dirty changes; removal confirmation test\n";
   assert.ok(!existsSync(linked));
@@ -90,7 +93,10 @@ export async function testNativeWorktree({
           .subarray(0, 8)
           .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
     );
-    writeFileSync(path.join(out, name), png);
+    writeFileSync(
+      path.join(out, clean ? name.replace(".png", "-clean.png") : name),
+      png,
+    );
   };
   const buttonForTab = (wanted) =>
     `return Array.from(document.querySelectorAll('[data-work-tab][role="tab"]')).find(b=>b.getAttribute('data-work-tab')===${JSON.stringify(wanted)})?.id??null`;
@@ -99,11 +105,34 @@ export async function testNativeWorktree({
       `return Array.from(document.querySelectorAll('[data-work-tab][role="tab"]')).some(b=>b.getAttribute('data-work-tab')===${JSON.stringify(wanted)}&&b.getAttribute('aria-selected')==='true')`,
     );
   assert.equal(await isActive(tabId(repo)), true);
-  await textButton("Worktrees");
+  if (
+    !(await dom("return Boolean(document.querySelector('.ge-worktrees-page'))"))
+  ) {
+    await textButton("Worktrees");
+  }
   await until(
     () => dom("return Boolean(document.querySelector('.ge-worktrees-page'))"),
     "actual Worktrees page",
   );
+  // The primary checkout must have a correctly disabled Remove action.
+  // Inspect its exact row and its actual accessible reason, never attempt it.
+  const primaryProtected = await until(
+    () =>
+      dom(`
+    const p = ${JSON.stringify(norm(repo))};
+    const row = Array.from(document.querySelectorAll("li.ge-worktree-row")).find(r => {
+      const b = r.querySelector("button[data-wt-page-path]");
+      const value = b?.getAttribute("data-wt-page-path");
+      if (!value) return false;
+      return ${process.platform === "win32" ? 'value.replace(/\\\\/g,"/").toLowerCase()' : "value"} === p;
+    });
+    const remove = Array.from(row?.querySelectorAll("button") ?? []).find(b => b.innerText.trim() === "Remove");
+    const reason = remove?.getAttribute("aria-describedby")?.split(/\\s+/).map(id => document.getElementById(id)?.textContent).join(" ");
+    return !!remove && (remove.disabled || remove.getAttribute("aria-disabled") === "true") && reason?.includes("The primary worktree can't be removed.");
+  `),
+    "primary Worktree removal protected",
+  );
+  assert.equal(primaryProtected, true);
   await textButton("New worktree");
   await until(
     () =>
@@ -144,10 +173,7 @@ export async function testNativeWorktree({
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
-  assert.equal(
-    realpathSync(linked),
-    realpathSync(path.join(root, "FixtureLinked")),
-  );
+  assert.equal(realpathSync(linked), realpathSync(path.join(root, linkedName)));
   assert.equal(linkedGit("branch", "--show-current"), branch);
   assert.equal(linkedGit("rev-parse", "HEAD"), head);
   assert.equal(linkedGit("status", "--porcelain"), "");
@@ -181,6 +207,35 @@ export async function testNativeWorktree({
     "exact linked row",
   );
   await shot("native-worktree-created.png");
+  if (clean) {
+    const search = '[aria-label="Search worktrees"]';
+    await type(search, branch);
+    await until(
+      () =>
+        dom(
+          `const rows = [...document.querySelectorAll("button[data-wt-page-path]")]; return rows.length === 1 && rows[0].getAttribute("data-wt-page-path") === ${JSON.stringify(rowPath)}`,
+        ),
+      "exact filtered clean Worktree row",
+    );
+    // A non-matching search must not retain stale rows.
+    await type(search, "no-matching-fixture-branch-20261227");
+    await until(
+      () =>
+        dom(
+          `return !document.querySelector("button[data-wt-page-path]") && document.querySelector(".ge-worktrees-page").innerText.includes("No matching worktrees.")`,
+        ),
+      "no phantom Worktree matches",
+    );
+    const searchId = await element("css selector", search);
+    await api("POST", "/element/" + searchId + "/clear", {});
+    await until(
+      () =>
+        dom(
+          `return document.querySelector(${JSON.stringify(search)}).value === "" && Array.from(document.querySelectorAll("button[data-wt-page-path]")).some(b => b.getAttribute("data-wt-page-path") === ${JSON.stringify(rowPath)})`,
+        ),
+      "cleared Worktree search restores exact row",
+    );
+  }
   await click(
     "css selector",
     "button[data-wt-page-path=" + JSON.stringify(rowPath) + "]",
@@ -190,16 +245,20 @@ export async function testNativeWorktree({
     "exact linked Repository tab active",
   );
   await shot("native-worktree-opened.png");
-  record(
-    "GE-WT-001",
-    "real GUI creates worktree on exact branch, opens exact checkout tab",
-    { branch, head, mainIndexUnchanged: true, linkedHeadVerified: true },
-  );
+  if (!clean)
+    record(
+      "GE-WT-001",
+      "real GUI creates worktree on exact branch, opens exact checkout tab",
+      { branch, head, mainIndexUnchanged: true, linkedHeadVerified: true },
+    );
 
   // Only inside this verified new linked path, create synthetic dirty data.
   assert.ok(!existsSync(dirty));
-  writeFileSync(dirty, dirtyText, { flag: "wx" });
-  assert.equal(linkedGit("status", "--porcelain"), "?? e2e-dirty.txt");
+  if (!clean) writeFileSync(dirty, dirtyText, { flag: "wx" });
+  assert.equal(
+    linkedGit("status", "--porcelain"),
+    clean ? "" : "?? e2e-dirty.txt",
+  );
   const origTab = await until(
     () => dom(buttonForTab(tabId(repo))),
     "exact original repo tab",
@@ -228,35 +287,54 @@ export async function testNativeWorktree({
         ),
       "dirty exact-file removal preview",
     );
-  await remove();
-  await preview();
-  await shot("native-worktree-remove-preview.png");
-  await textButton("Cancel", dialog);
-  await until(
-    () =>
-      dom(
-        "return !document.querySelector('[data-slot=\"dialog-content\"][data-open]')",
-      ),
-    "Cancel closes dirty preview",
-  );
-  assert.equal(readFileSync(dirty, "utf8"), dirtyText);
-  assert.equal(linkedGit("status", "--porcelain"), "?? e2e-dirty.txt");
-  assert.equal(
-    git("worktree", "list", "--porcelain")
-      .split(/\r?\n/)
-      .filter((l) => l.startsWith("worktree ")).length,
-    2,
-  );
-  // Reopen and explicitly confirm the force removal of only OUR test checkout.
-  await remove();
-  await preview();
-  assert.equal(
-    realpathSync(linked),
-    realpathSync(path.join(root, "FixtureLinked")),
-  );
-  assert.equal(git("rev-parse", "HEAD"), head);
-  assert.equal(linkedGit("branch", "--show-current"), branch);
-  await textButton("Force remove", dialog);
+  if (clean) {
+    await remove();
+    await until(
+      () =>
+        dom(
+          `const dlg = document.querySelector('[data-slot="dialog-content"][data-open]'); const remove = Array.from(dlg?.querySelectorAll("button") ?? []).find(b => b.innerText.trim() === "Remove worktree"); return !!remove && !remove.disabled && remove.getAttribute("aria-disabled") !== "true" && !dlg.querySelector('[aria-label="Files with uncommitted changes"]') && !dlg.innerText.includes("Checking for uncommitted changes")`,
+        ),
+      "actual verified clean removal preview",
+    );
+    await shot("native-worktree-remove-preview.png");
+    assert.equal(
+      realpathSync(linked),
+      realpathSync(path.join(root, linkedName)),
+    );
+    assert.equal(linkedGit("status", "--porcelain"), "");
+    assert.equal(git("rev-parse", "HEAD"), head);
+    await textButton("Remove worktree", dialog);
+  } else {
+    await remove();
+    await preview();
+    await shot("native-worktree-remove-preview.png");
+    await textButton("Cancel", dialog);
+    await until(
+      () =>
+        dom(
+          "return !document.querySelector('[data-slot=\"dialog-content\"][data-open]')",
+        ),
+      "Cancel closes dirty preview",
+    );
+    assert.equal(readFileSync(dirty, "utf8"), dirtyText);
+    assert.equal(linkedGit("status", "--porcelain"), "?? e2e-dirty.txt");
+    assert.equal(
+      git("worktree", "list", "--porcelain")
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith("worktree ")).length,
+      2,
+    );
+    // Reopen and explicitly confirm the force removal of only OUR test checkout.
+    await remove();
+    await preview();
+    assert.equal(
+      realpathSync(linked),
+      realpathSync(path.join(root, linkedName)),
+    );
+    assert.equal(git("rev-parse", "HEAD"), head);
+    assert.equal(linkedGit("branch", "--show-current"), branch);
+    await textButton("Force remove", dialog);
+  }
   await until(
     () =>
       !existsSync(linked) &&
@@ -284,9 +362,20 @@ export async function testNativeWorktree({
   await shot("native-worktree-removed.png");
   record(
     "GE-WT-002",
-    "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+    clean
+      ? "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled"
+      : "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
     {
-      cancelPreservedDirtyFile: true,
+      ...(clean
+        ? {
+            primaryRemovalDisabled: true,
+            cleanPreviewVerified: true,
+            branchBeforeRemoval: branch,
+            repoSearchExact: true,
+            noPhantomSearchMatch: true,
+            searchClearRestored: true,
+          }
+        : { cancelPreservedDirtyFile: true }),
       mainHeadUnchanged: true,
       mainIndexUnchanged: true,
       branchRetained: true,

@@ -317,6 +317,157 @@ try {
       }
     }
   }
+  // A distinct isolated navigation exercises actual Stage/Unstage/Commit
+  // controls. Only fixture transport responses are synthetic; not React
+  // state mutations or manufactured DOM. CDP sends real mouse and key input.
+  for (const [width, palette] of [
+    [1440, "light"],
+    [1024, "dark"],
+  ]) {
+    const url =
+      fixture +
+      "?mode=changes&git-mutation=1&palette=" +
+      palette +
+      (palette === "dark" ? "&dark=1" : "");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const target = "src/navigation/resolve.ts";
+    const other = "src/navigation/source-map.ts";
+    const selector = (state, name) =>
+      "[data-row=" + JSON.stringify(state + ":" + name) + "]";
+    const row = (state, name) =>
+      `!!document.querySelector(${JSON.stringify(selector(state, name))})`;
+    const trace = () =>
+      evaluate(
+        'JSON.parse(document.documentElement.dataset.fixtureGitMutations ?? "[]")',
+      );
+    const checkTrace = async (commands) => {
+      const observed = await trace();
+      assert.deepEqual(
+        observed.map((x) => x.command),
+        commands,
+      );
+      for (const entry of observed) {
+        assert.equal(
+          entry.payload.repoPath,
+          "/synthetic/orbit-ui/.worktrees/nav",
+        );
+        if (entry.command !== "git_commit")
+          assert.deepEqual(entry.payload.paths, [":(literal)" + target]);
+      }
+      return observed;
+    };
+    const actualClick = async (css, text) => {
+      const point = await until(
+        () =>
+          evaluate(`(() => {
+        const nodes = [...document.querySelectorAll(${JSON.stringify(css)})];
+        const elem = nodes.find(e => ${text ? "e.innerText.trim() === " + JSON.stringify(text) : "true"} && !e.disabled && e.getAttribute("aria-disabled") !== "true");
+        if(!elem) return null;
+        elem.scrollIntoView({block:"nearest",inline:"nearest"});
+        const r=elem.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return r.width>0 && r.height>0 && hit && elem.contains(hit) ? {x,y} : null;
+      })()`),
+        "visible actionable " + css + (text || ""),
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...point,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...point,
+      });
+    };
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)}&&${row("unstaged", target)}&&${row("unstaged", other)}`,
+        ),
+      "both actual changed files",
+    );
+    await checkTrace([]);
+    await actualClick(selector("unstaged", target));
+    await actualClick(
+      "button[aria-label=" + JSON.stringify("Stage " + target) + "]",
+    );
+    await until(
+      () =>
+        evaluate(
+          `${row("staged", target)}&&! ${row("unstaged", target)}&&${row("unstaged", other)}`,
+        ),
+      "correct staged row and untouched second file",
+    );
+    await checkTrace(["git_stage"]);
+    await actualClick(selector("staged", target));
+    await actualClick(
+      "button[aria-label=" + JSON.stringify("Unstage " + target) + "]",
+    );
+    await until(
+      () =>
+        evaluate(
+          `${row("unstaged", target)}&&!${row("staged", target)}&&${row("unstaged", other)}`,
+        ),
+      "correct restored unstaged row",
+    );
+    await checkTrace(["git_stage", "git_unstage"]);
+    await actualClick(selector("unstaged", target));
+    await actualClick(
+      "button[aria-label=" + JSON.stringify("Stage " + target) + "]",
+    );
+    await until(() => evaluate(row("staged", target)), "exact restaged row");
+    const form = 'section[aria-label="Commit form"]';
+    await actualClick(form + ' button[aria-label="Commit"]');
+    const title = form + ' input[placeholder="Commit title"]';
+    await actualClick(title);
+    await send("Input.insertText", { text: "E2E fixture commit" });
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(title)})?.value==="E2E fixture commit"`,
+        ),
+      "actual commit title entered",
+    );
+    await checkTrace(["git_stage", "git_unstage", "git_stage"]);
+    await actualClick(form + " button", "Commit (1) to feat/nav");
+    await until(
+      () =>
+        evaluate(
+          `!${row("staged", target)}&&!${row("unstaged", target)}&&${row("unstaged", other)}&&document.querySelector(${JSON.stringify(title)})?.value===""`,
+        ),
+      "actual committed file removed while unrelated file remains and draft clears",
+    );
+    const committedTrace = await checkTrace([
+      "git_stage",
+      "git_unstage",
+      "git_stage",
+      "git_commit",
+    ]);
+    assert.deepEqual(committedTrace[3].payload, {
+      repoPath: "/synthetic/orbit-ui/.worktrees/nav",
+      title: "E2E fixture commit",
+      body: null,
+      amend: false,
+      expectedHead: null,
+      expectedBranch: null,
+    });
+    evidence(
+      "GE-GIT-001",
+      "real-renderer-stage-unstage-commit-exact-wire-unrelated-file",
+      width + "/" + palette,
+    );
+  }
   const output = process.env.APPLE_REPO_SCREENSHOT_DIR;
   if (output) await mkdir(output, { recursive: true });
   const expected = {

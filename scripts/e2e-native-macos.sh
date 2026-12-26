@@ -71,7 +71,7 @@ printf '%s\n' "$GE_NATIVE_WEBVIEW_ID" > "$GE_E2E_OUTPUT_DIR/test-webview-id.txt"
 )
 python3 scripts/e2e-prepare-embedded.py verify "$overlay" "$GE_E2E_OUTPUT_DIR"
 shasum -a 256 "$GE_NATIVE_BIN" > "$GE_E2E_OUTPUT_DIR/test-binary-sha256.txt"
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
 git -C "$GE_NATIVE_REPO" init -b main
 git -C "$GE_NATIVE_REPO" config user.name 'GitEverything Test'
 git -C "$GE_NATIVE_REPO" config user.email test@example.invalid

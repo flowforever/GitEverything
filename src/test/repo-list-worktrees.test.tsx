@@ -434,6 +434,36 @@ it("temporarily opens matching collapsed folders for search, then restores folds
   );
 });
 
+it("keeps the repository search instructions accessible without adding visible toolbar text", async () => {
+  const { user } = show(true, true);
+  const input = screen.getByRole("combobox", { name: "Filter repositories" });
+  const hintId = input.getAttribute("aria-describedby");
+  expect(hintId).toBeTruthy();
+  const hint = document.getElementById(hintId!);
+  const instructions =
+    "Enter opens the selected checkout. Shift+Enter opens the main workspace.";
+  expect(hint).toHaveClass("sr-only");
+  expect(hint).toHaveTextContent(instructions);
+  expect(input).toHaveAttribute("title", instructions);
+  expect(
+    screen
+      .getAllByText(instructions, { exact: true })
+      .every(
+        (node) =>
+          node.classList.contains("sr-only") ||
+          node.closest(".repositories-grid-footer") !== null,
+      ),
+  ).toBe(true);
+  await user.type(input, "alpha");
+  expect(option("alpha")).toBeVisible();
+  expect(screen.queryByRole("option", { name: /bravo/ })).toBeNull();
+  expect(input).toHaveAttribute("aria-describedby", hintId);
+  expect(hint).toHaveClass("sr-only");
+  await user.clear(input);
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(input).toHaveAttribute("aria-describedby", hintId);
+});
+
 it.each(["Grid", "List"] as const)(
   "pins once at the top in %s, persists shared fold, retains edit status, filters and unpins",
   async (layout) => {

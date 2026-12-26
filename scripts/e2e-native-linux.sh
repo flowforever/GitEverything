@@ -56,7 +56,7 @@ test -x src-tauri/target/release/gitdesktop
 cp src-tauri/target/release/gitdesktop "$GE_NATIVE_DIR/gitdesktop"
 export GE_NATIVE_REPO="$GE_NATIVE_DIR/home/FixtureCheckout"
 export GE_NATIVE_BIN="$GE_NATIVE_DIR/gitdesktop"
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
 git -C "$GE_NATIVE_REPO" init -b main
 git -C "$GE_NATIVE_REPO" config user.name "GitEverything Test"
 git -C "$GE_NATIVE_REPO" config user.email "test@example.invalid"

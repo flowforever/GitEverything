@@ -26,7 +26,7 @@ cleanup(){
 trap cleanup EXIT
 mkdir "$root/install" "$mount" "$repo"
 mkdir -p "$profile"; owns_profile=true
-export GD_SETTINGS_DIR="$profile" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export GD_SETTINGS_DIR="$profile" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
 export GE_PACKAGE_REPO="$repo" GE_PACKAGE_PROFILE="$profile"
 git -C "$repo" init -b main
 git -C "$repo" -c user.name='GitEverything Test' -c user.email=test@example.invalid -c commit.gpgsign=false commit --allow-empty -m 'fixture baseline'
@@ -35,6 +35,7 @@ import json,os,pathlib
 p=pathlib.Path(os.environ["GE_PACKAGE_PROFILE"])/"settings.json"
 p.write_text(json.dumps({"settings":{"recentRepos":[{"path":os.environ["GE_PACKAGE_REPO"],"name":"FixtureRepo","lastOpenedAt":"2026-12-25T00:00:00Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}))
 PY
+python3 scripts/e2e-packaged-profile.py seed "$root" "$profile" "$repo" "$out"
 cat > "$root/window.swift" <<'SWIFT'
 import Foundation
 import CoreGraphics
@@ -54,7 +55,14 @@ SWIFT
 swiftc "$root/window.swift" -o "$root/window"
 { sw_vers; uname -m; } > "$out/runner-platform.txt"
 asset=GitDesktop-Flowforever-macos-universal.dmg
-for version in 0.15.110 0.15.111; do
+for phase in old upgrade rollback; do
+  case "$phase" in old|rollback) version=0.15.110;; upgrade) version=0.15.111;; esac
+  label="$version"; test "$phase" != rollback || label="rollback-$version"
+  launch_app="$app"
+  if test "$phase" = rollback; then
+    launch_app="$root/previous.app"
+    test -d "$launch_app"
+  else
   test -f "$GE_PACKAGED_DIR/$version/$asset"
   hdiutil attach "$GE_PACKAGED_DIR/$version/$asset" -nobrowse -readonly -mountpoint "$mount" > "$out/mount-$version.log"
   mounted=true
@@ -63,13 +71,15 @@ for version in 0.15.110 0.15.111; do
   ditto "$mount/GitEverything.app" "$app"
   hdiutil detach "$mount" >> "$out/mount-$version.log"
   mounted=false
-  info="$app/Contents/Info.plist"
+  fi
+  info="$launch_app/Contents/Info.plist"
   test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$info")" = "$version"
   binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$info")
   test "$binary" = gitdesktop-flowforever
-  codesign --verify --deep --strict "$app" > "$out/codesign-$version.log" 2>&1
+  codesign --verify --deep --strict "$launch_app" > "$out/codesign-$label.log" 2>&1
   # Only this exact copied bundle; real app executable, no embedded driver.
-  "$app/Contents/MacOS/$binary" > "$out/app-$version.log" 2>&1 & app_pid=$!
+  launch_stamp=$(python3 scripts/e2e-packaged-performance.py stamp)
+  "$launch_app/Contents/MacOS/$binary" > "$out/app-$label.log" 2>&1 & app_pid=$!
   visible=""
   for _ in $(seq 1 120); do
     kill -0 "$app_pid" 2>/dev/null || { echo 'Copied app exited early'; exit 1; }
@@ -78,18 +88,22 @@ for version in 0.15.110 0.15.111; do
     sleep .25
   done
   test -n "$visible" || { echo 'No visible window of exact copied app'; exit 1; }
+  visible_stamp="$out/window-identity-$label.json"
+  python3 scripts/e2e-packaged-performance.py visible "$app_pid" "$visible_stamp"
   sleep 15
   kill -0 "$app_pid"
   test "$("$root/window" "$app_pid")" = "$visible"
+  python3 scripts/e2e-packaged-performance.py measure "$app_pid" "$launch_stamp" "$visible_stamp" "$phase" "$version" "$out/package-performance-$label.json"
   # No security permissions changes: missing screenshot support is a failure.
-  screencapture -x -l "$visible" "$out/copied-app-$version.png"
-  test -s "$out/copied-app-$version.png"
+  screencapture -x -l "$visible" "$out/copied-app-$label.png"
+  test -s "$out/copied-app-$label.png"
   kill -TERM "$app_pid"
   for _ in $(seq 1 40); do if ! kill -0 "$app_pid" 2>/dev/null; then break; fi; sleep .25; done
   if kill -0 "$app_pid" 2>/dev/null; then echo 'Fixture app did not terminate'; exit 1; fi
   wait "$app_pid" 2>/dev/null || true
   app_pid=""
-  python3 - "$version" <<'PY'
+  python3 scripts/e2e-packaged-profile.py verify "$root" "$profile" "$repo" "$out" "$phase"
+  python3 - "$label" <<'PY'
 import json,os,pathlib,sys
 p=pathlib.Path(os.environ["GE_PACKAGE_PROFILE"])/"settings.json"
 s=json.loads(p.read_text())["settings"]
@@ -103,5 +117,5 @@ test ! -e "$app"
 python3 - <<'PY'
 import json,os,pathlib
 p=pathlib.Path(os.environ["GE_E2E_OUTPUT_DIR"],"packaged-macos-evidence.json")
-p.write_text(json.dumps({"schemaVersion":1,"sourceSha":os.environ["GITHUB_SHA"],"githubRunId":os.environ["GITHUB_RUN_ID"],"platform":"macos","layer":"packaged","scope":"actual DMG mount/copy/replacement and native window startup; seeded profile retained. Local codesign integrity, not Gatekeeper/notarization, actual updater or physical proof.","checks":[{"id":"GE-NAT-004","name":"real published DMG versions copied/replaced, visible window and removal","result":"passed"},{"id":"GE-NAT-006","name":"seeded synthetic profile retained across copied bundle replacement","result":"passed"}]},indent=2))
+p.write_text(json.dumps({"schemaVersion":1,"sourceSha":os.environ["GITHUB_SHA"],"githubRunId":os.environ["GITHUB_RUN_ID"],"platform":"macos","layer":"packaged","scope":"actual DMG mount/copy/replacement and native window startup; seeded profile retained across two versions and actual old bundle rollback launch. Local codesign integrity, not Gatekeeper/notarization, actual updater or physical proof.","checks":[{"id":"GE-NAT-004","name":"real published DMG versions copied/replaced, visible window and removal","result":"passed"},{"id":"GE-NAT-006","name":"seeded synthetic profile retained across copied bundle replacement","result":"passed"},{"id":"GE-NAT-006","name":"actual old bundle launches after upgrade with exact synthetic Watch, Review, Session and preference data preserved on disk","result":"passed"}]},indent=2))
 PY

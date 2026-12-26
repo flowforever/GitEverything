@@ -20,6 +20,8 @@ export const repos = ["orbit-ui", "api-gateway", "design-system"].map(
     pinned:
       new URLSearchParams(location.search).has("folder-grid") &&
       name === "orbit-ui",
+    reviewOrigin: undefined as string | undefined,
+    reviewDefaultFor: undefined as string | undefined,
     lastOpenedAt: new Date().toISOString(),
   }),
 );
@@ -102,8 +104,138 @@ export const rows: MyWorkItem[] = [
   url: `https://git.example.test/demo/${name}/-/merge_requests/${n}`,
 }));
 const request = new URLSearchParams(location.search);
+const reviewMode = request.get("review-identity-demo");
+const reviewDemo = reviewMode !== null;
+const reviewOrigin = (authority: string, path: string) =>
+  JSON.stringify([authority, path]);
+const primaryHost = "git.example.test",
+  otherHost = "git.other.test",
+  primaryPath = "team-a/shared/repo",
+  otherPath = "team-b/shared/repo";
+const cloneMeta = [
+  {
+    path: "/Fixture/first/repo",
+    host: primaryHost,
+    authority: primaryHost,
+    origin: primaryPath,
+  },
+  {
+    path: "/Fixture/chosen/repo",
+    host: primaryHost,
+    authority: primaryHost,
+    origin: primaryPath,
+  },
+  {
+    path: "/Fixture/port/repo",
+    host: primaryHost,
+    authority: primaryHost + ":8443",
+    origin: primaryPath,
+  },
+  {
+    path: "/Fixture/other/repo",
+    host: otherHost,
+    authority: otherHost,
+    origin: primaryPath,
+  },
+  {
+    path: "/Fixture/namespace/repo",
+    host: primaryHost,
+    authority: primaryHost,
+    origin: otherPath,
+  },
+  {
+    path: "/Fixture/prior",
+    host: primaryHost,
+    authority: primaryHost,
+    origin: "team-a/shared/prior",
+  },
+];
+if (reviewDemo) {
+  const old = repos[0];
+  repos.splice(
+    0,
+    repos.length,
+    ...cloneMeta.map((m, index) => ({
+      ...old,
+      path: m.path,
+      name: index === 5 ? "prior" : "repo",
+      repoName: index === 5 ? "prior" : "repo",
+      owner: "shared",
+      host: m.host,
+      pinned: false,
+      reviewOrigin: reviewOrigin(m.authority, m.origin),
+      reviewDefaultFor:
+        index === 1 && reviewMode !== "automatic"
+          ? reviewOrigin(m.authority, m.origin)
+          : undefined,
+    })),
+  );
+  const original = rows[0];
+  const reviewRow = (
+    title: string,
+    host: string,
+    authority: string,
+    repoFullName: string,
+  ): MyWorkItem => ({
+    ...original,
+    title,
+    host,
+    repoFullName,
+    repoOwner: "shared",
+    repoName: "repo",
+    number: 42,
+    authorLogin: host === otherHost ? "maya.chen" : "alex.lee",
+    url: "https://" + authority + "/" + repoFullName + "/-/merge_requests/42",
+  });
+  rows.splice(
+    0,
+    rows.length,
+    reviewRow("Identity primary review", primaryHost, primaryHost, primaryPath),
+    reviewRow(
+      "Identity alternate host review",
+      otherHost,
+      otherHost,
+      primaryPath,
+    ),
+    reviewRow(
+      "Identity alternate namespace review",
+      primaryHost,
+      primaryHost,
+      otherPath,
+    ),
+    ...(reviewMode === "port"
+      ? [
+          reviewRow(
+            "Identity alternate port review",
+            primaryHost,
+            primaryHost + ":8443",
+            primaryPath,
+          ),
+        ]
+      : []),
+  );
+}
 const aggregate = request.has("aggregate");
 const watchDemo = request.has("watch");
+const pinDemo = request.has("pin-demo") && request.has("folder-grid");
+const navDemo = request.has("repo-nav-demo") && request.has("folder-grid");
+const navMain = "/Projects/orbit-ui";
+const navLinked = "/Projects/orbit-ui/.worktrees/nav";
+const navIdentity = "/Projects/orbit-ui/.git";
+const navLastCheckout = new Map<string, unknown>([
+  [navIdentity, { path: navLinked, mainPath: navMain, at: Date.now() - 1000 }],
+]);
+const pinStoreKey = "fixture-repo-pin-settings-v1";
+const storedPinSettings = pinDemo ? sessionStorage.getItem(pinStoreKey) : null;
+if (storedPinSettings) {
+  const saved = JSON.parse(storedPinSettings) as {
+    recentRepos: { path: string; pinned?: boolean }[];
+  };
+  for (const repo of repos)
+    repo.pinned =
+      saved.recentRepos.find((savedRepo) => savedRepo.path === repo.path)
+        ?.pinned === true;
+}
 const watchStoreKey =
   "fixture-watch-settings-" + request.get("layout") + "-" + request.get("dark");
 const storedWatchSettings = watchDemo
@@ -222,12 +354,14 @@ const docs = new URLSearchParams(location.search).has("docs");
 // Documentation fixture only: the actual About and Automations components
 // use native-plugin reads, so provide an isolated, synthetic example rather
 // than access a real installed app, config file, updater or account.
-if (docs || watchDemo) {
+if (docs || watchDemo || pinDemo || navDemo) {
   // mockIPC installs the native invoke bridge, but Tauri's isTauri() also
   // checks the runtime marker that is absent from Chromium. About needs the
   // actual stable updater provider to see the synthetic native environment.
   if (
     watchDemo ||
+    pinDemo ||
+    navDemo ||
     new URLSearchParams(location.search).get("panel") === "about"
   ) {
     Object.defineProperty(globalThis, "isTauri", {
@@ -238,7 +372,34 @@ if (docs || watchDemo) {
   mockWindows("main");
   mockIPC(
     async (command, args) => {
-      if (command === "plugin:store|load") return 1;
+      if (command === "plugin:store|load") {
+        const path = (args as { path?: string })?.path;
+        if (navDemo && path === "last-checkout.json") return 2;
+        return 1;
+      }
+      if (navDemo && (args as { rid?: number })?.rid === 2) {
+        const entry = args as { key: string; value: unknown };
+        if (command === "plugin:store|entries") return [...navLastCheckout];
+        if (command === "plugin:store|get")
+          return [
+            navLastCheckout.get(entry.key) ?? null,
+            navLastCheckout.has(entry.key),
+          ];
+        if (command === "plugin:store|set") {
+          navLastCheckout.set(entry.key, entry.value);
+          return undefined;
+        }
+        if (command === "plugin:store|delete")
+          return navLastCheckout.delete(entry.key);
+        if (
+          command === "plugin:store|reload" ||
+          command === "plugin:store|save"
+        )
+          return undefined;
+        throw new Error(
+          "Unsupported isolated last-checkout store command: " + command,
+        );
+      }
       if (command === "plugin:store|get") {
         const key = (args as { key?: string })?.key;
         if (
@@ -257,27 +418,37 @@ if (docs || watchDemo) {
         if (key === "config") return [EMPTY_AUTOMATIONS_V2, true];
         return [null, false];
       }
-      if (command === "plugin:store|entries" && watchDemo)
+      if (
+        command === "plugin:store|entries" &&
+        (watchDemo || pinDemo || navDemo)
+      )
         return [["settings", fixtureSettings]];
       if (command === "plugin:store|reload") {
-        if (watchDemo) {
-          const saved = sessionStorage.getItem(watchStoreKey);
+        if (watchDemo || pinDemo) {
+          const saved = sessionStorage.getItem(
+            pinDemo ? pinStoreKey : watchStoreKey,
+          );
           if (saved) fixtureSettings = JSON.parse(saved);
         }
         return undefined;
       }
       if (command === "plugin:store|save") {
-        if (watchDemo)
+        if (watchDemo || pinDemo)
           sessionStorage.setItem(
-            watchStoreKey,
+            pinDemo ? pinStoreKey : watchStoreKey,
             JSON.stringify(fixtureSettings),
           );
         return undefined;
       }
-      if (command === "plugin:store|set" && watchDemo) {
+      if (command === "plugin:store|set" && (watchDemo || pinDemo || navDemo)) {
         const entry = args as { key: string; value: typeof fixtureSettings };
         if (entry.key === "settings") {
           fixtureSettings = entry.value;
+          if (pinDemo)
+            document.documentElement.dataset.fixturePinWrites = String(
+              (Number(document.documentElement.dataset.fixturePinWrites) || 0) +
+                1,
+            );
           document.documentElement.dataset.fixtureWatchWrites = String(
             (Number(document.documentElement.dataset.fixtureWatchWrites) || 0) +
               1,
@@ -312,6 +483,64 @@ installTransport({
     const checkout = repos.find(
       (repo) => repo.path === args?.repoPath || repo.path === args?.path,
     );
+    if (navDemo && cmd === "git_repo_identity") {
+      const path = String(args?.repoPath);
+      if (path === navMain || path === navLinked) return navIdentity as T;
+      if (repos.some((r) => r.path === path)) return (path + "/.git") as T;
+      throw new Error("Unexpected checkout identity: " + path);
+    }
+    if (navDemo && cmd === "validate_repo") {
+      const path = String(args?.path);
+      if (path === navLinked) return { root: navLinked, name: "nav" } as T;
+      if (checkout && path === checkout.path)
+        return { root: path, name: checkout.name } as T;
+      throw new Error("Unexpected checkout validation: " + path);
+    }
+    if (
+      navDemo &&
+      cmd === "git_worktree_list_user" &&
+      args?.repoPath === navLinked
+    )
+      return sampleWorktrees as T;
+    if (reviewDemo && cmd === "repo_origin_path") {
+      const m = cloneMeta.find((m) => m.path === args?.repoPath);
+      if (!m)
+        throw new Error(
+          "Unknown synthetic clone origin: " + String(args?.repoPath),
+        );
+      return {
+        path:
+          reviewMode === "stale" && m.path === "/Fixture/chosen/repo"
+            ? otherPath
+            : m.origin,
+        host: m.host,
+        authority: m.authority,
+        provider: "gitlab",
+      } as T;
+    }
+    if (reviewDemo && cmd === "validate_repo") {
+      const path = String(args?.path);
+      if (!checkout || path !== checkout.path)
+        throw new Error("Unknown synthetic clone: " + path);
+      return { root: path, name: checkout.name } as T;
+    }
+    if (reviewDemo && cmd === "git_repo_identity") {
+      const path = String(args?.repoPath);
+      if (!cloneMeta.some((m) => m.path === path))
+        throw new Error("Unknown synthetic clone identity: " + path);
+      return (path + "/.git") as T;
+    }
+    if (reviewDemo && cmd === "git_worktree_list_user") {
+      if (!checkout) throw new Error("Unknown synthetic clone worktree list");
+      return [
+        {
+          ...sampleWorktrees[0],
+          path: checkout.path,
+          branch: "master",
+          isMain: true,
+        },
+      ] as T;
+    }
     if (cmd === "repo_origin_path")
       return {
         path: `demo/${checkout?.name ?? "orbit-ui"}`,
@@ -363,14 +592,21 @@ installTransport({
           : null,
       } as T;
     }
-    if (cmd === "gitlab_work_hosts") return ["git.example.test"] as T;
+    if (cmd === "gitlab_work_hosts")
+      return (
+        reviewDemo ? [primaryHost, otherHost] : ["git.example.test"]
+      ) as T;
     if (cmd === "gitlab_work_accounts")
       return [
         { host: "git.example.test", login: "alex.lee", accountId: "42" },
+        ...(reviewDemo
+          ? [{ host: otherHost, login: "maya.chen", accountId: "84" }]
+          : []),
       ] as T;
     if (cmd === "gitlab_work_items") {
       if (loadingDemo) await loadingGate;
       const scope = args?.section;
+      if (reviewDemo) return { items: rows, truncated: false } as T;
       if (issueRoute && scope === "issues")
         return { items: [workIssue], truncated: false } as T;
       if (watchDemo && scope === "watched")
