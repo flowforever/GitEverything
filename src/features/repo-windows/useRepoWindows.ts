@@ -157,6 +157,7 @@ export function useRepoWindows() {
           const ui = useUiStore.getState();
           if (request.kind === "settings") ui.openSettings(request.target);
           if (request.kind === "help") ui.openHelp();
+          if (request.kind === "all-worktrees") ui.openAllWorktrees();
           if (request.kind === "repositories") ui.openRepositories();
           if (request.kind === "checkout" || request.kind === "review") {
             const epoch = useUiStore.getState().interactionEpoch;

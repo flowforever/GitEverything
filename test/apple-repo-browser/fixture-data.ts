@@ -81,6 +81,14 @@ const trees: UserWorktree[] = [
   lastActivityMs: now - (i + 1) * 60000,
   headCommitMs: now - (i + 1) * 3600000,
 }));
+if (params.has("paging")) {
+  trees.push(...Array.from({ length: 17 }, (_, index) => ({
+    ...trees[1],
+    path: `/synthetic/orbit-ui/.worktrees/sample-${index + 1}`,
+    branch: `feat/sample-${index + 1}`,
+    headCommitMs: now - (index + 6) * 3600000,
+  })));
+}
 const forge: ForgeStatus = {
   provider: "gitlab",
   host: "git.example.test",

@@ -155,6 +155,32 @@ pub enum DiagnosticEvent {
     HelpSearchResults,
     HelpSearchEmpty,
     HelpSearchCleared,
+    WorktreeRemoveStarted,
+    WorktreeRemoveSucceeded,
+    WorktreeRemoveFailed,
+    AllWorktreesTabOpenStarted,
+    AllWorktreesTabOpened,
+    AllWorktreesTabCloseStarted,
+    AllWorktreesTabClosed,
+    AllWorktreesListingLoaded,
+    AllWorktreesListingPartial,
+    AllWorktreesListingFailed,
+    AllWorktreesRefreshStarted,
+    AllWorktreesRefreshSucceeded,
+    AllWorktreesRefreshPartial,
+    AllWorktreesRefreshFailed,
+    AllWorktreesFilterStarted,
+    AllWorktreesFilterApplied,
+    AllWorktreesStatusLoaded,
+    AllWorktreesStatusPartial,
+    AllWorktreesStatusFailed,
+    AllWorktreesMoreShown,
+    RepoWorktreesMoreShown,
+    AllWorktreesOpenStarted,
+    AllWorktreesOpenSucceeded,
+    AllWorktreesOpenFailed,
+    AllWorktreesRemovalPreviewStarted,
+    AllWorktreesRemovalPreviewClosed,
     UiError,
     BrowserHostsApiLoaded,
     BrowserHostsApiFailed,
@@ -330,6 +356,32 @@ impl DiagnosticEvent {
             Self::HelpSearchResults => "help.search_results",
             Self::HelpSearchEmpty => "help.search_empty",
             Self::HelpSearchCleared => "help.search_cleared",
+            Self::WorktreeRemoveStarted => "worktree.remove_started",
+            Self::WorktreeRemoveSucceeded => "worktree.remove_succeeded",
+            Self::WorktreeRemoveFailed => "worktree.remove_failed",
+            Self::AllWorktreesTabOpenStarted => "all_worktrees.tab_open_started",
+            Self::AllWorktreesTabOpened => "all_worktrees.tab_opened",
+            Self::AllWorktreesTabCloseStarted => "all_worktrees.tab_close_started",
+            Self::AllWorktreesTabClosed => "all_worktrees.tab_closed",
+            Self::AllWorktreesListingLoaded => "all_worktrees.listing_loaded",
+            Self::AllWorktreesListingPartial => "all_worktrees.listing_partial",
+            Self::AllWorktreesListingFailed => "all_worktrees.listing_failed",
+            Self::AllWorktreesRefreshStarted => "all_worktrees.refresh_started",
+            Self::AllWorktreesRefreshSucceeded => "all_worktrees.refresh_succeeded",
+            Self::AllWorktreesRefreshPartial => "all_worktrees.refresh_partial",
+            Self::AllWorktreesRefreshFailed => "all_worktrees.refresh_failed",
+            Self::AllWorktreesFilterStarted => "all_worktrees.filter_started",
+            Self::AllWorktreesFilterApplied => "all_worktrees.filter_applied",
+            Self::AllWorktreesStatusLoaded => "all_worktrees.status_loaded",
+            Self::AllWorktreesStatusPartial => "all_worktrees.status_partial",
+            Self::AllWorktreesStatusFailed => "all_worktrees.status_failed",
+            Self::AllWorktreesMoreShown => "all_worktrees.more_shown",
+            Self::RepoWorktreesMoreShown => "repo_worktrees.more_shown",
+            Self::AllWorktreesOpenStarted => "all_worktrees.open_started",
+            Self::AllWorktreesOpenSucceeded => "all_worktrees.open_succeeded",
+            Self::AllWorktreesOpenFailed => "all_worktrees.open_failed",
+            Self::AllWorktreesRemovalPreviewStarted => "all_worktrees.removal_preview_started",
+            Self::AllWorktreesRemovalPreviewClosed => "all_worktrees.removal_preview_closed",
             Self::UiError => "ui.error",
             Self::BrowserHostsApiLoaded => "browser.hosts_api_loaded",
             Self::BrowserHostsApiFailed => "browser.hosts_api_failed",
@@ -856,6 +908,37 @@ mod tests {
             assert!(report.contains(rendered));
             assert!(serde_json::from_value::<DiagnosticEvent>(serde_json::json!({(code): {"path": "private"}})).is_err());
         }
+    }
+
+    #[test]
+    fn all_worktrees_report_contains_only_allowlisted_codes() {
+        let codes = [
+            "all_worktrees_tab_open_started",
+            "all_worktrees_tab_opened",
+            "all_worktrees_listing_loaded",
+            "all_worktrees_listing_partial",
+            "all_worktrees_refresh_failed",
+            "all_worktrees_status_partial",
+            "all_worktrees_more_shown",
+            "repo_worktrees_more_shown",
+            "all_worktrees_filter_applied",
+            "all_worktrees_removal_preview_started",
+            "worktree_remove_succeeded",
+            "worktree_remove_failed",
+        ];
+        let records: Vec<_> = codes.iter().map(|code| Record {
+            at: NOW,
+            event: serde_json::from_value(serde_json::json!(code)).unwrap(),
+        }).collect();
+        let report = render_report(&records, "0.15.104", NOW - 1, NOW, NOW).unwrap();
+        assert!(report.contains("all_worktrees.listing_partial"));
+        assert!(report.contains("all_worktrees.refresh_failed"));
+        assert!(report.contains("worktree.remove_succeeded"));
+        assert!(report.contains("all_worktrees.more_shown"));
+        assert!(report.contains("repo_worktrees.more_shown"));
+        assert!(serde_json::from_value::<DiagnosticEvent>(
+            serde_json::json!({"all_worktrees_filter_applied": {"query": "private"}})
+        ).is_err());
     }
 
     #[test]

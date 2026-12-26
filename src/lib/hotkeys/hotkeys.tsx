@@ -63,6 +63,7 @@ export function useAvailableActions(): Set<ActionId> {
 const guardedNavigation = new Set<ActionId>([
   "open-my-work",
   "open-repositories",
+  "open-all-worktrees",
   "show-repositories",
   "work-next-document",
   "work-previous-document",

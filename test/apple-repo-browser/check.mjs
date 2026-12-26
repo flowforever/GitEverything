@@ -214,6 +214,44 @@ try {
       assert.ok(geometry.row.right <= width + 2, "row must fit its viewport");
     }
   }
+  // Long real table must load on scroll, not present a Show more button.
+  const pagingUrl = fixture + "?mode=worktrees&paging=1";
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await send("Page.navigate", { url: pagingUrl });
+  await until(
+    () =>
+      evaluate(
+        "location.href === " +
+          JSON.stringify(pagingUrl) +
+          ' && document.querySelectorAll("[data-worktree-table-scroll] li").length >= 8',
+      ),
+    "initial worktree page",
+  );
+  const initialWorktreeRows = await evaluate(
+    'document.querySelectorAll("[data-worktree-table-scroll] li").length',
+  );
+  assert.ok(initialWorktreeRows < 21);
+  assert.ok(
+    await evaluate(
+      '!Array.from(document.querySelectorAll("button")).some(b => b.textContent.trim() === "Show more worktrees")',
+    ),
+  );
+  await evaluate(
+    'document.querySelector("[data-worktree-table-scroll]").scrollTop = document.querySelector("[data-worktree-table-scroll]").scrollHeight',
+  );
+  await until(
+    () =>
+      evaluate(
+        'document.querySelectorAll("[data-worktree-table-scroll] li").length > ' +
+          initialWorktreeRows,
+      ),
+    "automatic load next worktree batch",
+  );
   // Explicit docs-only captures; never change the normal geometry gate.
   const confirmationOutput = process.env.GE_TITLEBAR_CONFIRM_DIR;
   if (confirmationOutput) {

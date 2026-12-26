@@ -1,4 +1,6 @@
+import "./repo-workbench.css";
 import {
+  FolderIcon,
   FolderOpenIcon,
   PlusIcon,
   TrashIcon,
@@ -33,14 +35,30 @@ import {
 } from "@/lib/stores/worktree-removal";
 import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog";
 import { useOpenWorktree } from "./useOpenRepoByPath";
+import {
+  useWorktreeTablePaging,
+  WORKTREE_PAGE_SIZE,
+} from "./useWorktreeTablePaging";
 import { WorktreesDialog } from "./WorktreesDialog";
 
-const PAGE_SIZE = 8;
-
-function WorktreeStatus({ path, enabled }: { path: string; enabled: boolean }) {
+function WorktreeStatus({
+  path,
+  bare,
+  busy,
+}: {
+  path: string;
+  bare: boolean;
+  busy: boolean;
+}) {
+  const t = useT();
+  const enabled = !bare && !busy;
   const { data, isError } = useQuery({ ...repoStatusOptions(path), enabled });
   if (!enabled)
-    return <span className="text-muted-foreground">Bare repository</span>;
+    return (
+      <span className="text-muted-foreground">
+        {t(busy ? "Worktree busy" : "Bare repository")}
+      </span>
+    );
   if (!data || isError)
     return (
       <span className="text-muted-foreground">
@@ -68,7 +86,7 @@ function WorktreeStatus({ path, enabled }: { path: string; enabled: boolean }) {
   );
 }
 
-function WorktreeEntry({
+export function WorktreeEntry({
   tree,
   repoPath,
   onFocus,
@@ -76,6 +94,9 @@ function WorktreeEntry({
   onOpen,
   activity,
   onShowChanges,
+  repositoryName,
+  currentRepoPath = repoPath,
+  removeBlockedReason,
 }: {
   tree: UserWorktree;
   repoPath: string;
@@ -84,12 +105,16 @@ function WorktreeEntry({
   onOpen: () => void;
   activity: AgentFileEvent[];
   onShowChanges: () => void;
+  repositoryName?: string;
+  currentRepoPath?: string | null;
+  removeBlockedReason?: string;
 }) {
   const t = useT();
   const language = useLanguage();
   const updatedMs = latestWorktreeActivityMs(tree, activity);
   const updatedAt = updatedMs === null ? null : new Date(updatedMs);
-  const current = sameCheckout(repoPath, tree.path);
+  const current =
+    currentRepoPath !== null && sameCheckout(currentRepoPath, tree.path);
   const bare = isBareMainRow(tree);
   const removing = useIsRemovingWorktree(repoPath, tree.path);
   const busy = removing || isWorktreePromoting(tree.path);
@@ -105,17 +130,23 @@ function WorktreeEntry({
         ? "Unlock this worktree before removing it."
         : busy
           ? "This worktree is busy."
-          : undefined;
+          : removeBlockedReason;
   return (
     <li
       data-current={current || undefined}
-      className={`ge-worktrees-grid ge-worktree-row px-3 py-2.5 text-xs ${running && !bare ? "bg-primary/10" : current ? "bg-primary/5" : ""}`}
+      className={`ge-worktrees-grid ${repositoryName === undefined ? "" : "ge-worktrees-grid-all"} ge-worktree-row px-3 py-2.5 text-xs ${running && !bare ? "bg-primary/10" : current ? "bg-primary/5" : ""}`}
     >
       {running && !bare && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-2 start-0 w-1 rounded-full bg-primary motion-safe:animate-[pulse_2s_ease-in-out_infinite]"
         />
+      )}
+      {repositoryName !== undefined && (
+        <div className="flex min-w-0 items-center gap-2" title={repositoryName}>
+          <FolderIcon aria-hidden className="size-4 shrink-0 text-primary" />
+          <span className="truncate font-medium">{repositoryName}</span>
+        </div>
       )}
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="ge-worktree-glyph grid size-8 shrink-0 place-items-center">
@@ -130,7 +161,7 @@ function WorktreeEntry({
           </span>
           <p className="mt-0.5 text-2xs text-muted-foreground">
             {current ? "Current · " : ""}
-            {tree.isMain ? "Primary" : "Linked"}
+            {tree.isMain ? "Primary" : tree.isLocked ? t("Locked") : "Linked"}
           </p>
         </div>
       </div>
@@ -139,7 +170,7 @@ function WorktreeEntry({
         className="block truncate font-mono text-muted-foreground"
       />
       <div className="min-w-0 space-y-1">
-        <WorktreeStatus path={tree.path} enabled={!bare && !busy} />
+        <WorktreeStatus path={tree.path} bare={bare} busy={busy} />
         {!!sources.length && !bare && (
           <button
             type="button"
@@ -216,7 +247,7 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
   const activity = useWorktreeActivity(repoPath, true);
   const openWorktree = useOpenWorktree();
   const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(WORKTREE_PAGE_SIZE);
   const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
   const [manage, setManage] = useState(false);
   const [newTree, setNewTree] = useState(false);
@@ -226,6 +257,11 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
     (w) => `${w.branch ?? ""} ${w.path}`.toLowerCase().includes(q),
   );
   const shown = matches.slice(0, limit);
+  const paging = useWorktreeTablePaging({
+    limit,
+    total: matches.length,
+    setLimit,
+  });
   const keyNav = listKeyboardNav({
     items: shown,
     activeIndex: shown.findIndex((tree) => tree.path === highlightedPath),
@@ -234,8 +270,8 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
     onActivate: (tree) => setHighlightedPath(tree.path),
   });
   return (
-    <section className="ge-worktrees-page min-h-0 flex-1 overflow-y-auto">
-      <div className="w-full space-y-2 px-1 pb-2">
+    <section className="ge-worktrees-page flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-2 px-1 pb-2">
         <div className="ge-repo-library-toolbar flex flex-wrap items-center gap-2">
           <Input
             className="min-w-0 max-w-sm rounded-lg"
@@ -245,7 +281,7 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
             onChange={(e) => {
               setSearch(e.target.value);
               setHighlightedPath(null);
-              setLimit(PAGE_SIZE);
+              paging.reset();
             }}
           />
           <Button
@@ -265,8 +301,13 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
             </Button>
           </div>
         </div>
-        <div className="ge-worktrees-table overflow-x-auto">
-          <div className="ge-worktrees-grid ge-worktrees-heading px-3 py-2 text-2xs font-medium tracking-wide uppercase">
+        <div
+          ref={paging.viewportRef}
+          onScroll={paging.loadNearBottom}
+          data-worktree-table-scroll=""
+          className="ge-worktrees-table min-h-0 flex-1 overflow-auto"
+        >
+          <div className="ge-worktrees-grid ge-worktrees-heading sticky top-0 z-10 px-3 py-2 text-2xs font-medium tracking-wide uppercase">
             <span>Branch / worktree</span>
             <span>Local path</span>
             <span>Working status</span>
@@ -315,14 +356,6 @@ export function RepoWorktreesPage({ repoPath }: { repoPath: string }) {
             </p>
           )}
         </div>
-        {shown.length < matches.length && (
-          <Button
-            variant="outline"
-            onClick={() => setLimit((current) => current + PAGE_SIZE)}
-          >
-            Show more worktrees
-          </Button>
-        )}
         <p className="text-xs text-muted-foreground">
           Removing a linked checkout keeps its Git branch. Switch away before
           removing the current worktree.

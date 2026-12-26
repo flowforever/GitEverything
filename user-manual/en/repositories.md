@@ -24,6 +24,10 @@ Select **Refresh worktrees** beside the heading to check for local changes to th
 
 For long lists, scroll to the bottom or select **Show more worktrees** to reveal the next batch. The sort order stays the same.
 
+Choose **Manage** beside Refresh in the All worktrees card to open a separate **Worktrees** application tab. It shows linked checkouts from all added repositories, with the repository name, branch, local path, update time, working status, and recent local agent activity. The default order is newest HEAD commit first. Search the repository, branch or path; filter by repository and Clean, Changed, or Locked status; and refresh without closing the tab. If a status cannot be read, the page reports incomplete results.
+
+**Open worktree** opens that checkout's repository tab; **View changes** from active agent activity opens its Changes. **Remove** uses the same file-preview confirmation as the repository Worktrees page, keeps the Git branch, and deletes the entire worktree directory only after confirmation. Current and locked checkouts are protected. Main and internal agent-session worktrees are excluded.
+
 ## Default checkout for code review
 
 When the same remote has more than one local clone, open the row menu and choose **Use as default Review clone**. The **Review default** badge marks the clone used when opening a new review from **My Works** or from a GitLab MR link on the clipboard. If you haven't chosen one, the first matching clone in recent-open order is used. Choose **Reset Review clone to automatic** to clear your choice. Existing review tabs keep their checkout. Opening a review from inside a particular repository instead uses that repository.

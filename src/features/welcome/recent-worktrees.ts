@@ -7,6 +7,7 @@ import { validEpochMs } from "@/lib/time";
 export interface RecentWorktree {
   key: string;
   repo: RecentRepo;
+  ownerPath: string;
   worktree: UserWorktree;
   commitMs: number | null;
 }
@@ -14,22 +15,24 @@ export interface RecentWorktree {
 export function listedWorktrees(
   sources: readonly { repo: RecentRepo; worktrees: readonly UserWorktree[] }[],
 ): RecentWorktree[] {
-  const ordered = sources.flatMap(({ repo, worktrees }) =>
-    worktrees
+  const ordered = sources.flatMap(({ repo, worktrees }) => {
+    const ownerPath = worktrees.find((row) => row.isMain)?.path ?? repo.path;
+    return worktrees
       .filter(
         (worktree) => !worktree.isMain && !isSessionBranchName(worktree.branch),
       )
       .map((worktree) => ({
         key: normPath(worktree.path),
         repo,
+        ownerPath,
         worktree,
         commitMs:
           typeof worktree.headCommitMs === "number" &&
           validEpochMs(worktree.headCommitMs)
             ? worktree.headCommitMs
             : null,
-      })),
-  );
+      }));
+  });
   ordered.sort((left, right) => {
     if (left.commitMs === null) return right.commitMs === null ? 0 : 1;
     if (right.commitMs === null) return -1;

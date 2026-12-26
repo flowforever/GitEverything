@@ -18,6 +18,7 @@ import { MyWorkScreen, WorkQueuesFlyout } from "@/features/mywork/MyWorkScreen";
 import { useBrowserMrHandoff } from "@/features/mywork/useBrowserMrHandoff";
 import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeRequest";
 import {
+  ALL_WORKTREES_TAB_ID,
   closeDocumentTab,
   HELP_WORK_TAB_ID,
   SETTINGS_WORK_TAB_ID,
@@ -31,6 +32,7 @@ import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { RepoNotificationsDialogHost } from "@/features/notifications/RepoNotificationsDialog";
 import { useRegisteredPackageCatalog } from "@/features/pulls/definition/registered-package-catalog";
 import { useRepoWindows } from "@/features/repo-windows/useRepoWindows";
+import { AllWorktreesPage } from "@/features/repository/AllWorktreesPage";
 import { RepositoryView } from "@/features/repository/RepositoryView";
 import { TabPanel } from "@/features/repository/TabPanel";
 import { usePickAndOpenRepo } from "@/features/repository/useOpenRepoByPath";
@@ -96,6 +98,7 @@ const NOTHING_HIDDEN: readonly RepoTab[] = [];
 function App() {
   const view = useUiStore((s) => s.view);
   const helpTabOpen = useUiStore((s) => s.helpTabOpen);
+  const allWorktreesTabOpen = useUiStore((s) => s.allWorktreesTabOpen);
   const focusedDocument = useUiStore(focusedWorkDocument);
   const focusedRepository = useUiStore(focusedRepositoryDocument);
   const focusedTab = focusedDocument ?? focusedRepository;
@@ -109,7 +112,9 @@ function App() {
       ? SETTINGS_WORK_TAB_ID
       : view === "help"
         ? HELP_WORK_TAB_ID
-        : focusedTab);
+        : view === "all-worktrees"
+          ? ALL_WORKTREES_TAB_ID
+          : focusedTab);
   const layout = useWorkTabLayout();
   const [workspaceHeaderHost, setWorkspaceHeaderHost] =
     useState<HTMLDivElement | null>(null);
@@ -141,7 +146,10 @@ function App() {
       ? null
       : view === "repo"
         ? (focusedTab ?? repoPath)
-        : view === "mywork" || view === "welcome" || view === "help"
+        : view === "mywork" ||
+            view === "welcome" ||
+            view === "help" ||
+            view === "all-worktrees"
           ? view
           : null;
   const titlebarHost =
@@ -392,7 +400,10 @@ function App() {
     "show-repositories",
     () => useUiStore.getState().openRepositories(),
     !dialogOpen &&
-      (view === "mywork" || view === "settings" || focusedDocument !== null),
+      (view === "mywork" ||
+        view === "settings" ||
+        view === "all-worktrees" ||
+        focusedDocument !== null),
   );
   useHotkeyAction("work-mine", () => openWorkCategory("mine"), !dialogOpen);
   useHotkeyAction("work-team", () => openWorkCategory("team"), !dialogOpen);
@@ -408,12 +419,18 @@ function App() {
     () => useUiStore.getState().openRepositories(),
     !dialogOpen,
   );
+  useHotkeyAction(
+    "open-all-worktrees",
+    () => useUiStore.getState().openAllWorktrees(),
+    !dialogOpen,
+  );
   const workTabsVisible =
     view === "mywork" ||
     view === "welcome" ||
     view === "repo" ||
     view === "settings" ||
-    view === "help";
+    view === "help" ||
+    view === "all-worktrees";
   useWorkTabNavigation(workTabsVisible && !dialogOpen, layout.vertical);
   useHotkeyAction(
     "work-close-document",
@@ -613,6 +630,22 @@ function App() {
                   >
                     <HelpScreen
                       titlebarHost={view === "help" ? titlebarHost : null}
+                    />
+                  </div>
+                </TabPanel>
+              )}
+              {allWorktreesTabOpen && (
+                <TabPanel active={view === "all-worktrees"}>
+                  <div
+                    id="work-all-worktrees-panel"
+                    role="tabpanel"
+                    aria-labelledby="work-tab-all-worktrees"
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    <AllWorktreesPage
+                      titlebarHost={
+                        view === "all-worktrees" ? titlebarHost : null
+                      }
                     />
                   </div>
                 </TabPanel>

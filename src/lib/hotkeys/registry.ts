@@ -135,6 +135,12 @@ export const ACTIONS = [
     defaultBinding: null,
   },
   {
+    id: "open-all-worktrees",
+    label: "All worktrees",
+    category: "Navigation",
+    defaultBinding: null,
+  },
+  {
     id: "work-next-document",
     label: "Next work tab",
     category: "Navigation",

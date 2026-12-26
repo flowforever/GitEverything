@@ -49,6 +49,7 @@ export type AppView =
   | "repo"
   | "settings"
   | "help"
+  | "all-worktrees"
   | "explore"
   | "mywork";
 /** The views that can sit UNDER an overlay — where closing one returns to. */
@@ -60,6 +61,7 @@ type OverlayView = Exclude<AppView, NonOverlayView>;
 const OVERLAY_VIEWS: Record<OverlayView, true> = {
   settings: true,
   help: true,
+  "all-worktrees": true,
   explore: true,
 };
 /** A type predicate rather than a boolean: the else branch has to narrow to
@@ -364,6 +366,7 @@ export interface UiState {
   settingsTarget: SettingsTarget | null;
   settingsTabOpen: boolean;
   helpTabOpen: boolean;
+  allWorktreesTabOpen: boolean;
   settingsPanel: SettingsPanel;
   /** Whether the MCP-registry browser (Settings → MCP servers) is open. In the store so the
    *  command palette can deep-link to it in one atomic navigation, whether or not the panel
@@ -671,6 +674,8 @@ export interface UiState {
   clearMergeQueued: (key: string) => void;
   closeSettings: () => void;
   openHelp: () => void;
+  openAllWorktrees: () => void;
+  closeAllWorktrees: () => void;
   closeHelp: () => void;
   openExplore: () => void;
   closeExplore: () => void;
@@ -1179,6 +1184,7 @@ export const useUiStore = create<UiState>()((set, get) => {
     settingsTarget: null,
     settingsTabOpen: false,
     helpTabOpen: false,
+    allWorktreesTabOpen: false,
     settingsPanel: "general",
     mcpBrowseOpen: false,
     activityOpen: false,
@@ -1808,6 +1814,36 @@ export const useUiStore = create<UiState>()((set, get) => {
           helpTabOpen: false,
         }));
         recordDiagnostic("help_tab_closed");
+      });
+    },
+    openAllWorktrees: () => {
+      if (interceptSettingsLeave(() => get().openAllWorktrees())) return;
+      if (forwardRepoWindowNavigation({ kind: "all-worktrees" })) return;
+      if (get().view === "all-worktrees" && get().allWorktreesTabOpen) return;
+      recordDiagnostic("all_worktrees_tab_open_started");
+      bumpEpochNow();
+      startViewTransition(() => {
+        const { view } = get();
+        set({
+          view: "all-worktrees",
+          allWorktreesTabOpen: true,
+          previousView: isOverlayView(view) ? get().previousView : view,
+        });
+        recordDiagnostic("all_worktrees_tab_opened");
+      });
+    },
+    closeAllWorktrees: () => {
+      if (interceptSettingsLeave(() => get().closeAllWorktrees())) return;
+      if (!get().allWorktreesTabOpen) return;
+      recordDiagnostic("all_worktrees_tab_close_started");
+      if (get().view === "all-worktrees") bumpEpochNow();
+      startViewTransition(() => {
+        set((state) => ({
+          view:
+            state.view === "all-worktrees" ? state.previousView : state.view,
+          allWorktreesTabOpen: false,
+        }));
+        recordDiagnostic("all_worktrees_tab_closed");
       });
     },
     openExplore: () => {

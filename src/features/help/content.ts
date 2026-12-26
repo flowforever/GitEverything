@@ -156,6 +156,17 @@ select **Show more worktrees** to reveal the next batch without changing the ord
 Select a row to open that checkout.
 Internal agent-session worktrees stay hidden, and the list does not prune.
 
+Select **Manage** beside Refresh to open an independent **Worktrees** tab for
+all added repositories. It uses the same Open worktree and Remove actions as
+the repository Worktrees page. Search by repository, branch or path, filter
+by repository or working status (Clean, Changed, Locked), and refresh the
+list in place. Scroll near the bottom of the Worktrees table to automatically
+reveal the next batch, in both repository and All Worktrees views. Its default
+sort is newest HEAD commit first. Main and internal
+agent-session worktrees stay excluded. Removal always requires the existing
+file-preview confirmation and keeps the Git branch; current and locked
+checkouts are protected.
+
 ## Open from the system folder menu
 
 With the installed stable app, right-click one folder in Finder and select

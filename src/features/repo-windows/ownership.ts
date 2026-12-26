@@ -7,7 +7,7 @@ export type RepoWindowNavigation =
   | { kind: "checkout"; path: string; tab?: RepoTab }
   | { kind: "review"; path: string; number: number; section: PrSection | null }
   | { kind: "settings"; target?: SettingsTarget }
-  | { kind: "repositories" | "help" };
+  | { kind: "repositories" | "help" | "all-worktrees" };
 
 export function forwardRepoWindowNavigation(request: RepoWindowNavigation) {
   if (ownCheckout === undefined) return false;

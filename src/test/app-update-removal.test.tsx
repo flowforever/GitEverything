@@ -98,6 +98,7 @@ vi.mock("@/features/mywork/MyWorkScreen", () => ({
 }));
 vi.mock("@/features/mywork/WorkDocumentBar", () => ({
   HELP_WORK_TAB_ID: "help",
+  ALL_WORKTREES_TAB_ID: "all-worktrees",
   SETTINGS_WORK_TAB_ID: "settings",
   useCloseActiveWorkTabShortcut: vi.fn(),
   WorkDocumentBar: () => null,
@@ -358,5 +359,22 @@ describe("signed fork stable updates in App", () => {
     await act(async () => finish(null));
     expect(await screen.findByText("No update is available.")).toBeVisible();
     expect(updater.check).toHaveBeenCalledOnce();
+  });
+});
+
+describe("All Worktrees management entry", () => {
+  it("opens the real management panel from the Repositories card", async () => {
+    show();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Manage all worktrees" }),
+    );
+    expect(
+      await screen.findByRole("textbox", {
+        name: "Search repo, branch or path",
+      }),
+    ).toBeVisible();
+    expect(useUiStore.getState().view).toBe("all-worktrees");
+    expect(useUiStore.getState().allWorktreesTabOpen).toBe(true);
+    expect(await screen.findByText("No matching worktrees.")).toBeVisible();
   });
 });
