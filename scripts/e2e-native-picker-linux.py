@@ -108,8 +108,66 @@ def capture(name):
 def key(*keys):
     subprocess.run(["xdotool", "key", "--clearmodifiers", *keys], check=True, timeout=10)
 
+def native_window():
+    result = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Open repository$"],
+                            capture_output=True, text=True, timeout=5)
+    matches = result.stdout.split()
+    return matches[0] if result.returncode == 0 and len(matches) == 1 else None
+
+def focus_window(window):
+    subprocess.run(["xdotool", "windowactivate", "--sync", window], check=True, timeout=10)
+    focused = subprocess.check_output(["xdotool", "getactivewindow"], text=True, timeout=5).strip()
+    assert focused == window, "Native picker is not active"
+
+def copy_location():
+    # Clipboard lives only on this disposable Xvfb. Seed a sentinel so a stale
+    # selection cannot masquerade as a successfully entered fixture path.
+    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"ge-picker-not-copied",
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
+    key("ctrl+a", "ctrl+c")
+    time.sleep(.15)
+    result = subprocess.run(["xclip", "-selection", "clipboard", "-o"],
+                            capture_output=True, text=True, timeout=5)
+    return result.stdout if result.returncode == 0 else ""
+
+def keyboard_picker(window):
+    # AT-SPI may not expose a GTK dialog on a hosted runner; require the actual
+    # visible unique X11 dialog, native focus and an exact clipboard readback
+    # of its visible location entry. The subsequent real app/Git assertions
+    # still independently prove that this particular checkout opened.
+    focus_window(window)
+    capture("native-picker-open.png")
+    key("ctrl+l")
+    time.sleep(.4)
+    subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "25", REPO + os.sep],
+                   check=True, timeout=10)
+    actual = copy_location()
+    assert os.path.normpath(actual) == REPO, "Native location clipboard does not match fixture"
+    capture("native-picker-path.png")
+    key("Return")
+    time.sleep(.7)
+    if native_window():
+        # If GTK navigates instead of accepting, only submit again after
+        # verifying its current native location, never an unverified selection.
+        focus_window(window)
+        key("ctrl+l")
+        time.sleep(.3)
+        actual = copy_location()
+        assert os.path.normpath(actual) == REPO, "Native current location differs from fixture"
+        capture("native-picker-confirm.png")
+        key("Return")
+    wait(lambda: native_window() is None, "native picker dismissed after exact keyboard path confirmation")
+    print("Native picker confirmed exact isolated checkout path via keyboard and clipboard readback", flush=True)
+
 try:
-    picker = wait(find_picker, "visible native GTK accessibility dialog")
+    window = wait(native_window, "unique visible native GTK X11 dialog")
+    focus_window(window)
+    try:
+        picker = wait(find_picker, "visible native GTK accessibility dialog", timeout=5)
+    except RuntimeError:
+        print("GTK accessibility dialog unavailable; using verified native keyboard path", flush=True)
+        keyboard_picker(window)
+        sys.exit(0)
     capture("native-picker-open.png")
     key("ctrl+l")
     entry = wait(location_entry, "focused editable location control")

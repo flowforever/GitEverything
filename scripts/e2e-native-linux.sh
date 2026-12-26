@@ -44,8 +44,17 @@ chmod u+x "$GE_NATIVE_DIR/launch"
 export NO_AT_BRIDGE=0
 xvfb-run -a dbus-run-session -- bash -c '
   set -euo pipefail
+  # A real window manager keeps GTK dialogs on-screen and makes focus and
+  # native keyboard delivery reliable under the private virtual display.
+  openbox --sm-disable >"$GE_E2E_OUTPUT_DIR/window-manager.log" 2>&1 &
+  wm=$!
+  for attempt in $(seq 1 50); do
+    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; then break; fi
+    sleep .1
+  done
+  xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"
   tauri-driver --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
   driver=$!
-  trap "kill $driver 2>/dev/null || true; wait $driver 2>/dev/null || true" EXIT
+  trap "kill $driver $wm 2>/dev/null || true; wait $driver $wm 2>/dev/null || true" EXIT
   node scripts/e2e-native-linux.mjs
 '
