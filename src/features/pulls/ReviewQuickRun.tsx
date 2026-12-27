@@ -65,6 +65,7 @@ export function ReviewQuickRun({
   onAdvanced,
   providerName,
   promptAi,
+  comparisonStale = false,
 }: {
   context: ReviewContext;
   agent: string | null | undefined;
@@ -77,6 +78,7 @@ export function ReviewQuickRun({
   onAdvanced: () => void;
   providerName?: string;
   promptAi?: AiSettings;
+  comparisonStale?: boolean;
 }) {
   const t = useT();
   const extensions = useExtensionContributions();
@@ -270,7 +272,13 @@ export function ReviewQuickRun({
   };
 
   function loadExtensionProfile(entry: RegisteredReviewProfile) {
-    if (profileCheck.current || generatingPrompt || !profileScope) return;
+    if (
+      comparisonStale ||
+      profileCheck.current ||
+      generatingPrompt ||
+      !profileScope
+    )
+      return;
     if (
       !extensions.reviews.some(
         (profile) =>
@@ -651,6 +659,7 @@ export function ReviewQuickRun({
                   busy ||
                   generatingPrompt ||
                   checkingProfile ||
+                  comparisonStale ||
                   !profileScope ||
                   entry.profile.prompt.length > 4000
                 }

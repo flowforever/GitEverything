@@ -96,6 +96,8 @@ export const repoKeys = {
     ["repo", repo, "commit", hash, "diff", file] as const,
   compare: (repo: string, base: string, compare: string) =>
     ["repo", repo, "compare", base, compare] as const,
+  localReviewComparison: (repo: string, base: string, head: string) =>
+    ["repo", repo, "compare", base, head, "local-review"] as const,
   branchAhead: (repo: string, base: string, compare: string) =>
     ["repo", repo, "compare", base, compare, "ahead"] as const,
   branchAheadCount: (repo: string, base: string, compare: string) =>

@@ -13,6 +13,8 @@ import {
   gitCompareBranches,
   gitConflictPreview,
   gitDefaultBranch,
+  gitLocalReviewComparison,
+  gitLocalReviewDiff,
   gitMergeAutostash,
   gitStatus,
   gitUpdateBranchFrom,
@@ -20,6 +22,7 @@ import {
 import {
   conflictPreviewKey,
   conflictPreviewQueryKey,
+  repoKeys,
   useMergeLocalPr,
   useUpdateBranchFrom,
 } from "@/lib/git/queries";
@@ -59,6 +62,8 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
   gitConflictPreview: vi.fn(),
   gitCompareBranches: vi.fn(),
+  gitLocalReviewComparison: vi.fn(),
+  gitLocalReviewDiff: vi.fn(),
   gitDefaultBranch: vi.fn(),
   gitStatus: vi.fn(),
   gitUpdateBranchFrom: vi.fn(),
@@ -91,6 +96,12 @@ vi.mock("@/lib/branch-rules/store", async (importOriginal) => ({
 // The paused-merge takeover's own view is out of scope here.
 vi.mock("@/features/pulls/ResolveConflictsView", () => ({
   ResolveConflictsView: () => <p>Resolve view</p>,
+}));
+
+const { listExtensions } = vi.hoisted(() => ({ listExtensions: vi.fn() }));
+vi.mock("@/features/extensions/api", async (original) => ({
+  ...(await original<typeof import("@/features/extensions/api")>()),
+  listExtensions,
 }));
 
 const REPO = "C:/repo";
@@ -269,12 +280,92 @@ beforeEach(() => {
   vi.mocked(loadSharedBranchRules).mockResolvedValue(EMPTY_BRANCH_RULES);
   vi.mocked(gitConflictPreview).mockResolvedValue(preview("clean"));
   vi.mocked(gitCompareBranches).mockResolvedValue(behindBy(0));
+  vi.mocked(gitLocalReviewComparison).mockResolvedValue({
+    baseSha: "a".repeat(40),
+    headSha: "b".repeat(40),
+    ahead: [commit(1)],
+  });
+  listExtensions.mockResolvedValue({ developerMode: true, plugins: [] });
   vi.mocked(gitDefaultBranch).mockResolvedValue("main");
   vi.mocked(gitStatus).mockResolvedValue(statusOn("feature", false));
   vi.mocked(gitUpdateBranchFrom).mockReturnValue(new Promise(() => undefined));
 });
 
 afterAll(() => expect(unmockedCommands).toEqual([]));
+
+describe("LocalPrView immutable extension review comparison", () => {
+  it("loads editable profile on exact local comparison, never auto-runs, discards the draft when the base alone moves", async () => {
+    const user = userEvent.setup();
+    listExtensions.mockResolvedValue({
+      developerMode: true,
+      plugins: [
+        {
+          id: "fixture.review",
+          displayName: "Fixture profiles",
+          version: "1.0.0",
+          publisher: "Fixture",
+          source: "local-directory",
+          runtimeKind: "declarative",
+          digest: "a".repeat(64),
+          builtIn: false,
+          enabled: true,
+          permissions: [],
+          contributes: {
+            reviewProfiles: [
+              {
+                id: "focus",
+                title: "Fixture focus",
+                prompt: "Review only synthetic local changes.",
+              },
+            ],
+            views: [],
+          },
+        },
+      ],
+    });
+    const view = renderView();
+    await screen.findByRole("heading", { name: /PR A/ });
+    expect(gitLocalReviewComparison).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /^Review/ }));
+    const use = await screen.findByRole("button", { name: "Use profile" });
+    await waitFor(() => expect(use).toBeEnabled());
+    expect(gitLocalReviewComparison).toHaveBeenCalledWith(
+      REPO,
+      "main",
+      "feature",
+    );
+    await user.click(use);
+    expect(
+      await screen.findByRole("textbox", { name: "Review focus" }),
+    ).toHaveValue("Review only synthetic local changes.");
+    expect(gitLocalReviewDiff).not.toHaveBeenCalled();
+    act(() =>
+      view.client.setQueryData(
+        repoKeys.localReviewComparison(REPO, "main", "feature"),
+        {
+          baseSha: "c".repeat(40),
+          headSha: "b".repeat(40),
+          ahead: [commit(1)],
+        },
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Review focus" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(gitLocalReviewDiff).not.toHaveBeenCalled();
+    act(() =>
+      useUiStore.setState({ selectedPr: { kind: "local", id: "other" } }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Use profile" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(gitLocalReviewDiff).not.toHaveBeenCalled();
+  });
+});
 
 describe("LocalPrView merge strip", () => {
   it("an open PR shows the strip under the header on every tab", async () => {

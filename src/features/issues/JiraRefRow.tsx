@@ -1,14 +1,15 @@
 import { KanbanIcon } from "@phosphor-icons/react";
-import { extractJiraKeys } from "@/lib/jira/keys";
+import {
+  hostWorkItemLinks,
+  JIRA_LINK_PROVIDER_ID,
+  type WorkItemRefSource,
+} from "@/lib/extensions/work-item-link-adapter";
 import { useJiraIssues, useJiraLink } from "@/lib/jira/queries";
 import { useUiStore } from "@/lib/stores/ui";
 
 /** One place a Jira key can be referenced, with a human label for attribution
  *  (e.g. `{label: "branch name", text: headRefName}`). */
-export interface JiraRefSource {
-  label: string;
-  text: string | null | undefined;
-}
+export type JiraRefSource = WorkItemRefSource;
 
 /**
  * The shared "Jira issues referenced" presentation: one full-width row per
@@ -34,33 +35,28 @@ export function JiraRefRow({
   sources: JiraRefSource[];
 }) {
   const link = useJiraLink(repoPath).data;
-  // Extract per source in order (reusing extractJiraKeys); first source wins a
-  // key, and overall first-occurrence order is preserved. `attribution` maps each
-  // key → the label of the source it was first seen in.
-  const keys: string[] = [];
-  const attribution = new Map<string, string>();
-  if (link) {
-    for (const source of sources) {
-      for (const key of extractJiraKeys(source.text, link.projectKey)) {
-        if (!attribution.has(key)) {
-          attribution.set(key, source.label);
-          keys.push(key);
-        }
-      }
-    }
-  }
-
+  // The host-owned work-item contribution projects first-occurrence keys
+  // and attribution from exactly this repository's linked project.
+  const references = hostWorkItemLinks.projectReferences(
+    JIRA_LINK_PROVIDER_ID,
+    link?.projectKey,
+    sources,
+  );
   // Titles are best-effort; "all" is the broadest filter so it covers open and
   // closed referenced issues — note it's a DISTINCT cache key from the panel's
   // open/closed lists, so the first matched-key render may fetch one small page
   // cold. Passing the link only when there's something to resolve keeps the
   // query disabled (a linked repo with no referenced keys fires ZERO Jira calls).
-  const issues = useJiraIssues(repoPath, keys.length > 0 ? link : null, "all");
+  const issues = useJiraIssues(
+    repoPath,
+    references.length > 0 ? link : null,
+    "all",
+  );
   const selectIssue = useUiStore((s) => s.selectIssue);
   const setRepoTab = useUiStore((s) => s.setRepoTab);
   const markLinkHop = useUiStore((s) => s.markLinkHop);
 
-  if (!link || keys.length === 0) return null;
+  if (!link || references.length === 0) return null;
 
   const titleFor = (key: string) =>
     issues.data?.find((i) => i.key === key)?.summary;
@@ -78,9 +74,9 @@ export function JiraRefRow({
       <p className="text-[11px] font-medium text-muted-foreground">
         Jira issues
       </p>
-      {keys.map((key) => {
+      {references.map(({ key, sourceLabel }) => {
         const title = titleFor(key);
-        const source = attribution.get(key);
+        const source = sourceLabel;
         // One title per element: fold the (optional) issue title AND the source
         // attribution into a single tooltip so neither is lost.
         const attributionSuffix = source

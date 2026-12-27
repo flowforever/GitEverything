@@ -15,6 +15,8 @@ const MAX_HEADER: usize = 64 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProvenanceError {
     SigningMetadataUnavailable,
+    DeploymentSignatureInvalid,
+    DeploymentReceiptMismatch,
     UnsupportedTarget,
     ManifestMismatch,
     BundleMismatch,
@@ -299,6 +301,105 @@ fn verify_contract(root:&Path,expected:&Expected,raw_manifest:&[u8])->Result<Ver
     Ok(verified)
 }
 
+// Detached outer receipt avoids a circular hash of the installer containing
+// its own worker manifest. No production signer key exists in this source.
+const DEPLOYMENT_DOMAIN:&[u8]=b"GitEverything Worker Deployment Receipt V1\0";
+const MAX_DEPLOYMENT_RECEIPT:usize=16*1024;
+/// A future authenticated release loader must construct these exact pins
+/// from application-controlled metadata, never from receipt/plugin/renderer
+/// fields. This type remains private; there is no production constructor.
+struct DeploymentPins {
+    worker:Expected,
+    signer_id:String,
+    signer_public_key:[u8;32],
+    source_commit:String,
+    source_tree:String,
+    installer:[u8;32],
+    installer_inspector:[u8;32],
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct DeploymentReceipt {
+    schema_version:u32,
+    signer_id:String,
+    source_commit:String,
+    source_tree:String,
+    application_identifier:String,
+    source_version:String,
+    bundle_version:String,
+    app_identity_sha256:String,
+    installer_sha256:String,
+    installer_inspector_sha256:String,
+    worker_manifest_sha256:String,
+    worker_lock_sha256:String,
+    worker_binary_sha256:String,
+    worker_bytes:u64,
+    worker_version:String,
+    platform:Platform,
+    arch:Arch,
+    abi:String,
+    request_magic:String,
+    response_magic:String,
+}
+fn git_object_id(value:&str)->bool{
+    matches!(value.len(),40|64)&&value.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))&&value.bytes().any(|b|b!=b'0')
+}
+fn deployment_message(raw:&[u8])->Result<Vec<u8>>{
+    if raw.is_empty()||raw.len()>MAX_DEPLOYMENT_RECEIPT{return Err(ProvenanceError::DeploymentSignatureInvalid);}
+    let mut message=Vec::with_capacity(DEPLOYMENT_DOMAIN.len()+4+raw.len());
+    message.extend_from_slice(DEPLOYMENT_DOMAIN);
+    message.extend_from_slice(&(raw.len() as u32).to_be_bytes());
+    message.extend_from_slice(raw);
+    Ok(message)
+}
+fn authenticate_deployment(pins:&DeploymentPins,raw_receipt:&[u8],signature:&[u8],raw_manifest:&[u8])->Result<DeploymentReceipt>{
+    // Only Ed25519 with a fixed detached 64-byte signature and private
+    // host-pinned raw 32-byte key. No algorithm/URL/key selector from wire.
+    if !bounded_label(&pins.signer_id)||pins.signer_public_key==[0;32]||signature.len()!=64{
+        return Err(ProvenanceError::DeploymentSignatureInvalid);
+    }
+    let message=deployment_message(raw_receipt)?;
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519,&pins.signer_public_key)
+        .verify(&message,signature).map_err(|_|ProvenanceError::DeploymentSignatureInvalid)?;
+    // Authenticate exact bytes before parsing, no reserialized JSON or
+    // caller-supplied hash/verified boolean. Serde rejects duplicate known
+    // fields and unknown fields.
+    let receipt:DeploymentReceipt=serde_json::from_slice(raw_receipt).map_err(|_|ProvenanceError::DeploymentReceiptMismatch)?;
+    let manifest=verify_manifest(&pins.worker,raw_manifest)?;
+    if receipt.schema_version!=1||receipt.signer_id!=pins.signer_id||
+        !git_object_id(&pins.source_commit)||!git_object_id(&pins.source_tree)||pins.source_commit.len()!=pins.source_tree.len()||
+        receipt.source_commit!=pins.source_commit||receipt.source_tree!=pins.source_tree||
+        pins.installer==[0;32]||pins.installer_inspector==[0;32]||
+        receipt.installer_sha256!=hex(&pins.installer)||receipt.installer_inspector_sha256!=hex(&pins.installer_inspector)||
+        receipt.application_identifier!=pins.worker.app_identifier||receipt.source_version!=pins.worker.source_version||
+        receipt.bundle_version!=pins.worker.bundle_version||receipt.app_identity_sha256!=hex(&pins.worker.app_manifest)||
+        receipt.worker_manifest_sha256!=hex(&pins.worker.worker_manifest)||
+        receipt.worker_lock_sha256!=hex(&pins.worker.worker_lock)||
+        receipt.worker_binary_sha256!=manifest.binary_sha256||receipt.worker_bytes!=manifest.bytes||
+        receipt.worker_version!=manifest.worker_version||receipt.platform!=manifest.platform||receipt.arch!=manifest.arch||
+        receipt.abi!=manifest.abi||receipt.request_magic!=manifest.request_magic||receipt.response_magic!=manifest.response_magic{
+        return Err(ProvenanceError::DeploymentReceiptMismatch);
+    }
+    Ok(receipt)
+}
+/// A verified synthetic release receipt plus the held byte/layout candidate.
+/// NOT OS signature, installer inclusion, immutable launch or sandbox
+/// authority. No path, handle, signature or wire conversion is exposed.
+struct AuthenticatedDeploymentCandidate {
+    worker:VerifiedCandidate,
+    receipt_sha256:[u8;32],
+}
+impl AuthenticatedDeploymentCandidate{
+    fn recheck(&mut self)->Result<()>{self.worker.recheck()}
+}
+fn verify_authenticated_deployment(root:&Path,pins:&DeploymentPins,raw_receipt:&[u8],signature:&[u8],raw_manifest:&[u8])->Result<AuthenticatedDeploymentCandidate>{
+    authenticate_deployment(pins,raw_receipt,signature,raw_manifest)?;
+    // Only after signature and all context checks, access the fixed worker
+    // path via the existing exact held directory/file verifier.
+    let worker=verify_contract(root,&pins.worker,raw_manifest)?;
+    Ok(AuthenticatedDeploymentCandidate{worker,receipt_sha256:sha(raw_receipt)})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,6 +457,117 @@ mod tests {
             response_magic:"GEWASM1R".into(),relative_path:target.relative(),
             bytes:bytes.len() as u64,binary_sha256:hex(&sha(&bytes))};
         (temp,root,expected,manifest,bytes)
+    }
+    fn deployment_fixture()->(tempfile::TempDir,PathBuf,DeploymentPins,DeploymentReceipt,Vec<u8>,ring::signature::Ed25519KeyPair,Vec<u8>){
+        use ring::signature::KeyPair;
+        let (temp,root,mut worker,manifest,bytes)=fixture();let raw_manifest=seal(&mut worker,&manifest);
+        // Public deliberately synthetic test seed only, no credential,
+        // production signer identity or external cryptographic service.
+        let signer=ring::signature::Ed25519KeyPair::from_seed_unchecked(&[7;32]).unwrap();
+        let pins=DeploymentPins{worker,signer_id:"synthetic-fixture-only".into(),
+            signer_public_key:signer.public_key().as_ref().try_into().unwrap(),
+            source_commit:"a".repeat(40),source_tree:"b".repeat(40),installer:[3;32],installer_inspector:[4;32]};
+        let receipt=DeploymentReceipt{schema_version:1,signer_id:pins.signer_id.clone(),
+            source_commit:pins.source_commit.clone(),source_tree:pins.source_tree.clone(),
+            application_identifier:pins.worker.app_identifier.clone(),source_version:pins.worker.source_version.clone(),
+            bundle_version:pins.worker.bundle_version.clone(),app_identity_sha256:hex(&pins.worker.app_manifest),
+            installer_sha256:hex(&pins.installer),installer_inspector_sha256:hex(&pins.installer_inspector),
+            worker_manifest_sha256:hex(&pins.worker.worker_manifest),worker_lock_sha256:hex(&pins.worker.worker_lock),
+            worker_binary_sha256:manifest.binary_sha256,worker_bytes:manifest.bytes,worker_version:manifest.worker_version,
+            platform:manifest.platform,arch:manifest.arch,abi:manifest.abi,request_magic:manifest.request_magic,response_magic:manifest.response_magic};
+        (temp,root,pins,receipt,raw_manifest,signer,bytes)
+    }
+    fn sign_receipt(signer:&ring::signature::Ed25519KeyPair,receipt:&DeploymentReceipt)->(Vec<u8>,Vec<u8>){
+        let raw=serde_json::to_vec(receipt).unwrap();
+        let signature=signer.sign(&deployment_message(&raw).unwrap()).as_ref().to_vec();
+        (raw,signature)
+    }
+    #[test]
+    fn signed_deployment_domain_interoperability_vector_is_exact(){
+        use ring::signature::KeyPair;
+        // Independently produced by Python cryptography Ed25519 with
+        // synthetic seed [7;32] and the exact documented message bytes.
+        let signer=ring::signature::Ed25519KeyPair::from_seed_unchecked(&[7;32]).unwrap();
+        let raw=br#"{"fixture":true}"#;
+        let message=deployment_message(raw).unwrap();
+        assert_eq!(&message[..DEPLOYMENT_DOMAIN.len()],DEPLOYMENT_DOMAIN);
+        assert_eq!(&message[DEPLOYMENT_DOMAIN.len()..DEPLOYMENT_DOMAIN.len()+4],&(raw.len() as u32).to_be_bytes());
+        assert_eq!(&message[DEPLOYMENT_DOMAIN.len()+4..],raw);
+        assert_eq!(hex(signer.public_key().as_ref()),"ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c");
+        let sig=signer.sign(&message);
+        assert_eq!(hex(sig.as_ref()),"b6f4b58b007c9fb05a5cf6b52e0522c79110233c4f478ccb5c0522eb6a2762d8a5c1fb563c734ed9615f9ab1d769fd5cd191e5fcd152dec2b0d43983347bd00c");
+        let verifier=ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519,signer.public_key().as_ref());
+        verifier.verify(&message,sig.as_ref()).unwrap();
+        assert!(verifier.verify(raw,sig.as_ref()).is_err());
+    }
+    #[test]
+    fn signed_deployment_exact_synthetic_receipt_and_held_bytes_never_activate(){
+        let (_temp,root,pins,receipt,manifest,signer,_bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let mut verified=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        assert_eq!(verified.receipt_sha256,sha(&raw));verified.recheck().unwrap();
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
+    }
+    #[test]
+    fn signed_deployment_wrong_key_tampered_bytes_domain_and_signature_size_deny(){
+        let (_temp,root,mut pins,receipt,manifest,signer,_bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let wrong=ring::signature::Ed25519KeyPair::from_seed_unchecked(&[8;32]).unwrap();
+        let wrong_sig=wrong.sign(&deployment_message(&raw).unwrap());
+        let missing_domain=signer.sign(&raw);
+        let mut tampered=raw.clone();tampered.push(b' ');
+        let mut damaged=sig.clone();damaged[0]^=1;
+        for (bytes,signature) in [(raw.as_slice(),wrong_sig.as_ref()),(raw.as_slice(),missing_domain.as_ref()),
+            (tampered.as_slice(),sig.as_slice()),(raw.as_slice(),damaged.as_slice()),
+            (raw.as_slice(),&sig[..63]),(raw.as_slice(),&[][..])]{
+            assert_eq!(verify_authenticated_deployment(&root,&pins,bytes,signature,&manifest).err(),Some(ProvenanceError::DeploymentSignatureInvalid));
+        }
+        assert_eq!(verify_authenticated_deployment(&root,&pins,&vec![0;MAX_DEPLOYMENT_RECEIPT+1],&sig,&manifest).err(),
+            Some(ProvenanceError::DeploymentSignatureInvalid));
+        pins.signer_public_key=[0;32];
+        assert_eq!(verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).err(),Some(ProvenanceError::DeploymentSignatureInvalid));
+    }
+    #[test]
+    fn signed_deployment_valid_signature_cannot_expand_context_or_inject_schema(){
+        let (_temp,root,pins,receipt,manifest,signer,_bytes)=deployment_fixture();
+        let fields=[("schemaVersion",serde_json::json!(2)),("signerId",serde_json::json!("foreign-signer")),
+            ("sourceCommit",serde_json::json!("c".repeat(40))),("sourceTree",serde_json::json!("c".repeat(40))),
+            ("applicationIdentifier",serde_json::json!("foreign.app")),("sourceVersion",serde_json::json!("9.9.9")),
+            ("bundleVersion",serde_json::json!("9.9.9")),("appIdentitySha256",serde_json::json!("f".repeat(64))),
+            ("installerSha256",serde_json::json!("f".repeat(64))),("installerInspectorSha256",serde_json::json!("f".repeat(64))),
+            ("workerManifestSha256",serde_json::json!("f".repeat(64))),("workerLockSha256",serde_json::json!("f".repeat(64))),
+            ("workerBinarySha256",serde_json::json!("f".repeat(64))),("workerBytes",serde_json::json!(5)),
+            ("workerVersion",serde_json::json!("9.9.9")),("platform",serde_json::json!(if pins.worker.target.platform==Platform::Linux{"windows"}else{"linux"})),
+            ("arch",serde_json::json!(if pins.worker.target.arch==Arch::X86_64{"aarch64"}else{"x86_64"})),
+            ("abi",serde_json::json!("9.9.9")),("requestMagic",serde_json::json!("OTHERREQ")),
+            ("responseMagic",serde_json::json!("OTHERRES")),("extra",serde_json::json!("unexpected"))];
+        for (field,value) in fields{
+            let mut changed=serde_json::to_value(&receipt).unwrap();changed[field]=value;
+            let raw=serde_json::to_vec(&changed).unwrap();
+            let sig=signer.sign(&deployment_message(&raw).unwrap());
+            assert_eq!(verify_authenticated_deployment(&root,&pins,&raw,sig.as_ref(),&manifest).err(),
+                Some(ProvenanceError::DeploymentReceiptMismatch),"{field}");
+        }
+        let raw=serde_json::to_string(&receipt).unwrap().replacen(r#""schemaVersion":1"#,r#""schemaVersion":1,"schemaVersion":1"#,1);
+        let sig=signer.sign(&deployment_message(raw.as_bytes()).unwrap());
+        assert_eq!(verify_authenticated_deployment(&root,&pins,raw.as_bytes(),sig.as_ref(),&manifest).err(),Some(ProvenanceError::DeploymentReceiptMismatch));
+    }
+    #[test]
+    fn signed_deployment_context_replay_and_mutated_worker_still_fail_closed(){
+        let (_temp,root,mut pins,receipt,manifest,signer,mut bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        pins.installer=[9;32];
+        assert_eq!(verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).err(),Some(ProvenanceError::DeploymentReceiptMismatch));
+        pins.installer=[3;32];
+        let mut wrong_manifest=manifest.clone();wrong_manifest.push(b' ');
+        assert_eq!(verify_authenticated_deployment(&root,&pins,&raw,&sig,&wrong_manifest).err(),Some(ProvenanceError::ManifestMismatch));
+        let mut verified=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        // Even the valid signed exact receipt cannot authorize altered bytes.
+        let path=root.join("workers").join(pins.worker.target.filename());
+        bytes[127]^=1;write_worker(&path,&bytes);
+        assert!(verified.recheck().is_err());drop(verified);
+        assert_eq!(verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).err(),Some(ProvenanceError::BinaryMismatch));
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
     }
     #[test]
     fn production_provenance_always_denied_without_authenticated_platform_deployment(){

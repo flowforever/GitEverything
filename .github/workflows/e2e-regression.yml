@@ -415,16 +415,16 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #120 parent and explicit transaction unlock correction
+        name: Attest exact #123 parent and nonoverlapping next integration contracts
         shell: bash
         run: |
           set -euo pipefail
-          parent=9cbf408f1de2495d92c5bd773944064f8d48f136
-          tree=7fb92ad4dea6c184e5caeec06b299341834f1a7b
+          parent=b56fb34bcb389e64243cbdf6ec2106d2d47f53a1
+          tree=adcb9eb10e9a9b9c5adfb2120945d887a3a32932
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/registry.rs)"
+          test "$(git diff --name-only --no-renames "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/harness-process.md src-tauri/src/extensions/broker/harness_process.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/worker-deployment-authentication.md src-tauri/src/extensions/broker/worker_provenance.rs src-tauri/src/git/compare.rs src-tauri/src/lib.rs src/features/issues/JiraRefRow.tsx src/features/pulls/LocalPrView.tsx src/features/pulls/PrReviewPanel.tsx src/features/pulls/ReviewQuickRun.tsx src/lib/extensions/work-item-link-adapter.md src/lib/extensions/work-item-link-adapter.ts src/lib/git/api/compare.ts src/lib/git/queries/compare.ts src/lib/git/queries/core.ts src/lib/git/types/branches.ts src/lib/jira/keys.ts src/lib/jira/link-provider.ts src/lib/jira/review-links.ts src/lib/pulls/local-review-comparison.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx src/test/work-item-link-adapter.test.tsx)"
           test "$(git rev-parse HEAD:plugin-host/Cargo.lock)" = 06c2438ee7bcc93113f748c35fe85d0688d48724
           test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
           test "$(git rev-parse HEAD:plugin-host/ci/preview-worker-package.md)" = 26b71a4b6655fcbf752b5bf71abe1cf7dd651e55
@@ -439,24 +439,24 @@ jobs:
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git-read.md)" = 33f45fcdca809d465c3357ea07a95daebca9ba55
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_identity.rs)" = 3978f0b6ae2b32dde9fa6eba11de91406f213c1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 55687a60227b91f37e7d712896d46662629fc5d5
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = d3b1e4c9a3f874910d40be72b1cc18530a0cabcf
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = 39d396db6e86fb11f58fd5d534fc8666f215312c
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e1eb343dfcd7e3b12bf7d3c21d62c7d3536e7615
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 03187caf522c840fbaf5a6c12a02b4cb1ee9e829
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = 2ab0ee82c7390b636722c16aa07c698a3f783f05
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = fcefed2d6c951e3016d0138e573a36bece274ee9
           test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
           test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
           test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = 1d7aff274cac29713ab2a1200318199e25e840ba
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker-readiness.md)" = 49ae2ca028ddb2285e047f39d53a6ab538445f1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker_readiness.rs)" = 3c44bf01ce6535e452ef34d6966da8a7dc076330
           test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
-          test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = 8d717bf9781c595a2422fd64d78c055e0b03f798
+          test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = bcc0d84f96882a0b3fabdb443f41e341654c0f2d
           test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
           test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.md)" = cf2ce4dc4368775b15cabaf5f504cc768e9eca7d
           test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.ts)" = 6956000d5064f37b96fc2469203a9af4cc6c0619
-          test "$(git rev-parse HEAD:src/features/pulls/ReviewQuickRun.tsx)" = 9586c26b0f218b1cc40ff5bd2c49671b8261c4fe
+          test "$(git rev-parse HEAD:src/features/pulls/ReviewQuickRun.tsx)" = 4d87318438399f9308393b2e98eb0698676d3cfb
           test "$(git rev-parse HEAD:src/lib/ai/agent.ts)" = dc7e4f75f60503f5e4dffeb6d79a0b85978e1fb9
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-native-route.ts)" = 941f14ec5b42a134ba76a17d590b300b8dab10f6
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.md)" = f17b1780cdc4c319703984fc35d107b232dc188f
@@ -468,16 +468,35 @@ jobs:
           test "$(git rev-parse HEAD:src/test/extension-contribution-host.test.tsx)" = 1ae26963285d5e7a59826fa9ba40c45fa801922b
           test "$(git rev-parse HEAD:src/test/extensions-settings.test.tsx)" = 0a07cda9f76a430cb81608440711e730016fe4bc
           test "$(git rev-parse HEAD:src/test/review-profile-adapter.test.ts)" = 47c04bec2ab146e38a32689dfb8638df77e0bfd3
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-deployment-authentication.md)" = bc33fc862c2017129d66d8c973b5ec2ddb75a8d4
+          test "$(git rev-parse HEAD:src/features/issues/JiraRefRow.tsx)" = b3502a08650e42d38b6963095c3002aeb10872c7
+          test "$(git rev-parse HEAD:src/lib/extensions/work-item-link-adapter.md)" = dbdab25ea21ab9144991fe187d0ce3e74261279b
+          test "$(git rev-parse HEAD:src/lib/extensions/work-item-link-adapter.ts)" = ccebe6e5bbf5de0609cfe5e2aa4e3784b32b49a2
+          test "$(git rev-parse HEAD:src/lib/jira/keys.ts)" = 12e0fbd91fb5842e65d4ea119e9a4001101405e9
+          test "$(git rev-parse HEAD:src/lib/jira/link-provider.ts)" = 83c28eaf1cca1122eebd7118c470c302b051690f
+          test "$(git rev-parse HEAD:src/lib/jira/review-links.ts)" = 0e4a6697c3ecb03832378213bc4bc99191509b2f
+          test "$(git rev-parse HEAD:src/test/work-item-link-adapter.test.tsx)" = 41c93137b5435b2159ea0da73354f6d682d36f0d
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/harness-process.md)" = e7fecda138026d080e2771408523dec91d407582
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/harness_process.rs)" = 8d43681b8974f5058174b6cdb93a35e60eb03c5e
+          test "$(git rev-parse HEAD:src-tauri/src/git/compare.rs)" = f52b7d9b67bbb07d8a0af7389887dee4cda14550
+          test "$(git rev-parse HEAD:src/features/pulls/LocalPrView.tsx)" = f97b85f9d5be15d9b534409d553fb9c6d85a7575
+          test "$(git rev-parse HEAD:src/features/pulls/PrReviewPanel.tsx)" = 844e829bc04738a24d1edaaea547c0a92b23ab67
+          test "$(git rev-parse HEAD:src/lib/git/api/compare.ts)" = 5475348ee3a96794a9393dd4691cbe2f791edc8a
+          test "$(git rev-parse HEAD:src/lib/git/queries/compare.ts)" = 104bc8bb44f7c7208de07fc04254169d42b18e3e
+          test "$(git rev-parse HEAD:src/lib/git/queries/core.ts)" = ac58cef241e09dd92ecdf1abc1f05694f98af319
+          test "$(git rev-parse HEAD:src/lib/git/types/branches.ts)" = 843c3c445e2e0c3741fa2688a7bd99fbbb46dcaa
+          test "$(git rev-parse HEAD:src/lib/pulls/local-review-comparison.ts)" = 03479e2a5ad2ce01a9574b0f84933c209a37c608
+          test "$(git rev-parse HEAD:src/test/local-pr-review-comparison.test.ts)" = dbc5ae28ce3d972fb628f9b348d850b0af6fa90c
+          test "$(git rev-parse HEAD:src/test/local-pr-view-strip.test.tsx)" = 693197cecfd97282cbf4bf00df7076fc23c4c554
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped explicit transaction unlock candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped Jira, LocalPR exact pins and closed receipt/Harness contracts: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-  # Exact #119 frontend and metadata helper success independently raw audited.
-  # This child changes only private Rust contracts and their tests. No repeated
-  # unchanged frontend/worker tests or app packaging.
+  # #123 exact native source was previously audited; fresh Jira and LocalPR
+  # frontend and all native contracts incl. closed signature/Harness are
+  # required. Unchanged worker build / metadata tests are not repeated.
   plugin-platform-forward-frontend:
-    if: ${{ false }} # unchanged frontend and metadata proof retained from #119
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -503,28 +522,24 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Actual built-in and external Review adapter, explicit run and original Review regressions
+      - name: Actual Jira contributions and exact LocalPR review behavior
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/review-profile-adapter.test.ts src/test/extension-contribution-host.test.tsx src/test/review-quick-run.test.tsx src/test/review-workbench.test.ts src/test/ai-review-refusal.test.ts src/test/ai-review-store-refusal.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +6 passed \(6\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +36 passed \(36\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-      - name: Trusted lock identity and preview worker metadata helper tests (no build or launch)
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(sha256sum plugin-host/Cargo.lock | cut -d' ' -f1)" = 00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e
-          python3 -B plugin-host/ci/preview_worker_package.test.py 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
-          grep -E '^Ran 5 tests in ' "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
-          grep -Fx 'OK' "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/work-item-link-adapter.test.tsx src/test/jira-connections.test.tsx src/test/nav-link-hops.test.tsx src/test/linked-issue-extraction-prs.test.tsx src/test/compose-body-refs.test.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +9 passed \(9\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +252 passed \(252\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/linked-issue-selection.test.mjs scripts/linked-issues-edit-hint.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
+          grep -E '^ℹ tests 22$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
+          grep -E '^ℹ pass 22$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
+          grep -E '^ℹ fail 0$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
       - name: Application and test TypeScript checks, lint and existing source guards
         shell: bash
         run: |
           set -euo pipefail
           pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false
           pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-          pnpm exec biome check src/features/extensions/review-profile-adapter.ts src/features/pulls/ReviewQuickRun.tsx src/test/review-profile-adapter.test.ts src/test/extension-contribution-host.test.tsx
+          pnpm exec biome check src/lib/extensions/work-item-link-adapter.ts src/lib/jira/link-provider.ts src/lib/jira/keys.ts src/lib/jira/review-links.ts src/features/issues/JiraRefRow.tsx src/test/work-item-link-adapter.test.tsx src/features/pulls/LocalPrView.tsx src/features/pulls/PrReviewPanel.tsx src/features/pulls/ReviewQuickRun.tsx src/lib/git/api/compare.ts src/lib/git/queries/compare.ts src/lib/git/queries/core.ts src/lib/git/types/branches.ts src/lib/pulls/local-review-comparison.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx
           node scripts/check-rust-invariants.mjs
           node scripts/check-banned-patterns.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -543,13 +558,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 63
+            expected: 74
           - os: windows-2025
             platform: windows
-            expected: 58
+            expected: 69
           - os: macos-26-intel
             platform: macos-intel
-            expected: 63
+            expected: 74
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -590,13 +605,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker explicit epoch unlock, closed Component + separate cold resolver
+      - name: Cargo locked native broker, closed receipt and synthetic Harness + exact cold/LocalPR tests
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
           mkdir -p dist
           printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
           cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
@@ -659,6 +675,99 @@ jobs:
           if [ "$EXPECTED_PLATFORM" != windows ]; then
             grep -Fx 'test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           fi
+          # Exact prior #123 authenticated native roster (63 Linux/58 Win/63 Mac)
+          # plus five detached receipt tests and six Harness markers. The
+          # fixture_child_entry marker is only a dispatcher, not substantive.
+          # Roster only, not transferred proof. Every name must actually pass.
+          cat > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::harness_process::tests::fixture_child_entry ... ok
+          test extensions::broker::harness_process::tests::real_synthetic_harness_process_cancel_receipt_then_terminal_same_session_followup ... ok
+          test extensions::broker::harness_process::tests::real_synthetic_harness_two_processes_foreign_events_and_unsupported_capabilities ... ok
+          test extensions::broker::harness_process::tests::real_synthetic_harness_stall_timeout_kills_reaps_without_terminal ... ok
+          test extensions::broker::harness_process::tests::harness_frame_exact_interoperability_and_run_data_budgets ... ok
+          test extensions::broker::harness_process::tests::harness_frame_bounds_exact_sequence_and_no_fabricated_terminal ... ok
+          test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated ... ok
+          test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use ... ok
+          test extensions::acquisition::tests::archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_trailing ... ok
+          test extensions::acquisition::tests::github_bad_tree_blob_and_unapproved_network_fail_before_install ... ok
+          test extensions::acquisition::tests::github_exact_tree_blob_framing_and_source_lock_consent ... ok
+          test extensions::acquisition::tests::github_release_asset_exact_id_archive_integrity_and_lock ... ok
+          test extensions::acquisition::tests::npm_pinned_tarball_sri_identity_and_no_lifecycle_execution ... ok
+          test extensions::acquisition::tests::sources_reject_untrusted_hosts_ambiguous_refs_and_unsafe_names ... ok
+          test extensions::acquisition::transport::tests::exact_hosts_and_public_addresses_only ... ok
+          test extensions::broker::component_snapshot::tests::ambiguous_entries_extra_native_traversal_duplicates_and_nonregular_modes_refused ... ok
+          test extensions::broker::component_snapshot::tests::bounded_length_digest_header_reject_native_core_wasm_wat_and_truncated_bytes ... ok
+          test extensions::broker::component_snapshot::tests::exact_immutable_snapshot_retains_owned_bytes_but_worker_validation_remains_pending ... ok
+          test extensions::broker::component_snapshot::tests::independently_pinned_manifest_component_package_and_lock_detect_tamper ... ok
+          test extensions::broker::component_snapshot::tests::independently_pinned_source_lock_cannot_claim_other_origin_material_version_or_package ... ok
+          test extensions::broker::component_snapshot::tests::manifest_unknown_duplicate_and_omitted_import_fields_are_not_ambiguous ... ok
+          test extensions::broker::component_snapshot::tests::production_unavailable_and_current_declarative_manifest_schema_unchanged ... ok
+          test extensions::broker::component_snapshot::tests::versions_exact_identity_world_abi_and_manifest_declarations_cannot_expand_scope ... ok
+          test extensions::broker::git_identity::tests::replaced_same_path_directory_is_not_original_identity ... ok
+          test extensions::broker::git_read::tests::actual_git_object_frame_identity_digest_length_and_raw_tree_path_are_fail_closed ... ok
+          test extensions::broker::git_read::tests::cancellation_drops_inflight_wait_future_and_never_returns_late_value ... ok
+          test extensions::broker::git_read::tests::real_linked_checkout_exact_approved_blob_and_diff_sides_ignore_dirty_bytes_and_replace_refs ... ok
+          test extensions::broker::git_read::tests::same_objects_same_path_replacement_of_checkout_or_common_dir_is_refused ... ok
+          test extensions::broker::native_run::tests::entries_and_counter_bounded_fail_closed ... ok
+          test extensions::broker::native_run::tests::expiry_and_capability_rechecked_at_use_and_event_boundary ... ok
+          test extensions::broker::native_run::tests::nonce_collision_and_duplicate_session_never_alias_native_generation ... ok
+          test extensions::broker::native_run::tests::passive_generation_grants_no_native_control_and_never_crosses_provider ... ok
+          test extensions::broker::native_run::tests::steer_checks_exact_turn_capability_consent_and_draft ... ok
+          test extensions::broker::native_run::tests::terminal_revoke_and_old_raii_cannot_remove_successor ... ok
+          test extensions::broker::native_run::tests::threaded_cancel_completion_linearize_without_cross_generation_signal ... ok
+          test extensions::broker::native_run::tests::unknown_foreign_wrong_scope_never_create_tombstones ... ok
+          test extensions::broker::passive_session::tests::passive_fixture_exact_install_consent_scope_sequence_and_terminal ... ok
+          test extensions::broker::passive_session::tests::passive_fixture_expiry_aggregate_budget_and_app_update_are_closed ... ok
+          test extensions::broker::passive_session::tests::passive_foreign_identity_bounds_and_concurrent_terminal_isolation ... ok
+          test extensions::broker::passive_session::tests::passive_registry_replacement_revokes_even_identical_digest_and_reenable ... ok
+          test extensions::broker::storage::tests::aggregate_quota_overflow_preserves_last_committed_document ... ok
+          test extensions::broker::storage::tests::quota_bad_values_and_schema_do_not_modify_previous_bytes ... ok
+          test extensions::broker::tests::cancellation_revocation_context_change_and_deactivate_reject_late_results ... ok
+          test extensions::broker::tests::denied_undeclared_wrong_scope_grant_and_instance ... ok
+          test extensions::broker::tests::own_storage_is_exact_package_scoped_persistent_and_revocation_safe ... ok
+          test extensions::broker::tests::timeout_result_budget_and_one_inflight_per_instance ... ok
+          test extensions::broker::worker_provenance::tests::actual_header_arch_and_platform_cannot_be_overridden_by_matching_synthetic_hash ... ok
+          test extensions::broker::worker_provenance::tests::manifest_digest_and_all_version_identity_protocol_target_bindings_fail_closed ... ok
+          test extensions::broker::worker_provenance::tests::metadata_cannot_select_traversal_absolute_paths_or_another_worker_or_wrong_bytes ... ok
+          test extensions::broker::worker_provenance::tests::production_provenance_always_denied_without_authenticated_platform_deployment ... ok
+          test extensions::broker::worker_provenance::tests::retained_file_identity_rejects_same_path_same_bytes_replacement ... ok
+          test extensions::broker::worker_provenance::tests::retained_file_recheck_rejects_in_place_mutation_and_hardlinks ... ok
+          test extensions::broker::worker_provenance::tests::signed_deployment_context_replay_and_mutated_worker_still_fail_closed ... ok
+          test extensions::broker::worker_provenance::tests::signed_deployment_domain_interoperability_vector_is_exact ... ok
+          test extensions::broker::worker_provenance::tests::signed_deployment_exact_synthetic_receipt_and_held_bytes_never_activate ... ok
+          test extensions::broker::worker_provenance::tests::signed_deployment_valid_signature_cannot_expand_context_or_inject_schema ... ok
+          test extensions::broker::worker_provenance::tests::signed_deployment_wrong_key_tampered_bytes_domain_and_signature_size_deny ... ok
+          test extensions::broker::worker_provenance::tests::synthetic_exact_metadata_header_digest_path_and_retained_file_verify_without_execution ... ok
+          test extensions::manifest::tests::manifest_v1_support_and_bounds ... ok
+          test extensions::registry::tests::dev_directory_snapshot_enable_revoke_uninstall ... ok
+          test extensions::registry::tests::passive_epoch_busy_linked_missing_and_new_explicit_admission ... ok
+          test extensions::registry::tests::passive_epoch_observation_and_mutation_serialize_with_real_store_lock ... ok
+          test extensions::registry::tests::passive_epoch_preinvalidate_persist_failure_and_write_failure_are_closed ... ok
+          test extensions::registry::tests::passive_epoch_preserves_no_sidecar_registry_schema_and_rotates_noop_unrelated ... ok
+          test extensions::registry::tests::permissions_and_untrusted_files_fail_closed ... ok
+          test extensions::registry::tests::worker_readiness_tracks_exact_registry_lifecycle_and_never_activates ... ok
+          test extensions::worker_readiness::tests::worker_contract_metadata_never_conveys_runtime_authority ... ok
+          ROSTER
+          if [ "$EXPECTED_PLATFORM" = windows ]; then
+            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::git_identity::tests::mapped_remote_unknown_and_optical_volumes_fail_closed ... ok
+          test extensions::broker::worker_provenance::tests::reparse_attribute_policy_refuses_even_regular_looking_file ... ok
+          ROSTER
+          else
+            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok
+          test extensions::broker::git_identity::tests::redirected_ancestor_is_refused_even_if_final_dir_and_original_id_match ... ok
+          test extensions::broker::storage::tests::private_storage_refuses_linked_store_without_touching_target ... ok
+          test extensions::broker::worker_provenance::tests::final_symlink_and_redirected_worker_parent_are_denied_even_for_exact_bytes ... ok
+          test extensions::package::ancestor_tests::opened_directory_rejects_intermediate_symlink_even_after_prior_validation ... ok
+          test extensions::registry::tests::denied_symlink_hardlink_exec_and_changed_digest ... ok
+          test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok
+          ROSTER
+          fi
+          test "$(wc -l < "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" | tr -d ' ')" = "$EXPECTED_COUNT"
+          LC_ALL=C sort "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted"
+          grep -E '^test extensions::.* \.\.\. (ok|FAILED|ignored)$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized" | LC_ALL=C sort > "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
+          diff -u "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted" "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
           grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
@@ -667,6 +776,13 @@ jobs:
           tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log" > "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
           grep -Fx "test $cold ... ok" "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
+          # LocalPR's real Git exact branch/replace-ref/moved-tip test is not
+          # in extensions::. Execute it separately, with exact test identity.
+          local_review=git::compare::tests::local_review_comparison_uses_exact_branches_and_rejects_moved_tips
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$local_review" --jobs 2 -- --exact 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log"
+          tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log" > "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
+          grep -Fx "test $local_review ... ok" "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
+          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
           git diff --exit-code -- src-tauri/Cargo.lock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -682,7 +798,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require native passive lifecycle and worker provenance compile/test only
+      - name: Require exact Jira/LocalPR frontend and closed native contracts
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -690,10 +806,10 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: explicit transaction unlock on scope exit, deterministic Unix duplicated descriptor regression, test-only passive denial reason/sequence diagnostics; all current native contracts, no app bundle or execution.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior #120 exact9cbf408/tree7fb92ad Win58+cold1 passed; Linux/Mac61/62, same passive loop failure. All epoch4, Component9/8 and worker8 passed; no cold reached on Unix. Local OS flock duplicate replay proved mechanism, hosted cause not assumed. Fresh source native tests required, retain concurrent Git tests. Prior #119 frontend36/5 proof unchanged, skip duplicate.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'No authenticated worker deployment, actual Component type/import validation, OS sandbox, third-party harness execution, or production activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: ge.jira host link parity, LocalPR exact Git comparison, closed synthetic detached deployment receipt and Harness process contracts; no app bundle, worker build or activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior #123 exact b56fb34/treeadcb9eb10 passed 63+1 Linux, 58+1 Windows, 63+1 macOS; names retained only as a roster. Current source requires 74/69/74 native markers (includes one Harness dispatcher per platform), plus separate cold resolver and exact LocalPR Git test on every platform, and distinct frontend 252 + Node22.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Synthetic fixture contracts only: no real trust root, authenticated installed worker deployment, executable worker launch, actual Component type/import validation, OS sandbox, real OpenCode/Pi/Python session execution, or production activation.' >> "$GITHUB_STEP_SUMMARY"
           test "$GATE" = success
-          test "$FRONTEND" = skipped
+          test "$FRONTEND" = success
           test "$NATIVE" = success
-          echo 'Only scoped native test execution passed; no formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Only scoped Jira/LocalPR frontend and native contract tests passed; no formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

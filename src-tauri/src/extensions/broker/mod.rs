@@ -13,6 +13,8 @@ pub(crate) mod component_snapshot;
 pub(crate) mod native_run;
 // Closed passive host lifecycle; fixture authority never compiled in release.
 pub(crate) mod passive_session;
+// Bounded external Harness protocol; actual child fixture is test-only.
+pub(crate) mod harness_process;
 
 use serde::Serialize;
 use serde_json::Value;
