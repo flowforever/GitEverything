@@ -25,4 +25,12 @@ export function readFollowInventory(doc,file){
 }
 export function exactInventoryScope(s){return s?.all===true&&s.filterCount===1;}
 export function exactInventoryObservedRow(s){return exactInventoryScope(s)&&s.rowCount===1&&s.stageCount===1&&s.stageEnabled===true&&JSON.stringify(s.badge)===JSON.stringify(['Observed Git change']);}
-export function exactInventoryCurrent(s,file){return exactInventoryObservedRow(s)&&JSON.stringify(s.current)===JSON.stringify([{path:file,key:'file:'+file,title:file,file:true}])&&s.diffCount===1&&s.diffContent===true;}
+export function exactInventoryCurrent(s,file){
+  // WebDriver object serialization may sort properties; field identity and
+  // the exact key set, not JSON insertion order, are the contract.
+  if(!exactInventoryObservedRow(s)||!Array.isArray(s.current)||s.current.length!==1||s.diffCount!==1||s.diffContent!==true)return false;
+  const row=s.current[0];
+  return !!row&&typeof row==='object'&&!Array.isArray(row)&&
+    JSON.stringify(Object.keys(row).sort())===JSON.stringify(['file','key','path','title'])&&
+    row.path===file&&row.key==='file:'+file&&row.title===file&&row.file===true;
+}

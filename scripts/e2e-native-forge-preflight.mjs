@@ -224,6 +224,21 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
   // Native app launcher must use these synthetic-only configs, and reuse the
   // same server, CA, and namespace. No real app scenario is implemented here.
   const childEnvironment={...fixtureEnvironment(env,root,caPath,'gh'),GITLAB_TOKEN:TOKEN};
-  return {childEnvironment,checks,journal:()=>f.journal(),close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
+  // Only the actual private clipboard lane receives in-process synthetic controls.
+  // No network endpoint, app IPC or real credentials can call these.
+  const clipboardControls=clipboardControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
+  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
  }catch(e){if(f)await f.close();cert.close();if(caCreated)unlinkSync(caPath);throw e;}
+}
+
+// In-process disposable fixture adapter; deliberately no general provider or
+// mutation access. Only exact actual clipboard lane may receive it.
+export function clipboardControlsFor(scenario,comparison,f){
+ if(scenario!=='forge-gui-clipboard'||!comparison)return undefined;
+ assert.ok(f&&typeof f.setMrOutcome==='function'&&typeof f.holdMr==='function'&&typeof f.setViewer==='function');
+ return Object.freeze({
+  setOutcome(id,outcome){assert.ok(id===8&&['normal','missing-reviewers'].includes(outcome));f.setMrOutcome(id,outcome);},
+  hold(id){assert.equal(id,12);return f.holdMr(id);},
+  setViewer(viewer){assert.ok(['fixture-user','fixture-next'].includes(viewer));f.setViewer(viewer);}
+ });
 }

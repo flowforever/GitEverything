@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact frozen Follow and synthetic Windows receipt only; other choices refused
+        description: daily = exact frozen clipboard, Windows external dispatch and two Follow retries only; other choices refused
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate sole Issues lane topology and isolation before consumers
+      - name: Validate exact four native lanes and isolation before consumers
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
@@ -43,7 +43,7 @@ jobs:
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
-    if: ${{ false }}
+    if: ${{ needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -56,7 +56,7 @@ jobs:
       max-parallel: 41
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard]
-        # Full declared roster; execute only the previously failed A/E/K lanes.
+        # Full declared roster; execute only expanded native Linux clipboard role/race evidence.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -88,7 +88,6 @@ jobs:
           - scenario: worktree-follow
           - scenario: repo-external-actions
           - scenario: forge-gui-mr
-          - scenario: forge-gui-clipboard
           - scenario: forge-gui-edge
           - scenario: forge-gui-mr-chat
           - scenario: forge-gui-mr-detach
@@ -99,6 +98,7 @@ jobs:
           - scenario: forge-gui-mr-local-ambiguous
           - scenario: forge-gui-mr-ai-review
           - scenario: tools-task
+          - scenario: diagnostics-export
           - scenario: forge-gui-security-clipboard
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
@@ -142,7 +142,7 @@ jobs:
         run: |
           python3 -B scripts/e2e-native-forge-provision.test.py
           python3 -B scripts/e2e-native-mr-chat-fixture.test.py
-          node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-security-clipboard.test.mjs
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-security-clipboard.test.mjs
           mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
           archive="$RUNNER_TEMP/ge-forge-cli-archives"
           curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
@@ -152,7 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)
+      - name: Actual new isolated native clipboard role and stale-response controls (non-admission)
         run: bash scripts/e2e-native-linux-frozen.sh
       - name: Verify unadmitted Hook actual raw observations
         if: matrix.scenario == 'agent-hook-candidate'
@@ -226,7 +226,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external]
-        # Exact previously failed Windows Follow only; successful menu and ingress excluded.
+        # Exact two independent Windows lanes: external and Follow; successful menu and ingress excluded.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -240,7 +240,6 @@ jobs:
           - scenario: desktop-repo-menu
           - scenario: desktop-diagnostics-export
           - scenario: desktop-security-preview
-          - scenario: desktop-repo-external
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -294,11 +293,11 @@ jobs:
               if ($null -ne $diagnosticToken) {Restore-HostedDiagnosticOwner $diagnosticToken}
             }
           }
-      - name: Dispatcher private child fixture guard (UT only)
+      - name: Dispatcher negative fixture guards only; actual synthetic receipt already proved in #143
         if: matrix.scenario == 'desktop-repo-external'
         shell: pwsh
         run: |
-          node --test scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs
+          node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs
           if ($LASTEXITCODE -ne 0) {throw 'Desktop external child fixture guard failed'}
       - name: Independently authenticate exact current or pinned historical raw build artifact
         shell: pwsh
@@ -446,7 +445,7 @@ jobs:
           retention-days: 14
   receipt:
     name: NON-ADMISSION Windows actual compiler and child fixture diagnostic only
-    if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily'
+    if: ${{ false && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily' }}
     runs-on: windows-2025
     timeout-minutes: 15
     env:

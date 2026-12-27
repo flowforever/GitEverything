@@ -104,7 +104,15 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   const row=followInventoryRow;
   const visible=s=>dom("const n=document.querySelector("+JSON.stringify(s)+");return !!n&&n.getClientRects().length>0");
   const inventory=p=>dom(`return (${readFollowInventory.toString()})(document,${JSON.stringify(p)})`);
-  const exactSelect=p=>until(async()=>exactInventoryCurrent(await inventory(p),p),"exact native selected inventory file and unstaged diff "+p,35000);
+  let selectAttempt=0;
+  const exactSelect=async p=>{
+    let last;const attempt=++selectAttempt;
+    return until(async()=>{last=await inventory(p);return exactInventoryCurrent(last,p)},"exact native selected inventory file and unstaged diff "+p,35000).catch(error=>{
+      // Only bounded fixture-specific projected fields, no arbitrary DOM or
+      // private provider contents. Retain the exact failing predicate state.
+      writeFileSync(path.join(out,"desktop-follow-selected-"+attempt+"-"+p+".json"),JSON.stringify(last??null,null,2),{flag:"wx"});throw error;
+    });
+  };
   const focused=async()=>{const v=await inventory(followFiles[0]);return exactInventoryScope(v)&&v.focused===true};
   const oldFocus=()=>until(focused,"exact actual filter focus");
   const shot=async name=>{

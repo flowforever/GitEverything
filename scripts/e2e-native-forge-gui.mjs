@@ -16,7 +16,7 @@ import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
 import {runNativeSecurityClipboard} from './e2e-native-forge-security-clipboard.mjs';
-import {runNativeClipboardJourney} from './e2e-native-forge-clipboard-journey.mjs';
+import {runNativeClipboardJourney,CLIPBOARD_DOM,exactNextAuthoredAccount} from './e2e-native-forge-clipboard-journey.mjs';
 import {runNativeMrEdge,nativeEdgeTraceLabel,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
 import {prepareNativeMrChatFixture,runNativeMrChatJourney} from './e2e-native-mr-chat-journey.mjs';
 import {runNativeMrDetach} from './e2e-native-forge-mr-detach.mjs';
@@ -319,10 +319,43 @@ async function main(){
   }
   if(journey==='clipboard'){
     const compareBefore=comparison.snapshot();
-    report.checks=await runNativeClipboardJourney({app,root,dom,click,until,screenshot,comparison,journal:()=>fixture.journal().slice(start)});
+    const verifyAccountUI=async()=>{
+      // Only after the original proposal has actually retired with MR !12
+      // still selected: verify the new account through the authored queue.
+      await click('css selector','[data-work-tab="home"]');
+      await until(()=>dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.filter,FORGE_GUI_DOM.provider]]),'actual My Work after account transition');
+      if(!await dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.personalScope]])){
+        await click('css selector',FORGE_GUI_DOM.horizontalLayout);
+        await until(()=>dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.verticalLayout,FORGE_GUI_DOM.personalScope]]),'actual vertical authored scope');
+      }
+      let scopeState=await until(async()=>{const state=await dom(FORGE_GUI_DOM.authoredTarget,[FORGE_GUI_DOM.personalScope]);return validAuthoredTarget(state,false)||validAuthoredTarget(state,true)?state:false;},'visible exact authored scope');
+      if(!validAuthoredTarget(scopeState,true))await click('xpath',FORGE_GUI_DOM.authoredXPath);
+      await until(async()=>validAuthoredTarget(await dom(FORGE_GUI_DOM.authoredTarget,[FORGE_GUI_DOM.personalScope]),true),'real My MRs scope selected');
+      await click('css selector',FORGE_GUI_DOM.filter);
+      actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75','Synthetic change 5');
+      await until(()=>dom(FORGE_GUI_DOM.value,[FORGE_GUI_DOM.filter,'Synthetic change 5']),'exact authored filter');
+      const url='https://'+GL+'/team/project/-/merge_requests/5';
+      const observed=await until(async()=>{
+        const r=await dom(CLIPBOARD_DOM.authored,[url]);
+        return exactNextAuthoredAccount(r)?r:false;
+      },'actual exact authored MR row shows new GitLab account');
+      return {url:observed.url,account:'fixture-next'};
+    };
+    report.comparisonBefore=compareBefore;report.beforeGit=beforeGit;
+    let checks;
+    try{
+      checks=await runNativeClipboardJourney({app,root,dom,click,until,screenshot,comparison,journal:()=>fixture.journal().slice(start),
+        controls:fixture.clipboardControls,verifyAccountUI,onCheck:row=>report.checks.push(row)});
+    }finally{
+      // Preserve exact partial before/after snapshots on failure without
+      // declaring unchanged or passed until all full assertions below succeed.
+      report.comparisonAfter=comparison.snapshot();report.afterGit=localSnapshot();
+    }
+    assert.deepEqual(report.checks,checks);
     report.appRequests=fixture.journal().slice(start);
     report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
-    for(const iid of [4,5,6,7,272])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/'+iid),'missing genuine app-owned clipboard qualification '+iid);
+    for(const iid of [4,5,6,7,8,12,272])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/'+iid),'missing genuine app-owned clipboard qualification '+iid);
+    assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/user'&&r.account==='fixture-next'),'new account identity must be observed from real app-owned glab request');
     report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();
     assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
     report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);

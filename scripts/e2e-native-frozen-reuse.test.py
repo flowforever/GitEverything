@@ -24,38 +24,46 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Exact grouped new lanes only; all already-passed and capability
-        # blocked historic lanes remain declared but excluded.
+        # Exact expanded clipboard, independent Windows external actual app,
+        # and corrected two-platform Follow. Passed receipt/menu excluded.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
-        self.assertIn('if: ${{ false }}',linux)
+        self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
+        self.assertIn('    needs: [scope]',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
         self.assertEqual(len(declared),43);self.assertEqual(len(set(declared)),43)
         self.assertEqual(len(excluded),42);self.assertEqual(len(set(excluded)),42)
-        self.assertEqual(set(excluded),set(declared)-{'diagnostics-export'})
+        self.assertEqual(set(excluded),set(declared)-{'forge-gui-clipboard'})
+        self.assertIn('GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,',linux)
+        self.assertIn('e2e-native-forge-provision.py',linux)
+        self.assertIn('e2e-native-frozen-reuse.py fetch',linux)
         for platform in ('windows','macos'):
             job=w.split(f'  desktop-build-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertIn(f"needs.desktop-build-{platform}.result == 'skipped'",first_if)
-            self.assertIn(f"needs.scope.outputs.{platform}_build == 'false'",first_if)
+            self.assertEqual(first_if,"if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-worktree-follow'}
-            self.assertTrue(first_if.startswith("if: ${{ always() && !cancelled() && needs.scope.result == 'success' &&"))
+            wanted={'desktop-repo-external','desktop-worktree-follow'} if platform=='windows' else {'desktop-worktree-follow'}
+            self.assertFalse(first_if.startswith('if: ${{ false &&'))
+            if platform=='windows':
+                self.assertIn("node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs",job)
+                self.assertIn('python scripts/e2e-native-frozen-desktop.py fetch windows',job)
+                self.assertIn('scripts/e2e-native-windows-frozen.ps1',job)
             self.assertIn('scripts/e2e-native-follow-hook-config.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-shell-receipt.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-inventory.test.mjs',job)
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
-        # Receipt is a third independent job, not a frozen app consumer.
+        # Receipt declaration remains unchanged except disabled; never repeat #143.
         import re
         self.assertEqual(set(re.findall(r'^  ([a-z-]+):$',w.split('jobs:\n',1)[1],re.M)),{'scope','native-functional','desktop-build-windows','desktop-functional-windows','desktop-build-macos','desktop-functional-macos','receipt'})
         receipt=w.split('  receipt:\n',1)[1]
-        self.assertIn("if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily'",receipt)
+        self.assertEqual(next(x.strip() for x in receipt.splitlines() if x.strip().startswith('if:')),"if: ${{ false && github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily' }}")
         self.assertIn('runs-on: windows-2025',receipt);self.assertIn('timeout-minutes: 15',receipt)
         self.assertIn("GE_E2E_RECEIPT_DIAGNOSTIC: '1'",receipt)
         self.assertEqual(re.findall(r'uses: ([^\n]+)',receipt),['actions/checkout@v7','actions/setup-node@v7.1.0','actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'])
@@ -68,7 +76,7 @@ class Guards(unittest.TestCase):
         for forbidden in ('needs:','strategy:','matrix:','GH_TOKEN','frozen-desktop.py','frozen-reuse.py','pnpm','cargo','download-artifact','native-windows-frozen','native-macos-frozen','native-linux-frozen'):
             self.assertNotIn(forbidden,receipt)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
-        invocation=linux.split('      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)\n',1)[1].split('      - name:',1)[0]
+        invocation=linux.split('      - name: Actual new isolated native clipboard role and stale-response controls (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('run: bash scripts/e2e-native-linux-frozen.sh',invocation)
         scope=w.split('  native-functional:\n',1)[0]

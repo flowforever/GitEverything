@@ -268,3 +268,30 @@ test('synthetic writable fixture reports one exact authenticated project members
   assert.deepEqual(f.syntheticState().notes,[]);
  }finally{if(f)await f.close();git.close();rmSync(parent,{recursive:true,force:true});}
 });
+
+test('clipboard-only control proves genuine held A response, replacement B, unknown role and exact next account over private synthetic HTTP',async()=>withFixture(async(f,g)=>{
+ const {clipboardControlsFor}=await import('./e2e-native-forge-preflight.mjs');
+ assert.equal(clipboardControlsFor('forge-gui-watch',g,f),undefined);
+ assert.equal(clipboardControlsFor('forge-gui-clipboard',null,f),undefined);
+ const c=clipboardControlsFor('forge-gui-clipboard',g,f);
+ assert.deepEqual(Object.keys(c).sort(),['hold','setOutcome','setViewer']);
+ assert.throws(()=>c.setOutcome(4,'missing-reviewers'));
+ assert.throws(()=>c.setOutcome(8,'participant'));
+ assert.throws(()=>c.hold(4));
+ assert.throws(()=>c.setViewer('real-account'));
+ const before=g.snapshot(),remote=f.syntheticState();
+ c.setOutcome(8,'missing-reviewers');
+ const unknown=await req(f,mr(8));assert.equal(unknown.status,200);assert.equal(unknown.body.iid,8);assert.ok(!Object.hasOwn(unknown.body,'reviewers'));
+ c.setOutcome(8,'normal');
+ const hold=c.hold(12),a=req(f,mr(12));
+ await hold.captured;
+ const captured=f.journal().find(x=>x.path.endsWith('/12')&&x.stage==='captured');assert.equal(captured.account,'fixture-user');
+ const b=await req(f,mr(8));assert.equal(b.status,200);assert.equal(b.body.iid,8);assert.ok(Array.isArray(b.body.reviewers));
+ c.setViewer('fixture-next');
+ const next=await req(f,'/api/v4/user');assert.equal(next.status,200);assert.equal(next.body.id,2);assert.equal(next.body.username,'fixture-next');
+ assert.equal(f.journal().find(x=>x.path.endsWith('/12')).stage,'captured');
+ hold.release();const old=await a;assert.equal(old.status,200);assert.equal(old.body.iid,12);
+ assert.equal(f.journal().find(x=>x.path.endsWith('/12')).account,'fixture-user');
+ const author=await req(f,mr(5));assert.equal(author.body.author.username,'fixture-next');
+ assert.deepEqual(g.snapshot(),before);assert.deepEqual(f.syntheticState(),remote);
+}));
