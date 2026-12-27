@@ -106,6 +106,52 @@ export function nativeEdgeWheel(points, x, y, width, height) {
   }
   return {actions:[{type:"wheel",id:"native-mr-edge-wheel",actions}]};
 }
+// Exact observed Ubuntu WebKitGTK driver from #85 and #144. In 2.52.6
+// SimulatedInputDispatcher computes bScrollDelta - aScrollDelta, and an
+// explicit Pause keyframe has no delta (thus resets to zero).
+// Source: https://raw.githubusercontent.com/WebKit/WebKit/webkitgtk-2.52.6/Source/WebKit/UIProcess/Automation/SimulatedInputDispatcher.cpp
+//          https://raw.githubusercontent.com/WebKit/WebKit/webkitgtk-2.52.6/Source/WebDriver/Session.cpp
+// Raw #85 proves every old [+dy,-dy] pair, not a valid gesture. Use a
+// cumulative backend-state encoding and put the intended timing on each
+// Scroll itself. This is only a transport candidate; actual observed trusted
+// pixel events must still exactly match every ORIGINAL intended dy.
+export const GTK_EDGE_VERSION='2.52.6-0ubuntu0.24.04.2';
+const GTK_EDGE_PACKAGES=Object.freeze(['libwebkit2gtk-4.1-0','webkit2gtk-driver']);
+export function exactGtkEdgeVersion(output){
+ const expected=GTK_EDGE_PACKAGES.map(p=>p+'\t'+GTK_EDGE_VERSION).sort();
+ assert.deepEqual(output.trimEnd().split('\n').sort(),expected,'unreviewed WebKitGTK wheel runtime/driver');
+ return GTK_EDGE_VERSION;
+}
+function reviewedGtkEdgeRuntime(){
+ assert.equal(process.platform,'linux');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
+ assert.equal(realpathSync('/usr/bin/dpkg-query'),'/usr/bin/dpkg-query');
+ const r=spawnSync('/usr/bin/dpkg-query',['-W','-f=${Package}\t${Version}\n',...GTK_EDGE_PACKAGES],
+  {env:{PATH:'/usr/bin:/bin',LC_ALL:'C'},encoding:'utf8',timeout:10000});
+ assert.equal(r.status,0,'cannot attest actual exact WebKitGTK Wheel runtime/driver');
+ return exactGtkEdgeVersion(r.stdout);
+}
+export function gtkEdgeWire(points,x,y,width,height,initial,version){
+ assert.equal(version,GTK_EDGE_VERSION);assert.ok(Number.isSafeInteger(initial)&&Math.abs(initial)<=100000);
+ nativeEdgeWheel(points,x,y,width,height); // original desired point/viewport guards
+ let end=initial;
+ const actions=points.map(p=>{
+  end+=p.dy;assert.ok(Number.isSafeInteger(end)&&Math.abs(end)<=100000,'bounded GTK scroll state exceeded');
+  return {type:'scroll',x,y,deltaX:0,deltaY:end,duration:p.pause,origin:'viewport'};
+ });
+ return {body:{actions:[{type:'wheel',id:'native-mr-edge-wheel',actions}]},initial,end};
+}
+// Independent model of the pinned upstream state-difference rule. Unit/raw
+// replay only; never used to filter actual observed events or claim a pass.
+export function gtkEdgeModel(body,initial=0){
+ assert.ok(Number.isSafeInteger(initial));
+ let previous=initial;const delivered=[];
+ for(const a of body.actions[0].actions){
+  assert.ok(['scroll','pause'].includes(a.type));
+  const next=a.type==='scroll'?a.deltaY:0,dy=next-previous;previous=next;
+  if(dy)delivered.push(dy);
+ }
+ return {delivered,end:previous};
+}
 const obsBody = `
   const pane=document.querySelector(".review-paged-scroll");
   const marker=pane?.querySelector("[data-flow-current]");
@@ -128,7 +174,7 @@ export const NATIVE_EDGE_DOM = Object.freeze({
     const nonce=arguments[0];const started=performance.now();
     const sample=()=>{if(samples.length<512)samples.push({time:performance.now(),...read()});};
     const listener=e=>{if(events.length<64)events.push({time:performance.now(),
-      trusted:e.isTrusted,mode:e.deltaMode,dx:e.deltaX,dy:e.deltaY,
+      trusted:e.isTrusted,mode:e.deltaMode,dx:e.deltaX,dy:e.deltaY,x:e.clientX,y:e.clientY,
       onPane:!!e.target.closest?.(".review-paged-scroll")});};
     document.addEventListener("wheel",listener,{capture:true,passive:true});
     const timer=setInterval(sample,12);
@@ -152,12 +198,34 @@ export function validateNativeEdgeTrace(trace, points) {
     assert.equal(event.onPane,true,"native wheel hit wrong target");
     assert.equal(event.dx,0); assert.equal(event.dy,points[i].dy);
     assert.ok(Number.isFinite(event.time) && event.time>=trace.started);
-    if(i) assert.ok(event.time>=trace.events[i-1].time);
+    if(i) assert.ok(event.time>=trace.events[i-1].time && event.time-trace.events[i-1].time<160,
+      "native burst exceeded the actual 160ms gesture idle boundary");
   }
   assert.ok(trace.samples.every(s=>Number.isFinite(s.time) &&
     s.focused===true && EDGE_MR.paths.includes(s.path)),
     "foreign focus, path, or incomplete native observation");
   return trace;
+}
+// Release Actions on this exact driver resets cumulative state at viewport
+// origin (0,0). Treat it as a separate observed transport-cleanup operation,
+// never as part of an intended gesture. It must not touch the Diff pane or
+// change any selection/scroll/edge state. See WebAutomationSession.cpp
+// cancelInteractionSequence and SimulatedInputDispatcher.cpp reset state.
+export function verifyGtkEdgeRelease(trace,total){
+ assert.ok(trace&&Array.isArray(trace.events)&&Array.isArray(trace.samples)&&trace.samples.length>=2);
+ assert.ok(Number.isSafeInteger(total)&&Math.abs(total)<=100000);
+ assert.ok(trace.events.length<=1,'unexpected additional cleanup wheel input');
+ if(trace.events.length){
+  const e=trace.events[0];assert.ok(total!==0&&e.trusted===true&&e.mode===0&&e.dx===0&&e.dy===-total&&e.x===0&&e.y===0&&e.onPane===false,
+    'cleanup emitted unexpected or in-pane wheel input');
+ }
+ const first=trace.samples[0];
+ assert.ok(EDGE_MR.paths.includes(first.path)&&first.focused===true&&first.cue===false&&first.armed===false);
+ for(const sample of trace.samples){
+  assert.equal(sample.path,first.path);assert.equal(sample.top,first.top);assert.equal(sample.max,first.max);
+  assert.equal(sample.focused,true);assert.equal(sample.cue,false);assert.equal(sample.armed,false);
+ }
+ return true;
 }
 export function assertNativeEdgeTransition(trace,{from,to,arm=false,reverse=false}) {
   assert.ok(EDGE_MR.paths.includes(from) && EDGE_MR.paths.includes(to));
@@ -216,7 +284,7 @@ export async function settledEdgeState(observe,{timeoutMs=6000,sampleMs=120,stab
 // filename strings or allow overwrite of an earlier observation.
 const NATIVE_EDGE_TRACE_LABELS=new Set([
   ...Array.from({length:5},(_,index)=>"approach-bottom-"+(index+1)),
-  "fling","short-release","next","reverse","previous"
+  "fling","short-release","next","reverse","previous","release-input-source"
 ]);
 export function nativeEdgeTraceLabel(label) {
   assert.ok(NATIVE_EDGE_TRACE_LABELS.has(label),"invalid native edge trace label");
@@ -237,6 +305,8 @@ export async function runNativeMrEdge({
   assert.deepEqual(changes.map(x=>x.new_path),EDGE_MR.paths);
   const before=nativeEdgeSnapshot(comparison);
   const traces=[];
+  const gtkRuntime=process.platform==="linux"?reviewedGtkEdgeRuntime():null;
+  let cumulative=0;
   const snapshotSha256=createHash("sha256").update(JSON.stringify(before)).digest("hex");
   const invariant=async()=>{await guard();assert.deepEqual(nativeEdgeSnapshot(comparison),before,
     "read-only edge journey changed real Git working/index/ref state");};
@@ -267,20 +337,24 @@ export async function runNativeMrEdge({
     const nonce="edge-"+String(Date.now())+"-"+String(Math.random());
     assert.equal(await dom(NATIVE_EDGE_DOM.start,[nonce]),true);
     let trace,actionError;
+    const wire=gtkRuntime?gtkEdgeWire(points,x,y,s.width,s.height,cumulative,gtkRuntime):{body:nativeEdgeWheel(points,x,y,s.width,s.height)};
     try{
       // Standard W3C native input endpoint. Any driver rejection propagates;
       // never substitute dispatchEvent, browser JS scroll or X11 discrete wheel.
-      await api("POST","/actions",nativeEdgeWheel(points,x,y,s.width,s.height));
+      await api("POST","/actions",wire.body);
+      if(gtkRuntime)cumulative=wire.end;
       await delay(settle);
     }catch(e){actionError=e;throw e;}finally{
       // Preserve original trusted-event observation even on a driver
       // rejection; cleanup must not replace the initial cause.
       try{
         trace=await dom(NATIVE_EDGE_DOM.finish,[nonce]);
-        const evidence={label,points,from,trace,
+        const evidence={label,points,from,trace,wire,backend:gtkRuntime??"standard-W3C",
           actionError:actionError?String(actionError.message):null};
         traces.push(evidence);await observeTrace(evidence);
-        await api("DELETE","/actions");
+        // GTK driver state is deliberately retained across phases. Reset
+        // mid-gesture would inject inverse input or lose the cumulative base.
+        if(!gtkRuntime)await api("DELETE","/actions");
       }catch(cleanupError){if(!actionError)throw cleanupError;}
     }
     await invariant();
@@ -316,11 +390,28 @@ export async function runNativeMrEdge({
   const terminal=await sane(first);assert.ok(Math.abs(terminal.max-terminal.top)<=2);
   await screenshot("native-mr-edge-previous");
   await invariant();
+  if(gtkRuntime){
+    await settledEdgeState(()=>sane(first));
+    const nonce="edge-release-"+String(Date.now());
+    assert.equal(await dom(NATIVE_EDGE_DOM.start,[nonce]),true);
+    let releaseTrace,releaseError;
+    try{await api("DELETE","/actions");await delay(200);}
+    catch(e){releaseError=e;throw e;}
+    finally{
+      releaseTrace=await dom(NATIVE_EDGE_DOM.finish,[nonce]);
+      const evidence={label:"release-input-source",points:[],from:first,trace:releaseTrace,
+        backend:gtkRuntime,cumulativeBeforeRelease:cumulative,actionError:releaseError?String(releaseError.message):null};
+      traces.push(evidence);await observeTrace(evidence);
+    }
+    verifyGtkEdgeRelease(releaseTrace,cumulative);
+    await invariant();
+  }
   record("GE-DIF-013","native embedded WebView trusted pixel wheel edge sequences",{
     exactMr:EDGE_MR.url,base:comparison.base,head:comparison.head,
     trustedPixelMode:true,flingStops:true,shortReleaseStops:true,
     exactAdjacentNext:true,armedReverseCancels:true,exactAdjacentPrevious:true,
     nativeWheelTraces:traces,untouchedGitSnapshotSha256:snapshotSha256,
+    backend:gtkRuntime??"standard-W3C",releaseSeparatelyObserved:!!gtkRuntime,
     physicalTrackpadVerified:false,scope:"native input partial candidate; real hardware separate",
   });
 }

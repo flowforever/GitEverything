@@ -12,6 +12,7 @@ const SAFE = [
   /^docs\/quality\//, /^\.github\/workflows\/e2e-[a-z-]+\.yml$/,
   /^scripts\/e2e-native-macos-input-preflight\.swift$/,
   /^scripts\/e2e-native-macos-context-target\.swift$/,
+  /^scripts\/e2e-native-file-manager-macos\.swift$/,
   /^test\/theme-surface-probe\.(?:mjs|d\.mts)$/,
   /^scripts\/e2e-packaged-macos-arm64-proof(?:\.test)?\.py$/,
   /^scripts\/e2e-packaged-macos-arm64-smoke\.sh$/,

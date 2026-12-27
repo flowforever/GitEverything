@@ -24,8 +24,8 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Only the distinct missing in-flight Linux account bracket. Other
-        # known targets are declared but disabled, no previous marker reruns.
+        # Only distinct unverified Linux Edge; already passed account bracket excluded.
+        # Other known native targets are declared but disabled.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
         self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
         self.assertIn('    needs: [scope]',linux)
@@ -33,7 +33,7 @@ class Guards(unittest.TestCase):
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
         self.assertEqual(len(declared),43);self.assertEqual(len(set(declared)),43)
         self.assertEqual(len(excluded),42);self.assertEqual(len(set(excluded)),42)
-        self.assertEqual(set(excluded),set(declared)-{'forge-gui-clipboard'})
+        self.assertEqual(set(excluded),set(declared)-{'forge-gui-edge'})
         self.assertIn('GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,',linux)
         self.assertIn('e2e-native-forge-provision.py',linux)
         self.assertIn('e2e-native-frozen-reuse.py fetch',linux)
@@ -43,13 +43,18 @@ class Guards(unittest.TestCase):
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertEqual(first_if,"if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertEqual(first_if,"if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
             self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-external','desktop-worktree-follow'} if platform=='windows' else {'desktop-worktree-follow'}
-            self.assertTrue(first_if.startswith('if: ${{ false &&'))
+            wanted={'desktop-repo-file-manager'} if platform=='windows' else {'desktop-repo-file-manager','desktop-stash-complete','desktop-global-worktrees'}
+            self.assertFalse(first_if.startswith('if: ${{ false &&'))
+            if platform=='macos':
+                self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
+                self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)
+                self.assertIn("GE_NATIVE_MAC_SORT_PASSIVE_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}",job)
+            else:self.assertNotIn('GE_NATIVE_MAC_SORT_PASSIVE_ONLY',job.split('  desktop-build-macos:\n',1)[0])
             if platform=='windows':
                 self.assertIn("node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs",job)
                 self.assertIn('python scripts/e2e-native-frozen-desktop.py fetch windows',job)
@@ -57,8 +62,10 @@ class Guards(unittest.TestCase):
             self.assertIn('scripts/e2e-native-follow-hook-config.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-shell-receipt.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-inventory.test.mjs',job)
+            self.assertIn('scripts/e2e-native-desktop-file-manager.test.mjs',job)
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
+        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_PASSIVE_ONLY"),1)
         # Receipt declaration remains unchanged except disabled; never repeat #143.
         import re
         self.assertEqual(set(re.findall(r'^  ([a-z-]+):$',w.split('jobs:\n',1)[1],re.M)),{'scope','native-functional','desktop-build-windows','desktop-functional-windows','desktop-build-macos','desktop-functional-macos','receipt'})
@@ -76,12 +83,12 @@ class Guards(unittest.TestCase):
         for forbidden in ('needs:','strategy:','matrix:','GH_TOKEN','frozen-desktop.py','frozen-reuse.py','pnpm','cargo','download-artifact','native-windows-frozen','native-macos-frozen','native-linux-frozen'):
             self.assertNotIn(forbidden,receipt)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
-        invocation=linux.split('      - name: Actual new isolated in-flight clipboard account bracket only (non-admission)\n',1)[1].split('      - name:',1)[0]
+        invocation=linux.split('      - name: Actual isolated pinned WebKitGTK Edge transport candidate (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('run: bash scripts/e2e-native-linux-frozen.sh',invocation)
-        self.assertIn('GE_NATIVE_CLIPBOARD_BRACKET_ONLY: "1"',invocation)
-        self.assertEqual(w.count("GE_NATIVE_CLIPBOARD_BRACKET_ONLY"),1)
+        self.assertNotIn('GE_NATIVE_CLIPBOARD_BRACKET_ONLY',w)
         self.assertIn("scripts/e2e-native-forge-account-bracket.test.mjs",linux)
+        self.assertIn("scripts/e2e-native-mr-edge.test.mjs",linux)
         scope=w.split('  native-functional:\n',1)[0]
         self.assertIn('python3 -B scripts/e2e-native-frozen-reuse.test.py',scope)
         self.assertIn('python3 -B scripts/e2e-native-network-namespace.test.py',scope)

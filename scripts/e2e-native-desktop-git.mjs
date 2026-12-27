@@ -228,10 +228,25 @@ async function harness(args, label) {
         // Twelfth native WKWebView artifact17960992015 proves its embedded
         // W3C events are untrusted. Separate actual probe17961308649 observed
         // a grant only for its own process. The helper must recheck itself.
+        // WKWebView screenX/Y are not reliable (actual failed raw showed
+        // y=1080 and both outer dimensions zero). Read the existing native
+        // main-window geometry; never infer a titlebar offset.
         const viewportSnapshot = () =>
-          dom(
-            `const r=document.querySelector(${JSON.stringify(selector)});if(!r||!document.hasFocus()||document.activeElement!==r||r.getAttribute("aria-selected")!=="true"||!r.contains(document.elementFromPoint(${point.x},${point.y})))return null;return {x:${point.x},y:${point.y},screenX:window.screenX,screenY:window.screenY,innerWidth:window.innerWidth,innerHeight:window.innerHeight,outerWidth:window.outerWidth,outerHeight:window.outerHeight,devicePixelRatio:window.devicePixelRatio};`,
-          );
+          api("POST", "/execute/async", {args:[],script:`
+            const done=arguments[arguments.length-1];
+            const t=window.__TAURI_INTERNALS__;
+            const label=t?.metadata?.currentWindow?.label;
+            const observe=()=>{const r=document.querySelector(${JSON.stringify(selector)});
+              if(!r||!document.hasFocus()||document.activeElement!==r||r.getAttribute("aria-selected")!=="true"||!r.contains(document.elementFromPoint(${point.x},${point.y})))return null;
+              return {x:${point.x},y:${point.y},screenX:window.screenX,screenY:window.screenY,innerWidth:window.innerWidth,innerHeight:window.innerHeight,outerWidth:window.outerWidth,outerHeight:window.outerHeight,devicePixelRatio:window.devicePixelRatio};};
+            const before=observe();
+            if(label!=="main"||!before){done(null);return;}
+            const read=key=>t.invoke("plugin:window|"+key,{label});
+            Promise.all(["inner_position","inner_size","outer_position","outer_size","scale_factor"].map(read)).then(([ip,is,op,os,scale])=>{
+              const after=observe();
+              if(!after||JSON.stringify(before)!==JSON.stringify(after)){done(null);return;}
+              done({...after,nativeWindow:{label,scale,innerX:ip?.x,innerY:ip?.y,innerWidth:is?.width,innerHeight:is?.height,outerX:op?.x,outerY:op?.y,outerWidth:os?.width,outerHeight:os?.height}});
+            },()=>done(null));`});
         const viewport = await viewportSnapshot();
         assert.ok(
           validMacViewport(viewport),

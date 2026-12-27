@@ -48,7 +48,7 @@ export function exactFreshWindowsRegistration(rows,repo){
 export async function openWindowsFreshRepo({api,dom,until,click,repo,out,profile,guard}){
  assert.equal(process.platform,"win32");assert.equal(process.env.GITHUB_ACTIONS,"true");assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
  assert.equal(process.env.GE_FROZEN_DESKTOP_RUNTIME,"1");
- assert.ok(["desktop-repo-external","desktop-repo-menu","desktop-repo-ingress"].includes(process.env.GE_FROZEN_DESKTOP_SCENARIO));
+ assert.ok(["desktop-repo-external","desktop-repo-menu","desktop-repo-ingress","desktop-repo-file-manager"].includes(process.env.GE_FROZEN_DESKTOP_SCENARIO));
  assert.equal(norm(repo),norm(process.env.GE_NATIVE_REPO));assert.equal(norm(profile),norm(process.env.GE_NATIVE_PROFILE));
  assert.ok(!process.env.GE_NATIVE_PICKER_GAP_MODE&&!process.env.GE_NATIVE_SCAN_PICKER_MODE);
  guard();

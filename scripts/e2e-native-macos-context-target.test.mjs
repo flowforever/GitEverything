@@ -19,7 +19,8 @@ test("requires exact finite Mac viewport coordinates, bounded dimensions and hit
     innerHeight: 800,
     outerWidth: 1280,
     outerHeight: 800,
-    devicePixelRatio: 2,
+    devicePixelRatio: 1,
+    nativeWindow:{label:"main",scale:1,innerX:12,innerY:40,innerWidth:1280,innerHeight:800,outerX:12,outerY:40,outerWidth:1280,outerHeight:800},
   };
   assert.equal(validMacViewport(viewport), true);
   for (const bad of [
@@ -51,7 +52,8 @@ test("requires exact finite Mac viewport coordinates, bounded dimensions and hit
     assert.equal(trustedMacMove([{ ...move, ...bad }], viewport), false);
   const proof = {
     phase: "move-posted",
-    coordinateMode: "dom-global-exact",
+    coordinateMode: "tauri-native-inner-exact",
+    innerX:12,innerY:40,innerWidth:1280,innerHeight:800,
     existingGrant: true,
     pid: 123,
     windowID: 5,
@@ -86,34 +88,17 @@ test("requires exact finite Mac viewport coordinates, bounded dimensions and hit
     false,
   );
 });
-test("accepts only exact owned-window proof in actual hosted 1x zero-outer WK viewport shape", () => {
-  const v = {
-    x: 200, y: 224, screenX: 0, screenY: 1080,
-    innerWidth: 1280, innerHeight: 768,
-    outerWidth: 0, outerHeight: 0, devicePixelRatio: 1,
-  };
-  // Illustrative possible verified owned window origin. No claim this was
-  // the actual hosted window bounds (old raw could not reach that guard).
-  const p = {
-    phase: "move-posted", coordinateMode: "owned-window-relative-zero-outer",
-    existingGrant: true, pid: 123, windowID: 5,
-    x: 212, y: 264, windowX: 12, windowY: 40,
-    windowWidth: 1280, windowHeight: 768,
-    accessRequested: false, permissionsChanged: false, globalInputPosted: false,
-  };
-  assert.equal(exactMacHelperProof(p, v, 123, "move-posted"), true);
-  for (const bad of [
-    { coordinateMode: "dom-global-exact" }, { windowHeight: 769.5 },
-    { x: 200 }, { y: 1304 }, { globalInputPosted: true },
-    { existingGrant: false }, { windowX: NaN }, { pid: 124 },
-  ]) assert.equal(exactMacHelperProof({...p, ...bad}, v, 123, "move-posted"), false);
-  const observed={...p,coordinateMode:"owned-window-relative-zero-outer-observed-32",windowHeight:800};
-  assert.equal(exactMacHelperProof(observed,v,123,"move-posted"),true);
-  for(const invalid of [{windowHeight:799},{windowWidth:1279},{y:296},{coordinateMode:"owned-window-relative-zero-outer"}])
-    assert.equal(exactMacHelperProof({...observed,...invalid},v,123,"move-posted"),false);
-  assert.equal(exactMacHelperProof(observed,{...v,innerHeight:767},123,"move-posted"),false);
-  for (const bad of [{ outerHeight: 768 }, { devicePixelRatio: 2 }])
-    assert.equal(exactMacHelperProof(p, {...v, ...bad}, 123, "move-posted"), false);
+test("exact native inner geometry replaces unreliable WK outer geometry, never assumes offset", () => {
+  const nativeWindow={label:"main",scale:1,innerX:12,innerY:72,innerWidth:1280,innerHeight:768,outerX:12,outerY:40,outerWidth:1280,outerHeight:800};
+  const v={x:200,y:224,screenX:0,screenY:1080,innerWidth:1280,innerHeight:768,outerWidth:0,outerHeight:0,devicePixelRatio:1,nativeWindow};
+  const p={phase:"move-posted",coordinateMode:"tauri-native-inner-exact",existingGrant:true,pid:123,windowID:5,x:212,y:296,windowX:12,windowY:40,windowWidth:1280,windowHeight:800,innerX:12,innerY:72,innerWidth:1280,innerHeight:768,accessRequested:false,permissionsChanged:false,globalInputPosted:false};
+  assert.equal(exactMacHelperProof(p,v,123,"move-posted"),true);
+  for(const bad of [{y:264},{windowY:72},{innerY:40},{windowWidth:1278},{coordinateMode:"owned-window-relative-zero-outer"},{globalInputPosted:true},{existingGrant:false},{pid:124}])
+    assert.equal(exactMacHelperProof({...p,...bad},v,123,"move-posted"),false);
+  for(const bad of [{label:"other"},{scale:2},{innerY:39},{innerX:11},{innerHeight:767},{outerHeight:799},{outerWidth:1279},{outerY:NaN}])
+    assert.equal(validMacViewport({...v,nativeWindow:{...nativeWindow,...bad}}),false);
+  assert.equal(validMacViewport({...v,nativeWindow:undefined}),false);
+  assert.equal(validMacViewport({...v,devicePixelRatio:2}),false);
 });
 test("native source checks pre-existing grant and exact owned front window twice, waits for trusted target confirmation, never global posts", () => {
   const swift = readFileSync(
@@ -124,11 +109,12 @@ test("native source checks pre-existing grant and exact owned front window twice
   assert.match(swift, /frontmostApplication\?\.processIdentifier == pid/);
   assert.match(swift, /canonical\(url.path\) == binary/);
   assert.match(swift, /covering.first, owner\(top\) == pid/);
-  assert.match(swift, /equalCoordinate\(rect.minX, v.screenX\)/);
-  assert.match(swift, /v.outerWidth == 0 && v.outerHeight == 0 && v.devicePixelRatio == 1/);
-  assert.match(swift, /owned.count == 1, let rect = boundsFor\(owned\[0\]\)/);
-  assert.match(swift, /equalCoordinate\(rect.width,v.innerWidth\), relativeHeight\(rect\)/);
-  assert.match(swift, /point = CGPoint\(x: rect.minX \+ v.x, y: rect.minY \+ v.y\)/);
+  assert.match(swift, /equalCoordinate\(ownedRect.minX,n.outerX\)/);
+  assert.match(swift, /equalCoordinate\(ownedRect.minY,n.outerY\)/);
+  assert.match(swift, /owned.count == 1, let ownedRect = boundsFor\(owned\[0\]\)/);
+  assert.match(swift, /let point = CGPoint\(x: n.innerX \+ v.x, y: n.innerY \+ v.y\)/);
+  assert.match(swift, /n.innerWidth == v.innerWidth && n.innerHeight == v.innerHeight/);
+  assert.doesNotMatch(swift, /relativeHeight|missingOuterGeometry/);
   assert.match(swift, /let initial = verifyTarget\(\)/);
   assert.match(swift, /readLine\(\)/);
   assert.match(swift, /confirmation == "confirmed-exact-conflict-row"/);

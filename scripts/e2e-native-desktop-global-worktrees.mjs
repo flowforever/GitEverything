@@ -15,6 +15,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { prepareMacSortPassive } from "./e2e-native-macos-sort-passive.mjs";
 import { prepareDesktopFixedInput } from "./e2e-native-desktop-fixed-input.mjs";
 import {
   SECOND_BYTES,
@@ -578,13 +579,20 @@ export async function testNativeDesktopGlobalWorktrees({
   f.guard();
   // Compile only the small test input helper BEFORE opening the actual select.
   // No product build, DOM assignment or synthetic events.
-  const nativeSort=prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
+  const passiveMac=process.platform==="darwin" && process.env.GE_NATIVE_MAC_SORT_PASSIVE_ONLY==="1";
+  const nativeSort=passiveMac?prepareMacSortPassive(f.root):prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
   f.guard();
   await click("css selector", sort);
   const sortTarget=await dom(`const controls=[...document.querySelectorAll(${JSON.stringify(sort)})].filter(n=>n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible"&&!n.closest("[hidden]"));
     const n=controls[0];return {visibleCount:controls.length,focused:document.hasFocus()&&document.activeElement===n,enabled:!!n&&!n.disabled,value:n?.value,options:n?[...n.options].map(o=>[o.value,o.textContent.trim()]):[]};`);
   assertNativeOldestSortTarget(sortTarget);
   f.guard();
+  if(passiveMac){
+    const proof=nativeSort();
+    writeFileSync(path.join(out,"native-desktop-global-sort-passive.json"),JSON.stringify({sortTarget,proof},null,2)+"\n");
+    f.guard();
+    throw Error("Mac native sort diagnostic only: no key dispatch, no Case credit; inspect passive ownership proof");
+  }
   const inputProof=nativeSort();
   assert.equal(inputProof.pid,Number(process.env.GE_NATIVE_PID));
   assert.equal(inputProof.operation,"fixed native oldest sort keys");

@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {mkdtempSync,mkdirSync,writeFileSync,realpathSync,rmSync,readFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,assertNativeApproach,edgeApproachDelta,settledEdgeState,nativeEdgeTraceLabel,NATIVE_EDGE_DOM} from "./e2e-native-mr-edge.mjs";
+import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,assertNativeApproach,edgeApproachDelta,settledEdgeState,nativeEdgeTraceLabel,NATIVE_EDGE_DOM,GTK_EDGE_VERSION,exactGtkEdgeVersion,gtkEdgeWire,gtkEdgeModel,verifyGtkEdgeRelease} from "./e2e-native-mr-edge.mjs";
 test("real Git fixture comparison: exact long MR revision and three paths",()=>{
  const root=realpathSync(mkdtempSync(path.join(os.tmpdir(),"ge-edge-unit-")));
  const repo=path.join(root,"FixtureCheckout"),linked=path.join(root,"FixtureLinked");
@@ -110,11 +111,66 @@ test("replay authenticated R70 actual trusted wheel without claiming fling passe
 });
 
 test("closed native trace filename vocabulary covers all bounded approach attempts and actual gestures",()=>{
-  for(const label of [...Array.from({length:5},(_,i)=>"approach-bottom-"+(i+1)),"fling","short-release","next","reverse","previous"])
+  for(const label of [...Array.from({length:5},(_,i)=>"approach-bottom-"+(i+1)),"fling","short-release","next","reverse","previous","release-input-source"])
     assert.equal(nativeEdgeTraceLabel(label),label);
   for(const label of ["approach-bottom","approach-bottom-0","approach-bottom-6","approach-bottom-1/../evil","next\n","../fling",null])
     assert.throws(()=>nativeEdgeTraceLabel(label));
   const source=readFileSync(new URL("./e2e-native-forge-gui.mjs",import.meta.url),"utf8");
   assert.match(source,/const label=nativeEdgeTraceLabel\(trace.label\)/);
   assert.match(source,/native-mr-edge-trace-'.*label.*'\.json'.*flag:'wx'/);
+});
+
+
+test("pinned GTK cumulative transport preserves each signed desired packet and actual timing slots across gestures",()=>{
+ const pin="libwebkit2gtk-4.1-0\t"+GTK_EDGE_VERSION+"\nwebkit2gtk-driver\t"+GTK_EDGE_VERSION+"\n";
+ assert.equal(exactGtkEdgeVersion(pin),GTK_EDGE_VERSION);
+ for(const bad of [pin.replace("2.52.6","2.52.7"),pin.split("\n")[0],pin+"other\t"+GTK_EDGE_VERSION+"\n",pin.replace("webkit2gtk-driver","unverified-driver")])assert.throws(()=>exactGtkEdgeVersion(bad));
+ const one=[{dy:130,pause:16},{dy:70,pause:16},{dy:8,pause:16},{dy:-8,pause:0}];
+ const old=nativeEdgeWheel(one,12,15,800,600);
+ assert.deepEqual(gtkEdgeModel(old).delivered,[130,-130,70,-70,8,-8,-8]);
+ const first=gtkEdgeWire(one,12,15,800,600,5372,GTK_EDGE_VERSION);
+ assert.equal(first.initial,5372);assert.equal(first.end,5572);
+ assert.deepEqual(first.body.actions[0].actions.map(x=>[x.type,x.deltaY,x.duration]),[
+  ["scroll",5502,16],["scroll",5572,16],["scroll",5580,16],["scroll",5572,0]]);
+ assert.deepEqual(gtkEdgeModel(first.body,first.initial),{delivered:one.map(x=>x.dy),end:5572});
+ const second=gtkEdgeWire([{dy:-8,pause:20},{dy:8,pause:0}],12,15,800,600,first.end,GTK_EDGE_VERSION);
+ assert.deepEqual(gtkEdgeModel(second.body,second.initial),{delivered:[-8,8],end:5572});
+ for(const args of [[one,12,15,800,600,99999,GTK_EDGE_VERSION],[one,12,15,800,600,0,"other"],[one,801,15,800,600,0,GTK_EDGE_VERSION],[[{dy:1,pause:0}],12,15,800,600,0,GTK_EDGE_VERSION]])assert.throws(()=>gtkEdgeWire(...args));
+});
+test("strict observer rejects idle-separated packets and any foreign release event or state mutation",()=>{
+ assert.throws(()=>validateNativeEdgeTrace({...good,events:[events[0],{...events[1],time:events[0].time+160}]},points));
+ const s={...sample(a,0),top:5397,max:5397};const trace={events:[],samples:[s,{...s,time:200}]};
+ assert.ok(verifyGtkEdgeRelease(trace,5700));
+ const reset={time:5,dy:-5700,dx:0,mode:0,trusted:true,onPane:false,x:0,y:0};
+ assert.ok(verifyGtkEdgeRelease({...trace,events:[reset]},5700));
+ for(const patch of [{onPane:true},{dy:-5699},{trusted:false},{mode:1},{x:15},{y:15},{dx:1}])assert.throws(()=>verifyGtkEdgeRelease({...trace,events:[{...reset,...patch}]},5700));
+ assert.throws(()=>verifyGtkEdgeRelease({...trace,events:[reset,reset]},5700));
+ assert.throws(()=>verifyGtkEdgeRelease({...trace,events:[reset]},0));
+ for(const patch of [{top:0},{path:b},{cue:true},{armed:true},{focused:false},{max:5400}])assert.throws(()=>verifyGtkEdgeRelease({...trace,samples:[s,{...s,...patch}]},5700));
+});
+test("authenticated R85 raw reproduces every old inverse input; new source model matches intended packets only, not a native pass",{skip:!process.env.GE_NATIVE_EDGE_R85_RAW},()=>{
+ const raw=realpathSync(process.env.GE_NATIVE_EDGE_R85_RAW);
+ const bytes=readFileSync(raw);
+ assert.equal(bytes.length,140222);assert.equal(createHash("sha256").update(bytes).digest("hex"),"0a837d1b58cc1d79407cfc088528d3e31f9f9a91bb383519cd71dbec35c982c0");
+ const read=name=>{const r=spawnSync("/usr/bin/unzip",["-p",raw,name],{encoding:"utf8",timeout:10000});assert.equal(r.status,0);return JSON.parse(r.stdout);};
+ const report=read("forge-gui-evidence.json");
+ assert.equal(report.sourceSha,"4b2bca4d5e44b5231947ca51c24a9f9ad0453a38");assert.equal(report.sourceTree,"d52a5cbbd638fdb1c90833037e26cc679a6541cd");
+ assert.equal(report.outcome,"failed");assert.match(report.error,/30 !== 15/);
+ const approach=read("native-mr-edge-trace-approach-bottom-1.json"),fling=read("native-mr-edge-trace-fling.json");
+ validateNativeEdgeTrace(approach.trace,approach.points);
+ assert.deepEqual(approach.points,[{dy:5372,pause:0}]);
+ assert.equal(approach.trace.samples.at(-1).top,5372);
+ assert.equal(fling.trace.samples[0].top,5372);assert.equal(fling.trace.samples[0].max,5397);
+ assert.equal(fling.points.length,15);assert.equal(fling.trace.events.length,30);
+ assert.ok(fling.trace.events.every(e=>e.trusted&&e.mode===0&&e.onPane&&e.dx===0));
+ const old=nativeEdgeWheel(fling.points,12,15,800,600);
+ assert.deepEqual(gtkEdgeModel(old).delivered,fling.trace.events.map(e=>e.dy));
+ assert.deepEqual(fling.trace.events.map(e=>e.dy),fling.points.flatMap(p=>[p.dy,-p.dy]));
+ assert.throws(()=>validateNativeEdgeTrace(fling.trace,fling.points));
+ // Cumulative model using persistent source state after real approach. This
+ // is only a predicted native transport correction, not a new actual run.
+ const approachWire=gtkEdgeWire(approach.points,12,15,800,600,0,GTK_EDGE_VERSION);
+ const corrected=gtkEdgeWire(fling.points,12,15,800,600,approachWire.end,GTK_EDGE_VERSION);
+ assert.deepEqual(gtkEdgeModel(corrected.body,corrected.initial).delivered,fling.points.map(p=>p.dy));
+ assert.ok(corrected.body.actions[0].actions.every(x=>x.type==="scroll"&&x.duration===16));
 });

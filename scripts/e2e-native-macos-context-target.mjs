@@ -10,32 +10,18 @@ import { setTimeout as delay } from "node:timers/promises";
 export const MAC_CONTEXT_ROW = '[data-row="unstaged:e2e-file.txt"]';
 export const MAC_CONTEXT_CONFIRM = "confirmed-exact-conflict-row";
 export function validMacViewport(v) {
-  return (
-    !!v &&
-    [
-      "x",
-      "y",
-      "screenX",
-      "screenY",
-      "innerWidth",
-      "innerHeight",
-      "outerWidth",
-      "outerHeight",
-      "devicePixelRatio",
-    ].every((k) => typeof v[k] === "number" && Number.isFinite(v[k])) &&
-    Number.isInteger(v.x) &&
-    Number.isInteger(v.y) &&
-    v.x >= 0 &&
-    v.y >= 0 &&
-    v.x < v.innerWidth &&
-    v.y < v.innerHeight &&
-    v.innerWidth >= 320 &&
-    v.innerHeight >= 240 &&
-    v.innerWidth <= 4096 &&
-    v.innerHeight <= 4096 &&
-    v.devicePixelRatio >= 1 &&
-    v.devicePixelRatio <= 4
-  );
+  const n=v?.nativeWindow;
+  return !!n && n.label==="main" && n.scale===1 && v.devicePixelRatio===1 &&
+    ["x","y","screenX","screenY","innerWidth","innerHeight","outerWidth","outerHeight"].every(k=>Number.isFinite(v[k])) &&
+    ["innerX","innerY","innerWidth","innerHeight","outerX","outerY","outerWidth","outerHeight"].every(k=>Number.isInteger(n[k])) &&
+    Number.isInteger(v.x) && Number.isInteger(v.y) &&
+    v.x>=0 && v.y>=0 && v.x<v.innerWidth && v.y<v.innerHeight &&
+    v.innerWidth>=320 && v.innerHeight>=240 && v.innerWidth<=4096 && v.innerHeight<=4096 &&
+    n.innerWidth===v.innerWidth && n.innerHeight===v.innerHeight &&
+    n.outerWidth<=4096 && n.outerHeight<=4096 &&
+    n.innerX>=n.outerX && n.innerY>=n.outerY &&
+    n.innerX+n.innerWidth<=n.outerX+n.outerWidth &&
+    n.innerY+n.innerHeight<=n.outerY+n.outerHeight;
 }
 export function trustedMacMove(input, point, selector = MAC_CONTEXT_ROW) {
   return (
@@ -55,42 +41,16 @@ export function trustedMacMove(input, point, selector = MAC_CONTEXT_ROW) {
 }
 export function exactMacHelperProof(observation, viewport, pid, phase) {
   if (!observation || !validMacViewport(viewport)) return false;
-  const relative =
-    viewport.outerWidth === 0 && viewport.outerHeight === 0 &&
-    viewport.devicePixelRatio === 1;
-  const observedSurplus=relative && viewport.innerWidth===1280 && viewport.innerHeight===768 &&
-    observation.windowWidth===1280 && observation.windowHeight===800;
-  const windowX = relative ? observation.windowX : viewport.screenX;
-  const windowY = relative ? observation.windowY : viewport.screenY;
-  return (
-    observation.phase === phase &&
-    observation.existingGrant === true &&
-    observation.pid === pid &&
-    Number.isInteger(observation.windowID) &&
-    observation.windowID > 0 &&
-    observation.accessRequested === false &&
-    observation.permissionsChanged === false &&
-    observation.globalInputPosted === false &&
-    observation.coordinateMode ===
-      (relative ? (observedSurplus?"owned-window-relative-zero-outer-observed-32":"owned-window-relative-zero-outer") : "dom-global-exact") &&
-    Number.isFinite(windowX) &&
-    Number.isFinite(windowY) &&
-    [
-      ["x", windowX + viewport.x],
-      ["y", windowY + viewport.y],
-      ["windowX", windowX],
-      ["windowY", windowY],
-      ["windowWidth", viewport.innerWidth],
-      ["windowHeight", observedSurplus?800:viewport.innerHeight],
-    ].every(
-      ([k, v]) =>
-        Number.isFinite(observation[k]) && Math.abs(observation[k] - v) <= 1,
-    ) &&
-    (relative || (
-      Math.abs(observation.windowWidth - viewport.outerWidth) <= 1 &&
-      Math.abs(observation.windowHeight - viewport.outerHeight) <= 1
-    ))
-  );
+  const n=viewport.nativeWindow;
+  return observation.phase===phase && observation.existingGrant===true &&
+    observation.pid===pid && Number.isInteger(observation.windowID) && observation.windowID>0 &&
+    observation.accessRequested===false && observation.permissionsChanged===false &&
+    observation.globalInputPosted===false &&
+    observation.coordinateMode==="tauri-native-inner-exact" &&
+    [["x",n.innerX+viewport.x],["y",n.innerY+viewport.y],
+      ["windowX",n.outerX],["windowY",n.outerY],["windowWidth",n.outerWidth],["windowHeight",n.outerHeight],
+      ["innerX",n.innerX],["innerY",n.innerY],["innerWidth",n.innerWidth],["innerHeight",n.innerHeight]].every(
+      ([k,v])=>Number.isFinite(observation[k])&&Math.abs(observation[k]-v)<=1);
 }
 // Compile only this fixed test helper before any conflict-row interaction.
 // The hosted #70 interpreter gave no stdout/stderr/status for 60s. A separate
@@ -209,7 +169,7 @@ export async function postMacContextToExactTarget({
     const click = await phase("context-posted", 10000);
     assert.ok(exactMacHelperProof(click, viewport, pid, "context-posted"));
     assert.equal(click.windowID, move.windowID, "Owned window changed");
-    for (const field of ["x", "y", "windowX", "windowY", "windowWidth", "windowHeight", "coordinateMode"]) {
+    for (const field of ["x", "y", "windowX", "windowY", "windowWidth", "windowHeight", "innerX", "innerY", "innerWidth", "innerHeight", "coordinateMode"]) {
       assert.equal(click[field], move[field], "Owned window target changed: " + field);
     }
     const deadline = Date.now() + 3000;

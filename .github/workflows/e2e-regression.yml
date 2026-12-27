@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact frozen in-flight clipboard account bracket only; other choices refused
+        description: daily = exact native Edge, file-manager destinations, Mac Stash and passive sort diagnostic only; other choices refused
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate sole clipboard account-bracket lane and isolation before consumer
+      - name: Validate exact native Edge, file-manager, Mac Stash and passive sort scopes before consumers
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
@@ -56,7 +56,7 @@ jobs:
       max-parallel: 41
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard]
-        # Full declared roster; execute only expanded native Linux clipboard role/race evidence.
+        # Full declared roster; only previously unverified exact Linux Edge candidate.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -88,7 +88,7 @@ jobs:
           - scenario: worktree-follow
           - scenario: repo-external-actions
           - scenario: forge-gui-mr
-          - scenario: forge-gui-edge
+          - scenario: forge-gui-clipboard
           - scenario: forge-gui-mr-chat
           - scenario: forge-gui-mr-detach
           - scenario: forge-gui-queues
@@ -152,9 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual new isolated in-flight clipboard account bracket only (non-admission)
-        env:
-          GE_NATIVE_CLIPBOARD_BRACKET_ONLY: "1"
+      - name: Actual isolated pinned WebKitGTK Edge transport candidate (non-admission)
         run: bash scripts/e2e-native-linux-frozen.sh
       - name: Verify unadmitted Hook actual raw observations
         if: matrix.scenario == 'agent-hook-candidate'
@@ -218,7 +216,7 @@ jobs:
   desktop-functional-windows:
     name: NON-ADMISSION native WebDriver functional E2E (windows / ${{ matrix.scenario }})
     needs: [scope, desktop-build-windows]
-    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -227,7 +225,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external]
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager]
         # Exact two independent Windows lanes: external and Follow; successful menu and ingress excluded.
         exclude:
           - scenario: core
@@ -242,6 +240,8 @@ jobs:
           - scenario: desktop-repo-menu
           - scenario: desktop-diagnostics-export
           - scenario: desktop-security-preview
+          - scenario: desktop-repo-external
+          - scenario: desktop-worktree-follow
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -281,7 +281,7 @@ jobs:
               New-HostedDiagnosticPrivateRoot $diagnosticUT $diagnosticToken
               $env:GE_DIAGNOSTIC_UT_PARENT=$diagnosticUT
             }
-            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs scripts/e2e-native-desktop-repo-ingress.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs
+            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-file-manager.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs scripts/e2e-native-desktop-repo-ingress.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs
             if ($LASTEXITCODE -ne 0) {throw 'Desktop fixture guard tests failed'}
           } finally {
             try {
@@ -375,7 +375,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
@@ -384,22 +384,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external]
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager]
         # Exact previously failed Mac Follow only; successful external dispatch excluded.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
-          - scenario: desktop-stash-complete
           - scenario: desktop-worktree-cross-repo
-          - scenario: desktop-global-worktrees
           - scenario: desktop-diagnostics
           - scenario: desktop-sync-failure
           - scenario: desktop-repo-menu
           - scenario: desktop-diagnostics-export
           - scenario: desktop-security-preview
           - scenario: desktop-repo-external
+          - scenario: desktop-worktree-follow
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
+      GE_NATIVE_MAC_SORT_PASSIVE_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v7
@@ -424,7 +424,7 @@ jobs:
         run: |
           python scripts/e2e-native-frozen-desktop.test.py
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-diagnostics-export; then export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=required; else export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=not-applicable; fi
-          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs
+          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-file-manager.test.mjs scripts/e2e-native-macos-context-target.test.mjs scripts/e2e-native-macos-sort-passive.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs
       - name: Dispatcher private child fixture guard (UT only)
         if: matrix.scenario == 'desktop-repo-external'
         shell: bash

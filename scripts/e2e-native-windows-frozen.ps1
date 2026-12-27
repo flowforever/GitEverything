@@ -25,7 +25,7 @@ $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
-  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external')) { throw 'Wrong frozen functional mode' }
+  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview','desktop-repo-external','desktop-repo-file-manager')) { throw 'Wrong frozen functional mode' }
   if ($env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'No API token may enter fixture runtime' }
   $scenario=$env:GE_NATIVE_DESKTOP_GIT_SCENARIO
   if (!$scenario) { $scenario='core' }
@@ -90,6 +90,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Exact desktop menu synthetic fixture seed failed' }
     if (@(Get-ChildItem -LiteralPath $env:GE_NATIVE_PROFILE -Force).Count -ne 0) {throw 'Frozen Windows menu must launch with completely empty profile'}
   }
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-file-manager') {
+    Remove-Item Env:GIT_CONFIG_SYSTEM -ErrorAction SilentlyContinue
+    node scripts/e2e-native-desktop-file-manager.mjs seed
+    if ($LASTEXITCODE -ne 0) { throw 'Private file manager fixture capability or seed failed' }
+  }
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-external') {
     Remove-Item Env:GIT_CONFIG_SYSTEM -ErrorAction SilentlyContinue
     node scripts/e2e-native-desktop-external-dispatch.mjs seed
@@ -125,6 +130,8 @@ try {
   $env:GE_NATIVE_PID=[string]$app.Id
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-menu') {
     node scripts/e2e-native-desktop-repo-menu.mjs run
+  } elseif ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-file-manager') {
+    node scripts/e2e-native-desktop-file-manager.mjs run
   } elseif ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-external') {
     node scripts/e2e-native-desktop-external-dispatch.mjs run
   } else {

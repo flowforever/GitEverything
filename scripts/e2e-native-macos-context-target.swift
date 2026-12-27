@@ -22,10 +22,15 @@ func emit(_ fields: [String: Any]) {
         FileHandle.standardOutput.write(Data([0x0a]))
     } catch { require(false, "cannot serialize proof") }
 }
+struct NativeWindow: Decodable {
+    let label: String
+    let scale, innerX, innerY, innerWidth, innerHeight, outerX, outerY, outerWidth, outerHeight: CGFloat
+}
 struct Viewport: Decodable {
     let x: CGFloat, y: CGFloat, screenX: CGFloat, screenY: CGFloat
     let innerWidth: CGFloat, innerHeight: CGFloat, outerWidth: CGFloat, outerHeight: CGFloat
     let devicePixelRatio: CGFloat
+    let nativeWindow: NativeWindow
 }
 let env = ProcessInfo.processInfo.environment
 require(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_OS"] == "macOS" &&
@@ -46,14 +51,18 @@ require(repo == root + "/home/FixtureCheckout" && canonical(repo) == repo &&
         binary == root + "/gitdesktop" && canonical(binary) == binary &&
         FileManager.default.isExecutableFile(atPath: binary), "fixture checkout or executable redirected/missing")
 let dimensionValues = [v.x,v.y,v.screenX,v.screenY,v.innerWidth,v.innerHeight,v.outerWidth,v.outerHeight,v.devicePixelRatio]
-require(dimensionValues.allSatisfy { $0.isFinite } && v.x.rounded(.down) == v.x && v.y.rounded(.down) == v.y &&
+let n = v.nativeWindow
+let geometry = [n.innerX,n.innerY,n.innerWidth,n.innerHeight,n.outerX,n.outerY,n.outerWidth,n.outerHeight]
+require(dimensionValues.allSatisfy { $0.isFinite } && geometry.allSatisfy { $0.isFinite && $0.rounded(.down) == $0 } &&
+        v.x.rounded(.down) == v.x && v.y.rounded(.down) == v.y &&
         v.x >= 0 && v.y >= 0 && v.x < v.innerWidth && v.y < v.innerHeight &&
         v.innerWidth >= 320 && v.innerHeight >= 240 && v.innerWidth <= 4096 && v.innerHeight <= 4096 &&
-        v.devicePixelRatio >= 1 && v.devicePixelRatio <= 4, "invalid viewport geometry")
-// Actual hosted WKWebView (15th run): outerWidth/Height both zero,
-// nonzero off-screen screenY, but valid exact inner DOM viewport. Only this
-// narrowly identified Intel 1x case may use verified window-relative geometry.
-let missingOuterGeometry = v.outerWidth == 0 && v.outerHeight == 0 && v.devicePixelRatio == 1
+        n.label == "main" && n.scale == 1 && v.devicePixelRatio == 1 &&
+        n.innerWidth == v.innerWidth && n.innerHeight == v.innerHeight &&
+        n.outerWidth <= 4096 && n.outerHeight <= 4096 &&
+        n.innerX >= n.outerX && n.innerY >= n.outerY &&
+        n.innerX + n.innerWidth <= n.outerX + n.outerWidth &&
+        n.innerY + n.innerHeight <= n.outerY + n.outerHeight, "invalid exact native viewport geometry")
 
 struct Target {
     let id: UInt32
@@ -68,14 +77,6 @@ func owner(_ item: [String: Any]) -> Int32? {
     (item[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
 }
 func equalCoordinate(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
-// #76 actual 1x embedded WK viewport 1280x768, screenshot/native window
-// 1280x800 and exact conflict row at viewport y224 (no origin offset).
-// Only permit this single observed surplus geometry for a non-click move.
-// Caller must independently prove trusted exact DOM x/y and row before click.
-func relativeHeight(_ rect: CGRect) -> Bool {
-    equalCoordinate(rect.height,v.innerHeight) ||
-      (v.innerWidth == 1280 && v.innerHeight == 768 && rect.width == 1280 && rect.height == 800)
-}
 func verifyTarget() -> Target {
     // This is the very same process that will post; no inference from the
     // separate successful read-only grant diagnostic.
@@ -90,24 +91,11 @@ func verifyTarget() -> Target {
     // Quartz reports on-screen windows front to back. Do not access names,
     // contents, other process metadata, or request screen recording.
     let owned = windows.filter { owner($0) == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 }
-    var point = CGPoint(x: v.screenX + v.x, y: v.screenY + v.y)
-    if missingOuterGeometry {
-        // No arbitrary offset, search, probing click, or global activation.
-        // Only a unique current owned normal window at exactly the DOM inner
-        // size can provide its origin. Later trusted row movement is still
-        // mandatory before a click, independently on the actual WebView.
-        guard owned.count == 1, let rect = boundsFor(owned[0]),
-              equalCoordinate(rect.width,v.innerWidth), relativeHeight(rect),
-              rect.minX.isFinite && rect.minY.isFinite
-        else {
-            // Only dimensions of the exact already-verified fixture PID;
-            // never log other process identities, names, or window content.
-            let sizes = owned.compactMap { boundsFor($0) }.prefix(4).map { "\($0.width)x\($0.height)" }.joined(separator: ",")
-            require(false, "missing DOM outer geometry and no unique owned exact-inner-size window (owned count: " + String(owned.count) + ", owned sizes: " + sizes + ")")
-            exit(1)
-        }
-        point = CGPoint(x: rect.minX + v.x, y: rect.minY + v.y)
-    }
+    guard owned.count == 1, let ownedRect = boundsFor(owned[0]),
+          equalCoordinate(ownedRect.minX,n.outerX), equalCoordinate(ownedRect.minY,n.outerY),
+          equalCoordinate(ownedRect.width,n.outerWidth), equalCoordinate(ownedRect.height,n.outerHeight)
+    else { require(false,"native outer geometry does not match exact owning Quartz window"); exit(1) }
+    let point = CGPoint(x: n.innerX + v.x, y: n.innerY + v.y)
     let covering = windows.filter { boundsFor($0)?.contains(point) == true }
     guard let top = covering.first, owner(top) == pid,
           let layer = (top[kCGWindowLayer as String] as? NSNumber)?.intValue, layer == 0,
@@ -116,17 +104,7 @@ func verifyTarget() -> Target {
     else { require(false, "point is not in exact unobscured owning foreground window"); exit(1) }
     let matches = covering.filter { owner($0) == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 }
     require(matches.count == 1, "ambiguous owning window")
-    if missingOuterGeometry {
-        require(owned.count == 1 && boundsFor(owned[0]) == rect &&
-                equalCoordinate(rect.width,v.innerWidth) && relativeHeight(rect) &&
-                equalCoordinate(point.x, rect.minX + v.x) && equalCoordinate(point.y, rect.minY + v.y),
-                "Owned window relative viewport geometry changed")
-    } else {
-        require(equalCoordinate(rect.minX, v.screenX) && equalCoordinate(rect.minY, v.screenY) &&
-                equalCoordinate(rect.width,v.innerWidth) && equalCoordinate(rect.height,v.innerHeight) &&
-                equalCoordinate(rect.width,v.outerWidth) && equalCoordinate(rect.height,v.outerHeight),
-                "DOM global viewport and owned Quartz window coordinates differ")
-    }
+    require(rect == ownedRect && rect.contains(point), "owning window changed or point outside")
     return Target(id:id,bounds:rect,point:point)
 }
 func event(_ type: CGEventType, _ button: CGMouseButton, _ target: Target) -> CGEvent {
@@ -138,9 +116,10 @@ func event(_ type: CGEventType, _ button: CGMouseButton, _ target: Target) -> CG
 let initial = verifyTarget()
 func proof(_ phase: String, _ target: Target) -> [String: Any] {
     ["phase":phase,"existingGrant":true,"pid":Int(pid),"windowID":target.id,
-     "coordinateMode":missingOuterGeometry ? (equalCoordinate(target.bounds.height,v.innerHeight) ? "owned-window-relative-zero-outer" : "owned-window-relative-zero-outer-observed-32") : "dom-global-exact",
+     "coordinateMode":"tauri-native-inner-exact",
      "x":target.point.x,"y":target.point.y,"windowX":target.bounds.minX,"windowY":target.bounds.minY,
      "windowWidth":target.bounds.width,"windowHeight":target.bounds.height,
+     "innerX":n.innerX,"innerY":n.innerY,"innerWidth":n.innerWidth,"innerHeight":n.innerHeight,
      "accessRequested":false,"permissionsChanged":false,"globalInputPosted":false]
 }
 // Non-click movement only, sent directly to the exact app PID, never global.
