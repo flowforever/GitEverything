@@ -416,19 +416,19 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #146 parent and pinned native confinement diagnostic paths"
+        name: "Attest exact #147 parent and pinned native Harness peer + Linux synthetic confinement paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-confinement-scope.mjs
+          node scripts/plugin-harness-peer-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=native-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact #146 frontend and dependency objects unchanged; current scope native confinement diagnostics only, no frontend repeat or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact #147 parent and #146 frontend/dependency objects unchanged; native peer and Linux synthetic confinement fixtures only, no frontend repeat or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Native confinement diagnostics only; historical frontend job intentionally skipped.
+  # Native authenticated peer fixtures only; historical frontend job intentionally skipped.
   plugin-platform-forward-frontend:
     if: ${{ false }}
     needs: plugin-platform-compile-gate
@@ -512,7 +512,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
-    # Preserve exact #141 roster and add scoped confinement diagnostics.
+    # Preserve exact #147 roster; add five private peer and two Linux synthetic confinement fixtures.
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -520,13 +520,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 83
+            expected: 90
           - os: windows-2025
             platform: windows
-            expected: 75
+            expected: 80
           - os: macos-26-intel
             platform: macos-intel
-            expected: 81
+            expected: 86
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -549,10 +549,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-native-proof"
-          PROFILE=refactor-baseline node scripts/plugin-confinement-scope.mjs > "$RUNNER_TEMP/plugin-native-proof/source-scope.json"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-confinement-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
-          grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
-          grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          PROFILE=refactor-baseline node scripts/plugin-harness-peer-scope.mjs > "$RUNNER_TEMP/plugin-native-proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-harness-peer-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          grep -Fx 'ℹ tests 10' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          grep -Fx 'ℹ pass 10' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-native-proof/source.txt"
           rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
@@ -574,7 +574,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, confinement diagnostics and exact cold/LocalPR tests
+      - name: Cargo locked native broker, private peer fixtures, confinement diagnostics and exact cold/LocalPR tests
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -583,6 +583,9 @@ jobs:
           set -euo pipefail
           test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
           test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ROOT+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ID+x}"
           mkdir -p dist
           printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
           cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
@@ -650,6 +653,11 @@ jobs:
           # fixture_child_entry marker is only a dispatcher, not substantive.
           # Roster only, not transferred proof. Every name must actually pass.
           cat > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::harness_process::peer::tests::private_peer_exact_profile_authentication_cancel_terminal_and_close ... ok
+          test extensions::broker::harness_process::peer::tests::private_peer_wrong_secret_version_profile_capabilities_and_scope_deny ... ok
+          test extensions::broker::harness_process::peer::tests::private_peer_authenticated_foreign_session_and_timeout_never_terminal ... ok
+          test extensions::broker::harness_process::peer::tests::private_peer_replay_direction_transcript_and_bounded_wire_refuse ... ok
+          test extensions::broker::harness_process::peer::tests::private_peer_exact_hmac_interoperability_vector ... ok
           test extensions::confinement_probe::tests::even_best_case_kernel_capability_never_removes_launch_blockers ... ok
           test extensions::confinement_probe::tests::unsupported_platform_reports_no_capability_success_and_denies ... ok
           test extensions::broker::harness_selection::tests::harness_selection_exact_scope_consent_only_proves_readiness_never_launch ... ok
@@ -745,6 +753,8 @@ jobs:
             cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
           test extensions::confinement_probe::linux::tests::candidate_abi_threshold_never_attempts_unsupported_allocation ... ok
           test extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation ... ok
+          test extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps ... ok
+          test extensions::confinement_fixture::fixed_filter_is_fail_closed_and_cannot_allow_network_or_exec ... ok
           ROSTER
           fi
           test "$(wc -l < "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" | tr -d ' ')" = "$EXPECTED_COUNT"
@@ -760,6 +770,13 @@ jobs:
             tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log" > "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
             test "$(grep -c 'CONFINEMENT_PROBE_DENIED .*; enforcement=false$' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized")" = 1
             grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
+            # The roster test may report unavailable; independent exact
+            # positive Landlock+seccomp TSYNC receipt is mandatory here.
+            fixture=extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps
+            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$fixture" --jobs 2 -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log"
+            tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log" > "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log.normalized"
+            node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateConfinementFixtureReceipt} from "./scripts/plugin-harness-peer-scope.mjs"; console.log(validateConfinementFixtureReceipt(readFileSync(process.argv[1],"utf8")));' "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log.normalized" | tee "$RUNNER_TEMP/plugin-native-proof/confinement-fixture-receipt-check.log"
+            grep -Fx 'synthetic-only' "$RUNNER_TEMP/plugin-native-proof/confinement-fixture-receipt-check.log"
           fi
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
@@ -803,6 +820,6 @@ jobs:
           test "$SCOPE" = native-only
           test "$FRONTEND" = skipped
           test "$NATIVE" = success
-          echo 'Current source: exact prior native roster plus closed confinement diagnostics (83 Linux / 75 Windows / 81 Mac Intel, separate cold/local review). Diagnostic denial remains mandatory.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Current source: exact prior native roster plus five closed authenticated peer and two Linux synthetic confinement fixtures (90 Linux / 80 Windows / 86 Mac Intel, separate cold/local review). Independent confinement diagnostic denial and exact Linux synthetic TSYNC positive receipt are mandatory.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Frontend source and dependency objects are exactly #146 f505cf16/treeb8284229; prior frontend evidence remains separate, no frontend repeat.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped native-only diagnostic gate passed; no OS confinement enforcement verified. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped native-only fixture gate passed; Linux proof is trusted synthetic confinement only, no real provider, production external connection or production OS confinement verified. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

@@ -18,6 +18,9 @@ pub(crate) mod worker_readiness;
 // Read-only OS capability probe; no confinement or launch authority.
 #[allow(dead_code)]
 pub(crate) mod confinement_probe;
+// Trusted synthetic confinement fixture; no production code or launch route.
+#[cfg(all(test,target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+mod confinement_fixture;
 pub(crate) mod source_ipc;
 
 use std::path::Path;

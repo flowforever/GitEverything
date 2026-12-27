@@ -2,6 +2,8 @@
 //! provider credentials, executable discovery, network, IPC or host commands.
 //! The actual fixed child is the Rust test executable, cfg(test) only.
 use super::opaque_label;
+// Separate closed authenticated peer framing and loopback fixtures.
+mod peer;
 use serde::{de::DeserializeOwned,Deserialize,Serialize};
 use std::{collections::HashSet,io::{Read,Write}};
 
