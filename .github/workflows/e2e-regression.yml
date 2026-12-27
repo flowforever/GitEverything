@@ -38,6 +38,7 @@ concurrency:
 
 jobs:
   contract:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -66,6 +67,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -113,6 +115,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-linux:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -150,6 +153,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-windows:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -186,6 +190,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -224,6 +229,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-linux:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -269,6 +275,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -312,6 +319,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-macos:
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -346,7 +354,7 @@ jobs:
           retention-days: 14
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
-    if: always() && github.event_name != 'pull_request'
+    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -377,3 +385,353 @@ jobs:
           test "$PACKAGED_MACOS_RESULT" = success
           node scripts/e2e-source-identity.mjs
           node scripts/check-e2e-catalog.mjs --require-complete
+
+
+  # Reserved source-only experiment. Do not run the regular E2E app-build/
+  # packaged jobs, publish a release, or count any result as native admission.
+  # The gate is deliberately reached even on a wrong profile for this ref.
+  plugin-platform-compile-gate:
+    if: github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+      source_tree: ${{ steps.source.outputs.tree }}
+    steps:
+      - name: Require exact owner repository, manual branch and existing profile
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = flowforever/GitEverything
+          test "$GITHUB_REPOSITORY_ID" = 1460836179
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/test/plugin-platform-v1.1-compile
+          test "$PROFILE" = refactor-baseline
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - id: source
+        name: Attest independently reviewed exact product parent and workflow-only delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=65b953ad699135c98769894df607fb0c02ef28de
+          tree=ed5e6b0b92e9cf499b7870005120d102ef6df628
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$parent"
+          test "$(git rev-parse "$parent^{tree}")" = "$tree"
+          test "$(git diff --name-only "$parent" HEAD)" = .github/workflows/e2e-regression.yml
+          test -z "$(git status --porcelain --untracked-files=no)"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          printf 'Source-only plugin compile candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+
+  plugin-platform-frontend:
+    needs: plugin-platform-compile-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Check exact source tree
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-frontend-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-frontend-proof/source.txt"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Actual SDK, CLI, source resolver and rollback tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test packages/plugin-cli/cli.test.mjs packages/plugin-sdk/source-resolver.test.mjs scripts/plugin-store-rollback.test.mjs .github/scripts/refactor-preview-config.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-frontend-proof/sdk-cli.log"
+      - name: TypeScript SDK consumer, application and test typechecks
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec tsc --ignoreConfig --module nodenext --target es2022 --strict --noEmit --skipLibCheck packages/plugin-sdk/typecheck.mts packages/plugin-sdk/source-resolver.typecheck.mts
+          pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false
+          pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
+      - name: Actual Extensions UI/host and Harness tests (Vitest only, no native app)
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/extension-contribution-host.test.tsx src/test/agent-harness-preview.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-frontend-proof/vitest.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-frontend-proof-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-fixed-harness:
+    needs: plugin-platform-compile-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Verify exact source and unprivileged Linux reference prerequisites
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-harness-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-harness-proof/source.txt"
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap python3 util-linux
+          test -x /usr/bin/unshare
+          test -x /usr/bin/bwrap
+          test -x /usr/bin/python3
+          # Fail closed if this hosted runner cannot create the real isolated
+          # user+network namespace. Never change security policy or fallback.
+          if ! /usr/bin/unshare -Urn /usr/bin/true; then
+            echo "::error::build-preflight: unprivileged Linux reference namespaces unavailable"
+            exit 1
+          fi
+      - name: Actual isolated fixed Python subprocess tests (no external provider)
+        shell: bash
+        env:
+          GE_RUN_FIXED_HARNESS_REFERENCE: '1'
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap scripts/agent-harness-stdio-reference.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-harness-proof/reference.tap"
+          grep -Fx '# tests 5' "$RUNNER_TEMP/plugin-harness-proof/reference.tap"
+          grep -Fx '# pass 5' "$RUNNER_TEMP/plugin-harness-proof/reference.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/plugin-harness-proof/reference.tap"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-harness-proof-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-harness-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-native-contracts:
+    needs: plugin-platform-compile-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2025
+            platform: windows
+          - os: macos-26-intel
+            platform: macos-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact native source and pinned toolchain (fail closed)
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-native-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-native-proof/source.txt"
+          rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
+          rustc +1.98.0 -vV | tee "$RUNNER_TEMP/plugin-native-proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Cargo locked registry, broker, acquisition and source preview IPC tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          grep -E '^test extensions::broker::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          grep -E '^test extensions::acquisition::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          grep -E '^test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          grep -E '^test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
+          git diff --exit-code -- src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-resolve-host-lock:
+    needs: plugin-platform-compile-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      lock_sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Resolve one provisional exact host lock from reviewed manifest
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test ! -e plugin-host/Cargo.lock
+          python -c 'import tomllib; p=tomllib.load(open("plugin-host/Cargo.toml","rb")); assert p["package"]["rust-version"]=="1.98.0"; assert p["dependencies"]["wasmtime"]["version"]=="=52.0.1"; assert p["dependencies"]["wasmtime"]["default-features"] is False'
+          rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
+          cargo +1.98.0 generate-lockfile --manifest-path plugin-host/Cargo.toml
+          python -c 'import tomllib; p=tomllib.load(open("plugin-host/Cargo.lock","rb")); assert [x["version"] for x in p["package"] if x["name"]=="wasmtime"]==["52.0.1"]'
+      - id: hash
+        name: Hash exact provisional lock and attest source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/plugin-host-lock"
+          cp plugin-host/Cargo.lock "$RUNNER_TEMP/plugin-host-lock/Cargo.lock"
+          sha=$(sha256sum plugin-host/Cargo.lock | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          printf '%s\n%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" "$sha" > "$RUNNER_TEMP/plugin-host-lock/source-lock.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: plugin-platform-host-lock-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-host-lock/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-host:
+    needs: [plugin-platform-compile-gate, plugin-platform-resolve-host-lock]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2025
+            platform: windows
+          - os: macos-26-intel
+            platform: macos-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: plugin-platform-host-lock-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-host-lock
+      - name: Require identical source and exact originating lock on this platform
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          EXPECTED_LOCK: ${{ needs.plugin-platform-resolve-host-lock.outputs.lock_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          test ! -e plugin-host/Cargo.lock
+          mkdir -p "$RUNNER_TEMP/plugin-host-proof"
+          cp "$RUNNER_TEMP/plugin-host-lock/source-lock.txt" "$RUNNER_TEMP/plugin-host-proof/source-lock.txt"
+          cp "$RUNNER_TEMP/plugin-host-lock/Cargo.lock" plugin-host/Cargo.lock
+          python -c 'import hashlib,os,pathlib,re; e=[os.environ[k] for k in ["EXPECTED_SHA","EXPECTED_TREE","EXPECTED_LOCK"]]; assert re.fullmatch(r"[0-9a-f]{64}",e[2]); assert pathlib.Path(os.environ["RUNNER_TEMP"],"plugin-host-lock","source-lock.txt").read_text().splitlines()==e; assert hashlib.sha256(pathlib.Path("plugin-host/Cargo.lock").read_bytes()).hexdigest()==e[2]'
+          rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
+          rustc +1.98.0 -vV | tee "$RUNNER_TEMP/plugin-host-proof/rust-version.txt"
+      - name: Compile and run actual isolated Wasmtime component and supervisor tests
+        shell: bash
+        env:
+          EXPECTED_LOCK: ${{ needs.plugin-platform-resolve-host-lock.outputs.lock_sha256 }}
+        run: |
+          set -euo pipefail
+          cargo +1.98.0 test --locked --manifest-path plugin-host/Cargo.toml --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-host-proof/host-tests.log"
+          grep -E '^test real_component_echo_executes_exact_input_and_abi \.\.\. ok$' "$RUNNER_TEMP/plugin-host-proof/host-tests.log"
+          grep -E '^test cancelled_and_timed_out_workers_never_accept_late_result \.\.\. ok$' "$RUNNER_TEMP/plugin-host-proof/host-tests.log"
+          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-host-proof/host-tests.log"
+          cargo +1.98.0 tree --locked --manifest-path plugin-host/Cargo.toml --edges normal > "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"
+          grep -E 'wasmtime v52\.0\.1 ' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt" || grep -E 'wasmtime v52\.0\.1$' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"
+          if grep -E 'wasmtime-wasi([ -]|$)' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"; then exit 1; fi
+          python -c 'import hashlib,os,pathlib; assert hashlib.sha256(pathlib.Path("plugin-host/Cargo.lock").read_bytes()).hexdigest()==os.environ["EXPECTED_LOCK"]'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-host-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-host-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-compile-result:
+    needs: [plugin-platform-compile-gate, plugin-platform-frontend, plugin-platform-fixed-harness, plugin-platform-native-contracts, plugin-platform-resolve-host-lock, plugin-platform-host]
+    if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require all actual compile/test lanes, never silently skip
+        shell: bash
+        env:
+          GATE: ${{ needs.plugin-platform-compile-gate.result }}
+          FRONTEND: ${{ needs.plugin-platform-frontend.result }}
+          HARNESS: ${{ needs.plugin-platform-fixed-harness.result }}
+          NATIVE: ${{ needs.plugin-platform-native-contracts.result }}
+          LOCK: ${{ needs.plugin-platform-resolve-host-lock.result }}
+          HOST: ${{ needs.plugin-platform-host.result }}
+        run: |
+          set -euo pipefail
+          for state in "$GATE" "$FRONTEND" "$HARNESS" "$NATIVE" "$LOCK" "$HOST"; do
+            test "$state" = success
+          done
+          echo 'Compile and targeted test lanes passed; not package, native UI, provider compatibility or release admission.' >> "$GITHUB_STEP_SUMMARY"
