@@ -301,6 +301,46 @@ function stagedNames(): string[] {
 }
 
 describe("Create issue attachments", () => {
+  it("cancels an explicitly filled Issue draft then creates only upon the confirmed action with exact wire and fresh row", async () => {
+    const { client, reopenPlain } = mount();
+    fireEvent.change(title(), { target: { value: "Not submitted" } });
+    expect(forgeIssueCreate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(dialogOpen()).toBe(false));
+    expect(forgeIssueCreate).not.toHaveBeenCalled();
+    reopenPlain();
+    await waitFor(() => expect(dialogOpen()).toBe(true));
+    fireEvent.change(title(), {
+      target: { value: "Confirmed synthetic issue" },
+    });
+    fireEvent.change(desc(), { target: { value: "Explicit body" } });
+    vi.mocked(forgeIssueCreate).mockResolvedValue({ number: 12, url: URL_12 });
+    expect(forgeIssueCreate).not.toHaveBeenCalled();
+    fireEvent.click(createButton());
+    await waitFor(() => expect(dialogOpen()).toBe(false));
+    expect(forgeIssueCreate).toHaveBeenCalledTimes(1);
+    expect(forgeIssueCreate).toHaveBeenCalledWith(
+      REPO,
+      "Confirmed synthetic issue",
+      "Explicit body",
+      [],
+      [],
+      null,
+      null,
+      "origin",
+      undefined,
+    );
+    expect(selectIssue).toHaveBeenCalledWith({ kind: "remote", id: "12" });
+    expect(client.getQueryData<IssueInfo[]>(LIST_KEY)).toEqual([
+      expect.objectContaining({
+        number: 12,
+        url: URL_12,
+        title: "Confirmed synthetic issue",
+        state: "OPEN",
+      }),
+    ]);
+  });
+
   it("sends refs in first-occurrence order as the ninth argument and opens a clean create (AC7, AC2, AC29 control)", async () => {
     const { client } = mount();
     await stageImages(2);

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "scope": "offline exact release bytes, Tauri updater signature and signed version only",
+  "platformsVerified": [
+    "linux",
+    "windows",
+    "macos"
+  ],
+  "keyId": "87998856a7efef64",
+  "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+  "keyProvenance": "same fork-only public key from two successful authenticated stable release validation jobs",
+  "releases": [
+    {
+      "version": "0.15.110",
+      "releaseTag": "fork-v0.15.110",
+      "releaseCommit": "0bb96913c5fab7bff92aeb100b486742067f3d68",
+      "releaseValidationRun": 51920428300,
+      "releaseValidationJob": 160544966133,
+      "releasePublishJob": 160545193859,
+      "buildIdentityVerified": true,
+      "manifestSha256": "1ae3706906801b2af69493e0882b04d1e22021bd5d66de03d986b7e66a362511",
+      "assets": [
+        {
+          "platform": "linux",
+          "asset": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+          "bytes": 106195448,
+          "sha256": "12398605649866dd8615175a862f1e152cb31c2656e3d1110315ade56616cc5c",
+          "signatureSha256": "5a6cc61f06d67688ab008c5497ff2c746cfc4e542453d268a83f78097b2afe12",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.110",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        },
+        {
+          "platform": "windows",
+          "asset": "GitDesktop-Flowforever-windows-x86_64.exe",
+          "bytes": 20479137,
+          "sha256": "6906db29209d4360c168ce91c17e5cd26e60b83803714d914f2fc8015d428e13",
+          "signatureSha256": "90eb624cd20f34ac7ebc26490b7c93bb5295cc67971c397ad748bb46005a0869",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.110",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        },
+        {
+          "platform": "macos",
+          "asset": "GitDesktop-Flowforever-macos-universal.dmg",
+          "bytes": 54466359,
+          "sha256": "f17e2788554a9faf67b81c363326300d683f9fc9334c981226f359057ade525c",
+          "signatureSha256": "fca78f9dd3b02cb4e5b7092a61b498104a67abe73debec03dd7ff8b3e9c66eeb",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.110",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        }
+      ]
+    },
+    {
+      "version": "0.15.111",
+      "releaseTag": "fork-v0.15.111",
+      "releaseCommit": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "releaseValidationRun": 51945923364,
+      "releaseValidationJob": 160627566126,
+      "releasePublishJob": 160627786253,
+      "buildIdentityVerified": true,
+      "manifestSha256": "12f47bb7253084f8ea445af1588aa3ed90cde012a26881fb4df6785ad603d00a",
+      "assets": [
+        {
+          "platform": "linux",
+          "asset": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+          "bytes": 106289656,
+          "sha256": "cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2",
+          "signatureSha256": "cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.111",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        },
+        {
+          "platform": "windows",
+          "asset": "GitDesktop-Flowforever-windows-x86_64.exe",
+          "bytes": 20805855,
+          "sha256": "c2a39084d1592c0a514ec2c2b710b895c1e2caebdc625547d8ee2e2bde3325ea",
+          "signatureSha256": "9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.111",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        },
+        {
+          "platform": "macos",
+          "asset": "GitDesktop-Flowforever-macos-universal.dmg",
+          "bytes": 54890104,
+          "sha256": "5051a476ff35929b09aca12c2ddecd91b7780d84319fb026abc2ded2fdef0d83",
+          "signatureSha256": "0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c",
+          "manifestSignatureMatchesSidecar": true,
+          "algorithm": "Minisign ED: Ed25519 over BLAKE2b-512; Ed25519 global trusted-comment binding",
+          "keyId": "87998856a7efef64",
+          "keySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+          "signedVersion": "0.15.111",
+          "payloadSignatureVerified": true,
+          "trustedCommentSignatureVerified": true
+        }
+      ]
+    }
+  ],
+  "osCodeSigningVerified": false,
+  "updaterInstallVerified": false,
+  "physicalVerified": false,
+  "caseAdmitted": false
+}

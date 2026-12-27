@@ -16,11 +16,15 @@ import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import "@/features/repository/repo-workbench.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
 import { CommitBox } from "@/features/commit/CommitBox";
+import { BranchDiffView } from "@/features/compare/BranchDiffView";
+import { ComparePanel } from "@/features/compare/ComparePanel";
 import { DiffViewer } from "@/features/diff/DiffViewer";
+import { CommitDetailView } from "@/features/history/CommitDetailView";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
 import {
   type HistoryChangesSelection,
@@ -38,6 +42,7 @@ import { RepoWorkbenchTabs } from "@/features/repository/RepoWorkbenchTabs";
 import { RepoWorktreesPage } from "@/features/repository/RepoWorktreesPage";
 import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
 import { TagsPanel } from "@/features/tags/TagsPanel";
+import { useRepoStatus } from "@/lib/git/queries";
 import { queryClient } from "@/lib/query-client";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -104,8 +109,39 @@ if (docs) {
   });
 }
 
+// Match RepositoryView's real Compare route: the picker owns the UI store's
+// target; the detail component uses that target and the actual status branch.
+function CompareFixtureRoute() {
+  const status = useRepoStatus(repo);
+  const compareBranch = useUiStore((state) => state.compareBranch);
+  const compareCommit = useUiStore((state) => state.compareCommitHash);
+  const currentName = status.data?.branch?.name;
+  return (
+    <>
+      <aside className="ge-repo-list-pane flex min-h-0 w-80 shrink-0 flex-col">
+        <ComparePanel repoPath={repo} />
+      </aside>
+      <div className="ge-repo-detail-pane min-h-0 min-w-0 flex-1">
+        {compareCommit ? (
+          <CommitDetailView repoPath={repo} hash={compareCommit} />
+        ) : compareBranch && currentName && compareBranch !== currentName ? (
+          <BranchDiffView
+            repoPath={repo}
+            base={compareBranch}
+            compare={currentName}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   const tab = useUiStore((state) => state.repoTab);
+  const currentPath = useUiStore((state) => state.repoPath);
+  const renderedRepo = params.has("worktree-create-e2e")
+    ? (currentPath ?? repo)
+    : repo;
   const motionContent = useRef<HTMLElement>(null);
   useGlassRouteFade(motionContent, tab);
   const commit = useUiStore((state) => state.selectedCommitHash);
@@ -118,16 +154,24 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   return (
     <main
       className="repo-workbench flex h-full min-h-0 flex-col"
+      data-worktree-active-path={
+        params.has("worktree-create-e2e") ? renderedRepo : undefined
+      }
       data-docs-repo-tab={docs ? tab : undefined}
       data-docs-selected-file={docs ? (selectedFile?.path ?? "") : undefined}
       data-docs-selected-commit={docs ? (commit ?? "") : undefined}
     >
       <RepoWorkbenchTabs
-        repoPath={repo}
+        repoPath={renderedRepo}
         tab={tab}
         onSelect={(next) => useUiStore.getState().setRepoTab(next)}
         showAutomation={false}
-        tools={[{ tab: "tags", label: "Tags", binding: null }]}
+        tools={[
+          { tab: "tags", label: "Tags", binding: null },
+          ...(params.has("compare-e2e")
+            ? [{ tab: "compare" as const, label: "Compare", binding: null }]
+            : []),
+        ]}
         taskRunning={false}
         repositoryActions={{
           groups: [],
@@ -137,7 +181,7 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
         }}
         renderHeader={(tools, navigation) => (
           <RepoHeader
-            repoPath={repo}
+            repoPath={renderedRepo}
             tools={tools}
             navigation={navigation}
             titlebarHost={titlebarHost}
@@ -171,7 +215,9 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
             <PullRequestsPanel repoPath={repo} listOnly />
           </aside>
         ) : tab === "worktrees" ? (
-          <RepoWorktreesPage repoPath={repo} />
+          <RepoWorktreesPage repoPath={renderedRepo} />
+        ) : tab === "compare" && params.has("compare-e2e") ? (
+          <CompareFixtureRoute />
         ) : tab === "history" ? (
           <>
             <aside
@@ -259,6 +305,15 @@ function DetachedRepoFixture() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <TooltipProvider>
+      {(params.has("sync-e2e") ||
+        params.has("branch-stash-e2e") ||
+        params.has("worktree-create-e2e")) && (
+        <Toaster
+          position="bottom-right"
+          closeButton
+          theme={params.get("palette") === "dark" ? "dark" : "light"}
+        />
+      )}
       {detached ? <DetachedRepoFixture /> : docs ? <DocsShell /> : <Fixture />}
     </TooltipProvider>
   </QueryClientProvider>,

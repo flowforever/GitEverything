@@ -571,3 +571,45 @@ it("closes the parent preview when the account changes on the same site", async 
   await screen.findByText("New account subtask");
   expect(api.read).toHaveBeenCalledExactlyOnceWith(site, "OPS-20");
 });
+
+it("isolates identical issue keys on two hosts and sends only exact host and issue key to the read boundary", async () => {
+  const a = { ...link, siteHost: "https://host-a.example.test/jira" };
+  const b = { ...link, siteHost: "host-b.atlassian.net" };
+  let releaseA!: (value: unknown) => void;
+  const pendingA = new Promise((resolve) => {
+    releaseA = resolve;
+  });
+  api.read.mockImplementation(async (host, key) => {
+    if (host === a.siteHost && key === "WEB-42") return pendingA;
+    if (host === b.siteHost && key === "WEB-42")
+      return { key, summary: "Host B safe detail" };
+    throw Error("unexpected host or ticket");
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, rerender } = renderHook(
+    ({ binding }) => useJiraIssue("/same-repo", binding, "WEB-42"),
+    { initialProps: { binding: a }, wrapper },
+  );
+  await waitFor(() =>
+    expect(api.read).toHaveBeenCalledWith(a.siteHost, "WEB-42"),
+  );
+  rerender({ binding: b });
+  await waitFor(() =>
+    expect(result.current.data?.summary).toBe("Host B safe detail"),
+  );
+  await act(async () =>
+    releaseA({ key: "WEB-42", summary: "Host A restricted late detail" }),
+  );
+  expect(result.current.data?.summary).toBe("Host B safe detail");
+  expect(api.read.mock.calls).toEqual([
+    [a.siteHost, "WEB-42"],
+    [b.siteHost, "WEB-42"],
+  ]);
+  expect(api.connect).not.toHaveBeenCalled();
+  expect(api.browser).not.toHaveBeenCalled();
+});

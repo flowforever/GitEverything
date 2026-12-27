@@ -1,0 +1,186 @@
+// Local real Git fixture contracts, no native GUI proof.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { prepareNativeSyncFailure } from "./e2e-native-sync-failure.mjs";
+
+function fixture(run) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ge-native-sync-failure-"));
+  const env = [
+    "GIT_ALLOW_PROTOCOL",
+    "GIT_CONFIG_NOSYSTEM",
+    "GIT_CONFIG_GLOBAL",
+  ];
+  const before = env.map((k) => process.env[k]);
+  process.env.GIT_ALLOW_PROTOCOL = "file";
+  process.env.GIT_CONFIG_NOSYSTEM = "1";
+  process.env.GIT_CONFIG_GLOBAL =
+    process.platform === "win32" ? "NUL" : "/dev/null";
+  const repo = path.join(root, "FixtureCheckout");
+  const pub = path.join(root, "FixtureClonePublisher");
+  const bare = path.join(root, "FixtureCloneSource.git");
+  const dest = path.join(root, "FixtureCloneParent");
+  const target = path.join(dest, "FixtureCloneSource");
+  const raw = (dir, ...args) =>
+    spawnSync("git", ["-C", dir, ...args], {
+      encoding: "utf8",
+      timeout: 10000,
+    });
+  const git = (dir, ...args) => {
+    const r = raw(dir, ...args);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trimEnd();
+  };
+  try {
+    for (const dir of [repo, pub, dest]) mkdirSync(dir);
+    for (const [dir, file, text] of [
+      [repo, "e2e-file.txt", "Original baseline\n"],
+      [pub, "native-clone-proof.txt", "Synthetic independent clone proof\n"],
+    ]) {
+      git(dir, "init", "-b", "main");
+      for (const [k, v] of [
+        ["user.name", "Synthetic"],
+        ["user.email", "fixture@example.invalid"],
+        ["core.autocrlf", "false"],
+        ["commit.gpgsign", "false"],
+      ])
+        git(dir, "config", k, v);
+      writeFileSync(path.join(dir, file), text);
+      git(dir, "add", "--", file);
+      git(dir, "commit", "-m", "fixture baseline");
+    }
+    git(root, "init", "--bare", "--initial-branch=main", bare);
+    git(pub, "remote", "add", "origin", pathToFileURL(bare).href);
+    git(pub, "push", "origin", "main");
+    git(dest, "clone", "--", pathToFileURL(bare).href, "FixtureCloneSource");
+    writeFileSync(
+      path.join(repo, "e2e-file.txt"),
+      "Protected original dirty bytes\n",
+    );
+    run({ root, repo, bare, target, git, raw });
+  } finally {
+    env.forEach((k, i) => {
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+test("real isolated Git failure, divergent conflict and exact abort restoration", () =>
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    f.disconnect();
+    for (const op of ["fetch", "push"]) {
+      const r = ctx.raw(f.clone, op, "origin", "main");
+      assert.notEqual(r.status, 0);
+      assert.match(
+        r.stderr,
+        /does not appear to be a git repository|could not read from remote repository/i,
+      );
+      f.guard();
+    }
+    f.reconnect();
+    f.guard();
+    const incoming = f.publishIncoming();
+    const rejection = ctx.raw(f.clone, "push", "origin", "main");
+    assert.notEqual(rejection.status, 0);
+    assert.match(rejection.stderr, /fetch first|non-fast-forward/i);
+    f.guard();
+    ctx.git(f.clone, "fetch", "origin");
+    f.acceptFetch();
+    assert.equal(f.remoteHead, incoming);
+    const conflict = ctx.raw(f.clone, "pull", "--no-rebase", "origin", "main");
+    assert.notEqual(conflict.status, 0);
+    assert.match(conflict.stdout + "\n" + conflict.stderr, /CONFLICT/);
+    assert.equal(f.acceptConflict().stageBlobs.length, 3);
+    f.guardConflict();
+    ctx.git(f.clone, "merge", "--abort");
+    f.acceptAbort();
+    f.guard();
+  }));
+test("guard rejects unsafe path, changed source refs and uncommitted bytes", () => {
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    mkdirSync(f.parked);
+    assert.throws(() => f.disconnect());
+  });
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    f.disconnect();
+    writeFileSync(
+      path.join(f.clone, "native-sync-protected-untracked.txt"),
+      "unexpected",
+    );
+    assert.throws(f.guard);
+  });
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    ctx.git(f.bare, "update-ref", "refs/heads/unexpected", f.base);
+    assert.throws(f.guard);
+  });
+});
+test("rejects fake Fetch/conflict transition, wrong stages and original modification", () => {
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    f.publishIncoming();
+    assert.throws(f.acceptFetch);
+  });
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    f.publishIncoming();
+    ctx.git(f.clone, "fetch", "origin");
+    f.acceptFetch();
+    assert.throws(f.acceptConflict);
+  });
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    f.publishIncoming();
+    ctx.git(f.clone, "fetch", "origin");
+    f.acceptFetch();
+    assert.notEqual(
+      ctx.raw(f.clone, "pull", "--no-rebase", "origin", "main").status,
+      0,
+    );
+    f.acceptConflict();
+    ctx.git(f.clone, "add", "--", "native-clone-proof.txt");
+    assert.throws(f.guardConflict);
+  });
+  fixture((ctx) => {
+    const f = prepareNativeSyncFailure(ctx);
+    writeFileSync(path.join(ctx.repo, "e2e-file.txt"), "unexpected");
+    assert.throws(f.guard);
+  });
+});
+test("unsafe config, scope and dirty clone refused before fixture setup", () => {
+  fixture((ctx) => {
+    ctx.git(
+      ctx.target,
+      "remote",
+      "set-url",
+      "origin",
+      "https://example.invalid/forbidden",
+    );
+    assert.throws(() => prepareNativeSyncFailure(ctx));
+  });
+  fixture((ctx) => {
+    writeFileSync(path.join(ctx.target, "native-clone-proof.txt"), "dirty");
+    assert.throws(() => prepareNativeSyncFailure(ctx));
+  });
+  fixture((ctx) =>
+    assert.throws(() => prepareNativeSyncFailure({ ...ctx, repo: ctx.target })),
+  );
+  fixture((ctx) => {
+    process.env.GIT_ALLOW_PROTOCOL = "https";
+    assert.throws(() => prepareNativeSyncFailure(ctx));
+  });
+});

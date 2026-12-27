@@ -18,7 +18,7 @@ function renderDialog(rev?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <BlameDialog
         repoPath="/repo"
@@ -62,6 +62,29 @@ describe("BlameDialog rev label", () => {
       ).toBeTruthy();
     },
   );
+
+  it("reads the exact repository path and full historical revision, never substituting working-tree blame on revision failure", async () => {
+    const first = hex(40),
+      rev = hex(64);
+    blame.mockResolvedValueOnce([]);
+    const firstView = renderDialog(first);
+    expect(await screen.findByText("Empty file.")).toBeVisible();
+    expect(blame).toHaveBeenNthCalledWith(1, "/repo", "src/a.txt", first);
+    firstView.unmount();
+    blame.mockRejectedValue({
+      kind: "invalidArgument",
+      message: `invalid argument: unknown revision: ${rev}`,
+    });
+    renderDialog(rev);
+    expect(
+      await screen.findByText(
+        `Couldn't blame this file at ${rev.slice(0, 7)} — that revision isn't available locally.`,
+      ),
+    ).toBeVisible();
+    expect(blame).toHaveBeenNthCalledWith(2, "/repo", "src/a.txt", rev);
+    expect(blame).toHaveBeenCalledTimes(2);
+    expect(blame).not.toHaveBeenCalledWith("/repo", "src/a.txt", undefined);
+  });
 
   it("titles the working-tree blame without a rev", async () => {
     blame.mockResolvedValue([]);

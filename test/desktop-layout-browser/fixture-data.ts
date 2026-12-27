@@ -20,6 +20,7 @@ export const repos = ["orbit-ui", "api-gateway", "design-system"].map(
     pinned:
       new URLSearchParams(location.search).has("folder-grid") &&
       name === "orbit-ui",
+    alias: undefined as string | undefined,
     reviewOrigin: undefined as string | undefined,
     reviewDefaultFor: undefined as string | undefined,
     lastOpenedAt: new Date().toISOString(),
@@ -76,6 +77,23 @@ if (new URLSearchParams(location.search).has("folder-grid")) {
   }
 }
 
+// Dedicated benchmark opt-in. The same production RepoList receives 120 exact
+// distinct checkouts; only synthetic input data changes, not React behavior.
+if (new URLSearchParams(location.search).has("repo-perf")) {
+  for (let index = 0; repos.length < 120; index++) {
+    const name = `perf-checkout-${String(index).padStart(3, "0")}`;
+    const owner = `benchmark-${Math.floor(index / 16)}`;
+    repos.push({
+      ...repos[0],
+      name,
+      repoName: name,
+      owner,
+      path: `/Benchmark/${owner}/${name}`,
+      pinned: false,
+    });
+  }
+}
+
 export const rows: MyWorkItem[] = [
   ["orbit-ui", 142, "Improve navigation for workspace packages", "alex.lee"],
   ["orbit-ui", 138, "Update document preview layouts", "maya.chen"],
@@ -104,6 +122,11 @@ export const rows: MyWorkItem[] = [
   url: `https://git.example.test/demo/${name}/-/merge_requests/${n}`,
 }));
 const request = new URLSearchParams(location.search);
+const issueFallback = request.get("issue-fallback");
+if (issueFallback === "remote-only") {
+  const index = repos.findIndex((repo) => repo.name === "orbit-ui");
+  repos.splice(index, 1);
+}
 const reviewMode = request.get("review-identity-demo");
 const reviewDemo = reviewMode !== null;
 const reviewOrigin = (authority: string, path: string) =>
@@ -112,7 +135,7 @@ const primaryHost = "git.example.test",
   otherHost = "git.other.test",
   primaryPath = "team-a/shared/repo",
   otherPath = "team-b/shared/repo";
-const cloneMeta = [
+export const cloneMeta = [
   {
     path: "/Fixture/first/repo",
     host: primaryHost,
@@ -216,42 +239,159 @@ if (reviewDemo) {
   );
 }
 const aggregate = request.has("aggregate");
+const openCloneDemo = request.has("open-clone-e2e");
+const pickerInvalid = "/E2E/non-repo";
+const pickerValid = "/E2E/local-checkout";
+const cloneParent = "/E2E/clone-destination";
+const clonePath = cloneParent + "/example-repo";
+const cloneUrl = "https://git.example.test/demo/example-repo.git";
+let openPickerCount = 0;
+let cloneAttempts = 0;
+let cloneSucceeded = false;
+const openCloneCalls: Array<{
+  command: string;
+  args: unknown;
+  outcome: string;
+}> = [];
+function recordOpenClone(command: string, args: unknown, outcome: string) {
+  openCloneCalls.push({ command, args, outcome });
+  document.documentElement.dataset.fixtureOpenCloneCalls =
+    JSON.stringify(openCloneCalls);
+}
+const scanDemo = request.has("scan-e2e");
+const scanStoreKey =
+  "fixture-scan-settings-v1-" +
+  request.get("layout") +
+  "-" +
+  request.get("dark");
+const storedScanSettings = scanDemo
+  ? sessionStorage.getItem(scanStoreKey)
+  : null;
+// Only the test's mocked store can persist additions; on reload the normal
+// fixture entry bootstraps its initial Repositories list from that saved data.
+if (storedScanSettings) {
+  const saved = JSON.parse(storedScanSettings) as { recentRepos: typeof repos };
+  repos.splice(0, repos.length, ...saved.recentRepos);
+}
+const scanRoot = "/Projects";
+const scanTeam = scanRoot + "/team/checkout";
+const scanPersonal = scanRoot + "/personal/checkout";
+const scanNested = scanTeam + "/nested-repo";
+const scanAlias = scanRoot + "/orbit-ui-alias";
+const scanBare = scanRoot + "/backup.git";
+const scanRows = [
+  { path: scanRoot + "/orbit-ui", name: "orbit-ui", bare: false },
+  { path: scanAlias, name: "orbit-ui-alias", bare: false },
+  { path: scanPersonal, name: "checkout", bare: false },
+  { path: scanTeam, name: "checkout", bare: false },
+  { path: scanNested, name: "nested-repo", bare: false },
+  // Defensive legacy bare-result row; the current native scanner normally
+  // excludes bare repos. The UI must still never register such a result.
+  { path: scanBare, name: "backup.git", bare: true },
+];
+const scanReads: Array<{ command: string; args: unknown }> = [];
+let scanPickCount = 0;
+let scanNestedChecks = 0;
+function recordScanRead(command: string, args: unknown) {
+  scanReads.push({ command, args });
+  document.documentElement.dataset.fixtureScanReads = JSON.stringify(scanReads);
+}
+function scanDirectoryKey(path: string) {
+  if (path === scanAlias || path === scanRoot + "/orbit-ui")
+    return "fixture:orbit-main";
+  if (
+    [
+      scanTeam,
+      scanPersonal,
+      scanNested,
+      ...repos.map((repo) => repo.path),
+    ].includes(path)
+  )
+    return "fixture:" + path;
+  return null;
+}
 const watchDemo = request.has("watch");
-const pinDemo = request.has("pin-demo") && request.has("folder-grid");
+const watchStateDemo = watchDemo && request.has("watch-state-demo");
+function fixtureWatchState(number: number): "opened" | "merged" | "closed" {
+  if (watchStateDemo && [142, 104].includes(number)) return "merged";
+  if (watchStateDemo && [96, 35].includes(number)) return "closed";
+  return "opened";
+}
+const actionsDemo =
+  request.has("repo-actions-demo") && reviewDemo && request.has("folder-grid");
+const pinDemo =
+  (request.has("pin-demo") || actionsDemo) && request.has("folder-grid");
 const navDemo = request.has("repo-nav-demo") && request.has("folder-grid");
+const securityRepo = navDemo && request.has("security-repo");
+if (securityRepo) {
+  const repo = repos.find((r) => r.path === "/Projects/orbit-ui");
+  if (!repo) throw Error("Missing security fixture repo");
+  repo.alias =
+    '<img src=x onerror="document.documentElement.dataset.fixtureExecuted=1">';
+}
+
 const navMain = "/Projects/orbit-ui";
 const navLinked = "/Projects/orbit-ui/.worktrees/nav";
 const navIdentity = "/Projects/orbit-ui/.git";
 const navLastCheckout = new Map<string, unknown>([
   [navIdentity, { path: navLinked, mainPath: navMain, at: Date.now() - 1000 }],
 ]);
-const pinStoreKey = "fixture-repo-pin-settings-v1";
+const pinStoreKey = actionsDemo
+  ? "fixture-repo-actions-settings-v1"
+  : "fixture-repo-pin-settings-v1";
 const storedPinSettings = pinDemo ? sessionStorage.getItem(pinStoreKey) : null;
 if (storedPinSettings) {
   const saved = JSON.parse(storedPinSettings) as {
-    recentRepos: { path: string; pinned?: boolean }[];
+    recentRepos: {
+      path: string;
+      pinned?: boolean;
+      alias?: string;
+      reviewDefaultFor?: string;
+    }[];
   };
-  for (const repo of repos)
-    repo.pinned =
-      saved.recentRepos.find((savedRepo) => savedRepo.path === repo.path)
-        ?.pinned === true;
+  for (const repo of repos) {
+    const record = saved.recentRepos.find(
+      (savedRepo) => savedRepo.path === repo.path,
+    );
+    repo.pinned = record?.pinned === true;
+    if (actionsDemo) {
+      repo.alias = record?.alias;
+      repo.reviewDefaultFor = record?.reviewDefaultFor;
+    }
+  }
 }
 const watchStoreKey =
-  "fixture-watch-settings-" + request.get("layout") + "-" + request.get("dark");
+  "fixture-watch-settings-" +
+  request.get("layout") +
+  "-" +
+  request.get("dark") +
+  (watchStateDemo ? "-states" : "");
 const storedWatchSettings = watchDemo
   ? sessionStorage.getItem(watchStoreKey)
   : null;
 export const demoWatches: string[] = watchDemo
   ? storedWatchSettings
     ? JSON.parse(storedWatchSettings).myWorkWatchedMergeRequests
-    : [rows[1].url]
+    : watchStateDemo
+      ? rows.filter((r) => [138, 142, 96].includes(r.number)).map((r) => r.url)
+      : [rows[1].url]
   : [];
 let fixtureSettings = {
   ...DEFAULT_SETTINGS,
   ...(storedWatchSettings ? JSON.parse(storedWatchSettings) : {}),
+  ...(storedScanSettings ? JSON.parse(storedScanSettings) : {}),
   recentRepos: repos,
   autoCheckUpdates: false,
   myWorkWatchedMergeRequests: demoWatches,
+  ...(actionsDemo
+    ? {
+        externalEditor: "code",
+        externalEditorName: "Visual Studio Code",
+        terminal: "system",
+        terminalPath: "",
+        terminalCommand: "",
+      }
+    : {}),
 };
 let clipboardWatchUrl: string | null = null;
 let clipboardParticipant = false;
@@ -354,7 +494,15 @@ const docs = new URLSearchParams(location.search).has("docs");
 // Documentation fixture only: the actual About and Automations components
 // use native-plugin reads, so provide an isolated, synthetic example rather
 // than access a real installed app, config file, updater or account.
-if (docs || watchDemo || pinDemo || navDemo) {
+if (
+  docs ||
+  watchDemo ||
+  pinDemo ||
+  navDemo ||
+  scanDemo ||
+  openCloneDemo ||
+  issueFallback
+) {
   // mockIPC installs the native invoke bridge, but Tauri's isTauri() also
   // checks the runtime marker that is absent from Chromium. About needs the
   // actual stable updater provider to see the synthetic native environment.
@@ -362,6 +510,8 @@ if (docs || watchDemo || pinDemo || navDemo) {
     watchDemo ||
     pinDemo ||
     navDemo ||
+    scanDemo ||
+    openCloneDemo ||
     new URLSearchParams(location.search).get("panel") === "about"
   ) {
     Object.defineProperty(globalThis, "isTauri", {
@@ -372,6 +522,15 @@ if (docs || watchDemo || pinDemo || navDemo) {
   mockWindows("main");
   mockIPC(
     async (command, args) => {
+      if (issueFallback && command === "plugin:opener|open_url") {
+        const calls = JSON.parse(
+          document.documentElement.dataset.fixtureIssueOpenCalls ?? "[]",
+        );
+        calls.push(args);
+        document.documentElement.dataset.fixtureIssueOpenCalls =
+          JSON.stringify(calls);
+        return undefined;
+      }
       if (command === "plugin:store|load") {
         const path = (args as { path?: string })?.path;
         if (navDemo && path === "last-checkout.json") return 2;
@@ -420,27 +579,62 @@ if (docs || watchDemo || pinDemo || navDemo) {
       }
       if (
         command === "plugin:store|entries" &&
-        (watchDemo || pinDemo || navDemo)
+        (watchDemo || pinDemo || navDemo || scanDemo || openCloneDemo)
       )
         return [["settings", fixtureSettings]];
       if (command === "plugin:store|reload") {
-        if (watchDemo || pinDemo) {
+        if (watchDemo || pinDemo || scanDemo) {
           const saved = sessionStorage.getItem(
-            pinDemo ? pinStoreKey : watchStoreKey,
+            scanDemo ? scanStoreKey : pinDemo ? pinStoreKey : watchStoreKey,
           );
           if (saved) fixtureSettings = JSON.parse(saved);
         }
         return undefined;
       }
       if (command === "plugin:store|save") {
-        if (watchDemo || pinDemo)
+        if (openCloneDemo) {
+          recordOpenClone(
+            command,
+            fixtureSettings.recentRepos.map(
+              (r: { path: string; name: string }) => ({
+                path: r.path,
+                name: r.name,
+              }),
+            ),
+            "saved",
+          );
+        }
+        if (watchDemo || pinDemo || scanDemo)
           sessionStorage.setItem(
-            pinDemo ? pinStoreKey : watchStoreKey,
+            scanDemo ? scanStoreKey : pinDemo ? pinStoreKey : watchStoreKey,
             JSON.stringify(fixtureSettings),
           );
+        if (scanDemo) {
+          const saved = JSON.parse(
+            document.documentElement.dataset.fixtureScanSaved ?? "[]",
+          );
+          saved.push(
+            fixtureSettings.recentRepos.map(
+              ({
+                path,
+                name,
+                lastOpenedAt,
+              }: {
+                path: string;
+                name: string;
+                lastOpenedAt: string;
+              }) => ({ path, name, lastOpenedAt }),
+            ),
+          );
+          document.documentElement.dataset.fixtureScanSaved =
+            JSON.stringify(saved);
+        }
         return undefined;
       }
-      if (command === "plugin:store|set" && (watchDemo || pinDemo || navDemo)) {
+      if (
+        command === "plugin:store|set" &&
+        (watchDemo || pinDemo || navDemo || scanDemo || openCloneDemo)
+      ) {
         const entry = args as { key: string; value: typeof fixtureSettings };
         if (entry.key === "settings") {
           fixtureSettings = entry.value;
@@ -469,6 +663,37 @@ if (docs || watchDemo || pinDemo || navDemo) {
         return { width: innerWidth, height: innerHeight };
       if (command === "plugin:window|current_monitor") return null;
       if (command === "plugin:updater|check") return null;
+      if (command === "plugin:dialog|open" && openCloneDemo) {
+        const opts = (
+          args as {
+            options?: {
+              title?: string;
+              directory?: boolean;
+              multiple?: boolean;
+            };
+          }
+        )?.options;
+        if (
+          !opts?.directory ||
+          opts.multiple === true ||
+          opts.title !== "Open repository"
+        )
+          throw new Error("Unexpected Open repository picker options");
+        const picked = [null, pickerInvalid, pickerValid][openPickerCount++];
+        if (picked === undefined) throw new Error("Unexpected fourth picker");
+        recordOpenClone(command, args, picked ?? "cancelled");
+        return picked;
+      }
+      if (command === "plugin:dialog|open" && scanDemo) {
+        recordScanRead(command, args);
+        const options = (
+          args as { options?: { directory?: boolean; multiple?: boolean } }
+        )?.options;
+        if (!options?.directory || options.multiple !== false)
+          throw new Error("Unexpected scan folder dialog options");
+        scanPickCount += 1;
+        return scanPickCount === 1 ? null : scanRoot;
+      }
       if (command === "plugin:dialog|open") return "/Projects";
       throw new Error(
         `Unsupported synthetic documentation plugin command: ${command}`,
@@ -480,9 +705,173 @@ if (docs || watchDemo || pinDemo || navDemo) {
 // All data here are local synthetic fixtures; no forge, repository or credential access.
 installTransport({
   async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+    if (
+      issueFallback &&
+      [
+        "repo_origin_path",
+        "forge_clone",
+        "forge_issue_view",
+        "git_worktree_list_user",
+      ].includes(cmd)
+    ) {
+      const calls = JSON.parse(
+        document.documentElement.dataset.fixtureIssueTransportCalls ?? "[]",
+      );
+      calls.push({ command: cmd, args });
+      document.documentElement.dataset.fixtureIssueTransportCalls =
+        JSON.stringify(calls);
+    }
     const checkout = repos.find(
       (repo) => repo.path === args?.repoPath || repo.path === args?.path,
     );
+    if (openCloneDemo) {
+      if (
+        cmd === "git_worktree_list_user" &&
+        [pickerValid, clonePath].includes(String(args?.repoPath))
+      ) {
+        const path = String(args?.repoPath);
+        return [
+          {
+            ...sampleWorktrees[0],
+            path,
+            branch: path === pickerValid ? "local-main" : "remote-main",
+            isMain: true,
+            isDetached: false,
+          },
+        ] as T;
+      }
+      if (
+        cmd === "git_status" &&
+        [pickerValid, clonePath].includes(String(args?.repoPath))
+      ) {
+        return {
+          branch: {
+            name: args?.repoPath === pickerValid ? "local-main" : "remote-main",
+            oid: "a".repeat(40),
+            detached: false,
+          },
+          entries: [],
+        } as T;
+      }
+      if (cmd === "forge_list_repos") {
+        if (args?.provider !== "github")
+          throw new Error("Unexpected clone provider");
+        return { repos: [], ownedNamespaces: [] } as T;
+      }
+      if (cmd === "validate_repo") {
+        const path = String(args?.path);
+        if (path === pickerInvalid) {
+          recordOpenClone(cmd, args, "notARepo");
+          throw { kind: "notARepo", message: "Not a git repository" };
+        }
+        if (path === pickerValid || (path === clonePath && cloneSucceeded)) {
+          recordOpenClone(cmd, args, "validated");
+          return { root: path, name: path.split("/").at(-1) } as T;
+        }
+        throw new Error("Unexpected checkout validation: " + path);
+      }
+      if (cmd === "clone_repo") {
+        if (
+          args?.url !== cloneUrl ||
+          args.parentDir !== cloneParent ||
+          args.dirName !== null ||
+          args.recurseSubmodules !== false ||
+          cloneSucceeded
+        )
+          throw new Error("Unexpected exact clone arguments");
+        if (++cloneAttempts === 1) {
+          recordOpenClone(cmd, args, "refused");
+          throw {
+            kind: "git",
+            message: "E2E clone refused: destination exists",
+            stderr: "E2E clone refused: destination exists",
+          };
+        }
+        cloneSucceeded = true;
+        recordOpenClone(cmd, args, "cloned");
+        return clonePath as T;
+      }
+      if (cmd === "git_repo_identity")
+        return (String(args?.repoPath) + "/.git") as T;
+      if (
+        cmd === "forge_clone" ||
+        cmd === "git_clone" ||
+        cmd === "create_repo" ||
+        cmd.startsWith("git_checkout") ||
+        cmd.startsWith("git_worktree_add")
+      ) {
+        recordOpenClone(cmd, args, "unexpected");
+        throw new Error("Unexpected Git mutation " + cmd);
+      }
+    }
+    if (scanDemo) {
+      if (cmd === "scan_local_repositories") {
+        recordScanRead(cmd, args);
+        if (args?.path !== scanRoot) throw new Error("Unexpected scan root");
+        return { repositories: scanRows, skipped: 1, limited: true } as T;
+      }
+      if (cmd === "local_checkout_directory_keys") {
+        recordScanRead(cmd, args);
+        if (!Array.isArray(args?.paths))
+          throw new Error("Unexpected checkout keys");
+        return args.paths.map((path) => scanDirectoryKey(String(path))) as T;
+      }
+      if (cmd === "validate_repo") {
+        recordScanRead(cmd, args);
+        const path = String(args?.path);
+        if (path === scanNested && scanNestedChecks++ === 0)
+          // The filesystem changed after scan; validation returned a different
+          // checkout. The actual UI must refuse this row, never add that root.
+          return { root: scanRoot + "/orbit-ui", name: "orbit-ui" } as T;
+        if (
+          [scanTeam, scanPersonal, scanNested].includes(path) ||
+          repos.some((repo) => repo.path === path)
+        )
+          return { root: path, name: path.split("/").at(-1) } as T;
+        throw new Error("Unexpected scan validation target: " + path);
+      }
+      if (
+        cmd === "forge_clone" ||
+        cmd === "git_clone" ||
+        cmd === "git_worktree_add" ||
+        cmd === "git_checkout_branch"
+      ) {
+        recordScanRead(cmd, args);
+        throw new Error("Auto Scan must not clone or mutate Git: " + cmd);
+      }
+      if (cmd === "git_repo_identity") {
+        const path = String(args?.repoPath);
+        return (
+          path === scanAlias ? scanRoot + "/orbit-ui/.git" : path + "/.git"
+        ) as T;
+      }
+      if (cmd === "repo_origin_path") {
+        const path = String(args?.repoPath);
+        return {
+          path: "demo/" + path.split("/").at(-1),
+          host: "git.example.test",
+          authority: "git.example.test",
+          provider: "gitlab",
+        } as T;
+      }
+    }
+
+    if (
+      (actionsDemo || securityRepo) &&
+      ["open_in_terminal", "open_with_default", "open_with_program"].includes(
+        cmd,
+      )
+    ) {
+      // Record exactly the actual production IPC arguments; do not launch any
+      // external program or touch the real desktop in this renderer fixture.
+      const calls = JSON.parse(
+        document.documentElement.dataset.fixtureExternalActions ?? "[]",
+      );
+      calls.push({ command: cmd, args });
+      document.documentElement.dataset.fixtureExternalActions =
+        JSON.stringify(calls);
+      return undefined as T;
+    }
     if (navDemo && cmd === "git_repo_identity") {
       const path = String(args?.repoPath);
       if (path === navMain || path === navLinked) return navIdentity as T;
@@ -541,6 +930,17 @@ installTransport({
         },
       ] as T;
     }
+    if (
+      issueFallback === "wrong-host" &&
+      cmd === "repo_origin_path" &&
+      args?.repoPath === "/Projects/orbit-ui"
+    )
+      return {
+        path: "demo/orbit-ui",
+        host: "git.other.test",
+        authority: "git.other.test",
+        provider: "gitlab",
+      } as T;
     if (cmd === "repo_origin_path")
       return {
         path: `demo/${checkout?.name ?? "orbit-ui"}`,
@@ -582,7 +982,7 @@ installTransport({
       if (!item) throw new Error("Merge request not found");
       return {
         item,
-        state: "opened",
+        state: fixtureWatchState(item.number),
         eligibility: args?.checkParticipation
           ? {
               accountId: "42",
@@ -609,14 +1009,27 @@ installTransport({
       if (reviewDemo) return { items: rows, truncated: false } as T;
       if (issueRoute && scope === "issues")
         return { items: [workIssue], truncated: false } as T;
-      if (watchDemo && scope === "watched")
+      if (watchDemo && scope === "watched") {
         document.documentElement.dataset.fixtureWatchedQueryCount = String(
           ((args?.watchedUrls as string[]) ?? []).length,
         );
+        if (watchStateDemo) {
+          const requests = JSON.parse(
+            document.documentElement.dataset.fixtureWatchStatusRequests ?? "{}",
+          );
+          requests[String(args?.status)] = args?.watchedUrls ?? [];
+          document.documentElement.dataset.fixtureWatchStatusRequests =
+            JSON.stringify(requests);
+        }
+      }
       const items =
         scope === "watched"
-          ? rows.filter((row) =>
-              ((args?.watchedUrls as string[]) ?? []).includes(row.url),
+          ? rows.filter(
+              (row) =>
+                ((args?.watchedUrls as string[]) ?? []).includes(row.url) &&
+                (!watchStateDemo ||
+                  fixtureWatchState(row.number) ===
+                    (args?.status === "open" ? "opened" : args?.status)),
             )
           : scope === "authored"
             ? rows.filter((row) => row.authorLogin === "alex.lee")

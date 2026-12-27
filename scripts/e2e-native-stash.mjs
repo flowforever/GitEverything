@@ -5,6 +5,15 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+// Git status is not inherently read-only: it may refresh and write the index
+// cache with index.lock. Never let our observation process contend with the
+// application's actual Git command. The production runner also disables
+// optional locks, but the independent test CLI must do so explicitly.
+export const stashObservationGit =
+  (git) =>
+  (...args) =>
+    git("--no-optional-locks", ...args);
+
 export function guardStashFixture({ repo, root, git }) {
   assert.equal(
     realpathSync(repo),
@@ -27,11 +36,12 @@ export async function testNativeStash({
   api,
   dom,
   until,
-  git,
+  git: fixtureGit,
   repo,
   out,
   record,
 }) {
+  const git = stashObservationGit(fixtureGit);
   const root = path.join(process.env.GE_NATIVE_DIR, "home");
   const guard = () => guardStashFixture({ repo, root, git });
   const file = path.join(repo, "e2e-file.txt");
@@ -39,14 +49,27 @@ export async function testNativeStash({
   assert.equal(git("status", "--porcelain"), "");
   assert.equal(git("stash", "list", "--format=%H"), "");
   const head = git("rev-parse", "HEAD");
-  const index = git("write-tree");
+  // This fixture has exactly one tracked file, and begins clean. Compare the
+  // complete stage-0 entry to HEAD's sole tree entry, then retain that exact
+  // entry for every invariant. Unlike write-tree this takes no index lock.
+  const index = git("rev-parse", "HEAD^{tree}");
+  const indexEntries = git("ls-files", "--stage");
+  const headEntry = /^(100644|100755) blob ([a-f0-9]{40})\te2e-file\.txt$/.exec(
+    git("ls-tree", "-r", "HEAD"),
+  );
+  assert.ok(headEntry, "Exact single tracked HEAD entry");
+  assert.equal(
+    indexEntries,
+    headEntry[1] + " " + headEntry[2] + " 0\te2e-file.txt",
+  );
   const committed = readFileSync(file, "utf8");
   const changed = committed + "\ne2e synthetic stash content\n";
   assert.equal(git("show", "HEAD:e2e-file.txt"), committed.trimEnd());
   const invariant = () => {
     guard();
     assert.equal(git("rev-parse", "HEAD"), head);
-    assert.equal(git("write-tree"), index);
+    assert.equal(git("ls-files", "--stage"), indexEntries);
+    assert.equal(git("rev-parse", "HEAD^{tree}"), index);
   };
   const dirty = () => {
     invariant();
@@ -303,7 +326,6 @@ export async function testNativeStash({
     // toast, exact status and focus as diagnostic evidence on failure.
     const observations = [];
     const observe = async (phase) => {
-      const status = git("status", "--porcelain");
       const ui = await dom(`return {
         openTitles:[...document.querySelectorAll('[data-slot="dialog-content"][data-open] [data-slot="dialog-title"]')].map(n=>n.textContent.trim()),
         notifications:[...document.querySelectorAll('[data-sonner-toast]')].map(n=>({type:n.getAttribute('data-type'),text:n.textContent.trim()})),
@@ -311,7 +333,16 @@ export async function testNativeStash({
         documentFocused:document.hasFocus(),
         dirtyRow:!!document.querySelector(${JSON.stringify(row)})
       }`);
-      const state = { phase, status, ui };
+      // BranchSwitcher closes this exact dialog in doDiscardAll's finally,
+      // after the actual app Git command settles. While it is open only read
+      // the UI; no independent Git process may race the in-flight reset.
+      const settled =
+        phase === "after-confirm" && !ui.openTitles.includes(title);
+      const status =
+        phase === "before-confirm" || settled
+          ? git("status", "--porcelain")
+          : null;
+      const state = { phase, status, settled, ui };
       if (
         !observations.length ||
         JSON.stringify(observations.at(-1).state) !== JSON.stringify(state)
@@ -325,15 +356,24 @@ export async function testNativeStash({
           JSON.stringify(observations, null, 2) + "\n",
         );
       }
-      return status === "";
+      return settled;
     };
     await observe("before-confirm");
     await confirmIn(title, "Discard all");
     await until(
       () => observe("after-confirm"),
-      "actual tracked Discard clean",
+      "actual tracked Discard command settled",
       60000,
     );
+    const final = observations.at(-1)?.state;
+    assert.equal(final?.settled, true);
+    assert.equal(
+      final?.status,
+      "",
+      "Actual tracked Discard did not clean: " +
+        JSON.stringify(final?.ui.notifications),
+    );
+
     await awaitClosed(title);
     clean();
     await awaitCleanRow();

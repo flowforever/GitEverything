@@ -26,6 +26,7 @@ import type {
 } from "@/lib/git/types";
 import { glabHostedImage } from "@/lib/hosted-images/api";
 import { MrDocumentDraftScope } from "@/lib/pulls/mr-document-drafts";
+import { conversationReads } from "../../test/apple-review-browser/conversation-fixture-data";
 import { unmockedCommands } from "./setup";
 
 vi.mock("@/lib/hosted-images/api", async (importOriginal) => ({
@@ -127,6 +128,53 @@ function Feed({
 }
 
 describe("the PR feed offers no Quote reply on a just-posted row", () => {
+  it("filters Conversation to discussions without losing comments and restores all activity with focus", async () => {
+    const data = conversationReads({
+      host: "git.example.test",
+      repoFullName: "team/repo",
+      number: 7,
+      source: "feat/example",
+      url: "https://git.example.test/team/repo/-/merge_requests/7",
+      headSha: "a".repeat(40),
+      files: [{ path: "src/main.ts", additions: 1, deletions: 1 }],
+      diff: "",
+      inlineDiscussion: true,
+    });
+    const pr = data.get("forge_pr_view") as PrDetails;
+    const threads = (
+      data.get("forge_pr_review_threads") as { threads: ReviewThreadOut[] }
+    ).threads;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Feed pr={pr} provider="gitlab" threads={threads} onQuote={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const discussion = screen.getByRole("region", { name: "Discussion" });
+    const by = within(discussion);
+    expect(by.getAllByText(/pushed [12] commit/).length).toBeGreaterThan(0);
+    const comment = by.getByText(
+      /Added the fallback check and a regression test/,
+    );
+    expect(comment).toBeVisible();
+    const thread = by.getByText(
+      "Keep this lookup on the selected workspace snapshot.",
+    );
+    expect(thread).toBeVisible();
+    const only = by.getByRole("button", { name: "Discussion only" });
+    const all = by.getByRole("button", { name: "All activity" });
+    await userEvent.click(only);
+    expect(only).toHaveAttribute("aria-pressed", "true");
+    expect(only).toHaveFocus();
+    expect(by.queryByText(/pushed [12] commit/)).toBeNull();
+    expect(comment).toBeVisible();
+    expect(thread).toBeVisible();
+    await userEvent.click(all);
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(all).toHaveFocus();
+    expect(by.getAllByText(/pushed [12] commit/).length).toBeGreaterThan(0);
+    expect(comment).toBeVisible();
+    expect(thread).toBeVisible();
+  });
   it("withholds Quote on the row carrying a post token, keeps it on a hosted row", async () => {
     const onQuote = vi.fn();
     render(

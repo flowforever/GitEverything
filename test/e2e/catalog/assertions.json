@@ -151,6 +151,18 @@
         {
           "path": "src/test/mywork-watch-dialog.test.tsx",
           "title": "serializes add/remove and supports unwatch without a remote request"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "rechecks changed state at confirmation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "persists a verified merged MR only after explicit confirmation and rechecks state"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "keeps resolver and settings errors inline and retries"
         }
       ]
     },
@@ -183,6 +195,34 @@
         {
           "path": "src/test/clipboard-mr-open.test.tsx",
           "title": "suppresses a slow proposal after the same host's authenticated account changes"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for participant"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for unknown"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for already-watched"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for closed"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "checks on startup and refocus without reopening unchanged clipboard text"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "ignores denied clipboard reads and invalidates slower work on blur"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "does not read while a modal is open or navigate over a newer interaction"
         }
       ]
     },
@@ -202,11 +242,39 @@
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"other/sub/source\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"group/sub/target\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"authority\":\"git.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"host\":\"evil.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"provider\":\"github\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
           "title": "does not guess amongst distinct matching worktrees"
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
+          "title": "deduplicates paths from multiple registered aliases"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
           "title": "refuses main, detached and case-different branch rows"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "reports an unreadable source Worktree list without picking another"
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
@@ -247,6 +315,46 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "recovers a late patch beyond the aggregate cap without loading other files"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "switches back to Diff without changing selection and reuses the prepared source cache"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "starts before the diff consumer mounts and shares the pending read"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "waits for the MR panel to become active before preparing its selection"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "keeps a late earlier selection out of the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "does not attach an old selection's late context to the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "refuses context from another head instead of pairing it with the shown patch"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "keeps the anchor through a scroll during an armed wait"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "a build replacing the one a restore waits on disarms it"
         }
       ]
     },
@@ -263,6 +371,30 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "bounds active Full file and reads among 112 files with 1800 real source lines"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "bounds active Full file and reads among 112 files with 6000 real source lines"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "recovers a late patch beyond the aggregate cap without loading other files"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "applies shared mode through continuous scroll and lazy remount"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "opens either pinned source for a +1/-1 patch over the full comparison row budget"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "bounds mounted rows for a large tree and focuses an unmounted keyboard target"
         }
       ]
     },
@@ -275,6 +407,18 @@
         {
           "path": "src/test/review-quick-run.test.tsx",
           "title": "runs only a deliberately selected discovered skill; suggestions are local/editable"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "shows exact discovered Skill source and restores source-qualified recent one-click order after remount"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "revalidates exact Skill name and source at pinned revision before one provider call and releases on refusal"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "does not run an old recent Skill absent from discovery, or run before exact revision readiness"
         }
       ]
     },
@@ -287,6 +431,50 @@
         {
           "path": "src/test/welcome-layout.test.tsx",
           "title": "preserves the empty state and leaves the primary actions usable"
+        },
+        {
+          "path": "src/test/app-update-removal.test.tsx",
+          "title": "gates the real App until the offline local Git probe succeeds, retries explicitly, and remounts a fresh profile without duplicate probes or repository rows"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "opens and reuses a closable tab for each chosen checkout"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "opens a new Repo on Changes, respects explicit destinations and restores an existing tab"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps case-distinct and linked directories on registration and reopen"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "round-trips a worktree landing under its identity"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "records a main landing too"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "re-reads after a failed first load"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "reopens the remembered worktree from the welcome screen"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "opens main when a different repo now lives at the remembered path"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "a newer click retires a redirect still waiting on readiness, which records and re-reads nothing"
         }
       ]
     },
@@ -307,6 +495,26 @@
         {
           "path": "src/test/last-checkout-store.test.ts",
           "title": "keeps an existing record's mainPath when the list read fails"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "heals missing preferences and malformed optional list entries without rewriting the legacy settings or altering exact saved repositories"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "bootstraps a provably absent settings file without discarding the existing in-memory snapshot or other saved keys"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "resolves through a failed re-read, keeping the snapshot, and recovers"
         }
       ]
     },
@@ -331,6 +539,34 @@
         {
           "path": "src/test/appearance-zoom.test.tsx",
           "title": "keeps Reset live for a clamped saved level, as Ctrl+0 does"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "remembers a keyboard-adjusted width without losing it when collapsed"
+        },
+        {
+          "path": "src/test/appearance-zoom.test.tsx",
+          "title": "drives the controller with the settings source"
+        },
+        {
+          "path": "src/test/zoom-controller.test.ts",
+          "title": "counter-scales only window chrome after native zoom is applied"
+        },
+        {
+          "path": "src/test/zoom-controller.test.ts",
+          "title": "applies the mirror before the store answers, then reconciles"
+        },
+        {
+          "path": "src/test/zoom-controller.test.ts",
+          "title": "persists the saved level when a monitor hop clamps after keyboard zoom"
+        },
+        {
+          "path": "src/test/zoom-controller.test.ts",
+          "title": "rolls the cache and saved level back when a write rejects"
+        },
+        {
+          "path": "src/test/zoom-settings-draft.test.tsx",
+          "title": "a form Save carries the live zoom, not the seed-time one"
         }
       ]
     },
@@ -367,6 +603,22 @@
         {
           "path": "src/test/repository-document-tabs.test.tsx",
           "title": "drops a pending repository activation after a newer navigation"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "reuses the same MR document after switching queues and closes only its active identity"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "closes through the existing shortcut and restores the active MR"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses the normal leave guard for the close shortcut and returns to the active review"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "closes active repository tabs through their ordered neighbors, then home"
         }
       ]
     },
@@ -383,6 +635,42 @@
         {
           "path": "src/test/work-document-tabs.test.tsx",
           "title": "does not let navigation keys on a close button activate a fixed tab"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not open the compact queue menu from pointer focus or a click"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "keeps a hovered menu usable without letting icon focus pin it"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "keeps the portalled queue reachable during a slow diagonal move"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "still opens the compact queue menu with the keyboard"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "dismisses the compact queue menu on an active or different MR and outside press"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "separates work and document navigation and moves through tabs with up/down"
+        },
+        {
+          "path": "src/test/repo-global-search.test.tsx",
+          "title": "keeps the actual repository file tree toolbar in a hover popover, with its retained commit form"
+        },
+        {
+          "path": "src/test/repo-global-search.test.tsx",
+          "title": "restores focus on Escape and pins the real sidebar without remounting or changing the repository section"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it"
         }
       ]
     },
@@ -415,6 +703,58 @@
         {
           "path": "src/test/review-window-handoff.test.ts",
           "title": "does not switch pages when moving a background MR"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "waits for the Settings leave decision before focusing the owner on Changes"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "lands on Changes in the existing detached window and preserves the draft after a refused return"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "relinquishes only the chosen background checkout"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "does not remove a tab if the move is refused or the tab kind mismatches"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "restores the transferred view, but never applies that view to another checkout"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "imports draft changes only when the owning checkout accepts the landing"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "recovers a local snapshot only for the registered window and checkout"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "focuses the one detached owner regardless of URL case until it closes"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "restores the detached owner while Settings is dirty, then docks on retry"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "keeps the detached owner during warm-up and restores it after a superseded move"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "waits for the deferred WebView transition before releasing the selected MR"
         }
       ]
     },
@@ -447,6 +787,22 @@
         {
           "path": "src/test/glass-motion.test.tsx",
           "title": "does not animate routed content when reduced motion is requested"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "shares Classic White surfaces and changes only first-group accent tokens"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "changes only the chosen family and does not overwrite either on Follow system"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "follows the OS using each remembered palette on startup and on changes"
+        },
+        {
+          "path": "src/test/glass-motion.test.tsx",
+          "title": "fades only the existing content node after navigation and cancels a superseded animation"
         }
       ]
     },
@@ -487,6 +843,86 @@
         {
           "path": "src/test/diff-pane-fallback.test.tsx",
           "title": "GitDiffView keeps its blank fallback (its hosts draw their own headers)"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested conversation shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested commits shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested files shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested review shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "does not allocate a second rail when the saved file sidebar is collapsed"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the compact title controls in place while the MR is loading"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "never paints a slow superseded MR response over the newer exact selected MR after its content is visible"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "shows loading until the local read answers"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "shows a local-read failure and offers Retry"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "explains an empty worktree list without guessing a main checkout"
+        },
+        {
+          "path": "src/test/repo-lens-state.test.tsx",
+          "title": "answers on a new observer over stale cached reads, before they settle"
+        },
+        {
+          "path": "src/test/repo-lens-state.test.tsx",
+          "title": "has not answered while a lens input has nothing cached"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "does not let a failed background category blank the selected list"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps work actions in the filter toolbar and discloses partial results there"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "does not restore a late page if the selection switches away and back"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "shows native pair loading explicitly with one filename until both versions arrive"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "shows MR head preparation explicitly before requesting the native pair"
         }
       ]
     },
@@ -539,6 +975,30 @@
         {
           "path": "src/test/repository-checkout-tools.test.tsx",
           "title": "uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "marks the implicit default and moves the badge when choosing another clone"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps only one explicit clone per origin and preserves it across reopening"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "persists and clears display alias only for the exact same-name checkout"
+        },
+        {
+          "path": "src/test/clipboard-web-write.test.ts",
+          "title": "writes the identical string through the web API"
+        },
+        {
+          "path": "src/test/clipboard-native-write.test.tsx",
+          "title": "toasts its message on success only"
+        },
+        {
+          "path": "src/test/clipboard-native-write.test.tsx",
+          "title": "rejects when the plugin rejects, without a web fallback"
         }
       ]
     },
@@ -651,6 +1111,26 @@
         {
           "path": "src/test/branch-switcher-start-point.test.tsx",
           "title": "refuses checkout from alternate actions without calling Git"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "clean branch selection dispatches only exact checkout and ref even offline"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty switch Cancel has no write and Bring refuses overlap without retry or implicit stash"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty Bring success sends exact branch checkout without staging or auto-stash"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty switch explicitly stashes and reapply flag stays bound to exact target"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "History checkout names exact commit, Cancel writes nothing and confirm dispatches only that SHA"
         }
       ]
     },
@@ -697,8 +1177,48 @@
           "title": "lists every on-branch match of an ambiguous prefix, in wire order"
         },
         {
+          "path": "src/test/history-search.test.tsx",
+          "title": "copies the exact full searched SHA rather than the abbreviated row label or another matching commit"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "loads the next exact history page once, locally filters its unique commit and retains exact selection without a search-all read"
+        },
+        {
           "path": "src/test/repo-tag-table.test.tsx",
           "title": "displays fetched commit information and keeps row selection and filtering"
+        },
+        {
+          "path": "src/test/repo-tag-table.test.tsx",
+          "title": "filters by tag name, exposes the exact full target SHA and preserves selection on clearing without checkout"
+        },
+        {
+          "path": "src/test/compare-remote-picker.test.tsx",
+          "title": "stores a local pick bare and never fetches"
+        },
+        {
+          "path": "src/test/compare-remote-picker.test.tsx",
+          "title": "selects the exact slashed local compare ref, reads exact repo and pair, and replaces old commits without fetching or adding a remote"
+        },
+        {
+          "path": "src/test/blame-dialog-rev.test.tsx",
+          "title": "reads the exact repository path and full historical revision, never substituting working-tree blame on revision failure"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Commit Detail with exact parent and commit path counts hunk rows"
         }
       ]
     },
@@ -731,6 +1251,18 @@
         {
           "path": "src/test/worktrees-dialog-browse.test.tsx",
           "title": "holds Create while the worktree list hasn't named the main checkout"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "Create Cancel and refusal retain the form without inventing a linked row; retry dispatches exact branch and path"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "same branch creation in two independent repositories keeps command owner and linked paths distinct"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens same-name branch rows across repositories by their exact linked checkout rather than branch name"
         }
       ]
     },
@@ -753,8 +1285,36 @@
           "title": "shows a shell-observed Git change without claiming confirmed authorship"
         },
         {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "loads worktree activity in automatic mode with no manual selections"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "can pause Follow latest and opens only diff-confirmed history rows"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll"
+        },
+        {
           "path": "src/test/agent-progress-work-tabs.test.tsx",
           "title": "counts distinct editing files only on their checkout and keeps compact tabs dot-only"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes follows each independently Git-confirmed file in order without moving user focus or following a foreign checkout"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Follow latest switch retains manual selection while off, does not replay old reports after re-enable and follows only a new Git-confirmed report"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes keeps selection on a stale failed Git read and follows the exact reported path only after a successful new Git status"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes stops activity and automatic file selection when the checkout observation scope is disabled despite later confirmed Git changes"
         }
       ]
     },
@@ -807,6 +1367,14 @@
         {
           "path": "src/test/mywork-github-pagination.test.tsx",
           "title": "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"
         }
       ]
     },
@@ -827,6 +1395,18 @@
         {
           "path": "src/test/mywork-github-pagination.test.tsx",
           "title": "does not restore a late page if the selection switches away and back"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps work actions in the filter toolbar and discloses partial results there"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps identical GitLab IID and project across different hosts as distinct rows"
         }
       ]
     },
@@ -855,6 +1435,18 @@
         {
           "path": "src/test/myworks-home.test.tsx",
           "title": "keeps the work category and filter when the Repositories tab is opened"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "uses one personal tab and filters each MR category by status before the search box"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "combines Author and Label with text while retaining grouped navigation"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "shares the selected queue and filter across horizontal list and vertical picker"
         }
       ]
     },
@@ -879,6 +1471,14 @@
         {
           "path": "src/test/mywork-existing-checkout.test.tsx",
           "title": "refuses the same repo name on a different host and uses browser fallback without cloning"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens remote-only issues in the browser when no local checkout is known"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "a late origin proof cannot replace a newer issue selection"
         }
       ]
     },
@@ -903,6 +1503,26 @@
         {
           "path": "src/test/focus-restore-notifications.test.tsx",
           "title": "focuses Customize when the last row is cleared"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens a notification in a Review tab, closes the menu and reuses the tab"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens an exact repository notification target and acknowledges only the applied row"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "does not land an older notification after the user navigates away"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps the visible personal rows while an added watch refreshes the list"
         }
       ]
     },
@@ -935,6 +1555,30 @@
         {
           "path": "src/test/browser-mr-handoff.test.tsx",
           "title": "records failed lookups without opening any tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "adds one verified background tab without changing active view"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens a notification in a Review tab, closes the menu and reuses the tab"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "keeps the notification's destination and cannot confuse equal numbers in different projects"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "does not land an older notification after the user navigates away"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens and reuses the exact My Work MR document from its live verified checkout"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection"
         }
       ]
     },
@@ -959,6 +1603,30 @@
         {
           "path": "src/test/labels-popover.test.tsx",
           "title": "finds a long label at the end of the list without losing checked drafts"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "copies the full MR URL without opening the browser"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "distinguishes my review from unmet approval requirements in MR Detail"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "renders exact MR description author participants labels and formal approvals without confusing known failure and empty checks"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "opens checks from the standalone pipeline status row"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps metadata visible and updates it when a different MR loads"
         }
       ]
     },
@@ -983,6 +1651,34 @@
         {
           "path": "src/test/review-history-post.test.tsx",
           "title": "shows a stamped row as posted and asks before posting again"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses an older AI anchor before any Forge call and retains the private draft"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "a refused submit preserves exact draft and reports failure rather than success"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "restores the same reply draft when the inline renderer remounts"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "keeps a normal comment private until explicit submit and observes one exact acknowledged write"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "retains the exact private normal comment after remote refusal"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "cancels a thread reply and an edit privately then posts exact thread and own note IDs once"
         }
       ]
     },
@@ -1023,6 +1719,30 @@
         {
           "path": "src/test/conversation-code-highlighting.test.tsx",
           "title": "colors suggested changes and language-tagged Markdown fences"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "collapses the full-width description without hiding its toolbar or losing selection"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "copies exact Description Markdown including link and image when collapsed and expanded"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "opens a loaded large Conversation image by keyboard with dimensions and toggles fit and actual view"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "filters Conversation to discussions without losing comments and restores all activity with focus"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "puts a GitLab-style line thread and its diff above later events, and hides only system rows"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "copies the specific posted GitLab Conversation comment, not the MR"
         }
       ]
     },
@@ -1059,6 +1779,46 @@
         {
           "path": "src/test/issue-picker-status.test.tsx",
           "title": "reads parked offline say offline, never No matching issues."
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "shows target branch and My Works status semantics in Repo Detail"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "files local rows per tab and sends unmerged for Closed"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "cancels an explicitly filled remote PR draft without any create call"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "submits the bare base"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "marks, comments on, triggers and hands off a PR with a number, as before"
+        },
+        {
+          "path": "src/test/attachment-issue-create.test.tsx",
+          "title": "cancels an explicitly filled Issue draft then creates only upon the confirmed action with exact wire and fresh row"
+        },
+        {
+          "path": "src/test/attachment-issue-create.test.tsx",
+          "title": "starts one create from two submit events in one task (T7b)"
         }
       ]
     },
@@ -1083,6 +1843,74 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "verifies the null side and exact commits of a added file in normal Diff"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "verifies the null side and exact commits of a deleted file in normal Diff"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a added full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a deleted full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a modified full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a renamed full comparison"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "prepares the exact MR head before opening Full file and reuses its selected pair"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "navigates separate real change blocks inside one complete unified hunk"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "navigates separate real change blocks inside one complete split hunk"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Commit Detail with exact parent and commit path counts hunk rows"
         }
       ]
     },
@@ -1115,6 +1943,34 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "offers retry when head preparation fails and leaves Diff reachable"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "labels the readable side when the other is too large and offers one-click return to Diff"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the layout radios follow the preference and write the pick"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "a narrow pane holds Split with its reason and writes nothing"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the palette flips the layout on the read-only host, never while narrow"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the palette flips the layout on the staging host, never while narrow"
+        },
+        {
+          "path": "src/test/view-preferences.test.tsx",
+          "title": "restores independent modes across mounted viewers and a fresh mount"
+        },
+        {
+          "path": "src/test/diff-viewer-typechange.test.tsx",
+          "title": "uses shared file paging and shares Full file across index and worktree"
         }
       ]
     },
@@ -1135,6 +1991,34 @@
         {
           "path": "src/test/all-files-context-menus.test.tsx",
           "title": "shares compact icons, directory order, collapse/expand and reveal controls with MR files"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals an externally opened unchanged file without expanding unrelated folders"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals only the selected unchanged commit file after the inventory arrives"
+        },
+        {
+          "path": "src/test/path-tree-changed-counts.test.ts",
+          "title": "counts unique paths recursively, not source-only or unrelated prefix paths"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "marks every changed ancestor in All files while leaving source-only branches plain"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "starts All files closed and expands one directory level without selecting files"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "reveals a requested file through only its closed ancestors without taking header focus"
         }
       ]
     },
@@ -1159,6 +2043,26 @@
         {
           "path": "src/test/pr-file-history.test.tsx",
           "title": "keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover"
+        },
+        {
+          "path": "src/test/detail-rail-resize.test.tsx",
+          "title": "ignores secondary-button drags and ends a drag on capture loss or unmount"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "preserves directory collapse when the file sidebar closes and reopens"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it"
+        },
+        {
+          "path": "src/test/pr-file-rail-retention.test.tsx",
+          "title": "retains the exact filtered rows selection and modeled scroll offset through hover Pin and shared rail resize"
         }
       ]
     },
@@ -1183,6 +2087,34 @@
         {
           "path": "src/test/review-definition-navigation.test.tsx",
           "title": "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "shows source line numbers without polluting the selected source or find text"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "reads the exact MR head snapshot and settles after source arrives"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "never shows another head's cached source while the next head is loading"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders both complete identical nonempty versions with an empty native patch in unified"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders both complete identical nonempty versions with an empty native patch in split"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders the last line of a locale-sized identical file beyond the preview cap"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "lists the exact commit and uses the shared tree and context menu"
         }
       ]
     },
@@ -1231,6 +2163,22 @@
         {
           "path": "src/test/source-caret.test.tsx",
           "title": "places the caret at a glyph hit, moves and selects inside the immutable highlighted source"
+        },
+        {
+          "path": "src/test/source-caret.test.tsx",
+          "title": "preserves CRLF ordinary source and selects Unicode without edit or copy interception"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "moves and selects full Unicode scalars on either read-only split code column"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "keeps Unicode selections and normalized Markdown copy isolated to both immutable columns"
+        },
+        {
+          "path": "src/test/split-text-selection.test.ts",
+          "title": "copies exact Unicode scalars and CRLF normalized rows on both split code sides in wrapped and separate tables"
         }
       ]
     },
@@ -1295,6 +2243,58 @@
         {
           "path": "src/test/image-diff-captions.test.tsx",
           "title": "names a byte-cap refusal's size"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified added image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified modified image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified deleted image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "switches SVG between its source diff and verified image without eager reads"
+        },
+        {
+          "path": "src/test/source-language-preview.test.tsx",
+          "title": "keeps unknown languages readable, with no embedded active markup"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "treats NUL bytes as binary despite a null MIME"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "treats invalid UTF-8 bytes as binary despite a null MIME"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "settles an oversized refusal without decoding its withheld bytes"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "previews only a vetted raster MIME and waits for image decode before settling"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "settles a failed image decode with an explicit refusal"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "renders SVG and HTML as escaped source rather than active documents"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "uses a read-only virtualized plain editor for large source"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "labels the readable side when the other is too large and offers one-click return to Diff"
         }
       ]
     },
@@ -1306,6 +2306,30 @@
       "assertions": [
         {
           "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens an unbuilt workspace package with a private registry config from a matching local version tag"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens a provable old-side same-file definition despite a full dependency budget"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens a provable new-side same-file definition despite a full dependency budget"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "keeps a known workspace package (tracked) in the same snapshot without a source picker"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "keeps a known workspace package (missing) in the same snapshot without a source picker"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "keeps a known workspace package (duplicate) in the same snapshot without a source picker"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
           "title": "underlines only the hovered identifier, with no request until click"
         },
         {
@@ -1314,7 +2338,7 @@
         },
         {
           "path": "src/test/review-definition-navigation.test.tsx",
-          "title": "opens an unbuilt workspace package with a private registry config from a matching local version tag"
+          "title": "keeps punctuation, comments, strings and keywords out of hover affordances"
         },
         {
           "path": "src/test/review-definition.test.ts",
@@ -1327,6 +2351,26 @@
         {
           "path": "src/test/review-definition.test.ts",
           "title": "does not reuse text or line positions from a different commit"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "opens unchanged subpath exports at the selected revision"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not pick an arbitrary duplicate package"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "resolves a shadowed lexical variable immediately at either revision"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "resolves a member explicitly declared in the same class"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "still requests dependencies for imported and inherited definitions"
         }
       ]
     },
@@ -1351,6 +2395,62 @@
         {
           "path": "src/test/load-package-source.test.ts",
           "title": "reads only lazy tracked imports from the chosen immutable package"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "resolves only verified tracked stale output identity"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "finds cross-package references with a missing shared declaration config, reporting partial coverage"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds old-side references in unchanged files and restores the review"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds new-side references in unchanged files and restores the review"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses commit to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses version-tag to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses automatic to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses private-unbuilt to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates missing snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates unsupported snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates failed snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "records the reference snapshot API failure without its private error payload"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds literal text in the pinned cross-repository source tab"
         }
       ]
     },
@@ -1383,6 +2483,66 @@
         {
           "path": "src/test/persistent-review-search-highlights.test.tsx",
           "title": "repaints lazy source changes and paints registered virtual source without revealing matches"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "Quick Open uses exact MR snapshot and line, excludes undecodable files, scopes changed files, and never reads a blob before selecting"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "Quick Open exposes snapshot failure and retries the same identity instead of selecting an unverified target"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "live syntax picker persists only the selected extension mapping, synchronizes another file, and restores automatic detection"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "matches punctuation literally and supports result navigation with the keyboard"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "retiring the exact head cancels old selection and clears minimized results"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "walks A → B → C backward and forward without adding history entries"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "drops the forward branch after a new file and coalesces repeated picks"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "restores import source scope and reveals only its parents across back and forward"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "keeps source selection, scope and history when the Files section remounts"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "prepares only the restored source when its file-list cache is cold"
+        },
+        {
+          "path": "src/test/compact-diff-toolbar.test.tsx",
+          "title": "copies the complete relative path without activating the parent"
+        },
+        {
+          "path": "src/test/compact-diff-toolbar.test.tsx",
+          "title": "exposes named icon-only file modes and preserves disabled reasons"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "writes each flip at once and stays open; Escape returns to the gear"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the layout radios follow the preference and write the pick"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "a narrow pane holds Split with its reason and writes nothing"
         }
       ]
     },
@@ -1399,6 +2559,38 @@
         {
           "path": "src/test/ai-review-store-refusal.test.ts",
           "title": "saves a normal stop"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "streams progress across observer unmount and persists one exact revision result on reattach"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "keeps failed streamed evidence as private partial and never marks the newer revision reviewed"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "cancels the exact pinned CLI run, releases it and rejects late events from overwriting a successor"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "rejects a content-filter finish that streamed refusal text, and clears the text"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "returns without throwing when aborted, even after a content-filter finish"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "treats a cancel after the finish part as a cancel (no abort part)"
+        },
+        {
+          "path": "src/test/review-partial-null.test.ts",
+          "title": "settles with null data for an empty store"
+        },
+        {
+          "path": "src/test/review-partial-null.test.ts",
+          "title": "returns the newest kept partial of the ref, past a later completed review"
         }
       ]
     },
@@ -1445,12 +2637,68 @@
           "title": "hides Post when the panel has no post route"
         },
         {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "asks before posting a timed-out partial; cancel aborts"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "shows a stamped row as posted and asks before posting again"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "holds its own post in flight with focus kept and presses ignored"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "posts nothing when the selection moved while the PR stayed painted"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "posts nothing when the rendered PR changed"
+        },
+        {
           "path": "src/test/reviews-history-posted.test.ts",
           "title": "stamps the named record and only it"
         },
         {
           "path": "src/test/reviews-history-posted.test.ts",
           "title": "keeps a successful stamp as a session receipt"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts, resets and toasts, then stamps the run's record"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "stamps nothing and keeps the text when the post is refused"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "calls onPost zero times while held for a post in flight"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when a hold lands while the confirm is open"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when the selection moved while the PR stayed painted"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when the rendered PR changed"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses an older AI anchor before any Forge call and retains the private draft"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "a refused submit preserves exact draft and reports failure rather than success"
         }
       ]
     },
@@ -1479,6 +2727,102 @@
         {
           "path": "src/test/pr-diff-context-warmup.test.tsx",
           "title": "keeps a late earlier selection out of the next selected file"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "uses host, full nested project, and IID from the canonical URL"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "does not automatically include MR descriptions, changed-file listings or source content"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends active view and focused old-side line without code, then drops file context on Conversation"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends both painted file versions on every turn without source bytes or MR payload"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps the draft when current-file versions cannot be loaded"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "proves an old-side selection against its pinned line and rejects stale head or mismatched displayed text"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps a pending file read out of the next MR after navigation"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "preserves a failed lookup's draft until an explicit retry and send"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "selects a Codex skill without sending and resolves it on the next Enter"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "uses the active harness's command catalogue without showing Codex-only skills"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "isolates late installed Skill catalogs for equal MR numbers across hosts and checkouts"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps late tracked file suggestions in the original checkout and sends a mention without attaching bytes"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "completes only suggestible tracked paths, leaving later draft text alone"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds a complete cold invocation /clarify-review chosen file until lookup is ready"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds a complete cold invocation Use $code-audit on this diff until lookup is ready"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects an explicit code attachment when either rename path is excluded"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects an attached new version when its verified rename source is excluded"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "checks both filename headers before sending an explicit patch attachment"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects file metadata for a different displayed MR head"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "includes an exact commit only in the Commits section"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "omits focus and file mode if the verified file was excluded"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "sends only the MR link and the opened file's two snapshots on a new session"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "does not invent a before version for an unchanged source preview"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "includes code only when explicitly attached"
         }
       ]
     },
@@ -1497,12 +2841,88 @@
           "title": "passes image bytes to the native session without adding them to the prompt"
         },
         {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "rejects an absent native ID (null) before starting the CLI"
+        },
+        {
           "path": "src/test/agent-session-mcp.test.ts",
           "title": "leaves built-in MCP disabled for callers that did not opt in"
         },
         {
           "path": "src/test/agent-session-mcp.test.ts",
           "title": "keeps the editing permission independent from the MCP opt-in"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends only the MR link when a native conversation starts and resumes without repeating MR metadata"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "switches MRs without carrying the prior draft, attachments, transcript, or native session"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "refuses a follow-up that names another MR even when the session id is valid"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps an in-flight response scoped to its MR while another MR is visible"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends multiple follow-ups to the exact active Codex turn without a local queue"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps the draft when Codex rejects a follow-up instead of queuing or starting a turn"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps unsupported live follow-up local until explicit exact native-session resume"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "queues an explicit follow-up while keeping the next draft editable"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "pauses a queued message after the current turn is stopped and preserves a newer draft"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "does not dispatch a queued follow-up on another MR or changed revision"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds another turn until the cancelled CLI transport settles after the cancellation signal"
+        },
+        {
+          "path": "src/test/mr-chat-copy.test.tsx",
+          "title": "copies each sent message and only the AI reply text"
+        },
+        {
+          "path": "src/test/mr-chat-copy.test.tsx",
+          "title": "omits the AI copy action until there is text and leaves copy off elsewhere"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "reloads acknowledged follow-ups without reviving the live steering handle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "restores the same MR/native session and marks an interrupted turn idle"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "rebuilds the same chat from prior messages and its MR link without loading the whole diff"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "honors Stop while the missing-thread transport is still settling"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "waits for the rejected channel to settle and ignores its late events during recovery"
         }
       ]
     },
@@ -1563,6 +2983,14 @@
         {
           "path": "src/test/repo-list-reopen-rows.test.tsx",
           "title": "asks about no path once the menu's row left recents"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "actual URL clone rejects failure and invalid result without registering; exact retry records and lands once"
         }
       ]
     },
@@ -1631,6 +3059,34 @@
         {
           "path": "src/test/pr-review-panel-post.test.tsx",
           "title": "holds Review, Security audit and Post with the loading reason while stale"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "keeps LGTM a comment and approval refusal rollback approve withdraw distinct"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "cancels Close without a write and exact refusal then successful close reopens the same MR"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "cancels Merge then sends one exact displayed revision strategy and marks only confirmed merge as merged"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "denies explicit no push or triage and missing head without sending a write"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "holds merge when the head cannot be read even with push permission"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "refuses a server moved head without retry fetch or false merged state"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"
         }
       ]
     },
@@ -1651,6 +3107,38 @@
         {
           "path": "src/test/detached-review-navigation.test.ts",
           "title": "refuses a wrong document or expired request without acknowledging it"
+        },
+        {
+          "path": "src/test/mr-section-context-contract.test.tsx",
+          "title": "routes exact earlier commit while retaining selected MR file and head search across Review and Changes"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "starts with page search and switches scope without losing the query"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps minimized terms across Review sections and clears them when accepting a new head"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "uses the MR shortcut and searches removed, added and context lines across files"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "transfers only the chosen review's draft, file, scroll, and selected chat"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/detached-window-chrome.test.tsx",
+          "title": "places the real document controls in the only toolbar and keeps the dock action accessible"
         }
       ]
     },
@@ -1675,6 +3163,50 @@
         {
           "path": "src/test/pr-diff-context.test.tsx",
           "title": "retains the partial patch when the paired versions cannot be read"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 401 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 403 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 429 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 503 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "distinguishes incomplete empty provider response from a known empty inbox"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows offline first read as waiting rather than known empty and reconnects to the actual result"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "clears the visible old account MR when a new authenticated account is confirmed and hides it on logout"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses offline review submit, preserves exact draft on reconnect and never replays until explicit submit"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "never paints a slow superseded MR response over the newer exact selected MR after its content is visible"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
         }
       ]
     },
@@ -1686,6 +3218,22 @@
       "assertions": [
         {
           "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "locks a fling inside the same file, including a long noisy acceleration (1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "locks a fling inside the same file, including a long noisy acceleration (-1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "requires fresh 120px held for at least 180ms and commits on release, not while fingers push (1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "requires fresh 120px held for at least 180ms and commits on release, not while fingers push (-1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
           "title": "does not arm for distance alone or duration alone"
         },
         {
@@ -1694,11 +3242,35 @@
         },
         {
           "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "cancels even an armed gesture on reversal or entering another scroll range (1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "cancels even an armed gesture on reversal or entering another scroll range (-1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
           "title": "keeps a release arm through harmless decay and subpixel sign noise"
         },
         {
           "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "discrete wheel switches when three notches span 180ms and consumes the rest of the burst (1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "discrete wheel switches when three notches span 180ms and consumes the rest of the burst (-1)"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
           "title": "does not page a discrete fast burst from inside or a three-notch burst under 180ms"
+        },
+        {
+          "path": "src/test/pr-file-edge-gesture.test.ts",
+          "title": "pulls down at the top, lifts the bottom, and caps movement at 36 pixels"
+        },
+        {
+          "path": "src/test/pr-continuous-files.test.tsx",
+          "title": "stops a fling, previews a fresh push and switches only after release; reversals cancel"
         }
       ]
     },
@@ -1757,6 +3329,42 @@
           "title": "never shows account A's cached or late Jira issue or parent after replacing A with denied B"
         },
         {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "does not retarget an old project to a new default or revive a disabled binding"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "opens a project beyond the first page from Review without a repo link without rewriting explicit links or code"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "preserves plaintext URLs, bracket links and code in title or commit text"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "keeps an ambiguous key plain without a matching default and refreshes at six hours"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "navigates to the parent inside the preview and returns (parent failure: false)"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "navigates to the parent inside the preview and returns (parent failure: true)"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "drops cached Jira detail and rejects a late list after disconnect"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "closes the parent preview when the account changes on the same site"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "isolates identical issue keys on two hosts and sends only exact host and issue key to the read boundary"
+        },
+        {
           "path": "src/test/linked-issue-extraction-prs.test.tsx",
           "title": "adds no chip for a probed number that is a pull request"
         },
@@ -1783,6 +3391,30 @@
         {
           "path": "src/test/browser-mr-handoff.test.tsx",
           "title": "defers connection until the user selects a background tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "adds one verified background tab without changing active view"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "records failed lookups without opening any tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "activates the verified exact MR in foreground and refuses a late lookup after navigation"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "keeps identical MR numbers on different host and project identities separate"
+        },
+        {
+          "path": "src/test/browser-extension-contract.test.ts",
+          "title": "uses shipped chrome extension startup and revocation boundary with canonical URL only"
+        },
+        {
+          "path": "src/test/browser-extension-contract.test.ts",
+          "title": "uses shipped edge extension startup and revocation boundary with canonical URL only"
         }
       ]
     },
@@ -1811,6 +3443,38 @@
         {
           "path": "src/test/automation-run-now-local-head.test.ts",
           "title": "reports a failed tips read as the run's own failure, not an unresolved head"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "names exact local target and enabled review action in confirmation, Cancel never rechecks or starts it"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "revalidates the exact confirmed local PR before execution and refuses a deleted target"
+        },
+        {
+          "path": "src/test/tools-script-contract.test.tsx",
+          "title": "scopes task registration, confirms first file run, retains defaults, and sends exact argv only to synthetic PTY"
+        },
+        {
+          "path": "src/test/tools-script-contract.test.tsx",
+          "title": "opens terminal only on explicit exact checkout call without interpolating a command"
+        },
+        {
+          "path": "src/test/tools-research-contract.test.tsx",
+          "title": "starts Research only on explicit submit in read-only repo scope and saves the cited report only on request"
+        },
+        {
+          "path": "src/test/tools-research-contract.test.tsx",
+          "title": "preserves failed research partial without a report, and cancels only the exact active research session"
+        },
+        {
+          "path": "src/test/ai-automation-refusal.test.ts",
+          "title": "fails a refused run and delivers or persists nothing"
+        },
+        {
+          "path": "src/test/ai-automation-refusal.test.ts",
+          "title": "delivers a normal stop"
         }
       ]
     },
@@ -1887,6 +3551,62 @@
         {
           "path": "src/test/app-update-removal.test.tsx",
           "title": "checks at launch, on every About entry, and on manual retry"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "dismisses with Later, suppresses the same version on remount, and allows an explicit recheck"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "coalesces repeated manual checks but reports their result"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "ignores an unavailable feed without showing an install option"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "loads the offered release range only when expanded without blocking download"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "reveals a passive reminder at four hours, handles offline checks, and clears its timer"
+        },
+        {
+          "path": "src/test/release-history.test.ts",
+          "title": "applies exact version bounds across pages regardless of publication order"
+        },
+        {
+          "path": "src/test/release-history.test.ts",
+          "title": "rejects an invalid or non-increasing range before sending a request"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "keeps the reminder after Later and hands off the signed Mac installer only on Download"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "does not query or show a manual check when unsigned builds disable updates"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "never checks in a browser"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "never checks a stable app even when mounted"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "loads recent public notes through native HTTP when GitHub rate-limits the update popup"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "offers the same collapsed release notes from the passive title-bar reminder"
         }
       ]
     },
@@ -1915,6 +3635,50 @@
         {
           "path": "src/test/last-checkout-store.test.ts",
           "title": "skips a write when another instance recorded a newer landing"
+        },
+        {
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "title": "migrates exact registered repository identity and Review records while preserving newer collisions Watch preferences and saved MR session"
+        },
+        {
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "title": "preserves unreadable and failed-save store snapshots while migrating healthy sibling stores without an unlocked or duplicate migration write"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps watched merge requests saved after a bulk settings snapshot was taken"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "merges another window's sessions when saving a completed current chat"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "preserves a newer transcript from another window when an unrelated local chat changes"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "refuses to write over a top-level format it cannot read"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/deleted-branches-relocate.test.ts",
+          "title": "lists and folds the record a relocate left under the raw path when the identity failed"
         }
       ]
     },
@@ -1925,6 +3689,14 @@
       "coverage": "partial-subchecks",
       "assertions": [
         {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "keeps exception and console capture off when replay is enabled"
+        },
+        {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "shows errors and recovers locally without reporting them"
+        },
+        {
           "path": "src/test/diagnostics-section.test.tsx",
           "title": "generates the last two hours locally and copies or saves exactly the preview"
         },
@@ -1934,11 +3706,31 @@
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
-          "title": "records bounded aggregate image loading stages without attachment URLs"
+          "title": "rejects expired and future diagnostic ranges without reading sharing or retaining a prior preview"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "diagnostic backend failure stays private and retry shares only explicit exact preview with save cancellation"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "does not record in browser mode and exposes only a fixed event code on desktop"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted navigation stages and bounded counters"
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
           "title": "omits non-finite metrics, bounds numeric values, and refuses unrecognized codes"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records bounded aggregate image loading stages without attachment URLs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted Markdown preview outcomes"
         }
       ]
     },
@@ -1969,12 +3761,92 @@
       "coverage": "partial-subchecks",
       "assertions": [
         {
-          "path": "src/test/review-workbench.test.ts",
-          "title": "reads only explicit structured headings, never code-fenced examples or path escapes"
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "ends a refused review in error with no text and nothing saved"
         },
         {
-          "path": "src/test/review-workbench.test.ts",
-          "title": "requires all exact GitLab refs, exact same comparison, and allowed path"
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "keeps failed streamed evidence as private partial and never marks the newer revision reviewed"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "cancels the exact pinned CLI run, releases it and rejects late events from overwriting a successor"
+        },
+        {
+          "path": "src/test/mr-chat-file-links.test.tsx",
+          "title": "does not make a sanitized scheme link executable"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "requires explicit source identity and rejects malformed names"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"other/sub/source\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"group/sub/target\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"authority\":\"git.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"host\":\"evil.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"provider\":\"github\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not guess amongst distinct matching worktrees"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not display stale status after a branch switch, deletion or replacement"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects a local branch with a conflicting tracking route"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "refuses duplicate, closed, and failed links without a write"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "rechecks changed state at confirmation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "explicit clipboard Watch requires the same verified account and nonparticipation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "qualifies only exact open/merged verified nonparticipant GitLab identity"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "keeps untrusted MR description script form event and unsafe authorities inert without opening or dispatching actions"
+        },
+        {
+          "path": "src/test/repo-identity-unmemoized.test.ts",
+          "title": "answers from git and never touches the memo"
+        },
+        {
+          "path": "src/test/repo-identity-unmemoized.test.ts",
+          "title": "rejects as the resolver does"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "gives same-sanitized paths distinct description ids"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not reuse text or line positions from a different commit"
         },
         {
           "path": "src/test/review-definition.test.ts",
@@ -1985,8 +3857,20 @@
           "title": "does not pick an arbitrary duplicate package"
         },
         {
-          "path": "src/test/repo-identity-unmemoized.test.ts",
-          "title": "answers from git and never touches the memo"
+          "path": "src/test/review-workbench.test.ts",
+          "title": "reads only explicit structured headings, never code-fenced examples or path escapes"
+        },
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "validates actual side and hunk ranges, not a nearby guessed line"
+        },
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "requires all exact GitLab refs, exact same comparison, and allowed path"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "renders hostile repo aliases and names only as text and opens only their exact explicit checkout"
         }
       ]
     },
@@ -2010,7 +3894,43 @@
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
+          "title": "diagnostic backend failure stays private and retry shares only explicit exact preview with save cancellation"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "does not record in browser mode and exposes only a fixed event code on desktop"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
           "title": "records only allowlisted navigation stages and bounded counters"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records bounded aggregate image loading stages without attachment URLs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted Markdown preview outcomes"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "leaves an allowlisted URL on the webview and reads nothing"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "routes a tenant's URL under that tenant's source"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "a read withdrawn by a text change or unmount writes nothing and caches nothing"
+        },
+        {
+          "path": "src/test/hosted-image-api.test.ts",
+          "title": "a signal aborted at call time rejects with its reason and invokes nothing"
+        },
+        {
+          "path": "src/test/mr-chat-file-links.test.tsx",
+          "title": "does not make a sanitized scheme link executable"
         }
       ]
     },
@@ -2055,6 +3975,62 @@
         {
           "path": "src/test/preview-update.test.tsx",
           "title": "recovers on the next clock poll without focus and keeps the saved success on failure"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "coalesces repeated manual checks but reports their result"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "never reads an inherited member as the tip of a head named like an Object.prototype key"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "pins, with no fix to revert: a tips read that rejects after a success fires nothing more"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "a first tips read that rejects fires nothing and reads once per poll"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "pauses hidden-window polling and coalesces simultaneous wake and reconnect into one exact local tip read"
+        },
+        {
+          "path": "src/test/compare-remote-panel.test.tsx",
+          "title": "parks an offline pick and re-fires it once on reconnect"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "resumes a specific host thread"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "restores the same MR/native session and marks an interrupted turn idle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "reloads acknowledged follow-ups without reviving the live steering handle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "merges another window's sessions when saving a completed current chat"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "recovers only once when an invocation rejects with the exact missing-thread error"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "waits for the rejected channel to settle and ignores its late events during recovery"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "rebuilds saved Codex messages without resuming an unrelated last thread when no ID was persisted"
         }
       ]
     },
@@ -2095,6 +4071,26 @@
         {
           "path": "src/test/agent-cost-contract.test.ts",
           "title": "estimates from the recorded session totals and excludes unknown or zero-only samples"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "independent runs retain channel terminal cost instead of duplicate return or late conflicting cost"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "return-only terminal is replayed once and late channel cost cannot replace it"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "errored terminal retains reported cost and ignores post-terminal duplicates"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "reported zero and unknown are distinct wire costs, and historical estimate excludes both zero-only and unknown-only"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "bare return with cancellation yields no reported terminal or fabricated billing"
         }
       ]
     },

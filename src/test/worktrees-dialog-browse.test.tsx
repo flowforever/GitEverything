@@ -8,7 +8,11 @@ import {
   composePickedPath,
   isAbsolutePath,
 } from "@/features/repository/worktree-paths";
-import { listUserWorktrees, type UserWorktree } from "@/lib/git/worktree";
+import {
+  addUserWorktree,
+  listUserWorktrees,
+  type UserWorktree,
+} from "@/lib/git/worktree";
 import {
   deriveDefaultWorktreePath,
   folderKey,
@@ -29,6 +33,7 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
 vi.mock("@/lib/git/worktree", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/worktree")>()),
   listUserWorktrees: vi.fn(),
+  addUserWorktree: vi.fn(),
 }));
 // The fixtures are Windows paths, so absolute-path checks answer as Windows.
 vi.mock("@/lib/hotkeys/binding", async (importOriginal) => ({
@@ -471,5 +476,138 @@ describe("deriveDefaultWorktreePath", () => {
     ],
   ])("isBareMainRow: %s is %s", (_name, w, want) => {
     expect(isBareMainRow(w)).toBe(want);
+  });
+});
+
+describe("E2E exact worktree create contract", () => {
+  const sameBranch = "fixture-shared";
+  it("Create Cancel and refusal retain the form without inventing a linked row; retry dispatches exact branch and path", async () => {
+    vi.mocked(addUserWorktree).mockReset();
+    const { user, branch, folder } = await openCreate();
+    await setBranch(user, branch, sameBranch);
+    await waitFor(() =>
+      expect(folder.value).toBe(".gitdesktop/worktrees/fixture-shared"),
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(addUserWorktree).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Add worktree" }));
+    const formBranch = screen.getByLabelText("Branch name");
+    const formFolder = screen.getByLabelText("Folder");
+    await setBranch(user, formBranch, sameBranch);
+    await user.clear(formFolder);
+    await user.type(formFolder, "C:/isolated/retry");
+    vi.mocked(addUserWorktree).mockRejectedValueOnce(
+      new Error("fixture path already occupied"),
+    );
+    await user.click(screen.getByRole("button", { name: "Create worktree" }));
+    await waitFor(() =>
+      expect(addUserWorktree).toHaveBeenCalledExactlyOnceWith(
+        REPO,
+        "C:/isolated/retry",
+        sameBranch,
+        true,
+        "HEAD",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Create worktree" }),
+      ).toBeEnabled(),
+    );
+    expect(formFolder).toHaveValue("C:/isolated/retry");
+    expect(formBranch).toHaveValue(sameBranch);
+    expect(
+      document.querySelector('[data-wt-path="C:/isolated/retry"]'),
+    ).toBeNull();
+    vi.mocked(addUserWorktree).mockImplementationOnce(async () => {
+      vi.mocked(listUserWorktrees).mockResolvedValue([
+        MAIN,
+        {
+          ...MAIN,
+          path: "C:/isolated/retry",
+          branch: sameBranch,
+          isMain: false,
+        },
+      ]);
+    });
+    await user.click(screen.getByRole("button", { name: "Create worktree" }));
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-wt-path="C:/isolated/retry"]'),
+      ).not.toBeNull(),
+    );
+    expect(addUserWorktree).toHaveBeenCalledTimes(2);
+    expect(addUserWorktree).toHaveBeenLastCalledWith(
+      REPO,
+      "C:/isolated/retry",
+      sameBranch,
+      true,
+      "HEAD",
+    );
+  });
+  it("same branch creation in two independent repositories keeps command owner and linked paths distinct", async () => {
+    vi.mocked(addUserWorktree).mockReset();
+    const repos = ["C:/repos/demo", "C:/other/demo"];
+    const linked = repos.map((r) => r + "/.gitdesktop/worktrees/" + sameBranch);
+    const lists = new Map(
+      repos.map((p, i) => [
+        p,
+        [{ ...MAIN, path: p, head: String(i + 1).repeat(40) }],
+      ]),
+    );
+    vi.mocked(listUserWorktrees).mockImplementation(
+      async (p) => lists.get(p) ?? [],
+    );
+    vi.mocked(addUserWorktree).mockImplementation(async (p, folder, b) => {
+      const prior = lists.get(p);
+      if (!prior) throw new Error("Wrong repository");
+      lists.set(p, [
+        ...prior,
+        { ...prior[0], path: p + "/" + folder, branch: b, isMain: false },
+      ]);
+    });
+    for (let i = 0; i < repos.length; i++) {
+      const user = userEvent.setup();
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const v = render(
+        <QueryClientProvider client={client}>
+          <WorktreesDialog
+            repoPath={repos[i]}
+            open
+            onOpenChange={() => undefined}
+          />
+        </QueryClientProvider>,
+      );
+      await user.click(
+        await screen.findByRole("button", { name: "Add worktree" }),
+      );
+      await setBranch(user, screen.getByLabelText("Branch name"), sameBranch);
+      await waitFor(() =>
+        expect(screen.getByLabelText("Folder")).toHaveValue(
+          ".gitdesktop/worktrees/" + sameBranch,
+        ),
+      );
+      await user.click(screen.getByRole("button", { name: "Create worktree" }));
+      await waitFor(() =>
+        expect(
+          document.querySelector('[data-wt-path="' + linked[i] + '"]'),
+        ).not.toBeNull(),
+      );
+      expect(
+        document.querySelector('[data-wt-path="' + linked[1 - i] + '"]'),
+      ).toBeNull();
+      v.unmount();
+    }
+    expect(vi.mocked(addUserWorktree).mock.calls).toEqual(
+      repos.map((p) => [
+        p,
+        ".gitdesktop/worktrees/" + sameBranch,
+        sameBranch,
+        true,
+        "HEAD",
+      ]),
+    );
   });
 });

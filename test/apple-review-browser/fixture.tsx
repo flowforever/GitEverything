@@ -93,6 +93,14 @@ const detached = documentation && mode === "detached";
 if (detached && query.get("platform") === "mac")
   document.documentElement.dataset.reviewMac = "";
 const localChanges = documentation && mode === "local-changes";
+const localAssociation = localChanges
+  ? (query.get("local-association") ?? "unique")
+  : "unique";
+let localBranchSwitched = false;
+if (localChanges)
+  window.addEventListener("fixture-local-branch-changed", () => {
+    localBranchSwitched = true;
+  });
 const productionReview =
   detached ||
   conversation ||
@@ -121,6 +129,9 @@ const repoPath = "/fixture/project";
 const mrUrl = "https://git.example.test/team/project/-/merge_requests/42";
 const headSha = "a".repeat(40);
 const localPath = "/fixture/project/.worktrees/local-review";
+const alternateRoot = "/fixture/project-copy";
+const alternateLocalPath = `${alternateRoot}/.worktrees/local-review`;
+const localRoots = [repoPath, localPath, alternateRoot, alternateLocalPath];
 const localFile = "src/local-only.ts";
 const localStatus = {
   branch: {
@@ -204,27 +215,48 @@ installTransport({
       return fixtureSnapshotComparison(path) as T;
     }
     if (localChanges) {
+      const trace = (data: Record<string, unknown>) => {
+        const calls = JSON.parse(
+          document.documentElement.dataset.fixtureLocalReads ?? "[]",
+        );
+        calls.push({ command, ...data });
+        document.documentElement.dataset.fixtureLocalReads =
+          JSON.stringify(calls);
+      };
       if (
         command === "repo_origin_path" &&
-        [repoPath, localPath].includes(String(args?.repoPath))
-      )
+        localRoots.includes(String(args?.repoPath))
+      ) {
+        trace({ repoPath: args?.repoPath });
+        const wrong = localAssociation === "wrong-host";
         return {
           path: identity.repoFullName,
-          host: identity.host,
-          authority: identity.host,
+          host: wrong ? "git.other.test" : identity.host,
+          authority: wrong ? "git.other.test" : identity.host,
           provider: "gitlab",
         } as T;
-      if (command === "validate_repo" && args?.path === localPath)
-        return { root: localPath, name: "local-review" } as T;
+      }
+      if (
+        command === "validate_repo" &&
+        [localPath, alternateLocalPath].includes(String(args?.path))
+      ) {
+        trace({ path: args?.path });
+        return { root: args?.path, name: "local-review" } as T;
+      }
       if (
         command === "git_worktree_list_user" &&
-        [repoPath, localPath].includes(String(args?.repoPath))
+        localRoots.includes(String(args?.repoPath))
       ) {
         if (args?.prune !== false)
           throw new Error("MR must read worktrees passively");
+        trace({ repoPath: args?.repoPath, prune: args?.prune });
+        if (localAssociation === "missing") return [] as T;
+        const alternate = [alternateRoot, alternateLocalPath].includes(
+          String(args?.repoPath),
+        );
         return [
           {
-            path: localPath,
+            path: alternate ? alternateLocalPath : localPath,
             branch: source,
             head: headSha,
             isMain: false,
@@ -235,11 +267,31 @@ installTransport({
           },
         ] as T;
       }
-      if (command === "git_status" && args?.repoPath === localPath)
-        return localStatus as T;
+      if (
+        command === "git_status" &&
+        [localPath, alternateLocalPath].includes(String(args?.repoPath))
+      ) {
+        trace({ repoPath: args?.repoPath, switched: localBranchSwitched });
+        const state = structuredClone(localStatus);
+        if (localBranchSwitched) {
+          state.branch.name = "unrelated-fixture-branch";
+          state.branch.upstreamBranch = "unrelated-fixture-branch";
+        }
+        return state as T;
+      }
       if (command === "git_diff_file") {
-        if (args?.repoPath !== localPath || args?.filePath !== localFile)
+        if (
+          args?.repoPath !== localPath ||
+          args?.filePath !== localFile ||
+          localAssociation !== "unique" ||
+          localBranchSwitched
+        )
           throw new Error("Local diff retargeted to another checkout");
+        trace({
+          repoPath: args?.repoPath,
+          filePath: args?.filePath,
+          staged: args?.staged ?? false,
+        });
         return {
           filePath: localFile,
           text: `diff --git a/${localFile} b/${localFile}
@@ -274,6 +326,17 @@ const client = documentation
       defaultOptions: { queries: { retry: false } },
     });
 if (documentation) client.setDefaultOptions({ queries: { retry: false } });
+if (localChanges)
+  client.getQueryCache().subscribe((event) => {
+    const q = event.query;
+    if (q.queryKey[0] === "mr-local-worktree" && q.state.status === "success") {
+      // Observe the real discovery hook's settled result; never seed/mutate data
+      // or infer no-match from a blank panel before the async query returns.
+      const data = q.state.data as { kind?: string } | undefined;
+      document.documentElement.dataset.fixtureLocalAssociation =
+        data?.kind ?? "unknown";
+    }
+  });
 const fixtureSettings = {
   ...structuredClone(DEFAULT_SETTINGS),
   diffFileListCollapsed: query.has("collapsed-file-list"),
@@ -305,6 +368,21 @@ const fixtureSettings = {
           isFork: false,
           lastOpenedAt: "2026-10-01T08:00:00Z",
         },
+        ...(localAssociation === "ambiguous"
+          ? [
+              {
+                name: "project-copy",
+                repoName: "project",
+                path: alternateRoot,
+                owner: "team",
+                host: identity.host,
+                provider: "gitlab" as const,
+                visibility: "private" as const,
+                isFork: false,
+                lastOpenedAt: "2026-10-01T08:00:00Z",
+              },
+            ]
+          : []),
       ]
     : DEFAULT_SETTINGS.recentRepos,
 };
@@ -544,6 +622,17 @@ const conversationData = productionReview
       reviewCenter,
     })
   : new Map<string, unknown>();
+
+if (conversation && query.has("image-demo")) {
+  const detail = conversationData.get(
+    "forge_pr_view",
+  ) as import("@/lib/git/types").PrDetails;
+  const localImage = new URL(
+    "./large-conversation-fixture.png",
+    import.meta.url,
+  ).href;
+  detail.body += "\n\n![Synthetic large image](" + localImage + ")";
+}
 
 // Documentation mode mounts the same real desktop shell components as the
 // desktop layout fixture. Ordinary geometry cases retain their size-only rail.

@@ -81,6 +81,12 @@ printf 'base\n' > "$GE_NATIVE_REPO/e2e-file.txt"
 git -C "$GE_NATIVE_REPO" add e2e-file.txt
 git -C "$GE_NATIVE_REPO" commit -m 'fixture baseline'
 printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
+if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-worktree-cross-repo; then
+  node scripts/e2e-native-desktop-cross-worktree-fixtures.mjs
+fi
+if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees; then
+  node scripts/e2e-native-desktop-global-worktrees.mjs
+fi
 export HOME="$GE_NATIVE_DIR/home" CFFIXED_USER_HOME="$GE_NATIVE_DIR/home"
 export GD_SETTINGS_DIR="$GE_NATIVE_PROFILE" TAURI_WEBDRIVER_PORT=4444 LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 start_app() {
@@ -99,6 +105,11 @@ start_app() {
     sleep .2
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete; then
+    # Bind scoped native input helper to this exact app process; only this
+    # hosted case will consume the PID, never other desktop scenarios.
+    export GE_NATIVE_PID="$app_pid"
+  fi
   grep -Fx "GE_NATIVE_WEBVIEW_ID_APPLIED=$GE_NATIVE_WEBVIEW_ID" "$GE_E2E_OUTPUT_DIR/app-$label.log"
 }
 test ! -e "$GE_NATIVE_PROFILE/settings.json"
@@ -115,9 +126,14 @@ directory = pathlib.Path(os.environ["GE_NATIVE_DIR"])
 checkout = pathlib.Path(os.environ["GE_NATIVE_REPO"])
 assert root.parent == directory and checkout == directory/"home"/"FixtureCheckout"
 assert (checkout/".git").is_dir()
-(root/"settings.json").write_text(json.dumps({"settings": {"recentRepos": [
-    {"path": str(checkout), "name": "FixtureCheckout", "lastOpenedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-]}}))
+recent = [{"path": str(checkout), "name": "FixtureCheckout", "lastOpenedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}]
+if os.environ.get("GE_NATIVE_DESKTOP_GIT_SCENARIO") in ("desktop-worktree-cross-repo","desktop-global-worktrees"):
+    second=directory/"desktop-worktrees"/"home"/"FixtureCheckout"
+    assert second.resolve()==second and (second/".git").is_dir()
+    # Deliberately same name, independent full path. Registration is a fixture
+    # only; actual Repo card selection + Create/Open are the user actions.
+    recent.append({"path":str(second),"name":"FixtureCheckout","lastOpenedAt":datetime.datetime.now(datetime.timezone.utc).isoformat()})
+(root/"settings.json").write_text(json.dumps({"settings":{"recentRepos":recent}}))
 PY
 start_app seeded
 node scripts/e2e-native-macos.mjs seeded

@@ -154,3 +154,138 @@ it("copies only the chosen Markdown column across interleaved rows", () => {
     detach();
   }
 });
+
+it("keeps Unicode selections and normalized Markdown copy isolated to both immutable columns", () => {
+  const before = ["Old😀一", "旧終🧪"];
+  const after = ["New🦊二", "新終🚀"];
+  render(
+    <div data-testid="unicode-md" tabIndex={0}>
+      {before.map((old, i) => (
+        <div key={old}>
+          <div data-markdown-text-region="old">{old}</div>
+          <div data-markdown-text-region="new">{after[i]}</div>
+        </div>
+      ))}
+    </div>,
+  );
+  const host = screen.getByTestId("unicode-md");
+  const detach = installRenderedTextCaret(host, true);
+  const original = Object.getOwnPropertyDescriptor(
+    document,
+    "caretRangeFromPoint",
+  );
+  try {
+    for (const [side, text, emoji] of [
+      ["old", before, "😀"],
+      ["new", after, "🦊"],
+    ] as const) {
+      const first = screen.getByText(text[0]!);
+      const last = screen.getByText(text[1]!);
+      Object.defineProperty(document, "caretRangeFromPoint", {
+        configurable: true,
+        value: () => {
+          const range = document.createRange();
+          range.setStart(first.firstChild!, 3);
+          range.collapse(true);
+          return range;
+        },
+      });
+      fireEvent.mouseDown(first, { button: 0, clientX: 5, clientY: 5 });
+      fireEvent.mouseUp(first, { button: 0, clientX: 5, clientY: 5 });
+      fireEvent.keyDown(host, { key: "ArrowRight", shiftKey: true });
+      expect(document.getSelection()?.toString()).toBe(emoji);
+      const scalarCopy = new Event("copy", { cancelable: true });
+      document.dispatchEvent(scalarCopy);
+      expect(scalarCopy.defaultPrevented).toBe(true);
+      expect(copyText).toHaveBeenLastCalledWith(emoji);
+      document
+        .getSelection()
+        ?.setBaseAndExtent(
+          first.firstChild!,
+          0,
+          last.firstChild!,
+          text[1]!.length,
+        );
+      const columnCopy = new Event("copy", { cancelable: true });
+      document.dispatchEvent(columnCopy);
+      expect(columnCopy.defaultPrevented).toBe(true);
+      expect(copyText).toHaveBeenLastCalledWith(text.join("\n"));
+      fireEvent.keyDown(host, { key: "Backspace" });
+      fireEvent.keyDown(host, { key: "Delete" });
+      fireEvent.paste(host, { clipboardData: { getData: () => "mutated" } });
+      expect(host.querySelectorAll("[contenteditable]")).toHaveLength(0);
+      expect(
+        Array.from(
+          host.querySelectorAll(`[data-markdown-text-region="${side}"]`),
+        ).map((node) => node.textContent),
+      ).toEqual(text);
+    }
+    expect(copyText).toHaveBeenCalledTimes(4);
+  } finally {
+    detach();
+    if (original)
+      Object.defineProperty(document, "caretRangeFromPoint", original);
+    else Reflect.deleteProperty(document, "caretRangeFromPoint");
+  }
+});
+
+it("moves and selects full Unicode scalars on either read-only split code column", () => {
+  render(
+    <div data-testid="unicode-code" tabIndex={0}>
+      <div className="diff-line-old-content">
+        <span className="diff-line-content-raw">old😀一</span>
+      </div>
+      <div className="diff-line-new-content">
+        <span className="diff-line-content-raw">new🦊二</span>
+      </div>
+      <div className="diff-line-old-content">
+        <span className="diff-line-content-raw">old🧪終</span>
+      </div>
+      <div className="diff-line-new-content">
+        <span className="diff-line-content-raw">new🚀終</span>
+      </div>
+    </div>,
+  );
+  const host = screen.getByTestId("unicode-code");
+  const detach = installRenderedTextCaret(host, false);
+  const original = Object.getOwnPropertyDescriptor(
+    document,
+    "caretRangeFromPoint",
+  );
+  try {
+    for (const [firstText, nextText, emoji] of [
+      ["old😀一", "old🧪終", "😀"],
+      ["new🦊二", "new🚀終", "🦊"],
+    ]) {
+      const first = screen.getByText(firstText!);
+      Object.defineProperty(document, "caretRangeFromPoint", {
+        configurable: true,
+        value: () => {
+          const range = document.createRange();
+          range.setStart(first.firstChild!, 3);
+          range.collapse(true);
+          return range;
+        },
+      });
+      fireEvent.mouseDown(first, { button: 0, clientX: 5, clientY: 5 });
+      fireEvent.mouseUp(first, { button: 0, clientX: 5, clientY: 5 });
+      fireEvent.keyDown(host, { key: "ArrowRight", shiftKey: true });
+      expect(document.getSelection()?.toString()).toBe(emoji);
+      fireEvent.keyDown(host, { key: "ArrowLeft" });
+      expect(document.getSelection()?.focusOffset).toBe(3);
+      fireEvent.keyDown(host, { key: "ArrowDown" });
+      expect(document.getSelection()?.focusNode?.textContent).toBe(nextText);
+      expect(document.getSelection()?.focusOffset).toBe(3);
+      fireEvent.keyDown(host, { key: "Backspace" });
+      fireEvent.paste(host, { clipboardData: { getData: () => "mutation" } });
+      expect(host.querySelector("[contenteditable]")).toBeNull();
+      expect(screen.getByText(firstText!)).toHaveTextContent(firstText!);
+      expect(screen.getByText(nextText!)).toHaveTextContent(nextText!);
+    }
+  } finally {
+    detach();
+    if (original)
+      Object.defineProperty(document, "caretRangeFromPoint", original);
+    else Reflect.deleteProperty(document, "caretRangeFromPoint");
+  }
+});

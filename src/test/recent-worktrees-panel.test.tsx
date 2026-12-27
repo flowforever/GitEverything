@@ -592,3 +592,31 @@ describe("Worktree table scrolling", () => {
     },
   );
 });
+
+it("opens same-name branch rows across repositories by their exact linked checkout rather than branch name", async () => {
+  const a = "/worktrees/alpha/shared",
+    b = "/worktrees/bravo/shared";
+  pages.set(REPOS[0].path, [
+    worktree("same-branch", ACTIVITY, { path: a, head: "b".repeat(40) }),
+  ]);
+  pages.set(REPOS[1].path, [
+    worktree("same-branch", ACTIVITY + 1000, { path: b, head: "c".repeat(40) }),
+  ]);
+  vi.mocked(validateRepo).mockClear();
+  const user = userEvent.setup();
+  show(REPOS.slice(0, 2), { manage: true });
+  await screen.findAllByText("same-branch");
+  for (const target of [b, a]) {
+    const button = await waitFor(() => {
+      const x = document.querySelector<HTMLButtonElement>(
+        'button[data-wt-page-path="' + target + '"]',
+      );
+      if (!x) throw new Error("Exact linked checkout absent");
+      return x;
+    });
+    await user.click(button);
+    await waitFor(() => expect(useUiStore.getState().repoPath).toBe(target));
+  }
+  expect(vi.mocked(validateRepo).mock.calls.map(([p]) => p)).toEqual([b, a]);
+  expect(useUiStore.getState().repoTab).toBe("worktrees");
+});

@@ -982,6 +982,15 @@ try {
       );
     }
     await writeFile(perfOutput, JSON.stringify(perf, null, 2) + "\n");
+    // This marker identifies the executed renderer measurement only, not
+    // a native startup, paired regression verdict, or the whole PERF Case.
+    for (const [variant, measured] of Object.entries(perf.layouts)) {
+      assert.equal(measured.samples.length, perf.sampleCountPerLayout);
+      for (const name of ["rendererReadyMs", "idleTaskMs", "rssBytes", "wheelReadyMs"]) {
+        assert.equal(measured.statistics[name].count, perf.sampleCountPerLayout);
+      }
+      evidence("GE-PERF-001", "actual-renderer-104-file-p50-p95-idle-cpu-tree-rss-samples", variant);
+    }
   }
 } finally {
   socket?.close();

@@ -11,6 +11,7 @@ import {
   saveSettingsMerged,
   setBitbucketTokenExpiresAt,
   setDefaultReviewCheckout,
+  setRepoAlias,
   subscribeSettingsWritten,
 } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -165,6 +166,28 @@ describe("default Review checkout persistence", () => {
       ["/other", other],
     ]);
   });
+});
+
+it("persists and clears display alias only for the exact same-name checkout", async () => {
+  const origin = reviewOriginKey("git.example.test", "team/shared/repo");
+  const row = (path: string) => ({
+    path,
+    name: "repo",
+    repoName: "repo",
+    lastOpenedAt: "",
+    reviewOrigin: origin,
+  });
+  const first = row("/first/repo"),
+    chosen = { ...row("/chosen/repo"), reviewDefaultFor: origin };
+  disk.settings = { ...base(), recentRepos: [first, chosen] };
+  await setRepoAlias(chosen.path, "  review-secondary  ");
+  const found = (await loadSettings()).recentRepos;
+  expect(found).toEqual([first, { ...chosen, alias: "review-secondary" }]);
+  await setRepoAlias(chosen.path, "  ");
+  expect((await loadSettings()).recentRepos).toEqual([
+    first,
+    { ...chosen, alias: undefined },
+  ]);
 });
 
 describe("registerScannedRepos", () => {

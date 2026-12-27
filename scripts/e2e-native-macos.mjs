@@ -6,11 +6,15 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeRepoClipboard } from "./e2e-native-repo-clipboard.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 import { testNativeBranch } from "./e2e-native-branch.mjs";
 import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
+import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
+const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees"].includes(desktopGitScenario));
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -29,6 +33,7 @@ const instrumentation = JSON.parse(
 );
 const report = {
   schemaVersion: 1,
+  ...(desktopGitScenario && phase==="seeded" ? {scenario:desktopGitScenario} : {}),
   platform: "macos",
   layer: "native",
   phase,
@@ -299,10 +304,15 @@ try {
       out,
       record,
     });
+    if(desktopGitScenario) {
+      await runDesktopGitSupplemental(desktopGitScenario,{api,dom,until,git,repo,out,record});
+    } else {
+    await testNativeRepoClipboard({ api, dom, until, git, repo, out, record });
     await testNativeStash({ api, dom, until, git, repo, out, record });
     await testNativeWorktree({ api, dom, until, git, repo, out, record });
     await testNativeBranch({ api, dom, until, git, repo, out, record });
     await testNativeSync({ api, dom, until, repo, out, record });
+    }
   }
   report.outcome = "subchecks-passed";
 } catch (e) {

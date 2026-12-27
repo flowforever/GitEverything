@@ -126,3 +126,51 @@ describe.each([true, false])("split selection with wrap=%s", (wrap) => {
     expect(copyText).not.toHaveBeenCalled();
   });
 });
+
+it("copies exact Unicode scalars and CRLF normalized rows on both split code sides in wrapped and separate tables", () => {
+  for (const wrap of [true, false]) {
+    const host = mount(wrap);
+    const source = {
+      old: ["old😀一\r\n", "旧 second\r\n", "旧終🧪\r\n"],
+      new: ["new🦊二\r\n", "新 second\r\n", "新終🚀\r\n"],
+    };
+    try {
+      for (const side of ["old", "new"] as const) {
+        for (const row of rows) {
+          const raw = host.querySelector(
+            `[data-line="${row}"] .diff-line-${side}-content [data-template]`,
+          )!;
+          raw.textContent = source[side][row]!;
+        }
+      }
+      for (const side of ["old", "new"] as const) {
+        const getRow = (row: number) =>
+          host.querySelector(
+            `[data-line="${row}"] .diff-line-${side}-content [data-template]`,
+          )!.firstChild!;
+        const selection = document.getSelection()!;
+        selection.setBaseAndExtent(getRow(0), 3, getRow(0), 5);
+        expect(copy(host).defaultPrevented).toBe(true);
+        expect(copyText).toHaveBeenLastCalledWith(side === "old" ? "😀" : "🦊");
+        selection.setBaseAndExtent(
+          getRow(0),
+          0,
+          getRow(2),
+          source[side][2]!.length,
+        );
+        expect(copy(host).defaultPrevented).toBe(true);
+        expect(copyText).toHaveBeenLastCalledWith(
+          source[side].map((line) => line.trimEnd()).join("\n"),
+        );
+        expect(getRow(0).textContent).toBe(source[side][0]);
+        expect(getRow(2).textContent).toBe(source[side][2]);
+      }
+    } finally {
+      cleanup?.();
+      cleanup = undefined;
+      document.getSelection()?.removeAllRanges();
+      host.remove();
+    }
+  }
+  expect(copyText).toHaveBeenCalledTimes(8);
+});

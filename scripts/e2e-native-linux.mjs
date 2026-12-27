@@ -6,7 +6,9 @@ import { writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeRepoClipboard } from "./e2e-native-repo-clipboard.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
+import { runNativeSupplemental, validateNativeScenario, assertSupplementalIsolation } from "./e2e-native-supplemental.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 import { testNativeBranch } from "./e2e-native-branch.mjs";
 import { testNativeSync } from "./e2e-native-sync.mjs";
@@ -15,9 +17,12 @@ assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Linux");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR;
 assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && out && process.env.DISPLAY);
+const scenario = process.env.GE_NATIVE_SCENARIO || "core";
+if (scenario !== "core") { validateNativeScenario(scenario); assertSupplementalIsolation(); }
 const report = {
   schemaVersion: 1, platform: "linux", layer: "native",
   scope: "real Linux WebView/native dialog and Git fixture; partial subchecks, not installed package or physical proof",
+  ...(scenario === "core" ? {} : { scenario, scope: "actual isolated Linux native supplemental partial subchecks; synthetic fixtures, no native pass until execution and independent audit" }),
   githubRunId: process.env.GITHUB_RUN_ID ?? null,
   sourceSha: process.env.GITHUB_SHA, checks: []
 };
@@ -122,11 +127,16 @@ try {
   record("GE-GIT-001","real GUI Unstage preserves working file and HEAD",{indexRestored:true,workingFileUnchanged:true,headUnchanged:true,branchUnchanged:true});
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
+  if (scenario !== "core") {
+    report.networkIsolation = await runNativeSupplemental(scenario, { api, dom: evalDom, call, getSession:()=>session, setSession:id=>{session=id}, until, git, baseline, repo, out, record });
+  } else {
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
+  await testNativeRepoClipboard({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeStash({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeSync({ api, dom: evalDom, until, repo, out, record });
+  }
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -360,6 +364,44 @@ describe("My works background lists", () => {
     expect(screen.getByText("mine work item")).toBeVisible();
     await act(async () => release?.());
   });
+  it("automatically refreshes stale visible My Work on focus without replacing the filter or old rows", async () => {
+    show({ background: false });
+    await screen.findByText("mine work item");
+    const input = screen.getByRole("combobox", { name: "Filter your work" });
+    fireEvent.change(input, { target: { value: "mine" } });
+    const oldRow = screen.getByRole("option");
+    const before = requests.filter(
+      (r) => r.section === "mine" && r.status === "open",
+    ).length;
+    blockedSection = "mine";
+    overrideItems = [{ ...item("mine"), title: "mine refreshed item" }];
+    const currentTime = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(currentTime + 61_000);
+    try {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() =>
+        expect(
+          requests.filter((r) => r.section === "mine" && r.status === "open"),
+        ).toHaveLength(before + 1),
+      );
+      expect(screen.getByRole("combobox", { name: "Filter your work" })).toBe(
+        input,
+      );
+      expect(input).toHaveValue("mine");
+      expect(screen.getByRole("option")).toBe(oldRow);
+      expect(oldRow).toHaveTextContent("mine work item");
+      await act(async () => release?.());
+      await screen.findByText("mine refreshed item");
+      expect(screen.getByRole("combobox", { name: "Filter your work" })).toBe(
+        input,
+      );
+      expect(input).toHaveValue("mine");
+    } finally {
+      clock.mockRestore();
+      focusManager.setFocused(undefined);
+    }
+  });
   it("opens a prefetched category immediately and keeps its rows during a refresh", async () => {
     const view = show({ visible: false });
     await waitFor(() =>
@@ -574,6 +616,39 @@ describe("My works background lists", () => {
     expect(
       screen.getByRole("button", { name: "team/repo on git.test, 2 items" }),
     ).toHaveAttribute("aria-expanded", "false");
+  });
+  it("keeps identical GitLab IID and project across different hosts as distinct rows", async () => {
+    const first = item("mine");
+    const second = {
+      ...first,
+      host: "second.test",
+      url: first.url.replace("git.test", "second.test"),
+      title: "Same IID on second host",
+    };
+    hosts = ["git.test", "second.test"];
+    overrideItems = [first, second];
+    show({ background: false });
+    const inbox = await screen.findByRole("listbox", { name: "Your work" });
+    const a = within(inbox).getByRole("option", { name: /mine work item/ });
+    const b = within(inbox).getByRole("option", {
+      name: /Same IID on second host/,
+    });
+    expect(a.id).not.toBe(b.id);
+    expect(a).toHaveAttribute("data-my-work-url", first.url);
+    expect(b).toHaveAttribute("data-my-work-url", second.url);
+    expect(within(inbox).getAllByRole("option")).toHaveLength(2);
+    const group = screen.getByRole("button", {
+      name: "team/repo on git.test, 1 items",
+    });
+    fireEvent.click(group);
+    expect(
+      within(inbox).queryByRole("option", { name: /mine work item/ }),
+    ).toBeNull();
+    expect(
+      within(inbox).getByRole("option", { name: /Same IID on second host/ }),
+    ).toBeVisible();
+    fireEvent.click(group);
+    expect(within(inbox).getAllByRole("option")).toHaveLength(2);
   });
   it("shows the author and labels on each loaded MR row", async () => {
     show({ background: false });

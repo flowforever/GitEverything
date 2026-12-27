@@ -109,6 +109,9 @@ function fileBytes(text: string) {
   return { base64: btoa(text), mime: null, tooLarge: false, size: text.length };
 }
 const NATIVE_PATCH = `diff --git a/old-blob b/new-blob\n--- a/old-blob\n+++ b/new-blob\n@@ -1,3 +1,3 @@\n prefix\n-before\n+after\n suffix\n`;
+// CodeMirror measures Range geometry absent from jsdom; use the same layout shim as pr-full-file-loading.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 const clients: QueryClient[] = [];
 beforeAll(stubCanvas);
 beforeEach(() => {
@@ -605,6 +608,86 @@ describe("changed-file full source", () => {
     ).toHaveLength(100);
   });
 
+  it.each([1800, 6000])(
+    "bounds active Full file and reads among 112 files with %s real source lines",
+    async (lineCount) => {
+      window.localStorage.setItem("gitdesktop.review.file-view.v1", "full");
+      const files = [
+        { path: PATH, additions: 1, deletions: 1 },
+        ...Array.from({ length: 111 }, (_, i) => ({
+          path: `offscreen-${i}.txt`,
+          additions: 1,
+          deletions: 1,
+        })),
+      ];
+      const rest =
+        Array.from(
+          { length: lineCount - 1 },
+          (_, i) => `exact-line-${i + 2}`,
+        ).join("\n") + "\n";
+      comparison.mockResolvedValueOnce({
+        baseSha: BASE,
+        headSha: HEAD,
+        oldPath: PATH,
+        newPath: PATH,
+        before: fileBytes("before\n" + rest),
+        after: fileBytes("after\n" + rest),
+        patch: patch(PATH).text,
+      });
+      const view = mountPane({
+        files,
+        continuous: { follow: true, lineWidgetFor: () => undefined },
+        fileDiffLookup: (path) => patch(path).text,
+      });
+      if (lineCount === 1800) {
+        const group = await screen.findByRole("group", {
+          name: `Diff of ${PATH}`,
+        });
+        await waitFor(() => expect(group).toHaveTextContent("exact-line-1800"));
+        expect(group).toHaveTextContent("before");
+        expect(group).toHaveTextContent("after");
+        expect(
+          group.querySelectorAll("tr[data-line]").length,
+        ).toBeLessThanOrEqual(1803);
+        expect(
+          group.querySelectorAll("tr[data-line]").length,
+        ).toBeGreaterThanOrEqual(1800);
+      } else {
+        expect(
+          await screen.findByText(
+            "Full comparison is too large. Showing one version at a time.",
+          ),
+        ).toBeVisible();
+        const source = await screen.findByRole(
+          "textbox",
+          {
+            name: `Source of ${PATH}`,
+          },
+          { timeout: 8000 },
+        );
+        expect(source).toHaveTextContent("after");
+        expect(source).toHaveAttribute("contenteditable", "false");
+        expect(source.querySelectorAll(".cm-line").length).toBeLessThan(500);
+        expect(
+          screen.queryByRole("group", { name: `Diff of ${PATH}` }),
+        ).toBeNull();
+      }
+      expect(
+        view.container.querySelectorAll('[data-review-flow-body="true"]'),
+      ).toHaveLength(1);
+      expect(
+        view.container.querySelectorAll('[data-review-flow-body="false"]'),
+      ).toHaveLength(111);
+      expect(comparison).toHaveBeenCalledExactlyOnceWith(
+        REPO,
+        7,
+        HEAD,
+        PATH,
+        "origin",
+      );
+    },
+    30000,
+  );
   it("puts Fit file height beside the active file's view switch", async () => {
     rendering.defaultDiff = true;
     const toggle = vi.fn();

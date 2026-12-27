@@ -82,19 +82,16 @@ export HOME="$GE_NATIVE_DIR/home" XDG_CONFIG_HOME="$GE_NATIVE_DIR/config"
 export XDG_CACHE_HOME="$GE_NATIVE_DIR/cache" XDG_DATA_HOME="$GE_NATIVE_DIR/data"
 export XDG_RUNTIME_DIR="$GE_NATIVE_DIR/runtime" NO_AT_BRIDGE=0
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
-xvfb-run -a dbus-run-session -- bash -c '
-  set -euo pipefail
-  # A real window manager keeps GTK dialogs on-screen and makes focus and
-  # native keyboard delivery reliable under the private virtual display.
-  openbox --sm-disable >"$GE_E2E_OUTPUT_DIR/window-manager.log" 2>&1 &
-  wm=$!
-  for attempt in $(seq 1 50); do
-    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; then break; fi
-    sleep .1
-  done
-  xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"
-  tauri-driver --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
-  driver=$!
-  trap "kill $driver $wm 2>/dev/null || true; wait $driver $wm 2>/dev/null || true" EXIT
-  node scripts/e2e-native-linux.mjs
-'
+if test "${GE_NATIVE_SCENARIO:-core}" = core; then
+  bash scripts/e2e-native-linux-display.sh
+else
+  # Expanded jobs must execute the display/app only after the separate
+  # namespace wrapper has verified loopback-only network and scrubbed auth.
+  # The wrapper is intentionally not optional or replaced by an env flag.
+  command=scripts/e2e-native-linux-display.sh
+  if test "${GE_NATIVE_SCENARIO}" = forge-gui; then command=scripts/e2e-native-forge-gui-display.sh; fi
+  python3 -B scripts/e2e-native-network-namespace.py \
+    --path-entry "$(dirname "$(readlink -f "$(command -v node)")")" \
+    --path-entry "$(dirname "$(readlink -f "$(command -v tauri-driver)")")" \
+    -- /bin/bash "$command"
+fi

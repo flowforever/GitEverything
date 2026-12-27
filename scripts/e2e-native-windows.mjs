@@ -7,17 +7,23 @@ import { writeFileSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeRepoClipboard } from "./e2e-native-repo-clipboard.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 import { testNativeBranch } from "./e2e-native-branch.mjs";
 import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
+import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
+import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
+const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
 assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && profile === path.join(dir,"profile") && out && process.env.GE_NATIVE_BIN);
 const report = {
   schemaVersion: 1, platform: "windows", layer: "native",
+  ...(desktopGitScenario ? {scenario:desktopGitScenario} : {}),
   scope: "real Windows WebView2/native dialog and Git fixture in test-instrumented binary; partial subchecks, not installed package or physical proof",
   instrumentation: JSON.parse(readFileSync(path.join(out,"test-instrumentation.json"),"utf8")),
   githubRunId: process.env.GITHUB_RUN_ID ?? null,
@@ -127,10 +133,17 @@ try {
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
+  if (desktopGitScenario === "desktop-picker-clone") {
+    await runWindowsPickerClone({api,dom:evalDom,until,repo,out,record});
+  } else if (desktopGitScenario) {
+    await runDesktopGitSupplemental(desktopGitScenario,{api,dom:evalDom,until,git,repo,out,record});
+  } else {
+  await testNativeRepoClipboard({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeStash({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeSync({ api, dom: evalDom, until, repo, out, record });
+  }
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

@@ -372,6 +372,64 @@ describe("GitEverything stable title-bar updates", () => {
     focusChanged.mockResolvedValue(vi.fn());
   }
 
+  it("keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads", async () => {
+    enableStable();
+    const update = stableCandidate("0.15.113");
+    let complete: () => void = () => {
+      throw new Error("Installer gate was not entered");
+    };
+    update.downloadAndInstall.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    check.mockResolvedValue(update);
+    const user = userEvent.setup();
+    const { unmount } = render(<StableUpdateHarness />);
+    await screen.findByRole("button", { name: "Update available: 0.15.113" });
+    await user.click(screen.getByRole("button", { name: "Check for updates" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Download update" }));
+    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+    expect(update.downloadAndInstall).toHaveBeenCalledWith(undefined, {
+      restartAfterInstall: false,
+      timeout: 120000,
+    });
+    expect(dialog.getByRole("button", { name: "Later" })).toBeDisabled();
+    expect(
+      dialog.queryByRole("button", { name: "Download update" }),
+    ).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(dialog.getByRole("button", { name: "Later" })).toBeVisible();
+    await act(async () => complete());
+    expect(
+      await dialog.findByText(
+        "Update installed. Restart GitEverything to use it.",
+      ),
+    ).toBeVisible();
+    expect(
+      dialog.queryByRole("button", { name: "Download update" }),
+    ).toBeNull();
+    expect(dialog.queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const restart = await screen.findByRole("button", {
+      name: "Restart to update: 0.15.113",
+    });
+    await user.click(restart);
+    expect(
+      await screen.findByText("Restart GitEverything to use this version."),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(update.downloadAndInstall).toHaveBeenCalledOnce();
+    expect(invoke).not.toHaveBeenCalled();
+    unmount();
+    expect(update.close).toHaveBeenCalledOnce();
+  });
+
   it("loads the offered release range only when expanded without blocking download", async () => {
     enableStable();
     const update = { ...stableCandidate("0.15.66"), currentVersion: "0.15.63" };

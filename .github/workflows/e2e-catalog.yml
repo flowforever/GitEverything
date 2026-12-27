@@ -20,12 +20,42 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - env:
+          GE_E2E_EXPECT_DEPS: "1"
+        run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs scripts/e2e-work-layer-policy.test.mjs scripts/e2e-git-layer-policy.test.mjs scripts/e2e-ai-integration-layer-policy.test.mjs scripts/e2e-diff-layer-policy.test.mjs scripts/e2e-diff-renderer-policy.test.mjs scripts/e2e-app-layer-policy.test.mjs scripts/e2e-mr-entry-layer-policy.test.mjs scripts/e2e-mr-metadata-contract-policy.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-forge-fixture.test.mjs scripts/e2e-native-forge-tls.test.mjs scripts/e2e-native-forge-preflight.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-desktop-diff.test.mjs test/desktop-layout-browser/owned-browser-cleanup.test.mjs scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-worktree-create-policy.test.mjs scripts/e2e-native-global-worktrees-policy.test.mjs scripts/e2e-native-worktree-admission.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-git-003-contract-policy.test.mjs scripts/e2e-wt-001-contract-policy.test.mjs scripts/e2e-nat-renderer-policy.test.mjs scripts/e2e-nat-contract-policy.test.mjs scripts/e2e-sec-contract-policy.test.mjs scripts/e2e-sec-renderer-policy.test.mjs scripts/e2e-privacy-renderer-policy.test.mjs scripts/e2e-sec002-contract-policy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-macos-context-target.test.mjs test/e2e/profile-relocate-browser/reload-same-frame.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-windows-picker-clone.test.mjs scripts/e2e-backend-contract.test.mjs
       - run: python3 scripts/e2e-prepare-embedded.test.py
       - run: python3 scripts/e2e-audit-admissions.test.py
+      - run: python3 scripts/e2e-git-layer-policy.test.py
+      - run: python3 scripts/e2e-ai-integration-layer-policy.test.py
+      - run: python3 scripts/e2e-diff-layer-policy.test.py
+      - run: python3 scripts/e2e-diff-renderer-policy.test.py
+      - run: python3 scripts/e2e-app-layer-policy.test.py
+      - run: python3 -B scripts/e2e-mr-entry-layer-policy.test.py
+      - run: python3 -B scripts/e2e-mr-metadata-contract-policy.test.py
+      - run: python3 -B scripts/e2e-native-build-shadow.test.py
+      - run: python3 -B scripts/e2e-native-worktree-create-policy.test.py
+      - run: python3 -B scripts/e2e-native-global-worktrees-policy.test.py
+      - run: python3 -B scripts/e2e-native-worktree-admission.test.py
+      - run: python3 -B scripts/e2e-native-display-ready.test.py
+      - run: python3 -B scripts/e2e-git-003-contract-policy.test.py
+      - run: python3 -B scripts/e2e-wt-001-contract-policy.test.py
+      - run: python3 -B scripts/e2e-nat-contract-policy.test.py
+      - run: python3 -B scripts/e2e-sec-contract-policy.test.py
+      - run: python3 -B scripts/e2e-sec-renderer-policy.test.py
+      - run: python3 -B scripts/e2e-privacy-renderer-policy.test.py
+      - run: python3 -B scripts/e2e-sec002-contract-policy.test.py
+      - run: python3 -B scripts/e2e-nat-renderer-policy.test.py
+      - run: python3 scripts/e2e-native-package-policy.test.py
+      - run: python3 -B scripts/e2e-native-diff-picker-linux.test.py
+      - run: python3 -B scripts/e2e-native-picker-ocr.test.py
+      - run: python3 -B scripts/e2e-native-forge-provision.test.py
+      - run: python3 -B test/e2e/physical/runner.test.py
       - run: node scripts/check-e2e-catalog.mjs
       - name: Require E2E case upkeep for product changes
         if: github.event_name == 'pull_request'

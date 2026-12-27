@@ -11,17 +11,25 @@ import userEvent from "@testing-library/user-event";
 import { type ComponentProps, type ReactElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConversationListPanel } from "@/features/conversations/ConversationListPanel";
+import { IssuesPanel } from "@/features/issues/IssuesPanel";
 import { PullRequestsPanel } from "@/features/pulls/PullRequestsPanel";
 import {
+  forgeIssueList,
   forgePrListPage,
   forgeStatus,
   type PrStateFilter,
 } from "@/lib/git/api";
 import { gitlabWorkMrStatuses } from "@/lib/git/api/gitlab-work";
-import type { ForgeImplemented, ForgeStatus } from "@/lib/git/types";
+import type {
+  ForgeImplemented,
+  ForgeStatus,
+  IssueInfo,
+  PrInfo,
+} from "@/lib/git/types";
 import { type LocalPr, listLocalPrs } from "@/lib/pulls/local";
 import { loadSettings } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { useUiStore } from "@/lib/stores/ui";
 
 vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
@@ -32,6 +40,7 @@ vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
   forgeStatus: vi.fn(() => new Promise(() => undefined)),
   forgePrListPage: vi.fn(),
+  forgeIssueList: vi.fn(),
 }));
 vi.mock("@/lib/git/api/gitlab-work", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api/gitlab-work")>()),
@@ -374,6 +383,82 @@ describe("PullRequestsPanel (real panel)", () => {
     );
   });
 
+  it("opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection", async () => {
+    const before = useUiStore.getState();
+    const url = "https://git.test/group/sub/repo/-/merge_requests/42";
+    const repo = "C:/repo";
+    vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+    vi.mocked(forgeStatus).mockResolvedValue({
+      ...READY_GITHUB,
+      provider: "gitlab",
+      host: "git.test",
+    });
+    vi.mocked(listLocalPrs).mockResolvedValue([]);
+    vi.mocked(forgePrListPage).mockResolvedValue({
+      capped: false,
+      rows: [
+        {
+          number: 42,
+          url,
+          title: "Exact MR selection",
+          baseRefName: "main",
+          headRefName: "feature/source",
+          isDraft: false,
+          state: "OPEN",
+          author: { login: "alice" },
+          labels: [],
+          createdAt: "",
+          updatedAt: "2026-12-21T00:00:00Z",
+          headSha: "",
+        },
+      ],
+    });
+    try {
+      useUiStore.setState({
+        repoPath: repo,
+        repoName: "repo",
+        workDocuments: { documents: [], activeId: null },
+      });
+      renderPanel(true);
+      const clickRow = () =>
+        userEvent.click(screen.getByText("Exact MR selection"));
+      await screen.findByText("Exact MR selection");
+      await clickRow();
+      const assertExact = () => {
+        const s = useUiStore.getState();
+        expect(s.workDocuments.documents).toHaveLength(1);
+        expect(s.workDocuments.activeId).toBe(
+          JSON.stringify(["git.test", "group/sub/repo", 42]),
+        );
+        expect(s.workDocuments.documents[0]).toMatchObject({
+          host: "git.test",
+          repoFullName: "group/sub/repo",
+          number: 42,
+          repoPath: repo,
+          url,
+        });
+        expect(s.selectedPr).toEqual({ kind: "remote", id: "42" });
+      };
+      await waitFor(assertExact);
+      act(() =>
+        useUiStore
+          .getState()
+          .openRepo({ root: repo, name: "repo" }, { tab: "pulls" }),
+      );
+      await waitFor(() =>
+        expect(useUiStore.getState().workDocuments.activeId).toBe(
+          JSON.stringify(["repository", repo.toLowerCase()]),
+        ),
+      );
+      expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
+      await clickRow();
+      await waitFor(assertExact);
+    } finally {
+      cleanup();
+      useUiStore.setState(before);
+    }
+  });
+
   it("shows target branch and My Works status semantics in Repo Detail", async () => {
     const url = "https://git.test/group/repo/-/merge_requests/42";
     vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
@@ -526,4 +611,231 @@ describe("PullRequestsPanel (real panel)", () => {
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/Loading pull requests/)).toBeNull();
   });
+});
+
+describe("Repo Forge list navigation contracts", () => {
+  // Each actual panel mounts 100+ production rows and uses multiple real user
+  // events. On the busy CI shard the default 5s timed out mid-journey, allowing
+  // its late cleanup could remove the next test's DOM. Give these two integration
+  // journeys a bounded independent budget; never retry a dispatched action.
+  const journeyTimeout = 20_000;
+  const renderTimeout = { timeout: 4_000 };
+  const repo = "C:/repo";
+  const host = "git.test";
+  const slug = "group/sub/repo";
+  const row = (number: number, state: string): IssueInfo => ({
+    number,
+    title: `${state} Item ${number}`,
+    state,
+    url: `https://${host}/${slug}/-/issues/${number}`,
+    author: { login: "fixture-user" },
+    labels: [{ name: "frontend" }],
+    createdAt: "",
+    updatedAt: "2026-12-21T00:00:00Z",
+  });
+  const mr = (number: number, state: string): PrInfo => ({
+    ...row(number, state),
+    url: `https://${host}/${slug}/-/merge_requests/${number}`,
+    baseRefName: "main",
+    headRefName: "feature/source",
+    isDraft: false,
+    headSha: "",
+  });
+  const setup = (kind: "issues" | "pulls") => {
+    vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+    vi.mocked(forgeStatus).mockResolvedValue({
+      ...READY_GITHUB,
+      host,
+      repo: slug,
+      provider: "gitlab",
+      implemented: { pullRequests: true, issues: true } as ForgeImplemented,
+    });
+    vi.mocked(listLocalPrs).mockResolvedValue([]);
+    useUiStore.setState({
+      repoPath: repo,
+      repoName: "repo",
+      repoTab: kind,
+      workDocuments: { documents: [], activeId: null },
+      selectedIssue: null,
+      selectedPr: null,
+    });
+  };
+  it(
+    "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR",
+    async () => {
+      const before = useUiStore.getState();
+      const user = userEvent.setup();
+      setup("pulls");
+      vi.mocked(forgePrListPage).mockClear();
+      vi.mocked(forgePrListPage).mockImplementation(
+        async (_repo, state, limit) => ({
+          capped: false,
+          rows:
+            state === "open"
+              ? Array.from({ length: Math.min(limit ?? 100, 101) }, (_, i) =>
+                  mr(i + 1, "OPEN"),
+                )
+              : [mr(301, state === "merged" ? "MERGED" : "CLOSED")],
+        }),
+      );
+      try {
+        renderPanel(true);
+        await screen.findByText("OPEN Item 100", {}, renderTimeout);
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          100,
+          "origin",
+          null,
+        );
+        const loadMore = await screen.findByRole(
+          "button",
+          { name: /Load 100 more/ },
+          renderTimeout,
+        );
+        expect(loadMore).toBeEnabled();
+        await user.click(loadMore);
+        await screen.findByText("OPEN Item 101", {}, renderTimeout);
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          200,
+          "origin",
+          null,
+        );
+        expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
+        expect(
+          screen.queryByRole("button", { name: /Load 100 more/ }),
+        ).toBeNull();
+        const search = screen.getByPlaceholderText(
+          "Search by title, #, author, or label",
+        );
+        await user.type(search, "OPEN Item 101");
+        await waitFor(() => {
+          expect(search).toHaveValue("OPEN Item 101");
+          expect(screen.queryByText("OPEN Item 100")).toBeNull();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.clear(search);
+        await waitFor(() => {
+          expect(search).toHaveValue("");
+          expect(screen.getByText("OPEN Item 100")).toBeVisible();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.click(screen.getByRole("button", { name: "Merged" }));
+        await screen.findByText("MERGED Item 301", {}, renderTimeout);
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "merged",
+          100,
+          "origin",
+          null,
+        );
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        await user.click(screen.getByText("MERGED Item 301"));
+        expect(useUiStore.getState().workDocuments.documents[0]).toMatchObject({
+          host,
+          repoFullName: slug,
+          number: 301,
+          repoPath: repo,
+          url: mr(301, "MERGED").url,
+        });
+      } finally {
+        cleanup();
+        useUiStore.setState(before);
+      }
+    },
+    journeyTimeout,
+  );
+  it(
+    "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue",
+    async () => {
+      const before = useUiStore.getState();
+      const user = userEvent.setup();
+      setup("issues");
+      vi.mocked(forgeIssueList).mockClear();
+      vi.mocked(forgeIssueList).mockImplementation(
+        async (_repo, state, limit) =>
+          state === "open"
+            ? Array.from({ length: Math.min(limit ?? 100, 101) }, (_, i) =>
+                row(i + 1, "OPEN"),
+              )
+            : [row(401, "CLOSED")],
+      );
+      try {
+        const client = new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        });
+        render(
+          <QueryClientProvider client={client}>
+            <IssuesPanel repoPath={repo} />
+          </QueryClientProvider>,
+        );
+        await screen.findByText("OPEN Item 100", {}, renderTimeout);
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          100,
+          "origin",
+          null,
+        );
+        const loadMore = await screen.findByRole(
+          "button",
+          { name: /Load 100 more/ },
+          renderTimeout,
+        );
+        expect(loadMore).toBeEnabled();
+        await user.click(loadMore);
+        await screen.findByText("OPEN Item 101", {}, renderTimeout);
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          200,
+          "origin",
+          null,
+        );
+        expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
+        expect(
+          screen.queryByRole("button", { name: /Load 100 more/ }),
+        ).toBeNull();
+        const search = screen.getByPlaceholderText(
+          "Search by title, #, author, or label",
+        );
+        await user.type(search, "OPEN Item 101");
+        await waitFor(() => {
+          expect(search).toHaveValue("OPEN Item 101");
+          expect(screen.queryByText("OPEN Item 100")).toBeNull();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.clear(search);
+        await waitFor(() => {
+          expect(search).toHaveValue("");
+          expect(screen.getByText("OPEN Item 100")).toBeVisible();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.click(screen.getByRole("button", { name: "Closed" }));
+        await screen.findByText("CLOSED Item 401", {}, renderTimeout);
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "closed",
+          100,
+          "origin",
+          null,
+        );
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        await user.click(screen.getByText("CLOSED Item 401"));
+        expect(useUiStore.getState().selectedIssue).toEqual({
+          kind: "remote",
+          id: "401",
+        });
+        expect(useUiStore.getState().repoPath).toBe(repo);
+      } finally {
+        cleanup();
+        useUiStore.setState(before);
+      }
+    },
+    journeyTimeout,
+  );
 });

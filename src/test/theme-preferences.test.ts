@@ -13,6 +13,7 @@ import {
   type ThemePreferences,
   WHITE_WORKSPACE_THEMES,
 } from "@/lib/theme";
+import { FULL_THEME_MATRIX } from "../../test/theme-surface-probe.mjs";
 
 const scheme = vi.hoisted(() => ({
   matches: false,
@@ -52,6 +53,10 @@ describe("GitEverything themes", () => {
     expect(LIGHT_THEMES).toHaveLength(20);
     expect(DARK_THEMES).toHaveLength(10);
     expect(new Set(THEME_ORDER).size).toBe(31);
+    // Every actual preset must be present in the fixed renderer sweep.
+    expect(FULL_THEME_MATRIX).toEqual(
+      THEME_ORDER.filter((theme) => theme !== "system"),
+    );
     expect(nextTheme("ink-gray-dark")).toBe("system");
   });
 

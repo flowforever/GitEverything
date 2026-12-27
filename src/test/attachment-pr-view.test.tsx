@@ -1211,6 +1211,98 @@ describe("RemotePrView header disclosure", () => {
     expect(screen.getByRole("group", { name: "Assignees" })).toBeVisible();
   });
 
+  it("shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response", async () => {
+    const first = deferred<PrDetails>();
+    const retry = deferred<PrDetails>();
+    vi.mocked(forgePrView).mockReset();
+    vi.mocked(forgePrView)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(retry.promise);
+    mount();
+    await screen.findByRole("navigation", { name: "Review sections" });
+    expect(
+      document.querySelector('[data-review-loading-section="conversation"]'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Merge request seven")).not.toBeInTheDocument();
+    await act(async () =>
+      first.reject(new Error("Fixture remote unavailable")),
+    );
+    const retryButton = await screen.findByRole("button", { name: "Retry" });
+    expect(retryButton).toBeEnabled();
+    expect(screen.queryByText("Merge request seven")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-review-loading-section]")).toBeNull();
+    await userEvent.click(retryButton);
+    await waitFor(() =>
+      expect(vi.mocked(forgePrView)).toHaveBeenCalledTimes(2),
+    );
+    expect(
+      document.querySelector('[data-review-loading-section="conversation"]'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Merge request seven")).not.toBeInTheDocument();
+    await act(async () => retry.resolve(pr()));
+    expect(await screen.findByText("Merge request seven")).toBeVisible();
+    expect(document.querySelector("[data-review-loading-section]")).toBeNull();
+    expect(screen.getByRole("group", { name: "Assignees" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never paints a slow superseded MR response over the newer exact selected MR after its content is visible", async () => {
+    const older = deferred<PrDetails>();
+    const newer = deferred<PrDetails>();
+    const details = (number: number) => ({
+      ...pr(),
+      id: "PR_" + number,
+      number,
+      title: "Exact MR " + number,
+      body: "Distinct body " + number,
+      headRefName: "fixture-branch-" + number,
+      url: "https://gitlab.com/owner/repo/-/merge_requests/" + number,
+    });
+    vi.mocked(forgePrView).mockImplementation(async (_repo, number) =>
+      number === 8
+        ? older.promise
+        : number === 9
+          ? newer.promise
+          : details(number),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const tree = (number: number) => (
+      <QueryClientProvider client={client}>
+        <RemotePrView repoPath={REPO} number={number} />
+      </QueryClientProvider>
+    );
+    const view = render(tree(7));
+    await screen.findByText("Exact MR 7");
+    view.rerender(tree(8));
+    await waitFor(() =>
+      expect(vi.mocked(forgePrView).mock.calls.some(([, n]) => n === 8)).toBe(
+        true,
+      ),
+    );
+    view.rerender(tree(9));
+    await waitFor(() =>
+      expect(vi.mocked(forgePrView).mock.calls.some(([, n]) => n === 9)).toBe(
+        true,
+      ),
+    );
+    await act(async () => newer.resolve(details(9)));
+    expect(await screen.findByText("Exact MR 9")).toBeVisible();
+    await act(async () => older.resolve(details(8)));
+    await waitFor(() => expect(screen.getByText("Exact MR 9")).toBeVisible());
+    expect(screen.queryByText("Exact MR 8")).not.toBeInTheDocument();
+    expect(screen.queryByText("Distinct body 8")).not.toBeInTheDocument();
+    expect(screen.queryByText("Exact MR 7")).not.toBeInTheDocument();
+    expect(screen.getByText("Distinct body 9")).toBeVisible();
+    expect(document.querySelector("[data-review-loading-section]")).toBeNull();
+  });
+
   it("keeps the same stack expanded but starts another stack collapsed", async () => {
     const members = [7, 8].map((number, index) => ({
       number,
@@ -1355,6 +1447,89 @@ describe("RemotePrView header disclosure", () => {
     } finally {
       act(() => useUiStore.setState(saved, true));
     }
+  });
+
+  it("renders exact MR description author participants labels and formal approvals without confusing known failure and empty checks", async () => {
+    const user = (label: string) => ({
+      id: label,
+      label,
+      avatarUrl: "",
+      isBot: false,
+    });
+    vi.mocked(forgePrView).mockResolvedValue({
+      ...pr(),
+      body: "## Synthetic metadata overview",
+      author: "author.fixture",
+      headRefName: "feat/source-exact",
+      baseRefName: "release/target-exact",
+      assignees: [user("assignee.fixture")],
+      reviewers: [user("reviewer.fixture")],
+      labels: [{ id: "11", name: "fixture-review", color: "4061a0" }],
+      checks: [{ name: "Synthetic failing test", status: "failure" }],
+    });
+    vi.mocked(forgePrApprovals).mockResolvedValue({
+      viewerHasApproved: false,
+      approvedBy: ["reviewer.fixture"],
+      approvalsRequired: 2,
+      approvalsLeft: 1,
+      viewerRequestedChanges: false,
+    });
+    mount();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Synthetic metadata overview",
+      }),
+    ).toBeVisible();
+    expect(
+      document.querySelector(".review-workbench-nav-author"),
+    ).toHaveTextContent("author.fixture");
+    expect(screen.getAllByTitle("feat/source-exact")[0]).toBeVisible();
+    expect(screen.getAllByTitle("release/target-exact")[0]).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Assignees" })).getByText(
+        /assignee\.fixture/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Reviewers" })).getByText(
+        /reviewer\.fixture/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Labels" })).getByText(
+        "fixture-review",
+      ),
+    ).toBeVisible();
+    expect(await screen.findByText("1 of 2 approvals")).toBeVisible();
+    const pipeline = screen.getByRole("group", { name: "Pipeline Status" });
+    expect(within(pipeline).getByText(/1 failed/i)).toBeVisible();
+    expect(within(pipeline).queryByText("No checks")).toBeNull();
+    expect(within(pipeline).queryByText(/passed/i)).toBeNull();
+  });
+
+  it("discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty", async () => {
+    vi.mocked(forgePrView).mockResolvedValue({
+      ...pr(),
+      checks: [],
+      checksUnknown: true,
+      reviewersUnknown: true,
+    });
+    vi.mocked(forgePrApprovals).mockRejectedValueOnce(
+      new Error("synthetic approval read refused"),
+    );
+    mount();
+    await screen.findByRole("heading", { name: "Merge request seven" });
+    const pipeline = screen.getByRole("group", { name: "Pipeline Status" });
+    expect(within(pipeline).getByText("Unknown")).toBeVisible();
+    expect(within(pipeline).queryByText("No checks")).toBeNull();
+    expect(within(pipeline).queryByText(/passed/i)).toBeNull();
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    await waitFor(() =>
+      expect(approve).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(approve).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByText(/of .* approvals/)).toBeNull();
+    expect(screen.getByText(/Couldn't fully load review status/)).toBeVisible();
   });
 
   it("opens checks from the standalone pipeline status row", async () => {

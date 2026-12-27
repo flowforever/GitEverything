@@ -396,19 +396,19 @@ describe("read-only MR source", () => {
     },
   );
 
-  it.each([new Uint8Array([65, 0, 66]), new Uint8Array([0xff, 0xfe, 0x41])])(
-    "treats NUL or invalid UTF-8 bytes as binary despite a null MIME",
-    async (bytes) => {
-      readFile.mockResolvedValueOnce(fileBytes(bytes));
-      const view = mountSource();
+  it.each([
+    { kind: "NUL", bytes: new Uint8Array([65, 0, 66]) },
+    { kind: "invalid UTF-8", bytes: new Uint8Array([0xff, 0xfe, 0x41]) },
+  ])("treats $kind bytes as binary despite a null MIME", async ({ bytes }) => {
+    readFile.mockResolvedValueOnce(fileBytes(bytes));
+    const view = mountSource();
 
-      expect(
-        await screen.findByText("Binary file — source preview unavailable."),
-      ).toBeVisible();
-      expect(screen.queryByRole("img")).toBeNull();
-      expect(view.settled()).toBe(true);
-    },
-  );
+    expect(
+      await screen.findByText("Binary file — source preview unavailable."),
+    ).toBeVisible();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(view.settled()).toBe(true);
+  });
 
   it("settles an oversized refusal without decoding its withheld bytes", async () => {
     readFile.mockResolvedValueOnce({

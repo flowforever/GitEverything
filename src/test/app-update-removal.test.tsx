@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { checkGitInstalled } from "@/lib/git/api";
 import { loadSettings } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -46,13 +47,9 @@ vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
   loadSettings: vi.fn(),
 }));
-vi.mock("@/lib/git/queries", async (original) => ({
-  ...(await original<typeof import("@/lib/git/queries")>()),
-  useGitInstalled: () => ({
-    isSuccess: true,
-    isPending: false,
-    isError: false,
-  }),
+vi.mock("@/lib/git/api", async (original) => ({
+  ...(await original<typeof import("@/lib/git/api")>()),
+  checkGitInstalled: vi.fn(),
 }));
 vi.mock("@/lib/git/queries/gitlab-work", () => ({
   useGitLabWorkBackground: () => undefined,
@@ -162,6 +159,12 @@ beforeEach(() => {
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   client.setQueryData(settingsKeys.settings, settings);
+  // Existing non-startup App tests begin after the successful local probe.
+  // Startup tests explicitly remove this seed and exercise the real hook.
+  client.setQueryData(["git-installed"], { version: "git version 2.47.1" });
+  vi.mocked(checkGitInstalled)
+    .mockReset()
+    .mockResolvedValue({ version: "git version 2.47.1" });
 });
 
 afterEach(() => {
@@ -189,6 +192,90 @@ async function openSettingsFromRepositories(
   );
   await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
 }
+
+describe("App fresh-profile startup contract", () => {
+  it("gates the real App until the offline local Git probe succeeds, retries explicitly, and remounts a fresh profile without duplicate probes or repository rows", async () => {
+    client.removeQueries({ queryKey: ["git-installed"] });
+    let rejectFirst!: (e: Error) => void;
+    let acceptRetry!: (value: { version: string }) => void;
+    vi.mocked(checkGitInstalled)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            acceptRetry = resolve;
+          }),
+      );
+    // Local Git must still be checked when the web/forge connection is offline.
+    onlineManager.setOnline(false);
+    const first = show();
+    await waitFor(() => expect(checkGitInstalled).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole("button", { name: "Open repository" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Git not found")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+    await act(async () => rejectFirst(new Error("Fixture git missing")));
+    expect(await screen.findByText("Git not found")).toBeVisible();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Open repository" }),
+    ).not.toBeInTheDocument();
+    expect(checkGitInstalled).toHaveBeenCalledTimes(1);
+    await userEvent.click(retry);
+    await waitFor(() => expect(checkGitInstalled).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Git not found")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open repository" }),
+    ).not.toBeInTheDocument();
+    await act(async () => acceptRetry({ version: "git version 2.47.1" }));
+    expect(await screen.findByText("No repositories yet.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Open repository" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clone" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+    expect(checkGitInstalled).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(true);
+    });
+    // Successful local probe is fresh for the runtime, including wake/reconnect.
+    expect(checkGitInstalled).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getAllByRole("button", { name: "Open repository" }),
+    ).toHaveLength(1);
+    first.unmount();
+
+    // Model the application restarting by creating a new QueryClient and
+    // empty runtime navigation state; OS process/single-instance is native.
+    const seed = client.getQueryData(settingsKeys.settings);
+    client.clear();
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    client.setQueryData(settingsKeys.settings, seed);
+    useUiStore.setState(useUiStore.getInitialState(), true);
+    useUiStore.setState({ view: "welcome" });
+    show();
+    await screen.findByText("No repositories yet.");
+    expect(checkGitInstalled).toHaveBeenCalledTimes(3);
+    expect(
+      screen.getAllByRole("button", { name: "Open repository" }),
+    ).toHaveLength(1);
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(useUiStore.getState().workDocuments.documents).toEqual([]);
+  });
+});
 
 describe("App Help entry", () => {
   it("opens User guide from the real repositories menu as a named retained workspace panel", async () => {

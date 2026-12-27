@@ -1,0 +1,61 @@
+name: E2E released macOS ARM smoke (non-admitting)
+# Optional released package diagnostic; no canonical jobs or Case admission.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/e2e-macos-arm-smoke.yml'
+      - 'scripts/e2e-packaged-macos-arm64-proof.py'
+      - 'scripts/e2e-packaged-macos-arm64-proof.test.py'
+      - 'scripts/e2e-packaged-macos-arm64-smoke.sh'
+      - 'test/e2e/packaged/macos-arm64-smoke.swift'
+permissions:
+  contents: read
+jobs:
+  packaged-macos-arm64-smoke:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare separate optional evidence
+        run: |
+          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-arm64-evidence" >> "$GITHUB_ENV"
+      - name: Verify exact public release and ARM64 smoke proof guards
+        run: |
+          mkdir "$GE_E2E_OUTPUT_DIR"
+          node --test scripts/e2e-packaged-download.test.mjs
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1
+          python -B scripts/e2e-packaged-signature-proof.test.py
+          python -B scripts/e2e-packaged-macos-arm64-proof.test.py
+          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+          node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
+          # Existing verifier requires the exact standard macOS evidence dirname.
+          # Use its canonical output folder for the cryptographic step only, then
+          # copy the proven immutable input reports into the separate ARM folder.
+          canonical="$RUNNER_TEMP/ge-packaged-macos-evidence"
+          mkdir "$canonical"
+          cp "$GE_E2E_OUTPUT_DIR/download.json" "$GE_E2E_OUTPUT_DIR/source-identity.json" "$canonical/"
+          GE_E2E_OUTPUT_DIR="$canonical" python -B scripts/e2e-packaged-signature-proof.py macos
+          cp "$canonical/updater-signature-verification.json" "$GE_E2E_OUTPUT_DIR/"
+      - name: Actual ARM64 released bundle window and normal exact exit
+        run: bash scripts/e2e-packaged-macos-arm64-smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-packaged-macos-arm64-smoke-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14

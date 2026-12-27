@@ -14,7 +14,15 @@ import {
   verifyGlassMove,
   verifyPopup,
 } from "../glass-motion-probe.mjs";
-import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import {
+  assertThemeGeometry,
+  DARK_MATRIX,
+  LIGHT_MATRIX,
+  neutralSurfaceProbe,
+  themeGeometryProbe,
+} from "../theme-surface-probe.mjs";
+import { verifyOpenCloneJourney } from "./open-clone-journey.mjs";
+import { verifyAutoScanJourney } from "./scan-journey.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -506,6 +514,164 @@ try {
     console.log("Watched queue and clipboard popup " + layout + " passed");
   }
 
+  // Verify the real Watched status switch and Add-only popup with a
+  // separate synthetic store. No real GitLab traffic is performed; the
+  // fixture records exact production state and URL request arguments.
+  {
+    const url =
+      fixture +
+      "?page=mywork&watch=1&watch-state-demo=1&docs=1&layout=vertical&dark=0";
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const button = (label) =>
+      `[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute("aria-label")===${JSON.stringify(label)}))`;
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!(${button("Watch MR")})`,
+        ),
+      "watch-state toolbar",
+    );
+    await evaluate(`${button("Watch MR")}.click()`);
+    const watchURL = (n) =>
+      "https://git.example.test/demo/" +
+      ([138, 142].includes(n) ? "orbit-ui" : "api-gateway") +
+      "/-/merge_requests/" +
+      n;
+    const expectRows = async (status, numbers, savedCount) => {
+      const expectedRows = numbers.map(watchURL).sort();
+      const expectedSaved = (
+        savedCount === 3 ? [138, 142, 96] : [138, 142, 96, 104]
+      )
+        .map(watchURL)
+        .sort();
+      try {
+        await until(
+          () =>
+            evaluate(
+              `(()=>{const rows=[...document.querySelectorAll("[data-my-work-url]")].map(n=>n.dataset.myWorkUrl).sort();const requests=JSON.parse(document.documentElement.dataset.fixtureWatchStatusRequests??"{}");const selected=[...document.querySelectorAll('[aria-pressed="true"]')].some(b=>b.textContent.trim().toLowerCase()===${JSON.stringify(status)});return !!document.querySelector("[data-watched-work]") && selected && JSON.stringify(rows)===${JSON.stringify(JSON.stringify(expectedRows))} && JSON.stringify((requests[${JSON.stringify(status)}]??[]).sort())===${JSON.stringify(JSON.stringify(expectedSaved))};})()`,
+            ),
+          "exact watch rows in " + status,
+        );
+      } catch (error) {
+        console.error(
+          "watch state diagnostics",
+          await evaluate(
+            `(()=>({requests:document.documentElement.dataset.fixtureWatchStatusRequests,rows:[...document.querySelectorAll("[data-my-work-url]")].map(n=>n.dataset.myWorkUrl),selected:[...document.querySelectorAll('[aria-pressed="true"]')].map(b=>b.textContent.trim()),body:document.body.innerText.slice(0,2000)}))()`,
+          ),
+        );
+        throw error;
+      }
+    };
+    await expectRows("open", [138], 3);
+    await evaluate(`${button("Merged")}.click()`);
+    await expectRows("merged", [142], 3);
+    await evaluate(`${button("Closed")}.click()`);
+    await expectRows("closed", [96], 3);
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      undefined,
+    );
+    const openAndVerify = async (candidate) => {
+      await evaluate(`${button("Add Watch")}.click()`);
+      await until(
+        () => evaluate(`!!(${button("Verify link")})`),
+        "watch state Add dialog",
+      );
+      await evaluate(
+        `window.dispatchEvent(new CustomEvent("fixture-set-watch-url",{detail:${JSON.stringify(candidate)}}));${button("Paste")}.click()`,
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('input[aria-label="Merge request URL"]').value===${JSON.stringify(candidate)}`,
+          ),
+        "state candidate paste",
+      );
+      await evaluate(`${button("Verify link")}.click()`);
+    };
+    await openAndVerify(
+      "https://git.example.test/demo/design-system/-/merge_requests/35",
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[data-slot="dialog-content"] [role="alert"]')?.textContent.includes("closed")`,
+        ),
+      "closed link explicitly rejected",
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      undefined,
+    );
+    await evaluate(`${button("Cancel")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+        ),
+      "closed link dialog dismissed",
+    );
+    await expectRows("closed", [96], 3);
+    await evaluate(`${button("Merged")}.click()`);
+    await expectRows("merged", [142], 3);
+    const candidate =
+      "https://git.example.test/demo/api-gateway/-/merge_requests/104";
+    await openAndVerify(candidate);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector("[data-watch-preview]")?.textContent.includes("Merged")`,
+        ),
+      "exact merged preview",
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      undefined,
+      "verify is read-only",
+    );
+    await evaluate(`${button("Watch MR")}.click()`);
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-slot="dialog-content"][data-open]')`,
+        ),
+      "merged watch confirmed",
+    );
+    await expectRows("merged", [104, 142], 4);
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      "1",
+    );
+    await send("Page.reload", {});
+    await until(
+      () => evaluate(`!!(${button("Watch MR")})`),
+      "reloaded watch state toolbar",
+    );
+    await evaluate(`${button("Watch MR")}.click()`);
+    await evaluate(`${button("Merged")}.click()`);
+    await expectRows("merged", [104, 142], 4);
+    await evaluate(`${button("Open")}.click()`);
+    await expectRows("open", [138], 4);
+    await evaluate(`${button("Closed")}.click()`);
+    await expectRows("closed", [96], 4);
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureWatchWrites"),
+      undefined,
+      "status changes and reload never rewrite settings",
+    );
+    evidence(
+      "GE-MY-005",
+      "watched-exact-status-closed-rejected-merged-persisted",
+      "vertical/light",
+    );
+  }
+
   // Motion uses the same real workspace tab controls in all three layouts.
   for (const [layout, dark, width, reduced] of [
     ["horizontal", false, 1440, false],
@@ -780,6 +946,15 @@ try {
       "rapid keyboard return",
     );
     assert.deepEqual(await geometry(), before);
+    evidence(
+      "GE-APP-007",
+      "workspace-glass-popover-dropdown-and-reduced-motion",
+      layout +
+        "/" +
+        (dark ? "dark" : "light") +
+        "/" +
+        (reduced ? "reduced" : "motion"),
+    );
   }
   await send("Emulation.setEmulatedMedia", { features: [] });
   // Record the real navigation transactions without replacing or skipping
@@ -1317,11 +1492,13 @@ try {
     "enter-linked",
     "shift-enter-main",
     "context-menu-main",
+    "security-hostile-alias",
   ]) {
     const url =
       fixture +
       "?page=repositories&layout=vertical&dark=0&folder-grid=1&repo-nav-demo=1&action=" +
-      action;
+      action +
+      (action === "security-hostile-alias" ? "&security-repo=1" : "");
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1440,
       height: 900,
@@ -1351,7 +1528,46 @@ try {
       ),
       main,
     );
-    if (action === "context-menu-main") {
+    if (action === "security-hostile-alias") {
+      const result = await evaluate(
+        `(()=>{const row=document.querySelector(${JSON.stringify(locator)});return {text:row.innerText,title:row.title,unsafe:!!row.querySelector('img[src="x"],script,[onerror]'),executed:document.documentElement.dataset.fixtureExecuted,calls:JSON.parse(document.documentElement.dataset.fixtureExternalActions||"[]")}})()`,
+      );
+      const alias =
+        '<img src=x onerror="document.documentElement.dataset.fixtureExecuted=1">';
+      assert.ok(
+        result.text.includes(alias),
+        "hostile alias not shown as literal text",
+      );
+      assert.equal(result.unsafe, false);
+      assert.equal(result.executed, undefined);
+      assert.deepEqual(result.calls, []);
+      assert.equal(
+        await evaluate(
+          `document.querySelector("[data-fixture-actual-repo-landing]")?.dataset.fixtureActualRepoLanding===${JSON.stringify(linked)}`,
+        ),
+        false,
+      );
+      const rect = await until(
+        () =>
+          evaluate(
+            `(()=>{const row=document.querySelector(${JSON.stringify(locator)});row.scrollIntoView({block:"center"});const r=row.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return row.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+          ),
+        "actual hostile alias repo click",
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+    } else if (action === "context-menu-main") {
       const rect = await evaluate(
         "(()=>{const r=document.activeElement.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()",
       );
@@ -1401,7 +1617,9 @@ try {
         modifiers,
       });
     }
-    const target = action === "enter-linked" ? linked : main;
+    const target = ["enter-linked", "security-hostile-alias"].includes(action)
+      ? linked
+      : main;
     const targetId = JSON.stringify(["repository", target]);
     const priorId = JSON.stringify(["repository", prior]);
     await until(
@@ -1417,7 +1635,23 @@ try {
         ),
       "actual selected precise checkout tab: " + target,
     );
-    evidence("GE-REP-005", "real-repo-grid-checkout-navigation", action);
+    if (action === "security-hostile-alias") {
+      assert.equal(
+        await evaluate("document.documentElement.dataset.fixtureExecuted"),
+        undefined,
+      );
+      assert.deepEqual(
+        await evaluate(
+          'JSON.parse(document.documentElement.dataset.fixtureExternalActions||"[]")',
+        ),
+        [],
+      );
+      evidence(
+        "GE-SEC-001",
+        "actual-hostile-repo-alias-text-exact-checkout-open",
+        "vertical/light",
+      );
+    } else evidence("GE-REP-005", "real-repo-grid-checkout-navigation", action);
   }
   // Same-name clone identity and Review default: actual My Work row click,
   // exact live-origin proof through synthetic local Git, real selected MR tab.
@@ -1524,6 +1758,235 @@ try {
     );
     evidence("GE-REP-007", "actual-mywork-review-clone-identity", mode);
   }
+  // Shared menu actions use the exact clone even when another clone has the
+  // same name. Native process launches are captured at the actual IPC boundary.
+  {
+    const url =
+      fixture +
+      "?page=repositories&layout=vertical&dark=0&folder-grid=1&review-identity-demo=automatic&repo-actions-demo=1";
+    const target = "/Fixture/chosen/repo",
+      first = "/Fixture/first/repo",
+      origin = JSON.stringify(["git.example.test", "team-a/shared/repo"]);
+    const cardExpr =
+      '[...document.querySelectorAll("[data-repo-path]")].find(n=>n.dataset.repoPath===' +
+      JSON.stringify(target) +
+      ")";
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Browser.grantPermissions", {
+      origin: new URL(url).origin,
+      permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+    });
+    await send("Page.navigate", { url });
+    await until(
+      () =>
+        evaluate(
+          'document.querySelectorAll(".repositories-grid-card").length===6',
+        ),
+      "repository menu action fixture",
+    );
+    async function action(label) {
+      const rect = await evaluate(
+        "(()=>{const card=" +
+          cardExpr +
+          ', b=[...card.querySelectorAll("button")].find(n=>n.getAttribute("aria-label")?.startsWith("Actions for "));b.scrollIntoView({block:"nearest"});const r=b.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()',
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      const item =
+        '[...document.querySelectorAll("[role=menuitem]")].find(n=>n.innerText.trim()===' +
+        JSON.stringify(label) +
+        ")";
+      await until(
+        () => evaluate("!!(" + item + ")"),
+        "exact repository menu item " + label,
+      );
+      await evaluate("(" + item + ").click()");
+      await until(
+        () => evaluate('!document.querySelector("[role=menu]")'),
+        "menu closed",
+      );
+    }
+    await action("Copy repo name");
+    await until(
+      async () => (await evaluate("navigator.clipboard.readText()")) === "repo",
+      "copy actual name",
+    );
+    await action("Copy repo path");
+    await until(
+      async () => (await evaluate("navigator.clipboard.readText()")) === target,
+      "copy exact chosen path",
+    );
+    await action("Open in terminal");
+    await action("Show in Explorer");
+    await action("Open in Visual Studio Code");
+    const calls = await evaluate(
+      'JSON.parse(document.documentElement.dataset.fixtureExternalActions||"[]")',
+    );
+    assert.deepEqual(calls, [
+      {
+        command: "open_in_terminal",
+        args: {
+          path: target,
+          terminal: "system",
+          program: null,
+          command: null,
+        },
+      },
+      { command: "open_with_default", args: { path: target } },
+      { command: "open_with_program", args: { program: "code", path: target } },
+    ]);
+    const saved = (predicate) =>
+      evaluate(
+        '(()=>{const s=JSON.parse(sessionStorage.getItem("fixture-repo-actions-settings-v1")||"null");return !!s && (' +
+          predicate +
+          ");})()",
+      );
+    await action("Use as default Review clone");
+    await until(
+      () =>
+        saved(
+          "s.recentRepos.filter(r=>r.reviewDefaultFor===" +
+            JSON.stringify(origin) +
+            ').map(r=>r.path).join(",")===' +
+            JSON.stringify(target),
+        ),
+      "chosen default saved",
+    );
+    await send("Page.navigate", { url: url + "&reload=default" });
+    await until(
+      () =>
+        evaluate(
+          "!!(" + cardExpr + ')?.querySelector(".repositories-review-default")',
+        ),
+      "chosen default after reload",
+    );
+    await action("Create alias…");
+    await until(
+      () => evaluate('!!document.querySelector("[role=dialog] input")'),
+      "actual alias dialog",
+    );
+    await evaluate('document.querySelector("[role=dialog] input").focus()');
+    await send("Input.insertText", { text: "review-secondary" });
+    await evaluate(
+      '[...document.querySelectorAll("[role=dialog] button")].find(n=>n.textContent.trim()==="Save").click()',
+    );
+    await until(
+      () =>
+        saved(
+          "s.recentRepos.find(r=>r.path===" +
+            JSON.stringify(target) +
+            ')?.alias==="review-secondary" && !s.recentRepos.find(r=>r.path===' +
+            JSON.stringify(first) +
+            ")?.alias",
+        ),
+      "alias persisted only chosen clone",
+    );
+    await send("Page.navigate", { url: url + "&reload=alias" });
+    await until(
+      () =>
+        evaluate("(" + cardExpr + ')?.innerText.includes("review-secondary")'),
+      "alias survives reload",
+    );
+    await action("Copy repo name");
+    await until(
+      async () => (await evaluate("navigator.clipboard.readText()")) === "repo",
+      "copy actual name despite alias",
+    );
+    await action("Reset Review clone to automatic");
+    await until(
+      () =>
+        saved(
+          "!s.recentRepos.some(r=>r.reviewDefaultFor===" +
+            JSON.stringify(origin) +
+            ")",
+        ),
+      "default reset persisted",
+    );
+    await until(
+      () =>
+        evaluate(
+          '!![...document.querySelectorAll("[data-repo-path]")].find(n=>n.dataset.repoPath===' +
+            JSON.stringify(first) +
+            ')?.querySelector(".repositories-review-default")',
+        ),
+      "first clone implicit default",
+    );
+    await action("Change alias…");
+    await until(
+      () => evaluate('!!document.querySelector("[role=dialog] input")'),
+      "remove alias dialog",
+    );
+    await evaluate('document.querySelector("[role=dialog] input").focus()');
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "a",
+      code: "KeyA",
+      windowsVirtualKeyCode: 65,
+      modifiers: 2,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "a",
+      code: "KeyA",
+      windowsVirtualKeyCode: 65,
+      modifiers: 2,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Backspace",
+      code: "Backspace",
+      windowsVirtualKeyCode: 8,
+    });
+    await evaluate(
+      '[...document.querySelectorAll("[role=dialog] button")].find(n=>n.textContent.trim()==="Save").click()',
+    );
+    await until(
+      () =>
+        saved(
+          "!s.recentRepos.find(r=>r.path===" +
+            JSON.stringify(target) +
+            ")?.alias",
+        ),
+      "alias removed",
+    );
+    await evaluate('document.querySelector("[aria-label=List]").click()');
+    await until(
+      () => evaluate('!!document.querySelector(".repositories-table-heading")'),
+      "same menu in List",
+    );
+    await action("Copy repo path");
+    await until(
+      async () => (await evaluate("navigator.clipboard.readText()")) === target,
+      "exact List repo path",
+    );
+    evidence(
+      "GE-REP-006",
+      "actual-repository-menu-actions-and-settings",
+      "vertical/light",
+    );
+  }
   // My Works issue activation traverses the real store and issue panels,
   // with the selected issue deliberately absent from the first list page.
   for (const inList of [false, true]) {
@@ -1596,6 +2059,69 @@ try {
       inList ? "in-list" : "off-first-page",
     );
     console.log("My Works issue exact route " + JSON.stringify(result));
+  }
+  // A remote-only issue or a stale same-name origin must deliver only the
+  // exact URL to the synthetic opener. The fixture never launches a browser
+  // or touches a real remote, but observes the production plugin command.
+  for (const mode of ["remote-only", "wrong-host"]) {
+    const url =
+      fixture +
+      "?page=mywork&layout=vertical&issue-route=1&issue-fallback=" +
+      mode;
+    const exactUrl = "https://git.example.test/demo/orbit-ui/-/issues/807";
+    await send("Page.navigate", { url });
+    const selector = '[data-my-work-url$="/issues/807"]';
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && !!document.querySelector(${JSON.stringify(selector)})`,
+        ),
+      "fallback issue row",
+    );
+    const point = await evaluate(
+      `(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`,
+    );
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
+    await until(
+      () =>
+        evaluate(
+          `JSON.parse(document.documentElement.dataset.fixtureIssueOpenCalls??"[]").length===1`,
+        ),
+      "exact external opener request " + mode,
+    );
+    await waitForCompositor("issue fallback " + mode);
+    const result = await evaluate(
+      `(()=>({opens:JSON.parse(document.documentElement.dataset.fixtureIssueOpenCalls??"[]"),calls:JSON.parse(document.documentElement.dataset.fixtureIssueTransportCalls??"[]"),repoTabs:document.querySelectorAll('[data-document-kind="repository"]').length,stillInQueue:!!document.querySelector(${JSON.stringify(selector)}),issuePanel:!!document.querySelector('[data-fixture-issue-repository]')}))()`,
+    );
+    assert.equal(result.opens.length, 1);
+    assert.equal(result.opens[0].url, exactUrl);
+    assert.equal(result.repoTabs, 0);
+    assert.ok(
+      result.stillInQueue && !result.issuePanel,
+      JSON.stringify(result),
+    );
+    assert.ok(
+      !result.calls.some((c) =>
+        ["forge_clone", "forge_issue_view"].includes(c.command),
+      ),
+      JSON.stringify(result),
+    );
+    if (mode === "wrong-host")
+      assert.ok(
+        result.calls.some(
+          (c) =>
+            c.command === "repo_origin_path" &&
+            c.args.repoPath === "/Projects/orbit-ui",
+        ),
+        JSON.stringify(result),
+      );
+    evidence("GE-MY-004", "exact-issue-browser-fallback-without-clone", mode);
   }
   // Expanded Vertical uses the exact same queue hover popover as Compact.
   for (const [layout, dark] of [
@@ -1707,25 +2233,70 @@ try {
         ),
       "queue hover dismissed",
     );
-    await evaluate(
-      `document.querySelector('#work-tab-home').focus();document.querySelector('#work-tab-home').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));`,
+    const queueKey = async (key, code) => {
+      await send("Input.dispatchKeyEvent", {
+        type: key === "Enter" ? "keyDown" : "rawKeyDown",
+        ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}),
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+      });
+    };
+    const priorQueue = await evaluate(
+      `document.querySelector('select[aria-label="Work queues"]').value`,
     );
+    await evaluate("document.querySelector('#work-tab-home').focus()");
+    await queueKey("ArrowRight", 39);
     await until(
       () =>
         evaluate(
-          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')?.contains(document.activeElement)`,
         ),
-      "queue keyboard opened",
+      "actual keyboard menu focus",
     );
-    await evaluate(
-      `document.querySelector('[role="menu"][aria-label="Work queues"] [role="menuitemradio"]:last-child').click()`,
-    );
+    await queueKey("Escape", 27);
     await until(
       () =>
         evaluate(
-          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues"`,
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.activeElement?.id==="work-tab-home" && document.querySelector('#work-tab-home').getAttribute('aria-selected')==="true"`,
         ),
-      "queue selection applied",
+      "queue Escape restores exact anchor and does not switch tab",
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('select[aria-label="Work queues"]').value`,
+      ),
+      priorQueue,
+    );
+    await queueKey("ArrowRight", 39);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')?.contains(document.activeElement)`,
+        ),
+      "keyboard re-opened queue",
+    );
+    await queueKey("End", 35);
+    await until(
+      () =>
+        evaluate(
+          `document.activeElement===document.querySelector('[role="menu"][aria-label="Work queues"] [role="menuitemradio"]:last-child')`,
+        ),
+      "keyboard last queue",
+    );
+    await queueKey("Enter", 13);
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues" && document.querySelector('#work-tab-home').getAttribute('aria-selected')==="true"`,
+        ),
+      "queue selection applied without switching workspace tab",
     );
     evidence(
       "GE-APP-005",
@@ -2427,22 +2998,10 @@ try {
   // and Repositories in both layouts, alongside all other palettes.
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
-  const bases = [
-    "light",
-    "warm-paper",
-    "mist-blue",
-    "sage",
-    "soft-lavender",
-    "teal",
-    "indigo",
-    "amber",
-    "rose",
-    "ink-gray",
-  ];
   for (const [surface, layout, palettes] of [
-    ["repositories", "compact", [...bases, ...bases.map((t) => t + "-white")]],
+    ["repositories", "compact", LIGHT_MATRIX],
     ["repositories", "vertical", ["light", "light-white"]],
-    ["mywork", "compact", ["light", "light-white"]],
+    ["mywork", "compact", LIGHT_MATRIX],
     ["mywork", "vertical", ["light", "light-white"]],
   ]) {
     let baseline;
@@ -2485,6 +3044,16 @@ try {
           baseline,
           surface + " neutral chrome " + palette,
         );
+      assertThemeGeometry(
+        assert,
+        await evaluate(themeGeometryProbe(selectors, palette)),
+        palette,
+      );
+      evidence(
+        "GE-APP-007",
+        "desktop-rendered-theme-neutral-contrast-geometry",
+        surface + "/" + layout + "/" + palette,
+      );
       if (themeShots && palette === "light-white") {
         const screenshot = await send("Page.captureScreenshot", {
           format: "png",
@@ -2501,18 +3070,7 @@ try {
   const darkAuditDir = process.env.GE_DARK_AUDIT_DIR;
   {
     if (darkAuditDir) await mkdir(darkAuditDir, { recursive: true });
-    const palettes = [
-      "dark",
-      "slate",
-      "warm-graphite",
-      "deep-ocean",
-      "smoked-violet",
-      "teal-dark",
-      "indigo-dark",
-      "amber-dark",
-      "rose-dark",
-      "ink-gray-dark",
-    ];
+    const palettes = DARK_MATRIX;
     for (const surface of ["mywork", "repositories"]) {
       for (const [layout, themes] of [
         ["compact", palettes],
@@ -2561,6 +3119,27 @@ try {
               baseline,
               surface + " neutral dark chrome " + palette,
             );
+          assertThemeGeometry(
+            assert,
+            await evaluate(
+              themeGeometryProbe(
+                [
+                  ".work-titlebar-tabs",
+                  ".gd-desktop-content",
+                  surface === "repositories"
+                    ? ".repositories-group"
+                    : ".work-repo-heading",
+                ],
+                palette,
+              ),
+            ),
+            palette,
+          );
+          evidence(
+            "GE-APP-007",
+            "desktop-rendered-theme-neutral-contrast-geometry",
+            surface + "/" + layout + "/" + palette,
+          );
           if (darkAuditDir) {
             const shot = await send("Page.captureScreenshot", {
               format: "png",
@@ -2817,6 +3396,8 @@ try {
       evidence("GE-REP-003", "search-geometry-stable-on-type-clear", layout);
     console.log("Workspace loading " + page + "/" + layout + " passed");
   }
+  await verifyAutoScanJourney({ fixture, send, evaluate, until, evidence });
+  await verifyOpenCloneJourney({ fixture, send, evaluate, until, evidence });
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
   if (docsDir) {
     await mkdir(docsDir, { recursive: true });

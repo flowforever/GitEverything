@@ -171,8 +171,26 @@ describe("full file comparison loading and identical versions", () => {
         expect(rendered).toHaveTextContent("Directory integration"),
       );
 
-      expect(rendered.querySelectorAll("tr[data-line]").length).toBeGreaterThan(
-        0,
+      const rows = [...rendered.querySelectorAll("tr[data-line]")];
+      expect(rows).toHaveLength(3);
+      expect(
+        rows.map(
+          (row) =>
+            row.querySelector(
+              ".diff-line-content-raw [data-template], .diff-line-syntax-raw [data-template]",
+            )?.textContent,
+        ),
+      ).toEqual([
+        "export default {",
+        '  title: "Directory integration",',
+        "};",
+      ]);
+      expect(comparison).toHaveBeenCalledExactlyOnceWith(
+        REPO,
+        7,
+        HEAD,
+        PATH,
+        "origin",
       );
       expect(
         rendered.querySelector('[data-operator="+"], [data-operator="-"]'),

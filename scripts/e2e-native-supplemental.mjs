@@ -1,0 +1,124 @@
+// Supplemental native tests run in their own discarded Linux job and profile.
+// A marker requires a real WebKit/OS or real Tauri IPC interaction. No marker
+// from this dispatcher alone is a pass, and "agent" uses a synthetic local CLI.
+import assert from "node:assert/strict";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import path from "node:path";
+
+export const NATIVE_SCENARIOS = Object.freeze([
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate",
+]);
+export function validateNativeScenario(value) {
+  assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
+  return value;
+}
+export function checkIsolationEvidence(e, { root, uid, namespace, mountNamespace, interfaces }) {
+  assert.equal(e.fixtureRoot, root);
+  assert.equal(e.schemaVersion,1);
+  assert.equal(e.uid, uid);
+  assert.equal(e.capabilitiesDropped,true);
+  assert.equal(e.noNewPrivileges,true);
+  assert.deepEqual(e.supplementaryGroups,[]);
+  assert.ok(Number.isSafeInteger(uid) && uid > 0, "Native fixture must run unprivileged");
+  assert.match(e.parentNetns, /^net:\[\d+\]$/);
+  assert.match(e.privateNetns, /^net:\[\d+\]$/);
+  assert.notEqual(e.parentNetns, e.privateNetns, "Network namespace not isolated");
+  assert.equal(e.privateNetns, namespace);
+  assert.match(e.parentMountns,/^mnt:\[\d+\]$/);
+  assert.match(e.privateMountns,/^mnt:\[\d+\]$/);
+  assert.notEqual(e.parentMountns,e.privateMountns);
+  assert.equal(e.privateMountns,mountNamespace);
+  assert.equal(e.credentialEnvironmentAllowlistOnly,true);
+  assert.equal(e.freshGhConfig,true);
+  assert.equal(e.freshGlabConfig,true);
+  assert.deepEqual(interfaces, ["lo"], "Only loopback interface allowed");
+  assert.equal(e.loopbackOnly, true);
+  assert.equal(e.noNonLoopbackRoutes, true);
+  assert.equal(e.defaultRoute,false);
+  assert.deepEqual(e.networkBefore.interfaces,["lo"]);
+  assert.equal(e.networkBefore.nonLoopbackRoutes,0);
+  assert.equal(e.networkBefore.defaultRoute,false);
+}
+export function assertSupplementalIsolation(env = process.env) {
+  assert.equal(process.platform, "linux");
+  assert.equal(env.GITHUB_ACTIONS, "true");
+  assert.equal(env.RUNNER_OS, "Linux");
+  assert.equal(env.GE_NATIVE_NETWORK_ISOLATED, "1");
+  const root=realpathSync(env.GE_NATIVE_DIR);
+  assert.equal(path.dirname(root),realpathSync(env.RUNNER_TEMP));
+  assert.match(path.basename(root), /^ge-native-e2e\.[a-zA-Z0-9]+$/);
+  assert.equal(env.HOME,path.join(root,"home"));
+  assert.equal(env.XDG_DATA_HOME,path.join(root,"data"));
+  assert.equal(env.GH_CONFIG_DIR,path.join(root,"gh-config"));
+  assert.equal(realpathSync(env.GH_CONFIG_DIR),env.GH_CONFIG_DIR);
+  for (const token of ["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","GITLAB_TOKEN","GLAB_TOKEN"]) {
+    assert.equal(env[token], undefined, "Inherited authentication environment is not allowed");
+  }
+  const file=path.join(root,"network-isolation.json");
+  assert.ok(lstatSync(file).isFile() && !lstatSync(file).isSymbolicLink());
+  assert.equal(realpathSync(file),file);
+  const evidence=JSON.parse(readFileSync(file,"utf8"));
+  const status=readFileSync("/proc/self/status","utf8");
+  for(const capability of ["CapInh","CapPrm","CapEff","CapBnd","CapAmb"]) assert.match(status,new RegExp("^"+capability+":\\s+0+$","m"),"supplemental process has capabilities: "+capability);
+  assert.match(status,/^NoNewPrivs:\s+1$/m);
+  assert.equal(evidence.sourceSha,env.GITHUB_SHA);
+  assert.equal(String(evidence.githubRunId),String(env.GITHUB_RUN_ID));
+  assert.equal(evidence.scenario,env.GE_NATIVE_SCENARIO);
+  assert.equal(evidence.result,"running");
+  checkIsolationEvidence(evidence,{root,uid:process.getuid(),namespace:readlinkSync("/proc/self/ns/net"),mountNamespace:readlinkSync("/proc/self/ns/mnt"),interfaces:readdirSync("/sys/class/net").sort()});
+  return evidence;
+}
+export async function runNativeSupplemental(scenario,args) {
+  validateNativeScenario(scenario);
+  const isolation=assertSupplementalIsolation();
+  if (scenario==="preferences") {
+    const {testNativeAppPreferences}=await import("./e2e-native-app-preferences.mjs");
+    await testNativeAppPreferences(args);
+  } else if (scenario==="profile-restart") {
+    const {testNativeProfileRestart}=await import("./e2e-native-profile-restart.mjs");
+    await testNativeProfileRestart(args);
+  } else if (scenario==="clone") {
+    const {testNativeClone}=await import("./e2e-native-clone.mjs");
+    await testNativeClone(args);
+  } else if (scenario==="global-worktrees" || scenario==="stash-refusal" || scenario==="cross-repo-create" || scenario==="sync-failure") {
+    const {testNativeClone}=await import("./e2e-native-clone.mjs");
+    await testNativeClone(args);
+    if (scenario==="global-worktrees") {
+      const {testNativeGlobalWorktrees}=await import("./e2e-native-global-worktrees.mjs");
+      await testNativeGlobalWorktrees(args);
+    } else if (scenario==="cross-repo-create") {
+      const {testNativeCrossRepoCreate}=await import("./e2e-native-cross-repo-create.mjs");
+      await testNativeCrossRepoCreate(args);
+    } else if (scenario==="sync-failure") {
+      const {testNativeSyncFailure}=await import("./e2e-native-sync-failure.mjs");
+      await testNativeSyncFailure(args);
+    } else {
+      const {testNativeStashRefusal}=await import("./e2e-native-stash-refusal.mjs");
+      await testNativeStashRefusal(args);
+    }
+  } else if (scenario==="branch-gap" || scenario==="stash-pop-gap" || scenario==="picker-refusal") {
+    const {testNativeClone}=await import("./e2e-native-clone.mjs");
+    if (scenario==="picker-refusal") {
+      const {testNativePickerRefusal}=await import("./e2e-native-picker-refusal.mjs");
+      await testNativePickerRefusal(args);
+      await testNativeClone(args);
+    } else {
+      await testNativeClone(args);
+      const {testNativeBranchGap,testNativeTwoStashPop}=await import("./e2e-native-git-gap-gui.mjs");
+      await (scenario==="branch-gap"?testNativeBranchGap:testNativeTwoStashPop)(args);
+    }
+  } else if (scenario==="diff") {
+    const {testNativeDiff}=await import("./e2e-native-diff.mjs");
+    await testNativeDiff(args);
+  } else if (scenario==="agent") {
+    const {testNativeAgentBridge}=await import("./e2e-native-agent-bridge.mjs");
+    await testNativeAgentBridge(args);
+  } else if (scenario==="agent-hook-candidate") {
+    const {testNativeAgentProgress}=await import("./e2e-native-agent-progress.mjs");
+    await testNativeAgentProgress(args);
+  } else if (scenario==="diagnostics") {
+    const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
+    await testNativeDiagnosticsPrivacy(args);
+  }
+  return isolation;
+}

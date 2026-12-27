@@ -347,17 +347,45 @@ describe("CreatePrDialog with an origin preset", () => {
     expect(aheadBases()).toEqual([ORIGIN_REF]);
   });
 
+  it("cancels an explicitly filled remote PR draft without any create call", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    renderDialog({
+      preset: ORIGIN_PRESET,
+      defaultBase: "feature-x",
+      onOpenChange,
+    });
+    await screen.findByText("1 commit to merge.");
+    await user.type(screen.getByLabelText("Title"), "Not submitted");
+    expect(forgePrCreate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(forgePrCreate).not.toHaveBeenCalled();
+  });
+
   it("submits the bare base", async () => {
     const user = userEvent.setup();
     renderDialog({ preset: ORIGIN_PRESET, defaultBase: "feature-x" });
     expect(await screen.findByText("1 commit to merge.")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Title"), "A title");
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "Exact body",
+    );
+    expect(forgePrCreate).not.toHaveBeenCalled();
     await user.click(
       screen.getByRole("button", { name: "Create pull request" }),
     );
     await waitFor(() => expect(forgePrCreate).toHaveBeenCalledTimes(1));
-    const [repo, base, head] = forgePrCreate.mock.calls[0] as unknown[];
-    expect([repo, base, head]).toEqual([REPO, "feature-x", "feat"]);
+    const call = forgePrCreate.mock.calls[0] as unknown[];
+    expect(call.slice(0, 5)).toEqual([
+      REPO,
+      "feature-x",
+      "feat",
+      "A title",
+      "Exact body",
+    ]);
+    expect(call[9]).toBe("origin");
   });
 
   it("opens on Fork, drops the ref when the base moves, and takes it back on return", async () => {

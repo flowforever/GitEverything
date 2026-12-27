@@ -255,6 +255,46 @@ describe("My works existing checkout discovery", () => {
     lastOpenedAt: OTHER.lastOpenedAt,
   });
 
+  it("opens and reuses the exact My Work MR document from its live verified checkout", async () => {
+    settings.recentRepos = [registeredCheckout()];
+    show(<MyWorkScreen />);
+    const row = await screen.findByText(ITEM.title);
+    const assertExact = () => {
+      const state = useUiStore.getState();
+      expect(state.workDocuments.documents).toHaveLength(1);
+      expect(state.workDocuments.activeId).toBe(
+        JSON.stringify([ITEM.host, ITEM.repoFullName, ITEM.number]),
+      );
+      expect(state.workDocuments.documents[0]).toMatchObject({
+        host: ITEM.host,
+        repoFullName: ITEM.repoFullName,
+        number: ITEM.number,
+        repoPath: ROOT,
+        url: ITEM.url,
+      });
+      expect(state.repoPath).toBe(ROOT);
+    };
+    fireEvent.click(row);
+    await waitFor(assertExact);
+    act(() => useUiStore.getState().openMyWork());
+    await waitFor(() =>
+      expect(useUiStore.getState().workDocuments.activeId).toBeNull(),
+    );
+    expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
+    fireEvent.click(row);
+    await waitFor(assertExact);
+    expect(
+      calls.some(
+        (c) => c.command === "repo_origin_path" && c.args?.repoPath === ROOT,
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) => c.command === "forge_clone" || c.command === "git_clone",
+      ),
+    ).toBe(false);
+  });
+
   it("waits for a registered checkout's live origin beyond the optional worktree budget", async () => {
     const pending = deferred<RepoOrigin>();
     originWait = pending.promise;

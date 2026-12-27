@@ -7,6 +7,8 @@ private display and D-Bus session.
 """
 import csv
 import io
+import importlib.util
+import pathlib
 import os
 import re
 import subprocess
@@ -15,12 +17,28 @@ import time
 
 import pyatspi
 
+_ocr_spec = importlib.util.spec_from_file_location("native_picker_ocr", pathlib.Path(__file__).with_name("e2e-native-picker-ocr.py"))
+assert _ocr_spec and _ocr_spec.loader
+_ocr = importlib.util.module_from_spec(_ocr_spec)
+_ocr_spec.loader.exec_module(_ocr)
+
 ROOT = os.environ.get("GE_NATIVE_DIR", "")
 REPO = os.environ.get("GE_NATIVE_REPO", "")
 assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("DISPLAY")
 assert ROOT and REPO == os.path.join(ROOT, "home", "FixtureCheckout")
 assert os.path.isdir(os.path.join(REPO, ".git"))
 assert os.environ.get("RUNNER_OS") == "Linux"
+MODE = os.environ.get("GE_NATIVE_PICKER_GAP_MODE", "")
+assert MODE in ("", "cancel", "invalid", "valid"), "Unknown isolated picker mode"
+if MODE:
+    assert os.environ.get("GE_NATIVE_NETWORK_ISOLATED") == "1"
+    assert os.environ.get("GE_NATIVE_SCENARIO") == "picker-refusal"
+    assert os.path.realpath(ROOT) == ROOT
+    if MODE == "invalid":
+        REPO = os.path.join(ROOT, "home", "FixtureNonRepository")
+        assert os.path.isdir(REPO) and os.path.realpath(REPO) == REPO
+        assert os.listdir(REPO) == ["sentinel.txt"]
+        assert not os.path.lexists(os.path.join(REPO, ".git"))
 
 def walk(node, depth=0):
     if depth > 14:
@@ -105,7 +123,7 @@ def exact_breadcrumb(dialog):
 
 def capture(name):
     # Bounded evidence of the actual isolated native desktop, not WebView-only.
-    output = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    output = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], (MODE + "-" if MODE else "") + name)
     subprocess.run(["import", "-window", "root", output], check=False, timeout=10)
 
 def key(*keys):
@@ -136,9 +154,15 @@ def window_geometry(window):
 def visible_text(window, label, name, region):
     # OCR the actual root screenshot; constrain all matches to the specific
     # current dialog and semantic region. Never click a stale relative point.
-    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], (MODE + "-" if MODE else "") + name)
     capture(name)
     x, y, w, h = window_geometry(window)
+    if label == "Home" and region == (0, 0, .13, .30):
+        # The exact sidebar bounds must be applied to OCR input, not just
+        # matched coordinates: full-screen OCR grouped the background Open
+        # button and Home into "AMO" on tenth's valid retry. Still require
+        # one high-confidence exact label and stable current window geometry.
+        return _ocr.sidebar_home(screenshot, (x, y, w, h), region)
     ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
                          capture_output=True, text=True, check=True, timeout=12)
     rows = list(csv.DictReader(io.StringIO(ocr.stdout), delimiter="\t"))
@@ -182,7 +206,11 @@ def keyboard_picker(window):
     # Navigate to the real folder first and require the actual new breadcrumb
     # before accepting. The previous screenshot showed the row still white
     # and Open enabled for Home; merely dismissing did not prove selection.
-    click_text(window, "Home", "native-picker-home.png", (0, 0, .25, .30))
+    # Recent may contain a lowercase "home" row in the main file table
+    # after the first successful picker. Restrict to the actual left sidebar
+    # (the captured ninth run showed sidebar Home at x149 and row home x299).
+    # Keep each exact OCR match unique; never take the first ambiguous match.
+    click_text(window, "Home", "native-picker-home.png", (0, 0, .13, .30))
     click_text(window, os.path.basename(REPO), "native-picker-checkout.png", (.14, .045, .99, .85), clicks=2)
     wait(lambda: visible_text(window, os.path.basename(REPO), "native-picker-breadcrumb.png", (.14, 0, .99, .06)),
          "exact fixture checkout breadcrumb after navigating into folder")
@@ -194,6 +222,11 @@ def keyboard_picker(window):
 try:
     window = wait(native_window, "unique visible native GTK X11 dialog")
     focus_window(window)
+    if MODE == "cancel":
+        click_text(window, "Cancel", "native-picker-cancel.png", (.45, .8, 1, 1))
+        wait(lambda: native_window() is None, "native picker dismissed by Cancel")
+        print("Native picker cancelled via visible native Cancel button", flush=True)
+        sys.exit(0)
     try:
         picker = wait(find_picker, "visible native GTK accessibility dialog", timeout=5)
     except RuntimeError:

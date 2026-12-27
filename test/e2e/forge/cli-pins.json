@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "platform": "linux-amd64",
+  "gh": {
+    "version": "2.94.0",
+    "release": "https://github.com/cli/cli/releases/tag/v2.94.0",
+    "packageUrl": "https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb",
+    "packageName": "gh_2.94.0_linux_amd64.deb",
+    "packageBytes": 14534768,
+    "packageSha256": "d4504b534417965f833a59b40a36e0138b24528658d721df15c5e8a14e51a944",
+    "path": "/opt/ge-e2e-forge-bin/gh",
+    "bytes": 40231074,
+    "sha256": "c2033c14259a3a3b7518a47535e57385a6d3faaba1759e9cf8c1c10dd21d3de9"
+  },
+  "glab": {
+    "version": "1.105.0",
+    "release": "https://gitlab.com/gitlab-org/cli/-/releases/v1.105.0",
+    "releaseCommit": "45c9976d3d33deb99f33410f8c4c919971b4c9cf",
+    "packageLinkId": 11851746,
+    "packageUrl": "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1%2E105%2E0_linux_amd64%2Edeb",
+    "packageName": "glab_1.105.0_linux_amd64.deb",
+    "packageBytes": 18089300,
+    "packageSha256": "7e548b59604e168e90ee756a2b93f134b5a653fd7b250ce2a88b6a060875a19a",
+    "path": "/opt/ge-e2e-forge-bin/glab",
+    "bytes": 51294370,
+    "sha256": "ad3139346a5212d2270ccd16f8ef2a6119407291e29008edefd783a1fb4c31d1"
+  }
+}

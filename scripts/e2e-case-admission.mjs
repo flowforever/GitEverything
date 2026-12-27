@@ -6,6 +6,69 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isTestOnlyDelta } from "./e2e-source-identity.mjs";
+import {
+  verifyWorkRendererCase,
+  WORK_CONTRACT_POLICIES,
+  WORK_RENDERER_POLICIES,
+} from "./e2e-work-layer-policy.mjs";
+
+import {
+  GIT_LAYER_CONTRACT_POLICIES,
+  GIT_LAYER_RENDERER_POLICIES,
+  verifyGitLayerContractCase,
+  verifyGitLayerRendererCase,
+} from "./e2e-git-layer-policy.mjs";
+
+import {
+  AI_INTEGRATION_CONTRACT_POLICIES,
+  AI_INTEGRATION_RENDERER_POLICIES,
+  verifyAiIntegrationContractCase,
+  verifyAiIntegrationRendererCase,
+} from "./e2e-ai-integration-layer-policy.mjs";
+
+import {
+  DIFF_LAYER_CONTRACT_POLICIES,
+  verifyDiffLayerContractCase,
+} from "./e2e-diff-layer-policy.mjs";
+
+import {
+  DIFF_RENDERER_POLICIES,
+  verifyDiffRendererCase,
+} from "./e2e-diff-renderer-policy.mjs";
+
+import {
+  APP_LAYER_CONTRACT_POLICIES,
+  APP_LAYER_RENDERER_POLICIES,
+  verifyAppLayerContractCase,
+  verifyAppLayerRendererCase,
+} from "./e2e-app-layer-policy.mjs";
+
+import {
+  MR_ENTRY_RENDERER_POLICIES,
+  verifyMrEntryRendererCase,
+} from "./e2e-mr-entry-layer-policy.mjs";
+
+import {
+  MR_METADATA_CONTRACT_POLICIES,
+  verifyMrMetadataContractCase,
+} from "./e2e-mr-metadata-contract-policy.mjs";
+
+import {git003ContractPolicy, verifyGit003ContractCase} from "./e2e-git-003-contract-policy.mjs";
+import {wt001ContractPolicy, verifyWt001ContractCase} from "./e2e-wt-001-contract-policy.mjs";
+
+import {isWindowsShellPackagedCase, verifyWindowsShellPackagedReport, verifyWindowsShellProducerBytes} from "./e2e-native-package-policy.mjs";
+
+import {nat007ContractPolicy, verifyNat007ContractCase, NAT007_BACKEND_NAMES} from "./e2e-nat-contract-policy.mjs";
+import {sec002ContractPolicy, verifySec002ContractCase, SEC002_BACKEND_NAMES} from "./e2e-sec002-contract-policy.mjs";
+import {sec001ContractPolicy, verifySec001ContractCase, SEC001_BACKEND_NAMES} from "./e2e-sec-contract-policy.mjs";
+import { NAT_RENDERER_POLICIES, verifyNatRendererCase } from "./e2e-nat-renderer-policy.mjs";
+import { sec001RendererPolicy, verifySec001RendererCase } from "./e2e-sec-renderer-policy.mjs";
+import { sec002RendererPolicy, verifySec002RendererCase } from "./e2e-privacy-renderer-policy.mjs";
+
+import {
+  nativeWorktreePolicy,
+  verifyNativeWorktreeAdmission,
+} from "./e2e-native-worktree-admission.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -175,6 +238,41 @@ export function verifyRendererRepoIdentityCase(report, platform) {
       "host",
       "namespace",
       "port",
+    ],
+  });
+}
+export function verifyRendererRepoActionsCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-REP-006", "desktop", {
+    "actual-repository-menu-actions-and-settings": ["vertical/light"],
+  });
+}
+export function verifyRendererMyWorkIssueCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-MY-004", "desktop", {
+    "exact-repository-issue-identity-and-visibility": [
+      "in-list",
+      "off-first-page",
+    ],
+    "exact-issue-browser-fallback-without-clone": ["remote-only", "wrong-host"],
+  });
+}
+export function verifyRendererWatchedMrCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-MY-005", "desktop", {
+    "watch-add-filter-reload-remove": ["vertical/light", "compact/dark"],
+    "watched-exact-status-closed-rejected-merged-persisted": ["vertical/light"],
+  });
+}
+export function verifyRendererMrLocalCase(report, platform) {
+  verifyRendererVariantMap(report, platform, "GE-MR-006", "review", {
+    "exact-local-staged-unstaged-remote-diff-isolation": [
+      "vertical/light",
+      "compact/light",
+      "compact/dark",
+    ],
+    "local-association-refuses-missing-ambiguous-stale": [
+      "missing",
+      "wrong-host",
+      "ambiguous",
+      "branch-switched",
     ],
   });
 }
@@ -424,11 +522,289 @@ const repoIdentityContract = [
 export function verifyContractRepoIdentityCase(report, platform) {
   verifyContractCase(report, platform, "GE-REP-007", repoIdentityContract);
 }
+const repoActionsContract = [
+  [
+    "src/test/repository-checkout-tools.test.tsx",
+    "runs the configured editor and terminal against the active worktree",
+  ],
+  [
+    "src/test/repository-checkout-tools.test.tsx",
+    "reveals the current worktree when no editor is configured",
+  ],
+  [
+    "src/test/repository-checkout-tools.test.tsx",
+    "uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned",
+  ],
+  [
+    "src/test/repo-list-reopen-rows.test.tsx",
+    "marks the implicit default and moves the badge when choosing another clone",
+  ],
+  [
+    "src/test/settings-written-publish.test.ts",
+    "keeps only one explicit clone per origin and preserves it across reopening",
+  ],
+  [
+    "src/test/settings-written-publish.test.ts",
+    "persists and clears display alias only for the exact same-name checkout",
+  ],
+  [
+    "src/test/clipboard-web-write.test.ts",
+    "writes the identical string through the web API",
+  ],
+  [
+    "src/test/clipboard-native-write.test.tsx",
+    "toasts its message on success only",
+  ],
+  [
+    "src/test/clipboard-native-write.test.tsx",
+    "rejects when the plugin rejects, without a web fallback",
+  ],
+];
+export function verifyContractRepoActionsCase(report, platform) {
+  verifyContractCase(report, platform, "GE-REP-006", repoActionsContract);
+}
+const myWorkIssueContract = [
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "opens a new Repo tab for the exact issue without probing MR branches",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "reuses an already-open matching Repo tab even when that checkout is absent from recents",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "uses the explicit default when there are multiple verified clones",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "refuses the same repo name on a different host and uses browser fallback without cloning",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "opens remote-only issues in the browser when no local checkout is known",
+  ],
+  [
+    "src/test/mywork-existing-checkout.test.tsx",
+    "a late origin proof cannot replace a newer issue selection",
+  ],
+];
+export function verifyContractMyWorkIssueCase(report, platform) {
+  verifyContractCase(report, platform, "GE-MY-004", myWorkIssueContract);
+}
+const mrLocalContract = [
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "requires explicit source identity and rejects malformed names",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "finds one exact linked branch across repeated repo paths",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    'rejects exact branch in a different source identity: {"path":"other/sub/source"}',
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    'rejects exact branch in a different source identity: {"path":"group/sub/target"}',
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    'rejects exact branch in a different source identity: {"authority":"git.example.test"}',
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    'rejects exact branch in a different source identity: {"host":"evil.example.test"}',
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    'rejects exact branch in a different source identity: {"provider":"github"}',
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "does not guess amongst distinct matching worktrees",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "deduplicates paths from multiple registered aliases",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "refuses main, detached and case-different branch rows",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "reports an unreadable source Worktree list without picking another",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "does not display stale status after a branch switch, deletion or replacement",
+  ],
+  [
+    "src/test/mr-local-worktree.test.ts",
+    "rejects a local branch with a conflicting tracking route",
+  ],
+];
+export function verifyContractMrLocalCase(report, platform) {
+  verifyContractCase(report, platform, "GE-MR-006", mrLocalContract);
+}
+const watchedMrContract = [
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "verifies first, saves only after explicit Watch and persists canonical URL after remount",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "refuses duplicate, closed, and failed links without a write",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "supports merged MR and actionable 100-watch limit",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "serializes add/remove and supports unwatch without a remote request",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "rechecks changed state at confirmation",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "persists a verified merged MR only after explicit confirmation and rechecks state",
+  ],
+  [
+    "src/test/mywork-watch-dialog.test.tsx",
+    "keeps resolver and settings errors inline and retries",
+  ],
+];
+const watchedMrBackend = [
+  "forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path",
+  "forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors",
+  "forge::gitlab_work::tests::watched_reads_filter_states_dedupe_targets_and_keep_normal_rows_on_failure",
+  "forge::gitlab_work::tests::watched_reads_validate_hosts_and_limit_requests_before_fetching",
+  "forge::gitlab_work::tests::watched_reads_use_bounded_concurrency",
+];
+export function verifyContractWatchedMrCase(report, platform) {
+  verifyContractCase(report, platform, "GE-MY-005", watchedMrContract);
+}
+// For this Case, a frontend mock cannot prove the native Forge adapter's
+// state/identity filtering. Require a separate actual Rust artifact run on
+// precisely the same source and workflow, never just a pass flag.
+export function verifyWatchedMrBackendProof(envelope) {
+  const caseId = envelope.caseId ?? "GE-MY-005";
+  assert.ok(["GE-MY-005", "GE-MY-006", "GE-MR-009", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003"].includes(caseId));
+  const backendNames =
+    caseId === "GE-MY-005"
+      ? watchedMrBackend
+      : caseId === "GE-MR-009" ? ["forge::gitlab_work::tests::mr_status_query_uses_validated_targets_and_parses_only_matching_results", "forge::gitlab_work::tests::partial_hosts_keep_items_and_all_failed_hosts_return_an_error", "forge::gitlab_work::tests::personal_mrs_include_assigned_reviewed_and_authored"]
+      : caseId === "GE-NAT-007" ? NAT007_BACKEND_NAMES : caseId === "GE-SEC-001" ? SEC001_BACKEND_NAMES : caseId === "GE-SEC-002" ? SEC002_BACKEND_NAMES : caseId === "GE-INT-003" ? [
+  "pty::tests::resolve_script_relative_path_joins_cwd",
+  "pty::tests::resolve_script_absolute_path_ignores_cwd",
+  "pty::tests::resolve_script_command_reports_existing_and_missing_file",
+  "pty::tests::task_interp_maps_every_key_the_frontend_offers",
+  "pty::tests::task_interp_rejects_unknown_keys",
+  "pty::tests::deno_prepends_run_then_the_file",
+  "pty::tests::powershell_runs_the_script_file_not_a_command_string",
+  "pty::tests::interpreters_pass_the_file_as_a_discrete_arg",
+  "research::tests::slug_neutralizes_path_traversal",
+  "research::tests::slug_rejects_all_unsafe",
+  "research::tests::subdir_defaults_and_accepts_nested_relative",
+  "research::tests::subdir_rejects_escape_and_absolute",
+  "agent::tests::claude_read_only_web_adds_web_tools_but_no_write_tools",
+  "agent::tests::codex_initial_turn_preserves_its_sandbox_and_stdin",
+  "agent::tests::opencode_permission_pins_deny_the_write_surface",
+  "agent::tests::opencode_session_env_pins_read_only_sessions",
+  "agent::tests::copilot_explicit_permissions_keep_denies_or_select_native_all_paths",
+] : caseId === "GE-INT-002" ? [
+  "browser_integration::tests::manifest_public_key_matches_allowlisted_origin",
+  "browser_integration::tests::frame_bounds_and_strict_schema",
+  "browser_integration::tests::defaults_enable_configured_hosts_only_and_preserve_disable_choices",
+  "browser_integration::tests::legacy_empty_defaults_only_on_explicit_install_and_nonempty_selection_survives",
+  "browser_integration::tests::extension_manifest_scopes_required_permissions_to_exact_configured_hosts",
+  "browser_integration::tests::exact_host_opt_in_and_canonical_identity",
+  "forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path",
+  "forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors",
+  "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link"
+] : [
+          "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link",
+          "forge::gitlab_work::tests::watch_suggestion_requires_exact_account_and_complete_roles",
+        ];
+  const b = envelope.backendProof;
+  assert.ok(
+    b &&
+      positive(b.runId) &&
+      positive(b.attempt) &&
+      positive(b.jobId) &&
+      positive(b.artifactId),
+  );
+  assert.equal(b.runId, envelope.runId);
+  if(["GE-MR-009","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"].includes(caseId)){assert.equal(envelope.level,"contract");assert.equal(envelope.platform,"linux");assert.equal(b.attempt,envelope.attempt);}
+  assert.notEqual(b.jobId, envelope.jobId);
+  assert.notEqual(b.artifactId, envelope.artifactId);
+  assert.equal(b.jobConclusion, "success");
+  assert.match(b.artifactSha256, digest);
+  assert.match(b.reportSha256, digest);
+  assert.equal(typeof b.reportText, "string");
+  assert.equal(
+    createHash("sha256").update(b.reportText, "utf8").digest("hex"),
+    b.reportSha256,
+  );
+  const report = JSON.parse(b.reportText);
+  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.layer, "backend-contract");
+  assert.equal(report.platform, "linux");
+  assert.equal(report.outcome, "subchecks-passed");
+  assert.equal(report.exitCode, 0);
+  assert.equal(report.githubRunId, String(envelope.runId));
+  assert.equal(report.sourceSha, envelope.testedSourceSha);
+  assert.equal(report.sourceTree, envelope.testedTree);
+  const identity = report.sourceIdentity;
+  assert.equal(identity?.sourceSha, envelope.testedSourceSha);
+  assert.equal(identity?.sourceTree, envelope.testedTree);
+  assert.equal(identity?.baselineSha, envelope.baselineSha);
+  assert.equal(identity?.baselineTree, envelope.baselineTree);
+  assert.equal(identity?.checkedBase, envelope.baselineSha);
+  assert.equal(identity?.productEquivalent, true);
+  assert.equal(identity?.sourceRelation, "exact-product-test-only-delta");
+  assert.deepEqual(identity?.nonTestChanges, []);
+  assert.match(report.logSha256, digest);
+  assert.ok(Array.isArray(report.summaries) && report.summaries.length > 0);
+  assert.ok(
+    report.summaries.every(
+      (s) =>
+        s.outcome === "ok" &&
+        s.failed === 0 &&
+        s.filtered === 0 &&
+        Number.isSafeInteger(s.passed) &&
+        s.passed >= 0,
+    ),
+  );
+  assert.ok(
+    report.summaries.reduce((n, s) => n + s.passed, 0) >= backendNames.length,
+  );
+  const cases = report.cases.filter((c) => c.id === caseId);
+  assert.equal(cases.length, 1);
+  assert.equal(cases[0].assertions.length, backendNames.length);
+  for (const name of backendNames) {
+    const actual = cases[0].assertions.filter((a) => a.name === name);
+    assert.equal(actual.length, 1);
+    assert.equal(actual[0].result, "passed");
+  }
+}
 export function verifyContractMarkdownCase(report, platform) {
   verifyContractCase(report, platform, "GE-DIF-009", markdownContract);
 }
 export function verifyContractGitCase(report, platform) {
   verifyContractCase(report, platform, "GE-GIT-001", gitContract);
+}
+export function verifyWorkContractCase(report, platform, id) {
+  assert.ok(
+    Object.hasOwn(WORK_CONTRACT_POLICIES, id),
+    "no complete contract policy",
+  );
+  verifyContractCase(report, platform, id, WORK_CONTRACT_POLICIES[id]);
 }
 function verifyContractCase(report, platform, id, expectedAssertions) {
   assert.equal(platform, "linux");
@@ -462,6 +838,69 @@ function verifyContractCase(report, platform, id, expectedAssertions) {
  * Validate raw report integrity and the landed, product-equivalent tree.
  */
 export function verifyCaseAdmission(c, result, baseline, root) {
+  const workRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(WORK_RENDERER_POLICIES, c.id);
+  const workContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(WORK_CONTRACT_POLICIES, c.id);
+
+  const mrMetadataContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(MR_METADATA_CONTRACT_POLICIES, c.id);
+  const mrEntryRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(MR_ENTRY_RENDERER_POLICIES, c.id);
+  const appLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(APP_LAYER_RENDERER_POLICIES, c.id);
+  const appLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, c.id);
+  const diffLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(DIFF_RENDERER_POLICIES, c.id);
+  const diffLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(DIFF_LAYER_CONTRACT_POLICIES, c.id);
+  const aiIntegrationRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(AI_INTEGRATION_RENDERER_POLICIES, c.id);
+  const aiIntegrationContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(AI_INTEGRATION_CONTRACT_POLICIES, c.id);
+  const gitLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(GIT_LAYER_RENDERER_POLICIES, c.id);
+  const gitLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, c.id);
+  const natContract=nat007ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const sec002Contract=sec002ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const secContract=sec001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const natRenderer = result.platform==="linux" && result.level==="renderer-e2e" && Object.hasOwn(NAT_RENDERER_POLICIES,c.id);
+  const secRenderer = sec001RendererPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const privacyRenderer = sec002RendererPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const git003Contract = git003ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const wt001Contract = wt001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const windowsShellPackaged = isWindowsShellPackagedCase(c.id,result.level,result.platform);
+  const nativeWorktree = nativeWorktreePolicy({
+    caseId: c.id,
+    level: result.level,
+    platform: result.platform,
+  });
   const nativeGit =
     c.id === "GE-GIT-001" &&
     result.level === "native" &&
@@ -514,8 +953,62 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     c.id === "GE-REP-007" &&
     result.level === "contract" &&
     result.platform === "linux";
+  const rendererRepoActions =
+    c.id === "GE-REP-006" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractRepoActions =
+    c.id === "GE-REP-006" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererMyWorkIssue =
+    c.id === "GE-MY-004" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractMyWorkIssue =
+    c.id === "GE-MY-004" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererWatchedMr =
+    c.id === "GE-MY-005" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractWatchedMr =
+    c.id === "GE-MY-005" &&
+    result.level === "contract" &&
+    result.platform === "linux";
+  const rendererMrLocal =
+    c.id === "GE-MR-006" &&
+    result.level === "renderer-e2e" &&
+    result.platform === "linux";
+  const contractMrLocal =
+    c.id === "GE-MR-006" &&
+    result.level === "contract" &&
+    result.platform === "linux";
   assert.ok(
-    nativeGit ||
+    workRenderer ||
+      workContract ||
+      mrMetadataContract ||
+      mrEntryRenderer ||
+      appLayerRenderer ||
+      appLayerContract ||
+      diffLayerContract ||
+      diffLayerRenderer ||
+      aiIntegrationRenderer ||
+      aiIntegrationContract ||
+      gitLayerRenderer ||
+      gitLayerContract ||
+      git003Contract ||
+      wt001Contract ||
+      windowsShellPackaged ||
+      nativeGit ||
+      natRenderer ||
+      secRenderer ||
+      privacyRenderer ||
+      natContract ||
+      sec002Contract ||
+      secContract ||
+      nativeWorktree ||
       rendererMarkdown ||
       contractMarkdown ||
       rendererGit ||
@@ -527,7 +1020,15 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       rendererRepoNavigation ||
       contractRepoNavigation ||
       rendererRepoIdentity ||
-      contractRepoIdentity,
+      contractRepoIdentity ||
+      rendererRepoActions ||
+      contractRepoActions ||
+      rendererMyWorkIssue ||
+      contractMyWorkIssue ||
+      rendererWatchedMr ||
+      contractWatchedMr ||
+      rendererMrLocal ||
+      contractMrLocal,
     "Full Case admission contract not implemented",
   );
   assert.equal(
@@ -538,9 +1039,13 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   assert.equal(typeof result.evidence_file, "string");
   assert.match(
     result.evidence_file,
-    nativeGit
+    nativeWorktree
+      ? /^docs\/quality\/baseline\/evidence\/GE-WT-00[12]\/native-linux-\d+\.json$/
+      : windowsShellPackaged
+      ? /^docs\/quality\/baseline\/evidence\/GE-NAT-001\/packaged-windows-\d+\.json$/
+      : nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-007)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-004|GE-NAT-005|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-009|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-004|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -579,22 +1084,27 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   const report = JSON.parse(envelope.reportText);
   assert.equal(report.githubRunId, String(envelope.runId));
   assert.equal(report.sourceSha, envelope.testedSourceSha);
-  assert.equal(report.sourceTree, envelope.testedTree);
+  // Actual PowerShell package report has a separate raw source-identity file;
+  // do not invent nested fields or reserialize the real report.
+  const sourceIdentity = windowsShellPackaged
+    ? verifyWindowsShellPackagedReport(envelope,report)
+    : report.sourceIdentity;
+  assert.equal(windowsShellPackaged ? sourceIdentity.sourceTree : report.sourceTree, envelope.testedTree);
   assert.match(envelope.headSha, SHA);
   assert.match(envelope.testedSourceSha, SHA);
   assert.match(envelope.testedTree, SHA);
   assert.match(envelope.landedSourceSha, SHA);
-  assert.equal(report.sourceIdentity?.sourceSha, report.sourceSha);
-  assert.equal(report.sourceIdentity?.sourceTree, report.sourceTree);
-  assert.equal(report.sourceIdentity?.baselineSha, baseline.merged_sha);
-  assert.equal(report.sourceIdentity?.baselineTree, baseline.tree);
-  assert.equal(report.sourceIdentity?.productEquivalent, true);
-  assert.equal(report.sourceIdentity?.checkedBase, baseline.merged_sha);
+  assert.equal(sourceIdentity?.sourceSha, report.sourceSha);
+  assert.equal(sourceIdentity?.sourceTree, envelope.testedTree);
+  assert.equal(sourceIdentity?.baselineSha, baseline.merged_sha);
+  assert.equal(sourceIdentity?.baselineTree, baseline.tree);
+  assert.equal(sourceIdentity?.productEquivalent, true);
+  assert.equal(sourceIdentity?.checkedBase, baseline.merged_sha);
   assert.equal(
-    report.sourceIdentity?.sourceRelation,
+    sourceIdentity?.sourceRelation,
     "exact-product-test-only-delta",
   );
-  assert.deepEqual(report.sourceIdentity?.nonTestChanges, []);
+  assert.deepEqual(sourceIdentity?.nonTestChanges, []);
   assert.equal(
     git(root, ["rev-parse", baseline.merged_sha + "^{tree}"]),
     baseline.tree,
@@ -621,7 +1131,35 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     .split("\0")
     .filter(Boolean);
   assert.ok(isTestOnlyDelta(paths), "Landed evidence contains product changes");
-  if (nativeGit) verifyNativeGitCase(report, result.platform);
+  if (windowsShellPackaged) {
+    verifyWindowsShellProducerBytes(root,envelope.landedSourceSha);
+  } else if (workRenderer || workContract) {
+    if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
+    else verifyWorkContractCase(report, result.platform, c.id);
+    if (c.id === "GE-MY-006" || (c.id === "GE-MR-009" && workContract)) verifyWatchedMrBackendProof(envelope);
+  } else if (mrMetadataContract) verifyMrMetadataContractCase(report, result.platform, c.id);
+  else if (mrEntryRenderer) verifyMrEntryRendererCase(report, result.platform, c.id);
+  else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
+  else if (appLayerContract) verifyAppLayerContractCase(report, result.platform, c.id);
+  else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);
+  else if (diffLayerRenderer) verifyDiffRendererCase(report, result.platform, c.id);
+  else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
+  else if (aiIntegrationContract) {
+    verifyAiIntegrationContractCase(report, result.platform, c.id);
+    if(["GE-INT-002", "GE-INT-003"].includes(c.id)) verifyWatchedMrBackendProof(envelope);
+  }
+  else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
+  else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
+  else if (git003Contract) verifyGit003ContractCase(report,result.platform,c.id);
+  else if (wt001Contract) verifyWt001ContractCase(report,result.platform,c.id);
+  else if (natContract) {verifyNat007ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
+  else if (sec002Contract) {verifySec002ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
+  else if (secContract) {verifySec001ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
+  else if (natRenderer) verifyNatRendererCase(report,result.platform,c.id);
+  else if (secRenderer) verifySec001RendererCase(report,result.platform,c.id);
+  else if (privacyRenderer) verifySec002RendererCase(report,result.platform,c.id);
+  else if (nativeWorktree) verifyNativeWorktreeAdmission(envelope, report, root);
+  else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)
     verifyRendererMarkdownCase(report, result.platform);
   else if (contractMarkdown)
@@ -642,6 +1180,23 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     verifyContractRepoNavigationCase(report, result.platform);
   else if (rendererRepoIdentity)
     verifyRendererRepoIdentityCase(report, result.platform);
-  else verifyContractRepoIdentityCase(report, result.platform);
+  else if (contractRepoIdentity)
+    verifyContractRepoIdentityCase(report, result.platform);
+  else if (rendererRepoActions)
+    verifyRendererRepoActionsCase(report, result.platform);
+  else if (contractRepoActions)
+    verifyContractRepoActionsCase(report, result.platform);
+  else if (rendererMyWorkIssue)
+    verifyRendererMyWorkIssueCase(report, result.platform);
+  else if (contractMyWorkIssue)
+    verifyContractMyWorkIssueCase(report, result.platform);
+  else if (rendererWatchedMr)
+    verifyRendererWatchedMrCase(report, result.platform);
+  else if (rendererMrLocal) verifyRendererMrLocalCase(report, result.platform);
+  else if (contractMrLocal) verifyContractMrLocalCase(report, result.platform);
+  else {
+    verifyContractWatchedMrCase(report, result.platform);
+    verifyWatchedMrBackendProof(envelope);
+  }
   return true;
 }

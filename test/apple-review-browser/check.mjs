@@ -8,12 +8,19 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
-import { verifyGlassMove } from "../glass-motion-probe.mjs";
+import { contrastProbe, verifyGlassMove } from "../glass-motion-probe.mjs";
 import {
   assertSemanticDiff,
+  assertThemeGeometry,
+  BASE_THEME_MATRIX,
+  DARK_MATRIX,
   diffSemanticProbe,
+  FULL_THEME_MATRIX,
   neutralSurfaceProbe,
+  themeGeometryProbe,
 } from "../theme-surface-probe.mjs";
+import { verifyRailRetention } from "./rail-retention-journey.mjs";
+import { verifyInventoryReveal } from "./inventory-reveal-journey.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -46,6 +53,7 @@ const mime = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
 };
 try {
   if (process.env.GE_REVIEW_REUSE === "1") {
@@ -172,7 +180,8 @@ try {
     ["horizontal", "dark", 1440],
   ]) {
     const url =
-      fixture + `?docs=1&mode=conversation&layout=${layout}&theme=${theme}`;
+      fixture +
+      `?docs=1&mode=conversation&layout=${layout}&theme=${theme}&image-demo=1`;
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height: 900,
@@ -187,6 +196,111 @@ try {
         ),
       "MR glass fixture",
       30000,
+    );
+    const img = `document.querySelector('[aria-label="Description"] img[alt="Synthetic large image"]')`;
+    const geometry = await until(
+      () =>
+        evaluate(
+          `(() => {const e=${img};if(!e||!e.complete||e.naturalWidth!==1600||!e.hasAttribute("data-lightbox"))return null;const r=e.getBoundingClientRect(),p=e.closest('[aria-label="Description"]').getBoundingClientRect();return {w:r.width,h:r.height,nw:e.naturalWidth,nh:e.naturalHeight,pw:p.width}})()`,
+        ),
+      "loaded intrinsic large image " + layout,
+    );
+    assert.equal(geometry.nh, 900);
+    assert.ok(
+      geometry.w > 0 &&
+        geometry.h > 0 &&
+        geometry.w <= geometry.pw &&
+        geometry.w <= 672.5 &&
+        geometry.h <= 288.5,
+    );
+    assert.ok(Math.abs(geometry.w / geometry.h - 1600 / 900) < 0.02);
+    // Real pointer and keyboard interaction; no forced DOM/viewer state.
+    await evaluate(`${img}.scrollIntoView({block:"center",inline:"center"})`);
+    const point = await until(
+      () =>
+        evaluate(
+          `(() => {const e=${img},r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "visible image hit target",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...point,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...point,
+    });
+    const viewer = `document.querySelector('[role="dialog"][data-open] img[alt="Synthetic large image"]')`;
+    const fit = await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer};if(!i||i.naturalWidth!==1600)return null;const r=i.getBoundingClientRect(),p=i.closest('[role="dialog"]').getBoundingClientRect();return {w:r.width,h:r.height,pw:p.width,ph:p.height,text:i.closest('[role="dialog"]').innerText}})()`,
+        ),
+      "actual viewer fit " + layout,
+    );
+    assert.ok(
+      fit.w <= fit.pw + 1 &&
+        fit.h < fit.ph &&
+        fit.w > geometry.w &&
+        fit.h > geometry.h &&
+        fit.text.includes("1600 × 900"),
+    );
+    assert.ok(Math.abs(fit.w / fit.h - 1600 / 900) < 0.02);
+    const zoomPoint = await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer};const r=i.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return i.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "viewer zoom hit target",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...zoomPoint,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...zoomPoint,
+    });
+    await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer},r=i?.getBoundingClientRect();return r&&Math.abs(r.width-1600)<1&&Math.abs(r.height-900)<1})()`,
+        ),
+      "viewer actual 100 percent",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!${viewer} && !!${img} && ${img}.getBoundingClientRect().height>0`,
+        ),
+      "close viewer returns to inline image",
+    );
+    evidence(
+      "GE-MR-007",
+      "actual-large-conversation-image-aspect-fit-100-percent-and-return",
+      layout + "/" + theme,
     );
     await verifyGlassMove({
       evaluate,
@@ -218,6 +332,11 @@ try {
       target: '[data-review-section="conversation"]',
       name: `review-return-${layout}-${theme}`,
     });
+    evidence(
+      "GE-APP-007",
+      "mr-real-tab-glass-transitions",
+      layout + "/" + theme,
+    );
   }
   const measure = `(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
@@ -631,6 +750,15 @@ try {
         `document.querySelector('${selector} [data-flow-current]')?.dataset.reviewFlowPath`,
       );
     const first = await current();
+    const fixtureOrder = [
+      "src/navigation/resolve.ts",
+      "src/navigation/snapshot.ts",
+      "src/components/FileHeader.tsx",
+      "README.md",
+    ];
+    const firstIndex = fixtureOrder.indexOf(first);
+    assert.ok(firstIndex >= 0 && firstIndex < fixtureOrder.length - 1, first);
+    const exactNeighbor = fixtureOrder[firstIndex + 1];
     const snapshot = await evaluate(`(() => {
       const pane = document.querySelector('${selector}');
       return {max:pane.scrollHeight-pane.clientHeight, header:pane.closest(".review-paged-sheet").querySelector("[data-review-file-header]").getBoundingClientRect().height};
@@ -656,6 +784,18 @@ try {
       false,
     );
 
+    // A deliberately short new outward push must rebound and never advance.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      for(let i=0;i<3;i++){pane.dispatchEvent(new WheelEvent("wheel",{deltaY:8,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,20));}
+      await new Promise(r=>setTimeout(r,220));
+      return true;
+    })()`);
+    assert.equal(await current(), first, "early release remains in exact file");
+    assert.equal(
+      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
+      false,
+    );
     // Keep pushing while capturing the armed cue. The timer is driven by the
     // production wheel handler; no CSS/DOM state is manufactured for the image.
     await evaluate(`(async () => {
@@ -690,7 +830,17 @@ try {
       "release commits next file",
     );
     const next = await current();
-    assert.ok(next);
+    assert.equal(
+      next,
+      exactNeighbor,
+      "release advances exactly one adjacent fixture file",
+    );
+    await delay(360);
+    assert.equal(
+      await current(),
+      exactNeighbor,
+      "quiet period cannot advance twice",
+    );
     assert.equal(
       await evaluate(`document.querySelector('${selector}').scrollTop`),
       0,
@@ -708,6 +858,28 @@ try {
     assert.equal(
       await evaluate('!!document.querySelector(".review-file-edge-cue")'),
       false,
+    );
+    // After reversal settled a fresh deliberate upward push must return
+    // exactly one adjacent file and land at the prior file's bottom.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      const wheel = deltaY => pane.dispatchEvent(new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true}));
+      pane.scrollTop = 0;
+      for(let i=0;i<16;i++){wheel(-8);await new Promise(r=>setTimeout(r,16));}
+      await new Promise(r=>setTimeout(r,360));
+      return true;
+    })()`);
+    await until(
+      async () => (await current()) === first,
+      "exact previous file release",
+    );
+    await delay(250);
+    assert.equal(await current(), first, "upward release advances only once");
+    assert.ok(
+      await evaluate(
+        `(() => {const pane=document.querySelector('${selector}');return Math.abs(pane.scrollHeight-pane.clientHeight-pane.scrollTop)<=2})()`,
+      ),
+      "previous file lands at its bottom",
     );
     evidence(
       "GE-DIF-013",
@@ -846,7 +1018,51 @@ try {
       "close preview independently",
     );
     await hover("Expand file list");
-    await click("Pin file list");
+    await until(
+      () => evaluate(`!!(${label("Pin file list")})`),
+      "visible pin before Escape",
+    );
+    await evaluate(`(${label("Pin file list")}).focus()`);
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-rail-flyout-visible]') && document.activeElement===${label("Expand file list")}`,
+        ),
+      "MR file tree Escape restores its exact trigger",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await hover("Expand file list");
+    const pinPoint = await until(
+      () =>
+        evaluate(
+          `(()=>{const b=${label("Pin file list")};if(!b)return null;const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "real Pin hit target",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...pinPoint,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...pinPoint,
+    });
     await until(
       () => evaluate('!!document.querySelector(".gd-resize-separator--quiet")'),
       "resizable pinned file panel",
@@ -892,8 +1108,59 @@ try {
       layout,
     );
     evidence(
+      "GE-APP-005",
+      "review-file-tree-hover-escape-focus-pin-retained-panel",
+      layout,
+    );
+    evidence(
       "GE-DIF-004",
       "retained-file-tree-hover-pin-opened-files-no-resting-line",
+      layout,
+    );
+  }
+  // Real filtered scroll state + selection + actual width drag across
+  // collapse/hover/pin. The existing companion journey proves Opened Files.
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 900, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    await verifyRailRetention({
+      evaluate,
+      send,
+      until,
+      fixture,
+      layout,
+      width,
+      height,
+      theme,
+    });
+    evidence(
+      "GE-DIF-004",
+      "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+      layout,
+    );
+  }
+  // Exact recursive All Files counts, default closed folders, real filter
+  // and explicit reveal of only the immutable opened source's ancestors.
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 900, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    await verifyInventoryReveal({
+      evaluate,
+      send,
+      until,
+      fixture,
+      layout,
+      width,
+      height,
+      theme,
+    });
+    evidence(
+      "GE-DIF-003",
+      "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
       layout,
     );
   }
@@ -1366,8 +1633,10 @@ try {
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
   for (const layout of ["vertical", "compact"]) {
-    let baseline;
-    for (const palette of ["light", "light-white"]) {
+    const baselines = new Map();
+    for (const palette of layout === "compact"
+      ? FULL_THEME_MATRIX
+      : BASE_THEME_MATRIX) {
       const url =
         fixture +
         `?mode=design-diff&layout=${layout}&docs=1&palette=${palette}`;
@@ -1386,15 +1655,41 @@ try {
         "MR theme " + palette,
       );
       await evaluate("document.fonts.ready.then(() => true)");
-      const observed = await evaluate(
-        neutralSurfaceProbe([
-          ".work-titlebar-tabs",
-          ".review-workbench-nav",
-          ".gd-workspace-list-rail",
-        ]),
+      const selectors = [
+        ".work-titlebar-tabs",
+        ".review-workbench-nav",
+        ".gd-workspace-list-rail",
+      ];
+      const observed = await evaluate(neutralSurfaceProbe(selectors));
+      const scheme = DARK_MATRIX.includes(palette) ? "dark" : "light";
+      if (!baselines.has(scheme)) baselines.set(scheme, observed);
+      else if (palette !== "slate")
+        assert.deepEqual(
+          observed,
+          baselines.get(scheme),
+          "MR neutral chrome " + palette,
+        );
+      assertThemeGeometry(
+        assert,
+        await evaluate(themeGeometryProbe(selectors, palette)),
+        palette,
       );
-      if (!baseline) baseline = observed;
-      else assert.deepEqual(observed, baseline, "MR neutral chrome " + palette);
+      const contrast = await until(
+        () => evaluate(contrastProbe),
+        "actual MR workspace contrast " + palette,
+      );
+      assert.ok(
+        contrast.active >= 4.5 &&
+          contrast.moving >= 4.5 &&
+          contrast.idle >= 4.5,
+        JSON.stringify(contrast),
+      );
+      assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
+      evidence(
+        "GE-APP-007",
+        "mr-rendered-theme-neutral-contrast-diff-geometry",
+        layout + "/" + palette,
+      );
       if (themeShots && palette === "light-white") {
         const shot = await send("Page.captureScreenshot", { format: "png" });
         await writeFile(
@@ -1428,11 +1723,28 @@ try {
       "verified MR local worktree",
       30000,
     );
+    const remotePath = "src/navigation/resolve.ts";
+    const remoteSelector = 'button[data-path="' + remotePath + '"]';
+    await until(
+      () =>
+        evaluate(`!!document.querySelector(${JSON.stringify(remoteSelector)})`),
+      "exact remote MR file available",
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(remoteSelector)}).click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(remoteSelector)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+        ),
+      "exact remote snapshot before local navigation",
+    );
     await clickLabel("Local change: src/local-only.ts");
     await until(
       () =>
         evaluate(
-          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue")`,
+          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue = 2")`,
         ),
       "local working diff",
     );
@@ -1514,7 +1826,7 @@ try {
     await until(
       () =>
         evaluate(
-          `!document.querySelector('[data-mr-local-diff]') && !!document.querySelector('button[data-path]')`,
+          `!document.querySelector('[data-mr-local-diff]') && document.querySelector(${JSON.stringify(remoteSelector)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot") && !document.querySelector("[data-mr-review-scroller]")?.innerText.includes("localValue")`,
         ),
       "MR code restored",
     );
@@ -1527,6 +1839,147 @@ try {
       ),
       "local tree collapses",
     );
+    const trace = await evaluate(
+      'JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]")',
+    );
+    const diffs = trace.filter((x) => x.command === "git_diff_file");
+    assert.ok(
+      diffs.some((x) => x.staged === false) &&
+        diffs.some((x) => x.staged === true),
+    );
+    assert.ok(
+      diffs.every(
+        (x) =>
+          x.repoPath === "/fixture/project/.worktrees/local-review" &&
+          x.filePath === "src/local-only.ts",
+      ),
+    );
+    assert.ok(
+      trace
+        .filter((x) => x.command === "git_worktree_list_user")
+        .every((x) => x.prune === false),
+    );
+    assert.equal(
+      await evaluate(
+        "document.documentElement.dataset.fixtureLocalAssociation",
+      ),
+      "matched",
+    );
+    evidence(
+      "GE-MR-006",
+      "exact-local-staged-unstaged-remote-diff-isolation",
+      layout + "/" + theme,
+    );
+  }
+
+  // Negative and stale-association journeys wait for the actual production
+  // discovery query's outcome; no-match is not inferred from a blank loader.
+  for (const [mode, expected] of [
+    ["missing", "missing"],
+    ["wrong-host", "missing"],
+    ["ambiguous", "ambiguous"],
+    ["unique", "matched"],
+  ]) {
+    const url =
+      fixture +
+      "?mode=local-changes&layout=vertical&theme=light&docs=1&local-association=" +
+      mode;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const remote = 'button[data-path="src/navigation/resolve.ts"]';
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && document.documentElement?.dataset.fixtureLocalAssociation===${JSON.stringify(expected)} && !!document.querySelector(${JSON.stringify(remote)})`,
+        ),
+      "actual settled local association " + mode,
+      30000,
+    );
+    await evaluate(`document.querySelector(${JSON.stringify(remote)}).click()`);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(remote)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+        ),
+      "remote unchanged " + mode,
+    );
+    if (mode === "unique") {
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('section[aria-label="Local Changes"]')`,
+          ),
+        "real matched local tree",
+      );
+      await clickLabel("Local change: src/local-only.ts");
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue = 2")`,
+          ),
+        "real local selection before branch switch",
+      );
+      await evaluate(
+        'window.dispatchEvent(new Event("fixture-local-branch-changed"))',
+      );
+      await until(
+        () =>
+          evaluate(
+            `JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]").some(x=>x.command==="git_status"&&x.switched===true) && !document.querySelector('section[aria-label="Local Changes"]') && !document.querySelector('[data-mr-local-diff]') && document.querySelector(${JSON.stringify(remote)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+          ),
+        "actual polling invalidates stale linked checkout and restores remote exact selection",
+        20000,
+      );
+      evidence(
+        "GE-MR-006",
+        "local-association-refuses-missing-ambiguous-stale",
+        "branch-switched",
+      );
+    } else {
+      const trace = await evaluate(
+        'JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]")',
+      );
+      assert.ok(!trace.some((x) => x.command === "git_diff_file"));
+      assert.ok(
+        await evaluate(
+          `!document.querySelector('section[aria-label="Local Changes"]') && !document.querySelector('[data-mr-local-diff]') && !document.querySelector("[data-mr-review-scroller]")?.innerText.includes("localValue")`,
+        ),
+      );
+      if (mode === "ambiguous")
+        assert.deepEqual(
+          [
+            ...new Set(
+              trace
+                .filter((x) => x.command === "git_status")
+                .map((x) => x.repoPath),
+            ),
+          ].sort(),
+          [
+            "/fixture/project-copy/.worktrees/local-review",
+            "/fixture/project/.worktrees/local-review",
+          ].sort(),
+        );
+      if (mode === "wrong-host")
+        assert.ok(
+          trace.some((x) => x.command === "repo_origin_path") &&
+            !trace.some((x) => x.command === "git_worktree_list_user"),
+        );
+      if (mode === "missing")
+        assert.ok(
+          trace.some((x) => x.command === "git_worktree_list_user") &&
+            !trace.some((x) => x.command === "git_status"),
+        );
+      evidence(
+        "GE-MR-006",
+        "local-association-refuses-missing-ambiguous-stale",
+        mode,
+      );
+    }
   }
 
   // Production detached window chrome hosts the document toolbar itself,
