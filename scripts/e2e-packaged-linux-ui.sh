@@ -37,7 +37,7 @@ repo=pathlib.Path(os.environ["GE_UI_REPO"])
 assert repo.parent==root and repo.is_dir()
 profile=pathlib.Path(os.environ["GE_UI_PROFILE"])
 settings={"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en","recentRepos":[{"path":str(repo),"name":repo.name,"lastOpenedAt":"2026-12-25T00:00:00Z"}]}
-if os.environ["GE_UI_CASE"]=="fresh-app":settings["recentRepos"]=[]
+if os.environ["GE_UI_CASE"] in ("fresh-app","portable-delivery"):settings["recentRepos"]=[]
 p=profile/"settings.json"
 assert not p.exists()
 p.write_text(json.dumps({"settings":settings}),encoding="utf-8")
@@ -93,6 +93,7 @@ for _ in $(seq 1 100); do
 done
 test -n "$win"
 export GE_UI_WINDOW_ID="$win"
+export GE_UI_PGID="$app"
 xdotool windowactivate --sync "$win"
 test "$(xdotool getactivewindow)" = "$win"
 for _ in $(seq 1 40); do
@@ -111,7 +112,10 @@ PY
 # control BEFORE case input. Keep startup screenshots in separate directory
 # so case-specific evidence filenames cannot collide.
 mkdir /evidence/startup
-if [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
+if test "$GE_UI_CASE" = portable-delivery; then
+  test "${GE_UI_AX_SCENARIO:-}" = portable-delivery
+  python3 /case.py --ready
+elif [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
   case "$GE_UI_AX_SCENARIO" in
     core-git) test "$GE_UI_CASE" = GE-GIT-001 ;;
     core-repo) test "$GE_UI_CASE" = GE-REP-001 ;;
@@ -138,6 +142,26 @@ pathlib.Path("/evidence/startup/ready.json").write_text(__import__("json").dumps
 PYREADY
 fi
 python3 /case.py
+if test "$GE_UI_CASE" = portable-delivery; then
+  # The only qualifying exit is the actual WM close event issued by case.py.
+  # The cleanup trap is for failures only, never evidence of normal quit.
+  for _ in $(seq 1 180); do
+    if ! kill -0 "$app" 2>/dev/null; then break; fi
+    sleep .25
+  done
+  if kill -0 "$app" 2>/dev/null; then echo "Actual native window close did not exit app"; exit 1; fi
+  code=0
+  wait "$app" || code=$?
+  export GE_UI_EXIT_WAIT_STATUS="$code"
+  test "$code" = 0
+  for _ in $(seq 1 80); do
+    if ! kill -0 -- "-$app" 2>/dev/null; then break; fi
+    sleep .25
+  done
+  if kill -0 -- "-$app" 2>/dev/null; then echo "Native app process group still running"; exit 1; fi
+  app=""
+  python3 /case.py --finish
+fi
 test -s /evidence/external-checks.jsonl
 '
 python3 - <<'PY'
