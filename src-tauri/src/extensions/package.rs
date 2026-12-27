@@ -96,7 +96,7 @@ fn same_node(a:&Metadata,b:&Metadata)->bool {
 // an intermediate symlink can be swapped in after source_path canonicalization.
 // Never traverse a symlink, even during an adversarial directory rename.
 #[cfg(unix)]
-fn open_directory_chain(path: &Path) -> Result<File> {
+pub(super) fn open_directory_chain(path: &Path) -> Result<File> {
     use std::{ffi::CString, os::{fd::{AsRawFd, FromRawFd}, unix::{ffi::OsStrExt, fs::OpenOptionsExt}}};
     let flags=libc::O_RDONLY|libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC;
     let mut components=path.components();

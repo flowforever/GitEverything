@@ -6,6 +6,7 @@
 //! pair of sides, not claimed as a rendered patch or a mutable working-tree diff.
 use super::{fail, Broker, BrokerError, BrokerResult, Cancellation, Capability, ContextId,
     ErrorCode, InstanceId, Published, Ticket, VerifiedContext};
+use super::git_identity::{canonical_directory, CheckoutDirectories};
 use crate::git::runner::{run_git_broker_read, BrokerGitRead};
 use base64::Engine as _;
 use ring::digest;
@@ -46,20 +47,12 @@ fn path_parts(path:&str)->BrokerResult<Vec<&str>>{
 fn oid_valid(oid:&str,len:usize)->bool{
     matches!(len,40|64)&&oid.len()==len&&oid.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
 }
-fn canonical_dir(path:&Path)->BrokerResult<PathBuf>{
-    if !path.is_absolute(){return Err(invalid());}
-    let meta=std::fs::symlink_metadata(path).map_err(|_|stale())?;
-    if !crate::extensions::package::plain_dir(&meta){return Err(stale());}
-    std::fs::canonicalize(path).map_err(|_|stale())
-}
 fn path_reply(raw:Vec<u8>)->BrokerResult<PathBuf>{
     let reply=std::str::from_utf8(&raw).map_err(|_|stale())?.trim_end_matches(['\r','\n']);
     if reply.is_empty()||reply.contains(['\0','\r','\n']){return Err(stale());}
-    canonical_dir(Path::new(reply))
+    canonical_directory(Path::new(reply))
 }
-async fn read_command(checkout:&Path,operation:BrokerGitRead<'_>,limit:usize,
-    cancel:Option<&Cancellation>)->BrokerResult<Vec<u8>> {
-    let run=run_git_broker_read(checkout,operation,limit,COMMAND_TIMEOUT);
+async fn await_cancellable<F:std::future::Future>(run:F,cancel:Option<&Cancellation>)->BrokerResult<F::Output>{
     let result=if let Some(cancel)=cancel{
         cancel.check()?;
         tokio::pin!(run);
@@ -71,18 +64,28 @@ async fn read_command(checkout:&Path,operation:BrokerGitRead<'_>,limit:usize,
         }
     }else{run.await};
     if let Some(cancel)=cancel{cancel.check()?;}
+    Ok(result)
+}
+async fn read_command(dirs:&CheckoutDirectories,operation:BrokerGitRead<'_>,limit:usize,
+    cancel:Option<&Cancellation>)->BrokerResult<Vec<u8>> {
+    if let Some(cancel)=cancel{cancel.check()?;}
+    dirs.verify()?;
+    let result=await_cancellable(run_git_broker_read(dirs.checkout.path(),operation,limit,COMMAND_TIMEOUT),cancel).await?;
+    dirs.verify()?;
+    if let Some(cancel)=cancel{cancel.check()?;}
     result.map_err(|error|match error{
         crate::error::AppError::Timeout(_)=>fail(ErrorCode::Timeout,"Immutable local Git read timed out."),
         crate::error::AppError::InvalidArgument(_)=>limited(),
         _=>absent(),
     })
 }
-async fn verify_checkout(checkout:&Path,common:&Path,cancel:Option<&Cancellation>)->BrokerResult<usize>{
-    if canonical_dir(checkout)?!=checkout||canonical_dir(common)?!=common{return Err(stale());}
-    let top=path_reply(read_command(checkout,BrokerGitRead::TopLevel,4096,cancel).await?)?;
-    let actual_common=path_reply(read_command(checkout,BrokerGitRead::CommonDir,4096,cancel).await?)?;
-    if top!=checkout||actual_common!=common{return Err(stale());}
-    let format=read_command(checkout,BrokerGitRead::ObjectFormat,64,cancel).await?;
+async fn verify_checkout(dirs:&CheckoutDirectories,cancel:Option<&Cancellation>)->BrokerResult<usize>{
+    dirs.verify()?;
+    let top=path_reply(read_command(dirs,BrokerGitRead::TopLevel,4096,cancel).await?)?;
+    let actual_common=path_reply(read_command(dirs,BrokerGitRead::CommonDir,4096,cancel).await?)?;
+    if top!=dirs.checkout.path()||actual_common!=dirs.common.path(){return Err(stale());}
+    let format=read_command(dirs,BrokerGitRead::ObjectFormat,64,cancel).await?;
+    dirs.verify()?;
     match format.as_slice(){b"sha1\n"|b"sha1\r\n"=>Ok(40),b"sha256\n"|b"sha256\r\n"=>Ok(64),_=>Err(invalid())}
 }
 fn verify_object(raw:Vec<u8>,oid:&str,kind:&str,limit:usize)->BrokerResult<Vec<u8>>{
@@ -105,13 +108,13 @@ fn verify_object(raw:Vec<u8>,oid:&str,kind:&str,limit:usize)->BrokerResult<Vec<u
     if hex(hash.finish().as_ref())!=oid{return Err(invalid());}
     Ok(body)
 }
-async fn object(checkout:&Path,oid:&str,kind:&str,limit:usize,cancel:Option<&Cancellation>)->BrokerResult<Vec<u8>>{
+async fn object(dirs:&CheckoutDirectories,oid:&str,kind:&str,limit:usize,cancel:Option<&Cancellation>)->BrokerResult<Vec<u8>>{
     if !oid_valid(oid,oid.len()){return Err(invalid());}
-    let raw=read_command(checkout,BrokerGitRead::Object(oid),limit+MAX_HEADER+2,cancel).await?;
+    let raw=read_command(dirs,BrokerGitRead::Object(oid),limit+MAX_HEADER+2,cancel).await?;
     verify_object(raw,oid,kind,limit)
 }
-async fn commit_tree(checkout:&Path,oid:&str,cancel:Option<&Cancellation>)->BrokerResult<String>{
-    let obj=object(checkout,oid,"commit",MAX_COMMIT,cancel).await?;
+async fn commit_tree(dirs:&CheckoutDirectories,oid:&str,cancel:Option<&Cancellation>)->BrokerResult<String>{
+    let obj=object(dirs,oid,"commit",MAX_COMMIT,cancel).await?;
     let first=obj.split(|b|*b==b'\n').next().ok_or_else(invalid)?;
     let tree=std::str::from_utf8(first).map_err(|_|invalid())?.strip_prefix("tree ").ok_or_else(invalid)?;
     if !oid_valid(tree,oid.len()){return Err(invalid());}
@@ -164,8 +167,7 @@ pub(crate) struct HostGitReadContext<'a>{
     broker:&'a Broker,
     context:ContextId,
     binding:VerifiedContext,
-    checkout:PathBuf,
-    common:PathBuf,
+    dirs:CheckoutDirectories,
     base_tree:String,
     head_tree:String,
     paths:BTreeSet<String>,
@@ -177,16 +179,16 @@ impl<'a> HostGitReadContext<'a>{
         if paths.is_empty()||paths.len()>MAX_PATHS{return Err(invalid());}
         let mut approved=BTreeSet::new();
         for path in paths {path_parts(path)?;if !approved.insert(path.clone()){return Err(invalid());}}
-        let checkout=canonical_dir(checkout)?;let common=canonical_dir(expected_common)?;
-        let len=verify_checkout(&checkout,&common,None).await?;
+        let dirs=CheckoutDirectories::capture(checkout,expected_common)?;
+        let len=verify_checkout(&dirs,None).await?;
         if !oid_valid(base,len)||!oid_valid(head,len){return Err(invalid());}
-        let base_tree=commit_tree(&checkout,base,None).await?;
-        let head_tree=commit_tree(&checkout,head,None).await?;
-        if verify_checkout(&checkout,&common,None).await?!=len{return Err(stale());}
-        let binding=VerifiedContext::verified(opaque_path_id("repo",&common)?,Some(opaque_path_id("worktree",&checkout)?),
+        let base_tree=commit_tree(&dirs,base,None).await?;
+        let head_tree=commit_tree(&dirs,head,None).await?;
+        if verify_checkout(&dirs,None).await?!=len{return Err(stale());}
+        let binding=VerifiedContext::verified(opaque_path_id("repo",dirs.common.path())?,Some(opaque_path_id("worktree",dirs.checkout.path())?),
             None,base.into(),head.into(),generation)?;
         let context=broker.open_context(binding.clone())?;
-        Ok(Self{broker,context,binding,checkout,common,base_tree,head_tree,paths:approved})
+        Ok(Self{broker,context,binding,dirs,base_tree,head_tree,paths:approved})
     }
     pub(crate) fn id(&self)->ContextId{self.context}
     async fn blob(&self,tree:&str,path:&str,cancel:&Cancellation)->BrokerResult<Option<ImmutableBlob>>{
@@ -194,11 +196,11 @@ impl<'a> HostGitReadContext<'a>{
         if !self.paths.contains(path){return Err(super::denied());}
         let mut oid=tree.to_owned();
         for (index,part) in parts.iter().enumerate(){
-            let raw=object(&self.checkout,&oid,"tree",MAX_TREE,Some(cancel)).await?;
+            let raw=object(&self.dirs,&oid,"tree",MAX_TREE,Some(cancel)).await?;
             let Some((mode,next))=tree_entry(&raw,part,oid.len())? else{return Ok(None);};
             if index+1==parts.len(){
                 if !matches!(mode.as_str(),"100644"|"100755"){return Err(invalid());}
-                let bytes=object(&self.checkout,&next,"blob",MAX_BLOB,Some(cancel)).await?;
+                let bytes=object(&self.dirs,&next,"blob",MAX_BLOB,Some(cancel)).await?;
                 return Ok(Some(ImmutableBlob{object_id:next,mode,byte_length:bytes.len(),
                     content_sha256:hex(digest::digest(&digest::SHA256,&bytes).as_ref()),
                     base64:base64::engine::general_purpose::STANDARD.encode(bytes)}));
@@ -222,7 +224,7 @@ impl<'a> HostGitReadContext<'a>{
         let result=async{
             if !self.paths.contains(path){return Err(super::denied());}
             let len=self.binding.head().len();
-            if verify_checkout(&self.checkout,&self.common,Some(&cancel)).await?!=len{return Err(stale());}
+            if verify_checkout(&self.dirs,Some(&cancel)).await?!=len{return Err(stale());}
             let result=match (capability,side){
                 (Capability::SnapshotRead,Some(side))=>{
                     let (revision,tree)=match side{Side::Base=>(self.binding.base(),&self.base_tree),Side::Head=>(self.binding.head(),&self.head_tree)};
@@ -238,8 +240,9 @@ impl<'a> HostGitReadContext<'a>{
                 },
                 _=>return Err(invalid()),
             };
-            if verify_checkout(&self.checkout,&self.common,Some(&cancel)).await?!=len{return Err(stale());}
-            serde_json::to_vec(&result).map_err(|_|invalid())
+            if verify_checkout(&self.dirs,Some(&cancel)).await?!=len{return Err(stale());}
+            let bytes=serde_json::to_vec(&result).map_err(|_|invalid())?;
+            self.dirs.verify()?;cancel.check()?;Ok(bytes)
         }.await;
         match result{
             Ok(bytes)=>self.broker.finish_read(instance,ticket,capability,bytes,emit),
@@ -395,4 +398,82 @@ mod tests{
         assert_eq!(fs::read(linked.join("src/a.txt")).unwrap(),b"dirty local unstaged\n");
         assert_eq!(git(&linked,&["rev-parse","HEAD"]).await,base);
     }
+    #[tokio::test]
+    async fn same_objects_same_path_replacement_of_checkout_or_common_dir_is_refused(){
+        let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
+        let repo=root.join("repo");fs::create_dir(&repo).unwrap();
+        git(&repo,&["init","-q","-b","main"]).await;
+        git(&repo,&["config","user.name","Fixture"]).await;
+        git(&repo,&["config","user.email","fixture@example.test"]).await;
+        git(&repo,&["config","commit.gpgSign","false"]).await;
+        git(&repo,&["config","core.autocrlf","false"]).await;
+        fs::write(repo.join("approved.txt"),b"identical approved bytes\n").unwrap();
+        git(&repo,&["add","."]).await;git(&repo,&["commit","-qm","fixture"]).await;
+        let head=git(&repo,&["rev-parse","HEAD"]).await;
+        for name in ["replacement","metadata-only"]{
+            let clone=root.join(name);
+            // Known synthetic child paths of this exact fixture root. Avoid
+            // Git-for-Windows verbatim-path parsing during fixture setup only.
+            git(&root,&["clone","-q","--local","--no-hardlinks","./repo",name]).await;
+            assert_eq!(git(&clone,&["rev-parse","HEAD"]).await,head);
+        }
+        let broker=Broker::new(root.join("broker-data"));
+        let instance=broker.activate(PackageIdentity::verified("fixture.reader".into(),"fixture".into(),"1.0.0".into(),"a".repeat(64)).unwrap(),
+            HashSet::from([Declaration::exact_context(Capability::SnapshotRead)])).unwrap();
+        let paths=["approved.txt".to_owned()];
+        let first=HostGitReadContext::open(&broker,&repo,&repo.join(".git"),&head,&head,1,&paths,true).await.unwrap();
+        let good=ticket(&broker,instance,first.id(),Capability::SnapshotRead,"initial");
+        first.snapshot(instance,&good,"approved.txt",Side::Head,|p|{
+            let v:Value=serde_json::from_slice(&p.value).unwrap();assert_eq!(v["revision"],head);Ok(())
+        }).await.unwrap();
+        fs::rename(&repo,root.join("moved-original")).unwrap();
+        fs::rename(root.join("replacement"),&repo).unwrap();
+        // The old path, top-level, common-dir and Git object IDs really are
+        // indistinguishable by the previous path+hash-only checks.
+        assert_eq!(git(&repo,&["rev-parse","HEAD"]).await,head);
+        assert_eq!(git(&repo,&["show","HEAD:approved.txt"]).await,"identical approved bytes");
+        let top=path_reply(git(&repo,&["rev-parse","--show-toplevel"]).await.into_bytes()).unwrap();
+        let common=path_reply(git(&repo,&["rev-parse","--path-format=absolute","--git-common-dir"]).await.into_bytes()).unwrap();
+        assert_eq!(top,repo);assert_eq!(common,repo.join(".git"));
+        let stale_ticket=ticket(&broker,instance,first.id(),Capability::SnapshotRead,"checkout-replacement");
+        assert_eq!(first.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced checkout published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        drop(first);
+        let second=HostGitReadContext::open(&broker,&repo,&repo.join(".git"),&head,&head,2,&paths,true).await.unwrap();
+        fs::rename(repo.join(".git"),root.join("moved-common")).unwrap();
+        fs::rename(root.join("metadata-only").join(".git"),repo.join(".git")).unwrap();
+        assert_eq!(git(&repo,&["rev-parse","HEAD"]).await,head);
+        assert_eq!(git(&repo,&["show","HEAD:approved.txt"]).await,"identical approved bytes");
+        let stale_ticket=ticket(&broker,instance,second.id(),Capability::SnapshotRead,"common-replacement");
+        assert_eq!(second.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced common dir published")).await.unwrap_err().code,ErrorCode::StaleContext);
+    }
+
+    #[tokio::test]
+    async fn cancellation_drops_inflight_wait_future_and_never_returns_late_value(){
+        use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
+        struct DropWitness(Arc<AtomicBool>);
+        impl Drop for DropWitness {fn drop(&mut self){self.0.store(true,Ordering::Release);}}
+        let tmp=tempfile::tempdir().unwrap();
+        let broker=Broker::new(tmp.path().join("broker-data"));
+        let instance=broker.activate(PackageIdentity::verified("fixture.reader".into(),"fixture".into(),"1.0.0".into(),"a".repeat(64)).unwrap(),
+            HashSet::from([Declaration::exact_context(Capability::SnapshotRead)])).unwrap();
+        let context=broker.open_context(VerifiedContext::verified("repo".into(),Some("worktree".into()),None,
+            "a".repeat(40),"b".repeat(40),1).unwrap()).unwrap();
+        let t=ticket(&broker,instance,context,Capability::SnapshotRead,"inflight");
+        let cancel=t.cancellation();let dropped=Arc::new(AtomicBool::new(false));
+        let (started_tx,started_rx)=tokio::sync::oneshot::channel();
+        let witness=Arc::clone(&dropped);
+        let wait=async move{
+            let _guard=DropWitness(witness);
+            started_tx.send(()).unwrap();
+            std::future::pending::<Vec<u8>>().await
+        };
+        let result=tokio::time::timeout(Duration::from_secs(2),async{
+            tokio::join!(await_cancellable(wait,Some(&cancel)),async{
+                started_rx.await.unwrap();broker.cancel(instance,&t).unwrap();
+            })
+        }).await.unwrap().0;
+        assert_eq!(result.unwrap_err().code,ErrorCode::Cancelled);
+        assert!(dropped.load(Ordering::Acquire));
+    }
+
 }

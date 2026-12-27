@@ -159,7 +159,7 @@ const pi: DocumentedHarnessMapping = {
       capability: "cancelRun",
       interface: "abort",
       boundary:
-        "Documented response occurs after idle, but require same sessionId and terminal state/event before marking cancelled.",
+        "Require the same host-bound session and terminal result. Pi agent_end can precede retry, compaction, steering or follow-up; agent_settled is the documented session-level settling boundary. An abort response alone is not terminal proof.",
     },
     {
       capability: "usage",

@@ -4,6 +4,7 @@
 //! filesystem paths, credentials, or an ambient service object.
 mod storage;
 pub(crate) mod git_read;
+mod git_identity;
 // Passive native-generation contract only; no IPC or provider wiring.
 pub(crate) mod native_run;
 

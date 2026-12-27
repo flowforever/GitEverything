@@ -461,6 +461,27 @@ pub(crate) async fn run_git_raw_input_env(
     run_git_spawn(repo_path, args, input.map(str::as_bytes), envs, timeout).await
 }
 
+fn broker_cached_git(cache:&OnceCell<PathBuf>)->AppResult<PathBuf>{
+    let git=cache.get().filter(|path|path.is_absolute()).ok_or(AppError::GitNotFound)?;
+    Ok(git.clone())
+}
+
+#[cfg(test)]
+mod broker_cache_tests {
+    use super::*;
+    #[test]
+    fn private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git(){
+        let cold=OnceCell::new();
+        assert!(matches!(broker_cached_git(&cold),Err(AppError::GitNotFound)));
+        let relative=OnceCell::new();
+        relative.set(PathBuf::from("git")).unwrap();
+        assert!(matches!(broker_cached_git(&relative),Err(AppError::GitNotFound)));
+        let trusted=OnceCell::new();
+        let absolute=std::env::current_dir().unwrap().join("synthetic-fixed-git");
+        trusted.set(absolute.clone()).unwrap();
+        assert_eq!(broker_cached_git(&trusted).unwrap(),absolute);
+    }
+}
 /// Fixed local-only native extension read operations. No caller-provided argv,
 /// shell, config, pathspec or ref syntax reaches this boundary.
 pub(crate) enum BrokerGitRead<'a> {
@@ -494,10 +515,10 @@ pub(crate) async fn run_git_broker_read(
             &["cat-file", "--batch"]
         }
     };
-    let git = git_bin().await?;
-    if !git.is_absolute() {
-        return Err(AppError::GitNotFound);
-    }
+    // Only reuse an already-resolved trusted app Git executable. This private
+    // service must not trigger cold discovery (which can launch a login shell
+    // on macOS). Ordinary app Git resolution remains unchanged.
+    let git = broker_cached_git(&GIT_BIN)?;
     let mut cmd = Command::new(git);
     cmd.env_clear();
     // Windows process loader and Git-for-Windows shim need OS system paths,
