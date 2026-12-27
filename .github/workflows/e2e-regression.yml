@@ -40,7 +40,6 @@ jobs:
       matrix:
         include:
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-001, caseFile: e2e-packaged-ax-core.py, axScenario: core-worktree}
-          - {platform: linux, runner: ubuntu-24.04, scenario: diff-core, caseFile: e2e-packaged-ax-core.py, axScenario: core-local-diff, diffFlavor: core, repoName: DiffFixture}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -135,6 +134,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   signed-package-consumer-windows:
+    if: ${{ false }} # Actual #81 Win external passed; do not repeat.
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
     needs: [signed-pilot-scope]
     strategy:

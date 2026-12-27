@@ -148,6 +148,12 @@ record GE-APP-001 'actual released visible Repositories opens from real accessib
 "$root/observe" key help >"$out/key-help.json"
 observe 'Welcome to GitEverything' 'help-article'
 record GE-APP-010 'actual targeted native F1 opens visible guide article (search control not verified)' help-article
+# #81 actual Help remained visible after Cmd+, despite a posted key receipt.
+# Return through the already verified real Repositories tab and independently
+# prove the same owned, named noneditable focus before the settings shortcut.
+"$root/observe" press 'Repositories' >"$out/press-repositories-before-settings.json" 2>"$out/press-repositories-before-settings-error.log"
+observe 'Open repository' 'repositories-before-settings'
+"$root/observe" focus-noneditable 'Open repository' >"$out/focus-before-settings.json" 2>"$out/focus-before-settings-error.log"
 "$root/observe" key settings >"$out/key-settings.json"
 ## Cmd+, is asynchronous. Observe the same unique actionable rail control before one press.
 observe 'Appearance' 'settings-appearance-ready'

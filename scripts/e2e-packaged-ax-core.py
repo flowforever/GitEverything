@@ -173,7 +173,24 @@ def row_path_matches(nodes,full,branch,container=None):
         values=set()
         for n in leaves:
             if same_descendant(row,n):values.update(readonly_values(n)&literals)
-        if branch in values and (full in values or {directory,tail}<=values):result.append(row)
+        # R9 real WebKitGTK exposes the full visible row through the native
+        # Text interface instead of separate PathText leaves. Require exact
+        # ordered field boundaries and corroborating full accessible name.
+        fields=row.text.splitlines() if isinstance(row.text,str) else []
+        aggregated=(
+            eligible(row,{"list item"},positive=("ENABLED","SENSITIVE"),negative=("EDITABLE",))
+            and row.attrs.get("tag")=="li"
+            and row.attrs.get("computed-role")=="listitem"
+            and row.attrs.get("toolkit")=="WebKitGTK"
+            and len(fields)==8
+            and fields[:3]==[branch,"Linked",full]
+            and fields[3]=="Clean"
+            and len(fields[4])==7 and all(c in "0123456789abcdef" for c in fields[4])
+            and bool(fields[5].strip())
+            and fields[6:]==["￼","￼"]
+            and row.name==" ".join(fields[:6]))
+        if aggregated or (branch in values and (full in values or {directory,tail}<=values)):
+            result.append(row)
     return result
 
 def worktrees_modal_matches(nodes,repo,path,branch):

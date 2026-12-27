@@ -311,6 +311,42 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(core.row_path_matches([row,directory,replace(tail,text="/FixtureLinkedBeta"),branch],path,"FixtureWorktree",container),[])
         self.assertEqual(core.row_path_matches([row,directory,replace(tail,rect=(20,110,80,20)),branch],path,"FixtureWorktree",container),[])
         self.assertEqual(core.row_path_matches([row,directory,tail,replace(branch,text="FixtureWorktree-copy")],path,"FixtureWorktree",container),[])
+    @unittest.skipUnless(os.environ.get("GE_AX_R9_RAW_DIR"),"authenticated R9 artifacts not supplied")
+    def test_replay_actual_r9_complete_worktree_row_and_diff_ax_gap(self):
+        root=Path(os.environ["GE_AX_R9_RAW_DIR"])
+        for name,digest in (
+            ("wt","35f89e24d02c824fa5a56b86214d632190de30076209c91a12b73a3ade6ceea2"),
+            ("diff","029f30c3830e8002309dad81cb5f2b4f4a4297aac74eb62d178f0150c72864ce")):
+            archive=root/(name+".zip")
+            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),digest)
+            with zipfile.ZipFile(archive) as z:
+                identity=json.loads(z.read("source-identity.json"))
+                self.assertEqual(identity["sourceSha"],"e171e42a7270a54477f92471de6a75626cd5d514")
+                self.assertEqual(identity["sourceTree"],"69abcb9b16e7d2c55a4fecb9774099931d855e0d")
+                self.assertTrue(identity["productEquivalent"])
+                diag=json.loads(z.read("core-ax-semantic-diagnostics.json"))
+                self.assertNotIn("external-ui-report.json",z.namelist())
+                if name=="diff":
+                    self.assertEqual(diag["source:BEFORE ALPHA ORANGE"],[])
+                    self.assertTrue(any(n["attrs"]["tag"]=="table" and n["name"]==""
+                        for n in json.loads(z.read("core-ax-failure-diagnostic.json"))["ownedNodes"]))
+                    continue
+                key,= [k for k in diag if k.startswith("linked-row:")]
+                path=key.removeprefix("linked-row:")
+                nodes=[adapter.Node(**{**r["node"],"rect":tuple(r["node"]["rect"]),
+                    "ancestry":tuple(tuple(a) for a in r["node"]["ancestry"])}) for r in diag[key]]
+                container=({"scroll pane"},{"FixtureRepo"})
+                row,=core.row_path_matches(nodes,path,"FixtureWorktree",container)
+                self.assertEqual(row.rect,(18,166,1244,61))
+                self.assertEqual(core.row_path_matches(nodes,path+"-other","FixtureWorktree",container),[])
+                self.assertEqual(core.row_path_matches(nodes,path,"other",container),[])
+                self.assertEqual(core.row_path_matches(nodes,path,"FixtureWorktree",({"scroll pane"},{"Other"})),[])
+                for altered in (replace(row,text=row.text.replace("Linked","Main",1)),
+                    replace(row,text=row.text.replace(path,path+"-other",1)),
+                    replace(row,name=row.name+" Extra"),
+                    replace(row,states={**row.states,"EDITABLE":True}),
+                    replace(row,attrs={**row.attrs,"toolkit":"Other"})):
+                    self.assertEqual(core.row_path_matches([altered],path,"FixtureWorktree",container),[])
     def test_git_checkpoint_retains_post_action_screenshot_without_pass_marker(self):
         d=Mock();ad=Mock();ad.sha.return_value="sha"
         with tempfile.TemporaryDirectory() as td:
