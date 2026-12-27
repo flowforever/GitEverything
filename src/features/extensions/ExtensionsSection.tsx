@@ -3,11 +3,7 @@ import {
   MagnifyingGlassIcon,
   PuzzlePieceIcon,
 } from "@phosphor-icons/react";
-import {
-  useIsMutating,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +20,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
+import { useMutation } from "@/lib/started-mutation";
 import { errorMessage } from "@/lib/tauri/invoke";
 import {
   cancelExtensionSource,

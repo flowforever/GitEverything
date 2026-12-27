@@ -338,7 +338,12 @@ mod tests{
         git(&repo,&["commit","-qm","head"]).await;let head=git(&repo,&["rev-parse","HEAD"]).await;
         git(&repo,&["replace",&head,&base]).await;
         let linked=root.join("linked");
-        git(&repo,&["worktree","add","--detach",linked.to_str().unwrap(),&base]).await;
+        // Git for Windows rejects the canonical verbatim Windows path
+        // as a worktree-add destination. This is a synthetic sibling of
+        // the exact fixture cwd, so use its relative Git path. Subsequent
+        // broker checks still receive the original canonical paths.
+        git(&repo,&["worktree","add","--detach","../linked",&base]).await;
+        assert!(linked.join(".git").is_file());
         fs::write(linked.join("src/a.txt"),b"dirty local staged\n").unwrap();
         git(&linked,&["add","src/a.txt"]).await;
         fs::write(linked.join("src/a.txt"),b"dirty local unstaged\n").unwrap();

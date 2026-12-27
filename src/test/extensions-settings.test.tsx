@@ -226,6 +226,87 @@ describe("Extensions Settings native transport contract", () => {
       id: fixture.id,
     });
   });
+
+  it("keeps the exact pending mutation identity and waits for authoritative error refresh before another write", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const key = ["extensions", "mutation"];
+    const state = { developerMode: true, plugins: [fixture] };
+    const enabled = {
+      developerMode: true,
+      plugins: [{ ...fixture, enabled: true }],
+    };
+    invoke.mockResolvedValueOnce(state);
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <ExtensionsSection />
+      </QueryClientProvider>
+    );
+    const view = render(tree());
+    const user = userEvent.setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    let complete!: (value: typeof enabled) => void;
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise<typeof enabled>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    await waitFor(() =>
+      expect(client.isMutating({ mutationKey: key, exact: true })).toBe(1),
+    );
+    view.rerender(tree());
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
+    expect(
+      screen.getByRole("switch", { name: "Developer mode" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      invoke.mock.calls.filter(
+        ([command]) => command === "extension_set_enabled",
+      ),
+    ).toEqual([["extension_set_enabled", { id: fixture.id, enabled: true }]]);
+    complete(enabled);
+    await screen.findByRole("button", { name: "Disable" });
+    await waitFor(() =>
+      expect(client.isMutating({ mutationKey: key, exact: true })).toBe(0),
+    );
+
+    let refresh!: (value: typeof enabled) => void;
+    invoke.mockRejectedValueOnce(new Error("Synthetic write failed"));
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise<typeof enabled>((resolve) => {
+          refresh = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Disable" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenLastCalledWith("extension_list"),
+    );
+    // Error invalidation is awaited before the mutation settles; the UI must
+    // not send another write while its authoritative registry refresh is pending.
+    expect(client.isMutating({ mutationKey: key, exact: true })).toBe(1);
+    expect(screen.getByRole("button", { name: "Disable" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
+    view.rerender(tree());
+    refresh(enabled);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Synthetic write failed",
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Disable" })).toBeEnabled();
+    expect(client.isMutating({ mutationKey: key, exact: true })).toBe(0);
+    expect(invoke.mock.calls).toEqual([
+      ["extension_list"],
+      ["extension_set_enabled", { id: fixture.id, enabled: true }],
+      ["extension_set_enabled", { id: fixture.id, enabled: false }],
+      ["extension_list"],
+    ]);
+  });
 });
 
 const remoteFixture: ExtensionSummary = {

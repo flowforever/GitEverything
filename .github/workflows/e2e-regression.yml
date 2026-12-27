@@ -415,18 +415,20 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact prior candidate and reviewed forward integration only
+        name: Attest exact #112 source and reviewed retry corrections only
         shell: bash
         run: |
           set -euo pipefail
-          parent=82223de766e79974c54b2dd6577b522ef25dc0ea
-          tree=0f0115febbe55f5e5946897679e882a24d8ec3e0
+          parent=8ae0918d351d15b6ee3ec648fd108612fbdb3af4
+          tree=280a5a7a051c9260a69c01ff1504d0942d3f06bd
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/git-read.md src-tauri/src/extensions/broker/git_read.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/git/runner.rs src/lib/ai/agent.ts src/lib/extensions/agent-harness-native-route.ts src/lib/extensions/agent-harness-preview.md src/test/agent-harness-native-route.test.ts)"
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/git_read.rs src/features/extensions/ExtensionsSection.tsx src/test/extensions-settings.test.tsx)"
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git-read.md)" = 0f0a148a262158677588f1bcca04d8a2da48d099
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 36d78de4353666d1aa1424d024df3b7128c112c4
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = ab26392b07788df95b6acb596874bb0603593907
+          test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
+          test "$(git rev-parse HEAD:src/test/extensions-settings.test.tsx)" = 0a07cda9f76a430cb81608440711e730016fe4bc
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = e831e811f6cb30cf1e74b916fc13c7ed680b0d26
           test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 83f9cf9f8324017a4cedae63522691a34bbb1e9c
           test "$(git rev-parse HEAD:src/lib/ai/agent.ts)" = 06e0febc980b396ea99052331d55105d9f19b096
@@ -442,16 +444,15 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped native broker and trusted Harness integration compile candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped #112 Windows fixture and frontend mutation compile retry: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-  # #88 frontend source and tests were green (job 161186864299). The exact
-  # verified delta above touches only Rust and this workflow. Do not rerun
-  # frontend. The hosted fixed Harness preflight failed on uid_map permission
-  # (job 161186864317); omit that lane, retain its unavailable/non-pass status.
-  # This is a scoped compile retry, not complete plugin or E2E admission.
-  # Forward integration: compile/test the changed application broker and host
-  # route only. Prior standalone Wasmtime tri-platform proof uses unchanged
-  # runtime/manifests and the lock resolved in #88. Do NOT resolve/recompile it.
+  # Retry only failed #112 application compile/test lanes. Prior native Linux
+  # and Mac Intel exact real Git proofs were green (jobs 161223344471 and
+  # 161223344558, 23/23 each). The Windows failure was before broker invocation:
+  # synthetic Git worktree add rejects a canonical verbatim path. No native
+  # production source changed. Registry mutation changes are frontend-only.
+  # Existing standalone Wasmtime runtime/tests/lock and all app package paths
+  # remain untouched.
   plugin-platform-forward-frontend:
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
@@ -482,16 +483,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-harness-native-route.test.ts src/test/agent-harness-preview.test.ts src/test/agent-session-resume.test.ts src/test/agent-session-permissions.test.ts src/test/agent-session-mcp.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +5 passed \(5\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +47 passed \(47\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-harness-native-route.test.ts src/test/agent-harness-preview.test.ts src/test/agent-session-resume.test.ts src/test/agent-session-permissions.test.ts src/test/agent-session-mcp.test.ts src/test/extensions-settings.test.tsx 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +6 passed \(6\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +56 passed \(56\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
       - name: Application and test TypeScript checks, lint and existing source guards
         shell: bash
         run: |
           set -euo pipefail
           pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false
           pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-          pnpm exec biome check src/lib/ai/agent.ts src/lib/extensions/agent-harness-native-route.ts src/test/agent-harness-native-route.test.ts
+          pnpm exec biome check src/lib/ai/agent.ts src/lib/extensions/agent-harness-native-route.ts src/test/agent-harness-native-route.test.ts src/features/extensions/ExtensionsSection.tsx src/test/extensions-settings.test.tsx
           node scripts/check-rust-invariants.mjs
           node scripts/check-banned-patterns.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -508,12 +509,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
           - os: windows-2025
             platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -548,12 +545,6 @@ jobs:
           key: ${{ matrix.platform }}
           cache-targets: true
           cache-bin: false
-      - name: Linux WebKit native library dependencies (no app bundle)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
       - name: Cargo locked registry, native broker exact Git reads, acquisition and IPC tests
         shell: bash
         run: |
@@ -568,7 +559,7 @@ jobs:
           grep -E '^test extensions::acquisition::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           grep -E '^test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           grep -E '^test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -E '^test result: ok\. 20 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           git diff --exit-code -- src-tauri/Cargo.lock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -584,7 +575,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require changed application broker and trusted Harness tests only
+      - name: Require #112 scoped Windows fixture and frontend mutation retry only
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -592,10 +583,11 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: changed native application broker unit/integration tests (real synthetic local Git) and trusted builtin Harness frontend tests with synthetic native IPC boundary. No app bundle, native GUI or real provider execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: failed #112 Windows native compile/test retry (real synthetic local Git) and frontend Harness plus registry mutation tests with synthetic native IPC boundary. No app bundle, native GUI or real provider execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior #112 exact source 8ae0918d/tree 280a5a7a: Linux job 161223344471, artifact 17987757403, and Mac Intel job 161223344558, artifact 17988111956; 23/23 each. Native production source unchanged; no Linux or Mac rerun.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Standalone Wasmtime runtime, manifests and tests unchanged: earlier exact sources Linux/Mac #96 8/8 each; Windows #101 8/8. Same previously resolved lock SHA256 00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e, no resolution or execution in this run.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Hosted fixed Harness sandbox remains UNAVAILABLE/NON-PASS (prior #88 uid_map preflight), no security-policy change. External agent sessions, arbitrary installed WASM/native execution, user-facing controls and release admission remain separate.' >> "$GITHUB_STEP_SUMMARY"
           for state in "$GATE" "$FRONTEND" "$NATIVE"; do
             test "$state" = success
           done
-          echo 'Only scoped forward native broker and frontend Harness compile/test lanes passed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Only this scoped retry execution passed; earlier source evidence remains separately identified.' >> "$GITHUB_STEP_SUMMARY"
