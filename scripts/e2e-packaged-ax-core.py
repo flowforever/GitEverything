@@ -176,6 +176,26 @@ def row_path_matches(nodes,full,branch,container=None):
         if branch in values and (full in values or {directory,tail}<=values):result.append(row)
     return result
 
+def worktrees_modal_matches(nodes,repo,path,branch):
+    # Actual R8 WebKitGTK aggregates the branch, full PathText directory and
+    # tail, and fresh activity in a single declared option accessible name.
+    # Require exact path components + branch, exact modal/listbox ancestry,
+    # and exact new activity, not arbitrary substring lookup.
+    directory=str(Path(path).parent);tail="/"+Path(path).name
+    names={branch+"\n"+directory+" "+tail+" Active just now",
+           branch+"\n"+path+" Active just now"}
+    dialogs=[n for n in nodes if eligible(n,DIALOG,positive=("ENABLED","SENSITIVE")) and n.name=="Worktrees" and
+        ancestry_has(n,{"scroll pane"},{repo}) and n.attrs.get("computed-role")=="dialog"]
+    result=[]
+    for dialog in dialogs:
+        for row in nodes:
+            if (row.name in names and eligible(row,{row.role},positive=("ENABLED","SENSITIVE")) and
+                row.attrs.get("computed-role")=="option" and row.attrs.get("xml-roles")=="option" and
+                row.attrs.get("tag")=="button" and row.attrs.get("toolkit")=="WebKitGTK" and
+                ancestry_has(row,{"list box"},{"Worktrees"}) and same_descendant(dialog,row)):
+                result.append(row)
+    return result
+
 def changed_option_names(path,add,delete):
     require(path in FILENAME and type(add) is int and type(delete) is int and add>=0 and delete>=0,
         "exact known modified fixture path and counts required")
@@ -211,7 +231,12 @@ def changed_option_click_point(row,nodes,region):
         # measured previous-row pitch, or a bounded standalone row.
         height=min(h,y-earlier[-1]) if earlier else h
     if not 16<=height<=48:return None
-    px,py=x+w//2,y+height//2
+    # Actual R8 screenshot after prior midpoint click shows the intended row
+    # only hovered, no selected file. R7/R8 FileRow name text is in the
+    # left 88px from row origin (observed Alpha x74–123 at width384).
+    # Use the same measured strip, but target the name side of that row
+    # instead of the blank flex area. No OCR or blind global coordinates.
+    px,py=x+min(88,w//2),y+height//2
     if not (region[0]<=px<region[2] and region[1]<=py<region[3]):return None
     if any(n.attrs.get("computed-role")=="button" and eligible(n,BUTTON,region) and
         ancestry_has(n,{"list box"},{"Changed files"}) and
@@ -295,8 +320,22 @@ class CoreAX:
             x,y,w,h=second.rect;px=x+w//2;py=y+h//2
         ww,hh=self.d.geometry()
         require(0<=px<ww and 0<=py<hh,"native pointer outside verified window")
-        self.adapter.command("xdotool","mousemove","--window",str(self.d.window_id),
-            str(px),str(py),"click","1",timeout=15)
+        if point:
+            # Move and click separately. Native hover may mount the nested
+            # Stage action or alter the union rect. Re-observe current owned
+            # semantic identity and safe strip after the pointer settles.
+            self.adapter.command("xdotool","mousemove","--window",str(self.d.window_id),str(px),str(py),timeout=15)
+            time.sleep(.15)
+            hovered=self._wait(search,context,timeout)
+            require((hovered.name,hovered.role,hovered.pid,hovered.executable,hovered.ancestry)==
+                (second.name,second.role,second.pid,second.executable,second.ancestry) and point(hovered)==(px,py),
+                "AX row identity/point changed after native hover: "+context)
+            self.d.verify()
+            self.adapter.command("xdotool","click","1",timeout=15)
+            proof["nativeHoverReobserved"]=asdict(hovered)
+        else:
+            self.adapter.command("xdotool","mousemove","--window",str(self.d.window_id),
+                str(px),str(py),"click","1",timeout=15)
         self.d.verify()
         proof["nativeClick"]=[px,py]
         return bbox(second)
@@ -433,6 +472,20 @@ class CoreAX:
         return self._act(search,"exact changed file "+path,click,point=lambda row:changed_option_click_point(row,observed,region))
     def _linked_row(self,name):
         path=str(self.root/name)
+        # New worktree transitions to the Worktrees manager dialog; the
+        # underlying selected tab is inaccessible while it is modal. Confirm
+        # actual exact linked option first without touching it, then dismiss
+        # via the user's Escape key and retain the original page/path proof.
+        require(self.current_repo is not None,"validated current repo missing")
+        self._registered(self.current_repo)
+        def modal_row():
+            nodes=self.ax.scan(None,None)
+            self.semantic_notes["linked-modal:"+path]=[{"node":asdict(n)} for n in nodes if
+                ancestry_has(n,DIALOG,{"Worktrees"}) and (n.attrs.get("computed-role")=="option" or n.name=="Close")][:32]
+            return worktrees_modal_matches(nodes,self.current_repo,path,"FixtureWorktree")
+        self._act(modal_row,"exact new linked row in Worktrees dialog "+path)
+        self.d.verify()
+        self.d.keys("Escape")
         self._active_repo()
         self.control("Worktrees",TABS,self.navigation_region(),positive=("SELECTED",))
         container=({"scroll pane"},{self.current_repo})

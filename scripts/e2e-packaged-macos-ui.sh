@@ -149,14 +149,16 @@ record GE-APP-001 'actual released visible Repositories opens from real accessib
 observe 'Welcome to GitEverything' 'help-article'
 record GE-APP-010 'actual targeted native F1 opens visible guide article (search control not verified)' help-article
 "$root/observe" key settings >"$out/key-settings.json"
-"$root/observe" press 'Appearance' >"$out/press-appearance.json"
+## Cmd+, is asynchronous. Observe the same unique actionable rail control before one press.
+observe 'Appearance' 'settings-appearance-ready'
+"$root/observe" press 'Appearance' >"$out/press-appearance.json" 2>"$out/press-appearance-error.log"
 # The release has both a title and named group with this label. Require the
 # unique native actionable button instead; do not click pixels or a generic group.
 observe 'Dark' 'settings-color'
-"$root/observe" press 'Dark' >"$out/press-dark.json";wait_theme dark
+"$root/observe" activate-theme 'Dark' >"$out/activate-dark.json" 2>"$out/activate-dark-error.log";wait_theme dark
 observe 'Dark' 'settings-dark'
 record GE-APP-007 'actual AX Dark selection persists in signed production profile' settings-dark
-"$root/observe" press 'Light' >"$out/press-light.json";wait_theme light
+"$root/observe" activate-theme 'Light' >"$out/activate-light.json" 2>"$out/activate-light-error.log";wait_theme light
 observe 'Light' 'settings-light'
 record GE-APP-007 'actual AX Light selection restores durable preference' settings-light
 "$root/observe" focus-noneditable 'Light' >"$out/focus-before-repositories.json"

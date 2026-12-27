@@ -194,7 +194,7 @@ class CoreTests(unittest.TestCase):
                    attrs={"computed-role":"button"})
         self.assertEqual(core.changed_option_matches([parent,child],"Alpha.txt",2,2,region),[parent])
         self.assertEqual(core.changed_option_matches([parent,replace(child,name="Stage Beta.txt")],"Alpha.txt",2,2,region),[])
-        self.assertEqual(core.changed_option_matches([parent,replace(child,rect=(175,20,25,30))],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([parent,replace(child,rect=(90,20,25,30))],"Alpha.txt",2,2,region),[])
         self.assertEqual(core.changed_option_matches([parent,replace(child,ancestry=a)],"Alpha.txt",2,2,region),[])
     def test_registered_settings_transient_empty_then_exact_valid_and_invalid_fail_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -233,14 +233,72 @@ class CoreTests(unittest.TestCase):
             beta,=core.changed_option_matches(rows,"Beta.txt",1,1,pane,selected=True)
             self.assertEqual(alpha.rect,(8,244,384,78))
             self.assertEqual(beta.rect,(8,272,384,102))
-            self.assertEqual(core.changed_option_click_point(alpha,rows,pane),(200,258))
-            self.assertEqual(core.changed_option_click_point(beta,rows,pane),(200,286))
+            self.assertEqual(core.changed_option_click_point(alpha,rows,pane),(96,258))
+            self.assertEqual(core.changed_option_click_point(beta,rows,pane),(96,286))
             self.assertEqual(core.changed_option_matches(rows,"Alpha.txt",2,2,pane,selected=True),[])
             # Duplicate ambiguous origin / nested button in proposed strip:
             self.assertIsNone(core.changed_option_click_point(alpha,rows+[replace(beta,rect=alpha.rect)],pane))
             action=node("Stage Alpha.txt","button",alpha.ancestry+((alpha.role,alpha.name),),
-                rect=(180,250,40,20),attrs={"computed-role":"button"})
+                rect=(80,250,40,20),attrs={"computed-role":"button"})
             self.assertIsNone(core.changed_option_click_point(alpha,rows+[action],pane))
+    @unittest.skipUnless(os.environ.get("GE_AX_R8_RAW_DIR"),"authenticated R8 raw artifacts not supplied")
+    def test_replay_r8_actual_hovered_alpha_not_selected_and_worktree_modal(self):
+        paths={"diff":"9c6bf82411633758c4d11f2e558c9ada36451c7f30ca04ab65cb6765ca3d735d",
+               "wt":"37b1599c4defa2e28ec3ac84b38a1ca7c4bb378bb95c53dbdb59b85980c8a477"}
+        for lane,digest in paths.items():
+            path=Path(os.environ["GE_AX_R8_RAW_DIR"])/(lane+".zip")
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),digest)
+            with zipfile.ZipFile(path) as z:
+                identity=json.loads(z.read("source-identity.json"))
+                self.assertEqual(identity["sourceSha"],"3c5db86c2d3a34c1bcdf08f54fce75a7bf7d74ba")
+                self.assertEqual(identity["sourceTree"],"8bee5e214cf755cd06b7905791a2e6a364909ccd")
+                self.assertTrue(identity["productEquivalent"])
+                diag=json.loads(z.read("core-ax-failure-diagnostic.json"))
+                def load_row(x):
+                    return node(x["name"],x["role"],tuple(tuple(y) for y in x["ancestry"]),
+                        rect=tuple(x["rect"]),states=x["states"],attrs=x["attrs"])
+                nodes=[load_row(x) for x in diag["ownedNodes"]]
+                if lane=="diff":
+                    raw=json.loads(z.read("core-ax-raw-controls.json"))
+                    click=next(x for x in raw if x["semanticTarget"]=="exact changed file Alpha.txt")
+                    self.assertEqual(click["nativeClick"],[200,258])
+                    pane=(8,192,392,759)
+                    alpha,=core.changed_option_matches(nodes,"Alpha.txt",2,2,pane)
+                    self.assertEqual(core.changed_option_click_point(alpha,nodes,pane),(96,258))
+                    self.assertEqual(core.changed_option_matches(nodes,"Alpha.txt",2,2,pane,selected=True),[])
+                else:
+                    self.assertEqual(diag["error"],"atspi_error: The application no longer exists (0)")
+                    checkpoint=json.loads(z.read("core-ax-post-action-git.jsonl"))
+                    proof=checkpoint["proof"]
+                    linked=proof["linked"]
+                    self.assertEqual(proof["linkedState"]["branch"],"FixtureWorktree")
+                    self.assertEqual(proof["linkedState"]["head"],proof["expectedPrimaryHead"])
+                    row,=core.worktrees_modal_matches(nodes,"FixtureRepo",linked,"FixtureWorktree")
+                    self.assertEqual(row.rect,(369,418,506,50))
+                    self.assertEqual(core.worktrees_modal_matches(nodes,"Other",linked,"FixtureWorktree"),[])
+                    self.assertEqual(core.worktrees_modal_matches(nodes,"FixtureRepo",linked+"-other","FixtureWorktree"),[])
+                    self.assertEqual(core.worktrees_modal_matches(nodes,"FixtureRepo",linked,"Other"),[])
+    def test_native_changed_row_moves_then_reobserves_exact_point_before_click(self):
+        d=Mock();d.geometry.return_value=(1280,800);d.window_id=7;d.last={}
+        ad=Mock();ad.sha.return_value="sha";ax=Mock()
+        anc=(("list box","Changed files"),)
+        attrs={"computed-role":"option","xml-roles":"option","tag":"div","toolkit":"WebKitGTK"}
+        a=node("Modified Alpha.txt 2 lines added, 2 lines deleted Stage Alpha.txt","list item",anc,rect=(8,244,384,78),attrs=attrs)
+        b=node("Modified Beta.txt 1 line added, 1 line deleted Stage Beta.txt","list item",anc,rect=(8,272,384,102),attrs=attrs)
+        with tempfile.TemporaryDirectory() as td:
+            shot=Path(td)/"pointer.png";shot.write_bytes(b"guard fixture");d.screenshot.return_value=shot
+            c=core.CoreAX(d,ad,ax)
+            ax.scan.return_value=[a,b]
+            c.changed_file("Alpha.txt",2,2,(8,192,392,759),click=True)
+            self.assertEqual(ad.command.call_args_list[0].args,("xdotool","mousemove","--window","7","96","258"))
+            self.assertEqual(ad.command.call_args_list[1].args,("xdotool","click","1"))
+            self.assertTrue(c.events[-1]["nativeHoverReobserved"])
+            ad.command.reset_mock()
+            ax.scan.side_effect=[[a,b],[a,b],[a,replace(b,rect=(8,280,384,102))]]
+            with self.assertRaises(core.CoreUnavailable):
+                c.changed_file("Alpha.txt",2,2,(8,192,392,759),click=True)
+            self.assertEqual(ad.command.call_count,1)
+            self.assertEqual(ad.command.call_args.args[1],"mousemove")
     def test_worktree_exact_native_text_path_and_branch_same_row(self):
         scope=(("scroll pane","FixtureRepo"),)
         row=node("","list item",scope,rect=(0,0,400,100),attrs={"tag":"li","computed-role":"listitem"})

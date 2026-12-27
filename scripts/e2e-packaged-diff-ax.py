@@ -101,9 +101,9 @@ class AccessibilityObserver:
         try:
             import gi
             gi.require_version("Atspi","2.0")
-            from gi.repository import Atspi
+            from gi.repository import Atspi,GLib
         except (ImportError,ValueError) as ex:raise Unavailable("actual AT-SPI typelib unavailable; cannot infer AX from screenshots") from ex
-        self.api=Atspi
+        self.api=Atspi;self.glib=GLib
         require(self.api.init()==0,"actual AT-SPI bus init failed")
     def _window(self):
         return read_window(self.driver)
@@ -130,6 +130,19 @@ class AccessibilityObserver:
         def _timeout(*_):raise Unavailable("bounded AT-SPI scan expired")
         signal.signal(signal.SIGALRM,_timeout);signal.alarm(35)
     def scan(self, wanted_names=None, roles=None, text_needles=(), text_only=False, full=False):
+        # WebKit replaces its accessible application/document during real
+        # modal transitions. Actual R8 raised this exact GError after linked
+        # Worktree creation even though the verified app/window remained
+        # present. Discard the entire partial scan, never skip stale nodes or
+        # return incomplete uniqueness. Other errors and app loss fail closed.
+        for attempt in range(3):
+            try:return self._scan_once(wanted_names,roles,text_needles,text_only,full)
+            except self.glib.GError as error:
+                if str(error)!="atspi_error: The application no longer exists (0)" or attempt==2:raise
+                self.driver.verify()
+                time.sleep(.15)
+        raise Unavailable("bounded stale AX application retry exhausted")
+    def _scan_once(self, wanted_names=None, roles=None, text_needles=(), text_only=False, full=False):
         """Complete bounded scan of only app-owned accessible tree. Fail closed
         if limits or unknown role/state geometry prevent exact visibility.
         """

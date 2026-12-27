@@ -81,4 +81,27 @@ class Guards(unittest.TestCase):
         case=(p.parent/"e2e-packaged-diff-ax-case.py").read_text()
         self.assertNotIn("GE_RENDERER_CHECK",case)
         self.assertIn("f.invariant(repo,manifest)",case)
+
+
+class ModalTransitionRetryTests(unittest.TestCase):
+    def test_exact_stale_gerror_retries_entire_scan_only(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock,patch
+        class FakeGError(Exception): pass
+        observer=m.AccessibilityObserver.__new__(m.AccessibilityObserver)
+        observer.glib=SimpleNamespace(GError=FakeGError)
+        observer.driver=Mock()
+        observer._scan_once=Mock(side_effect=[FakeGError("atspi_error: The application no longer exists (0)"),["fresh"]])
+        with patch.object(m.time,"sleep"):
+            self.assertEqual(observer.scan(),["fresh"])
+        self.assertEqual(observer._scan_once.call_count,2)
+        observer.driver.verify.assert_called_once()
+        observer._scan_once=Mock(side_effect=FakeGError("different failure"))
+        with self.assertRaises(FakeGError):observer.scan()
+        observer._scan_once.assert_called_once()
+        observer._scan_once=Mock(side_effect=FakeGError("atspi_error: The application no longer exists (0)"))
+        with patch.object(m.time,"sleep"):
+            with self.assertRaises(FakeGError):observer.scan()
+        self.assertEqual(observer._scan_once.call_count,3)
+
 if __name__=="__main__":unittest.main()

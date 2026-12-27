@@ -124,15 +124,16 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
     need(i<5000 && result.count==1,"exact visible accessibility match unavailable or ambiguous")
     return result[0]
 }
-if op=="focus-noneditable" {
+if op=="focus-noneditable" || op=="activate-theme" {
     // The earlier generic AXButton role was not an exact focus proof: the
     // hosted raw result was a broad search-area rectangle. Require the same
     // named, owned AX node before the actual native F1 or Cmd+T is posted.
-    need(args.count==3 && ["Open repository","Light"].contains(args[2]),"nonapproved focus control")
+    need(args.count==3 && (op=="activate-theme" ? ["Dark","Light"].contains(args[2]) : ["Open repository","Light"].contains(args[2])),"nonapproved focus control")
     let label=args[2]
     let (target,targetBox,targetRole)=exact(label,press:true)
     let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String]
     need(noneditable.contains(targetRole) && rect.contains(targetBox),"wrong exact focus target")
+    if op=="activate-theme" {need((attr(target,kAXEnabledAttribute as String) as? Bool)==true,"theme control disabled or unknown")}
     let app=AXUIElementCreateApplication(pid)
     foreground();need(windowIdentity().0==wid,"owning window changed")
     var settable=DarwinBoolean(false)
@@ -152,7 +153,17 @@ if op=="focus-noneditable" {
         let namesNow=names(focused)
         observed.append(["role":role,"names":namesNow,"bounds":[box.minX,box.minY,box.maxX,box.maxY]])
         if noneditable.contains(role) && role==targetRole && namesNow.contains(label) && CFEqual(focused,target) && box==targetBox {
-            emit(["pid":pid,"window":wid,"operation":"exact named noneditable native focus","targetLabel":label,"method":method,"focusSucceeded":true,"observations":observed,"tabCount":step,"globalInputPosted":false]);exit(0)
+            if op=="activate-theme" {
+                // Revalidate the exact same node and window in this process.
+                // Only Dark/Light may receive targeted Space, never global.
+                let (candidate,candidateBox,candidateRole)=exact(label,press:true)
+                foreground();need(windowIdentity().0==wid && AXIsProcessTrusted() && CGPreflightPostEventAccess() && CFEqual(candidate,focused) && candidateBox==targetBox && candidateRole==targetRole && rect.contains(candidateBox) && (attr(candidate,kAXEnabledAttribute as String) as? Bool)==true,"theme focus/permission/window changed")
+                guard let currentFocus=attr(app,kAXFocusedUIElementAttribute as String),CFGetTypeID(currentFocus)==AXUIElementGetTypeID() else{need(false,"theme actual focus unavailable immediately before Space");exit(1)}
+                need(CFEqual(currentFocus,candidate),"exact theme focus changed immediately before Space")
+                guard let down=CGEvent(keyboardEventSource:nil,virtualKey:49,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:49,keyDown:false) else{need(false,"cannot create targeted Space");exit(1)}
+                down.flags=[];up.flags=[];down.postToPid(pid);up.postToPid(pid)
+            }
+            emit(["pid":pid,"window":wid,"operation":op=="activate-theme" ? "exact focused theme native Space" : "exact named noneditable native focus","targetLabel":label,"method":method,"focusSucceeded":true,"observations":observed,"tabCount":step,"globalInputPosted":false]);exit(0)
         }
         if step==20 {break}
         guard let down=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:false) else {need(false,"cannot create targeted Tab");exit(1)}
@@ -166,9 +177,9 @@ if op=="observe" || op=="press" {
     let label=args[2]
     // Dark and Light are real aria-pressed HTML buttons, not the duplicate
     // section title / group. Restrict observation to the same actionable roles.
-    let themeControl = ["Dark","Light"].contains(label)
-    let (node,box,role)=exact(label,press:op=="press" || themeControl)
-    if themeControl { need(rect.contains(box),"theme control not fully visible in exact owned window") }
+    let actionableControl = ["Appearance","Dark","Light"].contains(label)
+    let (node,box,role)=exact(label,press:op=="press" || actionableControl)
+    if actionableControl { need(rect.contains(box),"settings control not fully visible in exact owned window") }
     if op=="press" {
         foreground();need(windowIdentity().0==wid,"owning window changed")
         var actions:CFArray?

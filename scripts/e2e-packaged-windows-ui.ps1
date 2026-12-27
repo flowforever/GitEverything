@@ -157,6 +157,8 @@ function Invoke-Exact([string]$label){
     ([Windows.Automation.InvokePattern]$pattern).Invoke()
   } elseif ($e.Current.ControlType.ProgrammaticName -cin @('ControlType.TabItem','ControlType.RadioButton') -and $e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)) {
     ([Windows.Automation.SelectionItemPattern]$pattern).Select()
+  } elseif ($label -cin @('Dark','Light') -and $e.Current.ControlType.ProgrammaticName -ceq 'ControlType.Button') {
+    Invoke-ThemeKeyboard $label $e
   } else {throw 'Actual supported UIA control action unavailable'}
 
 }
@@ -170,7 +172,7 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
   # Use accessibility SetFocus on exactly one named, visible, enabled
   # non-editable control; independently verify the focused runtime ID and
   # owned window before the real shortcut. No Invoke/activation or DOM input.
-  if ($label -cnotin @('Open repository','Light')) {throw 'Nonapproved native focus target'}
+  if ($label -cnotin @('Open repository','Dark','Light')) {throw 'Nonapproved native focus target'}
   $positive=@('ControlType.Button','ControlType.RadioButton')
   $target=Find-VisibleExact $label $positive
   $tc=$target.Current;$tb=$tc.BoundingRectangle;$targetRuntime=@($target.GetRuntimeId())
@@ -214,6 +216,24 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
   } finally {
     @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();targetLabel=$label;targetRole=$tc.ControlType.ProgrammaticName;targetRuntimeId=$targetRuntime;method=$method;observations=$steps;focusSucceeded=$success;foregroundTransitions=$focusWindowProof}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
   }
+}
+function Invoke-ThemeKeyboard([string]$label,$original) {
+  if ($label -cnotin @('Dark','Light')) {throw 'Nonapproved theme activation target'}
+  $before=$original.Current;$rid=@($original.GetRuntimeId());$hwnd=$app.MainWindowHandle
+  if (!$rid.Count -or !$before.IsEnabled -or !$before.IsKeyboardFocusable -or $before.ControlType.ProgrammaticName -cne 'ControlType.Button') {throw 'Original theme control not enabled focusable button'}
+  $name='focus-theme-'+$label.ToLowerInvariant()
+  Focus-Noneditable $label $name
+  # Revalidate the SAME previously discovered UIA node, exact runtime ID,
+  # exact visible bounds, owned WebView2 and original HWND immediately before
+  # one explicit native Space. Never use an unverified broad/different focus.
+  $exact=Find-VisibleExact $label 'ControlType.Button'
+  $focused=[Windows.Automation.AutomationElement]::FocusedElement
+  if ($null -eq $focused) {throw 'Actual theme focus unavailable'}
+  $c=$focused.Current;$b=$c.BoundingRectangle;$r=Verify-Window;$owners=Own-ProcessIds
+  if ($app.MainWindowHandle -ne $hwnd -or $c.Name -cne $label -or $c.ControlType.ProgrammaticName -cne 'ControlType.Button' -or $c.ProcessId -ne $before.ProcessId -or $c.ProcessId -notin $owners -or !$c.IsEnabled -or !$c.HasKeyboardFocus -or $c.IsOffscreen -or (@($focused.GetRuntimeId()) -join ',') -cne ($rid -join ',') -or (@($exact.GetRuntimeId()) -join ',') -cne ($rid -join ',') -or !$b.Equals($before.BoundingRectangle) -or !$b.Equals($exact.Current.BoundingRectangle) -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Exact theme focus changed before keyboard activation'}
+  $null=Verify-Window
+  [Windows.Forms.SendKeys]::SendWait(' ')
+  @{pid=$app.Id;hwnd=$hwnd.ToInt64();targetLabel=$label;targetRole=$c.ControlType.ProgrammaticName;runtimeId=$rid;uiaPid=$c.ProcessId;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom);method='exact focused UIA button native Space'}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ('activate-theme-'+$label.ToLowerInvariant()+'.json')) -Encoding utf8NoBOM
 }
 function Wait-OwnWebViewExit {
   # Wait for the exact private WebView2 profile to stop being used; never
