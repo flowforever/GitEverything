@@ -2,23 +2,23 @@
   "schemaVersion": 1,
   "status": "pinned-exact-ready-platforms",
   "preview": {
-    "source": "fe76c77c634074bcdf8a02f9f5696dbfff7122a3",
-    "tree": "27c73ab89e8f7d8ab4f34b1ff128adcd8a453ceb",
-    "run": 52131886683,
+    "source": "9897fa824f0afb02d04f68c771cbe2fdaab40495",
+    "tree": "990ffc29eb2594bcbea3e626192eef27d605132e",
+    "run": 52121200063,
     "attempt": 1,
-    "runNumber": 233,
-    "version": "3.32.1"
+    "runNumber": 229,
+    "version": "3.28.1"
   },
   "platforms": {
-    "macos-arm64": {
-      "jobId": 161200451796,
-      "artifactId": 17986235240,
-      "archiveSha256": "e3bf0d22b4a2d39c1702e6aa41bbbdf3bae7be5e18504505c7ae4b5bda0a9ddb",
-      "archiveBytes": 26743428,
-      "installerName": "GitEverything Refactor Preview_3.32.1_aarch64.dmg",
-      "installerSha256": "422d027dedd669e9988e3175436238bace34623960161f8492ad6ca5aa1ff255",
-      "installerBytes": 26945862,
-      "manifestSha256": "2974fac4033fe76f399075db0532148dff1f50b46fe503a75575f53aa5032565"
+    "windows": {
+      "jobId": 161166266249,
+      "artifactId": 17980639143,
+      "archiveSha256": "7452f46602ee89ae695545f25b9e49e9cbd12400ca06d4a15c8c4fc4a14cad22",
+      "archiveBytes": 20360339,
+      "installerName": "GitEverything Refactor Preview_3.28.1_x64-setup.exe",
+      "installerSha256": "44926380e48bb37beaa2e77be77155fd461dbeb9f5124bb47d0a589df35a887f",
+      "installerBytes": 20372459,
+      "manifestSha256": "d1a5303d317df53a144534376d3abb241e4fd61ea27fd639fdf417a6473c9485"
     }
   }
 }

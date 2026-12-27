@@ -78,4 +78,20 @@ class Guards(unittest.TestCase):
         for key,bad in [('stableRelease',True),('signing','production'),('updaterEnabled',True),('externalRegistrationsEnabled',True),('commit','f'*40),('platform','Windows'),('identifier','io.github.flowforever.gitdesktop')]:
             p,r,files=fixture();k='outside/gitdesktop-preview-build.json';value=json.loads(files[k]);value[key]=bad;files[k]=json.dumps(value).encode();r['manifestSha256']=m.shared.digest(files[k]);
             with self.assertRaises(ValueError):m.preview_members(files,'linux',p,r)
+    def test_windows_startup_trace_is_failure_preserving_and_exact_scope(self):
+        script=Path(__file__).with_name("e2e-refactor-coexistence-windows.ps1").read_text()
+        guard=script.split("function Actual-Window(",1)[1].split("function Activate(",1)[0]
+        self.assertIn("if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app process lost'}",guard)
+        self.assertIn("if($actualPath -ine $exe){Add-StartupSample $trace $sample;throw 'Exact app process lost'}",guard)
+        self.assertIn("throw 'Exact visible owned application window unavailable'",guard)
+        self.assertIn("$sample.owner -eq $p.Id -and $sample.visible -and $sample.titleMatches",guard)
+        diagnostic=script.split("function Write-PreviewStartupTrace(",1)[1].split("function Owners(",1)[0]
+        for exact in ("$p.ExitCode","$data.AppPath -ine $trace.expectedPath -or $eventPid -ne $p.Id","-MaxEvents 16","$queries -ge 8","$seen.Count -ge 33","ParentProcessId = "):
+            self.assertIn(exact,diagnostic)
+        for forbidden in ("Start-Process","Stop-Process","SetForegroundWindow","SendKeys","CommandLine","event.Message","$env:"):
+            self.assertNotIn(forbidden,diagnostic)
+        self.assertEqual(script.count("catch{Write-PreviewStartupTrace $startup $pp $sp 'failed';throw}"),2)
+        self.assertEqual(script.count("Start-Process -FilePath $pbin -PassThru"),2)
+        self.assertIn("New-PreviewStartupTrace 'first'",script)
+        self.assertIn("New-PreviewStartupTrace 'restart'",script)
 if __name__=='__main__':unittest.main()

@@ -46,12 +46,105 @@ public static class PreviewCoexistWindow {
 $previousDpi=[PreviewCoexistWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 if ($previousDpi -eq [IntPtr]::Zero) {throw 'Cannot establish actual physical-pixel DPI context for external harness'}
 function Run-Installer([string]$exe,[string[]]$arguments){$p=Start-Process -FilePath $exe -ArgumentList $arguments -PassThru;if(!$p.WaitForExit(180000)){if(!$p.HasExited -and $p.Path -ieq $exe){Stop-Process -InputObject $p -Force};throw 'Exact installer timed out'};if($p.ExitCode -ne 0){throw "Installer failed: $($p.ExitCode)"}}
-function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false){
+# Read-only bounded diagnostic for the exact installed Preview process. The
+# normal native window guard remains authoritative: never adopt another PID,
+# restart, send input, or pass just because a process/child exists.
+function Add-StartupSample($trace,$sample){
+ if($null -ne $trace -and $trace.samples.Count -lt 200){$trace.samples.Add($sample)}
+}
+function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false,$trace=$null){
+ if($null -eq $trace){
+  # All preexisting stable/ordinary window callers keep the exact guard.
+  $end=(Get-Date).AddSeconds(45)
+  do{$p.Refresh();if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app process lost'};$h=$p.MainWindowHandle;if($h -ne 0 -and [PreviewCoexistWindow]::Owner($h) -eq $p.Id -and [PreviewCoexistWindow]::IsWindowVisible($h) -and $p.MainWindowTitle.EndsWith($title)){if(!$foreground -or [PreviewCoexistWindow]::GetForegroundWindow() -eq $h){return $h}};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
+  throw 'Exact visible owned application window unavailable'
+ }
  $end=(Get-Date).AddSeconds(45)
- do{$p.Refresh();if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app process lost'};$h=$p.MainWindowHandle;if($h -ne 0 -and [PreviewCoexistWindow]::Owner($h) -eq $p.Id -and [PreviewCoexistWindow]::IsWindowVisible($h) -and $p.MainWindowTitle.EndsWith($title)){if(!$foreground -or [PreviewCoexistWindow]::GetForegroundWindow() -eq $h){return $h}};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
+ do{
+  $sample=@{time=[DateTime]::UtcNow.ToString('o');phase=if($foreground){'foreground'}else{'visible'};pid=$p.Id;expectedPath=$exe}
+  try {
+   $p.Refresh();$sample.hasExited=$p.HasExited
+   if($sample.hasExited){
+    try{$sample.exitCode=$p.ExitCode;$sample.exitHex=('0x{0:X8}' -f $p.ExitCode)}catch{$sample.exitCodeError=$_.Exception.GetType().FullName}
+    Add-StartupSample $trace $sample;throw 'Exact app process lost'
+   }
+   try{$actualPath=$p.Path;$sample.pathMatches=($actualPath -ieq $exe);$sample.pathAvailable=![string]::IsNullOrEmpty($actualPath)}
+   catch{$sample.pathError=$_.Exception.GetType().FullName;Add-StartupSample $trace $sample;throw}
+   if($actualPath -ine $exe){Add-StartupSample $trace $sample;throw 'Exact app process lost'}
+   $h=$p.MainWindowHandle;$sample.hwnd=$h.ToInt64()
+   if($h -ne 0){
+    $sample.owner=[PreviewCoexistWindow]::Owner($h);$sample.visible=[PreviewCoexistWindow]::IsWindowVisible($h)
+    $sample.titleMatches=$p.MainWindowTitle.EndsWith($title)
+    $sample.foregroundMatches=([PreviewCoexistWindow]::GetForegroundWindow() -eq $h)
+    Add-StartupSample $trace $sample
+    if($sample.owner -eq $p.Id -and $sample.visible -and $sample.titleMatches){if(!$foreground -or $sample.foregroundMatches){return $h}}
+   }else{Add-StartupSample $trace $sample}
+  }catch{
+   if($null -ne $trace){$trace.guardExceptionType=$_.Exception.GetType().FullName}
+   throw
+  }
+  Start-Sleep -Milliseconds 250
+ }while((Get-Date)-lt$end)
  throw 'Exact visible owned application window unavailable'
 }
-function Activate($p,[string]$exe,[string]$title){$h=Actual-Window $p $exe $title;[void][PreviewCoexistWindow]::SetForegroundWindow($h);return (Actual-Window $p $exe $title $true)}
+function Activate($p,[string]$exe,[string]$title,$trace=$null){$h=Actual-Window $p $exe $title $false $trace;[void][PreviewCoexistWindow]::SetForegroundWindow($h);return (Actual-Window $p $exe $title $true $trace)}
+function New-PreviewStartupTrace([string]$phase){
+ if($phase -cnotin @('first','restart') -or $pbin -ine (Join-Path $root 'preview-install\giteverything-refactor-preview.exe')){throw 'Unexpected startup trace target'}
+ return @{schemaVersion=1;phase=$phase;expectedPath=$pbin;launchTime=[DateTime]::UtcNow.ToString('o');samples=[Collections.Generic.List[object]]::new();outcome='pending'}
+}
+function Write-PreviewStartupTrace($trace,$p,$stableProcess,[string]$result){
+ # Diagnostic failures cannot replace the original startup exception. No
+ # command-line/environment dumps, foreign-window titles or generic WER log.
+ try{
+  $trace.outcome=$result;$trace.completedAt=[DateTime]::UtcNow.ToString('o')
+  if($null -ne $p){
+   $trace.pid=$p.Id
+   try{$p.Refresh();$trace.finalExited=$p.HasExited;if($trace.finalExited){$trace.exitCode=$p.ExitCode;$trace.exitHex=('0x{0:X8}' -f $p.ExitCode)}}catch{$trace.finalProcessError=$_.Exception.GetType().FullName}
+   if($result -ceq 'failed'){
+    # Only direct, bounded observed descendants born during this launch.
+    # Unknown child names/paths are never persisted. No process targeting.
+    $trace.children=@();$pending=@([uint32]$p.Id);$seen=@([uint32]$p.Id)
+    try{
+     $launch=[DateTime]::Parse($trace.launchTime).ToUniversalTime();$queries=0
+     for($depth=0;$depth -lt 4 -and $pending.Count -gt 0 -and $seen.Count -lt 33;$depth++){
+      $next=@()
+      foreach($id in $pending){
+       if($queries -ge 8){break};$queries++
+       $children=@(Get-CimInstance Win32_Process -Filter ('ParentProcessId = '+$id) -Property ProcessId,ParentProcessId,Name,ExecutablePath,CreationDate -OperationTimeoutSec 2 -ErrorAction Stop)
+       foreach($c in $children){
+        if($seen.Count -ge 33){break}
+        if($c.ProcessId -in $seen -or !$c.CreationDate -or $c.CreationDate.ToUniversalTime() -lt $launch){continue}
+        $seen+= [uint32]$c.ProcessId;$next+= [uint32]$c.ProcessId
+        $web=($c.Name -ieq 'msedgewebview2.exe' -and $c.ExecutablePath -and [IO.Path]::GetFileName($c.ExecutablePath) -ieq 'msedgewebview2.exe')
+        $trace.children+=@{pid=[uint32]$c.ProcessId;parent=[uint32]$c.ParentProcessId;created=$c.CreationDate.ToUniversalTime().ToString('o');kind=if($web){'webview2'}else{'other-child'}}
+       }
+      }
+      $pending=$next
+     }
+    }catch{$trace.childQueryError=$_.Exception.GetType().FullName}
+    # Windows Application Error 1000: only an event whose named AppPath AND
+    # ProcessId match this exact launch. Never emit raw event messages/data.
+    $trace.applicationErrors=@()
+    try{
+     $start=[DateTime]::Parse($trace.launchTime).ToUniversalTime()
+     $events=@(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error';Id=1000;StartTime=$start;EndTime=[DateTime]::UtcNow} -MaxEvents 16 -ErrorAction Stop)
+     foreach($event in $events){
+      $data=@{};([xml]$event.ToXml()).Event.EventData.Data|ForEach-Object{if($_.Name){$data[[string]$_.Name]=[string]$_.'#text'}}
+      $rawId=[string]$data.ProcessId;$eventPid=$null
+      try{if($rawId -match '^0x[0-9a-fA-F]+$'){$eventPid=[Convert]::ToUInt32($rawId.Substring(2),16)}elseif($rawId -match '^\d+$'){$eventPid=[uint32]$rawId}}catch{}
+      if($data.AppPath -ine $trace.expectedPath -or $eventPid -ne $p.Id){continue}
+      $exceptionCode=[string]$data.ExceptionCode
+      $trace.applicationErrors+=@{id=1000;recordId=$event.RecordId;time=$event.TimeCreated.ToUniversalTime().ToString('o');pid=$eventPid;matchesExactPath=$true;exceptionCode=if($exceptionCode -match '^(0x)?[0-9a-fA-F]{8}$'){$exceptionCode}else{$null}}
+     }
+    }catch{$trace.applicationErrorQuery=$_.Exception.GetType().FullName}
+   }
+  }
+  if($null -ne $stableProcess){
+   try{$stableProcess.Refresh();$trace.stable=@{pid=$stableProcess.Id;exited=$stableProcess.HasExited};if(!$stableProcess.HasExited){$trace.stable.pathMatches=($stableProcess.Path -ieq $sbin);$trace.stable.hwnd=$stableProcess.MainWindowHandle.ToInt64()}}catch{$trace.stableQueryError=$_.Exception.GetType().FullName}
+  }
+  ConvertTo-Json -InputObject $trace -Depth 8 | Set-Content -LiteralPath (Join-Path $out ('preview-startup-'+$trace.phase+'.json')) -Encoding utf8NoBOM
+ }catch{Write-Warning ('Bounded Preview startup diagnostic unavailable: '+$_.Exception.GetType().FullName)}
+}
 function Owners($p){
  # A real native HWND may appear before the WebView2 process is started.
  # (#83 reached stable owned foreground HWND, then sampled too early).
@@ -308,7 +401,11 @@ try {
  if(!(Test-Path -LiteralPath $pbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $preview 'uninstall.exe'))){throw 'Preview actual install missing'}
  $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1");if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
- $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview
+ $startup=New-PreviewStartupTrace 'first'
+ try{$pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview' $startup}
+ catch{Write-PreviewStartupTrace $startup $pp $sp 'failed';throw}
+ Write-PreviewStartupTrace $startup $pp $sp 'visible'
+ Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview
  if($sp.Id -eq $pp.Id -or $sw -eq $pw){throw 'Application instances/windows collapsed'}
  $app=$pp;$binary=$pbin;Prepare-VisibleFrame
  Fixture-Profile 'snapshot' @('both-running','light');Capture preview-initial
@@ -322,7 +419,11 @@ try {
  Fixture-Profile 'wait-theme';Fixture-Profile 'snapshot' @('preview-theme','dark');Capture preview-dark
  @{appearance=$appearance;dark=$dark;stablePid=$sp.Id;previewPid=$pp.Id;stableHwnd=$sw.ToInt64();previewHwnd=$pw.ToInt64()}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'actual-window-theme.json') -Encoding utf8NoBOM
  Close-Exact $pp $pbin;$pp=$null
- $pp=Start-Process -FilePath $pbin -PassThru;$null=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview-restart;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
+ $startup=New-PreviewStartupTrace 'restart'
+ try{$pp=Start-Process -FilePath $pbin -PassThru;$null=Activate $pp $pbin 'GitEverything Refactor Preview' $startup}
+ catch{Write-PreviewStartupTrace $startup $pp $sp 'failed';throw}
+ Write-PreviewStartupTrace $startup $pp $sp 'visible'
+ $null=Owners $pp;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview-restart;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
  Close-Exact $pp $pbin;$pp=$null
  Run-Installer (Join-Path $preview 'uninstall.exe') @('/S')
  $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and !(Test-Path -LiteralPath $previewRegistry[0].key) -and @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)

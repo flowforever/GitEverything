@@ -8,7 +8,7 @@ ROOT=HERE.parent
 spec=importlib.util.spec_from_file_location('stable_transfer',HERE/'e2e-packaged-pilot-artifacts.py')
 stable=importlib.util.module_from_spec(spec);spec.loader.exec_module(stable)
 shared=stable.shared;api=stable.api;require=api.require;signature=stable.signature
-REF='refs/heads/test/e2e-refactor-preview-coexistence'
+REF='refs/heads/test/e2e-refactor-preview-windows-diagnostic'
 PREVIEW_REF='refs/heads/experiment/plugin-refactor-preview'
 WORKFLOW='.github/workflows/e2e-regression.yml'
 PREVIEW_WORKFLOW='.github/workflows/push-preview.yml'
@@ -145,9 +145,11 @@ def fetch_stable(platform,ctx,ident,get=shared.github_get):
     return {'producer':{**job,**info},'source':prior,'tree':stable.PRIOR_TREE,'proofSha256':shared.filehash(out/'updater-signature-verification.json'),'signedStableVersion':'0.15.111'}
 
 def stage(platform):
+    require(platform=='windows','independent diagnostic branch permits Windows only')
     variant=platform;platform=actual_platform(variant)
     if variant in MAC_NATIVE:require(shared.command('uname','-m')==MAC_NATIVE[variant],'wrong actual native Mac architecture')
     ctx,ident=context(platform);p=pins(json.loads((ROOT/'test/e2e/packaged/refactor-coexistence-pins.json').read_bytes()))
+    require(set(p['platforms'])=={'windows'},'independent diagnostic branch permits exact Windows-only pin')
     require(ctx['run'] not in (p['preview']['run'],stable.PRIOR_CONTEXT['run']),'consumer must be distinct actual run')
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True);out=Path(os.environ['GE_E2E_OUTPUT_DIR']).resolve(strict=True);root=Path(os.environ['GE_PACKAGED_DIR']);preview=Path(os.environ['GE_PREVIEW_DIR'])
     require(out==temp/f'ge-packaged-{platform}-evidence' and not list(out.iterdir()) and root==temp/'ge-packaged-input' and preview==temp/'ge-preview-input' and not root.exists() and not preview.exists(),'fresh exact staging roots required')
@@ -161,6 +163,7 @@ def ready_matrix():
     event=json.loads(Path(e['GITHUB_EVENT_PATH']).read_bytes());require(event['repository']['id']==api.REPO_ID and event['repository']['full_name']==api.REPO and event['ref'] in (REF,REF.removeprefix('refs/heads/')) and event['inputs']=={'profile':'daily'},'wrong exact matrix event')
     require(e['GITHUB_SHA']==e['GITHUB_WORKFLOW_SHA']==shared.command('git','rev-parse','HEAD') and not shared.command('git','diff','--name-only','HEAD'),'wrong matrix checkout')
     p=pins(json.loads((ROOT/'test/e2e/packaged/refactor-coexistence-pins.json').read_bytes()))
+    require(set(p['platforms'])=={'windows'},'independent diagnostic branch permits exact Windows-only pin')
     runners={'linux':'ubuntu-24.04','windows':'windows-2025','macos':'macos-15-intel',**{k:MATRIX[k] for k in MAC_NATIVE}}
     matrix={'include':[{'platform':actual_platform(n),'runner':runners[n],'variant':n,'arch':MAC_NATIVE.get(n,'')} for n in sorted(p['platforms'])]}
     print('matrix='+json.dumps(matrix,separators=(',',':')))

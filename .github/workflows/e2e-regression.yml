@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ready:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-coexistence' && inputs.profile == 'daily'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-windows-diagnostic' && inputs.profile == 'daily'
     name: NON-ADMISSION exact ready platform selection
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -43,7 +43,7 @@ jobs:
         run: |
           echo "Not ready / not tested: $NOT_READY"
   coexistence:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-coexistence' && inputs.profile == 'daily'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-windows-diagnostic' && inputs.profile == 'daily'
     needs: [ready]
     name: NON-ADMISSION exact stable + preview coexistence (${{ matrix.variant }})
     runs-on: ${{ matrix.runner }}
