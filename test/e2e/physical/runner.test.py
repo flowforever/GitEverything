@@ -13,8 +13,12 @@ class RunnerTest(unittest.TestCase):
     def test_approval_os_and_exact_roster(self):
         runner.roster()
         with self.assertRaises(RuntimeError):runner.platform_guard("macos",False)
-        with patch("runner.platform.system",return_value="Linux"):
+        with patch("runner.platform.system",return_value="Linux"), patch("runner.platform.machine",return_value="x86_64"):
             with self.assertRaises(RuntimeError):runner.platform_guard("macos",True)
+            with self.assertRaises(RuntimeError):runner.platform_guard("linux",False)
+            self.assertEqual(runner.platform_guard("linux",True)["arch"],"x86_64")
+        with patch("runner.platform.system",return_value="Linux"), patch("runner.platform.machine",return_value="arm64"):
+            with self.assertRaises(RuntimeError):runner.platform_guard("linux",True)
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(RuntimeError):runner.verify_assets(Path(d).resolve(),"macos")
 

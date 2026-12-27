@@ -1,5 +1,7 @@
 # GitEverything E2E Master Test Plan（全产品长期回归测试规范）
 
+**Layer classification and immutable Build reuse:** see [dual-track testing policy](E2E-DUAL-TRACK.md). Historical coverage IDs stay unchanged; UT/IT, native WebDriver E2E and signed production core are reported separately.
+
 **版本：1.0 · 2026-12-26 · 实施计划（未部署或执行全部 Case）**
 
 适用 macOS、Windows、Linux；与插件平台实施文档配套，但独立于插件项目持续维护，所有未来功能和 Bug Fix 都受其约束。本文件应在开发时纳入仓库 docs/quality/E2E-MASTER-TEST-PLAN.md，并由机器可读 catalog 带动持续更新。GitHub Actions 是唯一 CI 编排平台，不使用 Jenkins。

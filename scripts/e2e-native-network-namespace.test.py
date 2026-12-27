@@ -73,6 +73,9 @@ class NetworkGuards(unittest.TestCase):
     def test_forge_command_only_and_exact_private_hosts_mount(self):
         self.assertEqual(m.approved_command("forge"),m.FORGE_COMMAND)
         self.assertEqual(m.approved_command("forge-gui"),m.FORGE_GUI_COMMAND)
+        for mode in ("watch","mr","clipboard","edge","mr-chat","mr-detach","queues","issues","mr-local","mr-local-missing","mr-local-ambiguous","mr-ai-review"):
+            self.assertTrue(m.is_forge("forge-gui-"+mode));self.assertEqual(m.approved_command("forge-gui-"+mode),[*m.FORGE_GUI_COMMAND,mode])
+        self.assertFalse(m.is_forge("forge-gui-mr-extra"));self.assertEqual(m.approved_command("forge-gui-mr-extra"),m.CHILD_COMMAND)
         self.assertTrue(m.is_forge("forge-gui"));self.assertFalse(m.is_forge("diagnostics"))
         self.assertEqual(m.approved_command("diagnostics"),m.CHILD_COMMAND)
         inode=SimpleNamespace(st_mode=stat.S_IFREG|0o400,st_dev=10,st_ino=11)

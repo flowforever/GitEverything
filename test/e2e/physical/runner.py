@@ -26,8 +26,9 @@ MANIFEST=REPO/"docs/quality/baseline/manifest.json"
 KEY=REPO/"test/e2e/packaged/fork-updater-public-key.b64"
 KEY_HASH="804874b40a7e36035f442a28f355f5a8bd7e5fc1c14083b5c40bfc40232a4d91"
 CASES={"macos":{"GE-DIF-013","GE-NAT-001","GE-NAT-002","GE-NAT-008"},
-       "windows":{"GE-NAT-001","GE-NAT-002","GE-NAT-008"}}
-ASSETS={"macos":"GitDesktop-Flowforever-macos-universal.dmg","windows":"GitDesktop-Flowforever-windows-x86_64.exe"}
+       "windows":{"GE-NAT-001","GE-NAT-002","GE-NAT-008"},
+       "linux":{"GE-NAT-008"}}
+ASSETS={"macos":"GitDesktop-Flowforever-macos-universal.dmg","windows":"GitDesktop-Flowforever-windows-x86_64.exe","linux":"GitDesktop-Flowforever-linux-x86_64.AppImage"}
 TEMPLATE=HERE/"evidence-template.json"
 RESULTS={"not-run","blocked","partial","failed","passed"}
 VIDEO={".mp4",".mov",".mkv",".webm"}
@@ -81,7 +82,8 @@ def platform_guard(requested,approved):
     require(approved,"explicit approved disposable physical lab required")
     system,arch=platform.system(),platform.machine().lower()
     require((requested=="macos" and system=="Darwin" and arch=="arm64") or
-        (requested=="windows" and system=="Windows" and arch in ("amd64","x86_64")),"native approved Mac ARM/Windows x64 only")
+        (requested=="windows" and system=="Windows" and arch in ("amd64","x86_64")) or
+        (requested=="linux" and system=="Linux" and arch in ("amd64","x86_64")),"native approved Mac ARM/Windows/Linux x64 only")
     return {"osVersion":platform.mac_ver()[0] if requested=="macos" else platform.version(),"arch":arch}
 
 
@@ -91,6 +93,11 @@ def existing_guard(requested):
     if requested=="macos":
         paths=[base/name for base in (Path("/Applications"),Path.home()/"Applications") for name in ("GitEverything.app","GitDesktop.app")]
         paths.append(Path.home()/"Library/Application Support/io.github.flowforever.gitdesktop")
+    elif requested=="linux":
+        paths=[Path(os.environ.get("XDG_DATA_HOME",str(Path.home()/".local/share")))/"io.github.flowforever.gitdesktop",
+               Path(os.environ.get("XDG_CONFIG_HOME",str(Path.home()/".config")))/"io.github.flowforever.gitdesktop",
+               Path("/usr/local/bin/gitdesktop-flowforever")]
+        paths.extend(Path.home()/"Applications"/name for name in ("GitEverything.AppImage","GitDesktop.AppImage","GitDesktop-Flowforever-linux-x86_64.AppImage"))
     else:
         import winreg
         paths=[Path(os.environ[k])/"io.github.flowforever.gitdesktop" for k in ("APPDATA","LOCALAPPDATA") if k in os.environ]
@@ -119,7 +126,7 @@ def roster():
     matrix=[(c["id"],m["platform"]) for c in cases["cases"] for m in c["required_matrix"] if m["level"]=="physical"]
     template=[(c["caseId"],c["platform"]) for c in load(TEMPLATE)["cells"]]
     require(len(matrix)==len(set(matrix)) and sorted(matrix)==sorted(template),"physical roster mismatch")
-    require({(c,p) for p,cs in CASES.items() for c in cs}==set(matrix)-{("GE-NAT-008","linux")},"runner scope differs")
+    require({(c,p) for p,cs in CASES.items() for c in cs}==set(matrix),"runner scope differs")
 
 
 def verify_assets(path,requested):
@@ -250,13 +257,14 @@ def validate_candidate(report,target,info,proof,review=False):
     if c["result"]=="passed":
         d=c["device"]
         require(all(s["result"]=="passed" for s in c["steps"]) and d["physical"] is True and d["class"] and d["input"] and d["osVersion"]==info["device"]["osVersion"] and d["arch"]==info["device"]["arch"],"incomplete actual device/steps")
-        require(c.get("normalLaunchVersion")=="0.15.111" and c.get("osTrustObserved") is True and c.get("aboutEvidence") in paths and c["aboutEvidence"].startswith("raw/") and Path(c["aboutEvidence"]).suffix.lower() in VISUAL,"normal OS launch/about proof missing")
+        trust=(c.get("normalAppImageLaunchAttested") is True and c.get("osTrustObserved") in (None,False)) if info["platform"]=="linux" else c.get("osTrustObserved") is True
+        require(c.get("normalLaunchVersion")=="0.15.111" and trust and c.get("aboutEvidence") in paths and c["aboutEvidence"].startswith("raw/") and Path(c["aboutEvidence"]).suffix.lower() in VISUAL,"normal OS launch/about proof missing")
         if c["caseId"]=="GE-DIF-013":require(c.get("actualTrackpadGesturesAttested") is True,"real trackpad attestation missing")
         if c["caseId"]=="GE-NAT-001":require(c.get("actualNativeContextMenuAndUninstallAttested") is True,"actual shell/uninstall attestation missing")
         if c["caseId"]=="GE-NAT-002":
             t=c.get("trayProof",{})
             require(all(t.get(k) is True for k in ("realTimeCohorts","twoDistinctRecentWhileActive","populatedSyntheticMr","actualNativePlacement","notificationObserved")) and t.get("cohortObservation"),"real timed/ordering/MR/notification evidence incomplete")
-        if c["caseId"]=="GE-NAT-008":require(d["assistiveTechnology"]==("VoiceOver" if info["platform"]=="macos" else "NVDA") and d["assistiveVersion"],"wrong reader")
+        if c["caseId"]=="GE-NAT-008":require(d["assistiveTechnology"]==({"macos":"VoiceOver","windows":"NVDA","linux":"Orca"}[info["platform"]]) and d["assistiveVersion"],"wrong reader")
         if review:
             r=c["independentReviewer"]
             require(isinstance(r,dict) and r.get("id") and r["id"]!=c["operator"] and r.get("decision")=="verified" and r.get("reason") and stamp(r["at"])>=stamp(c["finishedAtUtc"]),"independent human review missing")

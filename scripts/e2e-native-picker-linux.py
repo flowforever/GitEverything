@@ -29,8 +29,14 @@ assert ROOT and REPO == os.path.join(ROOT, "home", "FixtureCheckout")
 assert os.path.isdir(os.path.join(REPO, ".git"))
 assert os.environ.get("RUNNER_OS") == "Linux"
 MODE = os.environ.get("GE_NATIVE_PICKER_GAP_MODE", "")
-assert MODE in ("", "cancel", "invalid", "valid"), "Unknown isolated picker mode"
-if MODE:
+assert MODE in ("", "cancel", "invalid", "valid", "security"), "Unknown isolated picker mode"
+if MODE == "security":
+    assert os.environ.get("GE_NATIVE_NETWORK_ISOLATED") == "1"
+    assert os.environ.get("GE_NATIVE_SCENARIO") == "security-preview"
+    assert os.path.realpath(ROOT) == ROOT
+    REPO = os.path.join(ROOT, "home", "FixtureSecurityRepo")
+    assert os.path.realpath(REPO) == REPO and os.path.isdir(os.path.join(REPO, ".git"))
+if MODE and MODE != "security":
     assert os.environ.get("GE_NATIVE_NETWORK_ISOLATED") == "1"
     assert os.environ.get("GE_NATIVE_SCENARIO") == "picker-refusal"
     assert os.path.realpath(ROOT) == ROOT

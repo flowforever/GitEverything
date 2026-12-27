@@ -1,0 +1,35 @@
+import importlib.util
+from pathlib import Path
+import os
+import unittest
+spec=importlib.util.spec_from_file_location('candidate',Path(__file__).with_name('e2e-native-frozen-reuse.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+class Guards(unittest.TestCase):
+    def test_current_identity_refuses_product_change_or_old_evidence_relabel(self):
+        i=m.prior_ident();i['sourceSha']='a'*40;i['sourceTree']='b'*40
+        m.validate_current_identity(i,'a'*40,'b'*40)
+        for k,v in [('productEquivalent',False),('nonTestChanges',['src/App.tsx']),('baselineSha','f'*40),('baselineTree','f'*40),('sourceTree','f'*40),('releaseVerified',True),('sourceSha',m.PRIOR['source'])]:
+            with self.assertRaises(ValueError):m.validate_current_identity({**i,k:v},'a'*40,'b'*40)
+    @unittest.skipUnless(os.getenv('GE_NATIVE_PRIOR_RAW'),'optional actual separately downloaded historical raw bytes')
+    def test_actual_raw_exact_manifest_every_member(self):
+        raw=Path(os.environ['GE_NATIVE_PRIOR_RAW']).read_bytes();files=m.old.strict_zip(raw,m.ARCHIVE,m.old.MAX_BUILD,m.old.BUILD_FILES);manifest=__import__('json').loads(files['manifest.json'])
+        verified,x=m.validate_prior_blob(raw,{'jobId':m.JOB},manifest['abi'],manifest['locks']);self.assertEqual(x,manifest)
+        for job,abi,locks in [({'jobId':m.JOB+1},manifest['abi'],manifest['locks']),({'jobId':m.JOB},{**manifest['abi'],'arch':'arm64'},manifest['locks']),({'jobId':m.JOB},manifest['abi'],{})]:
+            with self.assertRaises(ValueError):m.validate_prior_blob(raw,job,abi,locks)
+        with self.assertRaises(ValueError):m.validate_prior_blob(raw[:-1]+bytes([raw[-1]^1]),{'jobId':m.JOB},manifest['abi'],manifest['locks'])
+    def test_manual_functional_topology_not_canonical_or_signed_track(self):
+        w=Path('.github/workflows/e2e-regression.yml').read_text()
+        self.assertIn('name: NON-ADMISSION frozen native WebDriver functional E2E pilot',w)
+        self.assertIn('workflow_dispatch:',w)
+        self.assertIn('max-parallel: 41',w)
+        self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
+        row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
+        self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
+        self.assertIn('nonadmission-frozen-native-functional-',w)
+        self.assertIn('e2e-native-frozen-reuse.py fetch',w)
+        for forbidden in ('  pull_request:','  schedule:','  baseline-readiness:','tauri build','cargo install','continue-on-error:','signed-package-consumer-'):
+            self.assertNotIn(forbidden,w)
+    def test_runner_new_profile_no_compile_and_separate_historical_stage(self):
+        s=Path('scripts/e2e-native-linux-frozen.sh').read_text()
+        for x in ['mktemp -d','e2e-native-frozen-reuse.py stage','e2e-native-network-namespace.py','e2e-native-build-shadow-launch.py --conclude','refs/heads/'+m.BRANCH]:self.assertIn(x,s)
+        for x in ['tauri build','cargo install','e2e-native-build-shadow-stage.py']:self.assertNotIn(x,s)
+if __name__=='__main__':unittest.main()

@@ -29,6 +29,7 @@ SCENARIO = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 CHILD_COMMAND = ["/bin/bash","scripts/e2e-native-linux-display.sh"]
 FORGE_COMMAND = ["/bin/bash","scripts/e2e-native-forge-preflight-run.sh"]
 FORGE_GUI_COMMAND = ["/bin/bash","scripts/e2e-native-forge-gui-display.sh"]
+FORGE_GUI_MODES={"forge-gui":"authored",**{"forge-gui-"+m:m for m in ("watch","mr","clipboard","edge","mr-chat","mr-detach","queues","issues","mr-local","mr-local-missing","mr-local-ambiguous","mr-ai-review")}}
 FORGE_HOSTS = b"127.0.0.1 localhost gitlab.e2e.test github.e2e.test\n::1 localhost\n"
 FORGE_PORT_PATH = pathlib.Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 FORGE_CHECKOUT_FILES = (
@@ -39,11 +40,11 @@ FORGE_CHECKOUT_FILES = (
 
 
 def is_forge(scenario):
-    return scenario in ("forge","forge-gui")
+    return scenario=="forge" or scenario in FORGE_GUI_MODES
 
 
 def approved_command(scenario):
-    return FORGE_COMMAND if scenario=="forge" else FORGE_GUI_COMMAND if scenario=="forge-gui" else CHILD_COMMAND
+    return FORGE_COMMAND if scenario=="forge" else FORGE_GUI_COMMAND if scenario=="forge-gui" else [*FORGE_GUI_COMMAND,FORGE_GUI_MODES[scenario]] if scenario in FORGE_GUI_MODES else CHILD_COMMAND
 
 
 def host_forge_state():
@@ -459,8 +460,8 @@ def outer(argv):
     files=["scripts/e2e-native-network-namespace.py",expected_command[1]]
     if is_forge(os.environ.get("GE_NATIVE_SCENARIO")):
         files=list(dict.fromkeys([*files,*FORGE_CHECKOUT_FILES]))
-        if os.environ.get("GE_NATIVE_SCENARIO")=="forge-gui":
-            files.extend(["scripts/e2e-native-forge-gui.mjs","scripts/e2e-native-forge-gui-display.sh"])
+        if os.environ.get("GE_NATIVE_SCENARIO") in FORGE_GUI_MODES:
+            files.extend(["scripts/e2e-native-forge-gui.mjs","scripts/e2e-native-forge-gui-display.sh","scripts/e2e-native-forge-watch-journey.mjs","scripts/e2e-native-forge-mr-journey.mjs","scripts/e2e-native-forge-clipboard-journey.mjs","scripts/e2e-native-mr-edge.mjs","scripts/e2e-native-mr-chat-journey.mjs","scripts/e2e-native-mr-chat-fixture.py","scripts/e2e-native-forge-mr-detach.mjs","scripts/e2e-native-forge-queues-journey.mjs","scripts/e2e-native-forge-issues-journey.mjs","scripts/e2e-native-forge-local-journey.mjs","scripts/e2e-signed-forge-fixture.mjs","scripts/e2e-native-mr-ai-review-contract.mjs","scripts/e2e-native-mr-ai-review-fixture.py","scripts/e2e-native-mr-ai-review-journey.mjs"])
     subprocess.run([git,"-C",str(workspace),"ls-files","--error-unmatch","--",*files],
                    env=safe_git_env,check=True,stdout=subprocess.DEVNULL)
     subprocess.run([git,"-C",str(workspace),"diff","--quiet","HEAD","--",*files],

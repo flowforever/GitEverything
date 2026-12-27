@@ -74,7 +74,7 @@ def validate_observations(out,root,sha,scenario):
     launches=sorted(out.glob("shadow-launch-*.json"))
     execs=sorted(out.glob("shadow-exec-*.json"))
     require(not list(out.glob("shadow-exec-error-*.json")),"actual process observation failed")
-    expected_count=2 if scenario=="profile-restart" else 1
+    expected_count=2 if scenario in ("profile-restart","repo-layout-restart") else 1
     require(len(launches)==expected_count and len(execs)==expected_count,"missing/extra actual native launch evidence")
     roots=[]
     for p in launches:

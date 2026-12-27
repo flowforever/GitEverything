@@ -1,3 +1,4 @@
+import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 // Native hosted WKWebView smoke. All actual Git changes come from app GUI;
 // the single local repo entry is a documented synthetic settings fixture.
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics"].includes(desktopGitScenario));
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -53,7 +54,7 @@ report.sourceTree = report.sourceIdentity.sourceTree;
 assert.equal(report.sourceIdentity.sourceSha, report.sourceSha);
 // For ordinary feature PR CI, record actual source relation without refusing
 // new product code. Full baseline admission independently requires equivalence.
-assert.equal(instrumentation.sourceSha, report.sourceSha);
+report.historicalBuildSource=verifyDesktopInstrumentation(out,instrumentation);
 assert.equal(instrumentation.instrumented, true);
 assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
 assert.equal(instrumentation.runtimeMacDataStoreIdentity, true);
@@ -304,7 +305,10 @@ try {
       out,
       record,
     });
-    if(desktopGitScenario) {
+    if(desktopGitScenario==="desktop-diagnostics") {
+      const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
+      await testNativeDiagnosticsPrivacy({api,dom,until,record});
+    } else if(desktopGitScenario) {
       await runDesktopGitSupplemental(desktopGitScenario,{api,dom,until,git,repo,out,record});
     } else {
     await testNativeRepoClipboard({ api, dom, until, git, repo, out, record });

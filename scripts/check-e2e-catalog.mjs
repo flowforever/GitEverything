@@ -96,13 +96,37 @@ export function coverageReport(rows, exactSha) {
   assert.ok(SHA.test(exactSha), "Coverage requires a full source SHA");
   const existing = [...rows.values()].filter((c) => c.scope === "existing-product");
   const future = [...rows.values()].filter((c) => c.scope === "future-plugin");
+  const layerLabels = {
+    contract: "Contract / unit or integration",
+    "renderer-e2e": "Renderer integration (fixed or mocked backend)",
+    native: "Native WebDriver functional E2E",
+    packaged: "Historical package-layer catalog",
+    physical: "Physical device acceptance",
+    performance: "Performance acceptance",
+  };
+  const totals = () => ({ required: 0, verified: 0, missing: 0 });
+  const layerProgress = Object.fromEntries([...LEVELS].map((level) => [level, {
+    label: layerLabels[level], ...totals(),
+    byPlatform: Object.fromEntries([...PLATFORMS].map((platform) => [platform, totals()])),
+  }]));
   const missing = [];
   for (const c of existing) {
     const passed = new Set(c.verified_results.filter((r) => r.admitted === true && r.conclusion === "passed" &&
       r.source_sha === exactSha).map(matrixKey));
-    for (const cell of c.required_matrix)
-      if (!passed.has(matrixKey(cell))) missing.push({ id: c.id, priority: c.priority, ...cell });
+    for (const cell of c.required_matrix) {
+      const layer = layerProgress[cell.level];
+      const platform = layer.byPlatform[cell.platform];
+      const verified = passed.has(matrixKey(cell));
+      for (const summary of [layer, platform]) {
+        summary.required++;
+        summary[verified ? "verified" : "missing"]++;
+      }
+      if (!verified) missing.push({ id: c.id, priority: c.priority, ...cell });
+    }
   }
+  const required = Object.values(layerProgress).reduce((total, layer) => total + layer.required, 0);
+  const verified = Object.values(layerProgress).reduce((total, layer) => total + layer.verified, 0);
+  assert.equal(required - verified, missing.length);
   return {
     exactSourceSha: exactSha,
     existingCases: existing.length,
@@ -110,6 +134,11 @@ export function coverageReport(rows, exactSha) {
     candidateMapped: existing.filter((c) => c.candidate_evidence.length > 0).length,
     missingRequiredCells: missing.length,
     complete: missing.length === 0,
+    layerProgress,
+    historicalCrossLayerAdmission: {
+      required, verified, missing: missing.length,
+      scope: "Cross-layer admission only; not an E2E pass rate",
+    },
     missing,
   };
 }
@@ -122,7 +151,14 @@ function main() {
   const exactSha = process.env.GE_E2E_BASELINE_SHA ?? catalog.baseline.merged_sha;
   const report = coverageReport(rows, exactSha);
   if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
-  else console.log(`E2E catalog valid: ${report.existingCases} current, ${report.futureCases} future, ${report.candidateMapped} candidate-mapped; ${report.missingRequiredCells} required cells lack exact-SHA passing evidence.`);
+  else {
+    console.log(`Coverage inventory (not an E2E pass rate): ${report.existingCases} existing cases, ${report.futureCases} future, ${report.candidateMapped} candidate-mapped.`);
+    for (const layer of Object.values(report.layerProgress)) {
+      console.log(`- ${layer.label}: ${layer.verified}/${layer.required} exact admitted cells`);
+    }
+    const historical = report.historicalCrossLayerAdmission;
+    console.log(`Historical cross-layer admission: ${historical.verified}/${historical.required}; ${historical.missing} missing exact-SHA evidence.`);
+  }
   if (process.argv.includes("--require-complete") && !report.complete) {
     console.error("E2E baseline is NOT ready; catalog validity is not regression coverage.");
     process.exitCode = 1;

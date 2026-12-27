@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate", "app-window-handoff", "app-lifecycle", "app-legacy-profile", "app-keyboard-focus", "repo-auto-scan", "repo-library", "history-metadata", "repo-identity", "repo-layout-restart", "worktree-follow", "repo-external-actions", "tools-task", "security-preview",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -77,6 +77,40 @@ export async function runNativeSupplemental(scenario,args) {
   } else if (scenario==="profile-restart") {
     const {testNativeProfileRestart}=await import("./e2e-native-profile-restart.mjs");
     await testNativeProfileRestart(args);
+  } else if (["app-window-handoff","app-lifecycle","app-legacy-profile","app-keyboard-focus"].includes(scenario)) {
+    const {runNativeAppGlobal}=await import("./e2e-native-app-global.mjs");
+    await runNativeAppGlobal(scenario,args);
+  } else if (scenario==="repo-auto-scan") {
+    const {testNativeAutoScan}=await import("./e2e-native-auto-scan.mjs");
+    await testNativeAutoScan(args);
+  } else if (scenario==="repo-identity") {
+    const {testNativeRepoIdentity}=await import("./e2e-native-repo-identity.mjs");
+    await testNativeRepoIdentity(args);
+  } else if (scenario==="repo-library" || scenario==="history-metadata") {
+    const {testNativeClone}=await import("./e2e-native-clone.mjs");
+    await testNativeClone(args);
+    if(scenario==="repo-library") {
+      const {testNativeRepoLibrary}=await import("./e2e-native-repo-library.mjs");
+      await testNativeRepoLibrary(args);
+    } else {
+      const {testNativeHistoryMetadata}=await import("./e2e-native-history-metadata.mjs");
+      await testNativeHistoryMetadata(args);
+    }
+  } else if (scenario==="repo-layout-restart") {
+    const {testNativeRepoLayoutRestart}=await import("./e2e-native-repo-layout-restart.mjs");
+    await testNativeRepoLayoutRestart(args);
+  } else if (scenario==="worktree-follow") {
+    const {testNativeWorktreeFollow}=await import("./e2e-native-worktree-follow.mjs");
+    await testNativeWorktreeFollow(args);
+  } else if (scenario==="repo-external-actions") {
+    const {testNativeRepoExternalActions}=await import("./e2e-native-repo-external-actions.mjs");
+    await testNativeRepoExternalActions(args);
+  } else if (scenario==="tools-task") {
+    const {testNativeToolsTask}=await import("./e2e-native-tools-task.mjs");
+    await testNativeToolsTask(args);
+  } else if (scenario==="security-preview") {
+    const {testNativeSecurePreview}=await import("./e2e-native-security-preview.mjs");
+    await testNativeSecurePreview(args);
   } else if (scenario==="clone") {
     const {testNativeClone}=await import("./e2e-native-clone.mjs");
     await testNativeClone(args);

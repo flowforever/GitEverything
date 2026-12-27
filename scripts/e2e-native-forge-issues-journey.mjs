@@ -1,0 +1,50 @@
+// Real native My Work Issue entry into exact repo, and explicit local synthetic
+// Issue creation. No actual public forge or direct product state injection.
+import assert from 'node:assert/strict';
+import {GL} from './e2e-native-forge-fixture.mjs';
+const ISSUE='https://'+GL+'/team/project/-/issues/2';
+export const ISSUE_MARKERS=[
+ 'actual My Work exact Issue routes to matching native Repo tab and remote detail',
+ 'actual Repo issue create dialog Cancel creates nothing',
+ 'explicit native Issue create acknowledged exact synthetic issue once'
+];
+export function verifyIssueEvidence(checks,journal,before,after){
+ assert.deepEqual(checks.map(x=>x.name),ISSUE_MARKERS);assert.ok(checks.every(x=>x.result==='passed'));
+ assert.deepEqual(before,after);
+ assert.ok(journal.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/issues/2'&&r.status===200));
+ const writes=journal.filter(r=>r.method!=='GET'&&r.path!=='/api/graphql');
+ assert.deepEqual(writes.map(r=>({host:r.host,path:r.path,method:r.method,status:r.status,mutation:r.mutation,target:r.target})),[{host:GL,path:'/api/v4/projects/team%2Fproject/issues',method:'POST',status:201,mutation:'issue-create',target:300}]);
+}
+export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal}){
+ const checks=[],before=comparison.snapshot(),repoTab=JSON.stringify(['repository',comparison.repo]);
+ const record=async(index,details={})=>{await screenshot('forge-issues-'+(index+1)+'.png');checks.push({name:ISSUE_MARKERS[index],result:'passed',...details});};
+ const visible=selector=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[selector]);
+ const text=t=>dom('return document.body.innerText.includes(arguments[0]);',[t]);
+ const writes=()=>journal().filter(r=>r.method!=='GET'&&r.path!=='/api/graphql');
+ const queue='select[aria-label="Work queues"]';
+ if(!await visible(queue)){await click('css selector','button.work-layout-toggle[data-layout="horizontal"]');await until(()=>visible(queue),'actual native Work queues control');}
+ const option=await dom('const s=document.querySelector(arguments[0]);return [...s.options].findIndex(x=>x.value==="issues");',[queue]);assert.ok(option>=0);
+ await click('css selector',queue);actualKey('key','--clearmodifiers','Home',...Array.from({length:option},()=> 'Down'),'Return');
+ await until(()=>dom('return document.querySelector(arguments[0])?.value==="issues";',[queue]),'actual selected Issues queue');
+ await click('css selector','[data-work-filter]');await typeText('Synthetic change 2');
+ const row='[data-my-work-url='+JSON.stringify(ISSUE)+']';await until(()=>visible(row),'exact local matching Issue row');await click('css selector',row);
+ await until(()=>dom('const t=[...document.querySelectorAll("[data-work-tab]")].filter(x=>x.dataset.workTab===arguments[0]);return t.length===1&&t[0].getAttribute("aria-selected")==="true";',[repoTab]),'exact matching Repo tab rather than MR');
+ await until(async()=>await text('Synthetic exact issue detail 2')&&await text('Synthetic issue note 2'),'actual remote exact issue detail and note');
+ await record(0,{repoTab,issue:ISSUE});
+ const openCreate=async()=>{
+  await click('css selector','button[aria-label="New"]');
+  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Issue on GitLab…"]');
+  await until(()=>visible('[role="dialog"] input[placeholder="Summarize the issue"]'),'actual remote Issue create dialog');
+  await click('css selector','[role="dialog"] input[placeholder="Summarize the issue"]');await typeText('Synthetic native issue');
+  await click('css selector','[role="dialog"] textarea[placeholder="Jot down rough notes, then draft with AI"]');await typeText('Synthetic exact issue body');
+ };
+ await openCreate();assert.deepEqual(writes(),[]);
+ await click('xpath','//*[@role="dialog"]//button[normalize-space(.)="Cancel"]');
+ await until(()=>dom('return [...document.querySelectorAll("[role=dialog]")].filter(n=>n.getClientRects().length>0).length===0;'),'actual cancelled private issue draft');
+ assert.deepEqual(writes(),[]);await record(1);
+ await openCreate();await click('xpath','//*[@role="dialog"]//button[normalize-space(.)="Create issue"]');
+ await until(()=>writes().some(r=>r.mutation==='issue-create'&&r.status===201&&r.target===300),'exact synthetic Issue create receipt');
+ await until(async()=>await text('Synthetic native issue')&&await text('Synthetic exact issue body'),'actual created issue visible');
+ await record(2,{issue:'https://'+GL+'/team/project/-/issues/300'});
+ verifyIssueEvidence(checks,journal(),before,comparison.snapshot());return checks;
+}

@@ -58,3 +58,34 @@ test("false verified status, missing/duplicate cases, unsafe evidence and incorr
   const unsafe = fixture(); unsafe.cases[0].candidate_evidence = ["../outside"];
   assert.throws(() => validateCatalog(unsafe, plan, root), /Unsafe/);
 }));
+
+test("report separates unit, integration, native, packaged, physical and performance evidence", () => {
+  const required_matrix = [
+    { level: "contract", platform: "linux" },
+    { level: "renderer-e2e", platform: "linux" },
+    { level: "native", platform: "linux" },
+    { level: "native", platform: "windows" },
+    { level: "packaged", platform: "macos" },
+    { level: "physical", platform: "macos" },
+    { level: "performance", platform: "linux" },
+  ];
+  const verified_results = [
+    {...required_matrix[0], admitted:true, conclusion:"passed", source_sha:sha},
+    {...required_matrix[1], admitted:true, conclusion:"passed", source_sha:otherSha},
+    {...required_matrix[2], admitted:true, conclusion:"passed", source_sha:sha},
+    {...required_matrix[3], admitted:false, conclusion:"passed", source_sha:sha},
+    {...required_matrix[4], admitted:true, conclusion:"failed", source_sha:sha},
+  ];
+  const existing = {id:"GE-APP-001", priority:"P0", scope:"existing-product", required_matrix, verified_results, candidate_evidence:[]};
+  const future = {...existing, id:"GE-SEC-003", scope:"future-plugin"};
+  const report = coverageReport(new Map([[existing.id,existing],[future.id,future]]), sha);
+  assert.deepEqual(report.historicalCrossLayerAdmission, {required:7,verified:2,missing:5,scope:"Cross-layer admission only; not an E2E pass rate"});
+  assert.equal(report.layerProgress.contract.verified, 1);
+  assert.equal(report.layerProgress["renderer-e2e"].verified, 0);
+  assert.deepEqual(report.layerProgress.native.byPlatform.linux,{required:1,verified:1,missing:0});
+  assert.deepEqual(report.layerProgress.native.byPlatform.windows,{required:1,verified:0,missing:1});
+  assert.equal(report.layerProgress.packaged.verified,0);
+  assert.equal(report.layerProgress.physical.missing,1);
+  assert.equal(report.layerProgress.performance.missing,1);
+  assert.equal(report.complete,false);
+});

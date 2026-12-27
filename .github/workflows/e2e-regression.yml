@@ -1,313 +1,59 @@
-name: E2E regression
-run-name: E2E regression (${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }})
-
+# Manual-only controlled functional E2E track; NEVER merge this pilot workflow into master.
+# UT = unit/Contract; IT = renderer fixed/mock fixtures; native WebDriver E2E =
+# actual instrumented frozen app with fresh profiles; signed core E2E = separate release track.
+name: NON-ADMISSION frozen native WebDriver functional E2E pilot
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/e2e-*.yml'
-      - 'test/e2e/**'
-      - 'docs/quality/**'
-      - 'scripts/*e2e*'
-  schedule:
-    - cron: '17 18 * * *'
-    - cron: '47 19 * * 6'
   workflow_dispatch:
     inputs:
       profile:
-        description: Regression profile
+        description: daily = frozen functional E2E only; other choices refused
         type: choice
         required: true
         default: daily
         options: [daily, weekly, refactor-baseline]
-
 permissions:
   contents: read
-
-# Synthetic E2E builds must never report to a production analytics service.
-env:
-  VITE_POSTHOG_KEY: ""
-  VITE_POSTHOG_HOST: ""
-
-# Exact PR revisions run independently. A known-failing older macOS build
-# must not leave a corrected revision's entire matrix waiting in its queue.
-# Keep normal scheduled/manual runs serial on their ref; never cancel an
-# older actual run merely to hide failure or claim a current source passed.
 concurrency:
-  group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'scheduled-manual' }}
+  group: nonadmission-frozen-functional-${{ github.ref }}
   cancel-in-progress: false
-
 jobs:
-  contract:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    steps:
-      - name: Set contract artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-contract" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: node --test scripts/e2e-contract-evidence.test.mjs
-      - name: Full Vitest run with explicit named contract subchecks
-        run: node scripts/run-e2e-contract.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-contract-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
-          if-no-files-found: error
-          retention-days: 14
-  backend-contract:
+  scope:
+    name: NON-ADMISSION frozen functional exact scope
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 5
+    outputs:
+      windows_build: ${{ steps.desktop-plan.outputs.windows_build }}
+      macos_build: ${{ steps.desktop-plan.outputs.macos_build }}
     steps:
-      - name: Set backend artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-backend" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Install existing Rust CI system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
-      - name: Stub frontend dist for backend tests only
-        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
-      - run: node --test scripts/e2e-backend-contract.test.mjs
-      - name: Full locked Rust tests with actual named backend evidence
-        run: node scripts/e2e-backend-contract.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-backend-contract-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  renderer:
-    # Keep the public mandatory job/artifact identity. Only the previously
-    # parity-proved draft PR uses fresh exact-run shards; all other events
-    # retain the unchanged serial execution.
-    needs: [renderer-shadow-shard]
-    if: ${{ always() && !cancelled() }}
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    env:
-      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
-      CHROME_BIN: google-chrome
-    steps:
-      - name: Set renderer artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-regression" >> "$GITHUB_ENV"
-      - name: Require the exact scoped renderer execution route
-        env:
-          CONTROLLED_SHARDS: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-          SHARD_RESULT: ${{ needs.renderer-shadow-shard.result }}
-        run: |
-          if test "$CONTROLLED_SHARDS" = true; then
-            test "$SHARD_RESULT" = success
-          else
-            test "$CONTROLLED_SHARDS" = false
-            test "$SHARD_RESULT" = skipped
-          fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        if: ${{ needs.renderer-shadow-shard.result == 'skipped' }}
-      - run: node scripts/check-e2e-catalog.mjs
-      - name: Run all existing renderer suites on production components
-        if: ${{ needs.renderer-shadow-shard.result == 'skipped' }}
-        run: node scripts/run-e2e-browser.mjs
-      - name: Validate exact shard membership and artifact provenance guards
-        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
-        run: |
-          node --test scripts/e2e-renderer-shards.test.mjs scripts/e2e-renderer-evidence.test.mjs
-          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shard-unpack.test.py
-          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.test.py
-      - name: Authenticate every fresh exact-run shard ZIP
-        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHADOW_MATRIX_RESULT: ${{ needs.renderer-shadow-shard.result }}
-        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py --canonical "$RUNNER_TEMP/ge-renderer-canonical-input"
-      - name: Reconstruct canonical report with the original renderer oracle
-        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
-        run: |
-          node scripts/e2e-renderer-shards.mjs merge "$RUNNER_TEMP/ge-renderer-canonical-input/input" "$GE_E2E_OUTPUT_DIR"
-          cp "$RUNNER_TEMP/ge-renderer-canonical-input/artifact-provenance.json" "$GE_E2E_OUTPUT_DIR/artifact-provenance.json"
-          for folder in desktop repo review preferences; do
-            test -d "$GE_E2E_OUTPUT_DIR/shards/core/$folder"
-            cp -a "$GE_E2E_OUTPUT_DIR/shards/core/$folder" "$GE_E2E_OUTPUT_DIR/$folder"
-          done
-      - name: Publish renderer summary and catalog coverage
-        if: always()
-        run: |
-          mkdir -p "$GE_E2E_OUTPUT_DIR"
-          node scripts/check-e2e-catalog.mjs --json > "$GE_E2E_OUTPUT_DIR/coverage-inventory.json"
-          node scripts/check-e2e-catalog.mjs >> "$GITHUB_STEP_SUMMARY"
-          if test -f "$GE_E2E_OUTPUT_DIR/browser-suite-result.json"; then
-            node -e "const r=require(process.env.GE_E2E_OUTPUT_DIR+'/browser-suite-result.json'); console.log('Renderer suite result: '+r.conclusion+'; source '+r.sourceSha+'; '+r.evidenceScope)" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'Renderer suite evidence missing' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ always() && needs.renderer-shadow-shard.result == 'skipped' }}
-        with:
-          name: e2e-renderer-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
-            ${{ env.GE_E2E_OUTPUT_DIR }}/desktop
-            ${{ env.GE_E2E_OUTPUT_DIR }}/repo
-            ${{ env.GE_E2E_OUTPUT_DIR }}/review
-            ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ always() && needs.renderer-shadow-shard.result != 'skipped' }}
-        with:
-          name: e2e-renderer-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
-            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
-            ${{ env.GE_E2E_OUTPUT_DIR }}/desktop
-            ${{ env.GE_E2E_OUTPUT_DIR }}/repo
-            ${{ env.GE_E2E_OUTPUT_DIR }}/review
-            ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
-            ${{ env.GE_E2E_OUTPUT_DIR }}/shards
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-  # Controlled draft-PR renderer shards, authenticated by the mandatory
-  # renderer job above. Retain existing names for exact artifact provenance.
-  renderer-shadow-shard:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    name: Renderer shadow shard (${{ matrix.shard }})
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        shard: [core, review, lifecycle, work, diff]
-    env:
-      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
-      CHROME_BIN: google-chrome
-    steps:
-      - name: Set isolated shadow artifact directory
-        run: echo "GE_SHADOW_SHARD_DIR=$RUNNER_TEMP/ge-renderer-shadow-${{ matrix.shard }}" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: node scripts/check-e2e-catalog.mjs
-      - name: Run fresh named renderer shard
-        env:
-          SHADOW_SHARD: ${{ matrix.shard }}
-        run: node scripts/e2e-renderer-shards.mjs run "$SHADOW_SHARD" "$GE_SHADOW_SHARD_DIR"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-renderer-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.shard }}
-          path: ${{ env.GE_SHADOW_SHARD_DIR }}
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-  native-linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - name: Set native artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-e2e-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Install WebKit and isolated native-driver dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr
-          cargo install tauri-driver --version 2.1.0 --locked
-      - run: pnpm install --frozen-lockfile
-      - name: Verify native synthetic Git operation fixture guards
-        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-forge-fixture.test.mjs
-      - name: Actual Tauri GUI + native folder picker and isolated Git index
-        run: bash scripts/e2e-native-linux.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  # Canonical build-once pilot only on the exact reviewed same-repository PR.
-  # Every other event retains the independently built canonical scenario.
-  native-linux-expanded:
-    needs: [native-linux-build-shadow]
-    if: ${{ always() && !cancelled() && (((github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository) && needs.native-linux-build-shadow.result == 'success') || (!(github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository) && needs.native-linux-build-shadow.result == 'skipped')) }}
-    name: native-linux-expanded (${{ matrix.scenario }})
+      - name: Refuse wrong branch, profile, current product source
+        run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
+      - name: Exact explicit initial build or immutable previous artifact plan
+        id: desktop-plan
+        run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
+  native-functional:
+    name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
+    needs: [scope]
     permissions:
       contents: read
       actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 41
       matrix:
-        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure]
+        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
     steps:
-      - name: Set native artifact directory
-        run: |
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-expanded-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
-          if test '${{ needs.native-linux-build-shadow.result }}' = success; then
-            echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
-          fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
@@ -318,632 +64,264 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-        if: ${{ needs.native-linux-build-shadow.result == 'skipped' }}
-      - uses: Swatinem/rust-cache@v2
-        if: ${{ needs.native-linux-build-shadow.result == 'skipped' }}
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Install WebKit and isolated native-driver dependencies
-        if: ${{ needs.native-linux-build-shadow.result == 'skipped' }}
+      - name: Set fresh private evidence and input directories
+        run: |
+          mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+          echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
+      - name: Install only exact-compatible runtime and driver dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
-          cargo install tauri-driver --version 2.1.0 --locked
-      - name: Install exact matching runtime and native-driver dependencies (no app build)
-        if: ${{ needs.native-linux-build-shadow.result == 'success' }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux openssl dpkg curl git python3 libglib2.0-bin
           test -d "$HOME/.cargo/bin" || mkdir -p "$HOME/.cargo/bin"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      - name: Verify supplemental native fixture guards
+      - name: Verify current fixture guards (UT, not E2E)
+        env:
+          GE_NATIVE_FROZEN_POLICY: "1"
         run: |
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs
+          python3 -B scripts/e2e-native-frozen-reuse.test.py
+          python3 -B scripts/e2e-native-build-shadow.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
           python3 -B scripts/e2e-native-diff-picker-linux.test.py
           python3 -B scripts/e2e-native-picker-ocr.test.py
-      - name: Verify build-once source and provenance guards
-        if: ${{ needs.native-linux-build-shadow.result == 'success' }}
-        run: python3 -B scripts/e2e-native-build-shadow.test.py
-      - name: Authenticate exact builder raw ZIP, manifest, binary and ABI
-        if: ${{ needs.native-linux-build-shadow.result == 'success' }}
+          python3 -B scripts/e2e-native-private-target-monitor.test.py
+          python3 -B scripts/e2e-native-process-tree-performance.test.py
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-app-global.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-native-agent-progress.test.mjs scripts/e2e-native-agent-progress-candidate.test.mjs scripts/e2e-native-auto-scan.test.mjs scripts/e2e-native-repo-library.test.mjs scripts/e2e-native-history-metadata.test.mjs scripts/e2e-native-repo-identity.test.mjs scripts/e2e-native-repo-layout-restart.test.mjs scripts/e2e-native-security-preview.test.mjs scripts/e2e-native-worktree-follow.test.mjs scripts/e2e-native-repo-external-actions.test.mjs
+      - name: Forge-only genuine pinned private fixture tools
+        if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
+        run: |
+          python3 -B scripts/e2e-native-forge-provision.test.py
+          python3 -B scripts/e2e-native-mr-chat-fixture.test.py
+          node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs
+          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
+          archive="$RUNNER_TEMP/ge-forge-cli-archives"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
+          python3 -B scripts/e2e-native-forge-provision.py
+      - name: Authenticate immutable prior raw binary and current frozen test source, no build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual unchanged native scenario in fresh isolated profile
-        if: ${{ needs.native-linux-build-shadow.result == 'success' }}
-        run: bash scripts/e2e-native-linux-shadow.sh
-      - name: Actual isolated Tauri supplemental scenario
-        if: ${{ needs.native-linux-build-shadow.result == 'skipped' }}
-        run: bash scripts/e2e-native-linux.sh
+        run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
+      - name: Actual new native WebDriver E2E in exact fresh isolated fixture
+        run: bash scripts/e2e-native-linux-frozen.sh
+      - name: Verify unadmitted Hook actual raw observations
+        if: matrix.scenario == 'agent-hook-candidate'
+        run: node scripts/e2e-native-agent-progress-candidate.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: e2e-native-linux-expanded-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: nonadmission-frozen-native-functional-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
-  native-linux-gap:
-    name: native-linux-gap (${{ matrix.scenario }})
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        scenario: [branch-gap, stash-pop-gap, picker-refusal]
-    env:
-      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - name: Set native artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-gap-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Install WebKit and isolated native-driver dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
-          cargo install tauri-driver --version 2.1.0 --locked
-      - run: pnpm install --frozen-lockfile
-      - name: Verify supplemental native fixture guards
-        run: |
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs
-          python3 -B scripts/e2e-native-network-namespace.test.py
-          python3 -B scripts/e2e-native-diff-picker-linux.test.py
-          python3 -B scripts/e2e-native-picker-ocr.test.py
-      - name: Actual isolated Tauri gap-closing scenario
-        run: bash scripts/e2e-native-linux.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-linux-gap-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  # Exact reviewed same-repository PR builder; consumers retain all original
-  # canonical scenario and artifact names and require current-run raw verification.
-  native-linux-build-shadow:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    name: Native Linux shadow build (not baseline admission)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Set private builder output
-        run: echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-output" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          cache-targets: false
-          cache-bin: false
-          save-if: false
-      - name: Install exact matching native build and driver dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
-      - run: pnpm install --frozen-lockfile
-      - name: Verify shadow-only provenance and exact original fixture guards
-        run: python3 -B scripts/e2e-native-build-shadow.test.py
-      - name: Build fresh exact native executable and locked driver once
-        run: bash scripts/e2e-native-build-shadow.sh
-      - name: Record exact builder identity and actual file digests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py manifest "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: e2e-native-linux-build-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_NATIVE_SHADOW_BUILD_DIR }}
-          if-no-files-found: error
-          retention-days: 7
-  native-linux-build-shadow-aggregate:
-    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    needs: [native-linux-build-shadow, native-linux-expanded]
-    name: Native Linux build-once canonical aggregate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  desktop-build-windows:
+    name: NON-ADMISSION frozen desktop producer (windows)
+    needs: [scope]
+    if: needs.scope.outputs.windows_build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
     env:
-      SHADOW_BUILD_RESULT: ${{ needs.native-linux-build-shadow.result }}
-      CANONICAL_MATRIX_RESULT: ${{ needs.native-linux-expanded.result }}
+      GE_WIN_NATIVE_BUILD_ONCE: "true"
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: ""
     steps:
-      - name: Set independent aggregate evidence root
-        run: echo "GE_NATIVE_SHADOW_ROOT=$RUNNER_TEMP/ge-native-shadow-aggregate" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify canonical build-once and raw artifact guards
-        run: python3 -B scripts/e2e-native-build-shadow.test.py
-      - name: Independently verify every canonical native scenario and exact builder artifact
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Refuse any prior successful unpinned producer before app compilation
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py aggregate-canonical "$GE_NATIVE_SHADOW_ROOT"
-      - name: Publish canonical verification only when builder and all ten scenarios pass
-        if: always()
-        run: |
-          if test -f "$GE_NATIVE_SHADOW_ROOT/canonical-verification.json"; then
-            cat "$GE_NATIVE_SHADOW_ROOT/canonical-verification.json" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No verified Native Linux build-once result; canonical run cannot be admitted." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: e2e-native-linux-canonical-build-once-aggregate-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_NATIVE_SHADOW_ROOT }}/canonical-verification.json
-          if-no-files-found: error
-          retention-days: 14
-  forge-protocol-preflight:
-    # Protocol-only pilot, not a native GUI Case nor baseline admission.
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GE_NATIVE_SCENARIO: forge
-    steps:
-      - name: Set isolated protocol evidence directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-forge-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: Install minimal isolated fixture dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y iproute2 util-linux openssl dpkg curl git python3
-      - name: Verify reviewed package and private namespace guards
-        run: |
-          python3 -B scripts/e2e-native-forge-provision.test.py
-          node --test scripts/e2e-native-forge-{fixture,tls,preflight}.test.mjs
-          python3 -B scripts/e2e-native-network-namespace.test.py
-      - name: Download exact official CLI package inputs
-        run: |
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          archive="$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1%2E105%2E0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
-          python3 -B scripts/e2e-native-forge-provision.py
-      - name: Actual pinned CLI synthetic TLS in private net and mount namespace
-        run: bash scripts/e2e-native-forge-preflight-launch.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-forge-protocol-preflight-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  forge-gui-pilot:
-    # Genuine private hosted GUI/CLI read journey, no full Case admission.
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      GE_NATIVE_SCENARIO: forge-gui
-    steps:
-      - name: Set isolated native Forge GUI evidence directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-forge-gui-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Install exact native driver and fixture dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux openssl dpkg curl git python3
-          cargo install tauri-driver --version 2.1.0 --locked
-      - run: pnpm install --frozen-lockfile
-      - name: Verify exact fixture and private namespace guards
-        run: |
-          python3 -B scripts/e2e-native-network-namespace.test.py
-          python3 -B scripts/e2e-native-forge-provision.test.py
-          node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui}.test.mjs
-      - name: Download and verify the exact official pinned tool packages
-        run: |
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          archive="$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1%2E105%2E0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
-          python3 -B scripts/e2e-native-forge-provision.py
-      - name: Actual read-only My Work in isolated Tauri GUI after genuine CLI TLS preflight
-        run: bash scripts/e2e-native-linux.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-forge-gui-pilot-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  native-windows:
-    runs-on: windows-2025
-    timeout-minutes: 60
-    steps:
-      - name: Set native Windows artifact directory
+        run: python scripts/e2e-native-frozen-desktop.py first-build-guard windows
+      - name: Initial frozen instrumented app build only when explicit producer plan permits
         shell: pwsh
-        run: '"GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-windows-evidence" >> $env:GITHUB_ENV'
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare Python overlay guard
-        run: python -m py_compile scripts/e2e-prepare-embedded.py
-      - name: Actual WebView2 GUI plus isolated Git index
+        run: scripts/e2e-native-windows-frozen-build.ps1
+      - name: Independently bind actual builder job and exact overlay, frontend, binary manifest
         shell: pwsh
-        run: scripts/e2e-native-windows.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-windows-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  native-macos:
-    # Hosted ARM64 allocation cancelled twice before any step; use the
-    # existing release Intel runner. This does not cover ARM64 runtime.
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    steps:
-      - name: Set native macOS artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-mac-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      # Reuse downloaded crates only; the isolated instrumented app and its
-      # dependency tree still build from the exact checkout on every run.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          shared-key: e2e-native-macos-registry-v1
-          cache-targets: false
-          cache-bin: false
-      - name: Actual WKWebView GUI with isolated fixture and Git index
-        run: bash scripts/e2e-native-macos.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  native-windows-git:
-    name: native-windows-git (${{ matrix.scenario }})
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        scenario: [desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees]
-    env:
-      GE_NATIVE_DESKTOP_GIT_SCENARIO: ${{ matrix.scenario }}
-    runs-on: windows-2025
-    timeout-minutes: 60
-    steps:
-      - name: Set native Windows artifact directory
-        shell: pwsh
-        run: '"GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-windows-git-${{ matrix.scenario }}-evidence" >> $env:GITHUB_ENV'
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare Python overlay guard
-        run: python -m py_compile scripts/e2e-prepare-embedded.py
-      - name: Actual WebView2 GUI supplemental Git scenario
-        shell: pwsh
-        run: scripts/e2e-native-windows.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-windows-git-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  native-macos-git:
-    name: native-macos-git (${{ matrix.scenario }})
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        scenario: [desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees]
-    env:
-      GE_NATIVE_DESKTOP_GIT_SCENARIO: ${{ matrix.scenario }}
-    # Hosted ARM64 allocation cancelled twice before any step; use the
-    # existing release Intel runner. This does not cover ARM64 runtime.
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    steps:
-      - name: Set native macOS artifact directory
-        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-mac-git-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      # Reuse downloaded crates only; the isolated instrumented app and its
-      # dependency tree still build from the exact checkout on every run.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          shared-key: e2e-native-macos-registry-v1
-          cache-targets: false
-          cache-bin: false
-      - name: Actual WKWebView GUI supplemental Git scenario
-        run: bash scripts/e2e-native-macos.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-native-macos-git-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  packaged-linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare isolated package evidence paths
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
-      - name: Verify exact two public stable release inputs
-        run: |
-          mkdir "$GE_E2E_OUTPUT_DIR"
-          node --test scripts/e2e-packaged-download.test.mjs
-          python3 scripts/e2e-packaged-profile.test.py
-          python3 scripts/e2e-packaged-performance.test.py
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-          python -B scripts/e2e-packaged-signature-proof.test.py
-          python -B scripts/e2e-packaged-signature-proof.py linux
-      - name: Build runtime dependency container
-        run: |
-          docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
-          docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
-      - name: Launch both actual pinned AppImages offline
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture \
-            -e GITHUB_SHA -e GITHUB_RUN_ID \
-            -v "$GE_PACKAGED_DIR:/packages:ro" \
-            -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
-            ge-e2e-package-linux bash /test.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-packaged-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  packaged-windows:
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare isolated package evidence paths
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-windows-evidence" >> $env:GITHUB_ENV
-      - name: Verify exact public release inputs
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-          node --test scripts/e2e-packaged-download.test.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Package input guard failed' }
-          python scripts/e2e-packaged-profile.test.py
-          if ($LASTEXITCODE -ne 0) { throw 'Profile fixture guard failed' }
-          python scripts/e2e-packaged-performance.test.py
-          if ($LASTEXITCODE -ne 0) { throw 'Package performance guard failed' }
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
-          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-          if ($LASTEXITCODE -ne 0) { throw 'Signature verifier dependency installation failed' }
-          python -B scripts/e2e-packaged-signature-proof.test.py
-          if ($LASTEXITCODE -ne 0) { throw 'Signature verifier guard failed' }
-          python -B scripts/e2e-packaged-signature-proof.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Updater signature verification failed' }
-      - name: Actual NSIS install, in-place upgrade, launch and uninstall
-        shell: pwsh
-        run: scripts/e2e-packaged-windows.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-packaged-windows-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  packaged-macos:
-    # Match verified release runner after the hosted ARM64 pre-start cancellations.
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare isolated package evidence paths
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-evidence" >> "$GITHUB_ENV"
-      - name: Verify exact public release inputs
-        run: |
-          mkdir "$GE_E2E_OUTPUT_DIR"
-          node --test scripts/e2e-packaged-download.test.mjs
-          python3 scripts/e2e-packaged-profile.test.py
-          python3 scripts/e2e-packaged-performance.test.py
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
-          # Last official CPython 3.12-compatible Intel Mac universal2 wheel.
-          # Newer releases removed Intel Mac wheels; no source-build fallback.
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1
-          python -B scripts/e2e-packaged-signature-proof.test.py
-          python -B scripts/e2e-packaged-signature-proof.py macos
-      - name: Actual DMG copy, replacement and visible bundle window
-        run: bash scripts/e2e-packaged-macos.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-packaged-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  baseline-readiness:
-    needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, native-windows-git, native-macos-git, packaged-linux, packaged-windows, packaged-macos]
-    if: always() && github.event_name != 'pull_request'
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: Require actual complete exact-source baseline evidence
         env:
-          RENDERER_RESULT: ${{ needs.renderer.result }}
-          CONTRACT_RESULT: ${{ needs.contract.result }}
-          BACKEND_CONTRACT_RESULT: ${{ needs.backend-contract.result }}
-          NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
-          NATIVE_LINUX_EXPANDED_RESULT: ${{ needs.native-linux-expanded.result }}
-          NATIVE_LINUX_GAP_RESULT: ${{ needs.native-linux-gap.result }}
-          NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
-          NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
-          NATIVE_WINDOWS_GIT_RESULT: ${{ needs.native-windows-git.result }}
-          NATIVE_MACOS_GIT_RESULT: ${{ needs.native-macos-git.result }}
-          PACKAGED_LINUX_RESULT: ${{ needs.packaged-linux.result }}
-          PACKAGED_WINDOWS_RESULT: ${{ needs.packaged-windows.result }}
-          PACKAGED_MACOS_RESULT: ${{ needs.packaged-macos.result }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$RENDERER_RESULT" = success
-          test "$CONTRACT_RESULT" = success
-          test "$BACKEND_CONTRACT_RESULT" = success
-          test "$NATIVE_LINUX_RESULT" = success
-          test "$NATIVE_LINUX_EXPANDED_RESULT" = success
-          test "$NATIVE_LINUX_GAP_RESULT" = success
-          test "$NATIVE_WINDOWS_RESULT" = success
-          test "$NATIVE_MACOS_RESULT" = success
-          test "$NATIVE_WINDOWS_GIT_RESULT" = success
-          test "$NATIVE_MACOS_GIT_RESULT" = success
-          test "$PACKAGED_LINUX_RESULT" = success
-          test "$PACKAGED_WINDOWS_RESULT" = success
-          test "$PACKAGED_MACOS_RESULT" = success
-          node scripts/e2e-source-identity.mjs
-          node scripts/check-e2e-catalog.mjs --require-complete
+          $overlay=(Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-overlay-windows-path.txt')).Trim()
+          python scripts/e2e-native-frozen-desktop.py finalize windows $overlay (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-build-windows')
+          if ($LASTEXITCODE -ne 0) {throw 'Manifest verification failed'}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nonadmission-frozen-desktop-build-windows-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-frozen-desktop-build-windows
+          if-no-files-found: error
+          retention-days: 30
+  desktop-functional-windows:
+    name: NON-ADMISSION native WebDriver functional E2E (windows / ${{ matrix.scenario }})
+    needs: [scope, desktop-build-windows]
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.windows_build == 'true' && needs.desktop-build-windows.result == 'success') || (needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped')) }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics]
+    env:
+      GE_WIN_NATIVE_BUILD_ONCE: "true"
+      GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Set current scenario and fresh evidence directory
+        shell: pwsh
+        run: |
+          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-frozen-windows-${{ matrix.scenario }}-evidence" >> $env:GITHUB_ENV
+          if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'core') {"GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> $env:GITHUB_ENV}
+          else {"GE_NATIVE_DESKTOP_GIT_SCENARIO=$env:GE_FROZEN_DESKTOP_SCENARIO" >> $env:GITHUB_ENV}
+      - name: Local desktop fixture guards (UT only, no native admission)
+        shell: pwsh
+        run: |
+          python scripts/e2e-native-frozen-desktop.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop artifact guard tests failed' }
+          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
+      - name: Independently authenticate exact current or pinned historical raw build artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/e2e-native-frozen-desktop.py fetch windows (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-input-windows')
+          if ($LASTEXITCODE -ne 0) {throw 'Historical artifact authentication failed'}
+      - name: Actual immutable native WebDriver application in fresh private profile
+        shell: pwsh
+        run: scripts/e2e-native-windows-frozen.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: nonadmission-frozen-desktop-functional-windows-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  desktop-build-macos:
+    name: NON-ADMISSION frozen desktop producer (macos)
+    needs: [scope]
+    if: needs.scope.outputs.macos_build == 'true'
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GE_MAC_RUNTIME_REUSE_PILOT: "true"
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: ""
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Refuse any prior successful unpinned producer before app compilation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/e2e-native-frozen-desktop.py first-build-guard macos
+      - name: Initial frozen instrumented app build only when explicit producer plan permits
+        shell: bash
+        run: bash scripts/e2e-native-macos-frozen-build.sh
+      - name: Independently bind actual builder job and exact overlay, frontend, binary manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          overlay=$(cat "$RUNNER_TEMP/ge-frozen-desktop-overlay-macos-path.txt")
+          python3 scripts/e2e-native-frozen-desktop.py finalize macos "$overlay" "$RUNNER_TEMP/ge-frozen-desktop-build-macos"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nonadmission-frozen-desktop-build-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-frozen-desktop-build-macos
+          if-no-files-found: error
+          retention-days: 30
+  desktop-functional-macos:
+    name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
+    needs: [scope, desktop-build-macos]
+    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.macos_build == 'true' && needs.desktop-build-macos.result == 'success') || (needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped')) }}
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics]
+    env:
+      GE_MAC_RUNTIME_REUSE_PILOT: "true"
+      GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Set current scenario and fresh evidence directory
+        shell: bash
+        run: |
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+          if test "$GE_FROZEN_DESKTOP_SCENARIO" = core; then echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> "$GITHUB_ENV"; else echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=$GE_FROZEN_DESKTOP_SCENARIO" >> "$GITHUB_ENV"; fi
+      - name: Local desktop fixture guards (UT only, no native admission)
+        shell: bash
+        run: |
+          python scripts/e2e-native-frozen-desktop.test.py
+          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
+      - name: Independently authenticate exact current or pinned historical raw build artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
+      - name: Actual immutable native WebDriver application in fresh private profile
+        shell: bash
+        run: bash scripts/e2e-native-macos-frozen.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: nonadmission-frozen-desktop-functional-macos-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14

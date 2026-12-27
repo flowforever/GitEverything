@@ -1,3 +1,4 @@
+import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 // Actual instrumented Windows WebView2 / macOS WKWebView, via existing
 // embedded WebDriver. Invoke after Unstage, before other fixture mutations.
 // No OS-global keyboard, JS event injection, browser substitution or real account.
@@ -95,7 +96,7 @@ export async function testNativeAppPreferencesWinMac({
   const instrumentation = JSON.parse(
     readFileSync(path.join(out, "test-instrumentation.json"), "utf8"),
   );
-  assert.equal(instrumentation.sourceSha, process.env.GITHUB_SHA);
+  verifyDesktopInstrumentation(out,instrumentation);
   assert.equal(instrumentation.instrumented, true);
   assert.equal(instrumentation.existingPackageIdentitiesUnchanged, true);
   if (platform === "macOS") {

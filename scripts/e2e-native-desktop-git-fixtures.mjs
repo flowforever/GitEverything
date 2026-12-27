@@ -1,3 +1,4 @@
+import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 // Windows/macOS supplemental fixture safety. No user repository, remote, real
 // provider or package is involved. CLI writes below seed only preconditions;
 // operations under test are exclusively performed through real GUI.
@@ -152,7 +153,7 @@ export function assertHostedDesktopGit({ repo, out }) {
   const i = JSON.parse(
     readFileSync(path.join(out, "test-instrumentation.json"), "utf8"),
   );
-  assert.equal(i.sourceSha, process.env.GITHUB_SHA);
+  verifyDesktopInstrumentation(out,i);
   assert.equal(i.instrumented, true);
   assert.equal(i.existingPackageIdentitiesUnchanged, true);
   if (process.platform === "darwin")

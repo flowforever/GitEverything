@@ -1,0 +1,125 @@
+// Actual native WebDriver + owned X11 windows on the immutable instrumented build.
+// No mocked product IPC or direct UI-state writes. Fixture seed exists before launch only.
+import assert from 'node:assert/strict';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createNativeClick } from './e2e-native-click.mjs';
+import { fixtureProcesses, safeProfile } from './e2e-native-profile-restart.mjs';
+import { decodeNativeScreenshot } from './e2e-native-app-preferences.mjs';
+const PROFILE='io.github.flowforever.giteverything.e2e';
+const file='e2e-file.txt',draft='Native exact private unsubmitted draft',alias='Legacy Fixture Alias';
+const watch='https://gitlab.e2e.test/team/project/-/merge_requests/4';
+const damaged='{"damaged":';
+export const APP_SCENARIOS=['app-window-handoff','app-lifecycle','app-legacy-profile','app-keyboard-focus'];
+const tabId=repo=>JSON.stringify(['repository',repo]);
+const exact=(arr,wanted)=>JSON.stringify(arr)===JSON.stringify(wanted);
+const shaGit=git=>[git('--no-optional-locks','rev-parse','HEAD'),git('--no-optional-locks','diff','--cached','--binary'),git('--no-optional-locks','status','--porcelain'),git('--no-optional-locks','branch','--show-current')];
+export function assertOwnedRoot(root,repo){
+ assert.equal(realpathSync(root),root);assert.equal(realpathSync(repo),repo);
+ assert.match(path.basename(root),/^ge-native-e2e\.[a-zA-Z0-9]+$/);assert.equal(repo,path.join(root,'home','FixtureCheckout'));
+ const st=lstatSync(root);assert.ok(st.isDirectory()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&!(st.mode&0o077));
+ assert.equal(realpathSync(path.join(root,'data')),path.join(root,'data'));
+}
+export function legacyFixture(repo){
+ return {
+  'settings.json':{'legacy-retained':{sentinel:'retain-exact'},settings:{theme:'dark',uiLanguage:'en',analyticsEnabled:false,seenAnalyticsNotice:true,recordReplay:false,autoCheckUpdates:false,autoFetch:false,closeToTray:false,recentRepos:[{path:repo,name:'FixtureCheckout',alias,pinned:true,lastOpenedAt:'2026-01-01T00:00:00Z'}],myWorkWatchedMergeRequests:[watch,' '+watch,1,''],myWorkTeamLabels:[' team ','team',null,'']}},
+  'pr-review-drafts.json':{[repo]:{'4':[{id:'legacy-review-draft',path:file,line:1,side:'new',body:'Retain exact legacy review',createdAt:'2026-01-01T00:00:00Z'}]}},
+  'mr-chats.json':{chats:[{id:'legacy-chat',mr:{host:'gitlab.e2e.test',repoFullName:'team/project',number:4},repoPath:repo,agent:'codex',model:'',effort:'',nativeSessionId:'legacy-native-chat',state:'active',running:false,turns:[{prompt:'Legacy question',narration:'Legacy answer',status:'done',statusText:'',segments:[],commitHash:null,costUsd:null,error:null}]}]},
+  'last-checkout.json':damaged,
+ };
+}
+export function seedLegacy(root,repo){
+ assertOwnedRoot(root,repo);const profile=path.join(root,'data',PROFILE);
+ mkdirSync(profile,{mode:0o700});
+ for(const [name,value] of Object.entries(legacyFixture(repo)))writeFileSync(path.join(profile,name),typeof value==='string'?value:JSON.stringify(value),{flag:'wx',mode:0o600});
+ return profile;
+}
+export function readLegacyProfile(root,repo,profile){
+ assertOwnedRoot(root,repo);assert.equal(realpathSync(profile),path.join(root,'data',PROFILE));
+ const all={};for(const name of Object.keys(legacyFixture(repo))){const p=path.join(profile,name),st=lstatSync(p);assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&st.size<1024*1024);all[name]=readFileSync(p,'utf8');}return all;
+}
+export function assertLegacyPreserved(raw,repo){
+ const prior=legacyFixture(repo),current=JSON.parse(raw['settings.json']);
+ assert.deepEqual(current['legacy-retained'],prior['settings.json']['legacy-retained']);
+ const s=current.settings;assert.ok(s.theme==='dark'&&s.analyticsEnabled===false);
+ assert.equal(s.recentRepos.length,1);const r=s.recentRepos[0];assert.equal(r.path,repo);assert.equal(r.alias,alias);assert.equal(r.pinned,true);
+ assert.deepEqual(s.myWorkWatchedMergeRequests.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i),[watch]);
+ assert.deepEqual(JSON.parse(raw['pr-review-drafts.json']),prior['pr-review-drafts.json']);
+ assert.deepEqual(JSON.parse(raw['mr-chats.json']),prior['mr-chats.json']);
+ assert.equal(raw['last-checkout.json'],damaged,'malformed optional store must not be cleared/replaced by another operation');
+}
+export function uniqueNewHandle(before,after){
+ if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
+ return after.find(x=>x!==before[0])??null;
+}
+export function exactRepoSurface(s,repo,withDock){
+ return s?.rows===1&&s.diffs===1&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
+}
+export function sameProcess(before,after){return before.length===1&&after.length===1&&before[0].pid===after[0].pid&&before[0].start===after[0].start;}
+export function focusRestored(s,before){return s?.palette===0&&s.documentFocused===true&&s.active===before.active&&s.row===before.row&&s.row===`unstaged:${file}`;}
+function visibleWindows(pid){const r=spawnSync('xdotool',['search','--onlyvisible','--pid',String(pid)],{encoding:'utf8',timeout:10000});assert.ok(r.status===0||r.status===1,r.stderr);return r.status===0?r.stdout.trim().split(/\s+/).filter(Boolean):[];}
+function xd(...args){const r=spawnSync('xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
+export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,record}){
+ assert.ok(APP_SCENARIOS.includes(scenario));assert.equal(process.platform,'linux');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(process.env.DISPLAY);
+ const root=realpathSync(process.env.GE_NATIVE_DIR);assertOwnedRoot(root,repo);const bin=realpathSync(process.env.GE_NATIVE_BIN);assert.equal(bin,path.join(root,'gitdesktop'));
+ const before=shaGit(git),data=readFileSync(path.join(repo,file));const guard=()=>{assertOwnedRoot(root,repo);assert.deepEqual(shaGit(git),before);assert.deepEqual(readFileSync(path.join(repo,file)),data);};
+ const processes=()=>fixtureProcesses({root,bin});const processBefore=processes();assert.equal(processBefore.length,1);const pid=processBefore[0].pid;
+ const ownedForeground=async()=>{guard();assert.ok(sameProcess(processBefore,processes()));const w=xd('getactivewindow');assert.equal(xd('getwindowpid',w),String(pid));assert.equal(await dom('return document.hasFocus()'),true);return w;};
+ const click=createNativeClick({api,dom,until,guard,label:scenario});const css=x=>click('css selector',x);
+ const shot=async name=>writeFileSync(path.join(out,name+'.png'),decodeNativeScreenshot(await api('GET','/screenshot')),{flag:'wx'});
+ const key=async chord=>{await ownedForeground();xd('key','--clearmodifiers',chord);};
+ const visible=(selector)=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")&&getComputedStyle(n).visibility==="visible").length',[selector]);
+ const active=()=>dom('return [...document.querySelectorAll("[data-work-tab][aria-selected=true]")].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).map(n=>n.dataset.workTab)');
+ const selected=()=>dom('return [...document.querySelectorAll("[data-row][aria-selected=true]")].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).map(n=>n.dataset.row)');
+ const diffSelector=`[data-diff-file-path="${file}"]`;
+ const row=`[data-row="unstaged:${file}"]`;
+ if(scenario==='app-legacy-profile'){
+   const profile=safeProfile(root,await api('POST','/execute/async',{script:"const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:14}).then(done,e=>done({error:String(e)}))",args:[]}));
+   assertLegacyPreserved(readLegacyProfile(root,repo,profile),repo);
+   await css('[data-work-tab="repositories"]');await until(async()=>exact(await active(),['repositories']),'actual Repositories destination');
+   await until(async()=>await dom('return [...document.querySelectorAll("[data-repo-path]")].filter(n=>n.dataset.repoPath===arguments[0]&&n.getClientRects().length>0&&n.innerText.includes(arguments[1])).length===1',[repo,alias]),'exact retained alias and repo registration');
+   assertLegacyPreserved(readLegacyProfile(root,repo,profile),repo);guard();await shot('native-legacy-repository-preserved');
+   record('GE-APP-002','actual old private profile startup retains registered repo, alias, watched links and optional damaged bytes',{partial:true,legacyProfile:true,visibleAlias:alias,damagedOptionalStorePreserved:true});
+   record('GE-NAT-006','actual old private profile preserves review draft and chat records while normal repo registration loads',{partial:true,exactDiskRecords:true,notConcurrentOrRollback:true});return;
+ }
+ await css(row);await until(async()=>exact(await selected(),[`unstaged:${file}`])&&await visible(diffSelector)>0,'exact selected changed file and actual diff');
+ if(scenario==='app-keyboard-focus'){
+   const focus=()=>dom('const n=document.activeElement;return {active:document.activeElement?.tagName,row:n?.closest("[data-row]")?.dataset.row,palette:[...document.querySelectorAll(\'[role="dialog"] input[aria-label="Search commands"]\')].filter(n=>n.getClientRects().length>0).length,documentFocused:document.hasFocus()};');
+   const f=await focus();assert.equal(f.row,`unstaged:${file}`);assert.ok(f.documentFocused);
+   await key('ctrl+k');await until(async()=> (await focus()).palette===1,'actual palette open');await key('Escape');await until(async()=> (await focus()).palette===0,'actual palette dismissed');
+   const end=await focus();writeFileSync(path.join(out,'native-palette-focus-restore.json'),JSON.stringify({before:f,after:end},null,2));await shot('native-palette-focus-after');
+   assert.ok(focusRestored(end,f),'actual Escape did not restore exact prior file focus');guard();record('GE-APP-008','actual native command palette Escape restores exact prior visible file focus',{partial:true,keyboard:true});return;
+ }
+ if(scenario==='app-lifecycle'){
+   const window=await ownedForeground();await shot('native-lifecycle-before');xd('windowminimize',window);
+   await until(()=>!visibleWindows(pid).includes(window),'same actual owned window minimized');
+   assert.ok(sameProcess(processBefore,processes()));xd('windowactivate','--sync',window);
+   await until(async()=>xd('getactivewindow')===window&&await dom('return document.hasFocus()')===true,'real foreground returns to original owned window');
+   assert.ok(sameProcess(processBefore,processes()));await until(async()=>exact(await active(),[tabId(repo)])&&exact(await selected(),[`unstaged:${file}`])&&await visible(diffSelector)>0,'same exact repo and file after foreground');
+   guard();await shot('native-lifecycle-after');record('GE-NAT-003','real native Linux background and foreground in offline namespace preserve exact process checkout and selected file',{partial:true,actualMinimize:true,offlineNamespace:true,notOsSleepOrReconnect:true});return;
+ }
+ // Actual right-click tab, OS second window + WebDriver handle, and genuine
+ // Move to Main Window control. No direct IPC, no mock handoff. Retain draft.
+ const form='section[aria-label="Commit form"]',title=form+' input[placeholder="Commit title"]',toggle=form+' button[aria-label="Commit"]';
+ const openDraft=async()=>{await until(async()=>await visible(toggle)===1,'exact commit disclosure');if(await dom('return document.querySelector(arguments[0])?.getAttribute("aria-expanded")==="false"',[toggle]))await css(toggle);await until(async()=>await visible(title)===1,'one actual commit draft input');};
+ await openDraft();await css(title);
+ const input=await api('POST','/element',{using:'css selector',value:title});const id=input?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(id);
+ await api('POST','/element/'+id+'/value',{text:draft,value:[...draft]});await until(()=>dom('return document.querySelector(arguments[0])?.value===arguments[1]',[title,draft]),'actual draft entered');
+ // Handoff selection uses real diff path; draft and diff remain the same.
+ const surface=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');return {rows:[...document.querySelectorAll(arguments[0])].filter(vis).length,diffs:[...document.querySelectorAll(arguments[1])].filter(n=>vis(n)&&!n.parentElement?.closest(arguments[1])).length,repoName:document.body.innerText.includes('FixtureCheckout')||document.querySelector('button[aria-label="Move to Main Window"]')!==null,draft:document.querySelector(arguments[2])?.value,docks:[...document.querySelectorAll('button[aria-label="Move to Main Window"]')].filter(vis).length,active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis).map(n=>n.dataset.workTab)};`,[row,diffSelector,title]);
+ const beforeHandles=await api('GET','/window/handles');assert.equal(beforeHandles.length,1);const main=await api('GET','/window');assert.equal(main,beforeHandles[0]);const mainWindow=await ownedForeground();
+ const selector='[data-work-tab='+JSON.stringify(tabId(repo))+']';assert.equal(await visible(selector),1);const tab=await api('POST','/element',{using:'css selector',value:selector});const element=tab?.['element-6066-11e4-a52e-4f735466cecf'];assert.ok(element);
+ await api('POST','/actions',{actions:[{type:'pointer',id:'native-app-handoff',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',duration:100,origin:{'element-6066-11e4-a52e-4f735466cecf':element},x:0,y:0},{type:'pointerDown',button:2},{type:'pointerUp',button:2}]}]});await api('DELETE','/actions');
+ await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
+ const detached=await until(async()=>uniqueNewHandle(beforeHandles,await api('GET','/window/handles')),'exact second native WebDriver window handle',35000);
+ await api('POST','/window',{handle:detached});const detachedWindow=await ownedForeground();assert.notEqual(detachedWindow,mainWindow);assert.equal(xd('getwindowname',detachedWindow),'FixtureCheckout');
+ await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,true),'detached actual repo selected diff and unsent draft',35000);await shot('native-app-detached-repo');
+ await css('button[aria-label="Move to Main Window"]');await until(async()=>exact(await api('GET','/window/handles'),beforeHandles),'detached native handle closes');await api('POST','/window',{handle:main});assert.equal(await ownedForeground(),mainWindow);
+ await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,false)&&await visible(selector)===1,'one exact restored main repo tab, diff and draft');guard();await shot('native-app-docked-repo');
+ record('GE-APP-006','actual detached repo native window Move to Main preserves exact checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,notMrSession:true,gitUnchanged:true});
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1])){
+ assert.equal(process.argv[2],'--seed');assert.equal(process.env.GE_NATIVE_SCENARIO,'app-legacy-profile');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');seedLegacy(process.env.GE_NATIVE_DIR,process.env.GE_NATIVE_REPO);
+}

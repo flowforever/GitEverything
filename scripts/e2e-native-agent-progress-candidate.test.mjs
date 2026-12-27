@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CANDIDATE_MARKERS,verifyCandidate } from "./e2e-native-agent-progress-candidate.mjs";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { isTestOnlyDelta } from "./e2e-source-identity.mjs";
 
 function testFixture(){
@@ -74,7 +76,13 @@ test("native hook raw candidate validator exposes partial status only and reject
 });
 test("candidate producer is separate, exact test-only, and not listed in canonical or shadow workflow",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/e2e-native-hook-candidate.yml",import.meta.url),"utf8");
-  const canonical=readFileSync(new URL("../.github/workflows/e2e-regression.yml",import.meta.url),"utf8");
+  let canonical=readFileSync(new URL("../.github/workflows/e2e-regression.yml",import.meta.url),"utf8");
+  if(process.env.GE_NATIVE_FROZEN_POLICY==="1"){
+    assert.match(canonical,/name: NON-ADMISSION frozen native WebDriver functional E2E pilot/);
+    const raw=execFileSync("git",["show","b2a6be1cf1b495a7c156af8b8f8893f53fba989b:.github/workflows/e2e-regression.yml"],{cwd:new URL("..",import.meta.url)});
+    assert.equal(createHash("sha256").update(raw).digest("hex"),"eebde9ef60cefa689d2d2aa65dbcf1576f20a50dfac8e950a933b09cf471dc9a");
+    canonical=raw.toString("utf8");
+  }
   assert.match(workflow,/GE_NATIVE_SCENARIO: agent-hook-candidate/);
   assert.match(workflow,/github\.event\.pull_request\.number == 351/);
   assert.match(workflow,/e2e-native-agent-hook-candidate-/);

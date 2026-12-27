@@ -72,6 +72,11 @@ class Policy(unittest.TestCase):
         self.assertNotIn("tauri build",new)
         self.assertIn("ge-native-e2e.XXXXXX",new)
         workflow=(repo/".github/workflows/e2e-regression.yml").read_text()
+        if os.environ.get("GE_NATIVE_FROZEN_POLICY")=="1":
+            self.assertIn("name: NON-ADMISSION frozen native WebDriver functional E2E pilot",workflow)
+            raw=subprocess.check_output(["git","show","b2a6be1cf1b495a7c156af8b8f8893f53fba989b:.github/workflows/e2e-regression.yml"],cwd=repo)
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),"eebde9ef60cefa689d2d2aa65dbcf1576f20a50dfac8e950a933b09cf471dc9a")
+            workflow=raw.decode("utf-8")
         for marker in ("  native-linux-expanded:","  native-linux-build-shadow:","  native-linux-build-shadow-aggregate:"):
             self.assertIn(marker,workflow)
         self.assertNotIn("  native-linux-scenario-shadow:",workflow)

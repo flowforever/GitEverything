@@ -53,12 +53,99 @@ def macos_data_store_context(lib):
     }
 """)
 
+def windows_runtime_profile_context(lib):
+    # The reusable instrumented executable never embeds a consumer's path.
+    # Before any plugin initializes, enforce disposable host/run identity.
+    return one(lib, "    let mut context = tauri::generate_context!();\n", r"""    let mut context = tauri::generate_context!();
+    #[cfg(target_os = "windows")]
+    {
+        use std::path::PathBuf;
+        use tauri::utils::config::AppDirectoriesOverride;
+        let owned = |name: &str| PathBuf::from(std::env::var_os(name).expect("fixture path required"));
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        let temp = std::fs::canonicalize(owned("RUNNER_TEMP")).expect("runner temp");
+        let dir = std::fs::canonicalize(owned("GE_NATIVE_DIR")).expect("fixture root");
+        let leaf = dir.file_name().and_then(|n| n.to_str()).expect("fixture root name");
+        let suffix = leaf.strip_prefix("ge-native-e2e-").expect("isolated fixture prefix");
+        assert!(suffix.len() == 32 && suffix.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(dir.parent(), Some(temp.as_path()));
+        let profile = std::fs::canonicalize(owned("GE_NATIVE_PROFILE")).expect("fixture profile");
+        let settings = std::fs::canonicalize(owned("GD_SETTINGS_DIR")).expect("fixture settings profile");
+        assert_eq!(profile, dir.join("profile"));
+        assert_eq!(settings, profile);
+        assert!(std::fs::read_dir(&profile).expect("fixture profile read").next().is_none());
+        assert_eq!(owned("WEBVIEW2_USER_DATA_FOLDER"), owned("GE_NATIVE_DIR").join("webview2"));
+        assert!(!owned("WEBVIEW2_USER_DATA_FOLDER").exists());
+        assert!(context.config().app.app_directories_override.is_none());
+        context.config_mut().app.app_directories_override = Some(AppDirectoriesOverride::Root(profile.clone()));
+        eprintln!("GE_NATIVE_RUNTIME_PROFILE_APPLIED={}", profile.display());
+    }
+""")
+
+
+def reusable_windows():
+    mode = os.environ.get("GE_WIN_NATIVE_BUILD_ONCE", "")
+    if mode not in ("", "true"):
+        raise RuntimeError("Invalid Windows build-once mode")
+    if mode and os.environ.get("RUNNER_OS") != "Windows":
+        raise RuntimeError("Windows build-once overlay on wrong platform")
+    return mode == "true"
+
+
+RUNTIME = '''        // Test-overlay-only runtime app directory. No production checkout changes.
+        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+        assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("macOS"));
+        assert_eq!(std::env::var("GE_MAC_RUNTIME_REUSE_PILOT").as_deref(), Ok("true"));
+        let root = std::path::PathBuf::from(std::env::var("GE_NATIVE_DIR").expect("fixture root"));
+        let temporary = std::path::PathBuf::from(std::env::var("RUNNER_TEMP").expect("runner temp"));
+        let profile = std::path::PathBuf::from(std::env::var("GE_NATIVE_PROFILE").expect("fixture profile"));
+        let name = root.file_name().and_then(|n| n.to_str()).expect("fixture name");
+        assert!(name.starts_with("ge-native-mac.") && name.len() == 20 &&
+            name["ge-native-mac.".len()..].bytes().all(|b| b.is_ascii_alphanumeric()));
+        assert_eq!(root.canonicalize().expect("fixture root exists"), root);
+        assert_eq!(root.parent().expect("fixture parent"), temporary.canonicalize().expect("runner temp").as_path());
+        assert_eq!(profile, root.join("profile"));
+        assert_eq!(profile.canonicalize().expect("fixture profile exists"), profile);
+        assert!(profile.is_dir());
+        assert_eq!(std::env::current_exe().expect("fixture executable").canonicalize().expect("exact executable"),
+                   root.join("gitdesktop"));
+        assert_eq!(std::env::var_os("GD_SETTINGS_DIR").map(std::path::PathBuf::from), Some(profile.clone()));
+        for key in ["HOME", "CFFIXED_USER_HOME"] {
+            assert_eq!(std::env::var_os(key).map(std::path::PathBuf::from), Some(root.join("home")));
+        }
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let owner = std::fs::metadata(root.join("gitdesktop")).expect("fixture binary").uid();
+            for dir in [&root, &profile] {
+                let m = std::fs::symlink_metadata(dir).expect("owned fixture directory");
+                assert!(m.is_dir() && m.uid() == owner && m.permissions().mode() & 0o077 == 0);
+            }
+        }
+        assert!(context.config().app.app_directories_override.is_none());
+        context.config_mut().app.app_directories_override =
+            Some(tauri::utils::config::AppDirectoriesOverride::Root(profile.clone()));
+        eprintln!("GE_NATIVE_RUNTIME_PROFILE_APPLIED={}", profile.display());
+'''
+
+
+def reusable_mac():
+    mode=os.environ.get("GE_MAC_RUNTIME_REUSE_PILOT", "")
+    if mode not in ("", "true") or (mode and os.environ.get("RUNNER_OS") != "macOS"):
+        raise RuntimeError("Invalid Mac runtime profile mode")
+    return mode=="true"
+
 def expected_contents(source):
     cargo = git(source, "show", "HEAD:src-tauri/Cargo.toml").decode()
     lib = git(source, "show", "HEAD:src-tauri/src/lib.rs").decode()
     cap = git(source, "show", "HEAD:src-tauri/capabilities/default.json").decode()
     if os.environ.get("RUNNER_OS") == "macOS":
         lib = macos_data_store_context(lib)
+        if reusable_mac():
+            anchor='        let hex = std::env::var("GE_NATIVE_WEBVIEW_ID")'
+            lib=one(lib,anchor,RUNTIME+anchor)
+    if reusable_windows():
+        lib = windows_runtime_profile_context(lib)
     return {
         "src-tauri/Cargo.toml": one(cargo, "[dependencies]\n",
             '[dependencies]\ntauri-plugin-wdio-webdriver = "=' + VERSION + '"\n'),

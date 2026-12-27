@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {createNativeClick} from './e2e-native-click.mjs';
+import {clipboardCommand} from './e2e-native-repo-clipboard.mjs';
+import {assertExactIsolatedProfile} from './e2e-native-app-preferences-winmac.mjs';
 
 const identifier='io.github.flowforever.giteverything.e2e';
 function statOrAbsent(file) {
@@ -44,6 +46,33 @@ export function diagnosticStore(env, resolvedAppLocalData) {
   }
   return store;
 }
+export function desktopDiagnosticStore(env,resolved){
+  assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');
+  assert.ok(['win32','darwin'].includes(process.platform));
+  assert.equal(env.RUNNER_OS,process.platform==='win32'?'Windows':'macOS');
+  const fold=p=>process.platform==='win32'?p.replaceAll('\\','/').toLowerCase():p;
+  const root=realpathSync(env.GE_NATIVE_DIR);
+  assert.equal(fold(path.dirname(root)),fold(realpathSync(env.RUNNER_TEMP)));
+  assert.match(path.basename(root),/^ge-native-(?:e2e-|mac\.)/);
+  for(const k of ['GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_TOKEN','GLAB_TOKEN'])assert.equal(env[k],undefined);
+  const expected=path.join(root,'profile');
+  for(const p of [root,expected]){const st=lstatSync(p);assert.ok(st.isDirectory()&&!st.isSymbolicLink());assert.equal(fold(realpathSync(p)),fold(path.resolve(p)));}
+  assert.equal(fold(path.resolve(env.GE_NATIVE_PROFILE)),fold(expected));
+  assert.equal(fold(realpathSync(resolved)),fold(expected));assert.equal(fold(path.resolve(resolved)),fold(expected));
+  assertExactIsolatedProfile(root,expected,resolved);
+  const store=path.join(expected,'support-diagnostics.json'),st=statOrAbsent(store);
+  if(st){assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1);assert.equal(fold(realpathSync(store)),fold(store));}
+  return store;
+}
+export function verifyStrictDiagnosticReport(text,{version,os,arch,startMin,startMax,endMin,endMax,expected,canary}){
+  assert.equal(typeof text,'string');assert.ok(Buffer.byteLength(text)<=512*1024&&!text.includes(canary));
+  const lines=text.split('\n');assert.equal(lines.pop(),'');assert.equal(lines.length,5+expected.length);
+  assert.deepEqual(lines.slice(0,3),['GitEverything diagnostic report','App version at export: '+version,'Platform: '+os+' ('+arch+')']);
+  assert.equal(lines[4],'');const range=/^Range \(UTC\): (\S+) to (\S+)$/.exec(lines[3]);assert.ok(range);
+  const a=Date.parse(range[1]),b=Date.parse(range[2]);assert.ok(a>=startMin&&a<=startMax&&b>=endMin&&b<=endMax&&a<b);
+  const rows=lines.slice(5).map(l=>{const m=/^(\S+)  ([a-z_.]+)$/.exec(l);assert.ok(m);const n=Date.parse(m[1]);assert.ok(n>=a&&n<=b);return [n,m[2]];});
+  assert.deepEqual(rows,expected);return {startMs:a,endMs:b,rows};
+}
 export function fixtureRecords(now) {
   return [{at:now-60_000,event:'shell_folder_open_failed'},
     {at:now-3*60*60*1000,event:'browser_handoff_failed'},
@@ -58,8 +87,8 @@ export function verifyReport(report,canary) {
   assert.ok(!report.includes('review_workbench.finding_draft_added'),'Expired event included');
 }
 function clipboard(operation, value) {
-  const args=['-selection','clipboard',operation==='read'?'-o':'-i'];
-  const proc=spawnSync('xclip',args,{encoding:'utf8',timeout:10000,...(operation==='write'?{input:value,stdio:['pipe','ignore','ignore']}:{})});
+  const [program,args]=clipboardCommand(process.platform,operation);
+  const proc=spawnSync(program,args,{encoding:'utf8',timeout:10000,...(operation==='write'?{input:value,stdio:['pipe','ignore','ignore']}:{})});
   assert.equal(proc.status,0,'Isolated clipboard operation failed');
   return operation==='read'?proc.stdout:undefined;
 }
@@ -71,10 +100,10 @@ function replace(store,bytes) {
 }
 
 // Snapshot and restore only the private fixture, including its absent state.
-export function fixtureStoreSession(env,resolvedAppLocalData){
-  const store=diagnosticStore(env,resolvedAppLocalData);
+export function fixtureStoreSession(env,resolvedAppLocalData,resolveStore=diagnosticStore){
+  const store=resolveStore(env,resolvedAppLocalData);
   const original=statOrAbsent(store)?readFileSync(store):null;
-  const guard=()=>assert.equal(diagnosticStore(env,resolvedAppLocalData),store);
+  const guard=()=>assert.equal(resolveStore(env,resolvedAppLocalData),store);
   return {
     store,guard,
     replace(bytes){
@@ -120,7 +149,7 @@ export async function revealDiagnosticAbout({dom,until,guard,wheel}){
     assert.ok(step<8,'About did not become visible after bounded rail scroll');
     assert.ok(row.canScrollDown&&Number.isFinite(row.scrollTop));
     assert.ok(Number.isInteger(row.x)&&row.x>=0&&Number.isInteger(row.y)&&row.y>=0);
-    guard();wheel(row.x,row.y);
+    guard();await wheel(row.x,row.y);
     const before=row.scrollTop;
     let last=null;
     row=await until(async()=>{
@@ -152,13 +181,14 @@ function actualRailWheel(x,y){
 }
 
 export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
-  assert.equal(process.platform,'linux');
+  const desktop=process.platform!=='linux';
+  assert.ok(['linux','win32','darwin'].includes(process.platform));
   // Read-only native path query; no mock IPC, production path override or writes.
   const appLocalData=await api('POST','/execute/async',{
     script:"const done=arguments[arguments.length-1]; window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:15}).then(done,()=>done(null))",
     args:[],
   });
-  const fixture=fixtureStoreSession(process.env,appLocalData);
+  const fixture=fixtureStoreSession(process.env,appLocalData,desktop?desktopDiagnosticStore:diagnosticStore);
   const {store}=fixture;
   const canary='SYNTHETIC-PRIVATE-'+randomUUID();
   const sentinel='SYNTHETIC-CLIPBOARD-'+randomUUID();
@@ -176,7 +206,18 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       const settingsEntry=await dom(`const visible=e=>e.getClientRects().length>0&&!e.disabled; return [...document.querySelectorAll('button[data-work-tab="settings"]')].some(visible)?"tab":[...document.querySelectorAll('button[aria-label="Open settings"]')].some(visible)?"button":null`);
       if(settingsEntry==='tab')await click('css selector','button[data-work-tab="settings"]');
       else if(settingsEntry==='button')await click('css selector','button[aria-label="Open settings"]');
-      else {
+      else if(desktop) {
+        // Real embedded desktop WebDriver element key input, never DOM writes.
+        await click('css selector','button[aria-label="Command palette"]');
+        const search='[role="dialog"] input[aria-label="Search commands"]';
+        const focused=()=>dom('const n=document.querySelector('+JSON.stringify(search)+');return n&&document.activeElement===n&&document.hasFocus()&&n.value===""');
+        await until(focused,'actual embedded palette input focus');
+        const id=await click('css selector',search);
+        assert.equal(await focused(),true);
+        await api('POST','/element/'+id+'/value',{text:'open settings',value:[...'open settings']});
+        await until(()=>dom(`const n=document.querySelector(${JSON.stringify(search)});const rows=[...document.querySelectorAll('[role="dialog"] [data-highlighted="true"]')].filter(x=>x.getClientRects().length>0);return n===document.activeElement&&n.value==="open settings"&&rows.length===1&&rows[0].querySelector("span")?.textContent.trim()==="Open settings"`),'exact native palette Settings result');
+        await api('POST','/element/'+id+'/value',{text:'\uE007',value:['\uE007']});
+      } else {
         // Ctrl+K opens the global command palette in every layout.
         assert.equal(await dom('return document.hasFocus()'),true);
         const key=(chord)=>{
@@ -192,19 +233,33 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       }
       await until(settingsActive,'real Settings tab active');
     }
-    await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:actualRailWheel});
+    await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:desktop?async(x,y)=>{
+      assert.equal(await dom('return document.hasFocus()'),true);
+      await api('POST','/actions',{actions:[{type:'wheel',id:'settings-rail-wheel',actions:[{type:'scroll',origin:'viewport',x,y,deltaX:0,deltaY:120,duration:150}]}]});
+      await api('DELETE','/actions');
+    }:actualRailWheel});
     await click('css selector',DIAGNOSTIC_ABOUT);
     await until(()=>dom('return document.querySelector('+JSON.stringify(DIAGNOSTIC_ABOUT)+')?.getAttribute("aria-current")==="page"'),'actual About section selected');
     await until(()=>dom('return [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Generate log report"&&!b.disabled)'),'actual diagnostics section');
-    fixture.replace(JSON.stringify(fixtureRecords(Date.now())));
-    clipboard('write',sentinel);
-    await until(()=>clipboard('read')===sentinel,'synthetic clipboard seeded');
-    await button('Generate log report');
-    const report=await until(preview,'report generated from real native backend');
-    verifyReport(report,canary);
-    assert.ok(clipboard('read')===sentinel,'Generation must not copy automatically');
-    await button('Copy report');
-    await until(()=>clipboard('read')===report,'actual native explicit copy equals preview');
+    const version=JSON.parse(readFileSync('package.json','utf8')).version;
+    const os={linux:'linux',win32:'windows',darwin:'macos'}[process.platform],arch={x64:'x86_64',arm64:'aarch64'}[process.arch];
+    assert.ok(version&&os&&arch);
+    const rangeButton=label=>click('xpath','//label[normalize-space(.)='+JSON.stringify(label)+']/input[@type="radio"]');
+    for(const [label,hours] of [['Last 2 hours',2],['Last 24 hours',24]]){
+      const t=Date.now(),records=fixtureRecords(t);fixture.replace(JSON.stringify(records));
+      await rangeButton(label);
+      clipboard('write',sentinel);
+      await until(()=>clipboard('read')===sentinel,'synthetic clipboard seeded');
+      const before=Date.now();await button('Generate log report');
+      const report=await until(preview,'report generated from real native backend');
+      const after=Date.now(),expected=(hours===2?[[records[0].at,'shell_folder.open_failed']]:[[records[1].at,'browser.handoff_failed'],[records[0].at,'shell_folder.open_failed']]);
+      verifyStrictDiagnosticReport(report,{version,os,arch,startMin:before-hours*3600000,startMax:after-hours*3600000,endMin:before,endMax:after,expected,canary});
+      assert.ok(clipboard('read')===sentinel,'Generation must not copy automatically');
+      await button('Copy report');
+      await until(()=>clipboard('read')===report,'actual native explicit copy equals preview');
+      assert.ok(!readFileSync(store,'utf8').includes('review_finding_draft_added'),'expired fixture record not pruned');
+    }
+    await rangeButton('Last 2 hours');
 
     // This is malformed synthetic serialized storage, never a real secret.
     // The real backend should reject the schema and UI suppress raw errors.

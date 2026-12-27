@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID} from './e2e-native-forge-mr-journey.mjs';
+import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
+import {GL} from './e2e-native-forge-fixture.mjs';
+test('real fixture Git base/head and private seed point only to exact matching checkout, never seed outcome',()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));const fixture=createSignedForgeGitFixture(root);
+ try{
+   mkdirSync(path.join(root,'data'));seedComparisonRepo(root,fixture);
+   const state=JSON.parse(readFileSync(path.join(root,'data','io.github.flowforever.giteverything.e2e','settings.json')));
+   assert.deepEqual(state.settings.recentRepos.map(x=>x.path),[fixture.repo]);
+   assert.equal(state.settings.myWorkWatchedMergeRequests,undefined);
+   assert.equal(state.settings.openClipboardMergeRequests,false);
+   assert.equal(MR_ID,JSON.stringify([GL,'team/project',4]));
+   const rows=fixture.snapshot();assert.equal(rows[0].head,fixture.base);assert.equal(rows[1].head,fixture.head);
+   assert.equal(rows[1].status,'MM fixture.txt\n');
+   assert.throws(()=>seedComparisonRepo(root,{...fixture,repo:'/tmp'}));
+   assert.throws(()=>seedComparisonRepo(root,fixture));
+ }finally{fixture.close();rmSync(root,{recursive:true,force:true});}
+});
+test('MR candidate requires exact writes and markers, refuses missing or wrong identity/revision and local changes',()=>{
+ const target='/api/v4/projects/team%2Fproject/merge_requests/4';
+ const journal=[
+  {host:GL,method:'GET',path:target,status:200},
+  {host:GL,method:'POST',path:target+'/notes',mutation:'note-post',status:201,target:9001},
+  {host:GL,method:'PUT',path:target+'/notes/9001',mutation:'note-edit',status:200,target:9001},
+  {host:GL,method:'POST',path:target+'/notes',mutation:'lgtm-comment',status:201,target:9002},
+  {host:GL,method:'POST',path:target+'/approve',mutation:'approve',status:200,target:4},
+  {host:GL,method:'POST',path:target+'/unapprove',mutation:'unapprove',status:200,target:4},
+  {host:GL,method:'PUT',path:target,mutation:'close',status:200,target:4},
+  {host:GL,method:'PUT',path:target,mutation:'reopen',status:200,target:4}
+ ];
+ const checks=MR_MARKERS.map(name=>({name,result:'passed'}));const git=[{head:'fixed',index:'fixed',status:'MM',file:'local'}];
+ exactMrMutationProof(journal,checks,git,git);
+ for(const mutate of [j=>j.pop(),j=>j[1].host='other.test',j=>j[2].path=target.replace('/4','/5'),j=>j[1].target=9002,j=>j[2].status=409,j=>j[2].mutation='reopen',j=>j.push(j[1])]){
+  const v=structuredClone(journal);mutate(v);assert.throws(()=>exactMrMutationProof(v,checks,git,git));
+ }
+ assert.throws(()=>exactMrMutationProof(journal,checks.slice(1),git,git));
+ assert.throws(()=>exactMrMutationProof(journal,checks,git,[{...git[0],file:'changed'}]));
+});

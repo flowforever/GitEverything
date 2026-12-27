@@ -87,3 +87,14 @@ test('diagnostic About wheel budget remains bounded even when rail scrolls but h
   }),/bounded rail scroll/);
   assert.equal(calls,8);
 });
+
+test('strict native report checks exact platform, version, UTC bounds and ordered events',async()=>{
+  const {verifyStrictDiagnosticReport}=await import('./e2e-native-diagnostics-privacy.mjs');
+  const start=Date.parse('2026-12-27T00:00:00.000Z'),end=start+86400000;
+  const early=start+60000,late=start+7200000;
+  const iso=t=>new Date(t).toISOString();
+  const report='GitEverything diagnostic report\nApp version at export: 0.14.0\nPlatform: linux (x86_64)\nRange (UTC): '+iso(start)+' to '+iso(end)+'\n\n'+iso(early)+'  browser.handoff_failed\n'+iso(late)+'  shell_folder.open_failed\n';
+  const expected={version:'0.14.0',os:'linux',arch:'x86_64',startMin:start,startMax:start,endMin:end,endMax:end,expected:[[early,'browser.handoff_failed'],[late,'shell_folder.open_failed']],canary:'SYNTHETIC-PRIVATE'};
+  assert.equal(verifyStrictDiagnosticReport(report,expected).rows.length,2);
+  for(const bad of [report.replace('0.14.0','0.0.0'),report.replace('linux','windows'),report.replace(iso(start),iso(start-1)),report.replace('browser.handoff_failed','wrong.event'),report+'SYNTHETIC-PRIVATE\n',report.replace(iso(early),iso(end+1))])assert.throws(()=>verifyStrictDiagnosticReport(bad,expected));
+});

@@ -1,3 +1,4 @@
+import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 // Native smoke subchecks read/act against the real application GUI and compare
 // exact local Git metadata. No production package or physical-device verdict.
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
@@ -42,7 +43,7 @@ report.sourceTree=report.sourceIdentity.sourceTree;
 assert.equal(report.sourceIdentity.sourceSha,report.sourceSha);
 // For ordinary feature PR CI, record actual source relation without refusing
 // new product code. Full baseline admission independently requires equivalence.
-assert.equal(report.instrumentation.sourceSha, report.sourceSha);
+report.historicalBuildSource=verifyDesktopInstrumentation(out,report.instrumentation);
 assert.equal(report.instrumentation.instrumented, true);
 assert.equal(report.instrumentation.existingPackageIdentitiesUnchanged, true);
 const baseline = { head: git("rev-parse","HEAD"), index: git("write-tree"), branch: git("branch","--show-current"), file: readFileSync(path.join(repo,"e2e-file.txt"),"utf8") };
@@ -133,7 +134,10 @@ try {
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
-  if (desktopGitScenario === "desktop-picker-clone") {
+  if (desktopGitScenario === "desktop-diagnostics") {
+    const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
+    await testNativeDiagnosticsPrivacy({api,dom:evalDom,until,record});
+  } else if (desktopGitScenario === "desktop-picker-clone") {
     await runWindowsPickerClone({api,dom:evalDom,until,repo,out,record});
   } else if (desktopGitScenario) {
     await runDesktopGitSupplemental(desktopGitScenario,{api,dom:evalDom,until,git,repo,out,record});
