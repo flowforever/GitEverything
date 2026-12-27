@@ -7,6 +7,7 @@ The command runs only after full UID/GID/capability drop and environment scrub.
 This is network isolation, not a general filesystem sandbox.
 """
 import argparse
+import hashlib
 import ipaddress
 import json
 import os
@@ -26,6 +27,66 @@ SHA = re.compile(r"^[a-f0-9]{40}$")
 FIXTURE_NAME = re.compile(r"^ge-native-[A-Za-z0-9._-]+$")
 SCENARIO = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 CHILD_COMMAND = ["/bin/bash","scripts/e2e-native-linux-display.sh"]
+FORGE_COMMAND = ["/bin/bash","scripts/e2e-native-forge-preflight-run.sh"]
+FORGE_HOSTS = b"127.0.0.1 localhost gitlab.e2e.test github.e2e.test\n::1 localhost\n"
+FORGE_PORT_PATH = pathlib.Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
+FORGE_CHECKOUT_FILES = (
+    "scripts/e2e-native-forge-preflight-run.sh", "scripts/e2e-native-forge-preflight-run.mjs",
+    "scripts/e2e-native-forge-preflight.mjs", "scripts/e2e-native-forge-tls.mjs",
+    "scripts/e2e-native-forge-fixture.mjs", "test/e2e/forge/cli-pins.json",
+)
+
+
+def approved_command(scenario):
+    return FORGE_COMMAND if scenario=="forge" else CHILD_COMMAND
+
+
+def host_forge_state():
+    hosts=pathlib.Path("/etc/hosts")
+    return {"hostsSha256":hashlib.sha256(hosts.read_bytes()).hexdigest(),
+            "unprivilegedPortStart":int(FORGE_PORT_PATH.read_text().strip())}
+
+
+def verify_forge_host_mount(mountinfo,staged,actual):
+    rows=[r.split() for r in mountinfo.splitlines() if r.split()[4:5]==["/etc/hosts"]]
+    require(len(rows)==1 and "ro" in rows[0][5].split(","),"expected exact private read-only hosts bind mount")
+    require(stat.S_ISREG(staged.st_mode) and stat.S_ISREG(actual.st_mode) and
+            (staged.st_dev,staged.st_ino)==(actual.st_dev,actual.st_ino),"wrong private hosts inode")
+
+
+def configure_forge_namespace(plan):
+    # This privileged helper is reachable only after actual independent
+    # network + mount namespace and private propagation checks. Never alter
+    # host trust store, DNS, route, or global privileged-port permissions.
+    require(plan["env"]["GE_NATIVE_SCENARIO"]=="forge" and plan["command"]==FORGE_COMMAND,"forge-only setup")
+    require(os.geteuid()==0,"forge setup requires temporary namespace root")
+    require_namespace_separated(namespace(),plan["hostNetns"],namespace(os.getppid()))
+    require_namespace_separated(namespace(kind="mnt"),plan["hostMountns"],namespace(os.getppid(),"mnt"),"mnt")
+    mountinfo=pathlib.Path("/proc/self/mountinfo").read_text()
+    verify_private_mounts(mountinfo)
+    require(not any(r.split()[4:5]==["/etc/hosts"] for r in mountinfo.splitlines()),"unexpected existing /etc/hosts mount")
+    staged=owned_path(pathlib.Path(plan["env"]["GE_NATIVE_DIR"])/"forge-hosts",plan["uid"],directory=False)
+    require(staged.stat().st_nlink==1 and staged.read_bytes()==FORGE_HOSTS,"wrong staged synthetic hosts")
+    hosts=pathlib.Path("/etc/hosts")
+    require(hosts.resolve(strict=True)==hosts and hosts.is_file(),"unexpected host path type")
+    mount=verified_program("/usr/bin/mount","/bin/mount")
+    subprocess.run([mount,"--bind",str(staged),str(hosts)],env=MIN_ENV,check=True,timeout=10)
+    subprocess.run([mount,"-o","remount,bind,ro,nosuid,nodev,noexec",str(hosts)],env=MIN_ENV,check=True,timeout=10)
+    verify_forge_host_mount(pathlib.Path("/proc/self/mountinfo").read_text(),staged.lstat(),hosts.lstat())
+    require(hosts.read_bytes()==FORGE_HOSTS,"private hosts bytes differ")
+    start=int(FORGE_PORT_PATH.read_text().strip())
+    require(0<=start<=65535,"invalid namespace port threshold")
+    if start>443:
+        # Linux documents ip_unprivileged_port_start as PER NETWORK NAMESPACE.
+        # Change only the new private network namespace; no CAP_NET_BIND_SERVICE
+        # granted to the later app/CLI process. No fallback to global sysctl.
+        sysctl=verified_program("/usr/sbin/sysctl","/usr/bin/sysctl")
+        subprocess.run([sysctl,"-w","net.ipv4.ip_unprivileged_port_start=443"],env=MIN_ENV,check=True,timeout=10)
+    after=int(FORGE_PORT_PATH.read_text().strip())
+    require(0<=after<=443,"private namespace standard TLS port unavailable")
+    return {"privateHostsReadOnly":True,"hostsSha256":hashlib.sha256(FORGE_HOSTS).hexdigest(),
+            "unprivilegedPortStartBefore":start,"unprivilegedPortStartAfter":after}
+
 ALLOWED_ROUTES = (ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128"))
 # Known credential locations in the new fixture dirs must not already exist.
 CREDENTIAL_PATHS = (
@@ -98,8 +159,12 @@ def validate_paths(env,uid,*,require_fresh_credentials):
     repo=owned_path(env["GE_NATIVE_REPO"],uid)
     require(repo==fixture/"home"/"FixtureCheckout","wrong disposable checkout")
     owned_path(repo/".git",uid)
-    binary=owned_path(env["GE_NATIVE_BIN"],uid,directory=False,executable=True)
-    require(binary==fixture/"gitdesktop","wrong disposable application executable")
+    if env["GE_NATIVE_SCENARIO"]=="forge":
+        require(not env.get("GE_NATIVE_BIN") and not (fixture/"gitdesktop").exists(),
+                "protocol-only Forge preflight must not use an app executable")
+    else:
+        binary=owned_path(env["GE_NATIVE_BIN"],uid,directory=False,executable=True)
+        require(binary==fixture/"gitdesktop","wrong disposable application executable")
     for name in CREDENTIAL_PATHS:
         p=fixture/name
         require(not p.exists() and not p.is_symlink(),"existing fixture credential location forbidden: "+name)
@@ -138,7 +203,7 @@ def child_env(env,fixture,uid,name,extra_paths):
         "GITHUB_REPOSITORY":REPO,"GITHUB_SHA":env["GITHUB_SHA"],"GITHUB_RUN_ID":env["GITHUB_RUN_ID"],
         "GITHUB_WORKSPACE":env["GITHUB_WORKSPACE"],"GE_NATIVE_SCENARIO":env["GE_NATIVE_SCENARIO"],
         "RUNNER_TEMP":env["RUNNER_TEMP"],"GE_NATIVE_DIR":str(fixture),
-        "GE_NATIVE_REPO":env["GE_NATIVE_REPO"],"GE_NATIVE_BIN":env["GE_NATIVE_BIN"],
+        "GE_NATIVE_REPO":env["GE_NATIVE_REPO"],
         "GE_E2E_OUTPUT_DIR":env["GE_E2E_OUTPUT_DIR"],
         "PATH":extra_paths,"USER":name,"LOGNAME":name,"SHELL":"/bin/bash",
         "HOME":str(fixture/"home"),"XDG_CONFIG_HOME":str(fixture/"config"),
@@ -151,6 +216,8 @@ def child_env(env,fixture,uid,name,extra_paths):
         "GH_NO_UPDATE_NOTIFIER":"1","GLAB_CHECK_UPDATE":"false","NO_AT_BRIDGE":"0",
         "LANG":"C.UTF-8","LC_ALL":"C.UTF-8","VITE_POSTHOG_KEY":"","VITE_POSTHOG_HOST":"",
     }
+    if env["GE_NATIVE_SCENARIO"]!="forge":
+        output["GE_NATIVE_BIN"]=env["GE_NATIVE_BIN"]
     # This helper deliberately needs no tokens, secret or proxy even if present
     # in the runner environment. Do not log the incoming environment.
     return output
@@ -166,8 +233,8 @@ def validate_plan(plan):
     workspace=owned_path(env["GITHUB_WORKSPACE"],uid)
     require(str(workspace)==plan["cwd"],"wrong checkout working directory")
     require(SCRIPT==workspace/"scripts"/"e2e-native-network-namespace.py","wrapper not from exact checkout")
-    owned_path(workspace/"scripts"/"e2e-native-linux-display.sh",uid,directory=False)
-    require(plan["command"]==CHILD_COMMAND,"only approved supplemental display script allowed")
+    owned_path(workspace/approved_command(env["GE_NATIVE_SCENARIO"])[1],uid,directory=False)
+    require(plan["command"]==approved_command(env["GE_NATIVE_SCENARIO"]),"only scenario-approved child command allowed")
     path=path_entries(plan["pathEntries"],plan.get("toolCache"),user.pw_dir)
     require(env==child_env(env,fixture,uid,user.pw_name,path),"unexpected child environment; no inherited credentials allowed")
     return fixture,out
@@ -286,6 +353,9 @@ def run_inner(plan):
                        env=MIN_ENV,check=True,timeout=10)
         remounted=True
     before=checked_network(ip)
+    if plan["env"]["GE_NATIVE_SCENARIO"]=="forge":
+        plan["forgeIsolation"]=configure_forge_namespace(plan)
+        require(before==checked_network(ip),"forge setup changed network routes")
     plan.update(netns=current,mountns=current_mount,sysfsRemountedPrivate=remounted,networkBefore=before)
     # Exec system Python under exact original UID/GID, no ambient/permitted/
     # inheritable/bounding capabilities, no supplementary groups and NNP.
@@ -318,6 +388,11 @@ def run_unprivileged(plan):
            "freshGhConfig":True,"freshGlabConfig":True,"loopbackOnly":True,
            "noNonLoopbackRoutes":True,"defaultRoute":False,"networkBefore":before,
            "result":"running"}
+    if env["GE_NATIVE_SCENARIO"]=="forge":
+        verify_forge_host_mount(pathlib.Path("/proc/self/mountinfo").read_text(),(fixture/"forge-hosts").lstat(),pathlib.Path("/etc/hosts").lstat())
+        require(pathlib.Path("/etc/hosts").read_bytes()==FORGE_HOSTS,"private hosts changed after privilege drop")
+        require(int(FORGE_PORT_PATH.read_text().strip())==plan["forgeIsolation"]["unprivilegedPortStartAfter"],"namespace port threshold changed")
+        proof["forgeIsolation"]=plan["forgeIsolation"]
     proof_paths=[fixture/"network-isolation.json",out/"network-isolation.json"]
     # Keep exact original file descriptors so no end-of-run path replacement
     # can cause a write through a new symlink. Any replaced path fails.
@@ -358,28 +433,30 @@ def outer(argv):
     if command and command[0]=="--":
         command=command[1:]
     # Explicit exact command; do not accept arbitrary bash -c or user scripts.
-    if command==["bash","scripts/e2e-native-linux-display.sh"]:
-        command=CHILD_COMMAND
-    require(command==CHILD_COMMAND,"only /bin/bash scripts/e2e-native-linux-display.sh is allowed")
+    expected_command=approved_command(os.environ.get("GE_NATIVE_SCENARIO",""))
+    if command==["bash",expected_command[1]]:
+        command=expected_command
+    require(command==expected_command,"only exact scenario-approved child command is allowed")
     uid,gid=os.getuid(),os.getgid()
     require(uid==os.geteuid() and gid==os.getegid(),"outer identity differs")
     hosted_guard(os.environ,uid,gid)
-    _,fixture,_=validate_paths(os.environ,uid,require_fresh_credentials=True)
+    _,fixture,out=validate_paths(os.environ,uid,require_fresh_credentials=True)
     workspace=owned_path(os.environ["GITHUB_WORKSPACE"],uid)
     require(pathlib.Path.cwd().resolve()==workspace,"enter exact checked-out GITHUB_WORKSPACE")
     require(SCRIPT==workspace/"scripts"/"e2e-native-network-namespace.py","wrapper not from exact checkout")
-    owned_path(workspace/"scripts"/"e2e-native-linux-display.sh",uid,directory=False)
+    owned_path(workspace/expected_command[1],uid,directory=False)
     git=verified_program("/usr/bin/git")
     safe_git_env={**MIN_ENV,"HOME":str(fixture/"home"),"XDG_CONFIG_HOME":str(fixture/"config"),
                   "GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_SYSTEM":"/dev/null","GIT_CONFIG_GLOBAL":"/dev/null",
                   "GIT_ALLOW_PROTOCOL":"file","GIT_TERMINAL_PROMPT":"0"}
     source=subprocess.check_output([git,"-C",str(workspace),"rev-parse","HEAD"],env=safe_git_env,text=True).strip()
     require(source==os.environ["GITHUB_SHA"],"wrong actual source checkout")
-    subprocess.run([git,"-C",str(workspace),"ls-files","--error-unmatch","--",
-                    "scripts/e2e-native-network-namespace.py","scripts/e2e-native-linux-display.sh"],
+    files=["scripts/e2e-native-network-namespace.py",expected_command[1]]
+    if os.environ.get("GE_NATIVE_SCENARIO")=="forge":
+        files=list(dict.fromkeys([*files,*FORGE_CHECKOUT_FILES]))
+    subprocess.run([git,"-C",str(workspace),"ls-files","--error-unmatch","--",*files],
                    env=safe_git_env,check=True,stdout=subprocess.DEVNULL)
-    subprocess.run([git,"-C",str(workspace),"diff","--quiet","HEAD","--",
-                    "scripts/e2e-native-network-namespace.py","scripts/e2e-native-linux-display.sh"],
+    subprocess.run([git,"-C",str(workspace),"diff","--quiet","HEAD","--",*files],
                    env=safe_git_env,check=True)
     user=pwd.getpwuid(uid)
     extra=path_entries(args.path_entry,os.environ.get("RUNNER_TOOL_CACHE"),user.pw_dir)
@@ -400,6 +477,13 @@ def outer(argv):
     verified_program("/usr/bin/mount","/bin/mount")
     for name in ("gh-config","glab-config","tmp"):
         (fixture/name).mkdir(mode=0o700)
+    host_before=None
+    if env["GE_NATIVE_SCENARIO"]=="forge":
+        host_before=host_forge_state()
+        staged=fixture/"forge-hosts"
+        with staged.open("xb") as file:
+            file.write(FORGE_HOSTS)
+        staged.chmod(0o400)
     plan={"uid":uid,"gid":gid,"user":user.pw_name,"hostNetns":namespace(),"hostMountns":namespace(kind="mnt"),"env":env,
           "cwd":str(workspace),"command":command,"pathEntries":args.path_entry,
           "toolCache":os.environ.get("RUNNER_TOOL_CACHE")}
@@ -408,6 +492,15 @@ def outer(argv):
     result=subprocess.run([sudo,"-n",unshare,"--net","--mount","--propagation","private","--",python,"-I",str(SCRIPT),
                            "--inner",json.dumps(plan,separators=(",",":"))],
                           env=MIN_ENV,close_fds=True)
+    if host_before is not None:
+        host_after=host_forge_state()
+        equal=host_after==host_before
+        with (out/"forge-host-isolation-summary.json").open("x",encoding="utf-8") as f:
+            json.dump({"schemaVersion":1,"sourceSha":env["GITHUB_SHA"],"githubRunId":env["GITHUB_RUN_ID"],
+                       "hostStateBefore":host_before,"hostStateAfter":host_after,
+                       "hostStateUnchanged":equal,"childExitCode":result.returncode},f,indent=2)
+            f.write("\n")
+        require(equal,"outer host hosts/port state changed")
     return result.returncode if result.returncode>=0 else 128-result.returncode
 
 

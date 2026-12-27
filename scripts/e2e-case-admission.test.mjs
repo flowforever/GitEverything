@@ -30,6 +30,7 @@ import {
   verifyRendererMrLocalCase,
   verifyContractMrLocalCase,
 } from "./e2e-case-admission.mjs";
+import { DIFF_RENDERER_POLICIES } from "./e2e-diff-renderer-policy.mjs";
 
 // These are synthetic validator unit fixtures, never catalog evidence.
 const reportFor = (platform = "linux") => {
@@ -346,6 +347,73 @@ test("renderer admission envelope remains bound to exact released tree and artif
     persist();
     assert.throws(() =>
       verifyCaseAdmission({ id: envelope.caseId }, result, x.baseline, x.root),
+    );
+  }));
+
+test("GE-DIF-008 complete renderer policy is wired through the released-source admission envelope, not contract or native", () =>
+  withRepo((x) => {
+    const caseId = "GE-DIF-008";
+    const result = {
+      ...x.result,
+      level: "renderer-e2e",
+      evidence_file:
+        "docs/quality/baseline/evidence/GE-DIF-008/renderer-e2e-linux-123.json",
+    };
+    const envelope = { ...x.envelope, caseId, level: result.level };
+    const full = DIFF_RENDERER_POLICIES[caseId].map((row) => ({
+      ...row,
+      result: "passed",
+    }));
+    const report = {
+      ...x.report,
+      platform: "linux",
+      layer: "renderer-e2e",
+      outcome: "subchecks-passed",
+      errors: [],
+      checks: full,
+    };
+    const location = path.join(x.root, result.evidence_file);
+    mkdirSync(path.dirname(location), { recursive: true });
+    const persist = () => {
+      envelope.reportText = JSON.stringify(report);
+      envelope.reportSha256 = createHash("sha256")
+        .update(envelope.reportText)
+        .digest("hex");
+      writeFileSync(location, JSON.stringify(envelope));
+    };
+    const check = () =>
+      verifyCaseAdmission({ id: caseId }, result, x.baseline, x.root);
+    persist();
+    assert.equal(check(), true);
+    // Each original and new evidence row must survive the complete envelope.
+    for (const row of full) {
+      report.checks = full.filter((candidate) => candidate !== row);
+      persist();
+      assert.throws(check, /Missing\/extra renderer markers/);
+    }
+    report.checks = full;
+    persist();
+    for (const level of ["native", "contract"]) {
+      assert.throws(
+        () =>
+          verifyCaseAdmission(
+            { id: caseId },
+            { ...result, level },
+            x.baseline,
+            x.root,
+          ),
+        /not implemented/,
+      );
+    }
+    assert.throws(
+      () =>
+        verifyCaseAdmission(
+          { id: caseId },
+          { ...result, platform: "macos" },
+          x.baseline,
+          x.root,
+        ),
+      /not implemented/,
     );
   }));
 
@@ -1463,3 +1531,73 @@ test("MR local contract requires all 13 exact positive, mismatch, alias and stal
     assert.throws(() => verifyContractMrLocalCase(r, "linux"));
   }
 });
+
+// The whole envelope path gate must accept newly reviewed policies, while
+// continuing to fail closed on unsupported layers, wrong Cases and paths.
+test("reviewed App renderer envelope reaches exact source and Case checks", () =>
+  withRepo((x) => {
+    const id = "GE-APP-001";
+    const result = {
+      ...x.result,
+      level: "renderer-e2e",
+      evidence_file: `docs/quality/baseline/evidence/${id}/renderer-e2e-linux-123.json`,
+    };
+    const envelope = { ...x.envelope, caseId: id, level: result.level };
+    const report = {
+      ...x.report,
+      level: undefined,
+      layer: "renderer-e2e",
+      outcome: "subchecks-passed",
+      errors: [],
+      checks: [
+        "real-app-fresh-profile-git-retry-empty-welcome",
+        "real-app-repository-picker-reload-reopen-no-duplicate-recents",
+      ].map((check) => ({
+        id,
+        check,
+        suite: "profile-startup",
+        variant: "light/1440",
+        result: "passed",
+      })),
+    };
+    const location = path.join(x.root, result.evidence_file);
+    mkdirSync(path.dirname(location), { recursive: true });
+    const persist = () => {
+      envelope.reportText = JSON.stringify(report);
+      envelope.reportSha256 = createHash("sha256")
+        .update(envelope.reportText)
+        .digest("hex");
+      writeFileSync(location, JSON.stringify(envelope));
+    };
+    persist();
+    const verify = (c = { id }, r = result) =>
+      verifyCaseAdmission(c, r, x.baseline, x.root);
+    assert.equal(verify(), true);
+    assert.throws(() => verify({ id: "GE-APP-004" }), /not implemented/);
+    assert.throws(
+      () => verify({ id }, { ...result, level: "contract" }),
+      /not implemented/,
+    );
+    assert.throws(
+      () => verify({ id }, { ...result, platform: "windows" }),
+      /not implemented/,
+    );
+    assert.throws(() =>
+      verify(
+        { id },
+        {
+          ...result,
+          evidence_file: result.evidence_file.replace(id, "GE-APP-010"),
+        },
+      ),
+    );
+    assert.throws(() =>
+      verify(
+        { id },
+        { ...result, evidence_file: "../" + result.evidence_file },
+      ),
+    );
+    report.checks.pop();
+    persist();
+    assert.throws(() => verify());
+  }));

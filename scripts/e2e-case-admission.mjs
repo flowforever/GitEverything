@@ -30,6 +30,11 @@ import {
 } from "./e2e-diff-layer-policy.mjs";
 
 import {
+  DIFF_RENDERER_POLICIES,
+  verifyDiffRendererCase,
+} from "./e2e-diff-renderer-policy.mjs";
+
+import {
   APP_LAYER_CONTRACT_POLICIES,
   APP_LAYER_RENDERER_POLICIES,
   verifyAppLayerContractCase,
@@ -791,6 +796,10 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.platform === "linux" &&
     result.level === "contract" &&
     Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, c.id);
+  const diffLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(DIFF_RENDERER_POLICIES, c.id);
   const diffLayerContract =
     result.platform === "linux" &&
     result.level === "contract" &&
@@ -897,6 +906,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       appLayerRenderer ||
       appLayerContract ||
       diffLayerContract ||
+      diffLayerRenderer ||
       aiIntegrationRenderer ||
       gitLayerRenderer ||
       gitLayerContract ||
@@ -933,7 +943,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.evidence_file,
     nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1021,6 +1031,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   } else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
   else if (appLayerContract) verifyAppLayerContractCase(report, result.platform, c.id);
   else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);
+  else if (diffLayerRenderer) verifyDiffRendererCase(report, result.platform, c.id);
   else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
   else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
   else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);

@@ -146,6 +146,104 @@ jobs:
             ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
           if-no-files-found: error
           retention-days: 14
+  # One-draft-PR shadow pilot only. The original renderer job above remains
+  # the mandatory serial evidence gate and publishes the canonical artifact.
+  renderer-shadow-shard:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: Renderer shadow shard (${{ matrix.shard }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [core, review, lifecycle, work, diff]
+    env:
+      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
+      CHROME_BIN: google-chrome
+    steps:
+      - name: Set isolated shadow artifact directory
+        run: echo "GE_SHADOW_SHARD_DIR=$RUNNER_TEMP/ge-renderer-shadow-${{ matrix.shard }}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-e2e-catalog.mjs
+      - name: Run fresh named renderer shard
+        env:
+          SHADOW_SHARD: ${{ matrix.shard }}
+        run: node scripts/e2e-renderer-shards.mjs run "$SHADOW_SHARD" "$GE_SHADOW_SHARD_DIR"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-renderer-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ env.GE_SHADOW_SHARD_DIR }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+  renderer-shadow-aggregate:
+    # Always expose a failed/incomplete shadow; never substitute its output
+    # for the serial renderer job, even when the serial job is slower.
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: Renderer shadow aggregate (not baseline admission)
+    needs: [renderer, renderer-shadow-shard]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
+      SHADOW_MATRIX_RESULT: ${{ needs.renderer-shadow-shard.result }}
+      SHADOW_SERIAL_RESULT: ${{ needs.renderer.result }}
+    steps:
+      - name: Set separate shadow merge directory
+        run: |
+          echo "GE_SHADOW_ROOT=$RUNNER_TEMP/ge-renderer-shadow-aggregate" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate standalone sharding and raw artifact admission guards
+        run: |
+          node --test scripts/e2e-renderer-shards.test.mjs scripts/e2e-renderer-evidence.test.mjs
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shard-unpack.test.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.test.py
+      - name: Download exact successful shard ZIPs with independent API digest verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py "$GE_SHADOW_ROOT"
+      - name: Merge fresh raw logs and evaluate exact markers using original renderer oracle
+        run: |
+          node scripts/e2e-renderer-shards.mjs merge "$GE_SHADOW_ROOT/input" "$GE_SHADOW_ROOT/result"
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py --compare "$GE_SHADOW_ROOT"
+      - name: Publish shadow pilot timing (not baseline admission)
+        if: always()
+        run: |
+          if test -f "$GE_SHADOW_ROOT/comparison.json"; then
+            cat "$GE_SHADOW_ROOT/comparison.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Shadow pilot did not produce a verified comparison; serial renderer gate remains mandatory." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-renderer-shadow-aggregate-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ env.GE_SHADOW_ROOT }}/artifact-provenance.json
+            ${{ env.GE_SHADOW_ROOT }}/comparison.json
+            ${{ env.GE_SHADOW_ROOT }}/result
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
   native-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -187,9 +285,9 @@ jobs:
     name: native-linux-expanded (${{ matrix.scenario }})
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
-        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics]
+        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create]
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     runs-on: ubuntu-24.04
@@ -219,14 +317,58 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify supplemental native fixture guards
         run: |
-          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs
+          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs
           python3 -B scripts/e2e-native-network-namespace.test.py
+          python3 -B scripts/e2e-native-diff-picker-linux.test.py
       - name: Actual isolated Tauri supplemental scenario
         run: bash scripts/e2e-native-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: e2e-native-linux-expanded-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  forge-protocol-preflight:
+    # Protocol-only pilot, not a native GUI Case nor baseline admission.
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GE_NATIVE_SCENARIO: forge
+    steps:
+      - name: Set isolated protocol evidence directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-forge-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install minimal isolated fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iproute2 util-linux openssl dpkg curl git python3
+      - name: Verify reviewed package and private namespace guards
+        run: |
+          python3 -B scripts/e2e-native-forge-provision.test.py
+          node --test scripts/e2e-native-forge-{fixture,tls,preflight}.test.mjs
+          python3 -B scripts/e2e-native-network-namespace.test.py
+      - name: Download exact official CLI package inputs
+        run: |
+          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
+          archive="$RUNNER_TEMP/ge-forge-cli-archives"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1%2E105%2E0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
+          python3 -B scripts/e2e-native-forge-provision.py
+      - name: Actual pinned CLI synthetic TLS in private net and mount namespace
+        run: bash scripts/e2e-native-forge-preflight-launch.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-forge-protocol-preflight-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
@@ -315,6 +457,9 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Prepare isolated package evidence paths
         run: |
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
@@ -327,6 +472,9 @@ jobs:
           python3 scripts/e2e-packaged-performance.test.py
           node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
           node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+          python -B scripts/e2e-packaged-signature-proof.test.py
+          python -B scripts/e2e-packaged-signature-proof.py linux
       - name: Build runtime dependency container
         run: |
           docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
@@ -382,6 +530,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verifier dependency installation failed' }
+          python -B scripts/e2e-packaged-signature-proof.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verifier guard failed' }
+          python -B scripts/e2e-packaged-signature-proof.py windows
+          if ($LASTEXITCODE -ne 0) { throw 'Updater signature verification failed' }
       - name: Actual NSIS install, in-place upgrade, launch and uninstall
         shell: pwsh
         run: scripts/e2e-packaged-windows.ps1
@@ -404,6 +558,9 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Prepare isolated package evidence paths
         run: |
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
@@ -416,6 +573,9 @@ jobs:
           python3 scripts/e2e-packaged-performance.test.py
           node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+          python -B scripts/e2e-packaged-signature-proof.test.py
+          python -B scripts/e2e-packaged-signature-proof.py macos
       - name: Actual DMG copy, replacement and visible bundle window
         run: bash scripts/e2e-packaged-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

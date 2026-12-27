@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import stat
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest import mock
@@ -68,6 +70,17 @@ class NetworkGuards(unittest.TestCase):
         for tag in ("shared:1","master:1","propagate_from:1"):
             with self.assertRaises(ValueError):m.verify_private_mounts("20 1 8:1 / / rw "+tag+" - ext4 /dev/root rw")
 
+    def test_forge_command_only_and_exact_private_hosts_mount(self):
+        self.assertEqual(m.approved_command("forge"),m.FORGE_COMMAND)
+        self.assertEqual(m.approved_command("diagnostics"),m.CHILD_COMMAND)
+        inode=SimpleNamespace(st_mode=stat.S_IFREG|0o400,st_dev=10,st_ino=11)
+        mount="12 2 0:2 /staged /etc/hosts ro - ext4 /dev/fixture rw"
+        m.verify_forge_host_mount(mount,inode,inode)
+        for bad in ("",mount.replace(" ro "," rw "),mount+"\n"+mount):
+            with self.assertRaises(ValueError):m.verify_forge_host_mount(bad,inode,inode)
+        with self.assertRaises(ValueError):m.verify_forge_host_mount(mount,inode,SimpleNamespace(st_mode=inode.st_mode,st_dev=10,st_ino=12))
+        with self.assertRaises(ValueError):m.configure_forge_namespace({"env":{"GE_NATIVE_SCENARIO":"core"},"command":m.CHILD_COMMAND})
+
     def test_privilege_drop_is_checked(self):
         fields="NoNewPrivs:\t1\n"+"\n".join(k+":\t0000000000000000" for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
         with mock.patch.object(m.os,"getuid",return_value=1000),mock.patch.object(m.os,"geteuid",return_value=1000),mock.patch.object(m.os,"getgid",return_value=1000),mock.patch.object(m.os,"getegid",return_value=1000):
@@ -115,6 +128,15 @@ class FixtureGuards(unittest.TestCase):
         self.fixture.chmod(0o700)
         (self.fixture/"home"/".netrc").write_text("synthetic")
         with self.assertRaises(ValueError):m.validate_paths(self.env,self.uid,require_fresh_credentials=True)
+
+    def test_forge_protocol_fixture_refuses_app_binary(self):
+        env={**self.env,"GE_NATIVE_SCENARIO":"forge"}
+        with self.assertRaises(ValueError):m.validate_paths(env,self.uid,require_fresh_credentials=True)
+        self.bin.unlink();env.pop("GE_NATIVE_BIN")
+        m.validate_paths(env,self.uid,require_fresh_credentials=True)
+        child=m.child_env({**env,"GITLAB_TOKEN":"real-credential"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        self.assertNotIn("GE_NATIVE_BIN",child)
+        self.assertNotIn("GITLAB_TOKEN",child)
 
     def test_environment_allowlist_never_copies_auth_or_isolation_marker(self):
         secrets={k:"fake-secret" for k in ("GH_TOKEN","GITHUB_TOKEN","GITLAB_TOKEN","GLAB_TOKEN","CI_JOB_TOKEN",

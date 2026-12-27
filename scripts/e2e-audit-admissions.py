@@ -27,6 +27,11 @@ assert _diff_policy_spec and _diff_policy_spec.loader
 _diff_policy = importlib.util.module_from_spec(_diff_policy_spec)
 _diff_policy_spec.loader.exec_module(_diff_policy)
 
+_diff_renderer_policy_spec = importlib.util.spec_from_file_location("e2e_diff_renderer_policy", pathlib.Path(__file__).with_name("e2e-diff-renderer-policy.py"))
+assert _diff_renderer_policy_spec and _diff_renderer_policy_spec.loader
+_diff_renderer_policy = importlib.util.module_from_spec(_diff_renderer_policy_spec)
+_diff_renderer_policy_spec.loader.exec_module(_diff_renderer_policy)
+
 _app_policy_spec = importlib.util.spec_from_file_location("e2e_app_layer_policy", pathlib.Path(__file__).with_name("e2e-app-layer-policy.py"))
 assert _app_policy_spec and _app_policy_spec.loader
 _app_policy = importlib.util.module_from_spec(_app_policy_spec)
@@ -35,7 +40,7 @@ _app_policy_spec.loader.exec_module(_app_policy)
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -181,6 +186,8 @@ def renderer_policy(env):
     ai_policy = _ai_policy.ai_integration_renderer_policy(env)
     if ai_policy is not None:
         return ai_policy
+    if env["caseId"] in _diff_renderer_policy.DIFF_RENDERER_POLICY:
+        return _diff_renderer_policy.DIFF_RENDERER_POLICY[env["caseId"]]
     if env["caseId"] in _git_policy.GIT_LAYER_RENDERER_POLICY:
         return _git_policy.GIT_LAYER_RENDERER_POLICY[env["caseId"]]
     if env["caseId"] in WORK_RENDERER_POLICY:

@@ -142,6 +142,8 @@ async function mount() {
     todoFail = false,
     logsFail = true,
     dispatchDone = false;
+  let narrowedTodoGate: Promise<void> | undefined;
+  let releaseNarrowedTodo: (() => void) | undefined;
   const runsFail = ({
     id,
     title,
@@ -252,6 +254,21 @@ async function mount() {
         break;
       case "findings-ok":
         findingsFail = false;
+        break;
+      case "todo-narrow-hold":
+        expect(!narrowedTodoGate, "Duplicate narrowed TODO scan gate");
+        narrowedTodoGate = new Promise<void>((resolve) => {
+          releaseNarrowedTodo = resolve;
+        });
+        break;
+      case "todo-narrow-release":
+        expect(
+          releaseNarrowedTodo &&
+            root.dataset.fixtureNarrowedTodoPending === "true",
+          "Release before narrowed TODO scan reached fixture boundary",
+        );
+        releaseNarrowedTodo();
+        releaseNarrowedTodo = undefined;
         break;
       case "todo-fail":
         todoFail = true;
@@ -413,6 +430,19 @@ async function mount() {
             "Wrong TODO scan scope",
           );
           if (todoFail) throw Error("Synthetic TODO scan unavailable");
+          // The query key changes on a chip toggle. Hold its actual async
+          // response on purpose so a negative-only DOM check can hit loading,
+          // reproducing the hosted false-negative before rows have painted.
+          if (
+            narrowedTodoGate &&
+            !(args.markers as string[]).includes("FIXME")
+          ) {
+            const gate = narrowedTodoGate;
+            root.dataset.fixtureNarrowedTodoPending = "true";
+            await gate;
+            narrowedTodoGate = undefined;
+            root.dataset.fixtureNarrowedTodoPending = "false";
+          }
           return {
             items: todos.filter((t) =>
               (args.markers as string[]).includes(t.marker),

@@ -18,7 +18,7 @@ import { getTransport, installTransport } from "@/lib/transport";
 const root = document.documentElement;
 const query = new URLSearchParams(location.search);
 const surface = query.get("surface") ?? "tray";
-if (surface !== "tray" && surface !== "activity")
+if (surface !== "tray" && surface !== "activity" && surface !== "settings")
   throw Error("Unknown agent activity fixture");
 const trace: Record<string, unknown>[] = [];
 function entry(command: string, args?: Record<string, unknown>) {
@@ -389,6 +389,13 @@ async function mountActivity() {
       }
       if (command === "agent_progress_active")
         return (scope ? events : []) as T;
+      if (command === "git_diff_file") {
+        entry(command, args);
+        expect(
+          args?.repoPath === repo && demoPaths.some((p) => p === args.filePath),
+          "Wrong local activity Diff checkout/path",
+        );
+      }
       if (command === "agent_progress_open_codex_session") {
         entry(command, args);
         expect(
@@ -445,5 +452,165 @@ async function mountActivity() {
   await listenerMounted;
   await import("./fixture");
 }
+
+// Actual SettingsScreen/rail is mounted from the desktop renderer fixture.
+// All configure operations affect only this in-memory backend, never a user's
+// Codex Home, Claude settings file, hooks, Git checkout or native process.
+async function mountSettings() {
+  const { repos } = await import("../desktop-layout-browser/fixture-data");
+  const base = getTransport();
+  const unsupportedClaude = query.has("unsupported-claude");
+  const custom = "/fixture/custom-codex";
+  const paths = {
+    codex: "/fixture/default-codex/hooks.json",
+    claude: "/fixture/claude/settings.json",
+  };
+  type Provider = keyof typeof paths;
+  const providers = {
+    codex: {
+      provider: "codex",
+      configPath: paths.codex,
+      installed: false,
+      supported: true,
+      lastEventAt: null as number | null,
+    },
+    claude: {
+      provider: "claude",
+      configPath: paths.claude,
+      installed: false,
+      supported: !unsupportedClaude,
+      lastEventAt: null as number | null,
+    },
+  };
+  const roots = new Set<string>([repos[0].path]);
+  let autoTrackRegistered = false;
+  let failClaude = true;
+  const preview = new Map<Provider, string>();
+  const changes = {
+    codex: [
+      "PreToolUse: ^apply_patch$|^Bash$",
+      "PostToolUse: ^apply_patch$|^Bash$",
+    ],
+    claude: [
+      "PreToolUse: ^(Edit|Write|Bash)$",
+      "PostToolUse: ^(Edit|Write|Bash)$",
+      "PostToolUseFailure: ^(Edit|Write|Bash)$",
+    ],
+  };
+  window.addEventListener("fixture-agent-settings-control", (event) => {
+    const detail = (event as CustomEvent<string>).detail;
+    if (detail === "codex-event") {
+      expect(
+        providers.codex.installed,
+        "Synthetic event before hook installed",
+      );
+      providers.codex.lastEventAt = Date.now();
+    } else if (detail === "claude-ok") failClaude = false;
+    else reject("Unexpected agent settings fixture control");
+  });
+  installTransport({
+    async invoke<T>(
+      command: string,
+      args?: Record<string, unknown>,
+    ): Promise<T> {
+      if (command === "agent_progress_settings") {
+        entry(command, {
+          scopeRoots: [...roots],
+          autoTrackRegistered,
+          providers: Object.values(providers).map((p) => ({
+            provider: p.provider,
+            installed: p.installed,
+            supported: p.supported,
+            lastEventAt: p.lastEventAt,
+            configPath: p.configPath,
+          })),
+        });
+        return {
+          scopeRoots: [...roots],
+          autoTrackRegistered,
+          providers: structuredClone(Object.values(providers)),
+        } as T;
+      }
+      if (command === "agent_progress_configure") {
+        entry(command, args);
+        expect(
+          args?.provider === "codex" || args?.provider === "claude",
+          "Unexpected agent provider",
+        );
+        const provider = args.provider as Provider;
+        expect(
+          providers[provider].supported,
+          "Unsupported platform attempted hook configuration",
+        );
+        expect(
+          provider === "codex"
+            ? args.configRoot === custom
+            : args.configRoot === undefined,
+          "Wrong explicit Codex Home or cross-provider path",
+        );
+        const configPath =
+          provider === "codex" ? custom + "/hooks.json" : paths.claude;
+        const action = args.action;
+        expect(
+          action === "preview" || action === "install" || action === "remove",
+          "Unexpected hook action",
+        );
+        if (action === "preview") {
+          preview.set(provider, configPath);
+          return {
+            ...providers[provider],
+            configPath,
+            changes: changes[provider],
+          } as T;
+        }
+        expect(
+          preview.get(provider) === configPath,
+          "Hook mutation without exact provider/path preview",
+        );
+        if (action === "install") {
+          expect(!providers[provider].installed, "Duplicate install");
+          if (provider === "claude" && failClaude)
+            throw Error("Synthetic Claude hook configuration unavailable");
+          providers[provider].installed = true;
+          providers[provider].lastEventAt = null;
+          providers[provider].configPath = configPath;
+        } else {
+          expect(providers[provider].installed, "Remove for uninstalled hook");
+          providers[provider].installed = false;
+          providers[provider].lastEventAt = null;
+        }
+        preview.delete(provider);
+        return { ...providers[provider], changes: changes[provider] } as T;
+      }
+      if (command === "agent_progress_set_scope") {
+        entry(command, args);
+        expect(
+          !autoTrackRegistered &&
+            typeof args?.enabled === "boolean" &&
+            repos.some((r) => r.path === args.repoPath),
+          "Invalid or automatic-mode manual scope mutation",
+        );
+        const target = String(args.repoPath);
+        if (args.enabled) roots.add(target);
+        else roots.delete(target);
+        return { scopeRoots: [...roots] } as T;
+      }
+      if (command === "agent_progress_set_auto_tracking") {
+        entry(command, args);
+        expect(typeof args?.enabled === "boolean", "Invalid automatic scope");
+        autoTrackRegistered = args.enabled;
+        return undefined as T;
+      }
+      if (
+        command === "agent_progress_active" ||
+        command === "agent_progress_recent_repositories"
+      )
+        return [] as T;
+      return base.invoke<T>(command, args);
+    },
+  });
+  await import("../desktop-layout-browser/fixture");
+}
 if (surface === "tray") mountTray();
+else if (surface === "settings") void mountSettings();
 else void mountActivity();

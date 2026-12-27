@@ -134,7 +134,8 @@
         "src/test/work-document-tabs.test.tsx",
         "src/test/zoom-controller.test.ts",
         "src/test/zoom-settings-draft.test.tsx",
-        "scripts/e2e-native-app-preferences.mjs"
+        "scripts/e2e-native-app-preferences.mjs",
+        "scripts/e2e-native-app-preferences-winmac.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -348,11 +349,13 @@
         "src/test/chorded-arrows.test.tsx",
         "src/test/go-back-forward.test.tsx",
         "test/e2e/global-workspace-browser/check.mjs",
-        "scripts/e2e-native-app-preferences.mjs"
+        "scripts/e2e-native-app-preferences.mjs",
+        "scripts/e2e-native-app-preferences-winmac.mjs"
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Exact renderer regression: Escape dismisses Command Palette but does not restore the prior visible keyboard focus; original baseline is not credited for return focus."
       ],
       "required_matrix": [
         {
@@ -963,7 +966,8 @@
         "src/test/stashes-dialog-controls.test.tsx",
         "src/test/conflict-refusal-mark-resolved.test.tsx",
         "src/test/changes-context-menu.test.tsx",
-        "test/apple-repo-browser/branch-stash-journey.mjs"
+        "test/apple-repo-browser/branch-stash-journey.mjs",
+        "scripts/e2e-native-stash-refusal.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1684,7 +1688,8 @@
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Exact two-file long Diff renderer regression: during reconnect and incoming comparison hold, retained old draft remains scoped but the visible anchor jumps from old line 27 to 39 with unchanged scrollTop 750. Do not count full scroll/anchor retention until a product fix is separately verified."
       ],
       "required_matrix": [
         {
@@ -2152,7 +2157,8 @@
         "src/test/chorded-arrows.test.tsx",
         "src/test/diff-row-focus.test.tsx",
         "src/test/markdown-change-nav.test.tsx",
-        "scripts/e2e-native-diff.mjs"
+        "scripts/e2e-native-diff.mjs",
+        "scripts/e2e-native-desktop-diff.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2188,11 +2194,13 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
+      "test/apple-review-browser/diff-caret/check.mjs",
         "src/test/diff-row-focus.test.tsx",
         "src/test/diff-show-full-focus.test.tsx",
         "src/test/rendered-text-caret.test.tsx",
         "src/test/source-caret.test.tsx",
-        "scripts/e2e-native-diff.mjs"
+        "scripts/e2e-native-diff.mjs",
+        "scripts/e2e-native-desktop-diff.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2610,7 +2618,8 @@
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Existing persisted result viewer is not proof of opening the original native provider Review Session. Original execution-session identity/continuation remains unverified and unsupported where no native session is stored."
       ],
       "required_matrix": [
         {
@@ -2763,7 +2772,8 @@
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Actual Codex/Claude hook settings and precise activity Diff path covered in renderer candidates; Claude original native Session opener and actual native provider discovery/install/remove are not established. Do not substitute synthetic session fixtures for supported original session behavior."
       ],
       "required_matrix": [
         {
@@ -2852,7 +2862,8 @@
       ],
       "verified_results": [],
       "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+        "Verify exact assertion(s) and register executable evidence per level; run exact baseline.",
+        "Native read-only session resume/cancellation with a synthetic CLI does not prove sending review comment/followup to the exact original external Session. Existing opener alone is insufficient; external feedback delivery is not implemented/verified."
       ],
       "required_matrix": [
         {
@@ -3641,7 +3652,8 @@
         "src/test/appearance-zoom.test.tsx",
         "test/e2e/accessibility-browser/check.mjs",
         "test/e2e/accessibility-browser/check-mr-search.mjs",
-        "scripts/e2e-native-app-preferences.mjs"
+        "scripts/e2e-native-app-preferences.mjs",
+        "scripts/e2e-native-app-preferences-winmac.mjs"
       ],
       "verified_results": [],
       "gaps": [

@@ -91,6 +91,7 @@ const fixtures = [
   ["mr-refresh", "test/apple-review-browser/mr-refresh/check.mjs"],
   ["repo-window", "test/e2e/repo-window-browser/check.mjs"],
   ["diff-media", "test/apple-review-browser/diff-media/check.mjs"],
+  ["diff-caret", "test/apple-review-browser/diff-caret/check.mjs"],
   ["mr-entry", "test/e2e/mr-entry-browser/check.mjs"],
   ["ai-review-post", "test/apple-review-browser/ai-post-journey-check.mjs"],
   ["browser-handoff", "test/e2e/browser-handoff-browser/check.mjs"],

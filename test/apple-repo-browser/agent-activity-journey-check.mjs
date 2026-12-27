@@ -465,6 +465,51 @@ try {
         x.events.some((e) => e.status === "ended"),
       ),
     );
+    // Confirm explicit activity navigation uses the changed file on this exact
+    // checkout, not another linked worktree's same repository/branch events.
+    await click(
+      locate('[data-row="unstaged:src/navigation/source-map.ts"]'),
+      "different changed file on same checkout",
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-diff-file-path="src/navigation/source-map.ts"]')`,
+        ),
+      "different actual Diff visible",
+    );
+    const beforeActivityDiff = (await trace("git_diff_file")).length;
+    await click(
+      `[...document.querySelector(${JSON.stringify(summary)})?.closest("details")?.querySelectorAll("button")??[]].find(b=>b.innerText.includes("resolve.ts")&&!b.innerText.includes("Open Codex"))`,
+      "open confirmed activity file",
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[data-diff-file-path="src/navigation/resolve.ts"]')`,
+        ),
+      "exact confirmed activity Diff visible",
+    );
+    const activityReads = (await trace("git_diff_file")).slice(
+      beforeActivityDiff,
+    );
+    assert.ok(
+      activityReads.some(
+        (r) =>
+          r.repoPath === path && r.filePath === "src/navigation/resolve.ts",
+      ) ||
+        (await trace("git_diff_file")).some(
+          (r) =>
+            r.repoPath === path && r.filePath === "src/navigation/resolve.ts",
+        ),
+      "native exact checkout Diff source (may already be cached)",
+    );
+    await clean();
+    evidence(
+      "GE-AG-001",
+      "confirmed-agent-file-opens-exact-worktree-diff-not-other-linked-checkout",
+      "light",
+    );
     await control("fixture-agent-control", "out-of-scope");
     await until(
       () => evaluate(`!document.querySelector(${JSON.stringify(summary)})`),
@@ -533,6 +578,246 @@ try {
       "GE-AG-005",
       "tray-native-edit-wave-dedupes-exact-checkout-in-app",
       "light",
+    );
+    // Actual Settings user entry; only the native hook/file boundary is inert.
+    const settingsUrl = (unsupported = false) =>
+      fixture +
+      "?surface=settings&page=settings&panel=general&layout=vertical&dark=" +
+      (unsupported ? "1&unsupported-claude=1" : "0");
+    const openSettings = async (unsupported = false) => {
+      const url = settingsUrl(unsupported);
+      await send("Page.navigate", { url });
+      await until(
+        () =>
+          evaluate(
+            `location.href===${JSON.stringify(url)} && !!document.querySelector('[data-rail-item="agent-integrations"]')`,
+          ),
+        "actual Settings rail",
+        30000,
+      );
+      await click(
+        locate('[data-rail-item="agent-integrations"]'),
+        "open Agent integrations",
+      );
+      await hasText("Local agents");
+      await hasText("Codex");
+      await hasText("Claude Code");
+    };
+    const providerRow = (label) =>
+      `[...document.querySelectorAll("p")].find(p=>p.innerText.trim()===${JSON.stringify(label)})?.parentElement?.parentElement`;
+    const providerText = (label) =>
+      evaluate(`(${providerRow(label)})?.innerText`);
+    const providerButton = (label) =>
+      `(${providerRow(label)})?.querySelector("button")`;
+    const providerClick = (label) =>
+      click(providerButton(label), label + " configure");
+    const dialogButton = (label) => textButton('[role="dialog"] button', label);
+    const dialogText = (label) =>
+      until(
+        () =>
+          evaluate(
+            `!!document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(label)})`,
+          ),
+        label,
+      );
+    const dialogGone = () =>
+      until(
+        () => evaluate('!document.querySelector("[role=dialog]")'),
+        "hook confirmation closed",
+      );
+    const configs = () => trace("agent_progress_configure");
+    const actualConfig = async () =>
+      (await configs()).map((x) => [
+        x.provider,
+        x.action,
+        x.configRoot ?? null,
+      ]);
+    await openSettings();
+    await until(
+      async () =>
+        /Not connected/.test(await providerText("Codex")) &&
+        /Not connected/.test(await providerText("Claude Code")),
+      "both agents discovered but not connected",
+    );
+    await click(locate("#agent-codex-home"), "Custom Codex Home");
+    await send("Input.insertText", { text: "/fixture/custom-codex" });
+    await providerClick("Codex");
+    await dialogText("Install local hooks");
+    await dialogText("/fixture/custom-codex/hooks.json");
+    await dialogText("PreToolUse: ^apply_patch$|^Bash$");
+    assert.deepEqual(await actualConfig(), [
+      ["codex", "preview", "/fixture/custom-codex"],
+    ]);
+    await click(dialogButton("Cancel"), "cancel Codex preview");
+    await dialogGone();
+    assert.match(await providerText("Codex"), /Not connected/);
+    assert.deepEqual(await actualConfig(), [
+      ["codex", "preview", "/fixture/custom-codex"],
+    ]);
+    await providerClick("Codex");
+    await dialogText("Install local hooks");
+    await click(dialogButton("Install hooks"), "explicit Codex hook install");
+    await dialogGone();
+    await until(
+      async () =>
+        /Installed · waiting for an event/.test(await providerText("Codex")),
+      "installed no event",
+    );
+    assert.doesNotMatch(await providerText("Codex"), /Last event/);
+    await hasText("Review and trust the hook in Codex Settings");
+    await control("fixture-agent-settings-control", "codex-event");
+    await until(
+      async () => /Last event/.test(await providerText("Codex")),
+      "actual polling shows recorded event",
+    );
+    await providerClick("Claude Code");
+    await dialogText("Install local hooks");
+    await dialogText("/fixture/claude/settings.json");
+    await dialogText("PostToolUseFailure: ^(Edit|Write|Bash)$");
+    await click(
+      dialogButton("Install hooks"),
+      "explicit Claude hook install failure",
+    );
+    await dialogText("Synthetic Claude hook configuration unavailable");
+    assert.match(await providerText("Claude Code"), /Not connected/);
+    await control("fixture-agent-settings-control", "claude-ok");
+    await click(
+      dialogButton("Install hooks"),
+      "retry same Claude confirmation",
+    );
+    await dialogGone();
+    await until(
+      async () =>
+        /Installed · waiting for an event/.test(
+          await providerText("Claude Code"),
+        ),
+      "Claude installed not fabricated event",
+    );
+    assert.doesNotMatch(await providerText("Claude Code"), /Last event/);
+    await providerClick("Codex");
+    await dialogText("Remove local hooks");
+    await dialogText("/fixture/custom-codex/hooks.json");
+    await click(dialogButton("Cancel"), "cancel Codex removal");
+    await dialogGone();
+    assert.match(await providerText("Codex"), /Last event/);
+    await providerClick("Codex");
+    await dialogText("Remove local hooks");
+    await click(dialogButton("Remove hooks"), "explicit Codex removal");
+    await dialogGone();
+    await until(
+      async () => /Not connected/.test(await providerText("Codex")),
+      "Codex removed",
+    );
+    await providerClick("Claude Code");
+    await dialogText("Remove local hooks");
+    await click(dialogButton("Remove hooks"), "explicit Claude removal");
+    await dialogGone();
+    await until(
+      async () => /Not connected/.test(await providerText("Claude Code")),
+      "Claude removed",
+    );
+    assert.deepEqual(await actualConfig(), [
+      ["codex", "preview", "/fixture/custom-codex"],
+      ["codex", "preview", "/fixture/custom-codex"],
+      ["codex", "install", "/fixture/custom-codex"],
+      ["claude", "preview", null],
+      ["claude", "install", null],
+      ["claude", "install", null],
+      ["codex", "preview", "/fixture/custom-codex"],
+      ["codex", "preview", "/fixture/custom-codex"],
+      ["codex", "remove", "/fixture/custom-codex"],
+      ["claude", "preview", null],
+      ["claude", "remove", null],
+    ]);
+    await clean();
+    evidence(
+      "GE-AG-001",
+      "actual-agent-integrations-codex-claude-preview-cancel-install-failure-retry-poll-remove",
+      "light",
+    );
+
+    // Manual scope changes, auto opt-in and restoration of exact manual scopes.
+    const track = (label) => locate(`button[aria-label="${label}"]`);
+    const setScope = (label) => click(track(label), label);
+    const present = (label) => evaluate(`!!(${track(label)})`);
+    const auto = locate(
+      '[role="switch"][aria-describedby="agent-auto-track-hint"]',
+    );
+    const autoChecked = () =>
+      evaluate(`(${auto})?.getAttribute("aria-checked")`);
+    assert.equal(await autoChecked(), "false");
+    assert.equal(await present("Stop tracking: orbit-ui"), true);
+    await setScope("Track repository: api-gateway");
+    await until(
+      () => present("Stop tracking: api-gateway"),
+      "exact manual repo tracked",
+    );
+    await click(auto, "automatic scope on");
+    await until(
+      async () =>
+        (await autoChecked()) === "true" &&
+        !(await present("Stop tracking: orbit-ui")) &&
+        !(await present("Stop tracking: api-gateway")),
+      "auto mode hides manual controls",
+    );
+    await click(auto, "automatic scope off");
+    await until(
+      async () =>
+        (await autoChecked()) === "false" &&
+        (await present("Stop tracking: orbit-ui")) &&
+        (await present("Stop tracking: api-gateway")),
+      "manual scope restored",
+    );
+    await setScope("Stop tracking: api-gateway");
+    await until(
+      () => present("Track repository: api-gateway"),
+      "exact scope removed",
+    );
+    assert.deepEqual(
+      (await trace("agent_progress_set_scope")).map((x) => [
+        x.repoPath,
+        x.enabled,
+      ]),
+      [
+        ["/Projects/api-gateway", true],
+        ["/Projects/api-gateway", false],
+      ],
+    );
+    assert.deepEqual(
+      (await trace("agent_progress_set_auto_tracking")).map((x) => x.enabled),
+      [true, false],
+    );
+    const snapshots = await trace("agent_progress_settings");
+    assert.deepEqual(snapshots.at(-1).scopeRoots, ["/Projects/orbit-ui"]);
+    await clean();
+    evidence(
+      "GE-AG-001",
+      "actual-agent-integrations-manual-scope-auto-opt-in-restores-exact-selected-repositories",
+      "light",
+    );
+
+    await openSettings(true);
+    await until(
+      async () =>
+        /Automatic setup for this agent is not available/.test(
+          await providerText("Claude Code"),
+        ),
+      "unsupported platform explicitly displayed",
+    );
+    assert.equal(
+      await evaluate(`(${providerButton("Claude Code")})?.disabled`),
+      true,
+    );
+    assert.equal(
+      await evaluate(`(${providerButton("Codex")})?.disabled`),
+      false,
+    );
+    assert.deepEqual(await actualConfig(), []);
+    await clean();
+    evidence(
+      "GE-AG-001",
+      "actual-agent-integrations-unsupported-hook-capability-explicit-no-configure",
+      "dark",
     );
     console.log("Agent activity renderer journey passed");
   } catch (e) {

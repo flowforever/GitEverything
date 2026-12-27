@@ -227,6 +227,33 @@
       ]
     },
     {
+      "id": "GE-DIF-008",
+      "check": "unicode-crlf-split-code-both-side-exact-scalar-and-column-copy-no-edit",
+      "suite": "diff-caret",
+      "variants": [
+        "split/light",
+        "split/dark"
+      ]
+    },
+    {
+      "id": "GE-DIF-008",
+      "check": "unicode-crlf-rendered-markdown-both-side-exact-scalar-and-column-copy-no-edit",
+      "suite": "diff-caret",
+      "variants": [
+        "split/light",
+        "split/dark"
+      ]
+    },
+    {
+      "id": "GE-DIF-008",
+      "check": "unicode-crlf-ordinary-immutable-source-exact-native-copy-no-edit",
+      "suite": "diff-caret",
+      "variants": [
+        "split/light",
+        "split/dark"
+      ]
+    },
+    {
       "id": "GE-DIF-003",
       "check": "exact-tree-target-visible-after-distant-wheel",
       "suite": "preferences",
@@ -497,6 +524,10 @@
     {"id": "GE-AG-005", "check": "tray-active-pinned-range-independent-index-generation", "suite": "agent-activity", "variants": ["light"]},
     {"id": "GE-AG-005", "check": "tray-late-snapshot-stale-action-rejected-before-retry", "suite": "agent-activity", "variants": ["light"]},
     {"id": "GE-AG-001", "check": "real-repo-agent-session-only-and-exact-open-codex", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-001", "check": "confirmed-agent-file-opens-exact-worktree-diff-not-other-linked-checkout", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-001", "check": "actual-agent-integrations-codex-claude-preview-cancel-install-failure-retry-poll-remove", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-001", "check": "actual-agent-integrations-manual-scope-auto-opt-in-restores-exact-selected-repositories", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-001", "check": "actual-agent-integrations-unsupported-hook-capability-explicit-no-configure", "suite": "agent-activity", "variants": ["dark"]},
     {"id": "GE-AG-002", "check": "same-repo-distinct-checkout-duplicate-sessions-conflicting-actor-resync", "suite": "agent-activity", "variants": ["light"]},
     {"id": "GE-AG-005", "check": "tray-native-edit-wave-dedupes-exact-checkout-in-app", "suite": "agent-activity", "variants": ["light"]},
     {"id": "GE-MY-003", "check": "actual-saved-custom-label-queue-validation-dedup-and-reload", "suite": "mywork", "variants": ["light", "dark"]},

@@ -420,36 +420,81 @@ try {
           x.repoPath === repo && x.path === "src/fixture.ts" && x.rev === null,
       ),
     );
+    // Initial and narrowed queries have distinct keys. Absence of FIXME
+    // alone can mean a loading skeleton (observed in hosted attempt 1).
+    // Hold the synthetic response so this race is deterministic, then require
+    // the exact positive and negative rows from a settled real list.
+    const todoRowsSettled = (degraded) =>
+      evaluate(`(() => {
+        const list = document.querySelector('[role="listbox"][aria-label="Code TODOs"]');
+        const rows = [...(list?.querySelectorAll('[data-row]') ?? [])];
+        const expected = [
+          ["src/fixture.ts:2", "Fixture inspect state"],
+          ["src/other.ts:1", "Fixture another source"],
+        ];
+        const chip = ${button("FIXME")};
+        const rescan = document.querySelector('[aria-label="Rescan for TODOs"]');
+        const notice = document.body?.innerText.includes("Couldn't rescan for TODOs — showing the last loaded results.");
+        return !!list && !!chip && chip.getAttribute("aria-pressed") === "false" &&
+          !!rescan && !rescan.disabled && rescan.getAttribute("aria-disabled") !== "true" &&
+          rows.length === expected.length &&
+          expected.every(([id, text]) => rows.some(r => r.dataset.row === id && r.innerText.includes(text))) &&
+          !rows.some(r => r.dataset.row === "src/fixture.ts:3" || r.innerText.includes("Fixture preserve exact source")) &&
+          notice === ${JSON.stringify(degraded)};
+      })()`);
+    const hasNarrowedScanAfter = async (count) =>
+      (await calls("git_todo_scan"))
+        .slice(count)
+        .some(
+          (x) =>
+            x.repoPath === repo &&
+            x.maxHits === 2000 &&
+            JSON.stringify(x.markers) ===
+              JSON.stringify(["TODO", "HACK", "BUG", "XXX"]),
+        );
+    const beforeNarrow = (await calls("git_todo_scan")).length;
+    await control("todo-narrow-hold");
     await click(button("FIXME"), "remove FIXME marker from scan");
     await until(
       async () =>
-        (await calls("git_todo_scan")).some(
-          (x) => x.markers && !x.markers.includes("FIXME"),
-        ),
-      "marker-specific backend scan",
+        (await hasNarrowedScanAfter(beforeNarrow)) &&
+        (await evaluate(
+          'document.documentElement.dataset.fixtureNarrowedTodoPending === "true"',
+        )),
+      "exact narrowed backend scan held before response",
     );
+    // Diagnostic observation, not a requirement that other valid future
+    // implementations must unmount old rows while awaiting the new scan.
+    console.log(
+      "TODO narrowed scan pending; old negative-only exclusion and retained row",
+      await evaluate(
+        `({ excluded: !([...document.querySelectorAll("[data-row]")].some(x=>x.innerText.includes("Fixture preserve exact source"))), retained: !!(${row("src/fixture.ts:2")}) })`,
+      ),
+      "settled predicate",
+      await todoRowsSettled(false),
+    );
+    await control("todo-narrow-release");
     await until(
-      () =>
-        evaluate(
-          '!([...document.querySelectorAll("[data-row]")].some(x=>x.innerText.includes("Fixture preserve exact source")))',
-        ),
-      "excluded marker row",
+      () => todoRowsSettled(false),
+      "settled exact narrowed TODO and BUG rows, FIXME excluded",
     );
-    assert.ok(await evaluate(`!!(${row("src/fixture.ts:2")})`));
+    const beforeFailure = (await calls("git_todo_scan")).length;
     await control("todo-fail");
     await click(locator('[aria-label="Rescan for TODOs"]'), "rescan failure");
-    await hasText(
-      "Couldn't rescan for TODOs — showing the last loaded results.",
+    await until(
+      async () =>
+        (await hasNarrowedScanAfter(beforeFailure)) &&
+        (await todoRowsSettled(true)),
+      "failed exact narrowed rescan retains both rows with degraded notice",
     );
-    assert.ok(await evaluate(`!!(${row("src/fixture.ts:2")})`));
+    const beforeRecovery = (await calls("git_todo_scan")).length;
     await control("todo-ok");
     await click(locator('[aria-label="Rescan for TODOs"]'), "rescan recovery");
     await until(
-      () =>
-        evaluate(
-          '!document.body.innerText.includes("Couldn\'t rescan for TODOs")',
-        ),
-      "TODO scan recovery",
+      async () =>
+        (await hasNarrowedScanAfter(beforeRecovery)) &&
+        (await todoRowsSettled(false)),
+      "successful TODO rescan restores exact narrowed rows with no degraded notice",
     );
     await clean();
     evidence(

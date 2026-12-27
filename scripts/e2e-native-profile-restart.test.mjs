@@ -11,9 +11,11 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   exactRecent,
+  exactRepositoryRow,
   fixtureProcesses,
   newProcessIdentity,
   parseProcessStart,
+  reopenDurableRepositoryByKeys,
   safeProfile,
 } from "./e2e-native-profile-restart.mjs";
 
@@ -112,3 +114,109 @@ test("profile containment rejects outside directory and linked escape", () => {
 function realpathForTest(p) {
   return safeProfile(path.dirname(p), p);
 }
+
+const repo = "/fixture/FixtureCheckout";
+const before = {
+  repositoryTabs: 1,
+  repositoryBinding: "Control+T",
+  documentFocused: true,
+  active: ["home"],
+  rows: [],
+};
+const row = {
+  path: repo,
+  options: 1,
+  id: "exact-repository-option",
+  selected: false,
+};
+const visible = {
+  ...before,
+  active: ["repositories"],
+  rows: [row],
+  filters: 1,
+  filter: {
+    binding: "Control+F",
+    focused: false,
+    value: "",
+    activeDescendant: null,
+  },
+};
+const focused = { ...visible, filter: { ...visible.filter, focused: true } };
+const selected = {
+  ...focused,
+  rows: [{ ...row, selected: true }],
+  filter: { ...focused.filter, activeDescendant: row.id },
+};
+async function keyJourney(snapshots) {
+  const issued = [],
+    stages = [];
+  let current = 0;
+  const snapshot = async () =>
+    snapshots[Math.min(current++, snapshots.length - 1)];
+  try {
+    await reopenDurableRepositoryByKeys({
+      repo,
+      snapshot,
+      key: async (k) => issued.push(k),
+      until: async (fn) => {
+        for (let i = 0; i < 2; i++) if (await fn()) return;
+        throw Error("guard timeout");
+      },
+      observe: (stage) => stages.push(stage),
+    });
+    return { issued, stages };
+  } catch (error) {
+    return { issued, stages, error };
+  }
+}
+test("after 90% native restart only configured Ctrl+T, exact focused filter, selected row and Enter are issued", async () => {
+  const r = await keyJourney([
+    before,
+    visible,
+    visible,
+    focused,
+    selected,
+    selected,
+  ]);
+  assert.deepEqual(r.issued, ["ctrl+t", "ctrl+f", "Down", "Return"]);
+  assert.equal(r.stages.at(-1), "before-enter");
+  assert.equal(r.error, undefined);
+});
+test("wrong configured shortcut or My Work still selected cannot be admitted as durable repo registration", async () => {
+  let r = await keyJourney([{ ...before, repositoryBinding: "Control+2" }]);
+  assert.deepEqual(r.issued, []);
+  assert.ok(r.error);
+  r = await keyJourney([before, { ...visible, active: ["home"] }]);
+  assert.deepEqual(r.issued, ["ctrl+t"]);
+  assert.ok(r.error);
+});
+test("wrong/duplicate/hidden repository row, wrong input focus or stale active descendant rejects native Enter", async () => {
+  for (const x of [
+    { ...visible, rows: [row, row] },
+    { ...visible, rows: [{ ...row, path: "/wrong" }] },
+    { ...visible, rows: [{ ...row, options: 2 }] },
+  ]) {
+    const r = await keyJourney([before, x]);
+    assert.deepEqual(r.issued, ["ctrl+t"]);
+    assert.ok(r.error);
+  }
+  const noFocus = await keyJourney([
+    before,
+    visible,
+    visible,
+    { ...focused, filter: { ...focused.filter, focused: false } },
+  ]);
+  assert.deepEqual(noFocus.issued, ["ctrl+t", "ctrl+f"]);
+  assert.ok(noFocus.error);
+  const stale = await keyJourney([
+    before,
+    visible,
+    visible,
+    focused,
+    selected,
+    { ...selected, filter: { ...selected.filter, activeDescendant: "wrong" } },
+  ]);
+  assert.deepEqual(stale.issued, ["ctrl+t", "ctrl+f", "Down"]);
+  assert.ok(stale.error);
+  assert.equal(exactRepositoryRow(selected, repo, true), true);
+});

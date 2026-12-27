@@ -99,6 +99,96 @@ export function safeProfile(root, candidate) {
   return resolved;
 }
 
+// After the verified hosted 52046479640 failure, do not reuse WebKitDriver
+// pointer coordinates at restored 90% zoom. The failed screenshot showed My
+// Work still selected despite the pre-click DOM hit identifying Repositories.
+// This is a distinct native keyboard journey (not a claim that pointer click
+// works or that the product lost its persisted registration).
+export function exactRepositoryRow(s, repo, selected = false) {
+  if (
+    !(
+      s?.active?.length === 1 &&
+      s.active[0] === "repositories" &&
+      s.rows?.length === 1 &&
+      s.rows[0].path === repo &&
+      s.rows[0].options === 1
+    )
+  )
+    return false;
+  return (
+    !selected ||
+    (s.rows[0].selected === true &&
+      typeof s.rows[0].id === "string" &&
+      s.rows[0].id.length > 0 &&
+      s.filter?.activeDescendant === s.rows[0].id)
+  );
+}
+
+export async function reopenDurableRepositoryByKeys({
+  snapshot,
+  key,
+  until,
+  repo,
+  observe = () => {},
+  capture = () => {},
+}) {
+  const sample = async (stage) => {
+    const s = await snapshot();
+    observe(stage, s);
+    return s;
+  };
+  const before = await sample("before");
+  assert.equal(before.repositoryTabs, 1, "exact visible Repositories tab");
+  assert.equal(
+    before.repositoryBinding,
+    "Control+T",
+    "use configured Show repositories shortcut",
+  );
+  assert.equal(before.documentFocused, true);
+  await key("ctrl+t");
+  await until(
+    async () => exactRepositoryRow(await sample("repositories"), repo),
+    "actual Ctrl+T selects Repositories and exact durable registration",
+  );
+  const ready = await sample("row-before-keyboard");
+  assert.equal(ready.filters, 1);
+  assert.equal(
+    ready.filter?.binding,
+    "Control+F",
+    "use configured focus-filter keyboard shortcut",
+  );
+  await key("ctrl+f");
+  await until(async () => {
+    const s = await sample("filter-focused");
+    return (
+      exactRepositoryRow(s, repo) &&
+      s.filters === 1 &&
+      s.filter?.focused === true &&
+      s.documentFocused === true &&
+      s.filter?.value === ""
+    );
+  }, "exact native Repositories filter focus with empty query");
+  await key("Down");
+  await until(async () => {
+    const s = await sample("exact-selection");
+    return (
+      exactRepositoryRow(s, repo, true) &&
+      s.filter?.focused === true &&
+      s.documentFocused === true
+    );
+  }, "native Down selects exact registered repo with matching active descendant");
+  await capture();
+  // Re-check all identities before Enter, never trigger the wrong row.
+  const selected = await sample("before-enter");
+  assert.ok(
+    exactRepositoryRow(selected, repo, true) &&
+      selected.filter?.focused === true &&
+      selected.documentFocused === true,
+    "guard exact selected repo before native Enter",
+  );
+  await key("Return");
+}
+
 export async function testNativeProfileRestart({
   call,
   getSession,
@@ -370,18 +460,38 @@ export async function testNativeProfileRestart({
   );
   assert.equal(disk().zoom, 0.9);
   assert.ok(exactRecent(disk(), repo));
-  await click('[data-work-tab="repositories"]');
-  const row = "[data-repo-path=" + JSON.stringify(repo) + '] [role="option"]';
-  await until(
-    () =>
-      dom(
-        `return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).length===1`,
-        [row],
-      ),
-    "one exact durable repo registration",
-  );
-  await screenshot("native-profile-restarted-repositories");
-  await click(row);
+  const repositorySnapshot = () =>
+    dom(`const visible=n=>!!n&&n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible"&&!n.closest("[hidden]");
+    const tabs=[...document.querySelectorAll('[data-work-tab="repositories"]')].filter(visible);
+    const fields=[...document.querySelectorAll('input[aria-label="Filter repositories"]')].filter(visible);
+    const f=fields[0];
+    return {documentFocused:document.hasFocus(),repositoryTabs:tabs.length,repositoryBinding:tabs[0]?.getAttribute("aria-keyshortcuts"),
+      active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(visible).map(n=>n.dataset.workTab),
+      filters:fields.length,filter:f?{focused:f===document.activeElement,binding:f.getAttribute("aria-keyshortcuts"),value:f.value,activeDescendant:f.getAttribute("aria-activedescendant")}:null,
+      rows:[...document.querySelectorAll('[data-repo-path]')].filter(visible).map(row=>{
+        const options=[...row.querySelectorAll('[role=option]')].filter(visible),o=options[0];
+        return {path:row.getAttribute("data-repo-path"),options:options.length,id:o?.id,selected:o?.getAttribute("aria-selected")==="true"};
+      }),viewport:[innerWidth,innerHeight]};`);
+  const observations = [];
+  const openDurable = (attempt) =>
+    reopenDurableRepositoryByKeys({
+      snapshot: repositorySnapshot,
+      key: (chord) => key(chord, next),
+      until,
+      repo,
+      observe: (stage, state) => {
+        observations.push({ attempt, stage, state });
+        writeFileSync(
+          path.join(out, "native-profile-restart-navigation.json"),
+          JSON.stringify(observations, null, 2) + "\n",
+        );
+      },
+      capture:
+        attempt === 1
+          ? () => screenshot("native-profile-restarted-repositories")
+          : undefined,
+    });
+  await openDurable(1);
   await until(
     reopened,
     "actual recent repository reopens exact checkout and changed file",
@@ -389,8 +499,7 @@ export async function testNativeProfileRestart({
   );
   guard();
   // Reopen a second time; the same repo tab identity must not duplicate.
-  await click('[data-work-tab="repositories"]');
-  await click(row);
+  await openDurable(2);
   await until(reopened, "exact reopened repo tab remains unique");
   assert.ok(exactRecent(disk(), repo));
   await screenshot("native-profile-reopened-checkout");
@@ -403,6 +512,8 @@ export async function testNativeProfileRestart({
       oldSessionRetired: true,
       exactRecent: true,
       userReopened: true,
+      navigation:
+        "actual configured Ctrl+T, Ctrl+F, Down and Enter keyboard route; pointer is not asserted",
       screenshots: [
         "native-profile-restarted-repositories.png",
         "native-profile-reopened-checkout.png",
@@ -413,9 +524,46 @@ export async function testNativeProfileRestart({
   // on-disk value; capture while the new native process owns the window.
   await key("ctrl+comma", next);
   await until(() => active("settings"), "Settings after native restart");
-  await click(
-    'nav[aria-label="Settings sections"] button[data-rail-item="appearance"]',
+  // The same zoom-coordinate caveat applies to the settings rail. Walk actual
+  // Tab focus until it reaches the selected General navigation item; its own
+  // ArrowDown handler selects Appearance. Never focus/click through DOM JS.
+  const settingsRail = () =>
+    dom(`const visible=n=>!!n&&n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible"&&!n.closest("[hidden]");
+    const rails=[...document.querySelectorAll('nav[aria-label="Settings sections"]')].filter(visible);
+    const r=rails[0];const selected=r?[...r.querySelectorAll('button[data-rail-item][aria-current=page]')].filter(visible):[];
+    return {count:rails.length,active:selected.map(b=>b.dataset.railItem),focused:document.activeElement?.getAttribute("data-rail-item"),
+      documentFocused:document.hasFocus(),focusInRail:!!r&&r.contains(document.activeElement)};`);
+  await until(async () => {
+    const s = await settingsRail();
+    return s.count === 1 && s.active.length === 1 && s.active[0] === "general";
+  }, "native fresh Settings opens General rail");
+  for (let i = 0; i < 40; i++) {
+    const s = await settingsRail();
+    observations.push({ stage: "settings-rail-tab", state: s });
+    writeFileSync(
+      path.join(out, "native-profile-restart-navigation.json"),
+      JSON.stringify(observations, null, 2) + "\n",
+    );
+    if (s.documentFocused && s.focusInRail && s.focused === "general") break;
+    await key("Tab", next);
+  }
+  const general = await settingsRail();
+  assert.ok(
+    general.documentFocused &&
+      general.focusInRail &&
+      general.focused === "general",
+    "exact General rail focus before ArrowDown",
   );
+  await key("Down", next);
+  await until(async () => {
+    const s = await settingsRail();
+    return (
+      s.active.length === 1 &&
+      s.active[0] === "appearance" &&
+      s.focusInRail &&
+      s.focused === "appearance"
+    );
+  }, "native keyboard selects Appearance");
   await until(zoomStatus, "new process applies persisted 90% zoom status");
   await screenshot("native-profile-restarted-settings");
   record(
@@ -434,7 +582,14 @@ export async function testNativeProfileRestart({
   );
   // Restore initial shared-runner inputs via actual controls, not file writes.
   await key("ctrl+0", next);
-  await until(() => disk().zoom === 1, "restore real 100% zoom");
+  await until(
+    async () =>
+      disk().zoom === 1 &&
+      (await dom(
+        `return [...document.querySelectorAll('[role=status]')].some(n=>n.textContent.trim().replace(/\\s+/g," ")==="Zoom 100%"&&n.getClientRects().length>0&&!n.closest("[hidden]"))`,
+      )),
+    "restore actual 100% zoom status and disk value",
+  );
   for (let i = 0; i < 3 && (await layout()).mode !== initialLayout; i++) {
     const mode = (await layout()).mode;
     await click(`button.work-layout-toggle[data-layout="${mode}"]`);

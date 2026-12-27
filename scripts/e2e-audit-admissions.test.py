@@ -52,6 +52,48 @@ class AdmissionAudit(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 validate(lines,rs)
 
+    def test_diff_caret_admission_needs_both_canonical_raw_suites_with_every_marker(self):
+        env={"caseId":"GE-DIF-008","level":"renderer-e2e","platform":"linux","runId":123,
+             "testedSourceSha":"b"*40,"testedTree":"c"*40}
+        self.assertIsNone(m.contract_policy({**env,"level":"contract"}))
+        self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
+        self.assertIsNone(m.renderer_policy({**env,"level":"native"}))
+        self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-008/renderer-e2e-linux-123.json"))
+        policy=m.renderer_policy(env)
+        self.assertEqual({k:len(v) for k,v in policy.items()},{"preferences":5,"diff-caret":6})
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed",
+               "steps":[{"name":name,"conclusion":"passed"} for name in policy]}
+        report=b'{"synthetic":"unit fixture, no admission"}'
+        logs={name:["GE_RENDERER_CHECK "+json.dumps({"id":cid,"check":check,"variant":variant})
+                    for cid,check,variant in sorted(rows)] for name,rows in policy.items()}
+        def validate(actual_logs, actual_suite):
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("browser-suite-result.json",json.dumps(actual_suite))
+                for name,lines in actual_logs.items():
+                    z.writestr(name+".log","\n".join(lines))
+            data=buf.getvalue()
+            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+        validate(logs,suite)
+        for name,rows in logs.items():
+            for index in range(len(rows)):
+                with self.assertRaises(AssertionError):
+                    validate({**logs,name:rows[:index]+rows[index+1:]},suite)
+            with self.assertRaises(AssertionError):
+                validate({**logs,name:rows+[rows[0]]},suite)
+            with self.assertRaises(AssertionError):
+                validate({k:v for k,v in logs.items() if k!=name},suite)
+        with self.assertRaises(AssertionError):
+            validate({"preferences":logs["diff-caret"],"diff-caret":logs["preferences"]},suite)
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"steps":[{"name":"preferences","conclusion":"passed"},{"name":"diff-caret","conclusion":"failed"}]})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceRun":"124"})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceSha":"d"*40})
+
     def test_contract_admission_requires_actual_raw_named_vitest_assertions(self):
         def validate(missing=False, pending=False):
             files=[]
