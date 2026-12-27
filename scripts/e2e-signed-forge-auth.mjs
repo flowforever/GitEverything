@@ -83,6 +83,36 @@ export function classifyCliFailure(stderr,{killed=false,code=null,signal=null}={
  if(/error validating token/i.test(stderr))return 'token-validation';
  return signal?'signal':Number.isInteger(code)?'cli-nonzero':'unknown';
 }
+// Pinned glab 1.105.0 login.go token branch writes configuration
+// and returns without an HTTP call (commit 45c9976d, lines203–252).
+// gh 2.94.0 validates scopes and viewer during its own login. Both
+// still require a separate genuine saved-token online identity read.
+export function verifyLoginProtocol(tool,requests){
+ assert.ok(['gh','glab'].includes(tool));
+ assert.ok(Array.isArray(requests));
+ if(tool==='glab'){
+   assert.deepEqual(requests,[],'glab pinned noninteractive token login must be config-only');
+   return 'config-only';
+ }
+ assert.ok(requests.every(x=>x.host===GH),'CLI login crossed provider');
+ assert.ok(requests.some(x=>x.path==='/api/v3/'&&x.method==='GET'&&x.status===200),'missing actual gh scope discovery');
+ assert.ok(requests.some(x=>x.path==='/api/graphql'&&x.method==='POST'&&x.status===200),'missing actual gh viewer discovery');
+ return 'scope-and-viewer-validated';
+}
+export function verifySavedIdentityProtocol(tool,body,requests){
+ verifyCliIdentity(tool,body);
+ const host=tool==='gh'?GH:GL;
+ assert.ok(requests.some(x=>x.host===host&&x.method==='GET'&&x.path===(tool==='gh'?'/api/v3/user':'/api/v4/user')&&x.status===200),'missing actual saved identity HTTP request');
+ assert.ok(requests.every(x=>x.host===host),'identity crossed provider');
+}
+function privateConfigDigest(config,allowMissing=false){
+ try{
+   const st=lstatSync(config);
+   assert.equal(realpathSync(config),config);
+   assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&st.size<1024*1024);
+   return createHash('sha256').update(readFileSync(config)).digest('hex');
+ }catch(e){if(allowMissing&&e.code==='ENOENT')return null;throw e;}
+}
 function runCli(binary,args,{cwd,env,input,timeout=15000}){
  return new Promise((resolve,reject)=>{
   const child=spawn(binary,args,{cwd,env,stdio:['pipe','pipe','pipe'],shell:false});
@@ -124,29 +154,24 @@ export async function startSignedForgeAuthenticated({root,parentNet,parentMount,
      const help=await runCli(binary,['auth','login','--help'],{cwd:env.HOME,env});
      for(const flag of row.login.filter(x=>x.startsWith('--')))assert.ok(help.includes(flag.split('=')[0]),'Pinned CLI lacks reviewed login option '+flag);
      phase=row.tool+'-saved-login';
+     const config=path.join(env[row.tool==='gh'?'GH_CONFIG_DIR':'GLAB_CONFIG_DIR'],row.tool==='gh'?'hosts.yml':'config.yml');
+     const beforeConfig=privateConfigDigest(config,true);
      const start=fixture.journal().length;
      await runCli(binary,row.login,{cwd:env.HOME,env,input:TOKEN+'\n'});
      const loginRequests=fixture.journal().slice(start);
-     assert.ok(loginRequests.some(x=>x.host===host&&x.status===200),'normal saved CLI login did not reach fixture');
-     assert.ok(loginRequests.every(x=>x.host===host),'CLI login crossed provider');
-     if(row.tool==='gh'){
-       assert.ok(loginRequests.some(x=>x.path==='/api/v3/'&&x.method==='GET'&&x.status===200),'missing actual gh scope discovery');
-       assert.ok(loginRequests.some(x=>x.path==='/api/graphql'&&x.method==='POST'&&x.status===200),'missing actual gh viewer discovery');
-     }
+     const loginProtocol=verifyLoginProtocol(row.tool,loginRequests);
+     assert.notEqual(privateConfigDigest(config),beforeConfig,'genuine saved CLI login did not create/update exact private config');
      phase=row.tool+'-saved-identity';
      const startRead=fixture.journal().length;
      // Same actual config and unchanged process-local CA, NO token provided
      // through environment/arguments/stdin on subsequent identity read.
      const result=await runCli(binary,row.identity,{cwd:env.HOME,env});
-     verifyCliIdentity(row.tool,JSON.parse(result));
      const requests=fixture.journal().slice(startRead);
-     assert.ok(requests.some(x=>x.host===host&&x.path===(row.tool==='gh'?'/api/v3/user':'/api/v4/user')&&x.status===200));
-     assert.ok(requests.every(x=>x.host===host));
-     const config=path.join(env[row.tool==='gh'?'GH_CONFIG_DIR':'GLAB_CONFIG_DIR'],row.tool==='gh'?'hosts.yml':'config.yml');
-     assert.equal(realpathSync(config),config);assert.ok(lstatSync(config).isFile());
+     verifySavedIdentityProtocol(row.tool,JSON.parse(result),requests);
+     privateConfigDigest(config);
      // Never export or print the config: contains only disposable token.
      checks.push({tool:row.tool,host,version:pins[row.tool].version,account:viewer,id:1,
-       savedLogin:true,identityWithoutTokenEnv:true,loginRequests,requests});
+       savedLogin:true,loginProtocol,identityWithoutTokenEnv:true,loginRequests,requests});
    }
    return {isolation,fixture,git,environment:env,checks,async close(){await fixture.close();git.close();cert.close();unlinkSync(ca);}};
  }catch(e){if(observeAuthFailure)observeAuthFailure({phase,category:e.category??"fixture-assertion",exitCode:e.exitCode??null,journal:fixture?.journal()??[],outcome:"failed",baselineAdmission:false});if(fixture)await fixture.close();if(git)git.close();cert.close();try{unlinkSync(ca);}catch{}throw e;}
