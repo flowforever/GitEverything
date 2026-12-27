@@ -165,28 +165,37 @@ function Keys([string]$sequence){
   if ($sequence -cnotin @('^t','{F1}','^,','^/')) {throw 'Nonapproved input sequence'}
   [Windows.Forms.SendKeys]::SendWait($sequence)
 }
-function Focus-Noneditable([string]$evidenceName){
-  # Repositories autofocuses the actual search edit; bare F1 is suppressed
-  # there by production. Use real Tab only with a verified owned UIA focus.
-  $roles=@()
-  $positive=@('ControlType.Button','ControlType.RadioButton','ControlType.Hyperlink','ControlType.CheckBox','ControlType.TabItem')
-  for ($step=0;$step -le 10;$step++) {
-    $r=Verify-Window;$owners=Own-ProcessIds
-    $focused=[Windows.Automation.AutomationElement]::FocusedElement
-    if ($null -eq $focused) {throw 'Actual UIA focus unavailable'}
-    $c=$focused.Current;$b=$c.BoundingRectangle;$role=$c.ControlType.ProgrammaticName
-    if ($c.ProcessId -notin $owners -or $c.IsOffscreen -or !$c.HasKeyboardFocus -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Actual keyboard focus outside exact owned visible window'}
-    $roles+=,$role
-    if ($role -cin $positive) {
-      @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();focusPid=$c.ProcessId;roles=$roles;tabCount=$step;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
-      return
+function Focus-Noneditable([string]$label,[string]$evidenceName){
+  # Actual earlier Tab probe never reached a positive native focus role.
+  # Use accessibility SetFocus on exactly one named, visible, enabled
+  # non-editable control; independently verify the focused runtime ID and
+  # owned window before the real shortcut. No Invoke/activation or DOM input.
+  if ($label -cnotin @('Open repository','Light')) {throw 'Nonapproved native focus target'}
+  $positive=@('ControlType.Button','ControlType.RadioButton')
+  $target=Find-VisibleExact $label $positive
+  $tc=$target.Current;$tb=$tc.BoundingRectangle;$targetRuntime=@($target.GetRuntimeId())
+  if (!$tc.IsEnabled -or !$tc.IsKeyboardFocusable -or !$targetRuntime.Count) {throw 'Exact visible native focus target not keyboard focusable'}
+  $null=Verify-Window
+  $steps=@();$method='UIA SetFocus';$success=$false
+  try {
+    try {$target.SetFocus()} catch [Windows.Automation.ElementNotEnabledException] {throw 'Exact focus control disabled'} catch {$method='bounded native Tab after UIA focus unavailable'}
+    for ($step=0;$step -le 20;$step++) {
+      $r=Verify-Window;$owners=Own-ProcessIds
+      $focused=[Windows.Automation.AutomationElement]::FocusedElement
+      if ($null -eq $focused) {throw 'Actual UIA focus unavailable'}
+      $c=$focused.Current;$b=$c.BoundingRectangle;$role=$c.ControlType.ProgrammaticName
+      if ($c.ProcessId -notin $owners -or $c.IsOffscreen -or !$c.HasKeyboardFocus -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Actual keyboard focus outside exact owned visible window'}
+      $runtime=@($focused.GetRuntimeId());$steps+=@{role=$role;label=$c.Name;pid=$c.ProcessId;runtimeId=$runtime;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}
+      if ($role -cin $positive -and $c.Name -ceq $label -and $c.ProcessId -eq $tc.ProcessId -and ($runtime -join ',') -ceq ($targetRuntime -join ',') -and $b.Equals($tb)) {$success=$true;return}
+      if ($step -eq 20) {break}
+      $null=Verify-Window
+      [Windows.Forms.SendKeys]::SendWait('{TAB}')
+      Start-Sleep -Milliseconds 150
     }
-    if ($step -eq 10) {break}
-    $null=Verify-Window
-    [Windows.Forms.SendKeys]::SendWait('{TAB}')
-    Start-Sleep -Milliseconds 150
+    throw 'No exact named owned noneditable UIA focus after SetFocus and bounded Tab'
+  } finally {
+    @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();targetLabel=$label;targetRole=$tc.ControlType.ProgrammaticName;targetRuntimeId=$targetRuntime;method=$method;observations=$steps;focusSucceeded=$success}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
   }
-  throw 'No positive noneditable owned keyboard focus after bounded Tab'
 }
 function Wait-OwnWebViewExit {
   # Wait for the exact private WebView2 profile to stop being used; never
@@ -254,9 +263,9 @@ try {
   $s=(Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json).settings
   if (@($s.recentRepos|Where-Object {$_.path -ieq $repo -and $_.name -ceq 'FixtureRepo'}).Count -ne 1) {throw 'Actual CLI-opened fixture checkout missing from persisted profile'}
   $checks+=@{caseId='GE-APP-001';check='actual released CLI opens fixture and external visible tab opens Repositories';result='observed-passed-subcheck';evidence=$o;fixture=$repo}
-  Focus-Noneditable 'focus-before-help'
+  Focus-Noneditable 'Open repository' 'focus-before-help'
   Keys '{F1}'
-  $o=Observe 'Search help' 'help-search' 'ControlType.Edit'
+  try {$o=Observe 'Search help' 'help-search' 'ControlType.Edit'} catch {try {$null=Snapshot 'help-search-failure'} catch {};throw}
   $checks+=@{caseId='GE-APP-010';check='actual F1 opens visible guide search';result='observed-passed-subcheck';evidence=$o}
   Keys '^,'
   Invoke-Exact 'Appearance'
@@ -265,7 +274,7 @@ try {
   $checks+=@{caseId='GE-APP-007';check='actual external UIA selects durable dark theme';result='observed-passed-subcheck';evidence=$dark}
   Invoke-Exact 'Light';Wait-Theme 'light';$light=Observe 'Color scheme' 'settings-light'
   $checks+=@{caseId='GE-APP-007';check='actual external UIA returns to durable light theme';result='observed-passed-subcheck';evidence=$light}
-  Focus-Noneditable 'focus-before-repositories'
+  Focus-Noneditable 'Light' 'focus-before-repositories'
   Keys '^t';$o=Observe 'Open repository' 'repositories-return' 'ControlType.Button'
   $checks+=@{caseId='GE-APP-004';check='actual global shortcut returns from Settings to visible Repositories';result='observed-passed-subcheck';evidence=$o}
   if (!$app.CloseMainWindow() -or !$app.WaitForExit(20000)) {throw 'Exact installed fixture app failed normal close'}

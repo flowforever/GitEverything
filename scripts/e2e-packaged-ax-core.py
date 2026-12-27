@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from urllib.parse import quote
 
 LANES={"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
        "core-worktree":"GE-WT-001","core-local-diff":"diff-core"}
@@ -72,6 +73,48 @@ def exact_matches(nodes,names,roles,region=None,positive=(),negative=(),ancestor
         result.append(n)
     return result
 
+def encode_component(value):
+    # Exact JavaScript encodeURIComponent alphabet. Repository grid option IDs
+    # are injective path encodings, unlike the old punctuation-folding list ID.
+    return quote(value,safe="~!*'()")
+
+def repo_grid_option_id(path):
+    return "repo-grid-"+encode_component(str(path))
+
+def work_document_tab_id(identity):
+    return "work-tab-"+encode_component(json.dumps(identity,ensure_ascii=False,separators=(",",":")))
+
+def id_matches(nodes,dom_id,computed_role,region=None,positive=(),ancestor=None,tag="button"):
+    # Actual raw 0.15.111 AX notes exposed id, computed-role, xml-roles and
+    # toolkit on owned WebKit nodes. Match only exact declared ARIA role and
+    # source-derived stable ID, NOT role-name guesses or substring labels.
+    out=[]
+    for n in nodes:
+        if not eligible(n,{n.role},region,positive):continue
+        if n.attrs.get("id")!=dom_id or n.attrs.get("computed-role")!=computed_role:continue
+        if n.attrs.get("xml-roles")!=computed_role or n.attrs.get("toolkit")!="WebKitGTK":continue
+        if n.attrs.get("tag")!=tag:continue
+        if ancestor and not ancestry_has(n,*ancestor):continue
+        out.append(n)
+    return out
+
+def identity_diagnostics(nodes,dom_id,computed_role,ancestor=None,region=None):
+    # Only exposed synthetic app semantic candidates, never arbitrary text
+    # contents/values or unrelated applications. Retain bounded failure data.
+    rows=[]
+    for n in nodes:
+        identity=n.attrs.get("id")
+        if not (identity==dom_id or
+            (n.attrs.get("computed-role")==computed_role and
+             (ancestor is None or ancestry_has(n,*ancestor)))):continue
+        if n.rect is None:continue
+        rows.append({"role":n.role,"name":n.name,"rect":n.rect,
+            "states":{k:n.states.get(k) for k in ("VISIBLE","SHOWING","ENABLED","SENSITIVE","DEFUNCT","SELECTED")},
+            "attrs":{k:n.attrs.get(k) for k in ("id","computed-role","xml-roles","tag","toolkit")},
+            "ancestor":n.ancestry,"inRegion":eligible(n,{n.role},region)})
+        if len(rows)>=64:break
+    return {"expectedId":dom_id,"expectedComputedRole":computed_role,"candidates":rows}
+
 def structural_matches(nodes,name,target_roles,container,region=None,positive=()):
     """Match exact option name or an exact visible text leaf with its real
     ancestor. No text prefix, no neighboring row, no arbitrary geometry."""
@@ -112,7 +155,7 @@ class CoreAX:
         self.d=driver;self.adapter=adapter
         self.ax=observer if observer is not None else adapter.AccessibilityObserver(driver)
         self.root=root;self.profile=profile
-        self.events=[];self.current_repo=None;self.input_label=None;self.input_value=None
+        self.events=[];self.identity_notes={};self.current_repo=None;self.input_label=None;self.input_value=None
     @property
     def last(self):return self.d.last
     def geometry(self):return self.d.geometry()
@@ -166,6 +209,18 @@ class CoreAX:
             return exact_matches(nodes,names,roles,region,required,negative,ancestor,
                                  placeholder,description,value)
         return self._act(search,name,click,timeout)
+    def control_by_id(self,dom_id,computed_role,region=None,click=False,positive=(),
+                      ancestor=None,tag="button",timeout=25):
+        required=tuple(dict.fromkeys((*positive,*(("ENABLED","SENSITIVE") if click else ()))))
+        def search():
+            # No role-name filter: actual WebKitGTK names "button" vs "push
+            # button"; the exact AX ID and declared ARIA role bind identity.
+            # scan only already verified owned app; no DOM query/AX actions.
+            nodes=self.ax.scan(None,None)
+            result=id_matches(nodes,dom_id,computed_role,region,required,ancestor,tag)
+            self.identity_notes[dom_id]=identity_diagnostics(nodes,dom_id,computed_role,ancestor,region)
+            return result
+        return self._act(search,dom_id,click,timeout)
     def structural(self,name,roles,container,region=None,click=False,positive=(),timeout=25):
         required=tuple(dict.fromkeys((*positive,*(("ENABLED","SENSITIVE") if click else ()))))
         def search():
@@ -173,16 +228,18 @@ class CoreAX:
             return structural_matches(nodes,name,roles,container,region,required)
         return self._act(search,name,click,timeout)
     def wait_ready(self,timeout=45):
-        return self.control("Repositories",NAV,self.navigation_region(),positive=("ENABLED","SENSITIVE"),timeout=timeout)
+        return self.control_by_id("work-tab-repositories","tab",self.navigation_region(),
+            positive=("ENABLED","SENSITIVE"),ancestor=({"page tab list"},{"Work documents"}),timeout=timeout)
     def open_repositories(self):
         self.wait_ready()
         self.current_repo=None
-        return self.control("Repositories",NAV,self.navigation_region(),click=True)
+        return self.control_by_id("work-tab-repositories","tab",self.navigation_region(),
+            click=True,ancestor=({"page tab list"},{"Work documents"}))
     def expect_repositories_surface(self):
         self.control("Open repository",BUTTON,self.navigation_region(),positive=("ENABLED","SENSITIVE"))
         self.control("All worktrees",TEXT)
         heading=self.control("Local repositories",TEXT)
-        self.control("Repositories",LIST)
+        self.control_by_id("repo-list-listbox","listbox",tag="div")
         return heading
     def _registered(self,name):
         require(self.root is not None and self.profile is not None,"fixture registry unavailable")
@@ -195,16 +252,26 @@ class CoreAX:
         require(len(matching)==1 and matching[0]["path"]==str(repo),"ambiguous configured checkout")
         return repo
     def repo_card(self,name):
-        self._registered(name)
-        # HTML role=option nested in accessible listbox Repositories. A
-        # visible static leaf can identify the option despite aggregate names.
-        bbox=self.structural(name,OPTION,(LIST,{"Repositories"}),click=True)
+        repo=self._registered(name)
+        # Raw hosted signed Repositories shows Grid selected (no list-mode
+        # fallback) and exact AX listbox ID/role. The released RepoList.tsx
+        # gives each grid option an injective encoded path accessibility ID.
+        # The option's accessible name may aggregate path/branch, and child
+        # static text can be flattened by native AX. Do not guess a label or
+        # click a nearby coordinate. Validate path ID + declared role in
+        # live owned AX, then exact selected workspace tab by source ID.
+        area=self.control_by_id("repo-list-listbox","listbox",tag="div")
+        bounds=self.control_by_id(repo_grid_option_id(repo),"option",region=area,
+            click=True,ancestor=({"list box"},{"Repositories"}))
         self.current_repo=name
-        self.control(name,TABS,self.navigation_region(),positive=("SELECTED",))
-        return bbox
+        self._active_repo()
+        return bounds
     def _active_repo(self):
         require(self.current_repo is not None,"no validated exact checkout")
-        self.control(self.current_repo,TABS,self.navigation_region(),positive=("SELECTED",))
+        repo=self._registered(self.current_repo)
+        self.control_by_id(work_document_tab_id(["repository",str(repo)]),"tab",
+            self.navigation_region(),positive=("SELECTED",),
+            ancestor=({"page tab list"},{"Work documents"}))
     def _input(self,name,click=False,value=None,focused=False):
         require(name in {"Commit title","Branch name","Folder"},"unexpected input")
         region=None
@@ -319,16 +386,25 @@ def local_diff(f,ui,root,repo,manifest):
     ui.record("GE-DIF-001","actual signed local Repo Diff exact Beta next file via accessible option",
       {"localRepo":str(repo),"head":manifest["head"],"sourceScope":"Repo Changes only; no MR or native keyboard edge claim"})
 
-def mr_diff_path(ui,*,mr_tab,filename,old_token,new_token,assert_fixture_identity):
+def mr_diff_path(ui,*,mr_identity,filename,old_token,new_token,assert_fixture_identity,changes_label="Changes (1)"):
     """Optional integration helper for signed synthetic Forge MR lane. Not a
     standalone runtime claim; caller must already have exact authenticated
     MR comparison and active synthetic fixture app, with Git read invariants."""
     require(callable(assert_fixture_identity),"independent synthetic MR fixture oracle required")
     assert_fixture_identity()
-    ui.control(mr_tab,TABS,ui.navigation_region(),positive=("SELECTED",))
-    ui.control("Changes",TABS|BUTTON,ui.navigation_region(),click=True,
-        ancestor=({"navigation","landmark","panel","section"},{"Review sections"}))
-    ui.control(mr_tab,TABS,ui.navigation_region(),positive=("SELECTED",))
+    require(mr_identity==["gitlab.e2e.test","team/project",4],"exact synthetic MR identity required")
+    tab=work_document_tab_id(mr_identity)
+    ui.control_by_id(tab,"tab",ui.navigation_region(),positive=("SELECTED",),
+        ancestor=({"page tab list"},{"Work documents"}))
+    # Released RemotePrView sectionTabs assigns aria-label "Changes (1)"
+    # for the consolidated signed Forge fixture's single immutable diff file.
+    # A bare Changes label is not a verified loaded-count control.
+    require(changes_label=="Changes (1)","exact one-file synthetic MR section required")
+    section=({"navigation","landmark","panel","section"},{"Review sections"})
+    ui.control(changes_label,BUTTON,ui.navigation_region(),click=True,ancestor=section)
+    ui.control(changes_label,BUTTON,ui.navigation_region(),positive=("PRESSED",),ancestor=section)
+    ui.control_by_id(tab,"tab",ui.navigation_region(),positive=("SELECTED",),
+        ancestor=({"page tab list"},{"Work documents"}))
     region=ui.control("Changed files",TREE)
     ui.structural(Path(filename).name,TREEITEM,(TREE,{"Changed files"}),region=region,click=True)
     group=ui.control("Diff of "+filename,GROUP)
@@ -354,9 +430,14 @@ def main():
     if sys.argv[1:]==["--ready"]:
         d=dmod.ExternalUIDriver(os.environ["GE_UI_WINDOW_ID"],os.environ["GE_UI_PID"],
             os.environ["GE_UI_EXE"],"/evidence/startup","startup")
-        ui=CoreAX(d,adapter,root=root,profile=profile);ui.wait_ready()
-        with (d.evidence/"ready.json").open("x") as output:
-            json.dump({"scope":"actual owned AX startup; no OCR fallback","observation":ui.last},output)
+        ui=CoreAX(d,adapter,root=root,profile=profile)
+        try:
+            ui.wait_ready()
+            with (d.evidence/"ready.json").open("x") as output:
+                json.dump({"scope":"actual owned AX startup; no OCR fallback","observation":ui.last},output)
+        finally:
+            with (d.evidence/"startup-ax-identity-diagnostics.json").open("x") as output:
+                json.dump(ui.identity_notes,output,indent=2)
         return
     require(not sys.argv[1:],"unexpected arguments")
     package=f.check_package_proof(root,evidence)
@@ -387,4 +468,6 @@ def main():
         # well as success. Never output a synthetic positive marker.
         with (evidence/"core-ax-raw-controls.json").open("x") as output:
             json.dump(ui.events,output,indent=2)
+        with (evidence/"core-ax-identity-diagnostics.json").open("x") as output:
+            json.dump(ui.identity_notes,output,indent=2)
 if __name__=="__main__":main()

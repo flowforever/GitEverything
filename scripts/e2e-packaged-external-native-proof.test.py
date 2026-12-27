@@ -68,19 +68,22 @@ class Guard(unittest.TestCase):
             self.assertIn(marker,win)
         self.assertIn("kAXFocusedUIElementAttribute",mac)
         self.assertIn("noneditable.contains(role)",mac)
-        self.assertIn('kAXRadioButtonRole as String,"AXLink",kAXCheckBoxRole as String',mac)
+        self.assertIn("AXUIElementIsAttributeSettable(target",mac)
+        self.assertIn("AXUIElementSetAttributeValue(target",mac)
+        self.assertIn("CFEqual(focused,target)",mac)
+        self.assertIn("namesNow.contains(label)",mac)
         self.assertNotIn("kAXLinkRole as String",mac)
         self.assertIn("AXUIElementGetPid(focused",mac)
         self.assertIn("virtualKey:48",mac)
         self.assertIn("down.postToPid(pid)",mac)
-        self.assertLess(launch.index('focus-noneditable >"$out/focus-before-help.json"'),launch.index('key help >"$out/key-help.json"'))
-        self.assertLess(launch.index('focus-noneditable >"$out/focus-before-repositories.json"'),launch.index('key repositories >"$out/key-repositories.json"'))
+        self.assertLess(launch.index("focus-noneditable 'Open repository'"),launch.index('key help >"$out/key-help.json"'))
+        self.assertLess(launch.index("focus-noneditable 'Light'"),launch.index('key repositories >"$out/key-repositories.json"'))
     def test_windows_owned_focus_and_private_webview_cleanup(self):
         win=pathlib.Path("scripts/e2e-packaged-windows-ui.ps1").read_text()
-        for marker in ("AutomationElement]::FocusedElement", "HasKeyboardFocus", "ControlType.Hyperlink", "SendWait('{TAB}')", "Focus-Noneditable 'focus-before-help'", "Focus-Noneditable 'focus-before-repositories'", "Wait-OwnWebViewExit", "FileShare]::None", "Exact fixture WebView2 did not release its private data folder"):
+        for marker in ("AutomationElement]::FocusedElement", "HasKeyboardFocus", "$target.SetFocus()", "GetRuntimeId()", "SendWait('{TAB}')", "Focus-Noneditable 'Open repository' 'focus-before-help'", "Focus-Noneditable 'Light' 'focus-before-repositories'", "Wait-OwnWebViewExit", "FileShare]::None", "Exact fixture WebView2 did not release its private data folder"):
             self.assertIn(marker,win)
-        self.assertLess(win.index("Focus-Noneditable 'focus-before-help'"),win.index("  Keys '{F1}'"))
-        self.assertLess(win.index("Focus-Noneditable 'focus-before-repositories'"),win.index("  Keys '^t'"))
+        self.assertLess(win.index("Focus-Noneditable 'Open repository' 'focus-before-help'"),win.index("  Keys '{F1}'"))
+        self.assertLess(win.index("Focus-Noneditable 'Light' 'focus-before-repositories'"),win.index("  Keys '^t'"))
         self.assertLess(win.index("if ($ownsProfile) {Wait-OwnWebViewExit}"),win.index("Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop"))
         self.assertNotIn("Stop-Process -Name msedgewebview2",win)
     def test_distinct_optional_platform_external_lanes(self):

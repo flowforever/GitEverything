@@ -44,7 +44,7 @@ def probe(ax,d):
     try:
         stage("before",describe_candidates(ax))
         stage("navigate",ax.click("Repositories",NAV_ROLES,region=d.navigation_region()))
-        stage("open",ax.expect("Open repository",("push button",),region=d.navigation_region(),positive=("ENABLED","SENSITIVE")))
+        stage("open",ax.expect("Open repository",("button",),region=d.navigation_region(),positive=("ENABLED","SENSITIVE")))
         stage("worktrees",ax.expect("All worktrees",TEXT_ROLES))
         stage("heading",ax.expect("Local repositories",TEXT_ROLES))
         result["outcome"]="capability-observed"

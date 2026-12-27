@@ -155,13 +155,13 @@ class AccessibilityObserver:
                     if iface is not None:
                         count=iface.get_character_count()
                         if type(count) is int and 0<count<=8192:
-                            candidate=iface.get_text(0,count)
+                            candidate=self.api.Text.get_text(iface,0,count)
                             if isinstance(candidate,str) and ((named and text_only) or any(k in candidate for k in text_needles)):
                                 text=candidate;caret=iface.get_caret_offset()
                                 ns=iface.get_n_selections()
                                 if ns==1:
                                     r=iface.get_selection(0);start,end=r.start_offset,r.end_offset
-                                    selection=(start,end);selected=iface.get_text(start,end)
+                                    selection=(start,end);selected=self.api.Text.get_text(iface,start,end)
                                     require(selected==safe_text_range(text,start,end),"AX scalar selection mapping differs")
                                 elif ns!=0:raise Unavailable("multiple unexpected AX selections")
                 if visible and ((named and not text_only) or text is not None):
@@ -214,7 +214,7 @@ class AccessibilityObserver:
         require(len(objects)==1,"exact AX Text object identity ambiguous")
         a=objects[0];text=a.get_text_iface()
         start=n.text.index(needle);end=start+len(needle)
-        require(text.get_text(start,end)==needle,"AX text offset changed")
+        require(self.api.Text.get_text(text,start,end)==needle,"AX text offset changed")
         # Character extents are read-only native OS accessibility queries.
         first=text.get_character_extents(start,self.api.CoordType.SCREEN)
         last=text.get_character_extents(end-1,self.api.CoordType.SCREEN)
