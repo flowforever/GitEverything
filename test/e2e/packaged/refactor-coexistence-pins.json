@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "status": "pinned-exact-ready-platforms",
+  "preview": {
+    "source": "9897fa824f0afb02d04f68c771cbe2fdaab40495",
+    "tree": "990ffc29eb2594bcbea3e626192eef27d605132e",
+    "run": 52121200063,
+    "attempt": 1,
+    "runNumber": 229,
+    "version": "3.28.1"
+  },
+  "platforms": {
+    "linux": {
+      "jobId": 161166266451,
+      "artifactId": 17981322172,
+      "archiveSha256": "3f60c45217f6321957a7c66a2208eb0d847d378e383d2997779b0fe56bb2ee4a",
+      "archiveBytes": 105058934,
+      "installerName": "GitEverything Refactor Preview_3.28.1_amd64.AppImage",
+      "installerSha256": "a89ed4272ab1cfd6d836bd9da3e21473678d6b77788b8dc3da1dca3cbd4b7cd3",
+      "installerBytes": 105736696,
+      "manifestSha256": "8a280d7b75c84d7b6aadf48a67f46d671dbf7620eb96bd4dc3d3df486557723c"
+    }
+  }
+}
