@@ -49,7 +49,7 @@ cleanup(){
 }
 trap cleanup EXIT
 dir="$GE_PACKAGED_ROOT/release/squashfs-root"
-if test "$GE_FORGE_LANE" = mr-core; then
+if test "$GE_FORGE_LANE" = mr-core -o "$GE_FORGE_LANE" = watch -o "$GE_FORGE_LANE" = mywork; then
   export NO_AT_BRIDGE=0
   # Same private D-Bus session; request the normal AT-SPI bus before launch.
   gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/evidence/forge-ax-bus.txt

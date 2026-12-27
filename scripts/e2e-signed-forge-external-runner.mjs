@@ -131,6 +131,21 @@ async function main(){
     assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),p.screenshotSha256);
    }
   }
+  if(lane!=='mr-core'){
+   const controls=JSON.parse(readFileSync(path.join(out,'signed-forge-ax-actions.json'),'utf8'));
+   assert.ok(Array.isArray(controls)&&controls.length>0&&controls.every(p=>p.ocrFallback===false));
+   for(const p of controls){
+    assert.match(p.screenshot,/^\d{4}-[A-Za-z0-9_-]+\.png$/);
+    const file=path.join(out,p.screenshot);assert.equal(realpathSync(file),file);
+    assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),p.screenshotSha256);
+   }
+   if(lane==='watch')assert.equal(controls.filter(p=>p.semanticTarget==='Verify link'&&Array.isArray(p.nativeClick)).length,4);
+   else{
+    assert.equal(controls.filter(p=>p.semanticTarget==='Use vertical tabs'&&Array.isArray(p.nativeClick)).length,1);
+    assert.equal(controls.filter(p=>p.semanticTarget==='My MRs'&&Array.isArray(p.nativeClick)).length,1);
+    assert.deepEqual(controls.filter(p=>p.semanticTarget.startsWith('Exact selected provider: ')).map(p=>p.semanticTarget),['Exact selected provider: All providers','Exact selected provider: GitHub','Exact selected provider: GitLab','Exact selected provider: All providers']);
+   }
+  }
   outcome='subchecks-passed';
  }finally{
   const report={schemaVersion:1,outcome,sourceSha:process.env.GITHUB_SHA,run:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,

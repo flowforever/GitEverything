@@ -72,6 +72,12 @@ class Guards(unittest.TestCase):
         calls={n.func.attr for n in ast.walk(parsed) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)}
         forbidden={"do_action","grab_focus","set_caret_offset","set_selection","add_selection","remove_selection","set_text_contents","insert_text","delete_text","scroll_to","scroll_substring_to","set_value"}
         self.assertFalse(calls&forbidden)
+        # GI Accessible and Text have colliding get_text names. Require
+        # explicit Text interface dispatch at every read, never a call on
+        # the Accessible wrapper with range args.
+        get_text_calls=[n for n in ast.walk(parsed) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=="get_text"]
+        self.assertEqual(len(get_text_calls),3)
+        self.assertTrue(all(isinstance(n.func.value,ast.Attribute) and n.func.value.attr=="Text" for n in get_text_calls))
         case=(p.parent/"e2e-packaged-forge-mr-core.py").read_text()
         self.assertNotIn("GE_RENDERER_CHECK",case)
         self.assertIn("unchanged()",case)

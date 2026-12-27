@@ -9,7 +9,7 @@ import subprocess
 HOST="gitlab.e2e.test"
 URL=f"https://{HOST}/team/project/-/merge_requests/4"
 TITLE="Synthetic change 4"
-TAB="!4 "+TITLE
+IDENTITY=[HOST,"team/project",4]
 ORIGIN=f"https://{HOST}/team/project.git"
 BRANCH="fixture/change-4"
 
@@ -76,18 +76,18 @@ def run(driver,core,adapter,read_watches,wait_watches):
         preserved=wait_watches(read_watches,[URL])
         listbox=ui.control("Your work",core.LIST)
         ui.structural(TITLE,core.OPTION,(core.LIST,{"Your work"}),region=listbox,click=True)
-        ui.control(TAB,core.TABS,ui.navigation_region(),positive=("SELECTED",))
+        ui.control_by_id(core.work_document_tab_id(IDENTITY),"tab",ui.navigation_region(),positive=("SELECTED",))
         ui.control(BRANCH,core.TEXT)
         ui.control("main",core.TEXT)
         unchanged()
         ui.record("GE-MR-001","actual signed exact MR tab and branches via explicit Watch",{"watch":preserved,"base":v["base"],"head":v["head"],"snapshot":before})
         # Known complete response has exactly one changed file. Missing counts
         # or any alternative label are not treated as proof.
-        result=core.mr_diff_path(ui,mr_tab=TAB,filename="fixture.txt",old_token="before",new_token="after",assert_fixture_identity=unchanged,changes_label="Changes (1)")
+        result=core.mr_diff_path(ui,mr_identity=IDENTITY,filename="fixture.txt",old_token="before",new_token="after",assert_fixture_identity=unchanged,changes_label="Changes (1)")
         driver.last.update({"ocrFallback":False,"lastAXObservation":result["observations"][-1]})
         ui.record("GE-DIF-001","actual signed immutable MR Diff exact before and after source",{"diff":result,"base":v["base"],"head":v["head"],"snapshot":before})
         ui.control("Review",core.BUTTON,ui.navigation_region(),click=True,ancestor=({"navigation","landmark","panel","section"},{"Review sections"}))
-        ui.control(TAB,core.TABS,ui.navigation_region(),positive=("SELECTED",))
+        ui.control_by_id(core.work_document_tab_id(IDENTITY),"tab",ui.navigation_region(),positive=("SELECTED",))
         ui.control("Quick Run",core.TEXT)
         unchanged()
         ui.record("GE-AI-001","actual signed MR Review Quick Run entry only",{"base":v["base"],"head":v["head"],"snapshot":before,"noAiRun":True})

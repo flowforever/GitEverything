@@ -89,18 +89,25 @@ def regions(driver):
         "list":(w//5,min(h,170),w,h),
     }
 
-def preview_watch(driver, position, iid):
+DIALOG_ROLES={"dialog","alert"}
+BUTTON_ROLES={"button","push button","toggle button"}
+def verify_link_ax(ui,iid):
+    dialog=(DIALOG_ROLES,{"Add Watch"})
+    ui.control("Merge request URL",{"entry","text"},ancestor=dialog,value=URL(iid),positive=("FOCUSED",))
+    ui.control("Verify link",BUTTON_ROLES,ancestor=dialog,click=True)
+
+def preview_watch(driver, position, iid,ui):
     driver.click_text("Add Watch",region=position["top"])
     driver.expect_text("Merge request URL",region=position["modal"])
     # Release source Input autoFocus={true} for explicit manual Add Watch.
     # Verify the real user-visible Verify link control after typing.
     driver.type_text(URL(iid))
-    driver.click_text("Verify link",region=position["modal"])
+    verify_link_ax(ui,iid)
     driver.expect_text(f"Synthetic change {iid}",region=position["modal"])
     driver.expect_text("team/project",region=position["modal"])
     driver.expect_text(GL,region=position["modal"])
 
-def watch_journey(driver, read):
+def watch_journey(driver, read,ui):
     position=regions(driver)
     # Caller enters My Work in horizontal layout through actual UI. No
     # hidden setting assignment. These visible anchors establish the context.
@@ -109,23 +116,23 @@ def watch_journey(driver, read):
     driver.expect_text("Add Watch",region=position["top"])
     driver.expect_text(EMPTY_WATCH,region=position["list"])
     before=wait_watches(read,[],initially_absent=True)
-    preview_watch(driver,position,4)
+    preview_watch(driver,position,4,ui)
     preview=wait_watches(read,[],initially_absent=True)
     driver.click_text("Cancel",region=position["modal"])
     driver.expect_text(EMPTY_WATCH,region=position["list"])
     cancelled=wait_watches(read,[],initially_absent=True)
     driver.record("GE-MY-005","actual signed Watch manual preview and cancel preserve empty Watched queue",
                   {"before":before,"preview":preview,"cancelled":cancelled})
-    preview_watch(driver,position,4)
+    preview_watch(driver,position,4,ui)
     wait_watches(read,[],initially_absent=True)
-    driver.click_text("Watch MR",region=position["modal"])
+    ui.control("Watch MR",BUTTON_ROLES,ancestor=(DIALOG_ROLES,{"Add Watch"}),click=True)
     saved=wait_watches(read,[URL(4)])
     driver.expect_text("Synthetic change 4",region=position["list"])
     driver.record("GE-MY-005","actual signed explicit Watch persists exact open MR once",
                   saved)
-    preview_watch(driver,position,264)
+    preview_watch(driver,position,264,ui)
     wait_watches(read,[URL(4)])
-    driver.click_text("Watch MR",region=position["modal"])
+    ui.control("Watch MR",BUTTON_ROLES,ancestor=(DIALOG_ROLES,{"Add Watch"}),click=True)
     saved=wait_watches(read,[URL(4),URL(264)])
     driver.click_text("Merged",region=position["top"])
     driver.expect_text("Synthetic change 264",region=position["list"])
@@ -136,7 +143,7 @@ def watch_journey(driver, read):
     driver.click_text("Add Watch",region=position["top"])
     driver.expect_text("Merge request URL",region=position["modal"])
     driver.type_text(URL(272))
-    driver.click_text("Verify link",region=position["modal"])
+    verify_link_ax(ui,272)
     driver.expect_text("This merge request is closed.",region=position["modal"])
     unchanged=wait_watches(read,[URL(4),URL(264)])
     driver.click_text("Cancel",region=position["modal"])
@@ -152,13 +159,49 @@ def watch_journey(driver, read):
     driver.record("GE-MY-005","actual signed stop watching removes only selected exact open URL",removed)
     # Restart persistence and full clipboard qualification are separate.
 
-def mywork_journey(driver):
+def exact_provider_selection(ui,expected,timeout=20):
+    deadline=time.monotonic()+timeout
+    while True:
+        # Read exact actual combo owner and its selected child via the
+        # read-only Selection interface, never infer from row count or OCR.
+        rows=ui.ax.scan({"Work provider"},{"combo box","combo"})
+        choices=[n for n in rows if n.name=="Work provider" and n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True]
+        require(len(choices)<=1,"ambiguous provider combo")
+        if len(choices)==1:
+            n=choices[0];objects=ui.ax._objects.get(ui.ax._identity(n),[])
+            require(len(objects)==1,"ambiguous provider combo object")
+            iface=objects[0].get_selection_iface()
+            if iface is not None:
+                api=ui.ax.api
+                if api.Selection.get_n_selected_children(iface)==1:
+                    child=api.Selection.get_selected_child(iface,0)
+                    if child is not None and child.get_name()==expected:
+                        ui.adapter.guarded_pid(child.get_process_id(),ui.d)
+                        ui._record(n,"Exact selected provider: "+expected)
+                        return
+        if time.monotonic()>=deadline:raise ValueError("actual exact selected provider not exposed: "+expected)
+        time.sleep(.25)
+
+def mywork_journey(driver,ui):
     position=regions(driver)
     # The vertical overview authored scope is required; caller may use actual
     # layout UI before entering. We never infer a scope from a fixture response.
-    driver.expect_text("My MRs")
-    driver.click_text("My MRs")
-    driver.expect_text("All providers",region=position["top"])
+    ui.control("Use vertical tabs",BUTTON_ROLES,click=True)
+    ui.control("Use compact vertical tabs",BUTTON_ROLES)
+    scope=({"group","grouping","panel","section"},{"Personal merge request scope"})
+    ui.control("My MRs",BUTTON_ROLES,ancestor=scope,click=True)
+    # Verify the observed accessibility pressed/checked state, not merely
+    # a pointer click or the fixture result.
+    deadline=time.monotonic()+20
+    while True:
+        rows=ui.ax.scan({"My MRs"},BUTTON_ROLES)
+        exact=[n for n in rows if n.name=="My MRs" and n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True and any(role in scope[0] and name in scope[1] for role,name in n.ancestry)]
+        require(len(exact)<=1,"ambiguous authored scope")
+        if len(exact)==1 and (exact[0].states.get("PRESSED") is True or exact[0].states.get("CHECKED") is True):
+            ui._record(exact[0],"My MRs pressed/checked");break
+        if time.monotonic()>=deadline:raise ValueError("actual My MRs authored selection not exposed")
+        time.sleep(.25)
+    exact_provider_selection(ui,"All providers")
     driver.keys("ctrl+f")
     driver.type_text("Synthetic change 257")
     matches=wait_exact_count(driver,"Synthetic change 257",4,position["list"])
@@ -167,23 +210,23 @@ def mywork_journey(driver):
                    "fixtureJournalRequired":True})
     # Provider dropdown is an actual native select. The fixed option order is
     # reviewed from published source: All providers, GitHub, GitLab.
-    driver.click_text("All providers",region=position["top"])
+    ui.control("Work provider",{"combo box","combo"},click=True)
     driver.keys("Home","Down","Return")
-    driver.expect_text("GitHub",region=position["top"])
+    exact_provider_selection(ui,"GitHub")
     boxes=wait_exact_count(driver,"Synthetic change 257",2,position["list"])
     driver.record("GE-MY-001","actual signed GitHub provider filter reduces visible matching rows to two",
                   {"actualDistinctVisibleTitleBoxes":[list(x) for x in boxes],
                    "fixtureJournalRequired":True})
-    driver.click_text("GitHub",region=position["top"])
+    ui.control("Work provider",{"combo box","combo"},click=True)
     driver.keys("Home","Down","Down","Return")
-    driver.expect_text("GitLab",region=position["top"])
+    exact_provider_selection(ui,"GitLab")
     boxes=wait_exact_count(driver,"Synthetic change 257",2,position["list"])
     driver.record("GE-MY-001","actual signed GitLab provider filter reduces visible matching rows to two",
                   {"actualDistinctVisibleTitleBoxes":[list(x) for x in boxes],
                    "fixtureJournalRequired":True})
-    driver.click_text("GitLab",region=position["top"])
+    ui.control("Work provider",{"combo box","combo"},click=True)
     driver.keys("Home","Return")
-    driver.expect_text("All providers",region=position["top"])
+    exact_provider_selection(ui,"All providers")
     boxes=wait_exact_count(driver,"Synthetic change 257",4,position["list"])
     driver.record("GE-MY-001","actual signed All providers restores four exact visible matching rows",
                   {"actualDistinctVisibleTitleBoxes":[list(x) for x in boxes],
@@ -212,13 +255,13 @@ def main():
     spec=importlib.util.spec_from_file_location("external_ui_driver",source)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     driver=module.ExternalUIDriver.from_env()
+    def load(name,filename):
+        spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(filename))
+        obj=importlib.util.module_from_spec(spec);sys.modules[name]=obj;spec.loader.exec_module(obj);return obj
+    core=load("forge_core_ax","e2e-packaged-ax-core.py")
+    adapter=load("forge_core_ax_adapter","e2e-packaged-diff-ax.py")
     if sys.argv[1]=="mr-core":
         # AX-only core never calls OCR readiness or navigation.
-        def load(name,filename):
-            spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(filename))
-            obj=importlib.util.module_from_spec(spec);sys.modules[name]=obj;spec.loader.exec_module(obj);return obj
-        core=load("forge_core_ax","e2e-packaged-ax-core.py")
-        adapter=load("forge_core_ax_adapter","e2e-packaged-diff-ax.py")
         journey=load("forge_mr_core","e2e-packaged-forge-mr-core.py")
         root=os.environ["GE_PACKAGED_ROOT"];settings=os.environ["GD_SETTINGS_DIR"]
         journey.run(driver,core,adapter,lambda:exact_private_settings(root,settings),wait_watches)
@@ -227,9 +270,13 @@ def main():
     driver.wait_ready()
     verify_visible_accounts(driver)
     driver.keys("ctrl+shift+m")  # reviewed production Open My Works accelerator
-    if sys.argv[1]=="watch":
-        root=os.environ["GE_PACKAGED_ROOT"];settings=os.environ["GD_SETTINGS_DIR"]
-        watch_journey(driver,lambda:exact_private_settings(root,settings))
-    else: mywork_journey(driver)
+    ui=core.CoreAX(driver,adapter,root=Path(os.environ["GE_UI_ROOT"]),profile=Path(os.environ["GE_UI_PROFILE"]))
+    try:
+        if sys.argv[1]=="watch":
+            root=os.environ["GE_PACKAGED_ROOT"];settings=os.environ["GD_SETTINGS_DIR"]
+            watch_journey(driver,lambda:exact_private_settings(root,settings),ui)
+        else: mywork_journey(driver,ui)
+    finally:
+        with (driver.evidence/"signed-forge-ax-actions.json").open("x") as output:json.dump(ui.events,output,indent=2)
 
 if __name__=="__main__":main()

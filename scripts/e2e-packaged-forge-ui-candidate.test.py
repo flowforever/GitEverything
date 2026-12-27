@@ -35,4 +35,19 @@ class Guards(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"occurrence count differs"):
             m.wait_exact_count(ObservationStub(),"Synthetic change 257",2,None,timeout=0)
 
+    def test_exact_provider_selection_refuses_wrong_choice_and_ambiguous_control(self):
+        from types import SimpleNamespace as S
+        node=S(name="Work provider",states={"VISIBLE":True,"SHOWING":True})
+        selected=S(get_name=lambda:"GitHub",get_process_id=lambda:12)
+        iface=object()
+        api=S(Selection=S(get_n_selected_children=lambda x:1,get_selected_child=lambda x,i:selected))
+        ax=S(api=api,scan=lambda *a:[node],_identity=lambda n:"one",_objects={"one":[S(get_selection_iface=lambda:iface)]})
+        ui=S(ax=ax,adapter=S(guarded_pid=lambda pid,d:None),d=None,_record=lambda *args:None)
+        m.exact_provider_selection(ui,"GitHub",timeout=0)
+        with self.assertRaisesRegex(ValueError,"not exposed"):
+            m.exact_provider_selection(ui,"GitLab",timeout=0)
+        ax.scan=lambda *a:[node,node]
+        with self.assertRaisesRegex(ValueError,"ambiguous"):
+            m.exact_provider_selection(ui,"GitHub",timeout=0)
+
 if __name__=="__main__":unittest.main()

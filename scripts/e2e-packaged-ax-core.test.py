@@ -1,5 +1,9 @@
 from dataclasses import replace
 import importlib.util
+import hashlib
+import json
+import os
+import zipfile
 from pathlib import Path
 import tempfile
 import unittest
@@ -78,6 +82,93 @@ class CoreTests(unittest.TestCase):
             with self.assertRaises(core.CoreUnavailable):c.click_text("Delete repository")
             with self.assertRaises(core.CoreUnavailable):c.expect_text("Unrelated")
             d.click_text.assert_not_called();d.expect_text.assert_not_called()
+    def test_exact_accessibility_metadata_identity_not_role_label_or_fuzzy_name(self):
+        target="/tmp/ge-packaged-ui.ABCDEF/FixtureRepo"
+        id_=core.repo_grid_option_id(target)
+        self.assertEqual(id_,"repo-grid-%2Ftmp%2Fge-packaged-ui.ABCDEF%2FFixtureRepo")
+        self.assertNotEqual(id_,core.repo_grid_option_id(target.replace(".","_")))
+        self.assertEqual(core.work_document_tab_id(["gitlab.e2e.test","team/project",4]),
+            "work-tab-%5B%22gitlab.e2e.test%22%2C%22team%2Fproject%22%2C4%5D")
+        anc=(("list box","Repositories"),)
+        n=node("FixtureRepo main aggregate","unknown native role",anc,
+          attrs={"id":id_,"computed-role":"option","xml-roles":"option","tag":"button","toolkit":"WebKitGTK"})
+        kw=dict(ancestor=({"list box"},{"Repositories"}),region=(0,0,800,600),
+                positive=("ENABLED","SENSITIVE"))
+        self.assertEqual(core.id_matches([n],id_,"option",**kw),[n])
+        for k,v in [("id",id_+"-wrong"),("computed-role","button"),("xml-roles","listitem"),
+                    ("tag","div"),("toolkit","other")]:
+            wrong=replace(n,attrs={**n.attrs,k:v})
+            self.assertEqual(core.id_matches([wrong],id_,"option",**kw),[])
+        self.assertEqual(core.id_matches([replace(n,ancestry=(("list box","Other"),))],id_,"option",**kw),[])
+        self.assertEqual(core.id_matches([replace(n,rect=(900,20,50,20))],id_,"option",**kw),[])
+        self.assertEqual(core.id_matches([replace(n,states={**n.states,"ENABLED":False})],id_,"option",**kw),[])
+        self.assertEqual(len(core.id_matches([n,n],id_,"option",**kw)),2)
+        diag=core.identity_diagnostics([replace(n,attrs={**n.attrs,"computed-role":"button"})],id_,"option",
+              ancestor=({"list box"},{"Repositories"}))
+        self.assertEqual(diag["candidates"][0]["attrs"]["id"],id_)
+    def test_identity_control_rejects_duplicate_before_native_input(self):
+        id_="repo-grid-%2Ffixture"
+        attrs={"id":id_,"computed-role":"option","xml-roles":"option","tag":"button","toolkit":"WebKitGTK"}
+        n=node("same aggregate","unknown role",(("list box","Repositories"),),attrs=attrs)
+        d=Mock();ad=Mock();ax=Mock();ax.scan.return_value=[n,replace(n,rect=(40,50,20,20))]
+        c=core.CoreAX(d,ad,ax)
+        with self.assertRaises(core.CoreUnavailable):
+            c.control_by_id(id_,"option",click=True,ancestor=({"list box"},{"Repositories"}))
+        ad.command.assert_not_called();d.click_text.assert_not_called()
+        self.assertEqual(len(c.identity_notes[id_]["candidates"]),2)
+
+    @unittest.skipUnless(os.environ.get("GE_AX_R5_RAW_DIR"),"authenticated hosted raw artifacts not supplied")
+    def test_replay_actual_signed_r5_raw_observed_roles_and_ids(self):
+        # Independent replay of actual raw package AX evidence. This does not
+        # claim the missing option state. Exact archive digest and source pin.
+        paths={
+            17977334093:"3e5ac143faeda5bdcc5006930e780077d85688842f14f7e91ccf27f257876fb6",
+            17978385567:"7e980bdf9dc348147a6bb4975b16d592e4681924166ee338b23b128b0c847c92",
+            17978170995:"b713124c0ae14349bf17b7d7205d0e1f0baa1cb1a79d09236603d6404575fec4",
+            17978300961:"c4d3da07f770c26e24566e7104cbd6486fb37d831128849416bab89cb089a0ec",
+            17978042461:"0e7ddc71c591a384ae8d32bc5cadfcda043247be53dcd72ce7df8e1315427e5f"}
+        for ident,digest in paths.items():
+            p=Path(os.environ["GE_AX_R5_RAW_DIR"])/(str(ident)+".zip")
+            self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),digest)
+            with zipfile.ZipFile(p) as z:
+                identity=json.loads(z.read("source-identity.json"))
+                self.assertEqual(identity["sourceSha"],"8a566745f0160122592503f32e66f2a7f5e0d143")
+                self.assertEqual(identity["sourceTree"],"51aa4ce3cef273ababa8d7a05a3d15fbcd6140c4")
+                self.assertTrue(identity["productEquivalent"]);self.assertEqual(identity["nonTestChanges"],[])
+                if ident==17978042461:
+                    cap=json.loads(z.read("ax-navigation-capability.json"))
+                    self.assertEqual(cap["outcome"],"capability-unavailable")
+                    button=[n for n in cap["failureCandidates"] if n["name"]=="Open repository"]
+                    self.assertEqual(len(button),1);self.assertEqual(button[0]["role"],"button")
+                    self.assertTrue(button[0]["states"]["ENABLED"])
+                    self.assertTrue(button[0]["states"]["SENSITIVE"])
+                    continue
+                observed=json.loads(z.read("core-ax-raw-controls.json"))
+                def read(n):
+                    n={**n,"rect":tuple(n["rect"]),"ancestry":tuple(tuple(x) for x in n["ancestry"])}
+                    return adapter.Node(**n)
+                nodes=[read(x["node"]) for x in observed]
+                # 2 Repositories observations are distinct actual moments,
+                # not simultaneous candidates. Replay exact first observation.
+                self.assertEqual(len(core.id_matches(nodes[:1],"work-tab-repositories","tab",
+                    region=(0,0,1280,120),ancestor=({"page tab list"},{"Work documents"}))),1)
+                self.assertEqual(len(core.id_matches(nodes,"repo-list-listbox","listbox",tag="div")),1)
+                self.assertEqual([n.role for n in nodes if n.name=="Open repository"],["button"])
+                self.assertFalse(any(n.attrs.get("computed-role")=="option" for n in nodes),
+                    "Do not claim actual repository option evidence from this artifact")
+    def test_mr_helper_exact_loaded_count_and_pressed_section(self):
+        ui=Mock();ui.navigation_region.return_value=(0,0,1280,120)
+        ui.control.return_value=(0,0,900,600);ui.ax.text_observation.return_value={"native":"guard only"}
+        proof=Mock()
+        args=dict(mr_identity=["gitlab.e2e.test","team/project",4],filename="fixture.txt",
+                  old_token="before",new_token="after",assert_fixture_identity=proof)
+        core.mr_diff_path(ui,**args)
+        self.assertEqual(proof.call_count,2)
+        expected=[c for c in ui.control.call_args_list if c.args[0]=="Changes (1)"]
+        self.assertEqual(len(expected),2)
+        self.assertTrue(expected[0].kwargs["click"])
+        self.assertEqual(expected[1].kwargs["positive"],("PRESSED",))
+        with self.assertRaises(core.CoreUnavailable):core.mr_diff_path(ui,**args,changes_label="Changes")
     def test_scope_explicit_lanes_and_no_ocr_call(self):
         self.assertEqual(core.LANES,{"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
             "core-worktree":"GE-WT-001","core-local-diff":"diff-core"})
