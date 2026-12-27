@@ -7,6 +7,7 @@ import { fixtureGit } from "./e2e-native-git-gap-fixtures.mjs";
 import {
   exactDefaultSelection,
   otherOrigin,
+  repositoryIdentityMenuSelector,
   sameOrigin,
   seedRepoIdentity,
 } from "./e2e-native-repo-identity.mjs";
@@ -73,4 +74,9 @@ test("exact scoped Review default predicate rejects duplicate/missing/wrong-orig
     [good[0], good[1], { path: "c" }],
   ])
     assert.equal(exactDefaultSelection(rows, repoPaths, expected), false);
+});
+
+test("native repository menu XPath wire shape quotes role and matches exact action text", () => {
+  assert.equal(repositoryIdentityMenuSelector("Use as default Review clone"), '//*[@role="menuitem" and normalize-space(.)="Use as default Review clone"]');
+  assert.equal(repositoryIdentityMenuSelector("Reset Review clone to automatic"), '//*[@role="menuitem" and normalize-space(.)="Reset Review clone to automatic"]');
 });

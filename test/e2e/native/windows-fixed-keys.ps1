@@ -1,7 +1,8 @@
 # Hosted isolated native Worktrees or diagnostics only; fixed actual keys.
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -cnotin @('desktop-global-worktrees','desktop-diagnostics')) {throw 'Hosted isolated Windows E2E only'}
-if ($args.Count -ne 0) {throw 'No arbitrary key argument'}
+$railDown=$args.Count -eq 1 -and $args[0] -ceq 'diagnostic-rail-down' -and $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-diagnostics'
+if ($args.Count -ne 0 -and !$railDown) {throw 'No arbitrary key argument'}
 $fixtureRoot=[IO.Path]::GetFullPath($env:GE_NATIVE_DIR)
 $runner=[IO.Path]::GetFullPath($env:RUNNER_TEMP)
 if ([IO.Path]::GetDirectoryName($fixtureRoot) -ine $runner -or [IO.Path]::GetFileName($fixtureRoot) -cnotmatch '^ge-native-e2e-[a-f0-9]{32}$') {throw 'Invalid exact private fixture'}
@@ -37,6 +38,10 @@ if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-global-worktrees') {
  Verify-ExactForeground
  [Windows.Forms.SendKeys]::SendWait('{ENTER}')
  $operation='fixed native oldest sort keys';$keys=@('Down','Enter')
+} elseif ($railDown) {
+ Verify-ExactForeground
+ [Windows.Forms.SendKeys]::SendWait('{DOWN}')
+ $operation='fixed native diagnostic rail ArrowDown';$keys=@('Down')
 } else {
  Verify-ExactForeground
  [Windows.Forms.SendKeys]::SendWait('^,')

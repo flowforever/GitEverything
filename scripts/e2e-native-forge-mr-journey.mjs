@@ -82,6 +82,17 @@ export async function replaceExactNativeText({dom,click,typeText,until},selector
  await typeText(value);
  await until(()=>dom('const ns=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));return ns.length===1&&document.activeElement===ns[0]&&ns[0].value===arguments[1];',[selector,value]),'exact focused native draft bytes before action');
 }
+export const EXACT_OWN_NOTE_ACTION='//div[contains(concat(" ",normalize-space(@class)," ")," group ") and contains(concat(" ",normalize-space(@class)," ")," space-y-1 ") and .//*[normalize-space(.)="Synthetic signed review note"]]//button[@aria-label="Comment actions"]';
+export async function revealNativeOwnNoteAction({dom,click}){
+ // Actual #85 post response was 201, but conversation remained scrolled to
+ // top with the exact new discussion note beneath the fixed editor.
+ // Use the real visible source-defined jump control, never synthetic scroll
+ // or a DOM click. The next guarded hit target still requires the exact note.
+ const jump='button[aria-label="Jump to bottom"]';
+ if(await dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).length===1;',[jump]))
+   await click('css selector',jump);
+ await click('xpath',EXACT_OWN_NOTE_ACTION);
+}
 export async function runNativeMrJourney({dom,click,typeText,until,screenshot,root,comparison,journal}){
  const checks=[],before=comparison.snapshot();
  const record=async(i,details={})=>{await screenshot('forge-mr-'+(i+1)+'.png');checks.push({name:MR_MARKERS[i],result:'passed',...details});};
@@ -112,7 +123,7 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
  await until(()=>text('Synthetic signed review note'),'actual acknowledged comment visible');
  assert.equal(writes().length,1);await record(4,{noteId:9001});
  const editNote=async()=>{
-   await click('xpath','//div[contains(concat(" ",normalize-space(@class)," ")," group ") and contains(concat(" ",normalize-space(@class)," ")," space-y-1 ") and .//*[normalize-space(.)="Synthetic signed review note"]]//button[@aria-label="Comment actions"]');
+   await revealNativeOwnNoteAction({dom,click});
    await click('xpath','//*[@role="menuitem" and normalize-space(.)="Edit"]');
    await until(()=>visible('[aria-label="Edit comment"]'),'actual own editable comment');
  };

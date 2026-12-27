@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {reviewPlan,validateReviewStart,validateReviewRecord,verifyAiReviewPost,prepareNativeMrAiReviewFixture,NATIVE_AI_REVIEW_MARKERS,REVIEW_PROVIDER_TRIGGER,REVIEW_PROVIDER_SELECT_DOM,reviewProviderPlan,exactReviewProviderFocus,selectCodexReviewProvider} from "./e2e-native-mr-ai-review-journey.mjs";
+import {reviewPlan,validateReviewStart,validateReviewRecord,verifyAiReviewPost,prepareNativeMrAiReviewFixture,NATIVE_AI_REVIEW_MARKERS,REVIEW_PROVIDER_TRIGGER,REVIEW_PROVIDER_SELECT_DOM,reviewProviderPlan,exactReviewProviderFocus,selectCodexReviewProvider,REVIEW_PROMPT_EDITOR_DOM,dismissCompletedReviewPrompt} from "./e2e-native-mr-ai-review-journey.mjs";
 import {NATIVE_AI_REVIEW_POST_BODY as BODY,NATIVE_REVIEW_SKILL as SKILL,NATIVE_REVIEW_PROMPT_NAME as NAME,NATIVE_REVIEW_PROMPT as PROMPT} from "./e2e-native-mr-ai-review-contract.mjs";
 const c={base:"a".repeat(40),head:"b".repeat(40)},h=v=>createHash("sha256").update(v).digest("hex");
 test("three exact synthetic review plans: skill, held cancel and editable prompt",()=>{const a=["skill","cancel","prompt"].map(s=>reviewPlan(c,s));assert.deepEqual(a.map(p=>p.focus),[SKILL,SKILL,PROMPT]);assert.deepEqual(a.map(p=>p.mode),["review-ok","review-cancel","review-ok"]);assert.ok(a.every(p=>p.model==="fixture-model"&&p.head===c.head));assert.equal(NATIVE_AI_REVIEW_MARKERS.length,4);assert.throws(()=>reviewPlan({...c,head:c.base},"skill"));assert.throws(()=>reviewPlan(c,"unknown"));});
@@ -37,4 +37,35 @@ test("read-only DOM observer binds selected option to exact trigger aria-control
  doc.querySelector("[data-confirm-fallback]").setAttribute("aria-controls","foreign");
  assert.equal(observe(REVIEW_PROVIDER_TRIGGER),null);
  d.window.close();
+});
+
+test("actual prompt editor observer requires exact values and one owned enabled Dismiss; it distinguishes truly removed editor",async()=>{
+ const {JSDOM}=await import("jsdom");
+ const d=new JSDOM('<section class="review-center-quick"><div class="review-center-editor"><input/><textarea aria-label="Review focus"></textarea><button>Done</button><button>Dismiss</button></div></section><button>Dismiss</button>');
+ const doc=d.window.document,setup=n=>{n.getClientRects=()=>[{width:100,height:20}];Object.defineProperty(n,"innerText",{get:()=>n.textContent,configurable:true});};
+ for(const n of doc.querySelectorAll("*"))setup(n);
+ const editor=doc.querySelector(".review-center-editor");
+ const field=editor.querySelector("textarea"),name=editor.querySelector("input"),button=editor.querySelector("button:last-child");
+ field.value=PROMPT;name.value=NAME;
+ const observe=new Function("document","return function(){"+REVIEW_PROMPT_EDITOR_DOM+"}")(doc);
+ assert.deepEqual(observe(PROMPT,NAME),{closed:false,exactPrompt:true,exactName:true});
+ field.value="truncated";assert.equal(observe(PROMPT,NAME).exactPrompt,false);field.value=PROMPT;
+ button.disabled=true;assert.equal(observe(PROMPT,NAME),null);button.disabled=false;
+ editor.hidden=true;assert.equal(observe(PROMPT,NAME),null);editor.hidden=false;
+ const duplicate=button.cloneNode(true);setup(duplicate);editor.append(duplicate);assert.equal(observe(PROMPT,NAME),null);duplicate.remove();
+ editor.remove();assert.deepEqual(observe(PROMPT,NAME),{closed:true});
+ d.window.close();
+});
+test("dismiss uses actual scoped native action only after exact private completed result; refuses changed result or failure to remove editor",async()=>{
+ for(const failure of [null,"wrong-prompt","pre-result","unclosed","post-result"]){
+  const calls=[];let closed=false,verified=0;
+  const deps={
+   dom:async(script,args)=>{assert.equal(script,REVIEW_PROMPT_EDITOR_DOM);assert.deepEqual(args,[PROMPT,NAME]);return closed?{closed:true}:{closed:false,exactPrompt:failure!=="wrong-prompt",exactName:true};},
+   textBtn:async(scope,label)=>{assert.equal(scope,".review-center-quick");assert.equal(label,"Dismiss");calls.push("click");closed=failure!=="unclosed";},
+   until:async fn=>{assert.equal(await fn(),true);},
+   verifyPrivate:async()=>{calls.push("verify");verified++;assert.notEqual(failure,verified===1?"pre-result":"post-result");},
+  };
+  if(failure===null){await dismissCompletedReviewPrompt(deps);assert.deepEqual(calls,["verify","click","verify"]);}
+  else {await assert.rejects(dismissCompletedReviewPrompt(deps));if(failure==="wrong-prompt"||failure==="pre-result")assert.ok(!calls.includes("click"));}
+ }
 });

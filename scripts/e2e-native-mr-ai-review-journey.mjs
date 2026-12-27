@@ -126,6 +126,28 @@ export async function selectCodexReviewProvider({dom,actualKey,until}){
  return {selected:"Codex (CLI)",navigation:"native-keyboard",steps:index};
 }
 
+// The completed prompt editor remains open by design. At the tested 1280x800
+// viewport it pushes the Advanced Post button below the actual visible area.
+// Use the product's Dismiss action (not Done, which only toggles text editing).
+// Retain the exact completed review and prove no write before/after dismissal.
+export const REVIEW_PROMPT_EDITOR_DOM=`const roots=[...document.querySelectorAll('.review-center-quick')].filter(n=>n.getClientRects().length>0&&!n.closest('[hidden],[inert],[aria-hidden=true]'));
+ if(roots.length!==1)return null;
+ const editors=[...roots[0].querySelectorAll('.review-center-editor')];
+ if(editors.length===0)return {closed:true};
+ if(editors.length!==1)return null;
+ const editor=editors[0],fields=[...editor.querySelectorAll('textarea[aria-label="Review focus"]')],names=[...editor.querySelectorAll('input')];
+ const dismiss=[...editor.querySelectorAll('button')].filter(n=>n.innerText.trim()==='Dismiss'&&n.getClientRects().length>0&&!n.closest('[hidden],[inert],[aria-hidden=true]')&&!n.disabled&&n.getAttribute('aria-disabled')!=='true');
+ if(!editor.getClientRects().length||editor.closest('[hidden],[inert],[aria-hidden=true]')||fields.length!==1||names.length!==1||dismiss.length!==1)return null;
+ return {closed:false,exactPrompt:fields[0].value===arguments[0],exactName:names[0].value===arguments[1]};`;
+export async function dismissCompletedReviewPrompt({dom,textBtn,until,verifyPrivate}){
+ const observe=()=>dom(REVIEW_PROMPT_EDITOR_DOM,[PROMPT,PROMPT_NAME]);
+ await until(async()=>{const v=await observe();return v?.closed===false&&v.exactPrompt===true&&v.exactName===true;},'actual completed exact editable prompt before Dismiss');
+ await verifyPrivate();
+ await textBtn('.review-center-quick','Dismiss');
+ await until(async()=>{const v=await observe();return v?.closed===true;},'actual prompt editor removed after Dismiss');
+ await verifyPrivate();
+}
+
 export async function runNativeMrAiReviewJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal,reviewFixture}){
  isolated(root,comparison);assert.equal(reviewFixture.root,root);const before=comparison.snapshot(),checks=[],receipts={};
  const writes=()=>journal().filter(r=>r.method!=="GET"&&r.path!=="/api/graphql");
@@ -151,6 +173,15 @@ export async function runNativeMrAiReviewJourney({dom,click,typeText,actualKey,u
  await safeClick(name);await typeText(PROMPT_NAME);await until(async()=>(await visible(name))?.value===PROMPT_NAME,"exact prompt name");await safeClick(promptField);await typeText(PROMPT);await until(async()=>(await visible(promptField))?.value===PROMPT,"exact editable prompt");
  const p=reviewPlan(comparison,"prompt");installPlan(reviewFixture,p);await textBtn(".review-center-quick","Run prompt");const promptLive=await prove(p);const row=await finish(p,promptLive);const second=validateReviewRecord(comparison,p,row);assert.notEqual(first.id,second.id);
  await until(()=>text("Fixture native prompt result"),"actual prompt result");assert.equal(reviewRecords(root).rows.filter(r=>r.phase!=="error").length,2);await record(2,{review:second,priorReviewId:first.id,receipt:receipts[p.tag]});
+ await dismissCompletedReviewPrompt({dom,textBtn,until,verifyPrivate:async()=>{
+   assert.ok(await active());assert.ok(await text("Fixture native prompt result"));
+   assert.deepEqual(writes(),[]);assert.deepEqual(before,comparison.snapshot());
+   const rows=reviewRecords(root).rows.filter(r=>r.phase!=="error");
+   assert.equal(rows.length,2);
+   assert.deepEqual(validateReviewRecord(comparison,p,rows.find(r=>r.id===second.id)),second);
+   assert.deepEqual(validateReviewRecord(comparison,skill,rows.find(r=>r.id===first.id)),first);
+ }});
+ await screenshot("forge-ai-review-editor-dismissed.png");
  await textBtn(".review-center-advanced","Post as comment");await until(()=>dom('const n=document.querySelector("[role=dialog]");return !!n&&n.innerText.includes("Post review with live references?")&&n.innerText.includes("!272");'),"actual reference confirmation");
  assert.deepEqual(writes(),[]);await textBtn('[role="dialog"]',"Cancel");await until(()=>dom('return !document.querySelector("[role=dialog]")'),"actual confirmation cancelled");assert.deepEqual(writes(),[]);
  await textBtn(".review-center-advanced","Post as comment");await until(()=>dom('const n=document.querySelector("[role=dialog]");return !!n&&n.innerText.includes("Post review with live references?")&&n.innerText.includes("!272");'),"actual confirmation reopened");

@@ -233,30 +233,39 @@ export async function revealDiagnosticAbout({dom,until,guard,wheel}){
 export const DIAGNOSTIC_RAIL_FOCUS=`const rail=document.querySelector('nav[aria-label="Settings sections"]');
   const focused=document.activeElement;
   const buttons=rail?[...rail.querySelectorAll('button[data-rail-item]')].filter(n=>!n.disabled&&n.getClientRects().length>0):[];
-  return {focused:document.hasFocus()&&buttons.includes(focused)?focused.getAttribute('data-rail-item'):null,items:buttons.map(n=>n.getAttribute('data-rail-item'))};`;
-// #76 actual embedded Mac wheel returned without scroll progress. Diagnostics
-// tests report export, not wheel behavior; use real native Tab from a known
-// rail control and require every actual focus traversal and final visible hit.
-export async function revealDiagnosticAboutByTab({dom,until,guard,click,tab}){
+  const id=n=>n.getAttribute('data-rail-item');
+  return {focused:document.hasFocus()&&buttons.includes(focused)?id(focused):null,items:buttons.map(id),active:buttons.filter(n=>n.getAttribute('aria-current')==='page').map(id),tabbable:buttons.filter(n=>n.tabIndex===0).map(id)};`;
+// #85 actual Windows embedded wheel never moved the Settings rail, and
+// actual Mac native Tab left the rail before Appearance. The released
+// NavRail explicitly has roving tabindex: ArrowDown changes the selected
+// item, focus and nearest scroll position; Tab is intentionally rail exit.
+// Use only this supported user interaction on both native desktop platforms.
+export async function revealDiagnosticAboutByArrow({dom,until,guard,click,arrow,observe=()=>{}}){
   const initial=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);
+  observe({phase:"initial-hit",value:initial});
   if(initial?.ready)return;
   assert.ok(initial?.canScrollDown,"About must be a real clipped rail item");
   guard();await click('css selector','nav[aria-label="Settings sections"] button[data-rail-item="general"]');
+  const selected=(v,id)=>v?.focused===id&&JSON.stringify(v.active)===JSON.stringify([id])&&JSON.stringify(v.tabbable)===JSON.stringify([id]);
   let current=await until(async()=>{
     const v=await dom(DIAGNOSTIC_RAIL_FOCUS);
-    return v?.focused==="general"&&v;
-  },"actual General rail focus");
+    observe({phase:"focus-selection",expected:"general",value:v});
+    return selected(v,"general")&&v;
+  },"actual General selected and focused rail item");
   const items=current.items;
   assert.ok(Array.isArray(items)&&items.length<=32&&new Set(items).size===items.length&&items[0]==="general"&&items.includes("about"),"unexpected rail traversal");
   for(let i=1;i<=items.indexOf("about");i++){
-    guard();await tab();
+    // One fixed real key from the preceding observed active/focused control,
+    // never a synthetic DOM focus/scroll/click or input into another surface.
+    guard();await arrow();
     current=await until(async()=>{
       const v=await dom(DIAGNOSTIC_RAIL_FOCUS);
-      return v?.focused===items[i]&&JSON.stringify(v.items)===JSON.stringify(items)&&v;
-    },"actual next focused rail item "+items[i]);
+      observe({phase:"focus-selection",expected:items[i],value:v});
+      return selected(v,items[i])&&JSON.stringify(v.items)===JSON.stringify(items)&&v;
+    },"actual next selected and focused rail item "+items[i]);
   }
   assert.equal(current.focused,"about");
-  await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);return v?.ready&&v;},"actual visible About hit after keyboard traversal");
+  await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);observe({phase:"final-hit",value:v});return v?.ready&&v;},"actual visible About hit after keyboard traversal");
 }
 function actualRailWheel(x,y){
   const run=(...args)=>{
@@ -327,17 +336,25 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       }
       await until(settingsActive,'real Settings tab active');
     }
-    if(process.platform==="darwin"){
-      await revealDiagnosticAboutByTab({dom,until,guard:fixture.guard,click,tab:()=>{
-        nativeSettings??=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
-        const proof=nativeSettings("diagnostic-rail-tab");
-        assert.equal(proof.operation,"fixed native diagnostic rail Tab");
-      }});
-    }else await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:desktop?async(x,y)=>{
-      assert.equal(await dom('return document.hasFocus()'),true);
-      await api('POST','/actions',{actions:[{type:'wheel',id:'settings-rail-wheel',actions:[{type:'scroll',origin:'viewport',x,y,deltaX:0,deltaY:120,duration:150}]}]});
-      await api('DELETE','/actions');
-    }:actualRailWheel});
+    if(desktop){
+      const trace=[];
+      const observe=v=>{if(trace.length>=300)trace.shift();trace.push(v);};
+      try{
+        await revealDiagnosticAboutByArrow({dom,until,guard:fixture.guard,click,observe,arrow:()=>{
+          nativeSettings??=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+          const proof=nativeSettings("diagnostic-rail-down");
+          assert.equal(proof.operation,"fixed native diagnostic rail ArrowDown");
+          observe({phase:"native-key",proof});
+        }});
+      }finally{
+        // Actual read-only diagnostics of the dedicated synthetic Settings
+        // navigation only; never report/store diagnostic text or canary here.
+        const out=realpathSync(process.env.GE_E2E_OUTPUT_DIR);
+        const runner=realpathSync(process.env.RUNNER_TEMP);
+        assert.ok(path.relative(runner,out)&&!path.relative(runner,out).startsWith("..")&&!path.isAbsolute(path.relative(runner,out)),"wrong private evidence output");
+        writeFileSync(path.join(out,"diagnostic-rail-proof.json"),JSON.stringify(trace,null,2)+"\n",{flag:"wx"});
+      }
+    }else await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:actualRailWheel});
     await click('css selector',DIAGNOSTIC_ABOUT);
     await until(()=>dom('return document.querySelector('+JSON.stringify(DIAGNOSTIC_ABOUT)+')?.getAttribute("aria-current")==="page"'),'actual About section selected');
     await until(()=>dom('return [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Generate log report"&&!b.disabled)'),'actual diagnostics section');

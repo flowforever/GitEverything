@@ -87,6 +87,10 @@ jobs:
           - scenario: forge-gui-mr-local
           - scenario: forge-gui-mr-local-ambiguous
           - scenario: forge-gui-mr-chat
+          - scenario: history-metadata
+          - scenario: forge-gui-queues
+          # Real WebKit driver emitted opposite direction packets; preserve gap, no blind rerun.
+          - scenario: forge-gui-edge
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -356,6 +360,9 @@ jobs:
           - scenario: core
           - scenario: desktop-branch-history
           - scenario: desktop-worktree-cross-repo
+          # Actual supported input/foreground evidence unavailable; preserve unverified gaps.
+          - scenario: desktop-global-worktrees
+          - scenario: desktop-stash-complete
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}

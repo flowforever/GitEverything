@@ -214,13 +214,21 @@ test('Windows diagnostic owner setup only selects existing own token user for fr
  assert.match(run,/Restore-HostedDiagnosticOwner \$diagnosticToken/);
 });
 
-import {revealDiagnosticAboutByTab,DIAGNOSTIC_RAIL_FOCUS} from './e2e-native-diagnostics-privacy.mjs';
-test("Mac actual Tab route requires every exact focused rail item before About hit",async()=>{
+import {revealDiagnosticAboutByArrow,DIAGNOSTIC_RAIL_FOCUS} from './e2e-native-diagnostics-privacy.mjs';
+import {verifyFixedDesktopInputProof} from './e2e-native-desktop-fixed-input.mjs';
+test("desktop ArrowDown route requires every exact selected and focused rail item before About hit",async()=>{
  const items=["general","appearance","about"];let step=0,calls=[];
- const opts={dom:async s=>s===DIAGNOSTIC_RAIL_FOCUS?{items,focused:items[step]}:{ready:step===2,canScrollDown:step<2},
+ const opts={dom:async s=>s===DIAGNOSTIC_RAIL_FOCUS?{items,focused:items[step],active:[items[step]],tabbable:[items[step]]}:{ready:step===2,canScrollDown:step<2},
   until:async f=>{for(let i=0;i<4;i++){const result=await f();if(result)return result;}throw Error("no exact observation");},
-  guard:()=>calls.push("guard"),click:async(...args)=>calls.push(args),tab:async()=>{calls.push("tab");step++;}};
- await revealDiagnosticAboutByTab(opts);assert.equal(step,2);assert.equal(calls.filter(c=>c==="tab").length,2);
- step=0;await assert.rejects(revealDiagnosticAboutByTab({...opts,tab:async()=>{step+=2;}}),/no exact observation/);
- step=0;await assert.rejects(revealDiagnosticAboutByTab({...opts,tab:async()=>{}}),/no exact observation/);
+  guard:()=>calls.push("guard"),click:async(...args)=>calls.push(args),arrow:async()=>{calls.push("arrow");step++;}};
+ await revealDiagnosticAboutByArrow(opts);assert.equal(step,2);assert.equal(calls.filter(c=>c==="arrow").length,2);
+ step=0;await assert.rejects(revealDiagnosticAboutByArrow({...opts,arrow:async()=>{step+=2;}}),/no exact observation/);
+ step=0;await assert.rejects(revealDiagnosticAboutByArrow({...opts,arrow:async()=>{}}),/no exact observation/);
+ step=0;await assert.rejects(revealDiagnosticAboutByArrow({...opts,dom:async s=>s===DIAGNOSTIC_RAIL_FOCUS?{items,focused:items[step],active:["general"],tabbable:["general"]}:{ready:false,canScrollDown:true}}),/no exact observation/);
+ step=0;await assert.rejects(revealDiagnosticAboutByArrow({...opts,dom:async s=>s===DIAGNOSTIC_RAIL_FOCUS?{items:step===0?items:["general","appearance","unexpected","about"],focused:items[step],active:[items[step]],tabbable:[items[step]]}:{ready:false,canScrollDown:true}}),/no exact observation/);
+});
+test("fixed desktop diagnostic ArrowDown proof fails closed wrong mode or stale target",()=>{
+ const proof={pid:123,operation:"fixed native diagnostic rail ArrowDown",keys:["Down"],...(process.platform==="win32"?{hwnd:321,focusForced:false}:{windowID:321,globalInputPosted:false,permissionsChanged:false})};
+ verifyFixedDesktopInputProof(proof,123,"desktop-diagnostics","diagnostic-rail-down");
+ for(const [p,pid,scenario,mode] of [[proof,456,"desktop-diagnostics","diagnostic-rail-down"],[proof,123,"desktop-diagnostics","diagnostic-rail-tab"],[proof,123,"desktop-global-worktrees","diagnostic-rail-down"],[{...proof,keys:["Tab"]},123,"desktop-diagnostics","diagnostic-rail-down"]])assert.throws(()=>verifyFixedDesktopInputProof(p,pid,scenario,mode));
 });

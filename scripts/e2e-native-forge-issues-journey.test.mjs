@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {ISSUE_MARKERS,verifyIssueEvidence} from './e2e-native-forge-issues-journey.mjs';
+import {ISSUE_MARKERS,ISSUE_NEW_TRIGGER,verifyIssueEvidence} from './e2e-native-forge-issues-journey.mjs';
 import {GL} from './e2e-native-forge-fixture.mjs';
 test('native issue proof exact matching read, one explicit synthetic create and untouched Git',()=>{
  const route='/api/v4/projects/team%2Fproject/issues';
@@ -13,4 +13,8 @@ test('native issue proof exact matching read, one explicit synthetic create and 
  }
  assert.throws(()=>verifyIssueEvidence(checks.slice(1),journal,git,git));
  assert.throws(()=>verifyIssueEvidence(checks,journal,git,{head:'changed'}));
+});
+
+test('native exact New menu uses source-owned dropdown trigger with full or compact label',()=>{
+ assert.equal(ISSUE_NEW_TRIGGER,'//button[(normalize-space(.)="New" or @aria-label="New") and @data-slot="dropdown-menu-trigger"]');
 });

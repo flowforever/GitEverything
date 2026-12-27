@@ -2,7 +2,7 @@
 // and immutable comparison. Fail closed if WebDriver multi-window unsupported.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readlinkSync} from 'node:fs';
+import {lstatSync,readlinkSync} from 'node:fs';
 import {MR_ID,openNativePrivateComment} from './e2e-native-forge-mr-journey.mjs';
 export function newExactHandle(before,after){
  if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
@@ -16,13 +16,36 @@ function xd(...args){const r=spawnSync('/usr/bin/xdotool',args,{encoding:'utf8',
 export function exactNewForeground(main,current,title){
  return current?.pid===main.pid&&typeof current.win==='string'&&/^\d+$/.test(current.win)&&current.win!==main.win&&title==='Synthetic change 4';
 }
+export function exactDetachedCandidate(main,candidates){
+ const matching=candidates.filter(c=>exactNewForeground(main,c,c.title)&&c.owned===true);
+ assert.ok(matching.length<=1,'ambiguous same-process exact detached MR X11 windows');
+ return matching[0]??null;
+}
+function sameIsolatedExecutable(pid,app){
+ return /^\d+$/.test(pid)&&readlinkSync('/proc/'+pid+'/exe')===app&&
+   readlinkSync('/proc/'+pid+'/ns/net')===readlinkSync('/proc/self/ns/net')&&
+   readlinkSync('/proc/'+pid+'/ns/mnt')===readlinkSync('/proc/self/ns/mnt')&&
+   lstatSync('/proc/'+pid).uid===process.getuid();
+}
+function ownedVisibleWindows(main,app){
+ const r=spawnSync('/usr/bin/xdotool',['search','--onlyvisible','--pid',main.pid],{encoding:'utf8',timeout:10000});
+ if(r.status===1&&!r.stdout.trim())return [];
+ assert.equal(r.status,0,'actual visible native window enumeration failed');
+ const ids=r.stdout.trim().split(/\s+/).filter(Boolean);
+ assert.ok(ids.length<=32&&new Set(ids).size===ids.length);
+ return ids.map(win=>{
+   assert.match(win,/^\d+$/);
+   const pid=xd('getwindowpid',win),title=xd('getwindowname',win);
+   return {win,pid,title,owned:pid===main.pid&&sameIsolatedExecutable(pid,app)};
+ });
+}
 export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
  const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock='button[aria-label="Move to Main Window"]';
  const nav=t=>'//nav[@aria-label="Review sections"]//button[starts-with(normalize-space(.),'+JSON.stringify(t)+')]';
  const foreground=()=>{
    const win=xd('getactivewindow'),pid=xd('getwindowpid',win);
-   assert.equal(readlinkSync('/proc/'+pid+'/exe'),app,'not actual frozen application window');return {win,pid};
+   assert.ok(sameIsolatedExecutable(pid,app),'not actual frozen application window');return {win,pid};
  };
  const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length};',[composer,comparison.sourceBranch,dock,tab]);
  await click('xpath',nav('Conversation'));
@@ -36,9 +59,26 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
  const second=await until(async()=>newExactHandle(handles,await api('GET','/window/handles')),'actual unique detached MR window handle');
  await api('POST','/window',{handle:second});
+ // WebDriver switched to the actual second handle in #85, whose raw
+ // screenshot already showed the detached draft and dock action. Switching
+ // a browsing context need not activate its X11 window. Explicitly select
+ // the unique owned exact title window (normal OS focus action), never
+ // change DOM focus or weaken the distinct XID / draft / title assertions.
+ let previousDiagnostic='';
  const detached=await until(async()=>{
+   const candidates=ownedVisibleWindows(mainWindow,app);
+   const exact=exactDetachedCandidate(mainWindow,candidates);
+   const observed=await surface();
+   const diagnostic=JSON.stringify({windows:candidates,expectedHandle:second,
+     actualHandle:await api('GET','/window'),focus:observed.focused,
+     title:observed.title,branch:observed.branch,draftMatches:observed.draft===DRAFT,
+     dock:observed.dock,tabs:observed.tabs});
+   if(diagnostic!==previousDiagnostic){console.log('Native MR detach observation '+diagnostic);previousDiagnostic=diagnostic;}
+   if(!exact)return null;
+   assert.equal(await api('GET','/window'),second,'unexpected WebDriver window switched');
+   if(xd('getactivewindow')!==exact.win)xd('windowactivate','--sync',exact.win);
    const current=foreground();
-   if(!exactNewForeground(mainWindow,current,xd('getwindowname',current.win)))return null;
+   if(!exactNewForeground(mainWindow,current,xd('getwindowname',current.win))||current.win!==exact.win)return null;
    return await exactDetachedSurface(await surface(),true)?current:null;
  },'actual detached MR distinct same-process focused window with exact loaded private draft');
  assert.notEqual(detached.win,mainWindow.win);assert.equal(detached.pid,mainWindow.pid);

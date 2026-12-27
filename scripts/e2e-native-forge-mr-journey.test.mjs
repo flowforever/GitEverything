@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText} from './e2e-native-forge-mr-journey.mjs';
+import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText,revealNativeOwnNoteAction,EXACT_OWN_NOTE_ACTION} from './e2e-native-forge-mr-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {GL} from './e2e-native-forge-fixture.mjs';
 test('real fixture Git base/head and private seed point only to exact matching checkout, never seed outcome',()=>{
@@ -54,4 +54,17 @@ test('native text guard refuses truncated, unfocused or ambiguous input before a
  await replaceExactNativeText(deps,'textarea','Synthetic signed review note');
  assert.deepEqual(calls,[['css selector','textarea'],'Synthetic signed review note']);
  good=false;await assert.rejects(replaceExactNativeText(deps,'textarea','Synthetic signed review note'));
+});
+
+test('posted own note reveal uses only actual visible jump and exact guarded action',async()=>{
+ const seen=[];
+ for(const present of [true,false]){
+  seen.length=0;
+  await revealNativeOwnNoteAction({dom:async(script,args)=>{
+   assert.deepEqual(args,['button[aria-label="Jump to bottom"]']);
+   assert.ok(script.includes('getClientRects'));return present;
+  },click:async(...args)=>seen.push(args)});
+  assert.deepEqual(seen,[...(present?[['css selector','button[aria-label="Jump to bottom"]']]:[]),['xpath',EXACT_OWN_NOTE_ACTION]]);
+  assert.ok(EXACT_OWN_NOTE_ACTION.includes('Synthetic signed review note')&&EXACT_OWN_NOTE_ACTION.includes('Comment actions'));
+ }
 });

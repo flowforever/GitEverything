@@ -122,6 +122,11 @@ export function exactDefaultSelection(rows, repoPaths, expected) {
     rows.filter((x) => repoPaths.includes(x.path)).length === repoPaths.length
   );
 }
+// XPath role is a string literal (not a child node-set). Native #85 showed
+// the exact visible menu label, but the unquoted role could never match it.
+export const repositoryIdentityMenuSelector = (label) =>
+  '//*[@role="menuitem" and normalize-space(.)=' + JSON.stringify(label) + "]";
+
 export async function testNativeRepoIdentity({
   api,
   dom,
@@ -149,7 +154,7 @@ export async function testNativeRepoIdentity({
   const menu = (s) =>
     css(
       "xpath",
-      "//*[@role=menuitem and normalize-space(.)=" + JSON.stringify(s) + "]",
+      repositoryIdentityMenuSelector(s),
     );
   const profile = safeProfile(
     realpathSync(process.env.GE_NATIVE_DIR),

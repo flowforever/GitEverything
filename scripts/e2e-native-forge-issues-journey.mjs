@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import {GL} from './e2e-native-forge-fixture.mjs';
 import {replaceExactNativeText} from './e2e-native-forge-mr-journey.mjs';
 const ISSUE='https://'+GL+'/team/project/-/issues/2';
+// Source ConversationListPanel renders an actual DropdownMenuTrigger Button
+// with exact text New or its compact aria-label. #85 observed the visible
+// button after exact repo/issue route; aria-haspopup="menu" was not reliable.
+// Click still requires one foreground hit target and the exact GitLab menu item.
+export const ISSUE_NEW_TRIGGER='//button[(normalize-space(.)="New" or @aria-label="New") and @data-slot="dropdown-menu-trigger"]';
 export const ISSUE_MARKERS=[
  'actual My Work exact Issue routes to matching native Repo tab and remote detail',
  'actual Repo issue create dialog Cancel creates nothing',
@@ -45,7 +50,7 @@ export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until
  await until(async()=>await text('Synthetic exact issue detail 2')&&await text('Synthetic issue note 2'),'actual remote exact issue detail and note');
  await record(0,{repoTab,issue:ISSUE});
  const openCreate=async()=>{
-  await click('xpath','//button[@aria-haspopup="menu" and (normalize-space(.)="New" or @aria-label="New")]');
+  await click('xpath',ISSUE_NEW_TRIGGER);
   await click('xpath','//*[@role="menuitem" and normalize-space(.)="Issue on GitLab…"]');
   await until(()=>visible('[role="dialog"] input[placeholder="Summarize the issue"]'),'actual remote Issue create dialog');
   await replaceExactNativeText({dom,click,typeText,until},'[role="dialog"] input[placeholder="Summarize the issue"]','Synthetic native issue');

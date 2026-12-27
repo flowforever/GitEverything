@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {newExactHandle,exactDetachedSurface,exactNewForeground} from './e2e-native-forge-mr-detach.mjs';
+import {newExactHandle,exactDetachedSurface,exactNewForeground,exactDetachedCandidate} from './e2e-native-forge-mr-detach.mjs';
 test('native MR detach proof requires exact single new handle, no ambiguity',()=>{
  assert.equal(newExactHandle(['main'],['main','detached']),'detached');
  for(const h of [['main'],['other','detached'],['main','detached','foreign'],['main','main']])assert.equal(newExactHandle(['main'],h),null);
@@ -16,4 +16,12 @@ test('detached foreground is a distinct same-process exact title XID, not just a
  for(const [current,title] of [[main,'Synthetic change 4'],[{...detached,pid:'124'},'Synthetic change 4'],[detached,'Other window'],[{...detached,win:'anything'},'Synthetic change 4']]){
   assert.equal(exactNewForeground(main,current,title),false);
  }
+});
+
+test('native OS activation target is one exact title distinct XID of the same isolated process',()=>{
+ const main={win:'4194307',pid:'123'},target={win:'6291457',pid:'123',title:'Synthetic change 4',owned:true};
+ assert.equal(exactDetachedCandidate(main,[{...main,title:'Synthetic change 4',owned:true},target]),target);
+ for(const bad of [{...target,owned:false},{...target,pid:'321'},{...target,title:'Other window'},{...target,win:'bad'}])
+  assert.equal(exactDetachedCandidate(main,[bad]),null);
+ assert.throws(()=>exactDetachedCandidate(main,[target,{...target,win:'6291458'}]),/ambiguous/);
 });

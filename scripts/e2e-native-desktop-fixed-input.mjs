@@ -10,12 +10,12 @@ export function fixedDesktopInputOperation(scenario) {
 export function verifyFixedDesktopInputProof(proof,pid,scenario,mode) {
   assert.ok(Number.isInteger(pid)&&pid>0);
   assert.equal(proof.pid,pid);
-  const rail=mode==="diagnostic-rail-tab";
-  assert.ok(mode===undefined||(rail&&scenario==="desktop-diagnostics"&&process.platform!=="win32"));
-  assert.equal(proof.operation,rail?"fixed native diagnostic rail Tab":fixedDesktopInputOperation(scenario));
+  const rail=mode==="diagnostic-rail-down";
+  assert.ok(mode===undefined||(rail&&scenario==="desktop-diagnostics"));
+  assert.equal(proof.operation,rail?"fixed native diagnostic rail ArrowDown":fixedDesktopInputOperation(scenario));
   if(process.platform==="win32"){assert.ok(Number.isInteger(proof.hwnd)&&proof.hwnd>0);assert.equal(proof.focusForced,false);}
   else {assert.ok(Number.isInteger(proof.windowID)&&proof.windowID>0);assert.equal(proof.globalInputPosted,false);assert.equal(proof.permissionsChanged,false);}
-  if(rail)assert.deepEqual(proof.keys,["Tab"]);
+  if(rail)assert.deepEqual(proof.keys,["Down"]);
   else if(scenario==="desktop-global-worktrees")assert.deepEqual(proof.keys,["Down","Enter"]);
   else assert.deepEqual(proof.keys,process.platform==="win32"?["Ctrl+,"]:["Cmd+,"]);
 }
@@ -35,14 +35,17 @@ export function prepareDesktopFixedInput(root,scenario) {
     assert.equal(r.status,0,r.stderr||String(r.error));const proof=JSON.parse(r.stdout.trim());
     verifyFixedDesktopInputProof(proof,pid,scenario,mode);return proof;
   };
-  if(process.platform==="win32")return ()=>invoke("pwsh",["-NoProfile","-NonInteractive","-STA","-File","test/e2e/native/windows-fixed-keys.ps1"]);
+  if(process.platform==="win32")return mode=>{
+    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-down"),"unapproved native input mode");
+    return invoke("pwsh",["-NoProfile","-NonInteractive","-STA","-File","test/e2e/native/windows-fixed-keys.ps1",...(mode?[mode]:[])],mode);
+  };
   const binary=path.join(root,"native-fixed-keys");
   try{lstatSync(binary);assert.fail("Refusing preexisting native key helper")}catch(e){if(e.code!=="ENOENT")throw e}
   const compile=spawnSync("/usr/bin/xcrun",["swiftc","test/e2e/native/macos-fixed-keys.swift","-o",binary],{encoding:"utf8",timeout:120000});
   assert.equal(compile.status,0,compile.stderr||String(compile.error));
   assert.equal(realpathSync(binary),binary);const st=lstatSync(binary);assert.ok(st.isFile()&&!st.isSymbolicLink());
   return mode=>{
-    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-tab"),"unapproved native input mode");
+    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-down"),"unapproved native input mode");
     return invoke(binary,mode?[mode]:[],mode);
   };
 }
