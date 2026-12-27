@@ -52,6 +52,36 @@ function Run-Installer([string]$exe,[string[]]$arguments){$p=Start-Process -File
 function Add-StartupSample($trace,$sample){
  if($null -ne $trace -and $trace.samples.Count -lt 200){$trace.samples.Add($sample)}
 }
+# #107: retained restart PID 4892 was alive at 7ms, but Process.Path was
+# still null. A startup-only metadata read may settle; never substitute a
+# different process, accept a different path, or wait after losing identity.
+function Get-StartupPathDecision([bool]$exited,[string]$actual,[string]$expected,[bool]$verified,[int]$missingReads,[long]$elapsedMs){
+ if($exited){return 'exit'}
+ if(![string]::IsNullOrEmpty($actual) -and $actual -ine $expected){return 'wrong-path'}
+ if($missingReads -gt 0 -and $elapsedMs -ge 2000){return 'expired'}
+ if($actual -ieq $expected){return 'verified'}
+ if($verified){return 'lost-path'}
+ if($missingReads -ge 7 -or $elapsedMs -ge 2000){return 'expired'}
+ return 'wait'
+}
+# Real PowerShell transition self-check before launching either fixture app;
+# local source guards also require this table and exact no-UI wait branch.
+function Assert-StartupPathTransitions {
+ $expected='C:\synthetic\preview.exe'
+ $cases=@(
+  @{a=@($false,'',$expected,$false,0,7);want='wait'},
+  @{a=@($false,$expected,$expected,$false,1,260);want='verified'},
+  @{a=@($false,$expected,$expected,$false,7,1999);want='verified'},
+  @{a=@($false,'',$expected,$false,7,1750);want='expired'},
+  @{a=@($false,'',$expected,$false,1,2000);want='expired'},
+  @{a=@($false,$expected,$expected,$false,1,2000);want='expired'},
+  @{a=@($false,'C:\synthetic\other.exe',$expected,$false,0,1);want='wrong-path'},
+  @{a=@($true,'',$expected,$false,0,1);want='exit'},
+  @{a=@($false,'',$expected,$true,0,1);want='lost-path'}
+ )
+ foreach($case in $cases){$arguments=$case.a;if((Get-StartupPathDecision @arguments) -cne $case.want){throw 'Startup path transition guard failed'}}
+}
+Assert-StartupPathTransitions
 function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false,$trace=$null){
  if($null -eq $trace){
   # All preexisting stable/ordinary window callers keep the exact guard.
@@ -60,17 +90,37 @@ function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false,$
   throw 'Exact visible owned application window unavailable'
  }
  $end=(Get-Date).AddSeconds(45)
+ # Only the exact first traced process metadata lookup may wait. Re-entering
+ # this function for foreground checks must not reopen the grace window.
+ $pathClock=[Diagnostics.Stopwatch]::StartNew()
+ $missingReads=0;$pathVerified=($trace.pathVerified -eq $true);$retainedPid=$p.Id
  do{
+  if($missingReads -gt 0 -and $pathClock.ElapsedMilliseconds -ge 2000){$trace.pathResolutionOutcome='expired';throw 'Exact app process path unavailable within startup bound'}
   $sample=@{time=[DateTime]::UtcNow.ToString('o');phase=if($foreground){'foreground'}else{'visible'};pid=$p.Id;expectedPath=$exe}
   try {
-   $p.Refresh();$sample.hasExited=$p.HasExited
+   $p.Refresh();if($p.Id -ne $retainedPid){throw 'Exact app process lost'};$sample.hasExited=$p.HasExited
    if($sample.hasExited){
     try{$sample.exitCode=$p.ExitCode;$sample.exitHex=('0x{0:X8}' -f $p.ExitCode)}catch{$sample.exitCodeError=$_.Exception.GetType().FullName}
     Add-StartupSample $trace $sample;throw 'Exact app process lost'
    }
    try{$actualPath=$p.Path;$sample.pathMatches=($actualPath -ieq $exe);$sample.pathAvailable=![string]::IsNullOrEmpty($actualPath)}
    catch{$sample.pathError=$_.Exception.GetType().FullName;Add-StartupSample $trace $sample;throw}
-   if($actualPath -ine $exe){Add-StartupSample $trace $sample;throw 'Exact app process lost'}
+   $elapsed=$pathClock.ElapsedMilliseconds
+   $decision=Get-StartupPathDecision $sample.hasExited $actualPath $exe $pathVerified $missingReads $elapsed
+   $sample.pathResolution=$decision;$sample.pathWaitElapsedMs=$elapsed;$sample.pathMissingReads=$missingReads
+   if($decision -ceq 'wait'){
+    $missingReads++;Add-StartupSample $trace $sample
+    $remaining=2000-$pathClock.ElapsedMilliseconds
+    if($remaining -le 0){$trace.pathResolutionOutcome='expired';throw 'Exact app process path unavailable within startup bound'}
+    Start-Sleep -Milliseconds ([Math]::Min(250,$remaining))
+    continue
+   }
+   if($decision -cne 'verified'){
+    Add-StartupSample $trace $sample;$trace.pathResolutionOutcome=$decision
+    if($decision -ceq 'expired'){throw 'Exact app process path unavailable within startup bound'}
+    throw 'Exact app process lost'
+   }
+   $pathVerified=$true;$trace.pathVerified=$true;$trace.pathResolutionOutcome='verified';$missingReads=0
    $h=$p.MainWindowHandle;$sample.hwnd=$h.ToInt64()
    if($h -ne 0){
     $sample.owner=[PreviewCoexistWindow]::Owner($h);$sample.visible=[PreviewCoexistWindow]::IsWindowVisible($h)

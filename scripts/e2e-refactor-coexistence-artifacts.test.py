@@ -82,7 +82,7 @@ class Guards(unittest.TestCase):
         script=Path(__file__).with_name("e2e-refactor-coexistence-windows.ps1").read_text()
         guard=script.split("function Actual-Window(",1)[1].split("function Activate(",1)[0]
         self.assertIn("if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app process lost'}",guard)
-        self.assertIn("if($actualPath -ine $exe){Add-StartupSample $trace $sample;throw 'Exact app process lost'}",guard)
+        self.assertIn("if($decision -cne 'verified')",guard)
         self.assertIn("throw 'Exact visible owned application window unavailable'",guard)
         self.assertIn("$sample.owner -eq $p.Id -and $sample.visible -and $sample.titleMatches",guard)
         diagnostic=script.split("function Write-PreviewStartupTrace(",1)[1].split("function Owners(",1)[0]
@@ -94,4 +94,26 @@ class Guards(unittest.TestCase):
         self.assertEqual(script.count("Start-Process -FilePath $pbin -PassThru"),2)
         self.assertIn("New-PreviewStartupTrace 'first'",script)
         self.assertIn("New-PreviewStartupTrace 'restart'",script)
+    def test_startup_path_grace_only_before_identity_and_without_ui_or_new_launch(self):
+        script=Path(__file__).with_name("e2e-refactor-coexistence-windows.ps1").read_text()
+        decide=script.split("function Get-StartupPathDecision(",1)[1].split("function Assert-StartupPathTransitions",1)[0]
+        # Ordering matters: exit and wrong paths are never treated as wait;
+        # late exact path cannot pass the elapsed bound, nor rediscover lost
+        # identity later in a previously verified process.
+        positions=[decide.index(x) for x in ("if($exited)","-and $actual -ine $expected","$missingReads -gt 0 -and $elapsedMs -ge 2000","if($actual -ieq $expected)","if($verified)","$missingReads -ge 7","return 'wait'")]
+        self.assertEqual(positions,sorted(positions))
+        self.assertIn("Assert-StartupPathTransitions\nfunction Actual-Window",script)
+        for outcome in ("wait","verified","expired","wrong-path","exit","lost-path"):
+            self.assertIn("want='"+outcome+"'",script)
+        guard=script.split("function Actual-Window(",1)[1].split("function Activate(",1)[0]
+        wait=guard.split("if($decision -ceq 'wait'){",1)[1].split("if($decision -cne 'verified')",1)[0]
+        self.assertIn("$missingReads++;Add-StartupSample",wait)
+        self.assertIn("[Math]::Min(250,$remaining)",wait)
+        self.assertIn("continue",wait)
+        for forbidden in ("MainWindowHandle","SetForegroundWindow","Start-Process","SendKeys","Activate","Owners"):
+            self.assertNotIn(forbidden,wait)
+        self.assertIn("$p.Id -ne $retainedPid",guard)
+        self.assertIn("$pathVerified=($trace.pathVerified -eq $true)",guard)
+        self.assertLess(guard.index("$decision=Get-StartupPathDecision"),guard.index("$h=$p.MainWindowHandle;$sample.hwnd"))
+        self.assertEqual(script.count("Start-Process -FilePath $pbin -PassThru"),2)
 if __name__=='__main__':unittest.main()
