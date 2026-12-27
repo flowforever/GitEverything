@@ -14,6 +14,7 @@ import { createNativeClick } from "./e2e-native-click.mjs";
 import { fixtureSnapshot } from "./e2e-native-git-gap-fixtures.mjs";
 import { assertHookSilent } from "./e2e-native-agent-progress.mjs";
 import { assertFollowHookConfig } from "./e2e-native-follow-hook-config.mjs";
+import {parseShellReceipt,actualBeforeSnapshot,exactScopedShellReceipt} from "./e2e-native-follow-shell-receipt.mjs";
 import { exactFollowStatus, followFiles } from "./e2e-native-worktree-follow.mjs";
 const session="00000000-0000-4000-8000-000000000093";
 const names=["io.github.flowforever.gitdesktop","com.thebguy.gitdesktop"];
@@ -173,16 +174,26 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
       cwd:repo,env:process.env,input:JSON.stringify({cwd:repo,session_id:session,tool_use_id:call,hook_event_name:event,tool_name:"Bash",tool_input:{command:"synthetic owned external fixture writer"},tool_response:{}}),encoding:"utf8",timeout:12000,maxBuffer:65536,windowsHide:true
     });assertHookSilent(result);
   };
-  const readEvents=()=>{
+  const readReceipts=()=>{
     const d=path.join(data,"events");if(!existsSync(d))return [];
     plain(d);const files=readdirSync(d).filter(n=>n.endsWith(".json"));assert.ok(files.length<=10);
-    return files.map(n=>{const p=path.join(d,n);plain(p,false);assert.ok(lstatSync(p).size<262144);return JSON.parse(readFileSync(p,"utf8")).event});
+    return files.map(n=>{assert.match(n,/^[a-f0-9]{40}\.json$/);const p=path.join(d,n);plain(p,false);assert.ok(lstatSync(p).size<262144);return parseShellReceipt(readFileSync(p,"utf8"))});
+  };
+  const readEvents=()=>readReceipts().map(x=>x.event);
+  const receiptProof=async(call,phase,expected)=>{
+    let latest=[];const matching=rows=>rows.filter(x=>x?.event?.toolUseId===call&&x.event.provider==="codex"&&x.event.sessionId===session&&typeof x.event.worktreePath==="string"&&norm(x.event.worktreePath)===norm(repo));
+    const save=()=>writeFileSync(path.join(out,"desktop-follow-shell-"+call+"-"+phase+".json"),JSON.stringify({expected,actual:matching(latest)},null,2),{flag:"wx"});
+    await until(()=>{latest=readReceipts();return exactScopedShellReceipt(latest,{repo,session,call,now:Date.now(),...expected})},"actual native "+phase+" shell receipt").catch(error=>{save();throw error});
+    save();
   };
   const edit=p=>{guard();externalFixtureEdit(repo,p);created.push(p);guard()};
   const batch=async(p,call)=>{
+    guard();const before=actualBeforeSnapshot(repo,created),since=Date.now();
     hook("PreToolUse",call);
-    await until(()=>readEvents().some(e=>e.toolUseId===call&&e.sessionId===session&&e.status==="pending"),"actual native pending shell snapshot");
-    edit(p);hook("PostToolUse",call);
+    await receiptProof(call,"before",{since,before});
+    assert.deepEqual(actualBeforeSnapshot(repo,created),before);guard();
+    edit(p);const postSince=Date.now();hook("PostToolUse",call);
+    await receiptProof(call,"after",{since:postSince,file:p});
     await until(()=>exactObservedEvent(readEvents(),call,p,repo),"real shipped hook observed exact external Git file");
     await until(()=>visible(row(p)),"actual Git watcher row "+p,35000);
   };

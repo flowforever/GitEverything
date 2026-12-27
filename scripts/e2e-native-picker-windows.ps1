@@ -32,14 +32,14 @@ if ($scanMode) {
     }
     $linked = Join-Path $chosen 'LinkedAlpha'
     $dirs += $linked
-    $gitFile = Get-Item -LiteralPath (Join-Path $linked '.git')
+    $gitFile = Get-Item -Force -LiteralPath (Join-Path $linked '.git')
     if ($gitFile.PSIsContainer -or ($gitFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Invalid linked identity fixture'}
   } else {
     $children = @('FixtureScanAlpha','FixtureScanLinked','FixtureScanBare.git','FixtureNotRepo')
     $dirs = @($chosen, (Join-Path $chosen 'FixtureScanAlpha'),(Join-Path $chosen 'FixtureScanAlpha\FixtureScanNested'),(Join-Path $chosen 'FixtureScanLinked'),(Join-Path $chosen 'FixtureScanBare.git'),(Join-Path $chosen 'FixtureNotRepo'))
   }
   foreach ($candidate in $dirs) {
-    $item = Get-Item -LiteralPath $candidate
+    $item = if ($identityScan) { Get-Item -Force -LiteralPath $candidate } else { Get-Item -LiteralPath $candidate }
     if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid exact Auto Scan seed' }
   }
   $actualChildren = @(Get-ChildItem -LiteralPath $chosen -Force | ForEach-Object Name | Sort-Object)

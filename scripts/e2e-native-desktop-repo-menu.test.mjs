@@ -29,7 +29,7 @@ test("Windows frozen menu preparation leaves completely empty profile; Mac regis
 });
 test("Windows identity scan mode limited to exact menu scenario, fixed native root with three main identities and linked negative",()=>{
  const ps=readFileSync(new URL("./e2e-native-picker-windows.ps1",import.meta.url),"utf8");
- for(const needle of ["$env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-menu' -and $scanMode -ceq 'identity'","$children = @('Alpha','Beta','Gamma','LinkedAlpha')","$gitFile = Get-Item","Unexpected Auto Scan root items","ReadFolderText","IsExactChild(dialog,button,pid,1"])assert.ok(ps.includes(needle),needle);
+ for(const needle of ["$env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-menu' -and $scanMode -ceq 'identity'","$children = @('Alpha','Beta','Gamma','LinkedAlpha')","$gitFile = Get-Item -Force -LiteralPath (Join-Path $linked '.git')","if ($identityScan) { Get-Item -Force -LiteralPath $candidate }","$gitFile.Attributes -band [IO.FileAttributes]::ReparsePoint","$item.Attributes -band [IO.FileAttributes]::ReparsePoint","Unexpected Auto Scan root items","ReadFolderText","IsExactChild(dialog,button,pid,1"])assert.ok(ps.includes(needle),needle);
  const module=readFileSync(new URL("./e2e-native-desktop-repo-menu.mjs",import.meta.url),"utf8");
  for(const needle of ["openWindowsFreshRepo",'GE_NATIVE_SCAN_PICKER_MODE:"identity"',"Available to add: 3","Add all (3)","exactMenuPaths(disk().map(x=>x.path),[repo,...paths])","assert.deepEqual(await tabs(),originalTabs)"])assert.ok(module.includes(needle),needle);
 });
