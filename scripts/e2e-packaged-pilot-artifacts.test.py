@@ -80,6 +80,15 @@ class TestPilot(unittest.TestCase):
                          ["signed-pilot-scope","signed-forge-consumer-linux"])
         self.assertIn("python -B scripts/e2e-packaged-pilot-artifacts.test.py",text)
         self.assertIn("python -B scripts/e2e-packaged-prior-reuse.test.py",text)
+        # Fresh hosted Python does not include cryptography. The preflight
+        # imports the same signature verifier as the consumer; pin and install
+        # its binary dependency before both contract checks, never skip them.
+        scope,consumer=text.split("\n  signed-forge-consumer-linux:\n",1)
+        pinned="python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
+        self.assertEqual(scope.count(pinned),1)
+        self.assertEqual(consumer.count(pinned),1)
+        self.assertLess(scope.index(pinned),scope.index("python -B scripts/e2e-packaged-pilot-artifacts.test.py"))
+        self.assertLess(scope.index(pinned),scope.index("python -B scripts/e2e-packaged-prior-reuse.test.py"))
         self.assertNotIn("upgrade-rollback",text)
         self.assertNotIn("signed-package-producer-linux:",text)
         self.assertNotIn("scripts/e2e-packaged-download.mjs",text)
