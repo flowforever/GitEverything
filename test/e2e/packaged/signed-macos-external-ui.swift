@@ -87,6 +87,12 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
     guard let windows=attr(app,kAXWindowsAttribute as String) as? [AXUIElement],windows.count==1 else {need(false,"no unique actual accessible window");exit(1)}
     var queue:[AXUIElement]=windows,seen=Set<CFHashCode>()
     var result:[(AXUIElement,CGRect,String)]=[]
+    // Actual prior global Repositories receipt was AXRadioButton. Help has
+    // another Repositories navigation button with the same title; never
+    // let this fixed global-tab locator select the Help article.
+    let repositoryTab=label=="Repositories"
+    var repositoryCandidates:[[String:Any]]=[]
+    var repositoryCandidateCount=0
     var i=0
     while i<queue.count && i<5000 {
         let node=queue[i];i+=1
@@ -114,12 +120,33 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
                 }
             }
         }
-        if matches,let box=bounds(node),rect.contains(CGPoint(x:box.midX,y:box.midY)),!guideHeading || rect.contains(box) {
-            if !press || role==kAXButtonRole as String || role==kAXRadioButtonRole as String {
-                result.append((node,box,role))
+        if matches && repositoryTab {
+            repositoryCandidateCount+=1
+            if repositoryCandidates.count<32 {
+                let b=bounds(node)
+                let visible=b.map{rect.contains($0)} ?? false
+                let candidateBounds:Any
+                if let b=b {candidateBounds=[$0.minX,$0.minY,$0.maxX,$0.maxY]} else {candidateBounds=NSNull()}
+                repositoryCandidates.append(["role":role,"bounds":candidateBounds,"fullyWithinOwnedWindow":visible,
+                    "eligibleGlobalTab":visible && role==kAXRadioButtonRole as String])
             }
         }
+        if matches,let box=bounds(node),rect.contains(CGPoint(x:box.midX,y:box.midY)),!guideHeading || rect.contains(box) {
+            let allowedRole=repositoryTab ? (role==kAXRadioButtonRole as String && rect.contains(box)) :
+                (!press || role==kAXButtonRole as String || role==kAXRadioButtonRole as String)
+            if allowedRole {result.append((node,box,role))}
+        }
         if let children=attr(node,kAXChildrenAttribute as String) as? [AXUIElement] {queue.append(contentsOf:children)}
+    }
+    if repositoryTab && (i>=5000 || result.count != 1) {
+        // Fixed label, roles and owned window geometry only; no arbitrary
+        // accessible names, contents, private data or action on ambiguity.
+        let diagnostic:[String:Any]=["operation":"exact global Repositories AXRadioButton lookup",
+            "pid":pid,"window":wid,"matchedOwnedCandidateCount":repositoryCandidateCount,
+            "candidateRoles":repositoryCandidates,"eligibleCount":result.count,"treeTraversalComplete":i<5000]
+        if let data=try? JSONSerialization.data(withJSONObject:diagnostic,options:[.sortedKeys]) {
+            FileHandle.standardError.write(data);FileHandle.standardError.write(Data([10]))
+        }
     }
     need(i<5000 && result.count==1,"exact visible accessibility match unavailable or ambiguous")
     return result[0]
