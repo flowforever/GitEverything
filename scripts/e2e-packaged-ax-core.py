@@ -177,7 +177,15 @@ def exact_sync_target(nodes,repo,action):
         if computed=="menuitem" and n.attrs.get("xml-roles")!="menuitem":continue
         if not ancestry_has(n,{"scroll pane"},{repo}):continue
         if group and not ancestry_has(n,{"grouping","group","panel","menu"},{group}):continue
-        if description is not None and n.description!=description:continue
+        if description is not None and n.description!=description:
+            # Actual #138 WebKitGTK exposes Push without aria-description.
+            # Only the exact observed scoped menu item shape may substitute;
+            # git_push independently verifies sole file-only origin/main and
+            # exactly one outgoing commit before entering this menu.
+            if not (action=="Push 1" and n.description=="" and n.role=="menu item"
+                    and n.attrs.get("tag")=="div" and n.attrs.get("keyshortcuts")=="Control+P"
+                    and ancestry_has(n,{"panel"},{"Sync"}) and n.ancestry[-2:]==(("menu","Repository tools"),("panel","Sync"))
+                    and not n.attrs.get("haspopup") and not n.attrs.get("busy")):continue
         out.append(n)
     return out
 
@@ -599,6 +607,13 @@ class CoreAX:
                   or bool(readonly_values(n)&{path,dirname,tail,"FixtureWorktree"}))][:64]
             return row_path_matches(nodes,path,"FixtureWorktree",container)
         return self._act(search,path)
+    def git_observation(self,kind,proof):
+        self.d.verify()
+        shot=self.d.screenshot("observed-"+kind)
+        with (self.d.evidence/"core-ax-unverified-git.jsonl").open("a") as output:
+            output.write(json.dumps({"kind":kind,"proof":proof,"screenshot":shot.name,
+                "screenshotSha256":self.adapter.sha(shot.read_bytes()),
+                "scope":"bounded synthetic Git observation before oracle; no verdict inferred"})+"\n")
     def git_checkpoint(self,kind,proof):
         # Independent actual Git assertions already completed; this checkpoint
         # is NOT a completed UI marker. Keep exact post-action state even if

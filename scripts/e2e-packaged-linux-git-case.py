@@ -304,6 +304,34 @@ def git_branch(ui,repo):
     ui.record("GE-GIT-003","actual released GUI same-head Bring changes switches and restores branch without losing tracked bytes or stashing",{"head":head(repo),"partialCase":True,"remainingGap":"detached checkout and overlapping branch refusal still required"})
 
 
+def origin_head_target(repo):
+    # The exact synthetic fixture can acquire an origin/HEAD symbolic alias
+    # on modern Git fetch. Never accept a direct ref or an arbitrary alias.
+    q=subprocess.run(["git","--no-optional-locks","-C",str(repo),"symbolic-ref","--quiet","refs/remotes/origin/HEAD"],capture_output=True,timeout=10)
+    require(q.returncode in (0,1),"Unable to observe exact symbolic tracking alias")
+    return q.stdout.decode().strip() if q.returncode==0 else None
+
+
+def exact_fetch_transition(before,after,old,new,before_alias,after_alias,bare_before,bare_after):
+    oldrow=f"refs/remotes/origin/main {old}"
+    newrow=f"refs/remotes/origin/main {new}"
+    rows=before["refs"].splitlines()
+    require(rows.count(oldrow)==1 and all(r.startswith(("refs/heads/main ","refs/remotes/origin/main ","refs/remotes/origin/HEAD ")) for r in rows),"Unexpected pre-Fetch refs")
+    oldalias=f"refs/remotes/origin/HEAD {old}"; newalias=f"refs/remotes/origin/HEAD {new}"
+    require(before_alias in (None,"refs/remotes/origin/main") and ((oldalias in rows)==(before_alias is not None)),"Invalid pre-Fetch symbolic alias")
+    require(after_alias in (None,"refs/remotes/origin/main") and not (before_alias and not after_alias),"Unexpected/missing symbolic tracking alias")
+    expected=[newrow if r==oldrow else newalias if r==oldalias else r for r in rows]
+    if after_alias and not before_alias:expected.append(newalias)
+    require(after=={**before,"refs":"".join(r+"\n" for r in sorted(expected))} and bare_before==bare_after,"Fetch changed local state, unexpected refs or bare remote")
+
+
+def observe_fetch(ui,kind,before,after,old,new,before_alias,after_alias,bare_before,bare_after):
+    if hasattr(ui,"git_observation"):
+        ui.git_observation(kind,{"before":before,"after":after,"oldTracking":old,"newTracking":new,
+            "beforeOriginHeadTarget":before_alias,"afterOriginHeadTarget":after_alias,
+            "bareBefore":bare_before.decode(),"bareAfter":bare_after.decode()})
+
+
 def git_sync(ui,root,repo):
     bare=exact_remote(root,repo)
     bare_before=refs(bare)
@@ -312,11 +340,13 @@ def git_sync(ui,root,repo):
     remote=head(bare)
     tracking=git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()
     require(tracking==before["head"] and remote!=tracking,"Incoming exact remote SHA not established")
+    before_alias=origin_head_target(repo)
     ui.click_text("Fetch")
     wait_for(lambda:git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==remote,"actual remote tracking Fetch")
-    after_fetch=state(repo)
-    old_ref=f"refs/remotes/origin/main {tracking}\n";new_ref=f"refs/remotes/origin/main {remote}\n"
-    require(before["refs"].count(old_ref)==1 and after_fetch=={**before,"refs":before["refs"].replace(old_ref,new_ref)} and refs(bare)==bare_before and head(bare)==remote,"Fetch overwrote local/remote state or unexpected refs")
+    after_fetch=state(repo);after_alias=origin_head_target(repo);bare_after=refs(bare)
+    observe_fetch(ui,"fetch-unverified",before,after_fetch,tracking,remote,before_alias,after_alias,bare_before,bare_after)
+    exact_fetch_transition(before,after_fetch,tracking,remote,before_alias,after_alias,bare_before,bare_after)
+    require(head(bare)==remote,"Fetch changed bare remote HEAD")
     if hasattr(ui,"git_checkpoint"):ui.git_checkpoint("fetch",{"before":before,"after":after_fetch,"bareRefs":bare_before.decode(),"remote":remote})
     ui.screenshot("actual-fetch-exact")
     ui.record("GE-GIT-002","actual released GUI Fetch advances exact isolated local file remote tracking ref without modifying local HEAD/index/bytes",{"old":tracking,"new":remote,"remote":bare.as_uri(),"partialCase":True})
@@ -530,14 +560,14 @@ def git_pull_conflict(ui,root,repo):
     before=state(repo); remote=head(bare); bare_refs=refs(bare)
     require(before["status"]=="M "+FILE and before["branch"]=="main" and not stash(repo) and remote!=before["head"],"Unexpected dirty conflict fixture")
     require(git(bare,"show","HEAD:"+FILE)==b"remote overlap\n","Remote overlap absent")
+    tracking=git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()
+    require(tracking in (before["head"],remote),"Unexpected dirty tracking revision")
+    before_alias=origin_head_target(repo)
     ui.click_text("Fetch")
     wait_for(lambda:git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==remote,"Fetch conflict tracking")
-    after=state(repo)
-    old_tracking=f"refs/remotes/origin/main {before['head']}\n"
-    # An on-open fetch may have completed before this lane began; in that case
-    # the marker still verifies actual dirty Pull cancellation, not Fetch timing.
-    expected_refs=before["refs"].replace(old_tracking.rstrip(),f"refs/remotes/origin/main {remote}")
-    require(all(after[key]==before[key] for key in ("head","branch","index","status","file","stashes")) and after["refs"]==expected_refs,"Fetch changed dirty data or unintended refs")
+    after=state(repo);after_alias=origin_head_target(repo);bare_after=refs(bare)
+    observe_fetch(ui,"dirty-fetch-unverified",before,after,tracking,remote,before_alias,after_alias,bare_refs,bare_after)
+    exact_fetch_transition(before,after,tracking,remote,before_alias,after_alias,bare_refs,bare_after)
     before=after
     ui.click_text("Pull 1")
     ui.expect_text("Stash your changes and pull?")

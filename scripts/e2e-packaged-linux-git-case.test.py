@@ -64,6 +64,24 @@ class Fixture(unittest.TestCase):
         self.assertNotEqual(case.head(bare),case.head(self.repo))
         self.assertEqual(case.git(bare,"show","HEAD:incoming.txt"),b"synthetic remote incoming\n")
         self.assertEqual(case.status(self.repo),"")
+    def test_real_git_fetch_alias_oracle_and_negative_mutations(self):
+        self.seed("GE-GIT-002")
+        bare=case.exact_remote(self.root,self.repo);before=case.state(self.repo)
+        old=case.head(self.repo);new=case.head(bare);bare_before=case.refs(bare)
+        before_alias=case.origin_head_target(self.repo)
+        # Isolated test of Git behavior only; no native UI or evidence claim.
+        case.git(self.repo,"fetch","--prune","--no-prune-tags",mutate=True)
+        after=case.state(self.repo);after_alias=case.origin_head_target(self.repo)
+        case.exact_fetch_transition(before,after,old,new,before_alias,after_alias,bare_before,case.refs(bare))
+        # Exact optional symbolic HEAD row, never a direct/misdirected ref or
+        # arbitrary changed index, branch, file, HEAD, stash or extra ref.
+        for change in ({"index":"bad"},{"head":"bad"},{"status":"M fake.txt"},{"file":"00"},{"stashes":["bad"]},{"branch":"other"},{"refs":after["refs"]+"refs/heads/other "+new+"\n"}):
+            with self.assertRaises(RuntimeError):case.exact_fetch_transition(before,{**after,**change},old,new,before_alias,after_alias,bare_before,bare_before)
+        for invalid in ("refs/remotes/origin/other","refs/heads/main"):
+            with self.assertRaises(RuntimeError):case.exact_fetch_transition(before,after,old,new,before_alias,invalid,bare_before,bare_before)
+        if after_alias:
+            with self.assertRaises(RuntimeError):case.exact_fetch_transition(before,after,old,new,before_alias,None,bare_before,bare_before)
+        with self.assertRaises(RuntimeError):case.exact_fetch_transition(before,after,old,new,before_alias,after_alias,bare_before,bare_before+b"other")
     def test_same_head_branch_dirty_seed_without_checkout_switch(self):
         self.seed("GE-GIT-003")
         self.assertEqual(case.git(self.repo,"rev-parse","refs/heads/FixtureBranch").decode().strip(),case.head(self.repo))

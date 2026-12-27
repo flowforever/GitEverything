@@ -484,6 +484,12 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(core.exact_sync_target([push],"FixtureRepo","Push 1"),[push])
         for altered in (replace(push,description="Push — 1 commit to push to origin/other"),replace(push,name="Force push"),replace(push,ancestry=(("scroll pane","FixtureRepo"),("menu","Other"))),replace(push,attrs={**push.attrs,"computed-role":"button"})):
             self.assertEqual(core.exact_sync_target([altered],"FixtureRepo","Push 1"),[])
+        observed=replace(push,ancestry=menu+(("panel","Sync"),),description="",attrs={**push.attrs,"tag":"div","keyshortcuts":"Control+P"})
+        self.assertEqual(core.exact_sync_target([observed],"FixtureRepo","Push 1"),[observed])
+        for altered in (replace(observed,attrs={**observed.attrs,"keyshortcuts":"Control+X"}),
+            replace(observed,attrs={**observed.attrs,"haspopup":"dialog"}),replace(observed,description="other"),
+            replace(observed,ancestry=menu+(("panel","Other"),)),replace(observed,states={**observed.states,"ENABLED":False})):
+            self.assertEqual(core.exact_sync_target([altered],"FixtureRepo","Push 1"),[])
         with self.assertRaises(core.CoreUnavailable):core.exact_sync_target([push],"FixtureRepo","Force push")
     def test_scope_explicit_lanes_and_no_ocr_call(self):
         self.assertEqual(core.LANES,{"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
