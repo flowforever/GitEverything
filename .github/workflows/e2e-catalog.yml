@@ -32,6 +32,17 @@ jobs:
       - run: python3 -B scripts/e2e-historical-desktop-audit.test.py
       - run: python3 -B scripts/e2e-historical-ledger-audit.test.py
       - run: python3 -B scripts/e2e-historical-proof-scope.test.py
+      - run: python3 -B scripts/e2e-historical-supplemental-proof-scope.test.py
+      - run: python3 -B scripts/e2e-next-native-git-repo-audit.test.py
+      - run: python3 -B scripts/e2e-next-native-linux-rep-audit.test.py
+      - run: python3 -B scripts/e2e-next-native-win-rep-audit.test.py
+      - run: python3 -B scripts/e2e-historical-native-supplemental.test.py
+      - run: node --test scripts/e2e-historical-native-supplemental.test.mjs
+      - run: python3 -B scripts/e2e-signed-git-commit-historical.test.py
+      - run: python3 -B scripts/e2e-signed-worktree-historical.test.py
+      - run: python3 -B scripts/e2e-signed-git-sync-historical.test.py
+      - run: python3 -B scripts/e2e-historical-mr-local-audit.test.py
+      - run: python3 -B scripts/e2e-historical-clipboard-audit.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs
       - run: node scripts/e2e-historical-admissions.mjs
       - name: Verify exact historical proof-only topology

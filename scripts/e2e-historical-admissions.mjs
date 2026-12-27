@@ -6,6 +6,7 @@ import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import path from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {CELLS as SUPPLEMENTAL_CELLS,isSupplementalCell,expectedRecord as supplementalExpected,verifyRecords as verifySupplemental} from "./e2e-historical-native-supplemental.mjs";
 export const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 export const BASELINE={sha:"12e765ef63790bd41900bcd0164e088ae2a8b520",tree:"bdaa0a50a89c8b4f76e02c0655bef056438c1043"};
 export const NATIVE_IDS=["GE-APP-001","GE-REP-001","GE-GIT-002","GE-GIT-003","GE-GIT-004","GE-WT-001","GE-WT-002","GE-WT-003"];
@@ -16,6 +17,21 @@ export const PROOFS={
  desktop:{file:"test/e2e/catalog/historical-desktop-proof.json",sha256:"aba2f53825492da29f6f00d258c7c17f14245b15489524580c3accf6828e0313",policy:"native-frozen-desktop-historical-v1",run:52118199801,source:"8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",tree:"227020fdbfca6435cb91516d941225949c0f8713"},
  signed:{file:"test/e2e/catalog/historical-signed-proof.json",sha256:"033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d",policy:"signed-prior-delivery-v1",run:52100149088,source:"65e824068998a0c4ade0506ddbd786241e090520",tree:"26b35425cf22c51585f0449e1569716400f05898"},
 };
+// Each newly reviewed signed cell has its own exact proof, run, and policy.
+export const SIGNED_CELL_PROOFS={
+ "core-git-index-commit":{file:"test/e2e/catalog/historical-signed-git-commit-proof.json",sha256:"b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0",policy:"signed-git-index-commit-linux-historical-v1",run:52118247195,source:"8a01b3cc47e1ea9939a5ce00bca1386716981f93",tree:"2c8973c5471bb6357319dffaa8c854462fe22e6a",platform:"linux"},
+ "core-worktree-repo":{file:"test/e2e/catalog/historical-signed-worktree-proof.json",sha256:"4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc",policy:"signed-worktree-linux-historical-v1",run:52162751001,source:"bc1bf4936f4a839020cc98cd8823a6d8a0d6452a",tree:"8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2",platform:"linux"},
+ "core-git-local-sync":{file:"test/e2e/catalog/historical-signed-git-sync-proof.json",sha256:"62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2",policy:"signed-git-local-sync-linux-historical-v1",run:52169766527,source:"5943c875c79b5cbb148dac0e44f90427ba1b88d5",tree:"a754f103f375cd5bf7d993da2b35cd2f08b3f4ff",platform:"linux"},
+};
+export function signedProof(id,root=ROOT){
+ const p=SIGNED_CELL_PROOFS[id];assert.ok(p,"unreviewed signed core cell");
+ const bytes=readFileSync(path.join(root,p.file));
+ assert.equal(createHash("sha256").update(bytes).digest("hex"),p.sha256,"signed core manifest changed");
+ const a=JSON.parse(bytes);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
+ assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);
+ assert.equal(a.eligible.length,1);assert.equal(a.eligible[0].coreId,id);assert.equal(a.eligible[0].platform,p.platform);
+ return a;
+}
 export function proof(kind,root=ROOT){
  const p=PROOFS[kind];assert.ok(p,"unknown historical proof");
  const bytes=readFileSync(path.join(root,p.file));
@@ -35,23 +51,38 @@ export function proof(kind,root=ROOT){
  }
  return m;
 }
-export function expectedRecord(kind,id,platform){
- const p=PROOFS[kind==="native"&&platform!=="linux"?"desktop":kind];assert.ok(p);
+// Exact independent reviewed MR/local and clipboard-union scopes.
+export const NATIVE_AI_RECORDS={"GE-MR-006":{"id":"GE-MR-006","platform":"linux","conclusion":"passed","scope":"historical-native-instrumented-functional","baselineSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","baselineTree":"bdaa0a50a89c8b4f76e02c0655bef056438c1043","policy":"native-frozen-historical-mr-local-v1","runId":52118199801,"runAttempt":1,"testedSourceSha":"8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8","testedTree":"227020fdbfca6435cb91516d941225949c0f8713","proofFile":"test/e2e/catalog/historical-mr-local-proof.json","proofSha256":"fd0fa279696fcbd55690c7221a886f5d8bb71aec11cf81cb6156b295e8e6b8cf"},"GE-MY-006":{"id":"GE-MY-006","platform":"linux","conclusion":"passed","scope":"historical-native-instrumented-functional","baselineSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","baselineTree":"bdaa0a50a89c8b4f76e02c0655bef056438c1043","policy":"historical-clipboard-union-v1","runId":52173542843,"runAttempt":1,"testedSourceSha":"0d256796dc0538c8ebabfb6691be544d184a8b2a","testedTree":"45e224c4cc148d7901fc6129950eb285bcdbcae5","proofFile":"test/e2e/catalog/historical-clipboard-proof.json","proofSha256":"518af0592387407154504202178448290c5bc58dece36d0a380c4db8142279f2"}};
+export function nativeAiProof(id,root=ROOT){
+ const r=NATIVE_AI_RECORDS[id];assert.ok(r,"unreviewed native MR/clipboard scope");
+ const bytes=readFileSync(path.join(root,r.proofFile));assert.equal(createHash("sha256").update(bytes).digest("hex"),r.proofSha256,"native MR/clipboard proof bytes changed");
+ const m=JSON.parse(bytes),a=m.audit;
+ assert.equal(m.schemaVersion,1);assert.equal(m.repository,"flowforever/GitEverything");assert.equal(m.repositoryId,1460836179);assert.deepEqual(m.baseline,BASELINE);assert.equal(m.canonicalNativeDenominator,96);assert.equal(m.canonicalAdmissionChanged,false);assert.equal(a.policy,r.policy);assert.equal(a.caseAdmitted,false);
+ if(id==="GE-MR-006"){assert.equal(a.run,r.runId);assert.equal(a.attempt,1);assert.equal(a.source,r.testedSourceSha);assert.equal(a.tree,r.testedTree);assert.deepEqual(a.eligible,[{caseId:id,layer:"native",platform:"linux",scenarios:["forge-gui-mr-local","forge-gui-mr-local-missing","forge-gui-mr-local-ambiguous"]}]);assert.deepEqual(new Set(Object.keys(m.rawScenarios)),new Set(["unique","missing","ambiguous"]));}
+ else{assert.equal(a.caseId,id);assert.equal(a.platform,"linux");assert.equal(a.layer,"native");assert.equal(a.eligibleCandidateCount,1);assert.equal(a.signedReleaseClaim,false);assert.deepEqual(new Set(Object.keys(m.rawScenarios)),new Set(["roles","bracket"]));assert.equal(a.checked.bracket.run,r.runId);assert.equal(a.checked.bracket.source,r.testedSourceSha);assert.equal(a.checked.bracket.tree,r.testedTree);}
+ return m;
+}
+export function expectedRecord(kind,id,platform,root=ROOT){
+ if(kind==="native"&&isSupplementalCell(id,platform))return supplementalExpected(id,platform,root);
+ if(kind==="native"&&NATIVE_AI_RECORDS[id]){assert.equal(platform,"linux");nativeAiProof(id,root);return structuredClone(NATIVE_AI_RECORDS[id]);}
+ const extra=kind==="signed"?SIGNED_CELL_PROOFS[id]:undefined;
+ const p=extra||PROOFS[kind==="native"&&platform!=="linux"?"desktop":kind];assert.ok(p);
  if(kind==="native")assert.ok(platform==="linux"?NATIVE_IDS.includes(id):DESKTOP_CELLS.some(x=>x[0]===id&&x[1]===platform),"unreviewed historical native cell");
- else assert.ok(SIGNED_CORE_PLATFORMS[id]?.includes(platform),"unreviewed historical signed cell");
+ else assert.ok(extra?extra.platform===platform:SIGNED_CORE_PLATFORMS[id]?.includes(platform),"unreviewed historical signed cell");
  return {id,platform,conclusion:"passed",scope:kind==="native"?"historical-native-instrumented-functional":"signed-production-critical-delivery",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:p.policy,runId:p.run,runAttempt:1,testedSourceSha:p.source,testedTree:p.tree,proofFile:p.file,proofSha256:p.sha256};
 }
 export function verifyHistoricalNative(ledger,cases,root=ROOT){
  assert.equal(ledger.schemaVersion,1);assert.equal(ledger.scope,"historical-native-instrumented-functional");
  assert.deepEqual(ledger.baseline,BASELINE);assert.equal(ledger.canonicalNativeDenominator,96);assert.equal(ledger.canonicalBaselineGateChanged,false);
- if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
+ if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
  proof("native",root);proof("desktop",root);assert.ok(Array.isArray(ledger.verifiedResults));const seen=new Set();
- for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
- return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13,verifiedHistorical:seen.size,remainingCandidateSlots:13-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
+ verifySupplemental(ledger.verifiedResults.filter(r=>isSupplementalCell(r.id,r.platform)),cases,root);
+ for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
+ return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
 }
 export function verifyHistoricalSigned(id,records,root=ROOT){
  assert.ok(Array.isArray(records));if(!records.length)return [];
- proof("signed",root);const seen=new Set();
+ if(SIGNED_CELL_PROOFS[id])signedProof(id,root);else proof("signed",root);const seen=new Set();
  for(const r of records){assert.deepEqual(r,expectedRecord("signed",id,r.platform));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);}
  return [...seen];
 }
@@ -60,5 +91,5 @@ if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.m
  const cases=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/cases.json"))).cases;
  const result=verifyHistoricalNative(ledger,cases);
  if(process.argv.includes("--json"))console.log(JSON.stringify(result,null,2));
- else console.log(`Historical frozen instrumented native: ${result.verifiedHistorical}/13 independently verified historical candidate slots; canonical native denominator 96 and baseline gate unchanged.`);
+ else console.log(`Historical frozen instrumented native: ${result.verifiedHistorical}/${result.reviewedCandidateSlots} independently verified historical candidate slots; canonical native denominator 96 and baseline gate unchanged.`);
 }

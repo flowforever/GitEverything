@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import path from "node:path";
-import {ROOT,BASELINE,NATIVE_IDS,DESKTOP_CELLS,SIGNED_CORE_PLATFORMS,proof,expectedRecord,verifyHistoricalNative,verifyHistoricalSigned} from "./e2e-historical-admissions.mjs";
+import {ROOT,BASELINE,NATIVE_IDS,DESKTOP_CELLS,SIGNED_CORE_PLATFORMS,SIGNED_CELL_PROOFS,signedProof,proof,expectedRecord,verifyHistoricalNative,verifyHistoricalSigned} from "./e2e-historical-admissions.mjs";
 import {blankCatalog,validate} from "./e2e-signed-core-readiness.mjs";
 const blank=()=>({schemaVersion:1,scope:"historical-native-instrumented-functional",baseline:BASELINE,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,verifiedResults:[]});
 test("fixed manifests are candidate receipts, not admissions",()=>{
@@ -33,3 +33,41 @@ test("only exact seven signed delivery records; separate 27 denominator",()=>{
  const q=structuredClone(b);q.cells[0].verifiedResults.push(q.cells[0].verifiedResults[0]);assert.throws(()=>validate(q));
 });
 test("actual manifest file must exist at exact digest",()=>assert.throws(()=>proof("native",path.join(ROOT,"missing-proof-test-only"))));
+
+test("three exact signed Linux cells add to original seven without cross-policy promotion",()=>{
+ const b=blankCatalog();
+ for(const x of b.cells){
+  if(SIGNED_CORE_PLATFORMS[x.id]){x.admissionPolicy="signed-prior-delivery-v1";x.verifiedResults=SIGNED_CORE_PLATFORMS[x.id].map(p=>expectedRecord("signed",x.id,p));}
+  if(SIGNED_CELL_PROOFS[x.id]){const p=SIGNED_CELL_PROOFS[x.id];assert.equal(signedProof(x.id).caseAdmitted,false);x.admissionPolicy=p.policy;x.verifiedResults=[expectedRecord("signed",x.id,"linux")];}
+ }
+ assert.equal(validate(b).verified,10);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
+ const exact=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));for(const c of b.cells.filter(c=>c.verifiedResults.length)){const actual=exact.cells.find(x=>x.id===c.id);for(const r of c.verifiedResults)assert.ok(actual.verifiedResults.some(a=>JSON.stringify(a)===JSON.stringify(r)));}
+ for(const id of Object.keys(SIGNED_CELL_PROOFS)){
+  for(const platform of ["windows","macos"])assert.throws(()=>expectedRecord("signed",id,platform));
+  for(const mut of [r=>r.policy="signed-prior-delivery-v1",r=>r.runAttempt=2,r=>r.proofSha256="0".repeat(64),r=>r.testedTree="0".repeat(40),r=>r.conclusion="failed",r=>r.platform="windows",r=>r.id="core-agent-session"]){
+   const q=structuredClone(b);mut(q.cells.find(c=>c.id===id).verifiedResults[0]);assert.throws(()=>validate(q));
+  }
+  const q=structuredClone(b);q.cells.find(c=>c.id===id).admissionPolicy="signed-prior-delivery-v1";assert.throws(()=>validate(q));
+  const dup=structuredClone(b);const c=dup.cells.find(c=>c.id===id);c.verifiedResults.push(c.verifiedResults[0]);assert.throws(()=>validate(dup));
+  assert.throws(()=>signedProof(id,path.join(ROOT,"missing-proof-test-only")));
+ }
+});
+
+test("five supplemental native candidates retain exact historical multi-source union",()=>{
+ const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
+ const original=[...NATIVE_IDS.map(id=>expectedRecord("native",id,"linux")),...DESKTOP_CELLS.map(([id,p])=>expectedRecord("native",id,p))];
+ for(const r of original)assert.ok(ledger.verifiedResults.some(x=>JSON.stringify(x)===JSON.stringify(r)));
+ const newRows=ledger.verifiedResults.filter(r=>r.policy==="native-frozen-supplemental-v2");
+ assert.equal(newRows.length,5);
+ for(const r of newRows){assert.deepEqual(r,expectedRecord("native",r.id,r.platform));assert.ok(r.sourceRuns.length>0);}
+ assert.equal(verifyHistoricalNative(ledger).canonicalBaselineGateChanged,false);
+ for(const mut of [r=>r.sourceRuns.pop(),r=>r.platform="unknown",r=>r.runId=1,r=>r.proofSha256="0".repeat(64)]){const q=structuredClone(ledger);mut(q.verifiedResults.find(r=>r.policy==="native-frozen-supplemental-v2"));assert.throws(()=>verifyHistoricalNative(q));}
+});
+
+test("exact Linux MR local and clipboard union add only two separate historical records",()=>{
+ const ledger=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/historical-native.json")));
+ const rows=ledger.verifiedResults.filter(r=>["native-frozen-historical-mr-local-v1","historical-clipboard-union-v1"].includes(r.policy));assert.equal(rows.length,2);
+ for(const r of rows){assert.deepEqual(r,expectedRecord("native",r.id,"linux"));for(const p of ["windows","macos"])assert.throws(()=>expectedRecord("native",r.id,p));}
+ const all=verifyHistoricalNative(ledger);assert.equal(all.verifiedHistorical,20);assert.equal(all.canonicalNativeDenominator,96);assert.equal(all.canonicalBaselineGateChanged,false);
+ const bad=structuredClone(ledger);bad.verifiedResults.find(r=>r.id==="GE-MY-006").runId=1;assert.throws(()=>verifyHistoricalNative(bad));
+});

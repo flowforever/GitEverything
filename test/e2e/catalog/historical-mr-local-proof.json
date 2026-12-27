@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "rawScenarios": {
+    "unique": {
+      "job": 161156815481,
+      "artifact": 17980090337,
+      "size": 116334,
+      "sha256": "7aa198eeb8c3143ebc87698b2f195b352e8c6870b9022bbf537df62f332eaeeb",
+      "scenario": "forge-gui-mr-local"
+    },
+    "missing": {
+      "job": 161156815382,
+      "artifact": 17978878857,
+      "size": 40689,
+      "sha256": "681b0aa3ae7b4317dde37d17bbcfcce6704c5dacba218697c331825e900caefc",
+      "scenario": "forge-gui-mr-local-missing"
+    },
+    "ambiguous": {
+      "job": 161156815267,
+      "artifact": 17979706784,
+      "size": 42176,
+      "sha256": "b925b36ee901ce0a0bd4291cff22a705a9dd6da7482be9c54e89d6870e17b691",
+      "scenario": "forge-gui-mr-local-ambiguous"
+    }
+  },
+  "audit": {
+    "attempt": 1,
+    "caseAdmitted": false,
+    "checks": [
+      {
+        "artifactId": 17980090337,
+        "base": "038a2783673ad9d91d816527bff8e604e60a67b5",
+        "head": "6855eb8e9e724f3fe6f0256ef217c04d40191043",
+        "jobId": 161156815481,
+        "mode": "unique",
+        "rawVerified": true,
+        "scenario": "forge-gui-mr-local",
+        "sha256": "7aa198eeb8c3143ebc87698b2f195b352e8c6870b9022bbf537df62f332eaeeb"
+      },
+      {
+        "artifactId": 17978878857,
+        "base": "038a2783673ad9d91d816527bff8e604e60a67b5",
+        "head": "6855eb8e9e724f3fe6f0256ef217c04d40191043",
+        "jobId": 161156815382,
+        "mode": "missing",
+        "rawVerified": true,
+        "scenario": "forge-gui-mr-local-missing",
+        "sha256": "681b0aa3ae7b4317dde37d17bbcfcce6704c5dacba218697c331825e900caefc"
+      },
+      {
+        "artifactId": 17979706784,
+        "base": "038a2783673ad9d91d816527bff8e604e60a67b5",
+        "head": "6855eb8e9e724f3fe6f0256ef217c04d40191043",
+        "jobId": 161156815267,
+        "mode": "ambiguous",
+        "rawVerified": true,
+        "scenario": "forge-gui-mr-local-ambiguous",
+        "sha256": "b925b36ee901ce0a0bd4291cff22a705a9dd6da7482be9c54e89d6870e17b691"
+      }
+    ],
+    "eligible": [
+      {
+        "caseId": "GE-MR-006",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "forge-gui-mr-local",
+          "forge-gui-mr-local-missing",
+          "forge-gui-mr-local-ambiguous"
+        ]
+      }
+    ],
+    "policy": "native-frozen-historical-mr-local-v1",
+    "run": 52118199801,
+    "source": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+    "tree": "227020fdbfca6435cb91516d941225949c0f8713"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "coreId": "core-git-local-sync",
+      "lanes": [
+        {
+          "artifact": 18000630536,
+          "axObservations": 24,
+          "job": 161322034749,
+          "lane": "GE-GIT-002",
+          "markers": [
+            "actual released GUI Fetch advances exact isolated local file remote tracking ref without modifying local HEAD/index/bytes",
+            "actual released GUI fast-forward Pull reaches exact isolated remote SHA and incoming bytes"
+          ],
+          "nativeClicks": 5,
+          "sha256": "b53ba44d60ff847a20a98482dda495008a9236b779674dbadc4247046c68b056"
+        },
+        {
+          "artifact": 18000550542,
+          "axObservations": 19,
+          "job": 161322034711,
+          "lane": "GE-GIT-002-conflict",
+          "markers": [
+            "actual released GUI overlapping dirty Pull requests stash/reapply and explicit Cancel preserves all exact refs index and dirty bytes"
+          ],
+          "nativeClicks": 5,
+          "sha256": "e56e2f619cf14b64c0c45b288f2f54a6dae4c5b303b9fc6dbd155fbec5aed2f7"
+        },
+        {
+          "artifact": 17999069820,
+          "axObservations": 14,
+          "job": 161322034704,
+          "lane": "GE-GIT-002-push",
+          "markers": [
+            "actual released GUI Push advances sole isolated file-only origin/main to exact local SHA and tree without altering local state"
+          ],
+          "nativeClicks": 4,
+          "sha256": "4d3c67e40d3e743247f32ccd36ccd941bbb643ba18c219d71f7363ed993f2e7b"
+        }
+      ],
+      "platform": "linux"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-git-local-sync-linux-historical-v1",
+  "run": 52169766527,
+  "scope": "exact signed Linux core-git-local-sync candidate only; no offline/recovery claim",
+  "signedCoreDenominator": 27,
+  "source": "5943c875c79b5cbb148dac0e44f90427ba1b88d5",
+  "tree": "a754f103f375cd5bf7d993da2b35cd2f08b3f4ff"
+}
