@@ -1,16 +1,17 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 import {
-  appendTranscriptText,
-  appendTranscriptTool,
   cancelAgentSession,
   runAgentSession,
   type TranscriptSegment,
 } from "@/lib/ai/agent";
 import { cleanupContainerSandbox, stopTestContainer } from "@/lib/ai/sandbox";
-import { terminalErrorMessage } from "@/lib/ai/terminal-error";
 import { isRefactorPreview } from "@/lib/app-display-name";
 import { presentError } from "@/lib/error-summary";
+import {
+  AGENT_TURN_LIFECYCLE_ID,
+  hostAgentTurnLifecycle,
+} from "@/lib/extensions/agent-turn-lifecycle-adapter";
 import { normPath } from "@/lib/git/path";
 import { repoIdentity } from "@/lib/git/repo-identity";
 import {
@@ -47,6 +48,10 @@ import {
   setKept,
 } from "./persistence";
 import { isWatchingAgentSurface } from "./watching";
+
+const hostTurnLifecycle = hostAgentTurnLifecycle.resolve(
+  AGENT_TURN_LIFECYCLE_ID,
+);
 
 /** Fire-and-forget a transcript write: persistence must never break a session,
  *  so swallow + log failures. Per-session append ordering is preserved by the
@@ -427,66 +432,10 @@ async function runTurn(
         }
         const own = s.turns[turnIndex];
         if (!own) return;
-        if (ev.kind === "delta")
-          patchTurn({
-            narration: own.narration + ev.text,
-            segments: appendTranscriptText(own.segments ?? [], ev.text),
-            statusText: "",
-          });
-        else if (ev.kind === "status") patchTurn({ statusText: ev.text });
-        else if (ev.kind === "tool")
-          patchTurn({
-            segments: appendTranscriptTool(
-              own.segments ?? [],
-              ev.tool,
-              ev.target,
-            ),
-            statusText: "",
-          });
-        else if (ev.kind === "error")
-          patchTurn({
-            status: "error",
-            error: ev.message,
-            statusText: "",
-            // Keep what a killed turn wrote — a whole-message agent (codex) delivers it
-            // only here, so adopt it when nothing streamed, mirroring the done branch.
-            // A dying event after cancel + a new prompt must never write into the
-            // replacement turn.
-            ...(ev.partialText?.trim() && !own.narration
-              ? {
-                  narration: ev.partialText,
-                  segments: appendTranscriptText(
-                    own.segments ?? [],
-                    ev.partialText,
-                  ),
-                }
-              : {}),
-          });
-        else if (ev.kind === "done")
-          patchTurn({
-            costUsd: ev.costUsd,
-            statusText: "",
-            // Codex delivers its whole message in the done event, not as `delta`s, so adopt
-            // `ev.text` when nothing was streamed — otherwise the turn shows blank. Added as
-            // a text segment too so the transcript shows it after its tool steps; streaming
-            // agents already have both. Never on an errored Done, whose text is the failure
-            // REASON — adopting it would render the reason as the agent's own message.
-            ...(ev.text && !own.narration && !ev.isError
-              ? {
-                  narration: ev.text,
-                  segments: appendTranscriptText(own.segments ?? [], ev.text),
-                }
-              : {}),
-            ...(ev.isError
-              ? {
-                  status: "error",
-                  error: terminalErrorMessage(
-                    ev.text,
-                    "The agent reported an error.",
-                  ),
-                }
-              : {}),
-          });
+        // Only this existing owned native turn reaches the host presentation
+        // contribution. Session completion/commit and identity remain here.
+        const projected = hostTurnLifecycle.session(own, ev);
+        if (projected) patchTurn(projected);
       },
     });
   } catch (e) {

@@ -2,10 +2,7 @@ import { create } from "zustand";
 import type { SessionTurn } from "@/features/sessions/store";
 import {
   type AgentKind,
-  appendTranscriptText,
-  appendTranscriptTool,
   cancelAgentSession,
-  ensureTranscriptText,
   resolveCodexApproval,
   runAgentSession,
   steerAgentSession,
@@ -21,7 +18,10 @@ import {
   filterPathsByAiIgnore,
   lossyListingRows,
 } from "@/lib/ai/ignore";
-import { terminalErrorMessage } from "@/lib/ai/terminal-error";
+import {
+  AGENT_TURN_LIFECYCLE_ID,
+  hostAgentTurnLifecycle,
+} from "@/lib/extensions/agent-turn-lifecycle-adapter";
 import { sectionOldFilePath, splitUnifiedDiff } from "@/lib/git/diff-split";
 import { FULL_OID_RE } from "@/lib/git/oid";
 import { normPath } from "@/lib/git/path";
@@ -49,6 +49,10 @@ import {
   type MrChatUpload,
   mrChatUploadBytes,
 } from "./uploads";
+
+const hostTurnLifecycle = hostAgentTurnLifecycle.resolve(
+  AGENT_TURN_LIFECYCLE_ID,
+);
 
 export interface MrChatSession {
   id: string;
@@ -504,54 +508,11 @@ export const useMrChatStore = create<MrChatState>((set, get) => {
                     nativeSessionId: entry.nativeSessionId?.trim() || event.id,
                   }));
                   break;
-                case "delta":
-                  patchTurn({
-                    narration: active.narration + event.text,
-                    segments: appendTranscriptText(
-                      active.segments ?? [],
-                      event.text,
-                    ),
-                    statusText: "",
-                  });
-                  break;
-                case "tool":
-                  patchTurn({
-                    segments: appendTranscriptTool(
-                      active.segments ?? [],
-                      event.tool,
-                      event.target,
-                    ),
-                    statusText: "",
-                  });
-                  break;
-                case "status":
-                  patchTurn({ statusText: event.text });
-                  break;
-                case "done": {
-                  const text = event.isError
-                    ? active.narration
-                    : event.text || active.narration;
-                  patchTurn({
-                    status: event.isError ? "error" : "done",
-                    narration: text,
-                    segments: ensureTranscriptText(active.segments ?? [], text),
-                    costUsd: event.costUsd,
-                    error: event.isError
-                      ? terminalErrorMessage(event.text)
-                      : null,
-                    statusText: "",
-                  });
-                  break;
-                }
-                case "error": {
-                  const text = event.partialText || active.narration;
-                  patchTurn({
-                    status: "error",
-                    error: event.message,
-                    narration: text,
-                    segments: ensureTranscriptText(active.segments ?? [], text),
-                    statusText: "",
-                  });
+                // Native identity, approvals and steering remain Core-owned.
+                // This fixed adapter handles only this accepted turn's display.
+                default: {
+                  const projected = hostTurnLifecycle.mrChat(active, event);
+                  if (projected) patchTurn(projected);
                   break;
                 }
               }

@@ -416,19 +416,19 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #157 parent and pinned Automation Rules frontend paths"
+        name: "Attest exact #158 parent and pinned host Agent Lifecycle frontend paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-automation-rules-scope.mjs
+          node scripts/plugin-agent-turn-lifecycle-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact direct #157 parent native source and dependency objects unchanged; current Automation Rules scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact direct #158 parent native, SDK, transport and dependency objects unchanged; host Agent Lifecycle is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Automation Rules are frontend-only. Historical native roster retained below.
+  # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
@@ -453,7 +453,7 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-forward-frontend-proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-forward-frontend-proof/source.txt"
-          node scripts/plugin-automation-rules-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
+          node scripts/plugin-agent-turn-lifecycle-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -463,22 +463,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-automation-rules-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-agent-turn-lifecycle-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
       - run: pnpm install --frozen-lockfile
-      - name: Actual Media Diff, source preview, Agent Provider, Session, MR Chat and Review parity
+      - name: Actual host Agent Lifecycle, Session and MR Chat parity
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/automation-rules-adapter.test.tsx src/test/ai-automation-refusal.test.ts src/test/automation-delivery-outcome.test.ts src/test/automation-run-now-local-head.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +4 passed \(4\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +12 passed \(12\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/automations-pure.test.mjs scripts/automation-run-reads.test.mjs scripts/rules-save-optimistic.test.mjs scripts/settings-discard-confirm.test.mjs scripts/settings-leave-guard.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ tests 89' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ pass 89' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-turn-lifecycle-adapter.test.ts src/test/mr-chat.test.tsx src/test/mr-chat-pane.test.tsx src/test/mr-chat-recovery.test.ts src/test/mr-chat-permissions-context.test.ts src/test/session-defaults.test.tsx src/test/mr-chat-persistence.test.ts src/test/mr-chat-permissions.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +8 passed \(8\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +210 passed \(210\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
       - name: Application and test TypeScript checks, lint and existing static source guards
         shell: bash
         run: |
@@ -486,7 +482,7 @@ jobs:
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
           { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
           { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
-          pnpm exec biome check src/features/automations/AutomationsSection.tsx src/features/automations/LifecycleEditor.tsx src/features/automations/RepoAutomationsDialog.tsx src/lib/automations/types.ts src/lib/extensions/automation-rules-adapter.ts src/test/automation-rules-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
+          pnpm exec biome check src/features/pulls/mr-chat/store.ts src/features/sessions/store.ts src/lib/extensions/agent-turn-lifecycle-adapter.ts src/test/agent-turn-lifecycle-adapter.test.ts 2>&1 | tee "$proof/biome.log"
           node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
           node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
       - name: Recheck tracked source and produce exact frontend success receipt
@@ -496,11 +492,11 @@ jobs:
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
-          node scripts/plugin-automation-rules-scope.mjs > "$proof/source-scope-after.json"
+          node scripts/plugin-agent-turn-lifecycle-scope.mjs > "$proof/source-scope-after.json"
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
           grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
           grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
-          printf 'frontend-only; 4 Vitest files/12 tests; 89 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
+          printf 'frontend-only; 8 Vitest files/210 tests; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
           (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -636,6 +632,6 @@ jobs:
           test "$SCOPE" = frontend-only
           test "$FRONTEND" = success
           test "$NATIVE" = skipped
-          echo 'Current source: exact host-owned Automation Rules catalog and resolution; no arbitrary guest execution, automatic authorization or scheduling introduced.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native/SDK and dependency identities unchanged from direct #157 parent; prior #152 native and #157 frontend evidence remain separate. Native intentionally skipped, no new native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Current source: fixed host-owned native callback presentation for Session and MR Chat; exact native transport, ownership, permission and checkpoint paths preserved.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native/SDK and dependency identities unchanged from direct #158 parent; prior #152 native and #158 frontend evidence remain separate. Native intentionally skipped, no new native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Scoped frontend-only gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
