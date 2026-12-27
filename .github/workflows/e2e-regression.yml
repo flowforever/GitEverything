@@ -8,6 +8,59 @@ on:
       - 'test/e2e/**'
       - 'docs/quality/**'
       - 'scripts/*e2e*'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'test/**'
+      - 'scripts/**/*.test.*'
+      - 'scripts/*.test.*'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'vite.config.ts'
+      - 'vitest.config.ts'
+      - 'index.html'
+      - 'tsconfig*.json'
+      - '.node-version'
+      - 'patches/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'biome.json'
+      # Exact historical evidence/inventory paths only. A mixed normal
+      # test/product change still matches a positive path above.
+      - '!.github/workflows/e2e-catalog.yml'
+      - '!docs/quality/E2E-HISTORICAL-ADMISSIONS.md'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/BUILD.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-linux-x86_64.AppImage.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-macos-universal.dmg.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-windows-x86_64.exe.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/fork-stable.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/BUILD.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-macos-universal.dmg.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-windows-x86_64.exe.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/fork-stable.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/fork-public-key.b64'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/full-result.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/provenance.json'
+      - '!scripts/e2e-historical-admissions.mjs'
+      - '!scripts/e2e-historical-admissions.test.mjs'
+      - '!scripts/e2e-historical-desktop-audit.py'
+      - '!scripts/e2e-historical-desktop-audit.test.py'
+      - '!scripts/e2e-historical-ledger-audit.py'
+      - '!scripts/e2e-historical-ledger-audit.test.py'
+      - '!scripts/e2e-historical-proof-primitives.py'
+      - '!scripts/e2e-historical-proof-scope.py'
+      - '!scripts/e2e-historical-proof-scope.test.py'
+      - '!scripts/e2e-historical-scope-audit.py'
+      - '!scripts/e2e-historical-scope-audit.test.py'
+      - '!scripts/e2e-signed-core-historical.py'
+      - '!scripts/e2e-signed-core-readiness.mjs'
+      - '!scripts/e2e-signed-core-readiness.test.mjs'
+      - '!test/e2e/catalog/historical-desktop-proof.json'
+      - '!test/e2e/catalog/historical-native-proof.json'
+      - '!test/e2e/catalog/historical-native.json'
+      - '!test/e2e/catalog/historical-signed-proof.json'
+      - '!test/e2e/catalog/signed-core.json'
   schedule:
     - cron: '17 18 * * *'
     - cron: '47 19 * * 6'
@@ -37,6 +90,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  proof_scope:
+    # Only the one reviewed bootstrap can classify as no-native-rebuild.
+    # All normal/mixed/scheduled/manual runs keep the original matrix.
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip_native_build: ${{ steps.scope.outputs.skip_native_build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B scripts/e2e-historical-proof-scope.py classify
+      - name: Independently verify staged historical admissions before any native-build exemption
+        if: steps.scope.outputs.skip_native_build == 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-historical-ledger-audit.py
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
@@ -113,6 +190,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-linux:
+    needs: [proof_scope]
+    # An unavailable/failed scope check never suppresses a native build.
+    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -150,6 +230,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-windows:
+    needs: [proof_scope]
+    # An unavailable/failed scope check never suppresses a native build.
+    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -186,6 +269,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
+    needs: [proof_scope]
+    # An unavailable/failed scope check never suppresses a native build.
+    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel

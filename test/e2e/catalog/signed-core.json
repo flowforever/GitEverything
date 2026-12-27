@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "scope": "signed-production-package-core",
+  "release": {
+    "version": "0.15.111",
+    "tag": "fork-v0.15.111",
+    "sourceSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "sourceTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "functionalCoverageSeparate": true,
+  "pilotEvidenceAdmissible": false,
+  "cells": [
+    {
+      "id": "delivery-authenticity",
+      "functionalCases": [
+        "GE-NAT-004",
+        "GE-NAT-005"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "release-build-manifest-exact",
+        "payload-and-trusted-comment-signatures-both-versions"
+      ],
+      "admissionPolicy": "signed-prior-delivery-v1",
+      "verifiedResults": [
+        {
+          "id": "delivery-authenticity",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        },
+        {
+          "id": "delivery-authenticity",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        },
+        {
+          "id": "delivery-authenticity",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        }
+      ]
+    },
+    {
+      "id": "delivery-install-launch-remove",
+      "functionalCases": [
+        "GE-NAT-004"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "platform-supported-install-or-portable-runtime",
+        "actual-versioned-native-launch-clean-exit",
+        "actual-removal-own-registration-if-present"
+      ],
+      "admissionPolicy": "signed-prior-delivery-v1",
+      "verifiedResults": [
+        {
+          "id": "delivery-install-launch-remove",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        }
+      ]
+    },
+    {
+      "id": "delivery-upgrade-old-profile-rollback",
+      "functionalCases": [
+        "GE-NAT-004",
+        "GE-NAT-006"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "old-new-old-fallback-actual-launch",
+        "exact-private-repo-watch-review-session-preferences",
+        "profile-privacy-opt-out-preserved"
+      ],
+      "admissionPolicy": "signed-prior-delivery-v1",
+      "verifiedResults": [
+        {
+          "id": "delivery-upgrade-old-profile-rollback",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        },
+        {
+          "id": "delivery-upgrade-old-profile-rollback",
+          "platform": "windows",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        },
+        {
+          "id": "delivery-upgrade-old-profile-rollback",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-prior-delivery-v1",
+          "runId": 52100149088,
+          "runAttempt": 1,
+          "testedSourceSha": "65e824068998a0c4ade0506ddbd786241e090520",
+          "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
+          "proofFile": "test/e2e/catalog/historical-signed-proof.json",
+          "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        }
+      ]
+    },
+    {
+      "id": "core-open-restart-identity",
+      "functionalCases": [
+        "GE-APP-001",
+        "GE-REP-001"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "real-user-entry-exact-checkout",
+        "restart-restores-exact-checkout-no-duplicate-instance"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    },
+    {
+      "id": "core-git-index-commit",
+      "functionalCases": [
+        "GE-GIT-001"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "stage-unstage-exact-index-working-bytes",
+        "commit-exact-parent-tree-message-clean-index"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    },
+    {
+      "id": "core-git-local-sync",
+      "functionalCases": [
+        "GE-GIT-002"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "file-remote-fetch-pull-push-exact-refs",
+        "cancel-dirty-protection-no-write"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    },
+    {
+      "id": "core-worktree-repo",
+      "functionalCases": [
+        "GE-REP-001",
+        "GE-WT-001",
+        "GE-WT-002"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "actual-linked-checkout-exact-common-git-dir",
+        "same-branch-other-repo-no-cross-selection",
+        "actual-open-linked-worktree"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    },
+    {
+      "id": "core-mr-review-diff",
+      "functionalCases": [
+        "GE-MR-001",
+        "GE-MR-008",
+        "GE-DIF-001"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "actual-private-forge-host-repo-iid",
+        "changes-diff-exact-head-line-content",
+        "review-entry-retains-mr-scope"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    },
+    {
+      "id": "core-agent-session",
+      "functionalCases": [
+        "GE-AG-001",
+        "GE-AI-005",
+        "GE-AI-006"
+      ],
+      "platforms": [
+        "linux",
+        "windows",
+        "macos"
+      ],
+      "requiredEvidence": [
+        "actual-local-synthetic-harness-session-identity",
+        "resume-exact-prior-session-context-no-extra-process",
+        "no-real-account-provider-or-unapproved-write"
+      ],
+      "admissionPolicy": "not-implemented",
+      "verifiedResults": []
+    }
+  ]
+}

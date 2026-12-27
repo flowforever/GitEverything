@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "scope": "historical-signed-production-critical-delivery-candidates",
+  "signedCoreDenominator": 27,
+  "functionalCoverageSeparate": true,
+  "priorProof": {
+    "path": "docs/quality/baseline/evidence/historical-signature-proof-015110-015111",
+    "fullResultSha256": "0026e76e47191ba8557e6b7df3d4747fc6c5ca6b0dae208cbcfc77661babd0c2",
+    "provenanceSha256": "0662a283984224cd66d2a015e62f5f6af35c240e1e88a5161afa47c0e1b899b1"
+  },
+  "rawPlatforms": {
+    "linux": {
+      "producer": {
+        "job": 161099105427,
+        "artifact": 17972805481,
+        "size": 212510138,
+        "sha256": "5f4ba909246a5016228f1709475a6ae87268d5e2069914f487e914eef467471f"
+      },
+      "consumer": {
+        "job": 161099372743,
+        "artifact": 17972223068,
+        "size": 954049,
+        "sha256": "aa2487c7ee1452f9c4df8ac650554bdccfa40328f7a49e7680023b2dd5d96bb1"
+      }
+    },
+    "windows": {
+      "producer": {
+        "job": 161099105479,
+        "artifact": 17971993640,
+        "size": 41310084,
+        "sha256": "b8f6f39979b09aacf7b6712339407bc8b27752ab1bdc99f6c82e50e8f80f8af1"
+      },
+      "consumer": {
+        "job": 161099474001,
+        "artifact": 17971669985,
+        "size": 136610,
+        "sha256": "d0842fc947d3472b4b823acf9b359ce62f8a6deb1ebbee076b99eaa937511d49"
+      }
+    },
+    "macos": {
+      "producer": {
+        "job": 161099105469,
+        "artifact": 17972436745,
+        "size": 109381455,
+        "sha256": "336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97"
+      },
+      "consumer": {
+        "job": 161099528779,
+        "artifact": 17972806326,
+        "size": 314699,
+        "sha256": "1d559eb5a9209ef9286de295ea3cae8851c0f6452a9feeffcafdc754f0ec2418"
+      }
+    }
+  },
+  "audit": {
+    "policy": "signed-prior-delivery-v1",
+    "source": "65e824068998a0c4ade0506ddbd786241e090520",
+    "tree": "26b35425cf22c51585f0449e1569716400f05898",
+    "run": 52100149088,
+    "attempt": 1,
+    "caseAdmitted": false,
+    "scope": "separate signed critical delivery candidates only, prior independently verified cryptographic proof reused",
+    "eligible": [
+      {
+        "platform": "linux",
+        "eligibleCoreIds": [
+          "delivery-authenticity",
+          "delivery-upgrade-old-profile-rollback"
+        ],
+        "rawVerified": true,
+        "caseAdmitted": false,
+        "scope": "delivery-only historical candidate; prior proof reused; no fresh Linux/mac installer-byte rerun"
+      },
+      {
+        "platform": "windows",
+        "eligibleCoreIds": [
+          "delivery-authenticity",
+          "delivery-upgrade-old-profile-rollback",
+          "delivery-install-launch-remove"
+        ],
+        "rawVerified": true,
+        "caseAdmitted": false,
+        "scope": "delivery-only historical candidate; prior proof reused; no fresh Linux/mac installer-byte rerun"
+      },
+      {
+        "platform": "macos",
+        "eligibleCoreIds": [
+          "delivery-authenticity",
+          "delivery-upgrade-old-profile-rollback"
+        ],
+        "rawVerified": true,
+        "caseAdmitted": false,
+        "scope": "delivery-only historical candidate; prior proof reused; no fresh Linux/mac installer-byte rerun"
+      }
+    ]
+  }
+}

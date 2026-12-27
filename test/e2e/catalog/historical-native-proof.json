@@ -1,0 +1,635 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "scope": "historical-native-instrumented-functional-candidates",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "producer": {
+    "run": 52089505285,
+    "attempt": 1,
+    "head": "b2a6be1cf1b495a7c156af8b8f8893f53fba989b",
+    "source": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+    "tree": "090214a979472d9041f135bff4e88ebe3e944c11",
+    "job": 161064704460,
+    "artifact": 17968088513,
+    "size": 31388175,
+    "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9",
+    "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+    "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+    "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
+  },
+  "rawScenarios": {
+    "profile-restart": {
+      "job": 161141642991,
+      "artifact": 17977363094,
+      "size": 419062,
+      "sha256": "ff32487e8d349957af85650d411bc2e1a447eb94ef4572d10b2a50f7d01f61f7",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-APP-001",
+          "real Linux app quit and fresh native process reopens exact durable checkout without duplicate tabs"
+        ],
+        [
+          "GE-APP-002",
+          "native profile restart preserves real persisted layout zoom and checkout registration"
+        ]
+      ],
+      "launches": 2
+    },
+    "picker-refusal": {
+      "job": 161141643023,
+      "artifact": 17977159560,
+      "size": 850883,
+      "sha256": "f4221f2ded6ed420ac136e64041069931feec8bee5f7946a5ea3f071d475e9c9",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual native GTK Cancel and invalid non-repository refusal leave exact repository list and tabs unchanged; valid retry reopens exact repo"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ]
+      ],
+      "launches": 1
+    },
+    "clone": {
+      "job": 161141642981,
+      "artifact": 17977653669,
+      "size": 425230,
+      "sha256": "8aad0dc52fb5eb3ec264e4596371ce1a5dab42fdae47324a1b068bd3a8498a26",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ]
+      ],
+      "launches": 1
+    },
+    "core": {
+      "job": 161141642980,
+      "artifact": 17977379935,
+      "size": 1467404,
+      "sha256": "b56f56ea16b21ffbccdbf48d4d2905e5decf560b54453311914c4bdf9ae3b85a",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Commit writes only exact staged tree, parent and message"
+        ],
+        [
+          "GE-REP-006",
+          "actual native repository context menu copies exact name and checkout path to the OS clipboard"
+        ],
+        [
+          "GE-GIT-004",
+          "actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file"
+        ],
+        [
+          "GE-GIT-004",
+          "actual Apply restores tracked content and keeps exact stash object"
+        ],
+        [
+          "GE-GIT-004",
+          "actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash"
+        ],
+        [
+          "GE-GIT-004",
+          "actual Pop restores exact content and removes only intended stash"
+        ],
+        [
+          "GE-WT-001",
+          "real GUI creates worktree on exact branch, opens exact checkout tab"
+        ],
+        [
+          "GE-WT-002",
+          "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch"
+        ],
+        [
+          "GE-WT-002",
+          "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled"
+        ],
+        [
+          "GE-GIT-003",
+          "actual clean switch to exact retained branch and back; same-head checkout preserved"
+        ],
+        [
+          "GE-GIT-003",
+          "actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash"
+        ],
+        [
+          "GE-GIT-003",
+          "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes"
+        ],
+        [
+          "GE-GIT-002",
+          "actual GUI Fetch changes exact remote-tracking ref only"
+        ],
+        [
+          "GE-GIT-002",
+          "actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file"
+        ],
+        [
+          "GE-GIT-002",
+          "actual GUI Push updates only isolated remote branch to exact local commit"
+        ],
+        [
+          "GE-GIT-002",
+          "actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash"
+        ]
+      ],
+      "launches": 1
+    },
+    "sync-failure": {
+      "job": 161141643074,
+      "artifact": 17978535934,
+      "size": 669082,
+      "sha256": "b2ee33ddbfc1321eac4ac1ccf78e3236e10f79377ecc6b4b3789989fea95ba90",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-GIT-002",
+          "actual unavailable file-only remote Fetch and Push fail explicitly; reconnect leaves exact local and bare refs and uncommitted bytes unchanged"
+        ],
+        [
+          "GE-GIT-002",
+          "actual stale-tracking normal Push is rejected by divergent isolated remote without overwriting either branch or uncommitted bytes"
+        ],
+        [
+          "GE-GIT-002",
+          "actual diverged FF Pull held; explicit merge conflict preserves three exact blobs and unrelated uncommitted bytes, Cancel and Abort restore exact pre-merge index and local branch"
+        ]
+      ],
+      "launches": 1
+    },
+    "branch-gap": {
+      "job": 161141643005,
+      "artifact": 17977842021,
+      "size": 555446,
+      "sha256": "5f999239c315e0f9b02110034d569a27c3b81b9e4b9b7f3dc19fda04f805c01a",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-GIT-003",
+          "actual History checkout cancel and confirmed exact detached commit"
+        ],
+        [
+          "GE-GIT-003",
+          "actual dirty different-HEAD Bring changes refusal and Cancel retain exact branch, index, refs and working bytes"
+        ]
+      ],
+      "launches": 1
+    },
+    "stash-refusal": {
+      "job": 161141643017,
+      "artifact": 17977374817,
+      "size": 554878,
+      "sha256": "457af04c58b757e68b9605257f23a42a90851d65d4ff90d55bcb71f9379c34e5",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-GIT-004",
+          "actual failed Apply refuses to overwrite exact staged and unstaged bytes; both stash objects retained"
+        ],
+        [
+          "GE-GIT-004",
+          "actual failed Pop refuses to overwrite exact staged and unstaged bytes; both stash objects retained"
+        ]
+      ],
+      "launches": 1
+    },
+    "stash-pop-gap": {
+      "job": 161141642993,
+      "artifact": 17977354975,
+      "size": 541613,
+      "sha256": "ecf927749c3d2ac333026c84c32210fafb2559cfd6a1a6ee49996563b61cdfc6",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-GIT-004",
+          "actual exact newest stash Pop preserves older sibling object and slot, Cancel preserves both"
+        ],
+        [
+          "GE-GIT-004",
+          "actual conflicted per-file Discard refusal preserves all three unmerged index stages, exact conflict bytes and sibling stash"
+        ]
+      ],
+      "launches": 1
+    },
+    "cross-repo-create": {
+      "job": 161141642992,
+      "artifact": 17978185719,
+      "size": 868010,
+      "sha256": "97f42e8613b0d945f9f35aff782a3448ba0ae8b2703c278381ee1cb1afe76a59",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-WT-001",
+          "actual GUI Create same-name branch in two independent repositories; exact HEAD/index, global list and both opened checkout identities"
+        ]
+      ],
+      "launches": 1
+    },
+    "global-worktrees": {
+      "job": 161141642984,
+      "artifact": 17978026243,
+      "size": 1056623,
+      "sha256": "8dd56ff9982a0caf7c308a3e07c549bceb27dd27fa683073e38adbb7d03e3292",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-REP-001",
+          "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout"
+        ],
+        [
+          "GE-WT-001",
+          "actual global Worktrees opens distinct exact linked checkouts sharing branch name across independent repos"
+        ],
+        [
+          "GE-WT-002",
+          "actual global All Worktrees lists only linked rows in both HEAD orders and exact repo-specific search/open"
+        ],
+        [
+          "GE-WT-002",
+          "actual global manager dirty force Remove confirms exact linked path after Cancel; both primary states and branch refs preserved"
+        ],
+        [
+          "GE-WT-002",
+          "actual global manager clean Remove confirms exact linked path after Cancel; both primary states and branch refs preserved"
+        ]
+      ],
+      "launches": 1
+    },
+    "worktree-follow": {
+      "job": 161141643146,
+      "artifact": 17977823711,
+      "size": 500739,
+      "sha256": "603f756395a353282bdcc307e04ef4aedfa28fa3810b5343db790a139c230ae1",
+      "exactChecks": [
+        [
+          "GE-APP-001",
+          "real fresh-profile WebView starts"
+        ],
+        [
+          "GE-REP-001",
+          "native folder picker opens actual checkout and Changes"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Stage changes only index"
+        ],
+        [
+          "GE-GIT-001",
+          "real GUI Unstage preserves working file and HEAD"
+        ],
+        [
+          "GE-WT-003",
+          "actual native shipped hook reports two files before Git; independently real Git-confirmed files follow in exact order without stealing actual filter focus"
+        ],
+        [
+          "GE-WT-004",
+          "actual native pending hook displays editing, completed hook switches to recent activity before Git edits"
+        ],
+        [
+          "GE-WT-003",
+          "actual native Follow latest pause retains manual selection despite Git edit, resume does not replay old report and new confirmed edit follows"
+        ],
+        [
+          "GE-WT-004",
+          "actual native observation scope disable hides active activity despite real Git edit; re-enable receives fresh pending/completed hook and exact Git row"
+        ]
+      ],
+      "launches": 1
+    }
+  },
+  "audit": {
+    "policy": "native-frozen-historical-v1",
+    "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+    "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b",
+    "run": 52113413746,
+    "attempt": 1,
+    "platform": "linux",
+    "caseAdmitted": false,
+    "scope": "actual immutable instrumented historical whole-case candidates; overall workflow not asserted successful; no signed/physical/performance claims",
+    "checks": {
+      "profile-restart": {
+        "scenario": "profile-restart",
+        "checkCount": 6,
+        "archiveSha256": "ff32487e8d349957af85650d411bc2e1a447eb94ef4572d10b2a50f7d01f61f7",
+        "rawVerified": true
+      },
+      "picker-refusal": {
+        "scenario": "picker-refusal",
+        "checkCount": 6,
+        "archiveSha256": "f4221f2ded6ed420ac136e64041069931feec8bee5f7946a5ea3f071d475e9c9",
+        "rawVerified": true
+      },
+      "clone": {
+        "scenario": "clone",
+        "checkCount": 5,
+        "archiveSha256": "8aad0dc52fb5eb3ec264e4596371ce1a5dab42fdae47324a1b068bd3a8498a26",
+        "rawVerified": true
+      },
+      "core": {
+        "scenario": "core",
+        "checkCount": 20,
+        "archiveSha256": "b56f56ea16b21ffbccdbf48d4d2905e5decf560b54453311914c4bdf9ae3b85a",
+        "rawVerified": true
+      },
+      "sync-failure": {
+        "scenario": "sync-failure",
+        "checkCount": 8,
+        "archiveSha256": "b2ee33ddbfc1321eac4ac1ccf78e3236e10f79377ecc6b4b3789989fea95ba90",
+        "rawVerified": true
+      },
+      "branch-gap": {
+        "scenario": "branch-gap",
+        "checkCount": 7,
+        "archiveSha256": "5f999239c315e0f9b02110034d569a27c3b81b9e4b9b7f3dc19fda04f805c01a",
+        "rawVerified": true
+      },
+      "stash-refusal": {
+        "scenario": "stash-refusal",
+        "checkCount": 7,
+        "archiveSha256": "457af04c58b757e68b9605257f23a42a90851d65d4ff90d55bcb71f9379c34e5",
+        "rawVerified": true
+      },
+      "stash-pop-gap": {
+        "scenario": "stash-pop-gap",
+        "checkCount": 7,
+        "archiveSha256": "ecf927749c3d2ac333026c84c32210fafb2559cfd6a1a6ee49996563b61cdfc6",
+        "rawVerified": true
+      },
+      "cross-repo-create": {
+        "scenario": "cross-repo-create",
+        "checkCount": 6,
+        "archiveSha256": "97f42e8613b0d945f9f35aff782a3448ba0ae8b2703c278381ee1cb1afe76a59",
+        "rawVerified": true
+      },
+      "global-worktrees": {
+        "scenario": "global-worktrees",
+        "checkCount": 9,
+        "archiveSha256": "8dd56ff9982a0caf7c308a3e07c549bceb27dd27fa683073e38adbb7d03e3292",
+        "rawVerified": true
+      },
+      "worktree-follow": {
+        "scenario": "worktree-follow",
+        "checkCount": 8,
+        "archiveSha256": "603f756395a353282bdcc307e04ef4aedfa28fa3810b5343db790a139c230ae1",
+        "rawVerified": true
+      }
+    },
+    "eligible": [
+      {
+        "caseId": "GE-APP-001",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "profile-restart"
+        ]
+      },
+      {
+        "caseId": "GE-REP-001",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "picker-refusal",
+          "clone"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-002",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "core",
+          "sync-failure"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-003",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "core",
+          "branch-gap"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-004",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "core",
+          "stash-refusal",
+          "stash-pop-gap"
+        ]
+      },
+      {
+        "caseId": "GE-WT-001",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "core",
+          "cross-repo-create",
+          "global-worktrees"
+        ]
+      },
+      {
+        "caseId": "GE-WT-002",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "core",
+          "global-worktrees"
+        ]
+      },
+      {
+        "caseId": "GE-WT-003",
+        "layer": "native",
+        "platform": "linux",
+        "scenarios": [
+          "worktree-follow"
+        ]
+      }
+    ]
+  }
+}

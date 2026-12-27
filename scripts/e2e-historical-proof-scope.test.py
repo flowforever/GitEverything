@@ -1,0 +1,69 @@
+"""Local exact routing oracle. Does not run or count any product test."""
+import importlib.util,pathlib,unittest,fnmatch
+spec=importlib.util.spec_from_file_location('scope',pathlib.Path(__file__).with_name('e2e-historical-proof-scope.py'));s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+class Guard(unittest.TestCase):
+    def test_exact_bootstrap_only(self):
+        changed={s.REGRESSION,s.CATALOG,'scripts/e2e-historical-ledger-audit.py'}
+        args=(changed,s.BOOTSTRAP_BASE,s.BOOTSTRAP_TREE,True,True,True,True)
+        self.assertTrue(s.should_skip_native(*args))
+        for i,value in ((0,changed|{'src/App.tsx'}),(0,changed|{'test/e2e/catalog/cases.json'}),(0,changed|{'scripts/e2e-native-linux.sh'}),(0,{s.REGRESSION}),(1,'0'*40),(2,'0'*40),(3,False),(4,False),(5,False),(6,False)):
+            a=list(args);a[i]=value
+            with self.subTest(i=i,value=value):self.assertFalse(s.should_skip_native(*a))
+        self.assertFalse(s.proof_only({s.REGRESSION}))
+        self.assertTrue(s.proof_only({'test/e2e/catalog/historical-native.json'}))
+    def test_exact_paths_and_untouched_generic_gates(self):
+        y=(s.ROOT/s.REGRESSION).read_text()
+        patterns=[l.strip().removeprefix("- '").removesuffix("'") for l in y.splitlines() if l.startswith("      - '")]
+        excluded={p[1:] for p in patterns if p.startswith('!')}
+        self.assertEqual(excluded,s.PROOF_PATHS)
+        self.assertNotIn(s.REGRESSION,excluded)
+        self.assertTrue(all('*' not in p and '?' not in p for p in excluded))
+        def triggers(changed):
+            def matched(p):
+                yes=False
+                for f in patterns:
+                    if f.startswith('!'):
+                        if fnmatch.fnmatchcase(p,f[1:]):yes=False
+                    elif fnmatch.fnmatchcase(p,f):yes=True
+                return yes
+            return any(matched(p) for p in changed)
+        one={'test/e2e/catalog/historical-native.json'}
+        self.assertFalse(triggers(one))
+        for p in ('src/App.tsx','src-tauri/src/lib.rs','test/e2e/catalog/cases.json','scripts/e2e-native-linux.sh','test/apple-repo-browser/core.mjs','package.json','pnpm-lock.yaml',s.REGRESSION):
+            self.assertTrue(triggers(one|{p}),p)
+        self.assertEqual(y.count("needs: [proof_scope]"),3)
+        self.assertEqual(y.count("needs.proof_scope.result != 'success'"),3)
+        for job in ('contract','renderer','packaged-linux','packaged-windows','packaged-macos'):
+            import re
+            block=re.search(r'^  '+re.escape(job)+r':\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)',y,flags=re.M|re.S).group(1)
+            self.assertNotIn('proof_scope',block)
+        self.assertIn("if: always() && github.event_name != 'pull_request'",y)
+        self.assertIn('node scripts/check-e2e-catalog.mjs --require-complete',y)
+        self.assertIn('Independently verify staged historical admissions before any native-build exemption',y)
+        self.assertIn('python3 -B scripts/e2e-historical-ledger-audit.py',y)
+        self.assertTrue(s.hashes_match(s.ROOT))
+        catalog=(s.ROOT/s.CATALOG).read_text()
+        self.assertIn('python3 scripts/e2e-audit-admissions.py',catalog)
+        self.assertIn('python3 -B scripts/e2e-historical-ledger-audit.py',catalog)
+    def test_exact_preview_exclusions_and_bootstrap_only(self):
+        y=(s.ROOT/s.PREVIEW).read_text()
+        excluded={l.strip().removeprefix("- '!").removesuffix("'") for l in y.splitlines() if l.startswith("      - '!")}
+        self.assertEqual(excluded,s.PROOF_PATHS)
+        self.assertNotIn(s.PREVIEW,excluded)
+        self.assertNotIn(s.REGRESSION,excluded)
+        self.assertIn("      - '**'",y)
+        # Preview PR path filters for preview code and manual trigger stay.
+        self.assertIn('      - ".github/scripts/preview-config.mjs"',y)
+        self.assertIn('      - ".github/scripts/preview-config.test.mjs"',y)
+        self.assertIn('  workflow_dispatch:',y)
+        self.assertIn("needs.proof_scope.result != 'success'",y)
+        self.assertIn("pnpm tauri build --bundles",y)
+        changed={s.REGRESSION,s.CATALOG,s.PREVIEW,'test/e2e/catalog/historical-native.json'}
+        args=(changed,s.BOOTSTRAP_BASE,s.BOOTSTRAP_TREE,True,True,True,True,'push')
+        self.assertTrue(s.should_skip_preview(*args))
+        for i,v in ((0,changed|{'src/App.tsx'}),(0,changed|{'.github/scripts/preview-config.mjs'}),(0,{s.PREVIEW}),(1,'0'*40),(2,'0'*40),(3,False),(4,False),(5,False),(6,False),(7,'workflow_dispatch')):
+            a=list(args);a[i]=v
+            with self.subTest(i=i,v=v):self.assertFalse(s.should_skip_preview(*a))
+        self.assertFalse(s.classify_preview(s.ROOT,{'GITHUB_EVENT_NAME':'workflow_dispatch'}))
+        self.assertTrue(s.hashes_match(s.ROOT))
+if __name__=='__main__':unittest.main()

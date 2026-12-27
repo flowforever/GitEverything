@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "scope": "independent offline Tauri updater cryptographic proof; no OS trust, updater install, physical, admission",
+  "repository": "flowforever/GitEverything",
+  "reviewedExactTestBase": "50c29e5db4e13a869a655114335b9af5779ade1d",
+  "verifierCommit": "1e10b8d2d91e828f406cf2e48f5c8259af72bb4f",
+  "verifierTree": "4d93b4ac9cc4efb069789c9c43518c3eed47645d",
+  "pythonCrypto": "cryptography 50.0.0; OpenSSL 4.0.1",
+  "trustedForkPublicKey": {
+    "keyId": "87998856a7efef64",
+    "binaryKeySha256": "d243761b9259d575c5bfb13216f8692ed79430f7b954c02fb7cd53e0e07cf207",
+    "decodedPublicKeyEnvelopeSha256": "e52c565b1351491970f1fbfd16802b019cb7e75792837538e95d6761dab4813b",
+    "publicKeyFileSha256": "804874b40a7e36035f442a28f355f5a8bd7e5fc1c14083b5c40bfc40232a4d91",
+    "independentlyObservedSameKey": [
+      {
+        "runId": 51920428300,
+        "validateJobId": 160544966133,
+        "conclusion": "success"
+      },
+      {
+        "runId": 51945923364,
+        "validateJobId": 160627566126,
+        "conclusion": "success"
+      }
+    ]
+  },
+  "releasePinsSha256": "7d92e035ca406d38587de02d375469ff1fd4447b26e3b37e6820a9cfa98058c7",
+  "fullResultSha256": "0026e76e47191ba8557e6b7df3d4747fc6c5ca6b0dae208cbcfc77661babd0c2",
+  "sourceProducerHashes": {
+    ".github/test-fixtures/preview-signature/src/main.rs": "24479e927acb5facd2ff74dad6efec6c4222e1e3b4b66fd4d8fc78e10f3b4d15",
+    ".github/test-fixtures/preview-signature/Cargo.toml": "6706598c6a04cb3a7337c034a750dab2f53e2bd6ab5f84b845ad016de11838ad",
+    ".github/scripts/fork-stable-release.mjs": "226f148adf376f5b6a4f6311bf3e37af2d8baa9216779c35ce7a0e49993a16a7"
+  },
+  "downloadProvenance": {
+    "linuxMacBuildManifestAndSignatures": "ordinary canonical public versioned release URLs; exact size and SHA256 checked",
+    "windows": [
+      {
+        "version": "0.15.110",
+        "runId": 51920428300,
+        "artifactId": 17901428522,
+        "artifactSha256": "7143be26a4f2755da771a86d630f34dab0eddcbb263b2f924a968c5472a5dc36",
+        "exactPayloadAndSignatureMatchPublishedPins": true
+      },
+      {
+        "version": "0.15.111",
+        "runId": 51945923364,
+        "artifactId": 17912576353,
+        "artifactSha256": "38f5aec6cdc47a9b68fa9ec3b75bb06c56602ea9050d4df3352d6a9aa268718a",
+        "exactPayloadAndSignatureMatchPublishedPins": true
+      }
+    ]
+  },
+  "actualNegativeChecks": "modified actual installer byte, changed signed version comment, old payload claimed newer, rollback version older, same version all rejected",
+  "rawFiles": {
+    "fork-public-key.b64": "804874b40a7e36035f442a28f355f5a8bd7e5fc1c14083b5c40bfc40232a4d91",
+    "full-result.json": "0026e76e47191ba8557e6b7df3d4747fc6c5ca6b0dae208cbcfc77661babd0c2",
+    "0.15.110/BUILD.json": "fec0289eaba4d3e28ffd5d6e692bdf3efab95adf83ac08f38e2004a0cc185068",
+    "0.15.110/GitDesktop-Flowforever-windows-x86_64.exe.sig": "90eb624cd20f34ac7ebc26490b7c93bb5295cc67971c397ad748bb46005a0869",
+    "0.15.110/GitDesktop-Flowforever-linux-x86_64.AppImage.sig": "5a6cc61f06d67688ab008c5497ff2c746cfc4e542453d268a83f78097b2afe12",
+    "0.15.110/GitDesktop-Flowforever-macos-universal.dmg.sig": "fca78f9dd3b02cb4e5b7092a61b498104a67abe73debec03dd7ff8b3e9c66eeb",
+    "0.15.110/fork-stable.json": "1ae3706906801b2af69493e0882b04d1e22021bd5d66de03d986b7e66a362511",
+    "0.15.111/BUILD.json": "052fc60d0d7c29fd99d10564c254fed6d6f0e42df0e237b8a5e2f11380fd9980",
+    "0.15.111/GitDesktop-Flowforever-windows-x86_64.exe.sig": "9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719",
+    "0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage.sig": "cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f",
+    "0.15.111/GitDesktop-Flowforever-macos-universal.dmg.sig": "0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c",
+    "0.15.111/fork-stable.json": "12f47bb7253084f8ea445af1588aa3ed90cde012a26881fb4df6785ad603d00a"
+  },
+  "payloadsLocalOnly": "/tmp/ge-signature-proof",
+  "note": "Only public key, small exact signature/BUILD/manifest bytes and result copied here; large public installer bytes remain in isolated /tmp directory. All six exact payload and signature SHA256 pairs independently matched pinned release assets. No private key accessed. No admission."
+}
