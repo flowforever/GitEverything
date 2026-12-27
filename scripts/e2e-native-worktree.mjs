@@ -309,6 +309,56 @@ async function testOneNativeWorktree(
     const searchId = await element("css selector", search);
     guard();
     await api("POST", "/element/" + searchId + "/clear", {});
+    // WebKit WebDriver clear can leave a React-controlled value unchanged.
+    // If the actual visible field still holds exactly the fixture search,
+    // use the ordinary physical keyboard select-all/backspace gesture once.
+    // Never inject a DOM value/onChange or alter the actual filter state.
+    const afterClear = await dom(
+      `const n=document.querySelector(${JSON.stringify(search)}); return {value:n?.value,focused:document.activeElement===n};`,
+    );
+    if (afterClear?.value !== "") {
+      assert.equal(afterClear?.value, "no-matching-fixture-branch-20261227");
+      const focused = await click("css selector", search);
+      guard();
+      assert.equal(
+        await dom(
+          `return document.hasFocus()&&document.activeElement===document.querySelector(${JSON.stringify(search)})`,
+        ),
+        true,
+        "Only the actual fixture Worktree search may receive keyboard input",
+      );
+      if (process.platform === "linux") {
+        // Use actual X11 key input in the isolated native runner rather than
+        // WebKit WebDriver's ineffective clear command.
+        const keys = spawnSync(
+          "xdotool",
+          ["key", "--clearmodifiers", "ctrl+a", "BackSpace"],
+          { encoding: "utf8", timeout: 10000 },
+        );
+        assert.equal(keys.status, 0, keys.stderr);
+      } else {
+        const chord =
+          (process.platform === "darwin" ? "\uE03D" : "\uE009") +
+          "a\uE000\uE003";
+        await api("POST", "/element/" + focused + "/value", {
+          text: chord,
+          value: [...chord],
+        });
+      }
+    }
+    writeFileSync(
+      path.join(out, "native-worktree-search-clear.json"),
+      JSON.stringify(
+        {
+          afterClear,
+          afterKeyboard: await dom(
+            `const n=document.querySelector(${JSON.stringify(search)});return {value:n?.value,focused:document.activeElement===n};`,
+          ),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
     await until(
       () =>
         dom(

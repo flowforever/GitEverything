@@ -181,6 +181,30 @@ export async function testNativeRepoClipboard({
   );
   await click("css selector", "button[id=" + JSON.stringify(original) + "]");
   await until(() => selected(repoTab), "original repo tab restored");
+  // Reopening can retain All Files, whose ordinary inventory does not show
+  // the Changes-only empty state needed by the following Stash/Branch tests.
+  // Choose the actual scope while the independently verified checkout is clean.
+  const scope =
+    '[data-repo-tab="changes"] [role="switch"][aria-label="All files"]';
+  await until(
+    () => dom(`return !!document.querySelector(${JSON.stringify(scope)})`),
+    "actual original repository file scope",
+  );
+  if (
+    await dom(
+      `return document.querySelector(${JSON.stringify(scope)}).getAttribute('aria-checked')==='true'`,
+    )
+  ) {
+    invariant();
+    await click("css selector", scope + '[aria-checked="true"]');
+  }
+  await until(
+    () =>
+      dom(
+        `return document.querySelector(${JSON.stringify(scope)})?.getAttribute('aria-checked')==='false'`,
+      ),
+    "original repo Changes-only scope",
+  );
   await until(
     () =>
       dom(

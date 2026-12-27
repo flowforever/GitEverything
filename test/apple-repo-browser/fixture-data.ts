@@ -7,6 +7,7 @@ import type {
   ForgeImplemented,
   ForgeStatus,
   PrInfo,
+  StashEntry,
 } from "@/lib/git/types";
 import type { UserWorktree } from "@/lib/git/worktree";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
@@ -18,6 +19,8 @@ export const params = new URLSearchParams(location.search);
 const loadingDemo = params.has("loading");
 const mutationDemo = params.has("git-mutation");
 const followDemo = params.has("follow-e2e");
+const worktreeCreateDemo = params.has("worktree-create-e2e");
+const branchStashDemo = params.has("branch-stash-e2e");
 const syncDemo = params.has("sync-e2e");
 const syncPhase = params.get("sync-e2e");
 const historyDemo = params.has("history-e2e");
@@ -39,12 +42,16 @@ export const initialTab: RepoTab =
         : params.get("mode") === "history"
           ? "history"
           : "tags";
-export const repo = "/synthetic/orbit-ui/.worktrees/nav";
 const mainRepo = "/synthetic/orbit-ui";
+export const repo =
+  branchStashDemo || worktreeCreateDemo
+    ? mainRepo
+    : "/synthetic/orbit-ui/.worktrees/nav";
 export const settings = {
   ...DEFAULT_SETTINGS,
   autoCheckUpdates: false,
   ...(syncDemo ? { autoFetch: false, autoStashOnPull: false } : {}),
+  ...(branchStashDemo ? { autoFetch: false, reapplyStashOnSwitch: false } : {}),
   theme:
     THEME_ORDER.find((t) => t === params.get("palette")) ??
     DEFAULT_SETTINGS.theme,
@@ -186,12 +193,19 @@ const tagRows = commits.map((commit, i) => ({
   date: commit.date,
   annotated: false,
 }));
-const trees: UserWorktree[] = [
-  [repo, "feat/nav", false],
-  ["/synthetic/orbit-ui/.worktrees/search", "feat/search", false],
-  ["/synthetic/orbit-ui/.worktrees/markdown", "feat/markdown", false],
-  [mainRepo, "master", true],
-].map(([path, branch, isMain], i) => ({
+const trees: UserWorktree[] = (
+  branchStashDemo || worktreeCreateDemo
+    ? [
+        [repo, "feat/nav", true],
+        ["/synthetic/orbit-ui/.worktrees/search", "feat/search", false],
+      ]
+    : [
+        [repo, "feat/nav", false],
+        ["/synthetic/orbit-ui/.worktrees/search", "feat/search", false],
+        ["/synthetic/orbit-ui/.worktrees/markdown", "feat/markdown", false],
+        [mainRepo, "master", true],
+      ]
+).map(([path, branch, isMain], i) => ({
   path: String(path),
   branch: String(branch),
   isMain: Boolean(isMain),
@@ -211,6 +225,28 @@ if (params.has("paging")) {
       headCommitMs: now - (index + 6) * 3600000,
     })),
   );
+}
+const createdBranch = "feat/e2e-new";
+const createdPath = "/synthetic/isolated/linked-e2e";
+const createdHead = hashes[2];
+const worktreeCreateCalls: Array<{
+  command: string;
+  payload: unknown;
+  outcome: string;
+}> = [];
+function recordWorktreeCreate(
+  command: string,
+  payload: unknown,
+  outcome: string,
+) {
+  worktreeCreateCalls.push({ command, payload, outcome });
+  document.documentElement.dataset.fixtureWorktreeCreateCalls =
+    JSON.stringify(worktreeCreateCalls);
+}
+function worktreeAt(path?: string) {
+  const tree = trees.find((w) => w.path === path);
+  if (!tree) throw new Error("Unknown synthetic checkout " + path);
+  return tree;
 }
 const forge: ForgeStatus = {
   provider: "gitlab",
@@ -288,6 +324,74 @@ const status = {
       ? entries
       : [],
 };
+// Independent main-workspace fixture, not the production Git state. A dirty
+// checkout first refuses carry-over, then only the exact explicit compound
+// switch can land. Stash records retain their commit identity and file data.
+const branchNextTip = "feed1234".padEnd(40, "7");
+const fixtureStashSha = "5a5a55aa".padEnd(40, "8");
+const branchStashCalls: Array<{
+  command: string;
+  payload: unknown;
+  outcome: string;
+  state: unknown;
+}> = [];
+const branchStashReads: Array<{ command: string; payload: unknown }> = [];
+let fixtureStashes: StashEntry[] = [];
+let fixtureStashedEntries: FileEntry[] = [];
+if (branchStashDemo) {
+  status.branch = {
+    ...status.branch,
+    upstream: "",
+    upstreamRemote: "",
+    upstreamBranch: "",
+    pushRemote: "",
+    pushBranch: "",
+  };
+}
+function branchStashSnapshot() {
+  return {
+    head: status.branch,
+    entries: status.entries,
+    stashes: fixtureStashes,
+    worktrees: trees,
+  };
+}
+function requireBranchStashRepo(args: { repoPath?: string }) {
+  if (!branchStashDemo || args?.repoPath !== repo)
+    throw new Error("Unexpected main checkout for branch/stash");
+}
+function noteBranchStashRead(command: string, payload: unknown) {
+  requireBranchStashRepo(payload as { repoPath?: string });
+  branchStashReads.push({ command, payload });
+  document.documentElement.dataset.fixtureBranchStashReads =
+    JSON.stringify(branchStashReads);
+}
+function noteBranchStash(command: string, payload: unknown, outcome: string) {
+  branchStashCalls.push({
+    command,
+    payload,
+    outcome,
+    state: structuredClone(branchStashSnapshot()),
+  });
+  document.documentElement.dataset.fixtureBranchStashCalls =
+    JSON.stringify(branchStashCalls);
+}
+function branchStashBranches(): Branch[] {
+  return ["feat/nav", "feat/next", "master", "feat/search"].map((name) => ({
+    name,
+    isCurrent: name === status.branch.name,
+    upstream: null,
+    lastCommitDate: new Date(now).toISOString(),
+    archived: false,
+    upstreamAhead: 0,
+    upstreamBehind: 0,
+    upstreamGone: false,
+    upstreamRemote: null,
+    upstreamRemoteRef: null,
+    keepLocal: false,
+    upstreamIsRemoteDefault: false,
+  }));
+}
 // Strict synthetic sync boundary. Returned status (not a UI store override)
 // represents HEAD, the local tracking ref, and a remote ref. Local modifications
 // stay intact; success and refusal paths change only the specified refs.
@@ -382,7 +486,7 @@ const codex = {
   timestamp: now,
 };
 let events: AgentFileEvent[] =
-  mutationDemo || syncDemo
+  mutationDemo || syncDemo || branchStashDemo
     ? []
     : params.has("docs") && initialTab === "changes"
       ? [codex]
@@ -597,6 +701,10 @@ installTransport({
       remote?: string | null;
       remoteBranch?: string | null;
       name?: string;
+      reapply?: boolean;
+      index?: number;
+      pop?: boolean;
+      sha?: string;
     };
     // Local comparison is read-only. Fail closed on any attempted Git write;
     // retain the trace even if its rejected promise is handled by the UI.
@@ -635,9 +743,67 @@ installTransport({
       case "git_list_tags":
         recordHistoryRead(command, payload);
         return tagRows as T;
+      case "git_worktree_add_user": {
+        if (
+          !worktreeCreateDemo ||
+          args.repoPath !== repo ||
+          args.path !== createdPath ||
+          args.branch !== createdBranch ||
+          (payload as { newBranch?: boolean }).newBranch !== true ||
+          (payload as { baseRef?: string }).baseRef !== "release/next" ||
+          trees.some((w) => w.path === createdPath)
+        )
+          throw new Error("Unexpected exact worktree create request");
+        if (
+          worktreeCreateCalls.filter((c) => c.command === command).length === 0
+        ) {
+          recordWorktreeCreate(command, payload, "refused");
+          throw {
+            kind: "git",
+            message: "E2E creation refused: folder already exists",
+            stderr: "E2E creation refused: folder already exists",
+          };
+        }
+        trees.push({
+          ...trees[1],
+          path: createdPath,
+          branch: createdBranch,
+          head: createdHead,
+          lastActivityMs: now,
+          headCommitMs: now,
+        });
+        recordWorktreeCreate(command, payload, "created");
+        return undefined as T;
+      }
+      case "validate_repo":
+        if (!worktreeCreateDemo || args.path !== createdPath)
+          throw new Error("Unexpected fixture validation");
+        worktreeAt(args.path);
+        recordWorktreeCreate(command, payload, "validated");
+        return { root: args.path, name: "linked-e2e" } as T;
       case "git_worktree_list_user":
-        return trees as T;
+        if (worktreeCreateDemo) {
+          worktreeAt(args.repoPath);
+          document.documentElement.dataset.fixtureWorktreeList =
+            JSON.stringify(trees);
+        }
+        if (branchStashDemo) noteBranchStashRead(command, payload);
+        return structuredClone(trees) as T;
       case "git_status":
+        if (worktreeCreateDemo) {
+          const tree = worktreeAt(args.repoPath);
+          return {
+            ...status,
+            branch: { ...status.branch, name: tree.branch, oid: tree.head },
+            entries: [],
+          } as T;
+        }
+
+        if (branchStashDemo) {
+          requireBranchStashRepo(args);
+          document.documentElement.dataset.fixtureBranchStashRead =
+            JSON.stringify(branchStashSnapshot());
+        }
         if (compareDemo) {
           recordCompareRead(command, payload);
           document.documentElement.dataset.fixtureCompareHead = JSON.stringify(
@@ -661,7 +827,7 @@ installTransport({
         }
         return structuredClone(status) as T;
       case "read_repo_branch_rules":
-        if (!mutationDemo)
+        if (!mutationDemo && !branchStashDemo)
           throw new Error(
             "Unsupported synthetic repository command: " + command,
           );
@@ -745,7 +911,7 @@ installTransport({
           .map((commit) => ({ commit, onBranch: true })) as T;
       case "git_working_line_stats":
         return (
-          mutationDemo || followDemo
+          mutationDemo || followDemo || branchStashDemo
             ? {
                 staged: files.filter((f) =>
                   status.entries.some((e) => e.path === f.path && e.staged),
@@ -857,6 +1023,132 @@ installTransport({
           defaultBranch: "master",
           headOid: hashes[0],
         } as T;
+      case "git_checkout_branch":
+        requireBranchStashRepo(args);
+        if (
+          args.name !== "feat/next" ||
+          status.branch.name !== "feat/nav" ||
+          status.entries.length !== 2
+        )
+          throw new Error("Unexpected dirty checkout target");
+        noteBranchStash(command, payload, "dirty-refused");
+        throw {
+          kind: "git",
+          message: "git checkout refused",
+          stderr:
+            "error: Your local changes to the following files would be overwritten by checkout:\n src/navigation/resolve.ts\nPlease commit your changes or stash them before you switch branches.\nAborting",
+        };
+      case "git_switch_autostash":
+        requireBranchStashRepo(args);
+        if (
+          args.name !== "feat/next" ||
+          args.remote !== null ||
+          args.reapply !== true ||
+          status.branch.name !== "feat/nav" ||
+          status.entries.length !== 2
+        )
+          throw new Error(
+            "Unexpected stash-and-switch target/reapply decision",
+          );
+        status.branch = {
+          ...status.branch,
+          name: "feat/next",
+          oid: branchNextTip,
+        };
+        trees[0] = { ...trees[0], branch: "feat/next", head: branchNextTip };
+        noteBranchStash(command, payload, "reapplied");
+        return { kind: "reapplied" } as T;
+      case "git_stash_all":
+        requireBranchStashRepo(args);
+        if (
+          status.branch.name !== "feat/next" ||
+          status.entries.length !== 2 ||
+          fixtureStashes.length !== 0
+        )
+          throw new Error("Unexpected stash state");
+        fixtureStashedEntries = structuredClone(status.entries);
+        fixtureStashes = [
+          {
+            index: 0,
+            sha: fixtureStashSha,
+            message: "WIP on feat/next: E2E exact stash",
+            date: new Date(now).toISOString(),
+          },
+        ];
+        status.entries = [];
+        noteBranchStash(command, payload, "stashed");
+        return undefined as T;
+      case "git_stash_list":
+        noteBranchStashRead(command, payload);
+        return structuredClone(fixtureStashes) as T;
+      case "git_orphaned_stash_files":
+        noteBranchStashRead(command, payload);
+        if (args.sha !== fixtureStashSha || fixtureStashes.length !== 1)
+          throw new Error("Unexpected stash file identity");
+        return files
+          .filter((file) =>
+            fixtureStashedEntries.some((entry) => entry.path === file.path),
+          )
+          .map((file) => ({
+            ...file,
+            binaryKind: null,
+            untracked: false,
+          })) as T;
+      case "git_orphaned_stash_file_diff":
+        noteBranchStashRead(command, payload);
+        if (
+          args.sha !== fixtureStashSha ||
+          !fixtureStashedEntries.some(
+            (entry) => entry.path === args.filePath,
+          ) ||
+          !args.filePath
+        )
+          throw new Error("Unexpected exact stash diff identity");
+        return fileDiff(args.filePath) as T;
+      case "git_stash_apply":
+        requireBranchStashRepo(args);
+        if (
+          args.index !== 0 ||
+          typeof args.pop !== "boolean" ||
+          fixtureStashes[0]?.sha !== fixtureStashSha ||
+          status.entries.length !== 0
+        )
+          throw new Error("Unexpected stash apply/pop request or dirty tree");
+        status.entries = structuredClone(fixtureStashedEntries);
+        if (args.pop) fixtureStashes = [];
+        noteBranchStash(command, payload, args.pop ? "popped" : "applied");
+        return undefined as T;
+      case "git_discard_all":
+        requireBranchStashRepo(args);
+        if (
+          status.branch.name !== "feat/next" ||
+          fixtureStashes.length !== 1 ||
+          status.entries.length !== 2
+        )
+          throw new Error("Unexpected discard all state");
+        status.entries = [];
+        noteBranchStash(command, payload, "discarded");
+        return undefined as T;
+      case "git_discard_paths": {
+        requireBranchStashRepo(args);
+        const discard = (
+          payload as { paths: { path: string; untracked: boolean }[] }
+        ).paths;
+        if (
+          status.branch.name !== "feat/next" ||
+          fixtureStashes.length !== 0 ||
+          status.entries.length !== 2 ||
+          discard?.length !== 1 ||
+          discard[0].path !== demoPaths[0] ||
+          discard[0].untracked !== false
+        )
+          throw new Error("Unexpected discard selected file path");
+        status.entries = status.entries.filter(
+          (entry) => entry.path !== demoPaths[0],
+        );
+        noteBranchStash(command, payload, "discarded-one");
+        return undefined as T;
+      }
       case "git_fetch":
         requireSyncRepo(args);
         if (syncPhase !== "pull")
@@ -931,8 +1223,10 @@ installTransport({
         recordSync(command, payload, "pushed");
         return "leaseAndIncludes" as T;
       case "git_op_state":
-        if (!syncDemo) throw new Error("Unsupported fixture op-state");
-        requireSyncRepo(args);
+        if (!syncDemo && !branchStashDemo)
+          throw new Error("Unsupported fixture op-state");
+        if (branchStashDemo) requireBranchStashRepo(args);
+        else requireSyncRepo(args);
         return {
           merging: false,
           rebasing: false,
@@ -961,11 +1255,27 @@ installTransport({
           throw new Error("Unexpected sync remote");
         return `https://git.example.test/${args.name}/orbit-ui.git` as T;
       case "git_repo_identity":
+        if (worktreeCreateDemo) worktreeAt(args.repoPath);
         return mainRepo as T;
       case "git_branches":
+        if (worktreeCreateDemo) {
+          const tree = worktreeAt(args.repoPath);
+          return [
+            ...compareBranches,
+            ...trees
+              .filter((w) => !compareBranches.some((b) => b.name === w.branch))
+              .map((w) => ({ ...compareBranches[0], name: w.branch })),
+          ].map((b) => ({ ...b, isCurrent: b.name === tree.branch })) as T;
+        }
         recordCompareRead(command, payload);
         return (
-          compareDemo ? compareBranches : syncDemo ? syncBranchRows() : []
+          compareDemo
+            ? compareBranches
+            : syncDemo
+              ? syncBranchRows()
+              : branchStashDemo
+                ? branchStashBranches()
+                : []
         ) as T;
       case "git_remote_branches":
         return (
@@ -988,16 +1298,21 @@ installTransport({
         recordCompareRead(command, payload);
         return (syncDemo ? ["origin", "upstream"] : []) as T;
       case "git_stash_count":
+        if (branchStashDemo) {
+          noteBranchStashRead(command, payload);
+          return fixtureStashes.length as T;
+        }
         if (!compareDemo)
           throw new Error("Unsupported fixture stash count query");
         recordCompareRead(command, payload);
         return 0 as T;
       case "git_default_branch":
-        if (!compareDemo)
+        if (!compareDemo && !branchStashDemo)
           throw new Error("Unsupported fixture default branch query");
         recordCompareRead(command, payload);
         return "master" as T;
       case "git_branch_divergence":
+        if (branchStashDemo) return [] as T;
         if (!compareDemo || args.base !== "feat/nav")
           throw new Error("Unexpected compare divergence base");
         recordCompareRead(command, payload);

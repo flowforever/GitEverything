@@ -138,6 +138,10 @@ function CompareFixtureRoute() {
 
 function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   const tab = useUiStore((state) => state.repoTab);
+  const currentPath = useUiStore((state) => state.repoPath);
+  const renderedRepo = params.has("worktree-create-e2e")
+    ? (currentPath ?? repo)
+    : repo;
   const motionContent = useRef<HTMLElement>(null);
   useGlassRouteFade(motionContent, tab);
   const commit = useUiStore((state) => state.selectedCommitHash);
@@ -150,12 +154,15 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   return (
     <main
       className="repo-workbench flex h-full min-h-0 flex-col"
+      data-worktree-active-path={
+        params.has("worktree-create-e2e") ? renderedRepo : undefined
+      }
       data-docs-repo-tab={docs ? tab : undefined}
       data-docs-selected-file={docs ? (selectedFile?.path ?? "") : undefined}
       data-docs-selected-commit={docs ? (commit ?? "") : undefined}
     >
       <RepoWorkbenchTabs
-        repoPath={repo}
+        repoPath={renderedRepo}
         tab={tab}
         onSelect={(next) => useUiStore.getState().setRepoTab(next)}
         showAutomation={false}
@@ -174,7 +181,7 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
         }}
         renderHeader={(tools, navigation) => (
           <RepoHeader
-            repoPath={repo}
+            repoPath={renderedRepo}
             tools={tools}
             navigation={navigation}
             titlebarHost={titlebarHost}
@@ -208,7 +215,7 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
             <PullRequestsPanel repoPath={repo} listOnly />
           </aside>
         ) : tab === "worktrees" ? (
-          <RepoWorktreesPage repoPath={repo} />
+          <RepoWorktreesPage repoPath={renderedRepo} />
         ) : tab === "compare" && params.has("compare-e2e") ? (
           <CompareFixtureRoute />
         ) : tab === "history" ? (
@@ -298,7 +305,9 @@ function DetachedRepoFixture() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <TooltipProvider>
-      {params.has("sync-e2e") && (
+      {(params.has("sync-e2e") ||
+        params.has("branch-stash-e2e") ||
+        params.has("worktree-create-e2e")) && (
         <Toaster
           position="bottom-right"
           closeButton
