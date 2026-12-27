@@ -132,22 +132,78 @@ def structural_matches(nodes,name,target_roles,container,region=None,positive=()
             result.append(n)
     return result
 
-def row_path_matches(nodes,full,branch):
-    # PathText renders directory and slash+basename as two adjacent spans.
-    # Require the exact two parts (or single full path) AND exact branch under
-    # one accessible list item; do not search an arbitrary tail occurrence.
+def contains_rect(parent,child):
+    p=bbox(parent);c=bbox(child)
+    return p[0]<=c[0] and p[1]<=c[1] and c[2]<=p[2] and c[3]<=p[3]
+
+def same_descendant(row,child):
+    prefix=row.ancestry+((row.role,row.name),)
+    return child.ancestry[:len(prefix)]==prefix and contains_rect(row,child)
+
+def readonly_values(n):
+    # Plain HTML div/span can expose accessible text via name OR native Text
+    # rather than a particular role-name string; exact complete readonly values.
+    if not eligible(n,{n.role},negative=("EDITABLE",)):return set()
+    return {v for v in (n.name,n.text) if isinstance(v,str) and v}
+
+def merge_observed_nodes(*lists):
+    found={}
+    for nodes in lists:
+        for n in nodes:
+            key=(n.pid,n.executable,n.name,n.role,n.rect,n.ancestry)
+            if key not in found or n.text is not None:found[key]=n
+    return list(found.values())
+
+def exact_readonly_matches(nodes,label,container):
+    return [n for n in nodes if label in readonly_values(n) and
+        n.states.get("FOCUSABLE") is False and ancestry_has(n,*container)]
+
+def row_path_matches(nodes,full,branch,container=None):
+    # PathText may expose as native Text rather than a named static leaf.
+    # Exact path components (or full path) AND branch under same physical row.
     parts=Path(full);directory=str(parts.parent);tail="/"+parts.name
-    leaves=[n for n in nodes if eligible(n,TEXT|LIST) and n.name in {full,directory,tail,branch}]
+    literals={full,directory,tail,branch}
+    leaves=[n for n in nodes if readonly_values(n)&literals]
     result=[]
     for row in nodes:
-        if not eligible(row,OPTION):continue
-        prefix=row.ancestry+((row.role,row.name),)
-        rr=bbox(row)
-        values={n.name for n in leaves if n.ancestry[:len(prefix)]==prefix and
-            rr[0]<=bbox(n)[0] and rr[1]<=bbox(n)[1] and
-            bbox(n)[2]<=rr[2] and bbox(n)[3]<=rr[3]}
+        if not eligible(row,{row.role}):continue
+        if row.role!="list item" and row.attrs.get("computed-role")!="listitem":continue
+        if row.attrs.get("tag") not in (None,"li"):continue
+        if container and not ancestry_has(row,*container):continue
+        values=set()
+        for n in leaves:
+            if same_descendant(row,n):values.update(readonly_values(n)&literals)
         if branch in values and (full in values or {directory,tail}<=values):result.append(row)
     return result
+
+def changed_option_names(path,add,delete):
+    require(path in FILENAME and type(add) is int and type(delete) is int and add>=0 and delete>=0,
+        "exact known modified fixture path and counts required")
+    # Released FileRow hides FileTreeName from AX; sr-only announces exact
+    # Modified path, DiffStat announces exact counts, stage button exact path.
+    # Finite complete source-derived names, no startswith/substring guessing.
+    prefix="Modified "+path
+    stat=f"{add} {'line' if add==1 else 'lines'} added, {delete} {'line' if delete==1 else 'lines'} deleted"
+    stage="Stage "+path
+    return {prefix,prefix+" "+stat,prefix+" "+stage,prefix+" "+stat+" "+stage}
+
+def changed_option_matches(nodes,path,add,delete,region,selected=False):
+    names=changed_option_names(path,add,delete)
+    stage="Stage "+path
+    result=[]
+    for row in nodes:
+        required=("ENABLED","SENSITIVE",*(("SELECTED",) if selected else ()))
+        if not eligible(row,{row.role},region,required):continue
+        if row.attrs.get("computed-role")!="option" or row.attrs.get("xml-roles")!="option" or row.attrs.get("tag")!="div" or row.attrs.get("toolkit")!="WebKitGTK":continue
+        if not ancestry_has(row,{"list box"},{"Changed files"}):continue
+        buttons=[n for n in nodes if eligible(n,BUTTON,region) and n.attrs.get("computed-role")=="button" and same_descendant(row,n)]
+        exact_child=any(n.name==stage for n in buttons)
+        # Parent native click must never hit Stage or another nested action.
+        x,y,w,h=row.rect;px=x+w//2;py=y+h//2
+        safe=not any(bbox(n)[0]<=px<bbox(n)[2] and bbox(n)[1]<=py<bbox(n)[3] for n in buttons)
+        if safe and (row.name in names or exact_child):result.append(row)
+    return result
+
 
 
 class CoreAX:
@@ -155,7 +211,7 @@ class CoreAX:
         self.d=driver;self.adapter=adapter
         self.ax=observer if observer is not None else adapter.AccessibilityObserver(driver)
         self.root=root;self.profile=profile
-        self.events=[];self.identity_notes={};self.current_repo=None;self.input_label=None;self.input_value=None
+        self.events=[];self.identity_notes={};self.semantic_notes={};self.current_repo=None;self.input_label=None;self.input_value=None
     @property
     def last(self):return self.d.last
     def geometry(self):return self.d.geometry()
@@ -294,12 +350,68 @@ class CoreAX:
         require(found.states.get("EXPANDED") is False or found.states.get("COLLAPSED") is True,
                 "Commit disclosure expanded state unavailable")
         return self._act(search,"Commit disclosure",click)
+    def _copy_nodes(self,needles):
+        exact=self.ax.scan(set(needles),None)
+        text=self.ax.scan(set(),text_needles=tuple(needles),text_only=True)
+        return merge_observed_nodes(exact,text)
+    def readonly_copy(self,label):
+        require(self.current_repo is not None,"exact current repo missing")
+        self._active_repo()
+        container=({"scroll pane"},{self.current_repo})
+        def search():
+            nodes=self._copy_nodes((label,))
+            self.semantic_notes[label]=[{"node":asdict(n)} for n in nodes if label in readonly_values(n)][:32]
+            return exact_readonly_matches(nodes,label,container)
+        return self._act(search,label)
+    def diff_source_copy(self,path,token):
+        # The long group may extend below the native viewport. Require exact
+        # group ancestry and visible readonly source leaf, not group geometry.
+        def search():
+            nodes=self._copy_nodes((token,))
+            self.semantic_notes["source:"+token]=[{"node":asdict(n)} for n in nodes if token in readonly_values(n)][:32]
+            return [n for n in nodes if token in readonly_values(n) and
+                ancestry_has(n,GROUP,{"Diff of "+path}) and
+                ancestry_has(n,{"scroll pane"},{self.current_repo})]
+        return self._act(search,"Diff of "+path+": "+token)
+    def changed_file(self,path,add,delete,region,click=False,selected=False):
+        def search():
+            nodes=self.ax.scan(None,None)
+            self.semantic_notes["changed-option:"+path]=[{"node":asdict(n)} for n in nodes if
+                ancestry_has(n,{"list box"},{"Changed files"}) and
+                (n.attrs.get("computed-role") in {"option","button"} or n.role in OPTION)][:64]
+            return changed_option_matches(nodes,path,add,delete,region,selected)
+        return self._act(search,"exact changed file "+path,click)
     def _linked_row(self,name):
         path=str(self.root/name)
+        self._active_repo()
+        self.control("Worktrees",TABS,self.navigation_region(),positive=("SELECTED",))
+        container=({"scroll pane"},{self.current_repo})
+        # Exact user-visible path search, actual input value, then a precise
+        # visible linked row. Search alone is NOT sufficient path proof.
+        self.control("Search worktrees",ENTRY,click=True,
+            positive=("EDITABLE",),ancestor=container)
+        self.control("Search worktrees",ENTRY,positive=("EDITABLE","FOCUSED"),ancestor=container)
+        self.d.keys("ctrl+a");self.d.type_text(path)
+        self.control("Search worktrees",ENTRY,positive=("EDITABLE","FOCUSED"),ancestor=container,value=path)
+        dirname=str(Path(path).parent);tail="/"+Path(path).name
         def search():
-            nodes=self.ax.scan(None,TEXT|OPTION|LIST)
-            return row_path_matches(nodes,path,"FixtureWorktree")
+            nodes=merge_observed_nodes(self.ax.scan(None,None),
+                self._copy_nodes((path,dirname,tail,"FixtureWorktree")))
+            self.semantic_notes["linked-row:"+path]=[{"node":asdict(n)} for n in nodes if
+                ancestry_has(n,*container) and (n.role=="list item" or n.attrs.get("computed-role")=="listitem"
+                  or bool(readonly_values(n)&{path,dirname,tail,"FixtureWorktree"}))][:64]
+            return row_path_matches(nodes,path,"FixtureWorktree",container)
         return self._act(search,path)
+    def git_checkpoint(self,kind,proof):
+        # Independent actual Git assertions already completed; this checkpoint
+        # is NOT a completed UI marker. Keep exact post-action state even if
+        # later UI confirmation fails.
+        self.d.verify()
+        shot=self.d.screenshot("post-"+kind)
+        with (self.d.evidence/"core-ax-post-action-git.jsonl").open("a") as output:
+            output.write(json.dumps({"kind":kind,"proof":proof,"screenshot":shot.name,
+                "screenshotSha256":self.adapter.sha(shot.read_bytes()),
+                "scope":"independent Git oracle passed; UI confirmation still required"})+"\n")
     def expect_text(self,name,timeout=25,region=None):
         # Compatibility facade only for enumerated existing core scenario
         # semantic labels; unsupported names fail immediately, never OCR.
@@ -312,7 +424,9 @@ class CoreAX:
         if name in {"Commit title","Branch name","Folder"}:return self._input(name)
         if name=="Based on":
             return self.control("Based on",{"combo box","push button","button"},ancestor=(DIALOG,{"New worktree"}),timeout=timeout)
-        if name=="No local changes":return self.control(name,TEXT,timeout=timeout)
+        if name=="No local changes":
+            self.readonly_copy("No local changes")
+            return self.readonly_copy("Your working tree is clean.")
         if self.input_label and name==self.input_value:
             return self._input(self.input_label,value=name)
         if name in {"FixtureLinkedAlpha","FixtureLinkedBeta"}:return self._linked_row(name)
@@ -365,26 +479,19 @@ class CoreAX:
 def local_diff(f,ui,root,repo,manifest):
     ui.open_repositories();ui.expect_repositories_surface();ui.repo_card(repo.name)
     ui.expect_text("Changes")
-    tree=(LIST,{"Changed files"})
     pane=ui.control("Changed files",LIST)
-    ui.structural("Alpha.txt",OPTION,tree,region=pane,click=True)
-    group=ui.control("Diff of Alpha.txt",GROUP)
-    # Read actual accessible source exact marker only, scoped to selected Diff
-    # group and verified synthetic Git snapshots. No OCR substitution.
-    for token in ("BEFORE ALPHA ORANGE","AFTER ALPHA GREEN"):
-        observed=ui.ax.text_observation(token,region=group)
-        ui.events.append({"exactSourceToken":token,**observed})
-    f.invariant(repo,manifest)
-    ui.record("GE-DIF-001","actual signed local Repo Diff exact Alpha old/new token through AX selected file",
-      {"localRepo":str(repo),"head":manifest["head"],"sourceScope":"Repo Changes only; not MR or Commit"})
-    ui.structural("Beta.txt",OPTION,tree,region=pane,click=True)
-    group=ui.control("Diff of Beta.txt",GROUP)
-    for token in ("BEFORE BETA ORANGE","AFTER BETA GREEN"):
-        observed=ui.ax.text_observation(token,region=group)
-        ui.events.append({"exactSourceToken":token,**observed})
-    f.invariant(repo,manifest)
-    ui.record("GE-DIF-001","actual signed local Repo Diff exact Beta next file via accessible option",
-      {"localRepo":str(repo),"head":manifest["head"],"sourceScope":"Repo Changes only; no MR or native keyboard edge claim"})
+    for path in ("Alpha.txt","Beta.txt"):
+        # Exact independent Git numstat, not an AX text guess.
+        diff=f.git(repo,"diff","--numstat","--",path).decode().strip().split("\t")
+        require(len(diff)==3 and diff[2]==path,"exact changed path/numstat required")
+        add,delete=map(int,diff[:2])
+        ui.changed_file(path,add,delete,pane,click=True)
+        ui.changed_file(path,add,delete,pane,selected=True)
+        tokens=("BEFORE ALPHA ORANGE","AFTER ALPHA GREEN") if path=="Alpha.txt" else ("BEFORE BETA ORANGE","AFTER BETA GREEN")
+        for token in tokens:ui.diff_source_copy(path,token)
+        f.invariant(repo,manifest)
+        ui.record("GE-DIF-001","actual signed local Repo Diff exact "+Path(path).stem+" old/new token through AX selected file",
+            {"localRepo":str(repo),"head":manifest["head"],"sourceScope":"Repo Changes only; not MR or Commit"})
 
 def mr_diff_path(ui,*,mr_identity,filename,old_token,new_token,assert_fixture_identity,changes_label="Changes (1)"):
     """Optional integration helper for signed synthetic Forge MR lane. Not a
@@ -463,6 +570,22 @@ def main():
                 ui.record("GE-REP-001","actual signed registered checkout card and exact active repository Changes AX surface",
                           {"repo":str(repo),"head":g.head(repo),"fixtureGitUnchanged":True,"partialCase":True,
                            "remainingGap":"native picker, clone and error retry are distinct"})
+    except Exception as err:
+        # Last positive observation is pre-input. Capture actual post-failure
+        # window and owned scoped AX node provenance (never a success marker).
+        diagnostic={"error":str(err),"scope":"actual post-failure observation; no verdict inferred"}
+        try:
+            shot=d.screenshot("core-ax-failure-current")
+            diagnostic.update({"screenshot":shot.name,"sha256":adapter.sha(shot.read_bytes())})
+            nodes=ui.ax.scan(None,None)
+            diagnostic["ownedNodes"]=[{"role":n.role,"name":n.name,"rect":n.rect,
+              "states":n.states,"attrs":{k:n.attrs.get(k) for k in ("tag","computed-role","xml-roles","id","toolkit")},
+              "ancestry":n.ancestry} for n in nodes if n.states.get("EDITABLE") is False and
+              (ui.current_repo is None or ancestry_has(n,{"scroll pane"},{ui.current_repo}))][:256]
+        except Exception as observe_error:
+            diagnostic["observationError"]=str(observe_error)
+        with (evidence/"core-ax-failure-diagnostic.json").open("x") as output:json.dump(diagnostic,output,indent=2)
+        raise
     finally:
         # Preserve raw exact selected nodes and native clicks on failure as
         # well as success. Never output a synthetic positive marker.
@@ -470,4 +593,6 @@ def main():
             json.dump(ui.events,output,indent=2)
         with (evidence/"core-ax-identity-diagnostics.json").open("x") as output:
             json.dump(ui.identity_notes,output,indent=2)
+        with (evidence/"core-ax-semantic-diagnostics.json").open("x") as output:
+            json.dump(ui.semantic_notes,output,indent=2)
 if __name__=="__main__":main()

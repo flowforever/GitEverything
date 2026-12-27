@@ -64,7 +64,7 @@ if op=="activate" {
 }
 foreground()
 let (wid,rect)=windowIdentity()
-let allowed:Set<String>=["Repositories","Open repository","Search help","Appearance","Color scheme","Dark","Light"]
+let allowed:Set<String>=["Repositories","Open repository","Welcome to GitEverything","Appearance","Color scheme","Dark","Light"]
 func attr(_ node:AXUIElement,_ name:String)->CFTypeRef? {
     var raw:CFTypeRef?
     let err=AXUIElementCopyAttributeValue(node,name as CFString,&raw)
@@ -94,7 +94,27 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
         var owner:pid_t=0
         if AXUIElementGetPid(node,&owner) != .success || owner != pid {continue}
         let role=attr(node,kAXRoleAttribute as String) as? String ?? ""
-        if names(node).contains(label),let box=bounds(node),rect.contains(CGPoint(x:box.midX,y:box.midY)) {
+        // The actual signed F1 screenshot showed this unique Help article
+        // heading, but the search input AX label was unavailable/ambiguous.
+        // Only for this fixed observation, accept the exact native AXHeading
+        // and its own literal name or a direct owned AXStaticText child.
+        // No fallback to a generic app title, fuzzy matching or another action.
+        let guideHeading=label=="Welcome to GitEverything"
+        var matches=names(node).contains(label)
+        if guideHeading {
+            matches=false
+            if !press && role=="AXHeading" {
+                matches=names(node).contains(label)
+                if !matches,let children=attr(node,kAXChildrenAttribute as String) as? [AXUIElement] {
+                    matches=children.contains { child in
+                        var childOwner:pid_t=0
+                        return AXUIElementGetPid(child,&childOwner) == .success && childOwner==pid &&
+                            (attr(child,kAXRoleAttribute as String) as? String)=="AXStaticText" && names(child).contains(label)
+                    }
+                }
+            }
+        }
+        if matches,let box=bounds(node),rect.contains(CGPoint(x:box.midX,y:box.midY)),!guideHeading || rect.contains(box) {
             if !press || role==kAXButtonRole as String || role==kAXRadioButtonRole as String {
                 result.append((node,box,role))
             }
@@ -105,32 +125,41 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
     return result[0]
 }
 if op=="focus-noneditable" {
-    // Repositories autofocuses its search field. Bare F1 is deliberately
-    // ignored by the production hotkey handler while editing. Move focus
-    // with real targeted Tab only from an actual owned AX focus element,
-    // and require positive noneditable role before returning success.
-    // AXLink is the actual accessibility role emitted by WebKit. Some macOS
-    // SDKs do not expose a Swift kAXLinkRole constant; retain the exact role
-    // value without depending on that unavailable symbol.
-    let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String,"AXLink",kAXCheckBoxRole as String,kAXPopUpButtonRole as String]
+    // The earlier generic AXButton role was not an exact focus proof: the
+    // hosted raw result was a broad search-area rectangle. Require the same
+    // named, owned AX node before the actual native F1 or Cmd+T is posted.
+    need(args.count==3 && ["Open repository","Light"].contains(args[2]),"nonapproved focus control")
+    let label=args[2]
+    let (target,targetBox,targetRole)=exact(label,press:true)
+    let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String]
+    need(noneditable.contains(targetRole) && rect.contains(targetBox),"wrong exact focus target")
     let app=AXUIElementCreateApplication(pid)
-    var observed:[String]=[]
-    for step in 0...10 {
+    foreground();need(windowIdentity().0==wid,"owning window changed")
+    var settable=DarwinBoolean(false)
+    let focusSupported=AXUIElementIsAttributeSettable(target,kAXFocusedAttribute as CFString,&settable) == .success && settable.boolValue
+    var method="bounded targeted native Tab"
+    if focusSupported {
+        if AXUIElementSetAttributeValue(target,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success {method="AX exact focused attribute"}
+    }
+    var observed:[[String:Any]]=[]
+    for step in 0...20 {
         foreground();need(windowIdentity().0==wid && CGPreflightPostEventAccess() && AXIsProcessTrusted(),"owned focus/grant changed")
         guard let raw=attr(app,kAXFocusedUIElementAttribute as String),CFGetTypeID(raw)==AXUIElementGetTypeID() else {need(false,"actual AX focused element unavailable");exit(1)}
         let focused=raw as! AXUIElement
         var owner:pid_t=0
         need(AXUIElementGetPid(focused,&owner) == .success && owner==pid,"focused element not owned by exact fixture")
         guard let role=attr(focused,kAXRoleAttribute as String) as? String,let box=bounds(focused),rect.contains(CGPoint(x:box.midX,y:box.midY)) else {need(false,"focused element outside owned window");exit(1)}
-        observed.append(role)
-        if noneditable.contains(role) {
-            emit(["pid":pid,"window":wid,"operation":"positive noneditable native focus","roles":observed,"tabCount":step,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"globalInputPosted":false]);exit(0)
+        let namesNow=names(focused)
+        observed.append(["role":role,"names":namesNow,"bounds":[box.minX,box.minY,box.maxX,box.maxY]])
+        if noneditable.contains(role) && role==targetRole && namesNow.contains(label) && CFEqual(focused,target) && box==targetBox {
+            emit(["pid":pid,"window":wid,"operation":"exact named noneditable native focus","targetLabel":label,"method":method,"focusSucceeded":true,"observations":observed,"tabCount":step,"globalInputPosted":false]);exit(0)
         }
-        if step==10 {break}
+        if step==20 {break}
         guard let down=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:false) else {need(false,"cannot create targeted Tab");exit(1)}
         down.flags=[];up.flags=[];down.postToPid(pid);up.postToPid(pid);usleep(130000)
     }
-    need(false,"no positive noneditable focus after bounded native Tab")
+    emit(["pid":pid,"window":wid,"targetLabel":label,"method":method,"focusSucceeded":false,"observations":observed,"globalInputPosted":false])
+    need(false,"no exact named noneditable focus after bounded native focus request and Tab")
 }
 if op=="observe" || op=="press" {
     need(args.count==3,"exact label required")

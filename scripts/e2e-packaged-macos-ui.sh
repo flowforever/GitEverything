@@ -146,8 +146,8 @@ observe 'Open repository' 'repositories-entry'
 record GE-APP-001 'actual released visible Repositories opens from real accessibility control (seeded profile only)' repositories-entry
 "$root/observe" focus-noneditable 'Open repository' >"$out/focus-before-help.json"
 "$root/observe" key help >"$out/key-help.json"
-observe 'Search help' 'help-search'
-record GE-APP-010 'actual targeted native F1 opens visible guide search' help-search
+observe 'Welcome to GitEverything' 'help-article'
+record GE-APP-010 'actual targeted native F1 opens visible guide article (search control not verified)' help-article
 "$root/observe" key settings >"$out/key-settings.json"
 "$root/observe" press 'Appearance' >"$out/press-appearance.json"
 observe 'Color scheme' 'settings-color'

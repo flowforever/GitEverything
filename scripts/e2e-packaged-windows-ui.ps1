@@ -177,8 +177,26 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
   if (!$tc.IsEnabled -or !$tc.IsKeyboardFocusable -or !$targetRuntime.Count) {throw 'Exact visible native focus target not keyboard focusable'}
   $null=Verify-Window
   $steps=@();$method='UIA SetFocus';$success=$false
+  $expectedHwnd=$app.MainWindowHandle;$focusWindowProof=@{before=$expectedHwnd.ToInt64();afterSetFocus=$null;afterOwnerPid=$null;reactivationAttempted=$false;reactivationAccepted=$false;afterReactivation=$null}
   try {
     try {$target.SetFocus()} catch [Windows.Automation.ElementNotEnabledException] {throw 'Exact focus control disabled'} catch {$method='bounded native Tab after UIA focus unavailable'}
+    # The actual hosted SetFocus returned but foreground ownership changed
+    # before the first focused-element observation. One explicit OS
+    # reactivation of the *same* verified installed fixture is allowed;
+    # never send keyboard input while a foreign HWND is foreground.
+    $foreground=[OwnedSignedWindow]::GetForegroundWindow()
+    $focusWindowProof.afterSetFocus=$foreground.ToInt64()
+    $focusWindowProof.afterOwnerPid=[OwnedSignedWindow]::Owner($foreground)
+    if ($foreground -ne $expectedHwnd) {
+      $focusWindowProof.reactivationAttempted=$true
+      $app.Refresh()
+      if ($app.HasExited -or $app.Path -ine $binary -or $app.MainWindowHandle -ne $expectedHwnd -or [OwnedSignedWindow]::Owner($expectedHwnd) -ne $app.Id -or ![OwnedSignedWindow]::IsWindowVisible($expectedHwnd)) {throw 'Owned fixture identity changed during UIA focus'}
+      $focusWindowProof.reactivationAccepted=[OwnedSignedWindow]::SetForegroundWindow($expectedHwnd)
+      Start-Sleep -Milliseconds 200
+      $focusWindowProof.afterReactivation=[OwnedSignedWindow]::GetForegroundWindow().ToInt64()
+      $null=Verify-Window
+      if ($app.MainWindowHandle -ne $expectedHwnd) {throw 'Owned focus reactivation changed exact fixture HWND'}
+    }
     for ($step=0;$step -le 20;$step++) {
       $r=Verify-Window;$owners=Own-ProcessIds
       $focused=[Windows.Automation.AutomationElement]::FocusedElement
@@ -187,14 +205,14 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
       if ($c.ProcessId -notin $owners -or $c.IsOffscreen -or !$c.HasKeyboardFocus -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Actual keyboard focus outside exact owned visible window'}
       $runtime=@($focused.GetRuntimeId());$steps+=@{role=$role;label=$c.Name;pid=$c.ProcessId;runtimeId=$runtime;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}
       if ($role -cin $positive -and $c.Name -ceq $label -and $c.ProcessId -eq $tc.ProcessId -and ($runtime -join ',') -ceq ($targetRuntime -join ',') -and $b.Equals($tb)) {$success=$true;return}
-      if ($step -eq 20) {break}
+      if ($focusWindowProof.reactivationAttempted -or $step -eq 20) {break}
       $null=Verify-Window
       [Windows.Forms.SendKeys]::SendWait('{TAB}')
       Start-Sleep -Milliseconds 150
     }
     throw 'No exact named owned noneditable UIA focus after SetFocus and bounded Tab'
   } finally {
-    @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();targetLabel=$label;targetRole=$tc.ControlType.ProgrammaticName;targetRuntimeId=$targetRuntime;method=$method;observations=$steps;focusSucceeded=$success}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
+    @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();targetLabel=$label;targetRole=$tc.ControlType.ProgrammaticName;targetRuntimeId=$targetRuntime;method=$method;observations=$steps;focusSucceeded=$success;foregroundTransitions=$focusWindowProof}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
   }
 }
 function Wait-OwnWebViewExit {

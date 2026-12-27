@@ -17,7 +17,7 @@ core=load("core","e2e-packaged-ax-core.py")
 adapter=load("adapter","e2e-packaged-diff-ax.py")
 def node(name,role,ancestry=(),rect=(10,20,100,24),**changes):
     defaults=dict(name=name,role=role,pid=77,executable="/synthetic/AppRun",rect=rect,
-      states={"VISIBLE":True,"SHOWING":True,"DEFUNCT":False,"ENABLED":True,"SENSITIVE":True},
+      states={"VISIBLE":True,"SHOWING":True,"DEFUNCT":False,"ENABLED":True,"SENSITIVE":True,"EDITABLE":False,"FOCUSABLE":False},
       ancestry=ancestry,description="",attrs={},text=None,caret=None,selection=None,selected_text=None)
     defaults.update(changes);return adapter.Node(**defaults)
 class CoreTests(unittest.TestCase):
@@ -169,6 +169,97 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(expected[0].kwargs["click"])
         self.assertEqual(expected[1].kwargs["positive"],("PRESSED",))
         with self.assertRaises(core.CoreUnavailable):core.mr_diff_path(ui,**args,changes_label="Changes")
+    def test_exact_native_text_copies_scope_and_no_role_guess(self):
+        scope=(("scroll pane","FixtureRepo"),)
+        n=node("","unknown native generic",scope,text="No local changes")
+        self.assertEqual(core.exact_readonly_matches([n],"No local changes",({"scroll pane"},{"FixtureRepo"})),[n])
+        self.assertEqual(core.exact_readonly_matches([replace(n,text="No local changes here")],"No local changes",({"scroll pane"},{"FixtureRepo"})),[])
+        self.assertEqual(core.exact_readonly_matches([replace(n,ancestry=(("scroll pane","Other"),))],"No local changes",({"scroll pane"},{"FixtureRepo"})),[])
+        self.assertEqual(core.exact_readonly_matches([replace(n,states={**n.states,"EDITABLE":True})],"No local changes",({"scroll pane"},{"FixtureRepo"})),[])
+        self.assertEqual(core.merge_observed_nodes([replace(n,text=None)],[n]),[n])
+    def test_file_option_exact_source_names_or_exact_stage_child_no_mutation(self):
+        a=(("list box","Changed files"),)
+        attrs={"computed-role":"option","xml-roles":"option","tag":"div","toolkit":"WebKitGTK"}
+        row=node("Modified Alpha.txt 2 lines added, 2 lines deleted","list item",a,rect=(10,20,350,30),attrs=attrs)
+        region=(0,0,384,700)
+        self.assertEqual(core.changed_option_matches([row],"Alpha.txt",2,2,region),[row])
+        self.assertEqual(core.changed_option_matches([replace(row,name="Modified Alpha.txt.bak 2 lines added, 2 lines deleted")],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([replace(row,name="Modified Alpha.txt 3 lines added, 2 lines deleted")],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([replace(row,attrs={**attrs,"computed-role":"button"})],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([row],"Alpha.txt",2,2,region,selected=True),[])
+        selected=replace(row,states={**row.states,"SELECTED":True})
+        self.assertEqual(core.changed_option_matches([selected],"Alpha.txt",2,2,region,selected=True),[selected])
+        parent=replace(row,name="aggregate")
+        child=node("Stage Alpha.txt","button",a+((parent.role,parent.name),),rect=(332,22,22,24),
+                   attrs={"computed-role":"button"})
+        self.assertEqual(core.changed_option_matches([parent,child],"Alpha.txt",2,2,region),[parent])
+        self.assertEqual(core.changed_option_matches([parent,replace(child,name="Stage Beta.txt")],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([parent,replace(child,rect=(175,20,25,30))],"Alpha.txt",2,2,region),[])
+        self.assertEqual(core.changed_option_matches([parent,replace(child,ancestry=a)],"Alpha.txt",2,2,region),[])
+    def test_worktree_exact_native_text_path_and_branch_same_row(self):
+        scope=(("scroll pane","FixtureRepo"),)
+        row=node("","list item",scope,rect=(0,0,400,100),attrs={"tag":"li","computed-role":"listitem"})
+        anc=scope+((row.role,row.name),)
+        directory=node("","unknown native generic",anc,text="/tmp/ge-packaged-ui.ABCDEF")
+        tail=node("","unknown native generic",anc,text="/FixtureLinkedAlpha")
+        branch=node("","unknown native generic",anc,text="FixtureWorktree")
+        path="/tmp/ge-packaged-ui.ABCDEF/FixtureLinkedAlpha";container=({"scroll pane"},{"FixtureRepo"})
+        self.assertEqual(core.row_path_matches([row,directory,tail,branch],path,"FixtureWorktree",container),[row])
+        self.assertEqual(core.row_path_matches([row,directory,replace(tail,text="/FixtureLinkedBeta"),branch],path,"FixtureWorktree",container),[])
+        self.assertEqual(core.row_path_matches([row,directory,replace(tail,rect=(20,110,80,20)),branch],path,"FixtureWorktree",container),[])
+        self.assertEqual(core.row_path_matches([row,directory,tail,replace(branch,text="FixtureWorktree-copy")],path,"FixtureWorktree",container),[])
+    def test_git_checkpoint_retains_post_action_screenshot_without_pass_marker(self):
+        d=Mock();ad=Mock();ad.sha.return_value="sha"
+        with tempfile.TemporaryDirectory() as td:
+            d.evidence=Path(td);shot=Path(td)/"post-commit.png";shot.write_bytes(b"guard fixture")
+            d.screenshot.return_value=shot
+            ui=core.CoreAX(d,ad,Mock())
+            ui.git_checkpoint("commit",{"newHead":"verified by caller"})
+            row=json.loads((d.evidence/"core-ax-post-action-git.jsonl").read_text())
+            self.assertEqual(row["scope"],"independent Git oracle passed; UI confirmation still required")
+            self.assertEqual(row["proof"],{"newHead":"verified by caller"})
+            d.record.assert_not_called()
+    @unittest.skipUnless(os.environ.get("GE_AX_R6_RAW_DIR"),"authenticated hosted retry raw artifacts not supplied")
+    def test_replay_actual_retry_signed_repo_selection_and_partial_failure_boundaries(self):
+        paths={
+            17979195722:"11968be5fba9ed03eb4238f52f372eb7cf853dbccb9e1cf0dc2fa060bd1b5013",
+            17978424921:"04082b58e2fd75e9c20ee75d407ae8213924c6cab5eef09a9bc498e4f46e74e5",
+            17978353816:"8277fc37a5740b007895f00a9825fbde9fffaa1060d658d3d41cc8b79f2b636e",
+            17978094492:"7ba65b8bcc8b690fe39e5e14ca10576dd3e51446924574a55289a66e8638df23",
+            17977739868:"d53310205a07f04ceb80fb98c3626727f590c40d17c996ec139c3fd2fba1995e"}
+        for ident,digest in paths.items():
+            p=Path(os.environ["GE_AX_R6_RAW_DIR"])/(str(ident)+".zip")
+            self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),digest)
+            with zipfile.ZipFile(p) as z:
+                identity=json.loads(z.read("source-identity.json"))
+                self.assertEqual(identity["sourceSha"],"0ad0d7b2a3b05ca4ad5c14116fe4f81b4211e438")
+                self.assertEqual(identity["sourceTree"],"f53303c0cb9356927a2bfc55b57da7f1d46b38fc")
+                self.assertTrue(identity["productEquivalent"])
+                if ident==17978424921:
+                    cap=json.loads(z.read("ax-navigation-capability.json"))
+                    self.assertEqual(cap["outcome"],"capability-observed");continue
+                rows=json.loads(z.read("core-ax-raw-controls.json"))
+                option=[r for r in rows if r.get("semanticTarget","").startswith("repo-grid-")]
+                self.assertEqual(len(option),1)
+                n=option[0]["node"]
+                self.assertEqual(n["role"],"list item");self.assertEqual(n["attrs"]["computed-role"],"option")
+                self.assertEqual(n["attrs"]["xml-roles"],"option");self.assertEqual(n["attrs"]["tag"],"button")
+                self.assertIn("nativeClick",option[0])
+                if ident==17978094492:
+                    self.assertIn("external-ui-report.json",z.namelist())
+                else:
+                    self.assertNotIn("external-ui-report.json",z.namelist())
+                if ident==17978353816:
+                    checks=[json.loads(l) for l in z.read("external-checks.jsonl").decode().splitlines()]
+                    self.assertEqual(len(checks),2) # Stage and Unstage; no commit marker yet
+                    self.assertEqual(rows[-1]["semanticTarget"],"Commit (1) to main")
+                    self.assertIn("nativeClick",rows[-1]) # pre-action screenshot, not clean UI
+                elif ident==17977739868:
+                    self.assertEqual(rows[-1]["semanticTarget"],"Create worktree")
+                    self.assertIn("nativeClick",rows[-1])
+                elif ident==17979195722:
+                    self.assertEqual(rows[-1]["semanticTarget"],"Changed files")
+                    self.assertFalse(any(r.get("semanticTarget","").startswith("exact changed file") for r in rows))
     def test_scope_explicit_lanes_and_no_ocr_call(self):
         self.assertEqual(core.LANES,{"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
             "core-worktree":"GE-WT-001","core-local-diff":"diff-core"})

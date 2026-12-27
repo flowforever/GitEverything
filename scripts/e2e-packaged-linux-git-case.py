@@ -265,6 +265,9 @@ def git_commit(ui,repo):
     tree=git(repo,"ls-tree","-r",new).decode().strip()
     mode,oid,stage_path=staged.split(maxsplit=2)
     require(stage_path=="0\t"+FILE and tree==mode+" blob "+oid+"\t"+FILE,"Committed tree is not exact staged index")
+    if hasattr(ui,"git_checkpoint"):
+        ui.git_checkpoint("commit",{"oldHead":original["head"],"newHead":new,"tree":tree,
+            "index":index(repo),"status":status(repo),"commitMessage":message,"state":state(repo)})
     ui.expect_text("No local changes")
     ui.screenshot("commit-clean-exact")
     ui.record("GE-GIT-001","actual released GUI Commit exact parent, message, staged object, sole path, clean index and working bytes",{"oldHead":original["head"],"newHead":new,"tree":git(repo,"rev-parse",new+"^{tree}").decode().strip(),"stagedIndex":staged,"commitMessage":message,"workingBytesUnchanged":True,"singleCommit":True})
@@ -415,6 +418,10 @@ def create_linked(ui,root,primary,name):
     require(Path(common).resolve()==(primary/".git").resolve(),"Created linked checkout has wrong common Git dir")
     require(head(linked)==original["head"] and branch(linked)==BRANCH and status(linked)=="" and index(linked)==original["index"],"Wrong linked SHA/branch/index")
     require(head(primary)==original["head"] and branch(primary)=="main" and status(primary)=="" and index(primary)==original["index"],"Primary modified")
+    if hasattr(ui,"git_checkpoint"):
+        ui.git_checkpoint("worktree-"+name,{"primary":str(primary),"linked":str(linked),
+            "gitCommonDir":common,"expectedPrimaryHead":original["head"],
+            "primaryState":state(primary),"linkedState":state(linked)})
     ui.expect_text(name)
     ui.record("GE-WT-001","actual released GUI creates independent linked checkout with exact branch, common Git dir, HEAD/index and unchanged primary",{"primary":str(primary),"linked":str(linked),"head":head(linked),"branch":BRANCH,"gitCommonDir":common,"partialCase":True})
     return linked
