@@ -3,12 +3,12 @@ Never imported by the ordinary canonical admission auditor.
 """
 import re
 
-BRANCH="test/e2e-signed-package-pilot"
+BRANCH="test/e2e-signed-forge-pilot"
 REF="refs/heads/"+BRANCH
 REPO="flowforever/GitEverything"
 REPO_ID=1460836179
 WORKFLOW=".github/workflows/e2e-regression.yml"
-SCOPE="dedicated-signed-package-nonadmission"
+SCOPE="dedicated-signed-forge-nonadmission"
 
 
 def require(ok, message):

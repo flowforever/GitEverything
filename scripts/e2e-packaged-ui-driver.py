@@ -103,6 +103,20 @@ class ExternalUIDriver:
         w,h=self.geometry();require(0<=x<w and 0<=y<h,"click outside current verified window")
         subprocess.run(["xdotool","mousemove","--window",str(self.window_id),str(x),str(y),"click","1"],check=True,timeout=15)
         return (x0,y0,x1,y1)
+    def navigation_region(self):
+        # Actual released default horizontal toolbar in the hosted failure:
+        # verified window width/height, only the top navigation area. Never
+        # select a similarly named body heading or guess from appearance.
+        w,h=self.geometry()
+        return (0,0,w,min(120,h//4))
+    def wait_ready(self,timeout=45):
+        return self.expect_text("Repositories",timeout=timeout,region=self.navigation_region())
+    def open_repositories(self,timeout=35):
+        # Case setup is not keyboard-shortcut evidence. Use a real visible
+        # exact unique nav control and let each caller assert its destination.
+        self.wait_ready(timeout)
+        return self.click_text("Repositories",timeout=timeout,region=self.navigation_region())
+
     def keys(self,*key_names):
         self.verify()
         require(key_names and all(re.fullmatch(r"[A-Za-z0-9_+.-]+",k) is not None for k in key_names),"invalid key sequence")

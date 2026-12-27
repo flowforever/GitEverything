@@ -65,14 +65,28 @@ class TestPilot(unittest.TestCase):
         self.assertEqual(len(ui.boxes(tsv+"\n"+rows[0].replace("\t1\t1\t1\t1\t30","\t2\t1\t1\t1\t30")+"\n"+rows[1].replace("\t1\t1\t1\t2\t126","\t2\t1\t1\t2\t126"),"Open repository")),2)
     def test_no_canonical_topology_or_compile_route(self):
         text=Path(d.WORKFLOW).read_text()
-        self.assertIn("name: NON-ADMISSION signed production package pilot",text)
+        self.assertIn("name: NON-ADMISSION signed Forge external pilot",text)
         self.assertNotIn("\n  pull_request:",text);self.assertNotIn("\n  schedule:",text)
         self.assertNotIn("\n  baseline-readiness:",text)
         for marker in ("pnpm tauri build","cargo build","pnpm build","tauri-plugin-wdio-webdriver"):
             self.assertNotIn(marker,text)
-        for platform in pkg.PLATFORMS:
-            self.assertIn("needs: [signed-pilot-scope, signed-package-producer-"+platform+"]",text)
-        self.assertIn("--network none",text)
-        self.assertIn("scripts/e2e-packaged-pilot-artifacts.py download",text)
+        self.assertIn("needs: [signed-pilot-scope, signed-package-producer-linux]",text)
+        self.assertIn("lane: [watch, mywork]",text)
+        self.assertNotIn("upgrade-rollback",text)
+        self.assertNotIn("signed-package-producer-windows:",text)
+        self.assertNotIn("signed-package-producer-macos:",text)
+        self.assertIn("scripts/e2e-packaged-pilot-artifacts.py download linux",text)
+        self.assertIn("scripts/e2e-packaged-forge-container.sh",text)
+        container=Path("scripts/e2e-packaged-forge-container.sh").read_text()
+        self.assertIn("--network none",container)
+        self.assertNotIn("--privileged",container)
+        self.assertNotIn("--network host",container)
+        self.assertNotIn("GH_TOKEN",container)
+        self.assertIn(':/etc/hosts:ro',container)
+        self.assertIn(':/packages:ro',container)
+        self.assertIn(':/opt/ge-e2e-forge-bin:ro',container)
+        with self.assertRaises(ValueError):
+            old= "test/e2e-signed-package-pilot"
+            d.exact_dispatch({**EVENT,"ref":old},{**ENV,"GITHUB_REF":"refs/heads/"+old,"GITHUB_REF_NAME":old,"GITHUB_WORKFLOW_REF":d.REPO+"/"+d.WORKFLOW+"@refs/heads/"+old})
 
 if __name__=="__main__":unittest.main()
