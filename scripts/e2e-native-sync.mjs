@@ -122,8 +122,11 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
   const click = createNativeClick({ api, dom, until, guard, label: "sync" });
   const clickSelector = (selector) => click("css selector", selector);
   // Origin was added by fixture setup after the prior remote-free tests.
-  // Reopen through real workspace controls so the stale remotes query reads
-  // the new fixture; no direct renderer state or query-cache mutation.
+  // Restore the intended workspace, then refresh local repository data via
+  // the actual user shortcut if the remote cache still shows Publish. Reopen
+  // alone can reuse the fresh 1s cached no-origin answer: successful remotes
+  // reads do not poll. Never invoke Fetch or mutate the renderer cache to seed
+  // this precondition.
   const norm = (v) =>
     process.platform === "win32" ? v.replace(/\\/g, "/").toLowerCase() : v;
   const repoTab =
@@ -146,6 +149,97 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
       ),
     "exact fixture checkout restored",
   );
+  const setupState = async () => {
+    const view = await dom(
+      `const bar=document.querySelector('[aria-label="Sync actions"]');const fetch=bar?.querySelector('button[aria-label="Fetch"]');const publish=[...document.querySelectorAll('button')].some(b=>b.innerText.trim()==="Publish repository…"&&b.getClientRects().length);return {selected:document.querySelector(${JSON.stringify(repoTab)})?.getAttribute("aria-selected")==="true",focused:document.hasFocus(),modal:!!document.querySelector('[role="dialog"][data-open]'),fetchVisible:!!fetch&&fetch.getClientRects().length>0,publishVisible:publish}`,
+    );
+    return {
+      view,
+      head: g("rev-parse", "HEAD"),
+      tracking: g("rev-parse", "refs/remotes/origin/main"),
+      remote: b("rev-parse", "refs/heads/main"),
+      index: g("write-tree"),
+      status: g("status", "--porcelain"),
+    };
+  };
+  const observeSetup = {};
+  const saveSetup = (stage, state) => {
+    observeSetup[stage] = state;
+    writeFileSync(
+      path.join(out, "native-sync-remote-setup.json"),
+      JSON.stringify(observeSetup, null, 2) + "\n",
+    );
+  };
+  const beforeRefresh = await until(async () => {
+    const state = await setupState();
+    return (
+      state.view.selected &&
+      !state.view.modal &&
+      (state.view.fetchVisible || state.view.publishVisible) &&
+      state
+    );
+  }, "actual repository remote setup UI");
+  saveSetup("before", beforeRefresh);
+  assert.equal(beforeRefresh.head, mainHead);
+  assert.equal(beforeRefresh.tracking, mainHead);
+  assert.equal(beforeRefresh.remote, mainHead);
+  assert.equal(beforeRefresh.index, startIndex);
+  assert.equal(beforeRefresh.status, "");
+  if (beforeRefresh.view.publishVisible && !beforeRefresh.view.fetchVisible) {
+    // Real Ctrl/Cmd+R calls RepositoryView's refresh-current-page action,
+    // invalidating all repository reads (including remotes); it's not F5
+    // Fetch. In Linux WebKit use the same native keyboard path already used
+    // by Worktree. Other platforms use the WebDriver key chord.
+    const focusedTab = await clickSelector(repoTab);
+    await until(
+      () => dom("return document.hasFocus()"),
+      "focused actual repository before refresh",
+    );
+    guard();
+    if (process.platform === "linux") {
+      const keys = spawnSync("xdotool", ["key", "--clearmodifiers", "ctrl+r"], {
+        encoding: "utf8",
+        timeout: 10000,
+      });
+      assert.equal(keys.status, 0, keys.stderr);
+    } else {
+      const text =
+        (process.platform === "darwin" ? "\uE03D" : "\uE009") + "r\uE000";
+      await api("POST", "/element/" + focusedTab + "/value", {
+        text,
+        value: [...text],
+      });
+    }
+    saveSetup("shortcutSent", {
+      kind: "refresh-current-page",
+      platform: process.platform,
+    });
+  }
+  const afterRefresh = await until(
+    async () => {
+      const state = await setupState();
+      return (
+        state.view.selected &&
+        state.view.fetchVisible &&
+        !state.view.publishVisible &&
+        state
+      );
+    },
+    "actual sync toolbar after external origin setup",
+    30000,
+  );
+  saveSetup("after", afterRefresh);
+  for (const key of ["head", "tracking", "remote", "index", "status"])
+    assert.equal(
+      afterRefresh[key],
+      beforeRefresh[key],
+      "read-only setup refresh changed " + key,
+    );
+  assert.equal(
+    readFileSync(path.join(repo, "e2e-file.txt"), "utf8"),
+    initialFile,
+  );
+  assert.ok(!existsSync(target));
   const syncButton = async (label) => {
     const selector =
       '[aria-label="Sync actions"] button[aria-label=' +
