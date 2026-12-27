@@ -8,6 +8,7 @@ import {
   ListChecksIcon,
   PlayIcon,
   PushPinIcon,
+  PuzzlePieceIcon,
   RobotIcon,
   ShieldCheckIcon,
   SidebarSimpleIcon,
@@ -56,6 +57,8 @@ import { DiffRestingFallback } from "@/features/diff/DiffRestingFallback";
 import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
+import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import { useExtensionContributions } from "@/features/extensions/registry";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
 import { CommitDetailView } from "@/features/history/CommitDetailView";
@@ -229,6 +232,55 @@ export function RepositoryView({
   const repoMotionContent = useRef<HTMLElement>(null);
   useGlassRouteFade(repoMotionContent, repoTab);
   const setRepoTab = useUiStore((s) => s.setRepoTab);
+  const extensions = useExtensionContributions(
+    Boolean(repoPath && !detailOnly && !actionsOnly),
+  );
+  const extensionVerifying =
+    extensions.registry.isFetching || extensions.registry.isPending;
+  const hasExtensions = extensions.dashboards.length > 0;
+  useEffect(() => {
+    // A revoked/uninstalled contribution must not leave a dead Repo tab.
+    // While refreshing, its panel shows only a neutral verification state.
+    if (
+      !detailOnly &&
+      !actionsOnly &&
+      repoTab === "extensions" &&
+      !extensionVerifying &&
+      !hasExtensions
+    ) {
+      setRepoTab("changes");
+    }
+  }, [
+    repoTab,
+    extensionVerifying,
+    hasExtensions,
+    detailOnly,
+    actionsOnly,
+    setRepoTab,
+  ]);
+  const navHiddenTabs = useUiStore((s) => s.navHiddenTabs);
+  useEffect(() => {
+    if (!repoPath || detailOnly || actionsOnly || extensionVerifying) return;
+    // Same hidden-tab history invariant as agent visibility: removing the
+    // final dashboard also removes its obsolete Back/Forward destinations.
+    // Preserve other owners' hidden tabs, including Hide AI.
+    const hidden = navHiddenTabs.includes("extensions");
+    if (hidden === !hasExtensions) return;
+    useUiStore
+      .getState()
+      .setNavHiddenTabs(
+        hasExtensions
+          ? navHiddenTabs.filter((tab) => tab !== "extensions")
+          : [...navHiddenTabs, "extensions"],
+      );
+  }, [
+    repoPath,
+    detailOnly,
+    actionsOnly,
+    extensionVerifying,
+    hasExtensions,
+    navHiddenTabs,
+  ]);
   const requestCreate = useUiStore((s) => s.requestCreate);
   const selectedCommitHash = useUiStore((s) => s.selectedCommitHash);
   const [historyChanges, setHistoryChanges] =
@@ -418,7 +470,10 @@ export function RepositoryView({
   const tagListOnly = !detailOnly && repoTab === "tags" && selectedTag === null;
   const listOnly = pullListOnly || tagListOnly;
   const fullPanel =
-    repoTab === "worktrees" || repoTab === "projects" || repoTab === "insights";
+    repoTab === "worktrees" ||
+    repoTab === "projects" ||
+    repoTab === "insights" ||
+    repoTab === "extensions";
   const hasSidebar = !detailOnly && !fullPanel && !listOnly;
   const canResize = !detailOnly && !fullPanel && !listOnly && !sidebarCollapsed;
   const sidebarRef = useRef<HTMLElement>(null);
@@ -759,6 +814,7 @@ export function RepositoryView({
     worktrees: [t("Worktrees"), GitBranchIcon],
     projects: [t("Projects"), ListChecksIcon],
     insights: [t("Insights"), ListChecksIcon],
+    extensions: [t("Extensions"), PuzzlePieceIcon],
   } as const;
   const [sidebarLabel, sidebarIcon] = sidebarSpecs[repoTab];
   // Tooltip = the action with its effective shortcut appended, e.g. "Collapse
@@ -857,6 +913,10 @@ export function RepositoryView({
               tab={repoTab}
               tools={secondaryTabs}
               showAutomation={aiEnabled}
+              showExtensions={
+                hasExtensions ||
+                (repoTab === "extensions" && extensionVerifying)
+              }
               taskRunning={taskRunning}
               onSelect={(tab) => {
                 changeTab(tab);
@@ -1075,10 +1135,21 @@ export function RepositoryView({
           className={cn(
             "min-w-0 flex-1",
             !detailOnly && !fullPanel && "ge-repo-detail-pane",
-            repoTab === "worktrees" && !detailOnly && "flex min-h-0 flex-col",
+            (repoTab === "worktrees" || repoTab === "extensions") &&
+              !detailOnly &&
+              "flex min-h-0 flex-col",
             listOnly && "hidden",
           )}
         >
+          <TabPanel
+            active={repoTab === "extensions" && !detailOnly && !actionsOnly}
+          >
+            <ExtensionDashboardPanel
+              key={repoPath}
+              dashboards={extensions.dashboards}
+              verifying={extensionVerifying}
+            />
+          </TabPanel>
           <TabPanel active={repoTab === "worktrees" && !detailOnly}>
             <RepoWorktreesPage key={repoPath} repoPath={repoPath} />
           </TabPanel>

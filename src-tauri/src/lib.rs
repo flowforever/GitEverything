@@ -224,10 +224,16 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(tray::handle_window_event)
+        .on_window_event(|window,event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                tauri::Manager::state::<extensions::source_ipc::SourcePreviews>(tauri::Manager::app_handle(window)).clear();
+            }
+            tray::handle_window_event(window,event);
+        })
         .manage(AppState::default())
         .manage(pty::PtyState::default())
         .manage(store_lock_commands::StoreLockState::default())
+        .manage(extensions::source_ipc::SourcePreviews::default())
         .invoke_handler(tauri::generate_handler![
             extensions::extension_list,
             extensions::extension_set_dev_mode,
@@ -235,6 +241,9 @@ pub fn run() {
             extensions::extension_install_directory,
             extensions::extension_set_enabled,
             extensions::extension_uninstall,
+            extensions::source_ipc::extension_preview_source,
+            extensions::source_ipc::extension_install_source,
+            extensions::source_ipc::extension_cancel_source,
             browser_integration::browser_integration_status,
             browser_integration::browser_integration_settings,
             browser_integration::browser_integration_install,

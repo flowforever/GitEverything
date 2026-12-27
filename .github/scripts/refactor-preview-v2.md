@@ -1,0 +1,36 @@
+# Declarative plugin preview v2 (candidate; not a release)
+This exact one-commit preview extension of fe76c77 is limited to the reviewed
+source bytes from 29dc547 listed in refactor-preview-v2-scope.json. The
+manifest deliberately excludes the changed AI agent/provider transport,
+external Harness adapters, executable worker crate, launch wiring and
+compile-only workflows. Existing built-in provider execution remains
+unchanged; the dormant internal broker/readiness modules are included only as
+registry dependencies, without IPC or execution authority. The only added
+source IPC is explicit main-window, Developer Mode, consent-gated public
+declarative acquisition from GitHub/npm, with expiring single-use preview
+receipts, immutable source lock and install-disabled default. A local folder
+remains supported. The built-in Review adapter retains existing prompts/opt-in;
+extension Review templates are editable text routed to the original provider
+only by an explicit user action. Repo dashboards are declarative, not executable.
+
+**Not yet authorized to package**: inspect the exact scoped candidate and run
+new scoped checks. Manual branch-only workflow_dispatch on
+experiment/plugin-refactor-preview builds only Linux AppImage and Windows NSIS,
+after the exact scope, SDK, renderer, TypeScript, native extension tests pass.
+No Mac rebuild; do not re-run old jobs or publish stable. Existing sample-only
+input still produces only data examples. Stable generic workflow behavior is
+unchanged. Artifact inspector verifies the independent app name, identifier,
+binary, no stable executable, no worker, updater disabled; artifacts are
+unsigned. Each newly built artifact contains original source/installer hash and
+additional scope metadata, not an executed coexistence result.
+
+**Before delivering/installing v2**: authenticate exact GitHub producer ref,
+source/tree, upload digest/size and the two raw ZIP members; independently
+verify the installer SHA and exact manifest against producer execution.
+Inspect/extract actual package and run separate stable+preview coexistence
+checks (distinct app processes/profile/config/cache/log, persisted preview
+preferences, stable bytes unchanged through restart/removal, no global hook
+or registry writes, no worker). Old 3.28/3.32 proof does not transfer. Use only
+disposable checkout/account in preview, do not connect a real account or
+execute arbitrary third-party code. This candidate is not OS process
+confinement or a package authenticity/signing solution.

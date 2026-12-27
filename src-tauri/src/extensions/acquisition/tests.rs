@@ -1,0 +1,300 @@
+// Synthetic transport only: verifies exact native URLs and response bytes.
+// No live GitHub/npm request, external package, real credentials or script.
+use super::*;
+use serde_json::json;
+use std::{collections::VecDeque,io::Write,sync::Mutex};
+use flate2::{write::{GzEncoder,DeflateEncoder},Compression};
+
+const MANIFEST:&str=r#"{"schemaVersion":1,"id":"example.preview","publisher":"example","displayName":"Preview","version":"1.0.0","engines":{"gitEverything":">=0.14.0 <1.0.0","pluginApi":"^1.0.0"},"runtime":{"kind":"declarative"},"activationEvents":[],"permissions":[],"contributes":{"reviewProfiles":[{"id":"review","title":"Review","prompt":"Read only."}]}}"#;
+const README:&[u8]=b"Native acquisition fixture\n";
+// Independently computed from raw bytes and the Git/SHA framing, not a
+// self-referential Rust resolver test oracle.
+const MANIFEST_BLOB:&str="edf390b51f8c32c6b1c142fc4093c3b856ea0c06";
+const README_BLOB:&str="f214491ba4b71f0775586b1d98d9ea80cc1e5a82";
+const TREE:&str="c20b70ceff83274fe7cc1d43770276626e63eac2";
+const PACKAGE_DIGEST:&str="bca6ac404db7ce9b5ed7ba9fe9356df2ff1b7930599345c2bf15dcc1dcbae865";
+const LOCK_DIGEST:&str="6850f04b605d548bfe1fa93b0c7ab96f8052ac0fbb53f93f6c60066518817d2d";
+
+struct Reply{url:String,accept:&'static str,redirect:bool,bytes:Vec<u8>}
+struct Synthetic(Mutex<VecDeque<Reply>>);
+impl Synthetic{
+    fn new(replies:Vec<Reply>)->Self{Self(Mutex::new(replies.into()))}
+    fn done(&self){assert!(self.0.lock().unwrap().is_empty(),"Unconsumed source fixture replies");}
+}
+impl Transport for Synthetic{
+    async fn get(&self,request:Request)->Result<Vec<u8>>{
+        let expected=self.0.lock().unwrap().pop_front().expect("Unexpected native source request");
+        assert_eq!(request.url.as_str(),expected.url);
+        assert_eq!(request.accept,expected.accept);
+        assert_eq!(request.asset_redirect,expected.redirect);
+        assert!(request.max_bytes<=MAX_ARCHIVE);
+        Ok(expected.bytes)
+    }
+}
+fn json_reply(url:impl Into<String>,value:Value)->Reply{
+    let url=url.into();
+    Reply{accept:if url.starts_with("https://api.github.com/"){"application/vnd.github+json"}else{"application/json"},
+        url,redirect:false,bytes:serde_json::to_vec(&value).unwrap()}
+}
+fn binary(url:impl Into<String>,bytes:Vec<u8>,redirect:bool)->Reply{
+    Reply{url:url.into(),accept:"application/octet-stream",redirect,bytes}
+}
+fn gh(tail:&str)->String{format!("https://api.github.com/repos/example/plugin{tail}")}
+fn tree_value()->Value{
+    json!({"sha":TREE,"truncated":false,"tree":[
+        {"path":"manifest.json","mode":"100644","type":"blob","sha":MANIFEST_BLOB,"size":MANIFEST.len()},
+        {"path":"README.md","mode":"100644","type":"blob","sha":README_BLOB,"size":README.len()}
+    ]})
+}
+fn commit_value()->Value{json!({"sha":"a".repeat(40),"commit":{"tree":{"sha":TREE}}})}
+fn github_replies()->Vec<Reply>{
+    vec![
+        json_reply(gh(""),json!({"full_name":"Example/Plugin","default_branch":"main"})),
+        json_reply(gh("/commits/main"),commit_value()),
+        json_reply(gh(&format!("/git/trees/{TREE}")),tree_value()),
+        // Verified Git tree sort: README precedes lowercase manifest.
+        json_reply(gh(&format!("/git/blobs/{README_BLOB}")),json!({"encoding":"base64","sha":README_BLOB,"size":README.len(),"content":STANDARD.encode(README)})),
+        json_reply(gh(&format!("/git/blobs/{MANIFEST_BLOB}")),json!({"encoding":"base64","sha":MANIFEST_BLOB,"size":MANIFEST.len(),"content":STANDARD.encode(MANIFEST)})),
+    ]
+}
+async fn github_preview()->Preview{
+    let transport=Synthetic::new(github_replies());
+    let preview=acquire_with("https://github.com/example/plugin","0.14.0",&transport).await.unwrap();
+    transport.done();preview
+}
+#[tokio::test]
+async fn github_exact_tree_blob_framing_and_source_lock_consent(){
+    assert_eq!(git_hash("blob",MANIFEST.as_bytes()),MANIFEST_BLOB);
+    assert_eq!(git_hash("blob",README),README_BLOB);
+    assert_eq!(verify_tree(&tree_value(),TREE).unwrap().len(),2);
+    let p=github_preview().await;
+    let receipt=p.receipt().unwrap();
+    assert_eq!(receipt.source_lock.package_digest,PACKAGE_DIGEST);
+    assert_eq!(receipt.lock_digest,LOCK_DIGEST);
+    assert!(receipt.enable_eligible);
+    assert!(p.approve(false,LOCK_DIGEST,PACKAGE_DIGEST).is_err());
+    assert!(github_preview().await.approve(true,&"0".repeat(64),PACKAGE_DIGEST).is_err());
+    assert!(github_preview().await.approve(true,LOCK_DIGEST,&"0".repeat(64)).is_err());
+    // Approved exact candidate installs atomically, disabled, with source
+    // provenance persisted. There is no network re-download on approval.
+    let tmp=tempfile::tempdir().unwrap();let root=std::fs::canonicalize(tmp.path()).unwrap().join("app-data");
+    let store=crate::extensions::registry::Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    let candidate=github_preview().await.approve(true,LOCK_DIGEST,PACKAGE_DIGEST).unwrap();
+    assert!(store.install_acquired(candidate).is_err());
+    store.set_dev_mode(true).unwrap();
+    let candidate=github_preview().await.approve(true,LOCK_DIGEST,PACKAGE_DIGEST).unwrap();
+    let state=serde_json::to_value(store.install_acquired(candidate).unwrap()).unwrap();
+    assert_eq!(state["plugins"][0]["enabled"],false);
+    assert_eq!(state["plugins"][0]["source"],"github-directory");
+    assert_eq!(state["plugins"][0]["lockDigest"],LOCK_DIGEST);
+    assert_eq!(state["plugins"][0]["sourceLock"]["packageDigest"],PACKAGE_DIGEST);
+    let duplicate=github_preview().await.approve(true,LOCK_DIGEST,PACKAGE_DIGEST).unwrap();
+    assert!(store.install_acquired(duplicate).is_err());
+    let restarted=crate::extensions::registry::Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    assert_eq!(serde_json::to_value(restarted.list().unwrap()).unwrap()["plugins"][0]["lockDigest"],LOCK_DIGEST);
+    let registry=root.join("extensions-v1").join("registry.json");
+    let mut data:Value=serde_json::from_slice(&std::fs::read(&registry).unwrap()).unwrap();
+    data["packages"][0]["remoteOrigin"]["sourceLock"]["canonicalURL"]=json!(format!("https://github.com/other/plugin/tree/{}","a".repeat(40)));
+    std::fs::write(registry,serde_json::to_vec(&data).unwrap()).unwrap();
+    assert!(restarted.list().is_err(),"tampered provenance must fail closed");
+}
+#[tokio::test]
+async fn github_bad_tree_blob_and_unapproved_network_fail_before_install(){
+    assert!(acquire("https://github.com/example/plugin",false,"0.14.0").await.is_err());
+    let mut replies=github_replies();
+    let mut tree=tree_value();tree["tree"][0]["sha"]=json!("b".repeat(40));
+    replies[2]=json_reply(gh(&format!("/git/trees/{TREE}")),tree);
+    replies.truncate(3);
+    let synthetic=Synthetic::new(replies);
+    assert!(acquire_with("https://github.com/example/plugin","0.14.0",&synthetic).await.is_err());
+    synthetic.done();
+    let mut replies=github_replies();
+    replies[3]=json_reply(gh(&format!("/git/blobs/{README_BLOB}")),
+        json!({"encoding":"base64","sha":README_BLOB,"size":README.len(),"content":STANDARD.encode(vec![0;README.len()])}));
+    replies.truncate(4);
+    let synthetic=Synthetic::new(replies);
+    assert!(acquire_with("https://github.com/example/plugin","0.14.0",&synthetic).await.is_err());
+    synthetic.done();
+    assert!(metadata_bytes(br#"{"sha":"one","sha":"two"}"#).is_err());
+    assert!(metadata_bytes(br#"{"outer":{"id":1,"id":2}}"#).is_err());
+}
+fn tar_member(output:&mut Vec<u8>,name:&str,data:&[u8],kind:u8,mode:u32){
+    let mut header=[0_u8;512];
+    header[..name.len()].copy_from_slice(name.as_bytes());
+    header[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
+    header[124..136].copy_from_slice(format!("{:011o}\0",data.len()).as_bytes());
+    header[148..156].fill(b' ');header[156]=kind;
+    header[257..263].copy_from_slice(b"ustar\0");
+    header[263..265].copy_from_slice(b"00");
+    let sum=header.iter().map(|&n|n as usize).sum::<usize>();
+    header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    output.extend(header);output.extend_from_slice(data);
+    output.resize(output.len().div_ceil(512)*512,0);
+}
+fn tgz(entries:&[(&str,&[u8],u8,u32)])->Vec<u8>{
+    let mut tar=Vec::new();
+    for (name,data,kind,mode) in entries{tar_member(&mut tar,name,data,*kind,*mode);}
+    tar.resize(tar.len()+1024,0);
+    let mut encoder=GzEncoder::new(Vec::new(),Compression::fast());
+    encoder.write_all(&tar).unwrap();encoder.finish().unwrap()
+}
+fn npm_bytes()->Vec<u8>{
+    let package=br#"{"name":"fixture-plugin","version":"1.0.0","scripts":{"postinstall":"must never execute"}}"#;
+    tgz(&[("package/package.json",package,b'0',0o644),("package/manifest.json",MANIFEST.as_bytes(),b'0',0o644),
+        ("package/README.md",README,b'0',0o644)])
+}
+fn npm_replies(bytes:Vec<u8>,integrity:String)->Vec<Reply>{
+    let url=tarball_url("fixture-plugin","1.0.0");
+    vec![json_reply("https://registry.npmjs.org/fixture-plugin/latest",
+        json!({"name":"fixture-plugin","version":"1.0.0","dist":{"tarball":url,"integrity":integrity}})),binary(url,bytes,false)]
+}
+#[tokio::test]
+async fn npm_pinned_tarball_sri_identity_and_no_lifecycle_execution(){
+    let bytes=npm_bytes();
+    let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));
+    let synthetic=Synthetic::new(npm_replies(bytes.clone(),integrity.clone()));
+    let p=acquire_with("npm:fixture-plugin","0.14.0",&synthetic).await.unwrap();
+    synthetic.done();let receipt=p.receipt().unwrap();
+    assert_eq!(receipt.source_lock.kind(),"npm");assert_eq!(receipt.source_lock.package_digest,PACKAGE_DIGEST);
+    assert_eq!(receipt.source_lock.integrity,integrity);
+    assert_eq!(receipt.source_lock.archive_sha256,Some(sha256(&bytes)));
+    assert_eq!(receipt.source_lock.resolved_version.as_deref(),Some("1.0.0"));
+    assert!(p.approve(true,&receipt.lock_digest,PACKAGE_DIGEST).is_ok());
+    let mut corrupt=bytes;corrupt[20]^=1;
+    let synthetic=Synthetic::new(npm_replies(corrupt,integrity));
+    assert!(acquire_with("npm:fixture-plugin","0.14.0",&synthetic).await.is_err());
+    synthetic.done();
+    let synthetic=Synthetic::new(vec![json_reply("https://registry.npmjs.org/fixture-plugin/latest",
+        json!({"name":"fixture-plugin","version":"1.0.0","dist":{"tarball":"https://127.0.0.1/evil.tgz","integrity":"sha512-invalid"}}))]);
+    assert!(acquire_with("npm:fixture-plugin","0.14.0",&synthetic).await.is_err());synthetic.done();
+}
+fn u16push(out:&mut Vec<u8>,n:u16){out.extend(n.to_le_bytes());}
+fn u32push(out:&mut Vec<u8>,n:u32){out.extend(n.to_le_bytes());}
+fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{
+    let mut out=Vec::new();let mut central=Vec::new();
+    for (name,data,mode,deflated) in entries{
+        let offset=out.len() as u32;let crc=archive::crc32(data);
+        let method=if *deflated{8}else{0};
+        let compressed=if *deflated{let mut e=DeflateEncoder::new(Vec::new(),Compression::fast());e.write_all(data).unwrap();e.finish().unwrap()}else{data.to_vec()};
+        u32push(&mut out,0x04034b50);u16push(&mut out,20);u16push(&mut out,0x800);u16push(&mut out,method);
+        u16push(&mut out,0);u16push(&mut out,0);u32push(&mut out,crc);u32push(&mut out,compressed.len() as u32);
+        u32push(&mut out,data.len() as u32);u16push(&mut out,name.len() as u16);u16push(&mut out,0);
+        out.extend(name.as_bytes());out.extend(&compressed);
+        u32push(&mut central,0x02014b50);u16push(&mut central,0x314);u16push(&mut central,20);u16push(&mut central,0x800);
+        u16push(&mut central,method);u16push(&mut central,0);u16push(&mut central,0);u32push(&mut central,crc);
+        u32push(&mut central,compressed.len() as u32);u32push(&mut central,data.len() as u32);u16push(&mut central,name.len() as u16);
+        for _ in 0..4{u16push(&mut central,0);}
+        u32push(&mut central,*mode<<16);u32push(&mut central,offset);central.extend(name.as_bytes());
+    }
+    let central_start=out.len() as u32;let central_size=central.len() as u32;out.extend(central);
+    u32push(&mut out,0x06054b50);u16push(&mut out,0);u16push(&mut out,0);
+    u16push(&mut out,entries.len() as u16);u16push(&mut out,entries.len() as u16);
+    u32push(&mut out,central_size);u32push(&mut out,central_start);u16push(&mut out,0);out
+}
+#[tokio::test]
+async fn github_release_asset_exact_id_archive_integrity_and_lock(){
+    let bytes=zip(&[("manifest.json",MANIFEST.as_bytes(),0o100644,true),("README.md",README,0o100644,false)]);
+    let sha=sha256(&bytes);
+    let metadata=json!({"tag_name":"v1","id":11,"assets":[{"name":"plugin.geplugin","id":22,"state":"uploaded","size":bytes.len(),"digest":format!("sha256:{sha}")}]});
+    let synthetic=Synthetic::new(vec![
+        json_reply(gh("/releases/tags/v1"),metadata.clone()),
+        json_reply(gh("/commits/v1"),commit_value()),
+        binary(gh("/releases/assets/22"),bytes.clone(),true)
+    ]);
+    let input="https://github.com/example/plugin/releases/download/v1/plugin.geplugin";
+    let p=acquire_with(input,"0.14.0",&synthetic).await.unwrap();synthetic.done();
+    let receipt=p.receipt().unwrap();
+    assert_eq!(receipt.source_lock.kind(),"github-asset");
+    assert_eq!(receipt.source_lock.package_digest,PACKAGE_DIGEST);
+    assert_eq!(receipt.source_lock.archive_sha256,Some(sha));
+    assert_eq!(receipt.source_lock.observed_tag_commit,Some("a".repeat(40)));
+    assert!(p.approve(true,&receipt.lock_digest,PACKAGE_DIGEST).is_ok());
+    let mut changed=bytes;changed[31]^=1;
+    let synthetic=Synthetic::new(vec![json_reply(gh("/releases/tags/v1"),metadata),
+        json_reply(gh("/commits/v1"),commit_value()),binary(gh("/releases/assets/22"),changed,true)]);
+    assert!(acquire_with(input,"0.14.0",&synthetic).await.is_err());synthetic.done();
+}
+#[test]
+fn archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_trailing(){
+    for name in ["../manifest.json","/manifest.json","package\\manifest.json"]{
+        assert!(archive::read_zip(&zip(&[(name,b"x",0o100644,false)])).is_err());
+        assert!(archive::read_tgz(&tgz(&[(name,b"x",b'0',0o644)])).is_err());
+    }
+    assert!(archive::read_zip(&zip(&[("manifest.json",b"x",0o120777,false)])).is_err());
+    assert!(archive::read_zip(&zip(&[("manifest.json",b"x",0o100755,false)])).is_err());
+    assert!(archive::read_tgz(&tgz(&[("package/manifest.json",b"x",b'2',0o644)])).is_err());
+    assert!(archive::read_tgz(&tgz(&[("package/manifest.json",b"x",b'0',0o755)])).is_err());
+    assert!(archive::read_zip(&zip(&[("manifest.json",b"x",0o100644,false),("Manifest.json",b"x",0o100644,false)])).is_err());
+    assert!(archive::read_tgz(&tgz(&[("package/manifest.json",b"x",b'0',0o644),("package/Manifest.json",b"x",b'0',0o644)])).is_err());
+    let mut trailing=npm_bytes();trailing.extend(b"hidden");
+    assert!(archive::read_tgz(&trailing).is_err());
+    let mut bytes=zip(&[("manifest.json",b"x",0o100644,false)]);bytes[30+13]^=1;
+    assert!(archive::read_zip(&bytes).is_err());
+    let bytes=zip(&[("manifest.json",b"x",0o100644,false),("script.js",b"evil",0o100644,false)]);
+    assert!(archive::selected(archive::read_zip(&bytes).unwrap(),"",None).is_err());
+}
+#[test]
+fn sources_reject_untrusted_hosts_ambiguous_refs_and_unsafe_names(){
+    for bad in ["http://github.com/example/plugin","https://github.com.evil.invalid/example/plugin",
+        "https://github.com/example/plugin/tree/main/../bad","https://github.com/example/plugin/tree/main/%2e%2e",
+        "https://github.com/example/plugin?token=secret","npm:fixture-plugin@^1.0.0","npm:@scope/../bad","npm:../../path"]{
+        assert!(parse_source(bad).is_err(),"{bad}");
+    }
+    assert!(matches!(parse_source("npm:@scope/name@1.0.0").unwrap(),Source::Npm{selector,..} if selector=="1.0.0"));
+}
+
+#[tokio::test]
+async fn actual_host_preview_token_binds_exact_source_window_action_and_single_use() {
+    use crate::extensions::source_ipc::SourcePreviews;
+    use std::time::{Instant, Duration};
+    let sessions=SourcePreviews::default(); let now=Instant::now();
+    assert!(sessions.reserve("mr-review-1",now).is_err());
+    let (token,_cancelled)=sessions.reserve("main",now).unwrap();
+    assert!(sessions.reserve("main",now).is_err(),"one in-flight acquisition only");
+    assert!(sessions.take("main",&token,now).is_err(),"not resolved");
+    let summary=serde_json::to_value(sessions.finish("main",&token,github_preview().await,now).unwrap()).unwrap();
+    assert_eq!(summary["token"],token);
+    assert_eq!(summary["expiresInSeconds"],120);
+    assert_eq!(summary["summary"]["lockDigest"],LOCK_DIGEST);
+    assert_eq!(summary["summary"]["digest"],PACKAGE_DIGEST);
+    assert_eq!(summary["summary"]["enabled"],false);
+    assert_eq!(summary["summary"]["sourceLock"]["signatureState"],"unverified");
+    assert!(sessions.take("other",&token,now).is_err());
+    assert!(sessions.take("main", "forged-token",now).is_err());
+    let approved=sessions.take("main",&token,now).unwrap().approve(true,LOCK_DIGEST,PACKAGE_DIGEST).unwrap();
+    assert!(sessions.take("main",&token,now).is_err(),"replay rejected");
+    let tmp=tempfile::tempdir().unwrap();
+    let store=crate::extensions::registry::Store::new(std::fs::canonicalize(tmp.path()).unwrap().join("app-data"),"0.14.0".into(),"1.0.0-preview".into());
+    store.set_dev_mode(true).unwrap();
+    let installed=serde_json::to_value(store.install_acquired(approved).unwrap()).unwrap();
+    assert_eq!(installed["plugins"][0]["enabled"],false);
+    assert_eq!(installed["plugins"][0]["lockDigest"],LOCK_DIGEST);
+    let (token,_cancelled)=sessions.reserve("main",now).unwrap();
+    sessions.finish("main",&token,github_preview().await,now).unwrap();
+    let candidate=sessions.take("main",&token,now).unwrap();
+    assert!(candidate.approve(true,LOCK_DIGEST,&"0".repeat(64)).is_err());
+    assert!(sessions.take("main",&token,now).is_err(),"tamper cannot retry token");
+    let (token,_cancelled)=sessions.reserve("main",now).unwrap();
+    sessions.finish("main",&token,github_preview().await,now).unwrap();
+    assert!(sessions.take("main",&token,now+Duration::from_secs(120)).is_err(),"expiry exact boundary");
+}
+#[tokio::test]
+async fn actual_host_preview_cancel_clear_and_late_result_are_isolated() {
+    use crate::extensions::source_ipc::SourcePreviews;
+    use std::time::Instant;
+    let sessions=SourcePreviews::default();let now=Instant::now();
+    let (old,cancelled)=sessions.reserve("main",now).unwrap();
+    sessions.cancel("main",&old).unwrap();
+    assert!(cancelled.await.is_err(),"cancellation stops outstanding acquisition");
+    let (new,_cancelled)=sessions.reserve("main",now).unwrap();assert_ne!(old,new);
+    assert!(sessions.finish("main",&old,github_preview().await,now).is_err());
+    sessions.cancel("main",&old).unwrap(); // stale cancellation cannot clear new
+    sessions.finish("main",&new,github_preview().await,now).unwrap();
+    assert!(sessions.cancel("other",&new).is_err());
+    sessions.clear(); // developer mode/window destruction
+    assert!(sessions.take("main",&new,now).is_err());
+    let (token,_cancelled)=sessions.reserve("main",now).unwrap();
+    sessions.finish("main",&token,github_preview().await,now).unwrap();
+    sessions.cancel("main",&token).unwrap();
+    assert!(sessions.take("main",&token,now).is_err());
+}

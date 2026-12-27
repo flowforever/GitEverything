@@ -5,12 +5,12 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
 
-use super::{invalid, manifest, package, Result};
+use super::{acquisition, invalid, manifest, package, Result};
 
 const STORE_DIR: &str = "extensions-v1";
 const STORE_FILE: &str = "registry.json";
@@ -29,6 +29,10 @@ pub struct ExtensionSummary {
     built_in: bool,
     source: String,
     digest: String,
+    #[serde(skip_serializing_if="Option::is_none")]
+    source_lock: Option<acquisition::SourceLock>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    lock_digest: Option<String>,
     permissions: Vec<manifest::Permission>,
     contributes: manifest::Contributions,
 }
@@ -50,9 +54,26 @@ struct Registry {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Installed {
     snapshot: package::Snapshot,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    remote_origin:Option<RemoteOrigin>,
     // Explicit enable applies to the exact app version. App update or
     // downgrade never silently re-enables an old plugin consent.
     enabled_for_app_version: Option<String>,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct RemoteOrigin{
+    source_lock:acquisition::SourceLock,
+    lock_digest:String,
+}
+impl RemoteOrigin{
+    fn validate(&self,snapshot:&package::Snapshot)->Result<()>{
+        self.source_lock.validate_snapshot(snapshot)?;
+        if self.source_lock.digest()?!=self.lock_digest{
+            return Err(invalid("Saved extension source lock digest mismatch."));
+        }
+        Ok(())
+    }
 }
 impl Default for Registry {
     fn default() -> Self {
@@ -62,11 +83,15 @@ impl Default for Registry {
 impl Installed {
     fn summary(&self, dev:bool, current:&str, compatibility:&str)->Result<ExtensionSummary> {
         let m=self.snapshot.validate()?;
+        if let Some(remote)=&self.remote_origin{remote.validate(&self.snapshot)?;}
         let enabled=dev && self.enabled_for_app_version.as_deref()==Some(current)
             && m.permissions.is_empty() && manifest::compatible(&m,compatibility).is_ok();
         Ok(ExtensionSummary{
             id:m.id,display_name:m.display_name,version:m.version,publisher:m.publisher,
-            runtime_kind:m.runtime.kind,enabled,built_in:false,source:"local-directory".into(),
+            runtime_kind:m.runtime.kind,enabled,built_in:false,
+            source:self.remote_origin.as_ref().map_or("local-directory",|r|r.source_lock.kind()).into(),
+            source_lock:self.remote_origin.as_ref().map(|r|r.source_lock.clone()),
+            lock_digest:self.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
             digest:self.snapshot.digest.clone(),permissions:m.permissions,contributes:m.contributes,
         })
     }
@@ -79,6 +104,7 @@ impl Registry {
         let mut ids=HashSet::new();
         for installed in &self.packages {
             let m=installed.snapshot.validate()?;
+            if let Some(remote)=&installed.remote_origin{remote.validate(&installed.snapshot)?;}
             if !ids.insert(m.id) || (installed.enabled_for_app_version.is_some() &&
                 (!self.developer_mode || !m.permissions.is_empty())) {
                 return Err(invalid("Invalid or duplicate extension registry entry."));
@@ -107,6 +133,47 @@ impl Registry {
     }
 }
 
+#[derive(Debug,PartialEq,Eq)]
+struct RegistryFileId {
+    volume:u64,
+    file:[u8;16],
+}
+fn registry_file_id(file:&File)->Result<RegistryFileId>{
+    let meta=file.metadata().map_err(|_|invalid("Passive registry identity unavailable."))?;
+    if !package::plain_file(&meta){return Err(invalid("Passive registry identity unavailable."));}
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.ino()==0{return Err(invalid("Passive registry identity unavailable."));}
+        let mut id=[0;16];id[..8].copy_from_slice(&meta.ino().to_be_bytes());
+        Ok(RegistryFileId{volume:meta.dev(),file:id})
+    }
+    #[cfg(windows)]
+    {
+        use std::{ffi::c_void,mem::{size_of,MaybeUninit},os::windows::io::AsRawHandle};
+        use windows_sys::Win32::Storage::FileSystem::{FILE_ID_INFO,FileIdInfo,GetFileInformationByHandleEx};
+        let mut info=MaybeUninit::<FILE_ID_INFO>::uninit();
+        // SAFETY: borrowed live regular file handle and exact writable buffer.
+        if unsafe{GetFileInformationByHandleEx(file.as_raw_handle(),FileIdInfo,info.as_mut_ptr().cast::<c_void>(),size_of::<FILE_ID_INFO>() as u32)}==0{
+            return Err(invalid("Passive registry identity unavailable."));
+        }
+        let info=unsafe{info.assume_init()};
+        if info.VolumeSerialNumber==0||info.FileId.Identifier==[0;16]{return Err(invalid("Passive registry identity unavailable."));}
+        Ok(RegistryFileId{volume:info.VolumeSerialNumber,file:info.FileId.Identifier})
+    }
+}
+/// Held old file prevents inode reuse; any atomic registry replacement or
+/// in-place byte change conservatively invalidates passive authority.
+pub(super) struct RegistryStamp{file:File,id:RegistryFileId,digest:[u8;32]}
+impl RegistryStamp{
+    fn new(file:File,digest:[u8;32])->Result<Self>{
+        let id=registry_file_id(&file)?;
+        Ok(Self{file,id,digest})
+    }
+    pub(super) fn matches(&self,fresh:&Self)->bool{
+        self.id==fresh.id&&self.digest==fresh.digest&&registry_file_id(&self.file).is_ok_and(|id|id==self.id)
+    }
+}
 pub struct Store {
     app_data: PathBuf,
     app_version: String,
@@ -143,12 +210,17 @@ impl Store {
             Err(_)=>Err(invalid("Cannot inspect extension storage.")),
         }
     }
-    fn read(&self)->Result<Registry> {
-        if !self.directory(false)? {return Ok(Registry::default());}
+    fn read(&self)->Result<Registry>{
+        Ok(self.read_owned(false)?.map_or_else(Registry::default,|(registry,_,_)|registry))
+    }
+    // Retain the opened verified immutable registry file for a passive
+    // session lease. Normal registry reads immediately drop that handle.
+    fn read_owned(&self,with_identity:bool)->Result<Option<(Registry,File,Option<[u8;32]>)>> {
+        if !self.directory(false)? {return Ok(None);}
         let path=self.path();
         let meta=match fs::symlink_metadata(&path) {
             Ok(m)=>m,
-            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Registry::default()),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(None),
             Err(_)=>return Err(invalid("Cannot inspect extension registry.")),
         };
         if !package::plain_file(&meta)||meta.len()>MAX_REGISTRY as u64 {
@@ -170,12 +242,36 @@ impl Store {
         // progress; the securely opened, no-follow regular file handle retains
         // whichever complete snapshot it actually acquired.
         let mut bytes=Vec::new();
-        file.take(MAX_REGISTRY as u64+1).read_to_end(&mut bytes)
+        (&file).take(MAX_REGISTRY as u64+1).read_to_end(&mut bytes)
             .map_err(|_|invalid("Cannot read extension registry."))?;
         if bytes.len()>MAX_REGISTRY {return Err(invalid("Extension registry exceeds storage limit."));}
         let registry:Registry=serde_json::from_slice(&bytes).map_err(|_|invalid("Invalid extension registry file."))?;
         registry.validate()?;
-        Ok(registry)
+        // Ordinary preview reads do not compute another whole-file digest.
+        let digest=if with_identity{
+            Some(ring::digest::digest(&ring::digest::SHA256,&bytes).as_ref().try_into()
+                .map_err(|_|invalid("Cannot establish registry identity."))?)
+        }else{None};
+        Ok(Some((registry,file,digest)))
+    }
+    /// Hold the real cross-process store lock across exact snapshot admission
+    /// and bounded synchronous host state update. No callbacks to renderer,
+    /// providers, or untrusted code; caller must not reenter this Store.
+    pub(super) fn with_enabled_passive_snapshot<T>(&self,id:&str,expected_digest:&str,app_version:&str,
+        apply:impl FnOnce(super::broker::PackageIdentity,RegistryStamp,&[manifest::Permission])->Result<T>)->Result<T>{
+        if app_version!=self.app_version||!self.directory(false)?{return Err(invalid("Passive package unavailable."));}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(invalid("Passive registry is unavailable."));}
+        let (registry,file,digest)=self.read_owned(true)?.ok_or_else(||invalid("Passive package unavailable."))?;
+        let installed=&registry.packages[registry.find(id)?];
+        let m=installed.snapshot.validate()?;
+        manifest::compatible(&m,&self.compatibility_version)?;
+        if !registry.developer_mode||installed.enabled_for_app_version.as_deref()!=Some(self.app_version.as_str())||
+            installed.snapshot.digest!=expected_digest{return Err(invalid("Passive package unavailable."));}
+        let package=super::broker::PackageIdentity::verified(m.id,m.publisher,m.version,installed.snapshot.digest.clone())
+            .map_err(|_|invalid("Passive package unavailable."))?;
+        let stamp=RegistryStamp::new(file,digest.ok_or_else(||invalid("Passive registry identity unavailable."))?)?;
+        apply(package,stamp,&m.permissions)
     }
     fn persist(&self,registry:&Registry)->Result<()> {
         registry.validate()?;
@@ -213,6 +309,47 @@ impl Store {
         drop(guard);
         Ok(state)
     }
+    /// Host-only diagnostic snapshot. This is not an authorization or
+    /// activation lease: the registry may change immediately after this read.
+    /// No source directory, worker path, package bytes or capability handle
+    /// can be obtained through this boundary.
+    pub(crate) fn inspect_worker_readiness(
+        &self,id:&str,expected_digest:&str,expected_app_version:&str,
+    )->super::worker_readiness::Readiness {
+        use super::worker_readiness::{Blocker,Readiness};
+        if !manifest::valid_id(id)||expected_digest.len()!=64||
+            !expected_digest.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||
+            expected_app_version!=self.app_version {
+            return Readiness::blocked(Blocker::IdentityMismatch);
+        }
+        let registry=match self.read() {
+            Ok(r)=>r,Err(_)=>return Readiness::blocked(Blocker::RegistryInvalid),
+        };
+        let index=match registry.find(id) {
+            Ok(i)=>i,Err(_)=>return Readiness::blocked(Blocker::NotInstalled),
+        };
+        let installed=&registry.packages[index];
+        if expected_digest!=installed.snapshot.digest {
+            return Readiness::blocked(Blocker::IdentityMismatch);
+        }
+        let m=match installed.snapshot.validate() {
+            Ok(m)=>m,Err(_)=>return Readiness::blocked(Blocker::RegistryInvalid),
+        };
+        if manifest::compatible(&m,&self.compatibility_version).is_err() {
+            return Readiness::blocked(Blocker::IncompatibleApp);
+        }
+        if !registry.developer_mode||
+            installed.enabled_for_app_version.as_deref()!=Some(self.app_version.as_str()) {
+            return Readiness::blocked(Blocker::Disabled);
+        }
+        if !m.permissions.is_empty() {
+            return Readiness::blocked(Blocker::CapabilityGrantUnavailable);
+        }
+        // A declarative manifest never grants execution, even if enabled.
+        // Keep this closed until a separately reviewed executable snapshot
+        // schema and native packaging/sandbox evidence exist.
+        Readiness::installed_declarative()
+    }
     pub fn list(&self)->Result<RegistryState> {self.read()?.state(&self.app_version,&self.compatibility_version)}
     pub fn set_dev_mode(&self,enabled:bool)->Result<RegistryState> {
         self.mutate(|registry|{
@@ -223,10 +360,15 @@ impl Store {
             Ok(())
         })
     }
+    pub(super) fn require_developer_mode(&self)->Result<()> { self.read()?.require_dev() }
+    pub(super) fn acquired_summary(snapshot:package::Snapshot, source_lock:acquisition::SourceLock)->Result<ExtensionSummary>{
+        let lock_digest=source_lock.digest()?;
+        Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock,lock_digest}),enabled_for_app_version:None}.summary(false,"",env!("CARGO_PKG_VERSION"))
+    }
     pub fn preview(&self,path:&Path)->Result<ExtensionSummary> {
         self.read()?.require_dev()?;
         let snapshot=package::Snapshot::from_directory(path,&self.compatibility_version)?;
-        Installed{snapshot,enabled_for_app_version:None}.summary(false,&self.app_version,&self.compatibility_version)
+        Installed{snapshot,remote_origin:None,enabled_for_app_version:None}.summary(false,&self.app_version,&self.compatibility_version)
     }
     pub fn install(&self,path:&Path,expected_digest:Option<&str>)->Result<RegistryState> {
         self.read()?.require_dev()?;
@@ -246,7 +388,31 @@ impl Store {
                 }
             }
             if registry.packages.len()>=MAX_INSTALLED{return Err(invalid("Extension registry is full."));}
-            registry.packages.push(Installed{snapshot,enabled_for_app_version:None});
+            registry.packages.push(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+            Ok(())
+        })
+    }
+    /// Host-only entry for a network-fetched candidate. Approved cannot be
+    /// constructed through serde or IPC: the host must consume the exact
+    /// in-memory acquisition preview after both digest approvals. Persist the
+    /// unverified source lock alongside the snapshot; install disabled.
+    #[allow(dead_code)]
+    pub(super) fn install_acquired(&self,approved:acquisition::Approved)->Result<RegistryState>{
+        let (lock,snapshot)=approved.into_parts();
+        let manifest=snapshot.validate()?;
+        manifest::compatible(&manifest,&self.compatibility_version)?;
+        lock.validate_snapshot(&snapshot)?;
+        let lock_digest=lock.digest()?;
+        self.mutate(move |registry|{
+            registry.require_dev()?;
+            for existing in &registry.packages{
+                if existing.snapshot.validate()?.id==manifest.id{
+                    return Err(invalid("An extension with this ID is already installed. Uninstall it explicitly before reinstalling."));
+                }
+            }
+            if registry.packages.len()>=MAX_INSTALLED{return Err(invalid("Extension registry is full."));}
+            registry.packages.push(Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),
+                enabled_for_app_version:None});
             Ok(())
         })
     }
@@ -325,6 +491,49 @@ mod tests {
         assert!(!store.set_dev_mode(true).unwrap().plugins[0].enabled);
         assert!(store.uninstall("example.preview").unwrap().plugins.is_empty());
         assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),"invalid changed source");
+    }
+    #[test]
+    fn worker_readiness_tracks_exact_registry_lifecycle_and_never_activates() {
+        use super::super::worker_readiness::Blocker;
+        let (_temp,source,store)=fixture();
+        let id="example.preview";
+        let version=store.app_version.as_str();
+        let state=|digest:&str|store.inspect_worker_readiness(id,digest,version);
+        assert_eq!(state(&"0".repeat(64)).blockers()[0],Blocker::NotInstalled);
+        store.set_dev_mode(true).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.set_enabled(id,true).unwrap();
+        let before=fs::read(store.path()).unwrap();
+        let report=state(&preview.digest);
+        assert_eq!(report.blockers()[0],Blocker::ExecutableSnapshotUnavailable);
+        assert!(report.blockers().contains(&Blocker::OsConfinementUnavailable));
+        assert!(report.blockers().contains(&Blocker::InstalledWorkerProvenanceUnavailable));
+        assert!(report.blockers().contains(&Blocker::ExecutionConsentUnavailable));
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+        assert_eq!(state(&"0".repeat(64)).blockers()[0],Blocker::IdentityMismatch);
+        assert_eq!(store.inspect_worker_readiness(id,&preview.digest,"wrong").blockers()[0],
+            Blocker::IdentityMismatch);
+        fs::write(source.join("manifest.json"),"changed source").unwrap();
+        assert_eq!(state(&preview.digest),report);
+        let updated=Store::new(store.app_data.clone(),store.compatibility_version.clone(),"2.0.0".into());
+        assert_eq!(updated.inspect_worker_readiness(id,&preview.digest,"2.0.0").blockers()[0],Blocker::Disabled);
+        store.set_dev_mode(false).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.set_dev_mode(true).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.uninstall(id).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::NotInstalled);
+        // An executable manifest and component are still un-installable.
+        let mut m=manifest();
+        m["runtime"]["kind"]=json!("wasm");
+        fs::write(source.join("manifest.json"),m.to_string()).unwrap();
+        assert!(store.preview(&source).is_err());
+        fs::write(source.join("manifest.json"),manifest().to_string()).unwrap();
+        fs::write(source.join("component.wasm"),b"\0asm\x0d\0\x01\0").unwrap();
+        assert!(store.preview(&source).is_err());
+        assert!(store.list().unwrap().plugins.is_empty());
     }
     #[test]
     fn permissions_and_untrusted_files_fail_closed() {

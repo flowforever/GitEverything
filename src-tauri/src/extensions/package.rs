@@ -96,7 +96,7 @@ fn same_node(a:&Metadata,b:&Metadata)->bool {
 // an intermediate symlink can be swapped in after source_path canonicalization.
 // Never traverse a symlink, even during an adversarial directory rename.
 #[cfg(unix)]
-fn open_directory_chain(path: &Path) -> Result<File> {
+pub(super) fn open_directory_chain(path: &Path) -> Result<File> {
     use std::{ffi::CString, os::{fd::{AsRawFd, FromRawFd}, unix::{ffi::OsStrExt, fs::OpenOptionsExt}}};
     let flags=libc::O_RDONLY|libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC;
     let mut components=path.components();
@@ -244,6 +244,27 @@ fn hash(manifest:&str,docs:&BTreeMap<String,String>)->String {
 }
 
 impl Snapshot {
+    // Internal source acquisition hands over exact, already-bounded bytes,
+    // never a directory to extract or a path supplied by remote metadata.
+    pub(super) fn from_files(mut files:BTreeMap<String,Vec<u8>>,app_version:&str)->Result<Self>{
+        if files.len()>3||files.keys().any(|name|!ALLOWED.contains(&name.as_str()))
+            ||(files.contains_key("LICENSE")&&files.contains_key("LICENSE.txt")){
+            return Err(invalid("Invalid acquired extension package layout."));
+        }
+        let bytes=files.remove("manifest.json").ok_or_else(||invalid("Acquired manifest is missing."))?;
+        if bytes.len()>manifest::MAX_MANIFEST{return Err(invalid("Acquired manifest exceeds size limit."));}
+        let manifest_json=String::from_utf8(bytes).map_err(|_|invalid("Acquired manifest must be UTF-8."))?;
+        let mut docs=BTreeMap::new();
+        for (name,bytes) in files{
+            if bytes.len()>MAX_DOC{return Err(invalid("Acquired documentation exceeds size limit."));}
+            docs.insert(name,String::from_utf8(bytes).map_err(|_|invalid("Acquired documentation must be UTF-8."))?);
+        }
+        let digest=hash(&manifest_json,&docs);
+        let snapshot=Self{manifest_json,docs,digest};
+        let m=snapshot.validate()?;
+        manifest::compatible(&m,app_version)?;
+        Ok(snapshot)
+    }
     pub fn from_directory(input:&Path,app_version:&str)->Result<Self> {
         let root=source_path(input)?;
         let directory=opened_directory(&root)?;

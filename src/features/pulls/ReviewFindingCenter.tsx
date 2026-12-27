@@ -247,9 +247,27 @@ export function ReviewHistorySummary({
         <tbody>
           {records.map((record) => {
             const rows = findingRows(record);
+            const source = record.workbench?.focus?.extension;
             return (
               <tr key={record.id}>
-                <td>{runLabel(record)}</td>
+                <td>
+                  {runLabel(record)}
+                  {source &&
+                    typeof source.pluginId === "string" &&
+                    typeof source.version === "string" && (
+                      <p
+                        className="text-xs text-muted-foreground break-all"
+                        title={
+                          typeof source.digest === "string"
+                            ? source.digest
+                            : undefined
+                        }
+                      >
+                        {source.pluginId} · {source.version}
+                        {source.edited === true ? " · " + t("Edited") : ""}
+                      </p>
+                    )}
+                </td>
                 <td>
                   <span className="font-mono">{shaLabel(record)}</span>{" "}
                   {currentReviewAnchor(record, currentHead, comparisonKey) ? (

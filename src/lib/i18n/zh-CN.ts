@@ -1,5 +1,53 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Canonical source": "规范来源地址",
+  "Publisher (manifest-declared)": "发布者（清单声明）",
+  "Resolved commit": "锁定 Commit",
+  "Release ID": "Release ID",
+  "Asset ID": "Asset ID",
+  "Package name": "包名",
+  "Resolved version": "锁定版本",
+  "Content integrity": "内容完整性",
+  "Archive SHA-256": "压缩包 SHA-256",
+  "Package SHA-256": "包 SHA-256",
+  "Source lock SHA-256": "来源锁 SHA-256",
+  "Source identity": "来源身份",
+  "Content integrity verified. Publisher signature is unverified.":
+    "已验证内容完整性。发布者签名尚未验证。",
+  "Extension source preview expired. Preview again.":
+    "扩展来源预览已过期，请重新预览。",
+  "Install validated declarative extensions from a folder, GitHub or npm. Existing Git and AI features stay available.":
+    "从目录、GitHub 或 npm 安装经过验证的声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持可执行运行时与权限授权。",
+  "Install from GitHub or npm": "从 GitHub 或 npm 安装",
+  "Off by default. Turning this off disables installed extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装扩展，但不会删除它们。",
+  "Enable Developer mode to activate extensions.": "开启开发者模式以启用扩展。",
+  "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.":
+    "输入公开 GitHub 地址或 npm 包名。只有明确批准预览才会访问公开来源，不执行代码或安装脚本。",
+  "GitHub URL or npm package": "GitHub 地址或 npm 包名",
+  "The exact resolved source and content hashes are shown before installation. No account credentials are used.":
+    "安装前显示锁定的来源及内容哈希，不使用账号凭证。",
+  "Allow network and preview": "允许联网并预览",
+  "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.":
+    "仅删除已安装快照，原始来源与现有 GitEverything 设置不受影响。",
+  "Repository extensions": "仓库扩展",
+  "Static extension dashboards. They do not read repository data or run code.":
+    "静态扩展仪表板，不读取仓库数据或执行代码。",
+  "Extension dashboards": "扩展仪表板",
+  "No enabled repository dashboards.": "没有已启用的仓库仪表板。",
+  "Checking extension registry…": "正在验证扩展注册状态…",
+  "Extension review profiles": "扩展 Review 配置",
+  "This profile exceeds the review prompt limit.":
+    "此配置超出 Review 提示词长度限制。",
+  "Wait for the current review operation to finish.":
+    "等待当前 Review 操作完成。",
+  "Use profile": "使用配置",
+  "Loads an editable review prompt. Nothing is sent or run until you explicitly run it.":
+    "加载可编辑的 Review 提示词，只有明确点击运行时才会发送或执行。",
+  "The exact extension profile is no longer available. Choose another prompt.":
+    "该版本的扩展配置已不可用，请选择其他提示词。",
   Extensions: "扩展",
   "Choose extension directory": "选择扩展目录",
   Declarative: "声明式",

@@ -20,6 +20,7 @@ assert.ok(!config.bundle.macOS?.infoPlist && !config.bundle.windows?.nsis?.insta
 const metaPath=join(process.env.RUNNER_TEMP,"gitdesktop-preview-build.json");
 const meta=JSON.parse(readFileSync(metaPath,"utf8"));
 assert.equal(meta.commit,process.env.GITHUB_SHA);assert.equal(meta.identifier,ID);assert.equal(meta.channel,"refactor-preview");
+const forbiddenWorker=(path)=>/(?:^|[\\/])(?:workers(?:[\\/]|$)|ge-plugin-host(?:[.-]|$)|worker-manifest\.json$)/i.test(path);
 const run=(cmd,args,options={})=>{
   const r=spawnSync(cmd,args,{encoding:"utf8",timeout:120000,maxBuffer:16*1024*1024,...options});
   assert.equal(r.status,0,`${cmd} failed: ${r.stderr}`);return r.stdout;
@@ -54,17 +55,20 @@ try {
     } finally { run("hdiutil",["detach",temp]); }
   } else if (process.env.RUNNER_OS === "Windows") {
     const listing=run("C:\\Program Files\\7-Zip\\7z.exe",["l","-slt",resolve(installer)]);
-    const names=listing.split(/\r?\n/).filter(x=>x.startsWith("Path = ")).map(x=>x.slice(7).split(/[\\/]/).at(-1).toLowerCase());
+    const entries=listing.split(/\r?\n/).filter(x=>x.startsWith("Path = ")).map(x=>x.slice(7));
+    assert.ok(!entries.some(forbiddenWorker),"Executable plugin worker present in NSIS");
+    const names=entries.map(x=>x.split(/[\\/]/).at(-1).toLowerCase());
     assert.ok(names.includes(`${BIN}.exe`),"NSIS does not contain independent executable");
     assert.ok(!names.includes("gitdesktop.exe")&&!names.includes("gitdesktop-flowforever.exe"),"NSIS contains stable executable");
-    packageEvidence={binary:`${BIN}.exe`,stableExecutableAbsent:true,installMode:"currentUser",actualInstallNotTested:true};
+    packageEvidence={binary:`${BIN}.exe`,stableExecutableAbsent:true,installMode:"currentUser",actualInstallNotTested:true,workerExecutableAbsent:true};
   } else if (process.env.RUNNER_OS === "Linux") {
     run(resolve(installer),["--appimage-extract"],{cwd:temp});
     const root=join(temp,"squashfs-root");const bin=join(root,"usr","bin",BIN);assert.ok(statSync(bin).isFile());
+    assert.ok(!globSync("**/*",{cwd:root}).some(forbiddenWorker),"Executable plugin worker present in AppImage");
     const names=readdirSync(join(root,"usr","bin"));assert.ok(!names.includes("gitdesktop")&&!names.includes("gitdesktop-flowforever"));
     const desktops=globSync("usr/share/applications/*.desktop",{cwd:root});assert.equal(desktops.length,1);
     const entry=readFileSync(join(root,desktops[0]),"utf8");assert.ok(entry.includes(`Name=${NAME}\n`));assert.match(entry,new RegExp(`^Exec=${BIN}(?:\\s|$)`,"m"));
-    packageEvidence={binary:BIN,desktopEntry:desktops[0],stableExecutableAbsent:true};
+    packageEvidence={binary:BIN,desktopEntry:desktops[0],stableExecutableAbsent:true,workerExecutableAbsent:true};
   } else throw new Error("Unknown platform");
 } finally { rmSync(temp,{recursive:true,force:true}); }
 const hash=createHash("sha256");for await(const data of createReadStream(installer))hash.update(data);
