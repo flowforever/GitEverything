@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readlinkSync} from 'node:fs';
-import {MR_ID} from './e2e-native-forge-mr-journey.mjs';
+import {MR_ID,openNativePrivateComment} from './e2e-native-forge-mr-journey.mjs';
 export function newExactHandle(before,after){
  if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
  return after.find(x=>x!==before[0])??null;
@@ -23,7 +23,7 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  };
  const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length};',[composer,comparison.sourceBranch,dock,tab]);
  await click('xpath',nav('Conversation'));
- await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[composer]),'actual private MR draft composer');
+ await openNativePrivateComment({dom,click,until});
  await click('css selector',composer);await typeText(DRAFT);
  await until(async()=>exactDetachedSurface(await surface(),false),'exact main MR private draft');
  const handles=await api('GET','/window/handles');assert.equal(handles.length,1);const main=await api('GET','/window');assert.equal(main,handles[0]);

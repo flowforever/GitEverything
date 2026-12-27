@@ -101,6 +101,8 @@ domTest("authored exact wire script binds unique real group and verifies focused
  const observe=()=>window.Function(FORGE_GUI_DOM.authoredTarget)(FORGE_GUI_DOM.personalScope);
  assert.equal(validAuthoredTarget(observe()),true);
  assert.equal(window.Function(FORGE_GUI_DOM.observeAuthoredClick)(FORGE_GUI_DOM.personalScope,"proof"),true);
+ assert.equal(window.Function(FORGE_GUI_DOM.authoredObservedTarget)("proof",FORGE_GUI_DOM.personalScope),true);
+ assert.equal(window.Function(FORGE_GUI_DOM.authoredObservedTarget)("foreign",FORGE_GUI_DOM.personalScope),false);
  // jsdom dispatch is intentionally untrusted and cannot pass native proof.
  target.dispatchEvent(new window.MouseEvent("click",{bubbles:true}));
  const observed=window.Function(FORGE_GUI_DOM.authoredClickEvidence)("proof",true);

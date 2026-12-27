@@ -3,7 +3,7 @@
 // simulation, renderer events, or injected transport.
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
-import {readlinkSync} from 'node:fs';
+import {readlinkSync,realpathSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {GL} from './e2e-native-forge-fixture.mjs';
 import {readNativeWatches,watchUrl} from './e2e-native-forge-watch-journey.mjs';
@@ -37,7 +37,8 @@ export async function runNativeClipboardJourney({app,root,dom,click,until,screen
  const currentWindow=xdotool('getactivewindow'),pid=xdotool('getwindowpid',currentWindow);
  assert.equal(readlinkSync('/proc/'+pid+'/exe'),app,'foreground window is not exact app');
  const before=comparison.snapshot(),checks=[];
- const other=spawn('/usr/bin/xmessage',['-title','GE disposable focus target','Private synthetic clipboard focus target'],{stdio:'ignore'});
+ const focusExe=realpathSync('/usr/bin/xterm');
+ const other=spawn(focusExe,['-T','GE disposable focus target','-e','/bin/sleep','180'],{stdio:'ignore'});
  let otherWindow;
  const dialogCount=()=>dom('return [...document.querySelectorAll("[role=dialog]")].filter(n=>n.getClientRects().length>0).length;');
  const active=id=>dom('const a=[...document.querySelectorAll("[data-work-tab]")].filter(n=>n.dataset.workTab===arguments[0]);return a.length===1&&a[0].getAttribute("aria-selected")==="true";',[target(id)]);
@@ -45,7 +46,7 @@ export async function runNativeClipboardJourney({app,root,dom,click,until,screen
  try{
   otherWindow=await until(()=>{
    const candidates=xdotool('search','--onlyvisible','--name','^GE disposable focus target$').split('\n').filter(Boolean);
-   return candidates.length===1&&xdotool('getwindowpid',candidates[0])===String(other.pid)?candidates[0]:false;
+   return candidates.length===1&&xdotool('getwindowpid',candidates[0])===String(other.pid)&&readlinkSync('/proc/'+other.pid+'/exe')===focusExe?candidates[0]:false;
   },'exact disposable blur window');
   const copyAndOpen=async (id,n=1)=>{
     xdotool('windowactivate','--sync',otherWindow);assert.equal(xdotool('getactivewindow'),otherWindow);

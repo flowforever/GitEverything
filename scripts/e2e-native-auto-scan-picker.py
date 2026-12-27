@@ -136,7 +136,10 @@ def visible_picker():
         # Same real GTK Home -> unique fixture folder -> breadcrumb -> Open
         # sequence as the existing verified initial checkout picker. HOME is
         # proven above to be the private fixture path of this exact owner.
-        click_visible(w,"Home",(0,0,.25,.30))
+        # Exact raw chooser screenshots show both sidebar "Home" and a
+        # lowercase recent-file "home" row. The latter is at x=.19; only
+        # target the actual sidebar (right edge x=.142 on this GTK layout).
+        click_visible(w,"Home",(0,0,.14,.30))
         click_visible(w,TARGET.name,(.14,.045,.99,.85),clicks=2)
         stable_target(w,TARGET.name,(.14,0,.99,.06))
         # Confirm folder from the actual visible breadcrumb again immediately

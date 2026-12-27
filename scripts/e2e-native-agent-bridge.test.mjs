@@ -10,6 +10,7 @@ import {
   channelResult,
   prepareAgentFixture,
   processDead,
+  processDeadFromStat,
   reviewArgs,
   sessionArgs,
   testNativeAgentBridge,
@@ -288,5 +289,29 @@ test("fixture guard refuses nonmatching root/home, symlink and repeat creation; 
     f?.cleanup();
     rmSync(root, { recursive: true });
     rmSync(other.root, { recursive: true });
+  }
+});
+
+test("transient proc read ESRCH must re-observe exact PID; only absence or zombie proves death", () => {
+  const pid=123, err=code=>Object.assign(new Error(code),{code});
+  const check=(sequence)=>{
+    let calls=0;
+    const result=()=>processDeadFromStat(pid,(file,enc)=>{
+      assert.equal(file,"/proc/123/stat");assert.equal(enc,"utf8");
+      const value=sequence[calls++];
+      if (value instanceof Error) throw value;
+      return value;
+    });
+    return {result,calls:()=>calls};
+  };
+  for(const [values,expected] of [
+    [[err("ESRCH"),err("ENOENT")],true],
+    [[err("ESRCH"),"123 (fixture) Z 1 123"],true],
+    [[err("ESRCH"),"123 (fixture) S 1 123"],false],
+  ]) {
+    const observer=check(values);assert.equal(observer.result(),expected);assert.equal(observer.calls(),2);
+  }
+  for(const values of [[err("ESRCH"),err("ESRCH"),err("ESRCH")],[err("EACCES")],["456 (wrong PID) Z 1 123"],["123 (fixture) ? 1 123"]]) {
+    assert.throws(check(values).result);
   }
 });

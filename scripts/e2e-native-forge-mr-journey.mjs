@@ -21,10 +21,17 @@ export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=f
  assert.ok(lstatSync(root).uid===process.getuid()&&(lstatSync(root).mode&0o077)===0);
  assert.ok(comparison.repo.startsWith(root+path.sep)&&comparison.linked.startsWith(root+path.sep));
  assert.equal(realpathSync(comparison.repo),comparison.repo);assert.equal(realpathSync(comparison.linked),comparison.linked);
+ const snap=comparison.snapshot();
+ const knownRepos=[comparison.repo,...(comparison.extraRepos??[])].map((repo,i)=>{
+   const proof=snap.filter(x=>x.dir===repo);
+   assert.equal(proof.length,1);assert.equal(proof[0].origin,'https://'+GL+'/team/project.git');
+   assert.equal(realpathSync(repo),repo);
+   return {path:repo,name:'FixtureCheckout'+(i?i:''),lastOpenedAt:'2026-12-25T00:00:00Z',owner:'team',host:GL,repoName:'project',provider:'gitlab',reviewOrigin:JSON.stringify([GL,'team/project'])};
+ });
  const dir=path.join(root,'data','io.github.flowforever.giteverything.e2e');
  assert.equal(realpathSync(path.dirname(dir)),path.dirname(dir));
  mkdirSync(dir,{mode:0o700});
- writeFileSync(path.join(dir,'settings.json'),JSON.stringify({settings:{recentRepos:[comparison.repo,...(comparison.extraRepos??[])].map((repo,i)=>({path:repo,name:'FixtureCheckout'+(i?i:''),lastOpenedAt:'2026-12-25T00:00:00Z'})),theme:'light',uiLanguage:'en',autoFetch:false,openClipboardMergeRequests:clipboard,...(teamLabels?{myWorkTeamLabels:["Synthetic"]}:{}),analyticsEnabled:false,recordReplay:false,seenAnalyticsNotice:true}}),{mode:0o600,flag:'wx'});
+ writeFileSync(path.join(dir,'settings.json'),JSON.stringify({settings:{recentRepos:knownRepos,theme:'light',uiLanguage:'en',autoFetch:false,openClipboardMergeRequests:clipboard,...(teamLabels?{myWorkTeamLabels:["Synthetic"]}:{}),analyticsEnabled:false,recordReplay:false,seenAnalyticsNotice:true}}),{mode:0o600,flag:'wx'});
 }
 export function exactMrMutationProof(journal,checks,before,after){
  assert.deepEqual(checks.map(x=>x.name),MR_MARKERS);
@@ -57,7 +64,18 @@ export async function openNativeMrFromWatch({dom,click,typeText,until,root}){
  await until(async()=>JSON.stringify(readNativeWatches(root))===JSON.stringify([watchUrl(4)]),'actual Watch persisted');
  await click('css selector','[data-my-work-url='+JSON.stringify(watchUrl(4))+']');
  await until(exactTab,'one exact active MR native tab');
-
+ // A selected tab appears while RemotePrView is still in its skeleton. Wait for
+ // actual MR header identity and enabled section, never click skeleton controls.
+ await until(()=>dom('const t=document.body.innerText;return t.includes("Synthetic change 4")&&t.includes("fixture/change-4")&&t.includes("main")&&[...document.querySelectorAll(arguments[0])].some(b=>!b.disabled&&b.getAttribute("aria-disabled")!=="true"&&b.textContent.includes("Changes"));',['nav[aria-label="Review sections"] button']),'actual loaded MR identity and enabled Review sections');
+}
+export async function openNativePrivateComment({dom,click,until}){
+ const editor='[aria-label="Leave a comment"]';
+ const visible=()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).length===1;',[editor]);
+ if(!await visible()){
+   await click('xpath','//button[@aria-expanded="false" and @aria-controls and normalize-space(.)="Leave a comment…"]');
+ }
+ await until(visible,'actual expanded private comment composer');
+ return editor;
 }
 export async function runNativeMrJourney({dom,click,typeText,until,screenshot,root,comparison,journal}){
  const checks=[],before=comparison.snapshot();
@@ -81,8 +99,7 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
  assert.equal(gitAfterRead[1].status,'MM fixture.txt\n');assert.equal(gitAfterRead[1].head,comparison.head);
  await record(3,{linked:comparison.linked,stagedIndex:gitAfterRead[1].index,localBytes:gitAfterRead[1].file});
  await click('xpath',section('Conversation'));
- await until(()=>visible('[aria-label="Leave a comment"]'),'actual private comment composer');
- await click('css selector','[aria-label="Leave a comment"]');await typeText('Synthetic signed review note');
+ await click('css selector',await openNativePrivateComment({dom,click,until}));await typeText('Synthetic signed review note');
  assert.deepEqual(writes(),[],'private typing performed a provider write');
  await until(()=>btnVisible('Comment'),'explicit Comment enabled');
  await click('xpath',button('Comment'));

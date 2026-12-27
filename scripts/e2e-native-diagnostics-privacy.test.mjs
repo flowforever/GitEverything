@@ -40,8 +40,32 @@ test('only private hosted fixture path, no symlink redirection or local computer
     assert.equal(readFileSync(external,'utf8'),'[]');
   }finally{rmSync(temp,{recursive:true,force:true});}
 });
+// The live Windows ownership check is independent of Git fixtures. Keep it
+// required exactly once in the dedicated native diagnostics job, and retain
+// the pure ACL validator in every scenario. Missing/mismatched scope fails.
+function desktopDiagnosticGuardRequired(platform,scenario,mode){
+  if(['win32','darwin'].includes(platform) && scenario){
+    const required=scenario==='desktop-diagnostics';
+    assert.equal(mode,required?'required':'not-applicable',
+      'Desktop diagnostic live-guard scope must match the dedicated lane');
+    return required;
+  }
+  assert.equal(mode,undefined,'Unexpected diagnostic live-guard declaration');
+  return ['win32','darwin'].includes(platform);
+}
+test('Desktop live diagnostic guard is required in exactly the dedicated diagnostics lane',()=>{
+  assert.equal(desktopDiagnosticGuardRequired('win32','desktop-diagnostics','required'),true);
+  assert.equal(desktopDiagnosticGuardRequired('win32','core','not-applicable'),false);
+  assert.equal(desktopDiagnosticGuardRequired('win32',undefined,undefined),true);
+  assert.equal(desktopDiagnosticGuardRequired('darwin','desktop-diagnostics','required'),true);
+  assert.equal(desktopDiagnosticGuardRequired('darwin','core','not-applicable'),false);
+  assert.throws(()=>desktopDiagnosticGuardRequired('darwin','desktop-diagnostics','not-applicable'));
+  assert.equal(desktopDiagnosticGuardRequired('linux',undefined,undefined),false);
+  for(const mode of [undefined,'not-applicable'])assert.throws(()=>desktopDiagnosticGuardRequired('win32','desktop-diagnostics',mode));
+  assert.throws(()=>desktopDiagnosticGuardRequired('win32','core','required'));
+});
 test('actual desktop diagnostic fixture has exact user ownership, restores bytes and rejects wrong paths, aliases and links',
-  {skip:!['win32','darwin'].includes(process.platform)},()=>{
+  {skip:!desktopDiagnosticGuardRequired(process.platform,process.env.GE_FROZEN_DESKTOP_SCENARIO,process.env.GE_E2E_DESKTOP_DIAGNOSTIC_GUARD)},()=>{
   const temp=mkdtempSync(path.join(realpathSync.native(os.tmpdir()),'native-desktop-diagnostics-test-'));
   try{
     const root=path.join(temp,process.platform==='win32'?'ge-native-e2e-fixture':'ge-native-mac.fixture');

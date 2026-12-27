@@ -87,7 +87,9 @@ export async function testNativeRepoExternalActions({
   const item = (x) =>
     native(
       "xpath",
-      "//*[@role=menuitem and normalize-space(.)=" + JSON.stringify(x) + "]",
+      "//*[@data-slot='dropdown-menu-item' and translate(normalize-space(.),' ','')=" +
+        JSON.stringify(x.replaceAll(" ", "")) +
+        "]",
     );
   const profile = safeProfile(
     root,

@@ -12,6 +12,7 @@ test('real fixture Git base/head and private seed point only to exact matching c
    mkdirSync(path.join(root,'data'));seedComparisonRepo(root,fixture);
    const state=JSON.parse(readFileSync(path.join(root,'data','io.github.flowforever.giteverything.e2e','settings.json')));
    assert.deepEqual(state.settings.recentRepos.map(x=>x.path),[fixture.repo]);
+   const [recent]=state.settings.recentRepos;assert.equal(recent.reviewOrigin,JSON.stringify([GL,"team/project"]));assert.equal(recent.owner,"team");assert.equal(recent.repoName,"project");assert.equal(recent.provider,"gitlab");
    assert.equal(state.settings.myWorkWatchedMergeRequests,undefined);
    assert.equal(state.settings.openClipboardMergeRequests,false);
    assert.equal(MR_ID,JSON.stringify([GL,'team/project',4]));

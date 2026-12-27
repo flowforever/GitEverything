@@ -11,6 +11,7 @@ import {prepareNativeForgePreflight} from './e2e-native-forge-preflight.mjs';
 import {PIN_SHA256,reviewedPins} from './e2e-native-forge-preflight-run.mjs';
 import {GL,GH} from './e2e-native-forge-fixture.mjs';
 import {sourceIdentity} from './e2e-source-identity.mjs';
+import {createNativeClick} from './e2e-native-click.mjs';
 import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
@@ -43,7 +44,8 @@ export const FORGE_GUI_DOM = Object.freeze({
     const x=Math.floor((Math.max(0,r.left)+Math.min(innerWidth,r.right))/2),y=Math.floor((Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2);
     const hit=document.elementFromPoint(x,y);
     return {count:1,matches:1,focused:document.hasFocus(),ready:r.width>0&&r.height>0&&x>=0&&x<innerWidth&&y>=0&&y<innerHeight&&style.visibility==="visible"&&style.pointerEvents!=="none"&&!target.disabled&&target.getAttribute("aria-disabled")!=="true"&&!!hit&&target.contains(hit),rect:[r.left,r.top,r.width,r.height],hit:hit?.textContent?.trim().slice(0,100),pressed:buttons.filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.textContent.trim())};`,
-  observeAuthoredClick: `const groups=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));if(groups.length!==1||window.__geForgeAuthoredClick)return false;const buttons=[...groups[0].querySelectorAll("button")].filter(n=>n.getClientRects().length>0&&n.textContent.trim()==="My MRs");if(buttons.length!==1)return false;const target=buttons[0],nonce=arguments[1],events=[];const listener=e=>{if(events.length<20)events.push({type:e.type,trusted:e.isTrusted,onExactTarget:e.composedPath().includes(target),label:target.textContent.trim(),x:e.clientX,y:e.clientY});};window.__geForgeAuthoredClick={nonce,events,listener};for(const type of ["pointerdown","pointerup","mousedown","mouseup","click"])document.addEventListener(type,listener,{capture:true,passive:true});return true;`,
+  observeAuthoredClick: `const groups=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));if(groups.length!==1||window.__geForgeAuthoredClick)return false;const buttons=[...groups[0].querySelectorAll("button")].filter(n=>n.getClientRects().length>0&&n.textContent.trim()==="My MRs");if(buttons.length!==1)return false;const target=buttons[0],nonce=arguments[1],events=[];const listener=e=>{if(events.length<20)events.push({type:e.type,trusted:e.isTrusted,onExactTarget:e.composedPath().includes(target),label:target.textContent.trim(),x:e.clientX,y:e.clientY});};window.__geForgeAuthoredClick={nonce,events,listener,target};for(const type of ["pointerdown","pointerup","mousedown","mouseup","click"])document.addEventListener(type,listener,{capture:true,passive:true});return true;`,
+  authoredObservedTarget: `const p=window.__geForgeAuthoredClick;if(p?.nonce!==arguments[0]||!p.target?.isConnected)return false;const nodes=[...document.querySelectorAll(arguments[1])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));if(nodes.length!==1)return false;const b=[...nodes[0].querySelectorAll("button")].filter(n=>n.getClientRects().length>0&&n.textContent.trim()==="My MRs");return b.length===1&&b[0]===p.target;`,
   authoredClickEvidence: `const p=window.__geForgeAuthoredClick;if(p?.nonce!==arguments[0])return null;if(arguments[1]){for(const type of ["pointerdown","pointerup","mousedown","mouseup","click"])document.removeEventListener(type,p.listener,true);delete window.__geForgeAuthoredClick;}return p.events;`,
 });
 
@@ -141,7 +143,7 @@ async function main(){
  const call=async(method,endpoint,body)=>{
  const r=await fetch('http://127.0.0.1:4444'+endpoint,{method,headers:{'content-type':'application/json'},
   ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});
- if(r.status===204)return null;const j=await r.json();assert.ok(r.ok&&!j.value?.error,'Native WebDriver failed: '+endpoint);return j.value;
+ if(r.status===204)return null;const j=await r.json();assert.ok(r.ok&&!j.value?.error,'Native WebDriver failed: '+endpoint+' '+JSON.stringify({error:j.value?.error??null,message:String(j.value?.message??'').slice(0,300)}));return j.value;
  };
  let wd,session,driverLog;
  try{
@@ -182,9 +184,18 @@ async function main(){
   assert.ok(session);
   const api=(method,payload,body)=>call(method,'/session/'+session+payload,body);
   const dom=(script,args=[])=>api('POST','/execute/sync',{script,args});
+  const exactForeground=()=>{
+    const q=(...args)=>{const r=spawnSync('/usr/bin/xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0,'fixture window identity unavailable');return r.stdout.trim();};
+    const owner=q('getwindowpid',q('getactivewindow'));
+    assert.match(owner,/^[1-9][0-9]*$/);
+    assert.equal(readlinkSync('/proc/'+owner+'/exe'),app,'not the exact isolated app foreground');
+    assert.equal(readlinkSync('/proc/'+owner+'/ns/net'),readlinkSync('/proc/self/ns/net'));
+    assert.equal(lstatSync('/proc/'+owner).uid,process.getuid());
+  };
+  const nativeClick=createNativeClick({api,dom,until,guard:exactForeground,label:'Forge '+journey});
   const click=async(using,value)=>{
-    const id=await until(async()=>{const e=await api('POST','/element',{using,value});return e?.['element-6066-11e4-a52e-4f735466cecf'];},value);
-    await api('POST','/element/'+id+'/click',{});
+    await until(async()=>{exactForeground();return await dom('return document.hasFocus()');},'owned focused native Forge WebView');
+    return nativeClick(using,value);
   };
   const rows=()=>dom('return Array.from(document.querySelectorAll("[data-my-work-url]")).map(e=>({url:e.dataset.myWorkUrl,id:e.id,text:e.innerText,visible:!!e.getClientRects().length}))');
   const screenshot=async(name)=>{const bytes=await api('GET','/screenshot');assert.equal(typeof bytes,'string');const png=Buffer.from(bytes,'base64');assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(png.readUInt32BE(16)>=320&&png.readUInt32BE(20)>=240);writeFileSync(path.join(out,name),png);};
@@ -346,7 +357,16 @@ async function main(){
     },"stable visible exact native My MRs hit target after layout switch");
     installed=await dom(FORGE_GUI_DOM.observeAuthoredClick,[FORGE_GUI_DOM.personalScope,nonce]);
     assert.equal(installed,true,"passive native click observer not installed");
-    assert.deepEqual(await scopeSnapshot(),before,"exact authored scope target changed before click");
+    // The actual R2 target moved 16px after observation while still the same
+    // exact button. Re-observe stabilization without clicking or targeting a
+    // replacement element: the passive listener remains bound to original node.
+    previous=null;
+    before=await until(async()=>{
+      if(!await dom(FORGE_GUI_DOM.authoredObservedTarget,[nonce,FORGE_GUI_DOM.personalScope]))return false;
+      const current=await scopeSnapshot();if(!scopeObservations.length||JSON.stringify(scopeObservations.at(-1))!==JSON.stringify(current))scopeObservations.push(current);
+      if(!validAuthoredTarget(current)){previous=null;return false;}
+      const same=previous!==null&&JSON.stringify(previous)===JSON.stringify(current);previous=current;return same?current:false;
+    },"exact observed authored target stable before real click");
     // Only one user click, scoped to the exact real visible overview group.
     // Never retry a potentially dispatched action or set DOM/application state.
     await click('xpath',FORGE_GUI_DOM.authoredXPath);

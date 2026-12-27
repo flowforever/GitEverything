@@ -73,20 +73,25 @@ export function validateWindowsDiagnosticAcl(proof, paths){
 function windowsDiagnosticOwnership(paths){
   const script=`
     $ErrorActionPreference='Stop'
+    [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
+    $sidType=[System.Security.Principal.SecurityIdentifier]
     $identity=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $entries=@(foreach($p in (ConvertFrom-Json $env:GE_DIAGNOSTIC_ACL_PATHS)){
       $acl=Get-Acl -LiteralPath $p
-      $rules=@(foreach($r in $acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){
+      $rules=@(foreach($r in $acl.GetAccessRules($true,$true,$sidType)){
         @{sid=$r.IdentityReference.Value;type=$r.AccessControlType.ToString();inheritOnly=[bool]($r.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly)}
       })
-      @{path=$p;owner=$acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value;rules=$rules}
+      @{path=$p;owner=$acl.GetOwner($sidType).Value;rules=$rules}
     })
     @{sid=$identity;entries=$entries}|ConvertTo-Json -Depth 6 -Compress
   `;
-  const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{
+  // Pass exact PowerShell source via the documented UTF-16LE encoded command
+  // path rather than relying on Win32 child argv quoting of multiline syntax.
+  const payload=Buffer.from(script,'utf16le').toString('base64');
+  const result=spawnSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',payload],{
     encoding:'utf8',timeout:15000,env:{...process.env,GE_DIAGNOSTIC_ACL_PATHS:JSON.stringify(paths)}
   });
-  assert.equal(result.status,0,'Read-only Windows owner/ACL verification failed');
+  assert.equal(result.status,0,'Read-only Windows owner/ACL verification failed: '+String(result.stderr||result.error?.message||'no stderr').slice(0,1200));
   validateWindowsDiagnosticAcl(JSON.parse(result.stdout),paths);
 }
 export function desktopDiagnosticStore(env,resolved){

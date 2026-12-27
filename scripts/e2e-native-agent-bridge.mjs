@@ -193,17 +193,28 @@ export function sessionArgs(fixture, mode, id, nativeId = null) {
   };
 }
 
-export function processDead(pid) {
+// Only a successful zombie observation or ENOENT proves a process dead.
+// Linux can return ESRCH from an already-open /proc/PID/stat during reaping;
+// re-read the same PID to distinguish that transient read race from live PID,
+// inaccessible data or persistent failure. Never map ESRCH alone to dead.
+export function processDeadFromStat(pid, readStat) {
   assert.ok(Number.isSafeInteger(pid) && pid > 1);
-  try {
-    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
-    return (
-      stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) === "Z"
-    );
-  } catch (error) {
-    if (error.code === "ENOENT") return true;
-    throw error;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const stat = readStat("/proc/" + pid + "/stat", "utf8");
+      assert.ok(stat.startsWith(pid + " ("), "Unexpected PID in process stat");
+      const end = stat.lastIndexOf(")");
+      assert.ok(end > 0 && /^[A-Za-z]$/.test(stat.slice(end + 2, end + 3)), "Unexpected process state");
+      return stat.slice(end + 2, end + 3) === "Z";
+    } catch (error) {
+      if (error.code === "ENOENT") return true;
+      if (error.code !== "ESRCH" || attempt === 2) throw error;
+    }
   }
+  throw new Error("Unreachable process observation");
+}
+export function processDead(pid) {
+  return processDeadFromStat(pid, readFileSync);
 }
 
 function terminal(event) {
