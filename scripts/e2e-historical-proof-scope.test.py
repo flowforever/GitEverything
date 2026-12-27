@@ -66,4 +66,13 @@ class Guard(unittest.TestCase):
             with self.subTest(i=i,v=v):self.assertFalse(s.should_skip_preview(*a))
         self.assertFalse(s.classify_preview(s.ROOT,{'GITHUB_EVENT_NAME':'workflow_dispatch'}))
         self.assertTrue(s.hashes_match(s.ROOT))
+    def test_source_identity_repair_is_only_exact_bootstrap_input(self):
+        self.assertEqual(s.BOOTSTRAP_ONLY_SOURCE_PATHS,{'scripts/e2e-source-identity.mjs','scripts/e2e-source-identity.test.mjs'})
+        self.assertFalse(s.PROOF_PATHS&s.BOOTSTRAP_ONLY_SOURCE_PATHS)
+        self.assertFalse(s.proof_only(s.BOOTSTRAP_ONLY_SOURCE_PATHS))
+        changed={s.REGRESSION,s.CATALOG,s.PREVIEW}|s.BOOTSTRAP_ONLY_SOURCE_PATHS
+        self.assertTrue(s.proof_only(changed,bootstrap=True))
+        self.assertTrue(s.bootstrap_hashes_match(s.ROOT))
+        a=(changed,s.BOOTSTRAP_BASE,s.BOOTSTRAP_TREE,False,True,True,True)
+        self.assertFalse(s.should_skip_native(*a))
 if __name__=='__main__':unittest.main()
