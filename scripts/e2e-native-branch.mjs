@@ -4,16 +4,18 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { stashObservationGit } from "./e2e-native-stash.mjs";
 
 export async function testNativeBranch({
   api,
   dom,
   until,
-  git,
+  git: fixtureGit,
   repo,
   out,
   record,
 }) {
+  const git = stashObservationGit(fixtureGit);
   const root = path.join(process.env.GE_NATIVE_DIR, "home");
   const branch = "e2e-native-linked-clean";
   const file = path.join(repo, "e2e-file.txt");
@@ -26,7 +28,16 @@ export async function testNativeBranch({
     path.join(realpathSync(repo), "e2e-file.txt"),
   );
   const head = git("rev-parse", "HEAD"),
-    index = git("write-tree");
+    index = git("rev-parse", "HEAD^{tree}");
+  const indexEntries = git("ls-files", "--stage");
+  const headEntry = /^(100644|100755) blob ([a-f0-9]{40})\te2e-file\.txt$/.exec(
+    git("ls-tree", "-r", "HEAD"),
+  );
+  assert.ok(headEntry, "Exact single tracked HEAD entry");
+  assert.equal(
+    indexEntries,
+    headEntry[1] + " " + headEntry[2] + " 0\te2e-file.txt",
+  );
   const cleanBytes = readFileSync(file, "utf8");
   const dirtyBytes = cleanBytes + "\ne2e branch-switch tracked fixture\n";
   const guard = () => {
@@ -41,7 +52,8 @@ export async function testNativeBranch({
     assert.equal(git("rev-parse", "HEAD"), head);
     assert.equal(git("rev-parse", "refs/heads/" + branch), head);
     assert.equal(git("rev-parse", "refs/heads/main"), head);
-    assert.equal(git("write-tree"), index);
+    assert.equal(git("ls-files", "--stage"), indexEntries);
+    assert.equal(git("rev-parse", "HEAD^{tree}"), index);
     assert.equal(git("stash", "list", "--format=%H"), "");
     assert.ok(["", "M e2e-file.txt"].includes(git("status", "--porcelain")));
   };
@@ -306,14 +318,66 @@ export async function testNativeBranch({
     "discard synthetic tracked branch test edit",
   );
   expectState("main", true);
+  // The actual dialog closes only after doDiscardAll settles. Avoid a
+  // competing Git observation while that real command is in flight, and
+  // retain its UI feedback and exact disk state if it does not succeed.
+  const discardObservations = [];
+  const observeDiscard = async (phase) => {
+    const ui = await dom(`return {
+      openTitles:[...document.querySelectorAll('[data-slot="dialog-content"][data-open] [data-slot="dialog-title"]')].map(n=>n.textContent.trim()),
+      notifications:[...document.querySelectorAll('[data-sonner-toast]')].map(n=>({type:n.getAttribute('data-type'),text:n.textContent.trim()})),
+      focus:document.activeElement?.textContent?.trim().slice(0,120),
+      documentFocused:document.hasFocus(),
+      dirtyRows:[...document.querySelectorAll('[data-repo-tab="changes"] [data-row]')].map(n=>n.getAttribute('data-row'))
+    }`);
+    const settled =
+      phase === "after-confirm" && !ui.openTitles.includes(discard);
+    const disk =
+      phase === "before-confirm" || settled
+        ? {
+            status: git("status", "--porcelain"),
+            branch: git("branch", "--show-current"),
+            head: git("rev-parse", "HEAD"),
+            indexEntries: git("ls-files", "--stage"),
+            bytes: readFileSync(file, "utf8"),
+          }
+        : null;
+    const state = { phase, settled, ui, disk };
+    if (
+      !discardObservations.length ||
+      JSON.stringify(discardObservations.at(-1).state) !== JSON.stringify(state)
+    ) {
+      discardObservations.push({ at: new Date().toISOString(), state });
+      writeFileSync(
+        path.join(out, "native-branch-discard-observations.json"),
+        JSON.stringify(discardObservations, null, 2) + "\n",
+      );
+    }
+    return settled;
+  };
+  await observeDiscard("before-confirm");
   await textButton(
     "Discard all",
     "//*[@data-slot='dialog-content' and @data-open and .//*[normalize-space(.)='Discard all changes?']]",
   );
   await until(
-    () => git("status", "--porcelain") === "",
-    "actual branch fixture clean",
+    () => observeDiscard("after-confirm"),
+    "actual branch Discard command settled",
     60000,
+  );
+  const finalDiscard = discardObservations.at(-1)?.state;
+  assert.equal(finalDiscard?.settled, true);
+  assert.deepEqual(
+    finalDiscard?.disk,
+    {
+      status: "",
+      branch: "main",
+      head,
+      indexEntries,
+      bytes: cleanBytes,
+    },
+    "Actual branch Discard did not restore exact fixture: " +
+      JSON.stringify(finalDiscard?.ui.notifications),
   );
   expectState("main", false);
   await waitCleanUi("main");

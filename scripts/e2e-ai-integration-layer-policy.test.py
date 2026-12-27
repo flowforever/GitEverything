@@ -47,7 +47,7 @@ class AiIntegrationPolicy(unittest.TestCase):
         js = json.loads(result)
         expected_ids = {
             "GE-AI-001", "GE-AI-002", "GE-AI-004", "GE-AI-006",
-            "GE-INT-001", "GE-INT-002",
+            "GE-INT-001", "GE-INT-002", "GE-INT-003",
         }
         self.assertEqual(set(js["renderer"]), expected_ids)
         self.assertEqual(set(AI_INTEGRATION_RENDERER_POLICIES), expected_ids)
@@ -63,7 +63,7 @@ class AiIntegrationPolicy(unittest.TestCase):
                 (r["suite"], r["id"], r["check"], r["variant"]) for r in rows
             ])
         self.assertEqual(sum(len(rows) for suites in AI_INTEGRATION_RENDERER_POLICIES.values()
-                             for rows in suites.values()), 31)
+                             for rows in suites.values()), 36)
 
     def test_contract_scope_and_exact_names(self):
         policy = module.ai_integration_contract_policy
@@ -124,7 +124,7 @@ class AiIntegrationPolicy(unittest.TestCase):
     def test_no_native_contract_or_incomplete_case_admission(self):
         for case in ("GE-AI-003", "GE-AI-005", "GE-AG-001", "GE-AG-002",
                      "GE-AG-003", "GE-AG-004", "GE-AG-005", "GE-AG-006",
-                     "GE-INT-003", "GE-INT-004", "__proto__", "constructor"):
+                     "GE-INT-004", "__proto__", "constructor"):
             self.assertIsNone(ai_integration_renderer_policy(envelope(case)))
         for field, values in (("platform", ["macos", "windows"]),
                               ("level", ["contract", "native", "visual"])):

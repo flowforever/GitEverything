@@ -316,6 +316,127 @@ try {
       "light",
     );
 
+    await tool("Tasks");
+    await hasText("Fixture task");
+    const taskRow = row("fixture-task");
+    await click(containsButton("Other repositories"), "other repositories");
+    await until(
+      () =>
+        evaluate(
+          `!!(${containsButton("Foreign task")})&& (${containsButton("Foreign task")}).getAttribute('aria-disabled')==='true'`,
+        ),
+      "foreign task explicitly disabled",
+    );
+    assert.equal((await calls("pty_open")).length, 0);
+    await click(taskRow, "task");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[role="dialog"]')?.textContent.includes(${JSON.stringify(repo + "/scripts/inspect.sh")})`,
+        ),
+      "exact script confirm",
+    );
+    await click(dialogButton("Cancel"), "cancel task");
+    await until(
+      () => evaluate(`!document.querySelector('[role="dialog"]')`),
+      "task confirm closed",
+    );
+    assert.equal((await calls("pty_open")).length, 0);
+    assert.equal((await calls("fixture_scripts_config_saved")).length, 0);
+    await click(taskRow, "task again");
+    await fill(locator("#run-args"), '--label "hello world" | $FIXTURE');
+    await click(dialogButton("Run"), "confirmed task");
+    await hasText("Exited · 7");
+    assert.equal((await calls("pty_open")).length, 1);
+    await until(
+      async () =>
+        (await calls("fixture_scripts_config_saved")).some((x) =>
+          x.config.tasks.some(
+            (t) =>
+              t.id === "fixture-task" &&
+              t.args === "--preview" &&
+              JSON.stringify(t.runConfirmedIn) ===
+                JSON.stringify(["/synthetic/orbit-ui"]),
+          ),
+        ),
+      "exact saved task confirmation and unchanged default argv",
+    );
+    await clean();
+    evidence(
+      "GE-INT-003",
+      "scripts-user-scope-confirm-cancel-exact-argv-and-exit",
+      "light",
+    );
+    const researchTab = `[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.trim()==="Research"&&x.getClientRects().length)`;
+    const topic = locator('[aria-label="Describe a topic to research"]');
+    const researchSubmit = `[...document.querySelectorAll("button:not([role=tab])")].find(b=>b.innerText.trim()==="Research"&&b.getClientRects().length&&!b.disabled)`;
+    const openResearch = async () => {
+      await click(researchTab, "Research mode");
+      await until(
+        () => evaluate(`!!(${topic})`),
+        "actual research topic input",
+      );
+    };
+    await tool("Agent");
+    await openResearch();
+    await fill(topic, "Fixture investigation");
+    assert.equal((await calls("agent_session")).length, 0);
+    await click(researchSubmit, "explicit research");
+    await hasText("Fixture partial research");
+    assert.equal((await calls("agent_session")).length, 1);
+    await control("research-done");
+    await hasText("Read-only result");
+    assert.equal((await calls("research_save_report")).length, 0);
+    await click(button("Save report"), "explicit report save");
+    await hasText("Saved to");
+    await until(
+      () =>
+        evaluate(
+          'document.body?.textContent.includes(".gitdesktop/research/fixture-report.md")',
+        ),
+      "exact visible saved report path",
+    );
+    assert.equal((await calls("research_save_report")).length, 1);
+    await click(button("Back"), "back to Agent surface");
+    await openResearch();
+    await fill(topic, "Fixture failure");
+    await click(researchSubmit, "explicit research failure");
+    await hasText("Fixture partial research");
+    assert.equal((await calls("agent_session")).length, 2);
+    await control("research-error");
+    await hasText("Fixture research denied");
+    assert.equal(await evaluate(`!!(${button("Save report")})`), false);
+    assert.equal((await calls("research_save_report")).length, 1);
+    await click(button("Back"), "back from failure");
+    await openResearch();
+    await fill(topic, "Fixture cancel");
+    await click(researchSubmit, "explicit cancellable research");
+    await hasText("Fixture partial research");
+    assert.equal((await calls("agent_session")).length, 3);
+    await click(button("Stop"), "stop exact research");
+    await until(
+      async () => (await calls("agent_review_cancel")).length === 1,
+      "exact research stop IPC",
+    );
+    assert.equal(
+      (await calls("agent_review_cancel"))[0].reviewId,
+      (await calls("agent_session"))[2].sessionId,
+    );
+    await control("research-late-done");
+    await hasText("Stopped");
+    assert.equal(await evaluate(`!!(${button("Save report")})`), false);
+    assert.doesNotMatch(
+      (await state()).text,
+      /Must not restore cancelled report/,
+    );
+    assert.equal((await calls("research_save_report")).length, 1);
+    await clean();
+    evidence(
+      "GE-INT-003",
+      "research-explicit-readonly-stream-save-and-failure-no-write",
+      "light",
+    );
+
     await tool("Findings");
     await hasText("No pipelines on feat/nav yet — showing master.");
     await hasText("From pipeline #12");
@@ -588,6 +709,105 @@ try {
     evidence(
       "GE-INT-003",
       "pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result",
+      "light",
+    );
+    // Actual local PR command palette pathway: cancel and stale target refusal
+    // must not claim or run, then exactly one deliberate local delivery.
+    await click(button("Merge Requests"), "actual Merge Requests tab");
+    await click(
+      rowContains("Fixture local PR"),
+      "select exact fixture local PR",
+    );
+    const openRunAutomation = async () => {
+      await key("k", "KeyK", 75, 2);
+      await fill(
+        locator('[aria-label="Search commands"]'),
+        "Run automations on this pull request",
+      );
+      await click(
+        containsButton("Run automations on this pull request"),
+        "actual command palette run automation",
+      );
+      await until(
+        async () =>
+          ((await dialog()) ?? "").includes(
+            "Run automations on this pull request?",
+          ) &&
+          ((await dialog()) ?? "").includes("Fixture local PR") &&
+          ((await dialog()) ?? "").includes(
+            "The result is posted as a comment",
+          ),
+        "exact review and delivery confirmation",
+      );
+    };
+    await openRunAutomation();
+    await click(dialogButton("Cancel"), "cancel explicit automation");
+    await until(
+      () => evaluate(`!document.querySelector('[role="dialog"]')`),
+      "cancel closed",
+    );
+    assert.equal((await calls("claim_automation_run")).length, 0);
+    assert.equal((await calls("agent_review")).length, 0);
+    assert.equal((await calls("fixture_local_pr_write")).length, 0);
+    await openRunAutomation();
+    await control("automation-delete-target");
+    await click(dialogButton("Run"), "confirm stale target");
+    await hasText("This pull request no longer exists.");
+    assert.equal((await calls("claim_automation_run")).length, 0);
+    assert.equal((await calls("agent_review")).length, 0);
+    assert.equal((await calls("fixture_local_pr_write")).length, 0);
+    await control("automation-restore-target");
+    await openRunAutomation();
+    await click(dialogButton("Run"), "confirm exact current target");
+    await hasText(
+      "Fixture review did not identify a bug in the supplied change.",
+    );
+    assert.equal((await calls("claim_automation_run")).length, 1);
+    assert.equal((await calls("agent_review")).length, 1);
+    await until(
+      async () =>
+        (await calls("fixture_local_pr_write")).some(
+          (x) =>
+            Array.isArray(x.value) &&
+            x.value.some(
+              (p) =>
+                p.id === "fixture-local-pr" &&
+                p.comments.length === 1 &&
+                JSON.stringify(p.comments).includes(
+                  "Fixture review did not identify a bug",
+                ),
+            ) &&
+            x.value.some(
+              (p) => p.id === "fixture-other-pr" && p.comments.length === 0,
+            ),
+        ),
+      "exact local PR comment and unrelated PR untouched",
+    );
+    await tool("Automation history…");
+    await hasText("Posted as a comment");
+    await until(
+      async () =>
+        (await calls("fixture_automation_history_write")).some(
+          (x) =>
+            Array.isArray(x.value) &&
+            x.value.some(
+              (p) =>
+                p.targetKind === "local" &&
+                p.ref === "fixture-local-pr" &&
+                p.title === "Fixture local PR" &&
+                p.headSha === "a".repeat(40) &&
+                p.trigger === "run-now" &&
+                p.outcomes.some((o) => o.code === "delivered"),
+            ),
+        ),
+      "exact delivered local automation history",
+    );
+    assert.equal((await calls("claim_automation_run")).length, 1);
+    assert.equal((await calls("agent_review")).length, 1);
+    await clean();
+    evidence(
+      "GE-INT-003",
+      "automation-explicit-confirm-cancel-stale-target-and-exact-local-delivery",
       "light",
     );
     console.log("Repository Tools integration renderer journey passed");

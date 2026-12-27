@@ -1223,6 +1223,12 @@
     {"id": "GE-SEC-001", "check": "actual-mr-description-and-title-hostile-text-inert", "suite": "mr-chat", "variants": ["light"]},
     {"id": "GE-SEC-001", "check": "actual-mr-chat-traversal-and-outside-checkout-refused-no-read", "suite": "mr-chat", "variants": ["light"]},
     {"id": "GE-SEC-001", "check": "actual-hostile-repo-alias-text-exact-checkout-open", "suite": "desktop", "variants": ["vertical/light"]},
-    {"id": "GE-SEC-001", "check": "actual-worktree-preview-link-refusal-no-content-retry-or-write", "suite": "repo-forge", "variants": ["light"]}
+    {"id": "GE-SEC-001", "check": "actual-worktree-preview-link-refusal-no-content-retry-or-write", "suite": "repo-forge", "variants": ["light"]},
+    {"id": "GE-SEC-002", "check": "actual-secret-artifact-detail-ignores-extra-private-fields-and-scheme-refusal", "suite": "security-privacy", "variants": ["light", "dark"]},
+    {"id": "GE-SEC-002", "check": "actual-forbidden-artifact-not-clean-no-secret-action", "suite": "security-privacy", "variants": ["light", "dark"]},
+    {"id": "GE-SEC-002", "check": "actual-github-secret-metadata-no-location-fetch-or-secret-exposure", "suite": "security-privacy", "variants": ["light", "dark"]},
+    {"id": "GE-INT-003", "check": "scripts-user-scope-confirm-cancel-exact-argv-and-exit", "suite": "tools-integrations", "variants": ["light"]},
+    {"id": "GE-INT-003", "check": "research-explicit-readonly-stream-save-and-failure-no-write", "suite": "tools-integrations", "variants": ["light"]},
+    {"id": "GE-INT-003", "check": "automation-explicit-confirm-cancel-stale-target-and-exact-local-delivery", "suite": "tools-integrations", "variants": ["light"]}
   ]
 }

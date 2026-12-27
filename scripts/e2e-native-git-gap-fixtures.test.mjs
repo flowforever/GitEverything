@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   rmSync,
   symlinkSync,
@@ -133,3 +134,33 @@ test("real conflict seed retains sibling stash, exact MERGE_HEAD and three stage
     assert.match(conflict.snapshot.bytes, /^<<<<<<< HEAD/m);
     f.guard();
   }));
+
+test("native branch cleanup observes without index writes or polling Git during the real Discard", () => {
+  const source = readFileSync(
+    new URL("./e2e-native-branch.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /const git = stashObservationGit\(fixtureGit\)/);
+  assert.doesNotMatch(source, /git\("write-tree"\)/);
+  assert.match(
+    source,
+    /assert\.equal\(git\("ls-files", "--stage"\), indexEntries\)/,
+  );
+  assert.match(
+    source,
+    /const settled =\s*phase === "after-confirm" && !ui\.openTitles\.includes\(discard\)/,
+  );
+  assert.match(
+    source,
+    /const disk =\s*phase === "before-confirm" \|\| settled/,
+  );
+  assert.match(
+    source,
+    /assert\.deepEqual\(\s*finalDiscard\?\.disk,\s*\{\s*status: "",\s*branch: "main",\s*head,\s*indexEntries,\s*bytes: cleanBytes,/,
+  );
+  assert.match(
+    source,
+    /expectState\("main", false\);\s*await waitCleanUi\("main"\)/,
+  );
+  assert.equal((source.match(/"Discard all",/g) ?? []).length, 1);
+});

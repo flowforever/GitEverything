@@ -1,11 +1,17 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { Toaster } from "@/components/ui/sonner";
+import { AutomationHistoryDialogHost } from "@/features/automations/AutomationHistoryDialog";
+import { CommandPalette } from "@/features/shortcuts/CommandPalette";
+import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
+import type { LocalPr } from "@/lib/pulls/local";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { BlameLine, ForgeStatus, TodoScanItem } from "@/lib/git/types";
 import type { RunDetail, RunJob, WorkflowRun } from "@/lib/github/actions";
@@ -13,6 +19,9 @@ import type {
   GlFindingsOut,
   GlSecureFindingOut,
 } from "@/lib/gitlab/security-findings";
+import type { ReviewEvent } from "@/lib/ai/agent";
+import type { PtyEvent } from "@/lib/pty";
+import type { TaskDef } from "@/lib/scripts/types";
 import { queryClient } from "@/lib/query-client";
 import { settingsKeys } from "@/lib/settings/queries";
 import { commitTheme } from "@/lib/theme";
@@ -27,10 +36,65 @@ async function mount() {
     ...baseSettings,
     theme:
       query.get("theme") === "dark" ? ("dark" as const) : ("light" as const),
+    defaultAgent: "codex" as const,
+    agentDefaults: { codex: { model: "fixture-model", effort: "" as const } },
+    reviewAi: {
+      ...baseSettings.reviewAi,
+      provider: "codex-cli" as const,
+      model: "fixture-model",
+      cliRepoAware: false,
+    },
+    autoFetch: false,
     terminal: "",
     terminalPath: "",
     terminalCommand: "",
   };
+  const task: TaskDef = {
+    id: "fixture-task",
+    name: "Fixture task",
+    description: "Run fixture inspection",
+    interpreter: "bash",
+    source: { kind: "file", path: "scripts/inspect.sh" },
+    args: "--preview",
+    argDocs: [],
+    confirmBeforeRun: false,
+    scope: repo,
+    runConfirmedIn: [],
+  };
+  const scripts = {
+    enabled: true,
+    tasks: [
+      task,
+      { ...task, id: "foreign", name: "Foreign task", scope: "/fixture/beta" },
+    ],
+  };
+  const ptyIds = new Set<string>();
+  const mainRepo = "/synthetic/orbit-ui";
+  const localPr: LocalPr = {
+    id: "fixture-local-pr",
+    title: "Fixture local PR",
+    body: "synthetic",
+    base: "master",
+    head: "feat/nav",
+    status: "open",
+    approved: false,
+    labels: [],
+    comments: [],
+    createdAt: "2026-12-26T10:00:00Z",
+  };
+  const otherPr: LocalPr = {
+    ...localPr,
+    id: "fixture-other-pr",
+    title: "Fixture unrelated PR",
+    head: "feat/other",
+  };
+  const automationConfig = {
+    schemaVersion: 2,
+    lifecycles: { "pr-sync": { actions: { general: { enabled: true } } } },
+    repos: {},
+  };
+  let claimed = false;
+
   const trace: Record<string, unknown>[] = [];
   function entry(command: string, args?: Record<string, unknown>) {
     trace.push({ command, ...args });
@@ -78,7 +142,16 @@ async function mount() {
         const rid = stores.size + 1;
         stores.set(rid, {
           name,
-          data: name === "settings.json" ? { settings } : {},
+          data:
+            name === "settings.json"
+              ? { settings }
+              : name === "scripts.json"
+                ? { config: structuredClone(scripts) }
+                : name === "automations.json"
+                  ? { config: structuredClone(automationConfig) }
+                  : name === "local-prs.json"
+                    ? { [mainRepo]: structuredClone([localPr, otherPr]) }
+                    : {},
         });
         return rid;
       }
@@ -95,6 +168,20 @@ async function mount() {
             return Object.entries(s.data);
           case "plugin:store|set":
             s.data[key] = structuredClone(args.value);
+            if (s.name === "local-prs.json")
+              entry("fixture_local_pr_write", {
+                key,
+                value: structuredClone(args.value),
+              });
+            if (s.name === "automation-history.json")
+              entry("fixture_automation_history_write", {
+                key,
+                value: structuredClone(args.value),
+              });
+            if (s.name === "scripts.json" && key === "config")
+              entry("fixture_scripts_config_saved", {
+                config: structuredClone(args.value),
+              });
             return;
           case "plugin:store|delete":
             return delete s.data[key];
@@ -107,6 +194,31 @@ async function mount() {
     },
     { shouldMockEvents: true },
   );
+  const callbacks = (
+    window as unknown as {
+      __TAURI_INTERNALS__: { runCallback(id: number, data: unknown): void };
+    }
+  ).__TAURI_INTERNALS__;
+  let research:
+    | {
+        id: string;
+        channel: Channel<ReviewEvent>;
+        index: number;
+        resolve: (v: ReviewEvent | null) => void;
+      }
+    | undefined;
+  const sendResearch = (
+    r: NonNullable<typeof research>,
+    message: ReviewEvent,
+  ) => callbacks.runCallback(r.channel.id, { index: r.index++, message });
+  const finishResearch = (terminal: ReviewEvent | null) => {
+    const r = research;
+    expect(r, "no active research");
+    if (terminal) sendResearch(r, terminal);
+    callbacks.runCallback(r.channel.id, { index: r.index, end: true });
+    research = undefined;
+    r.resolve(terminal);
+  };
   const date = new Date(Date.now() - 300_000).toISOString();
   const f1: GlSecureFindingOut = {
     id: "fixture-critical",
@@ -276,6 +388,60 @@ async function mount() {
       case "todo-ok":
         todoFail = false;
         break;
+      case "research-done": {
+        const r = research;
+        expect(r, "no active research");
+        const suffix =
+          "\n\n# Fixture report\n\nRead-only result from https://example.test/fixture";
+        sendResearch(r, { kind: "delta", text: suffix });
+        finishResearch({
+          kind: "done",
+          text: "Fixture partial research" + suffix,
+          isError: false,
+          costUsd: 0.02,
+        });
+        break;
+      }
+      case "research-error":
+        finishResearch({
+          kind: "error",
+          message: "Fixture research denied",
+          partialText: null,
+          timedOut: false,
+        });
+        break;
+      case "research-late-done":
+        finishResearch({
+          kind: "done",
+          text: "# Must not restore cancelled report",
+          isError: false,
+          costUsd: null,
+        });
+        break;
+      case "automation-delete-target":
+      case "automation-restore-target": {
+        const storesForPr = [...stores.values()].filter(
+          (s) => s.name === "local-prs.json",
+        );
+        expect(
+          storesForPr.length === 1,
+          "fixture local PR store not loaded once",
+        );
+        const d = storesForPr[0].data;
+        const prs = d[mainRepo] as LocalPr[];
+        expect(
+          prs.some((x) => x.id === otherPr.id),
+          "unrelated local PR lost",
+        );
+        d[mainRepo] =
+          (event as CustomEvent<string>).detail === "automation-delete-target"
+            ? prs.filter((x) => x.id !== localPr.id)
+            : [
+                structuredClone(localPr),
+                ...prs.filter((x) => x.id !== localPr.id),
+              ];
+        break;
+      }
       case "logs-ok":
         logsFail = false;
         break;
@@ -485,6 +651,204 @@ async function mount() {
           );
           return undefined as T;
         }
+        case "resolve_task_script":
+          entry(command, args);
+          expect(
+            args?.cwd === repo && args.path === "scripts/inspect.sh",
+            "wrong script scope",
+          );
+          return { path: repo + "/scripts/inspect.sh", exists: true } as T;
+        case "pty_open": {
+          const id = String(args?.id),
+            o = args?.opts as Record<string, unknown>;
+          entry(command, { id, opts: o });
+          expect(
+            !ptyIds.has(id) &&
+              o.kind === "task" &&
+              o.cwd === repo &&
+              o.interpreter === "bash" &&
+              o.path === "scripts/inspect.sh" &&
+              o.body === undefined &&
+              JSON.stringify(o.args) ===
+                JSON.stringify(["--label", "hello world", "|", "$FIXTURE"]) &&
+              JSON.stringify(o.ports) === "[]",
+            "wrong task argv or checkout",
+          );
+          ptyIds.add(id);
+          const c = args?.onEvent as Channel<PtyEvent>;
+          queueMicrotask(() => {
+            callbacks.runCallback(c.id, {
+              index: 0,
+              message: {
+                type: "output",
+                data: btoa("Fixture script output\r\n"),
+              },
+            });
+            callbacks.runCallback(c.id, {
+              index: 1,
+              message: { type: "exit", code: 7 },
+            });
+            callbacks.runCallback(c.id, { index: 2, end: true });
+          });
+          return undefined as T;
+        }
+        case "pty_resize":
+        case "pty_close":
+          entry(command, args);
+          expect(ptyIds.has(String(args?.id)), "unknown PTY");
+          return undefined as T;
+        case "pty_write":
+          return reject("unexpected PTY input");
+        case "read_repo_instructions":
+          expect(args?.repoPath === repo, "wrong read repo");
+          return null as T;
+        case "agent_detect":
+          return {
+            found: true,
+            authed: "authed",
+            path: "/fixture/agent",
+            version: "fixture",
+          } as T;
+        case "agent_models":
+          return ["fixture-model"] as T;
+        case "agent_session": {
+          const { onEvent, ...safe } = args ?? {};
+          entry(command, safe);
+          expect(
+            !research &&
+              args?.worktreePath === repo &&
+              args.readOnly === true &&
+              args.web === true &&
+              args.isolation === "worktree" &&
+              args.resume === false &&
+              /Fixture (investigation|failure|cancel)/.test(
+                String(args.userPrompt),
+              ),
+            "wrong research entry",
+          );
+          return new Promise<ReviewEvent | null>((resolve) => {
+            const r = {
+              id: String(args.sessionId),
+              channel: onEvent as Channel<ReviewEvent>,
+              index: 0,
+              resolve,
+            };
+            research = r;
+            sendResearch(r, { kind: "nativeSession", id: "fixture-" + r.id });
+            sendResearch(r, {
+              kind: "tool",
+              tool: "read",
+              target: "src/fixture.ts",
+            });
+            sendResearch(r, {
+              kind: "delta",
+              text: "Fixture partial research",
+            });
+          }) as Promise<T>;
+        }
+        case "agent_review_cancel":
+          entry(command, args);
+          expect(
+            research && args?.reviewId === research.id,
+            "wrong cancellation target",
+          );
+          return undefined as T;
+        case "research_save_report":
+          entry(command, args);
+          expect(
+            args?.repoPath === repo &&
+              args.dir === ".gitdesktop/research" &&
+              String(args.content).includes("https://example.test/fixture"),
+            "wrong report write",
+          );
+          return ".gitdesktop/research/fixture-report.md" as T;
+        case "git_branch_tips": {
+          entry(command, args);
+          expect(
+            args?.repoPath === repo &&
+              Array.isArray(args.branches) &&
+              args.branches.every((x) =>
+                ["feat/nav", "master", "feat/other"].includes(String(x)),
+              ),
+            "wrong automation branch tip scope",
+          );
+          return Object.fromEntries(
+            (args.branches as string[]).map((x) => [
+              x,
+              x === "feat/nav"
+                ? "a".repeat(40)
+                : x === "master"
+                  ? "b".repeat(40)
+                  : "c".repeat(40),
+            ]),
+          ) as T;
+        }
+        case "git_branch_diff":
+          entry(command, args);
+          expect(
+            args?.repoPath === repo &&
+              args.base === "master" &&
+              args.compare === "feat/nav" &&
+              typeof args.maxBytes === "number" &&
+              args.maxBytes > 0,
+            "wrong automation review diff scope",
+          );
+          return {
+            text: "diff --git a/src/fixture.ts b/src/fixture.ts\n--- a/src/fixture.ts\n+++ b/src/fixture.ts\n@@ -1 +1 @@\n-const fixture = false;\n+const fixture = true;\n",
+            truncated: false,
+            files: [
+              { path: "src/fixture.ts", added: 1, deleted: 1, isBinary: false },
+            ],
+            excludedFiles: 0,
+            unreadableFiles: 0,
+          } as T;
+        case "claim_automation_run":
+          entry(command, args);
+          expect(
+            !claimed &&
+              args?.repoKey === mainRepo &&
+              args.target === localPr.id &&
+              args.headSha === "a".repeat(40) &&
+              args.action === "general",
+            "wrong exact automation claim or duplicate",
+          );
+          claimed = true;
+          return true as T;
+        case "release_automation_claim":
+        case "touch_automation_claim":
+          entry(command, args);
+          expect(
+            claimed &&
+              args?.repoKey === mainRepo &&
+              args.target === localPr.id &&
+              args.headSha === "a".repeat(40) &&
+              args.action === "general",
+            "wrong automation claim maintenance",
+          );
+          return undefined as T;
+        case "agent_review": {
+          const { onEvent, ...safe } = args ?? {};
+          entry(command, safe);
+          expect(
+            claimed &&
+              args?.kind === "codex" &&
+              args.repoPath === repo &&
+              args.repoAware === false &&
+              String(args.userPrompt).includes(localPr.title) &&
+              String(args.userPrompt).includes("+const fixture = true;"),
+            "wrong automation review provider or diff",
+          );
+          const channel = onEvent as Channel<ReviewEvent>;
+          const terminal: ReviewEvent = {
+            kind: "done",
+            text: "## Findings\n\nFixture review did not identify a bug in the supplied change.",
+            isError: false,
+            costUsd: null,
+          };
+          callbacks.runCallback(channel.id, { index: 0, message: terminal });
+          callbacks.runCallback(channel.id, { index: 1, end: true });
+          return terminal as T;
+        }
         case "app_store_lock_acquire":
           return null as T;
         default:
@@ -514,6 +878,12 @@ async function mount() {
         { tab: "changes", onApplied },
       ),
   );
+  function FixturePalette() {
+    const [open, setOpen] = useState(false);
+    useHotkeysListener();
+    useHotkeyAction("command-palette", () => setOpen(true));
+    return <CommandPalette open={open} onOpenChange={setOpen} />;
+  }
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -521,6 +891,8 @@ async function mount() {
           <main className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
             <RepositoryView />
             <ConfirmDialogHost />
+            <FixturePalette />
+            <AutomationHistoryDialogHost />
             <Toaster position="bottom-right" theme="light" />
           </main>
         </PanelPortalBoundary>

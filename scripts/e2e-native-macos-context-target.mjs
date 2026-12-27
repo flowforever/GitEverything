@@ -51,9 +51,13 @@ export function trustedMacMove(input, point, selector = MAC_CONTEXT_ROW) {
   );
 }
 export function exactMacHelperProof(observation, viewport, pid, phase) {
+  if (!observation || !validMacViewport(viewport)) return false;
+  const relative =
+    viewport.outerWidth === 0 && viewport.outerHeight === 0 &&
+    viewport.devicePixelRatio === 1;
+  const windowX = relative ? observation.windowX : viewport.screenX;
+  const windowY = relative ? observation.windowY : viewport.screenY;
   return (
-    !!observation &&
-    validMacViewport(viewport) &&
     observation.phase === phase &&
     observation.existingGrant === true &&
     observation.pid === pid &&
@@ -62,17 +66,25 @@ export function exactMacHelperProof(observation, viewport, pid, phase) {
     observation.accessRequested === false &&
     observation.permissionsChanged === false &&
     observation.globalInputPosted === false &&
+    observation.coordinateMode ===
+      (relative ? "owned-window-relative-zero-outer" : "dom-global-exact") &&
+    Number.isFinite(windowX) &&
+    Number.isFinite(windowY) &&
     [
-      ["x", viewport.screenX + viewport.x],
-      ["y", viewport.screenY + viewport.y],
-      ["windowX", viewport.screenX],
-      ["windowY", viewport.screenY],
+      ["x", windowX + viewport.x],
+      ["y", windowY + viewport.y],
+      ["windowX", windowX],
+      ["windowY", windowY],
       ["windowWidth", viewport.innerWidth],
       ["windowHeight", viewport.innerHeight],
     ].every(
       ([k, v]) =>
         Number.isFinite(observation[k]) && Math.abs(observation[k] - v) <= 1,
-    )
+    ) &&
+    (relative || (
+      Math.abs(observation.windowWidth - viewport.outerWidth) <= 1 &&
+      Math.abs(observation.windowHeight - viewport.outerHeight) <= 1
+    ))
   );
 }
 export async function postMacContextToExactTarget({
@@ -157,6 +169,9 @@ export async function postMacContextToExactTarget({
     const click = await phase("context-posted", 10000);
     assert.ok(exactMacHelperProof(click, viewport, pid, "context-posted"));
     assert.equal(click.windowID, move.windowID, "Owned window changed");
+    for (const field of ["x", "y", "windowX", "windowY", "windowWidth", "windowHeight", "coordinateMode"]) {
+      assert.equal(click[field], move[field], "Owned window target changed: " + field);
+    }
     const deadline = Date.now() + 3000;
     while (!status && Date.now() < deadline) await delay(60);
     assert.equal(status?.code, 0, stderr);

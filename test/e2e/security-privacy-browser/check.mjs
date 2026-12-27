@@ -585,6 +585,214 @@ try {
     "markdown-preview-opted-out-explicit-handoff-only",
     "renderer-body",
   );
+  const forbiddenCanaries = [
+    "GE-SYNTHETIC-ARTIFACT-EXTRACT-CANARY",
+    "GE-SYNTHETIC-SECRET-FIELD-CANARY",
+  ];
+  const row = 'button[data-row="gl-secret-synthetic-secret-finding"]';
+  const detail = 'section[aria-label="Selected finding detail"]';
+  const findingsCalls = async () =>
+    (await calls())
+      .filter((c) => c.command === "forge_gl_pipeline_findings")
+      .map((c) => c.args);
+  const openCalls = async () =>
+    (await calls())
+      .filter((c) => c.command === "plugin:opener|open_url")
+      .map((c) => c.args.url);
+  const noArtifactLeak = async () => {
+    const html = await evaluate('document.querySelector("main")?.outerHTML');
+    assert.ok(html);
+    const trace = JSON.stringify(await calls());
+    for (const token of forbiddenCanaries) {
+      assert.ok(!html.includes(token));
+      assert.ok(!trace.includes(token));
+    }
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureExecuted"),
+      undefined,
+    );
+    assert.equal(
+      await evaluate("navigator.clipboard.readText()"),
+      "GE-SYNTHETIC-CLIPBOARD-UNCHANGED",
+    );
+    assert.deepEqual(
+      (await calls()).filter((c) =>
+        /hosted_image|link_preview|secret_locations|set_secret|delete_secret|upload|clipboard|save_diagnostic_report|forge_(?!status$|gl_pipeline_findings$)|gh_.*(?:location|secret_value)/i.test(
+          c.command,
+        ),
+      ),
+      [],
+    );
+    assert.deepEqual(blocked, []);
+    assert.deepEqual(
+      network.filter((u) => /^https?:/.test(u) && !u.startsWith(origin + "/")),
+      [],
+    );
+  };
+  for (const theme of ["light", "dark"]) {
+    const url = fixture + "?findings=available&theme=" + theme;
+    await send("Page.navigate", { url });
+    const label = await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(row)})?.textContent.trim()`,
+        ),
+      "actual secret metadata finding row",
+    );
+    await evaluate(
+      'navigator.clipboard.writeText("GE-SYNTHETIC-CLIPBOARD-UNCHANGED")',
+    );
+    await noArtifactLeak();
+    assert.deepEqual(await openCalls(), []);
+    await click(row, label);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(detail)})?.innerText.includes("Scanner metadata only; no secret content.")`,
+        ),
+      "actual selected finding detail",
+    );
+    assert.ok(
+      await evaluate(
+        `(()=>{const t=document.querySelector(${JSON.stringify(detail)})?.innerText??"";return ["Synthetic secret metadata","src/observed.txt:7","Synthetic scanner","High"].every(x=>t.includes(x))})()`,
+      ),
+    );
+    assert.deepEqual(await findingsCalls(), [
+      { repoPath: "/synthetic/review-checkout", limit: 100 },
+    ]);
+    for (const name of [
+      "Blocked file destination",
+      "Blocked script destination",
+    ]) {
+      assert.ok(
+        await evaluate(
+          `(()=>{const e=[...document.querySelectorAll(${JSON.stringify(detail + ' [data-slot="badge"]')})].find(x=>x.textContent.trim()===${JSON.stringify(name)});return !!e&&!e.closest('button,a,[role=button]')&&!e.hasAttribute('href')&&!e.hasAttribute('tabindex')})()`,
+        ),
+      );
+      await click(detail + ' [data-slot="badge"]', name);
+      assert.deepEqual(await openCalls(), []);
+      assert.equal(await evaluate("location.href"), url);
+      await noArtifactLeak();
+    }
+    await click(detail + " button", "Allowed reference");
+    await until(
+      async () => (await openCalls()).length === 1,
+      "exact explicit allowed reference",
+    );
+    await click(detail + " button", "View file on GitLab");
+    await until(
+      async () => (await openCalls()).length === 2,
+      "exact explicit GitLab blob",
+    );
+    assert.deepEqual(await openCalls(), [
+      "https://allowed.invalid/reference",
+      "https://synthetic.example.invalid/team/project/-/blob/" +
+        "a".repeat(40) +
+        "/src/observed.txt#L7",
+    ]);
+    assert.deepEqual(await findingsCalls(), [
+      { repoPath: "/synthetic/review-checkout", limit: 100 },
+    ]);
+    await noArtifactLeak();
+    evidence(
+      "GE-SEC-002",
+      "actual-secret-artifact-detail-ignores-extra-private-fields-and-scheme-refusal",
+      theme,
+    );
+    const denied = fixture + "?findings=forbidden&theme=" + theme;
+    await send("Page.navigate", { url: denied });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(denied)}&&document.body?.innerText.includes("Your GitLab sign-in can't read this project's job artifacts.")`,
+        ),
+      "actual forbidden artifact denial",
+    );
+    await evaluate(
+      'navigator.clipboard.writeText("GE-SYNTHETIC-CLIPBOARD-UNCHANGED")',
+    );
+    assert.equal(
+      await evaluate(`!!document.querySelector(${JSON.stringify(row)})`),
+      false,
+    );
+    assert.ok(
+      await evaluate(
+        '!document.body.innerText.includes("No secrets detected in this pipeline") && !document.body.innerText.includes("View file on GitLab") && !document.body.innerText.includes("Synthetic secret metadata")',
+      ),
+    );
+    assert.deepEqual(await findingsCalls(), [
+      { repoPath: "/synthetic/review-checkout", limit: 100 },
+    ]);
+    assert.deepEqual(await openCalls(), []);
+    await noArtifactLeak();
+    evidence(
+      "GE-SEC-002",
+      "actual-forbidden-artifact-not-clean-no-secret-action",
+      theme,
+    );
+    const github = fixture + "?findings=github&theme=" + theme;
+    await send("Page.navigate", { url: github });
+    const ghRow = 'button[data-row="secret-71"]';
+    const ghLabel = await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(ghRow)})?.textContent.trim()`,
+        ),
+      "actual GitHub secret alert row",
+    );
+    await evaluate(
+      'navigator.clipboard.writeText("GE-SYNTHETIC-CLIPBOARD-UNCHANGED")',
+    );
+    await noArtifactLeak();
+    assert.deepEqual(await openCalls(), []);
+    await click(ghRow, ghLabel);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(detail)})?.innerText.includes("Open this alert on GitHub to see where the secret appears and manage it.")`,
+        ),
+      "actual alert detail without location lookup",
+    );
+    assert.ok(
+      await evaluate(
+        `(()=>{const t=document.querySelector(${JSON.stringify(detail)})?.innerText??"";return ["Synthetic GitHub secret metadata","Validity","Publicly leaked","Yes"].every(x=>t.includes(x))})()`,
+      ),
+    );
+    const ghCalls = async () =>
+      (await calls())
+        .filter((c) => c.command.startsWith("gh_"))
+        .map((c) => ({ command: c.command, args: c.args }))
+        .sort((a, b) => a.command.localeCompare(b.command));
+    const ghExpected = [
+      "gh_code_scanning_alerts",
+      "gh_dependabot_alerts",
+      "gh_repo_advisories",
+      "gh_secret_scanning_alerts",
+    ].map((command) => ({
+      command,
+      args: { repoPath: "/synthetic/review-checkout", limit: 100 },
+    }));
+    assert.deepEqual(await ghCalls(), ghExpected);
+    assert.deepEqual(await findingsCalls(), []);
+    assert.deepEqual(await openCalls(), []);
+    await noArtifactLeak();
+    await click(detail + " button", "View on GitHub");
+    await until(
+      async () => (await openCalls()).length === 1,
+      "exact explicit alert handoff",
+    );
+    assert.deepEqual(await openCalls(), [
+      "https://github.example.invalid/team/project/security/secret-scanning/71",
+    ]);
+    assert.equal(await evaluate("location.href"), github);
+    assert.deepEqual(await ghCalls(), ghExpected);
+    await noArtifactLeak();
+    evidence(
+      "GE-SEC-002",
+      "actual-github-secret-metadata-no-location-fetch-or-secret-exposure",
+      theme,
+    );
+  }
   console.log(
     "Security/privacy Chromium journeys passed (synthetic native boundary).",
   );

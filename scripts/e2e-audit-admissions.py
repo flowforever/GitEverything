@@ -74,6 +74,10 @@ _sec_renderer_spec=importlib.util.spec_from_file_location('e2e_sec_renderer_poli
 assert _sec_renderer_spec and _sec_renderer_spec.loader
 _sec_renderer=importlib.util.module_from_spec(_sec_renderer_spec)
 _sec_renderer_spec.loader.exec_module(_sec_renderer)
+_privacy_renderer_spec=importlib.util.spec_from_file_location('e2e_privacy_renderer_policy',pathlib.Path(__file__).with_name('e2e-privacy-renderer-policy.py'))
+assert _privacy_renderer_spec and _privacy_renderer_spec.loader
+_privacy_renderer=importlib.util.module_from_spec(_privacy_renderer_spec)
+_privacy_renderer_spec.loader.exec_module(_privacy_renderer)
 
 
 _nat007_spec=importlib.util.spec_from_file_location("e2e_nat_contract_policy",pathlib.Path(__file__).with_name("e2e-nat-contract-policy.py"))
@@ -378,6 +382,8 @@ def renderer_policy(env):
     if nat_policy is not None: return nat_policy
     sec_policy=_sec_renderer.sec001_renderer_policy(env)
     if sec_policy is not None: return sec_policy
+    privacy_policy=_privacy_renderer.sec002_renderer_policy(env)
+    if privacy_policy is not None: return privacy_policy
     mr_entry_policy = _mr_entry_policy.mr_entry_renderer_policy(env)
     if mr_entry_policy is not None:
         return mr_entry_policy
@@ -783,6 +789,9 @@ def validate_archive(env, archive, *, canonical_binding=None):
                     continue
                 if _sec_renderer.sec001_renderer_policy(env) is not None:
                     _sec_renderer.verify_sec001_raw_renderer_log(env,suite_name,z.read(log_name).decode('utf-8'))
+                    continue
+                if _privacy_renderer.sec002_renderer_policy(env) is not None:
+                    _privacy_renderer.verify_sec002_raw_renderer_log(env,suite_name,z.read(log_name).decode('utf-8'))
                     continue
                 if _mr_entry_policy.mr_entry_renderer_policy(env) is not None:
                     _mr_entry_policy.verify_mr_entry_raw_renderer_log(env, suite_name, z.read(log_name).decode("utf-8"))

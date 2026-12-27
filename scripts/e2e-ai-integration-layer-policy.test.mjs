@@ -15,6 +15,7 @@ const completeIds = [
   "GE-AI-006",
   "GE-INT-001",
   "GE-INT-002",
+  "GE-INT-003",
 ];
 
 const reportFor = (id) => ({
@@ -50,7 +51,6 @@ test("policies name only demonstrably covered renderer and reviewed contract lay
     "GE-AG-004",
     "GE-AG-005",
     "GE-AG-006",
-    "GE-INT-003",
     "GE-INT-004",
     "__proto__",
     "constructor",

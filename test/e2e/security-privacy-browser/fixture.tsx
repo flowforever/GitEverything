@@ -4,6 +4,11 @@ import { createRoot } from "react-dom/client";
 import "@/App.css";
 import { Markdown } from "@/components/markdown/markdown";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { FindingsPanel } from "@/features/security-findings/FindingsPanel";
+import { FindingDetailView } from "@/features/security-findings/FindingDetailView";
+import type { ForgeStatus } from "@/lib/git/types";
+import type { GlFindingsOut } from "@/lib/gitlab/security-findings";
+import { conversationReads } from "../../apple-review-browser/conversation-fixture-data";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { applyLanguage } from "@/lib/i18n/runtime";
 import { queryClient } from "@/lib/query-client";
@@ -14,6 +19,111 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const params = new URLSearchParams(location.search);
+const findingsMode = params.get("findings");
+const findingsRepo = "/synthetic/review-checkout";
+const project = "https://synthetic.example.invalid/team/project",
+  pipelineSha = "a".repeat(40);
+const findingsForge = conversationReads({
+  host: "synthetic.example.invalid",
+  repoFullName: "team/project",
+  number: 42,
+  source: "main",
+  url: project + "/-/merge_requests/42",
+  headSha: pipelineSha,
+  files: [],
+  diff: "",
+  reviewCenter: true,
+}).get("forge_status") as ForgeStatus;
+findingsForge.capabilities = {
+  ...findingsForge.capabilities,
+  securityFindings: true,
+};
+if (findingsMode === "github") {
+  findingsForge.provider = "github";
+  findingsForge.host = "github.example.invalid";
+}
+const emptyCategory = {
+  availability: "available" as const,
+  detail: null,
+  findings: [],
+  truncated: false,
+};
+const artifactFinding = {
+  id: "synthetic-secret-finding",
+  name: "Synthetic secret metadata",
+  severity: "High",
+  description: "Scanner metadata only; no secret content.",
+  file: "src/observed.txt",
+  startLine: 7,
+  endLine: 7,
+  scannerName: "Synthetic scanner",
+  identifiers: [
+    {
+      type: "fixture",
+      name: "Blocked file destination",
+      value: "one",
+      url: "file:///synthetic-private/blocked",
+    },
+    {
+      type: "fixture",
+      name: "Blocked script destination",
+      value: "two",
+      url: "javascript:document.documentElement.dataset.fixtureExecuted=1",
+    },
+    {
+      type: "fixture",
+      name: "Allowed reference",
+      value: "three",
+      url: "https://allowed.invalid/reference",
+    },
+  ],
+  rawSourceCodeExtract: "GE-SYNTHETIC-ARTIFACT-EXTRACT-CANARY",
+  secret: "GE-SYNTHETIC-SECRET-FIELD-CANARY",
+};
+const findings: GlFindingsOut = {
+  pipelineState: "found",
+  pipeline: {
+    id: 41,
+    iid: 41,
+    status: "success",
+    sha: pipelineSha,
+    ref: "main",
+    webUrl: project + "/-/pipelines/41",
+    createdAt: "2026-12-26T10:00:00Z",
+    finishedAt: "2026-12-26T10:01:00Z",
+  },
+  requestedRef: "main",
+  usedFallback: false,
+  fallbackRef: null,
+  defaultRef: "main",
+  projectWebUrl: project,
+  sast: emptyCategory,
+  codeQuality: emptyCategory,
+  secretDetection:
+    findingsMode === "forbidden"
+      ? {
+          availability: "forbidden",
+          detail: null,
+          findings: [],
+          truncated: false,
+        }
+      : { ...emptyCategory, findings: [artifactFinding] },
+};
+const githubAlert = {
+  number: 71,
+  state: "open",
+  secretType: "fixture-secret",
+  secretTypeDisplayName: "Synthetic GitHub secret metadata",
+  validity: "active",
+  publiclyLeaked: true,
+  htmlUrl:
+    "https://github.example.invalid/team/project/security/secret-scanning/71",
+  createdAt: "2026-12-26T10:00:00Z",
+  updatedAt: "2026-12-26T10:01:00Z",
+  secret: "GE-SYNTHETIC-SECRET-FIELD-CANARY",
+  locations: [{ path: "GE-SYNTHETIC-ARTIFACT-EXTRACT-CANARY" }],
+};
+
 // Test-only wall clock input. The production component still calculates the
 // range from the unchanged actual form values and handles the actual button
 // clicks. No React state or transport response is overwritten.
@@ -118,6 +228,45 @@ mockIPC(
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     trace(command, args);
+    if (findingsMode && command === "forge_status") {
+      if (args?.repoPath !== findingsRepo) throw Error("wrong finding repo");
+      return structuredClone(findingsForge) as T;
+    }
+    if (findingsMode && command === "forge_gl_pipeline_findings") {
+      if (
+        findingsMode === "github" ||
+        args?.repoPath !== findingsRepo ||
+        args.limit !== 100
+      )
+        throw Error("wrong artifact scope");
+      return structuredClone(findings) as T;
+    }
+    if (
+      findingsMode === "github" &&
+      [
+        "gh_dependabot_alerts",
+        "gh_code_scanning_alerts",
+        "gh_repo_advisories",
+        "gh_secret_scanning_alerts",
+      ].includes(command)
+    ) {
+      if (args?.repoPath !== findingsRepo || args.limit !== 100)
+        throw Error("wrong alert scope");
+      const empty = {
+        availability: "available",
+        detail: null,
+        truncated: false,
+      };
+      return {
+        ...empty,
+        ...(command === "gh_repo_advisories"
+          ? { advisories: [] }
+          : {
+              alerts:
+                command === "gh_secret_scanning_alerts" ? [githubAlert] : [],
+            }),
+      } as T;
+    }
     if (command === "system_health")
       return {
         system: { os: "Linux", osVersion: "fixture", arch: "x86_64" },
@@ -165,7 +314,19 @@ createRoot(root).render(
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <div className="h-screen bg-background text-foreground">
-        {params.has("markdown") ? (
+        {findingsMode ? (
+          <main className="flex h-full min-h-0">
+            <aside className="w-[460px] min-h-0">
+              <FindingsPanel repoPath={findingsRepo} active />
+            </aside>
+            <section
+              aria-label="Selected finding detail"
+              className="min-w-0 min-h-0 flex-1"
+            >
+              <FindingDetailView repoPath={findingsRepo} active />
+            </section>
+          </main>
+        ) : params.has("markdown") ? (
           <main className="mx-auto max-w-3xl p-8">
             <Markdown
               refs={{

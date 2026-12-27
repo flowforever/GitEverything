@@ -50,11 +50,15 @@ require(dimensionValues.allSatisfy { $0.isFinite } && v.x.rounded(.down) == v.x 
         v.x >= 0 && v.y >= 0 && v.x < v.innerWidth && v.y < v.innerHeight &&
         v.innerWidth >= 320 && v.innerHeight >= 240 && v.innerWidth <= 4096 && v.innerHeight <= 4096 &&
         v.devicePixelRatio >= 1 && v.devicePixelRatio <= 4, "invalid viewport geometry")
-let point = CGPoint(x: v.screenX + v.x, y: v.screenY + v.y)
+// Actual hosted WKWebView (15th run): outerWidth/Height both zero,
+// nonzero off-screen screenY, but valid exact inner DOM viewport. Only this
+// narrowly identified Intel 1x case may use verified window-relative geometry.
+let missingOuterGeometry = v.outerWidth == 0 && v.outerHeight == 0 && v.devicePixelRatio == 1
 
 struct Target {
     let id: UInt32
     let bounds: CGRect
+    let point: CGPoint
 }
 func boundsFor(_ item: [String: Any]) -> CGRect? {
     guard let raw = item[kCGWindowBounds as String] as? [String: Any] else { return nil }
@@ -77,6 +81,25 @@ func verifyTarget() -> Target {
     else { require(false, "no current GUI window list"); exit(1) }
     // Quartz reports on-screen windows front to back. Do not access names,
     // contents, other process metadata, or request screen recording.
+    let owned = windows.filter { owner($0) == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 }
+    var point = CGPoint(x: v.screenX + v.x, y: v.screenY + v.y)
+    if missingOuterGeometry {
+        // No arbitrary offset, search, probing click, or global activation.
+        // Only a unique current owned normal window at exactly the DOM inner
+        // size can provide its origin. Later trusted row movement is still
+        // mandatory before a click, independently on the actual WebView.
+        guard owned.count == 1, let rect = boundsFor(owned[0]),
+              equalCoordinate(rect.width,v.innerWidth), equalCoordinate(rect.height,v.innerHeight),
+              rect.minX.isFinite && rect.minY.isFinite
+        else {
+            // Only dimensions of the exact already-verified fixture PID;
+            // never log other process identities, names, or window content.
+            let sizes = owned.compactMap { boundsFor($0) }.prefix(4).map { "\($0.width)x\($0.height)" }.joined(separator: ",")
+            require(false, "missing DOM outer geometry and no unique owned exact-inner-size window (owned count: " + String(owned.count) + ", owned sizes: " + sizes + ")")
+            exit(1)
+        }
+        point = CGPoint(x: rect.minX + v.x, y: rect.minY + v.y)
+    }
     let covering = windows.filter { boundsFor($0)?.contains(point) == true }
     guard let top = covering.first, owner(top) == pid,
           let layer = (top[kCGWindowLayer as String] as? NSNumber)?.intValue, layer == 0,
@@ -85,14 +108,21 @@ func verifyTarget() -> Target {
     else { require(false, "point is not in exact unobscured owning foreground window"); exit(1) }
     let matches = covering.filter { owner($0) == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 }
     require(matches.count == 1, "ambiguous owning window")
-    require(equalCoordinate(rect.minX, v.screenX) && equalCoordinate(rect.minY, v.screenY) &&
-            equalCoordinate(rect.width,v.innerWidth) && equalCoordinate(rect.height,v.innerHeight) &&
-            equalCoordinate(rect.width,v.outerWidth) && equalCoordinate(rect.height,v.outerHeight),
-            "DOM global viewport and owned Quartz window coordinates differ")
-    return Target(id:id,bounds:rect)
+    if missingOuterGeometry {
+        require(owned.count == 1 && boundsFor(owned[0]) == rect &&
+                equalCoordinate(rect.width,v.innerWidth) && equalCoordinate(rect.height,v.innerHeight) &&
+                equalCoordinate(point.x, rect.minX + v.x) && equalCoordinate(point.y, rect.minY + v.y),
+                "Owned window relative viewport geometry changed")
+    } else {
+        require(equalCoordinate(rect.minX, v.screenX) && equalCoordinate(rect.minY, v.screenY) &&
+                equalCoordinate(rect.width,v.innerWidth) && equalCoordinate(rect.height,v.innerHeight) &&
+                equalCoordinate(rect.width,v.outerWidth) && equalCoordinate(rect.height,v.outerHeight),
+                "DOM global viewport and owned Quartz window coordinates differ")
+    }
+    return Target(id:id,bounds:rect,point:point)
 }
-func event(_ type: CGEventType, _ button: CGMouseButton) -> CGEvent {
-    guard let e = CGEvent(mouseEventSource:nil, mouseType:type, mouseCursorPosition:point, mouseButton:button)
+func event(_ type: CGEventType, _ button: CGMouseButton, _ target: Target) -> CGEvent {
+    guard let e = CGEvent(mouseEventSource:nil, mouseType:type, mouseCursorPosition:target.point, mouseButton:button)
     else { require(false,"failed to construct targeted event"); exit(1) }
     e.flags = []
     return e
@@ -100,12 +130,13 @@ func event(_ type: CGEventType, _ button: CGMouseButton) -> CGEvent {
 let initial = verifyTarget()
 func proof(_ phase: String, _ target: Target) -> [String: Any] {
     ["phase":phase,"existingGrant":true,"pid":Int(pid),"windowID":target.id,
-     "x":point.x,"y":point.y,"windowX":target.bounds.minX,"windowY":target.bounds.minY,
+     "coordinateMode":missingOuterGeometry ? "owned-window-relative-zero-outer" : "dom-global-exact",
+     "x":target.point.x,"y":target.point.y,"windowX":target.bounds.minX,"windowY":target.bounds.minY,
      "windowWidth":target.bounds.width,"windowHeight":target.bounds.height,
      "accessRequested":false,"permissionsChanged":false,"globalInputPosted":false]
 }
 // Non-click movement only, sent directly to the exact app PID, never global.
-event(.mouseMoved,.right).postToPid(pid)
+event(.mouseMoved,.right,initial).postToPid(pid)
 emit(proof("move-posted",initial))
 // No click unless caller verifies an actual trusted movement over this exact
 // conflict row and unchanged viewport/active checkout. EOF/timeout stops.
@@ -114,10 +145,10 @@ let confirmation = readLine()
 alarm(0)
 require(confirmation == "confirmed-exact-conflict-row", "trusted row-hit confirmation absent")
 let final = verifyTarget()
-require(initial.id == final.id && initial.bounds == final.bounds, "owned window changed since verified movement")
+require(initial.id == final.id && initial.bounds == final.bounds && initial.point == final.point, "owned window changed since verified movement")
 // One fixed secondary-click pair, same target and PID. No other input route.
-let down = event(.rightMouseDown,.right)
-let up = event(.rightMouseUp,.right)
+let down = event(.rightMouseDown,.right,final)
+let up = event(.rightMouseUp,.right,final)
 down.setIntegerValueField(.mouseEventClickState,value:1)
 up.setIntegerValueField(.mouseEventClickState,value:1)
 down.postToPid(pid)

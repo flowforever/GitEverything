@@ -75,6 +75,7 @@ AI_INTEGRATION_RENDERER_POLICIES = MappingProxyType({
         "real-host-enable-background-distinct-same-iid-tab-select",
         "real-host-revoke-and-automatic-disable-block-new-tabs",
     ), ("chrome/light", "edge/dark"))}),
+    "GE-INT-003": MappingProxyType({"tools-integrations": _rows("GE-INT-003", ('tools-terminal-explicit-click-exact-checkout-no-shell-command-no-implicit-launch', 'pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result', 'scripts-user-scope-confirm-cancel-exact-argv-and-exit', 'research-explicit-readonly-stream-save-and-failure-no-write', 'automation-explicit-confirm-cancel-stale-target-and-exact-local-delivery'))}),
 })
 
 # Complete reviewed contract maps; no native admissions.

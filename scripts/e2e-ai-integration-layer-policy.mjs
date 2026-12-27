@@ -114,6 +114,16 @@ export const AI_INTEGRATION_RENDERER_POLICIES = Object.freeze({
       ["chrome/light", "edge/dark"],
     ),
   ),
+  // Actual repository Tools: terminal, pipeline, scripts, research and explicit local PR automation.
+  "GE-INT-003": policy(
+    rows("GE-INT-003", "tools-integrations", [
+      "tools-terminal-explicit-click-exact-checkout-no-shell-command-no-implicit-launch",
+      "pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result",
+      "scripts-user-scope-confirm-cancel-exact-argv-and-exit",
+      "research-explicit-readonly-stream-save-and-failure-no-write",
+      "automation-explicit-confirm-cancel-stale-target-and-exact-local-delivery",
+    ]),
+  ),
 });
 
 // Complete named contracts: Quick Run, Review lifecycle/private submit, MR Chat, and Jira isolated reads.
@@ -122,7 +132,7 @@ export const AI_INTEGRATION_RENDERER_POLICIES = Object.freeze({
 // context; AG-001 real hooks/Claude integration; AG-002 lost/reordered/
 // disconnected events; AG-003 external original-session Review Comment;
 // AG-004 Main/SubAgent token accounting; AG-005 multiwindow/state convergence;
-// INT-003 scripts/research/automation; INT-004 artifact lifecycle breadth.
+// INT-004 artifact lifecycle breadth (native layers remain separate).
 // All of those retain their truthful partial-subcheck status.
 export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
   "GE-AI-001": Object.freeze(
@@ -506,10 +516,7 @@ export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
         "src/test/ai-automation-refusal.test.ts",
         "fails a refused run and delivers or persists nothing",
       ],
-      [
-        "src/test/ai-automation-refusal.test.ts",
-        "delivers a normal stop",
-      ],
+      ["src/test/ai-automation-refusal.test.ts", "delivers a normal stop"],
     ].map((row) => Object.freeze(row)),
   ),
 });
