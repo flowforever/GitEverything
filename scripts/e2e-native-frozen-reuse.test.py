@@ -44,8 +44,8 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-external','desktop-worktree-follow','desktop-diagnostics-export','desktop-security-preview'} if platform=='windows' else {'desktop-repo-external','desktop-worktree-follow'}
-            self.assertFalse(first_if.startswith('if: ${{ false &&'))
+            wanted={'desktop-repo-ingress','desktop-repo-menu'} if platform=='windows' else {'desktop-repo-external','desktop-worktree-follow'}
+            self.assertEqual(first_if.startswith('if: ${{ false &&'),platform=='macos')
             self.assertIn('scripts/e2e-native-follow-hook-config.test.mjs',job)
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)

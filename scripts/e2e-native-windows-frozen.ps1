@@ -88,6 +88,7 @@ try {
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-menu') {
     node scripts/e2e-native-desktop-repo-menu.mjs seed
     if ($LASTEXITCODE -ne 0) { throw 'Exact desktop menu synthetic fixture seed failed' }
+    if (@(Get-ChildItem -LiteralPath $env:GE_NATIVE_PROFILE -Force).Count -ne 0) {throw 'Frozen Windows menu must launch with completely empty profile'}
   }
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-external') {
     Remove-Item Env:GIT_CONFIG_SYSTEM -ErrorAction SilentlyContinue

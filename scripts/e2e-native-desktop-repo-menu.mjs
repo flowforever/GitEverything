@@ -1,18 +1,22 @@
 // Desktop native repository menu business anchor only. Seed local registry
-// *before first launch* as explicit precondition, NOT actual picker evidence.
+// on macOS only *before first launch* as explicit precondition. Windows
+// frozen binary needs an empty profile, so actual native picker + scan registers it.
 // All alias/default menu actions use actual W3C input. No external app launch,
 // provider account, clipboard rerun, product or formal admission claim.
 import assert from "node:assert/strict";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
 import {sourceIdentity} from "./e2e-source-identity.mjs";
-import {readFileSync,writeFileSync,realpathSync,existsSync,lstatSync} from "node:fs";
+import {readFileSync,writeFileSync,realpathSync,existsSync,lstatSync,readdirSync} from "node:fs";
 import {seedRepoIdentity,sameOrigin,otherOrigin,repositoryIdentityMenuSelector} from "./e2e-native-repo-identity.mjs";
 import {fixtureSnapshot,fixtureGit} from "./e2e-native-git-gap-fixtures.mjs";
 import {createNativeClick} from "./e2e-native-click.mjs";
 import {assertExactIsolatedProfile,decodeScreenshot,normalizeFixturePath} from "./e2e-native-app-preferences-winmac.mjs";
 import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
+import {openWindowsFreshRepo} from "./e2e-native-windows-fresh-repo.mjs";
 const n=p=>normalizeFixturePath(p);
 const scenario="desktop-repo-menu";
 export function menuFixturePaths(root){
@@ -51,16 +55,48 @@ function scope(env=process.env,platform=process.platform){
 function readGit(f){
  return [fixtureSnapshot(f.repo,"e2e-file.txt"),...f.paths.map(p=>fixtureSnapshot(p,"identity-proof.txt")),fixtureSnapshot(path.join(f.root,"home","FixtureScanParent","LinkedAlpha"),"identity-proof.txt")];
 }
+export function prepareMenuRegistration({profile,repo,paths,platform=process.platform}){
+ assert.ok(["win32","darwin"].includes(platform));assert.deepEqual(readdirSync(profile),[],"Frozen profile must be completely fresh");
+ if(platform==="darwin"){
+  const seed=[repo,...paths].map(p=>({path:p,name:path.basename(p),lastOpenedAt:"2026-01-01T00:00:00.000Z"}));
+  writeFileSync(path.join(profile,"settings.json"),JSON.stringify({settings:{recentRepos:seed}}),{flag:"wx"});
+  return {seededRegistrationOnly:true,registrationMode:"seeded-macos-registration"};
+ }
+ assert.deepEqual(readdirSync(profile),[],"Never seed Windows frozen profile");
+ return {seededRegistrationOnly:false,registrationMode:"actual-windows-native-picker-and-scan"};
+}
 export function seedDesktopMenu(){
  const f=scope();
- assert.ok(!existsSync(path.join(f.profile,"settings.json")));
+ assert.deepEqual(readdirSync(f.profile),[]);
  const fixture=seedRepoIdentity(path.join(f.root,"home"),f.repo);
  assert.deepEqual(fixture.repos,f.paths);fixture.guard();
- const snapshot=readGit(f);
- const seed=[f.repo,...f.paths].map(p=>({path:p,name:path.basename(p),lastOpenedAt:"2026-01-01T00:00:00.000Z"}));
- // Never preseed the feature under test: alias, review origin or default absent.
- writeFileSync(path.join(f.profile,"settings.json"),JSON.stringify({settings:{recentRepos:seed}}),{flag:"wx"});
- writeFileSync(path.join(f.root,"menu-fixture-before.json"),JSON.stringify({paths:f.paths,snapshot,seededRegistrationOnly:true}),{flag:"wx"});
+ const snapshot=readGit(f),registration=prepareMenuRegistration(f);
+ writeFileSync(path.join(f.root,"menu-fixture-before.json"),JSON.stringify({paths:f.paths,snapshot,...registration}),{flag:"wx"});
+}
+async function registerWindowsMenuFixtures({api,dom,until,click,repo,out,profile,guard,paths,disk,shot}){
+ const proof=await openWindowsFreshRepo({api,dom,until,click,repo,out,profile,guard});
+ assert.equal(proof.registrationMode,"actual-windows-native-picker");
+ await click("css selector",'[data-work-tab="repositories"]');
+ await until(()=>dom("return document.querySelector('[data-work-tab=repositories]')?.getAttribute('aria-selected')==='true'"),"actual Repositories after native picker");
+ const tabs=()=>dom("return [...document.querySelectorAll('[data-work-tab][role=tab]')].map(n=>n.dataset.workTab)");
+ const originalTabs=await tabs();
+ assert.ok(exactMenuPaths(disk().map(x=>x.path),[repo]));
+ const opening=click("xpath","//button[normalize-space(.)='Auto Scan']");opening.catch(()=>{});
+ const result=await promisify(execFile)("powershell.exe",["-NoProfile","-STA","-NonInteractive","-File","scripts/e2e-native-picker-windows.ps1"],{encoding:"utf8",timeout:60000,env:{...process.env,GE_NATIVE_SCAN_PICKER_MODE:"identity"}}).then(x=>({status:0,...x}),e=>({status:e.code,stdout:e.stdout,stderr:e.stderr??e.message}));
+ const log=(result.stdout??"")+(result.stderr??"");writeFileSync(path.join(out,"windows-menu-identity-picker.log"),log);
+ assert.equal(result.status,0,"Exact actual owned identity parent picker failed");
+ assert.match(log,/Verified native dialog HWND \d+ PID \d+/);assert.match(log,/Auto Scan exact native dialog title Choose a folder to scan for Git repositories; selected fixture /);
+ await opening;
+ const dialog='[data-slot="dialog-content"][data-open]';
+ const selectors=["Alpha","Beta","Gamma"].map(x=>dialog+' [role=checkbox][aria-label='+JSON.stringify("CommonRepo · "+x+"/CommonRepo")+']');
+ await until(()=>dom("const d=document.querySelector(arguments[0]);return !!d&&d.innerText.includes('Auto Scan results')&&d.innerText.includes('Available to add: 3')&&arguments[1].every(q=>document.querySelectorAll(q).length===1)",[dialog,selectors]),"actual three exact same-name main identities linked excluded");
+ assert.ok(exactMenuPaths(disk().map(x=>x.path),[repo]));assert.deepEqual(await tabs(),originalTabs);guard();await shot("desktop-menu-windows-exact-scan-preview");
+ await click("xpath","//button[normalize-space(.)='Add all (3)']");
+ await until(()=>exactMenuPaths(disk().map(x=>x.path),[repo,...paths]),"actual three exact persisted main identities");
+ assert.deepEqual(await tabs(),originalTabs);guard();
+ await click("xpath","//button[normalize-space(.)='Done']");
+ guard();await shot("desktop-menu-windows-registered");
+ return {...proof,registrationMode:"actual-windows-native-picker-and-scan",registeredPaths:[repo,...paths],noNewTabsDuringScan:true,linkedExcluded:true};
 }
 export async function runDesktopRepoMenu({api,dom,until,repo,out,record}){
  const f=scope();assert.equal(n(repo),n(f.repo));
@@ -71,9 +107,9 @@ export async function runDesktopRepoMenu({api,dom,until,repo,out,record}){
  const proof=JSON.parse(readFileSync(path.join(out,"frozen-desktop-provenance.json"),"utf8"));
  assert.equal(proof.scenario,scenario);
  const raw=JSON.parse(readFileSync(path.join(f.root,"menu-fixture-before.json"),"utf8"));
- assert.equal(raw.seededRegistrationOnly,true);assert.deepEqual(raw.paths,f.paths);
+ assert.equal(raw.seededRegistrationOnly,process.platform==="darwin");assert.equal(raw.registrationMode,process.platform==="win32"?"actual-windows-native-picker-and-scan":"seeded-macos-registration");assert.deepEqual(raw.paths,f.paths);
  const [a,b,c]=f.paths;
- const guard=()=>{scope();assert.deepEqual(readGit(f),raw.snapshot);assert.equal(fixtureGit(a,"remote","get-url","origin"),"https://forge-a.example.invalid/team/CommonRepo.git");assert.equal(fixtureGit(c,"remote","get-url","origin"),"https://forge-b.example.invalid:8443/team/CommonRepo.git")};
+ const guard=()=>{scope();assert.deepEqual(JSON.parse(readFileSync(path.join(f.root,"menu-fixture-before.json"),"utf8")),raw);assert.deepEqual(readGit(f),raw.snapshot);assert.equal(fixtureGit(a,"remote","get-url","origin"),"https://forge-a.example.invalid/team/CommonRepo.git");assert.equal(fixtureGit(c,"remote","get-url","origin"),"https://forge-b.example.invalid:8443/team/CommonRepo.git")};
  guard();
  const resolved=await api("POST","/execute/async",{script:"const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:14}).then(done,e=>done({error:String(e)}))",args:[]});
  assertExactIsolatedProfile(f.root,f.profile,resolved);
@@ -86,6 +122,11 @@ export async function runDesktopRepoMenu({api,dom,until,repo,out,record}){
  const shot=async(name)=>writeFileSync(path.join(out,name+".png"),decodeScreenshot(await api("GET","/screenshot")));
  await css('[data-work-tab="repositories"]');
  await until(()=>dom("return document.querySelector('[data-work-tab=repositories]')?.getAttribute('aria-selected')==='true'"),"actual Repositories active");
+ if(process.platform==="win32"){
+  const registration=await registerWindowsMenuFixtures({api,dom,until,click,repo,out,profile:f.profile,guard,paths:f.paths,disk,shot});
+  assert.equal(registration.registrationMode,raw.registrationMode);
+  record("GE-REP-006","actual Windows fresh picker and Auto Scan register three exact same-name native menu fixture identities",registration);
+ }
  await until(async()=>exactMenuPaths(await rows(),[f.repo,a,b,c]),"exact four distinct visible repo cards");
  await until(()=>exactMenuPaths(disk().map(x=>x.path),[f.repo,a,b,c]),"exact isolated recent repos");
  assert.ok(disk().every(x=>!x.alias&&!x.reviewDefaultFor));
@@ -97,7 +138,7 @@ export async function runDesktopRepoMenu({api,dom,until,repo,out,record}){
  await action(b,"CommonRepo");await menu("Use as default Review clone");
  await until(()=>exactMenuDefaults(disk(),f.paths,{[n(b)]:sameOrigin,[n(c)]:otherOrigin}),"same-origin transfer only clears prior path");
  guard();await shot("desktop-repo-menu-defaults");
- record("GE-REP-006","actual desktop repository menu default Review clone transfers exact same-origin choice and preserves separate host/port",{a,b,c,sameOrigin,otherOrigin,seededRegistrationOnly:true,providerAccountNotClaimed:true,gitUnchanged:true});
+ record("GE-REP-006","actual desktop repository menu default Review clone transfers exact same-origin choice and preserves separate host/port",{a,b,c,sameOrigin,otherOrigin,seededRegistrationOnly:raw.seededRegistrationOnly,registrationMode:raw.registrationMode,providerAccountNotClaimed:true,gitUnchanged:true});
  await action(b,"CommonRepo");await menu("Reset Review clone to automatic");
  await until(()=>exactMenuDefaults(disk(),f.paths,{[n(c)]:otherOrigin}),"actual reset only exact host A");
  await action(a,"CommonRepo");await menu("Create alias…");
@@ -110,7 +151,7 @@ export async function runDesktopRepoMenu({api,dom,until,repo,out,record}){
  assert.ok(disk().filter(x=>n(x.path)!==n(a)).every(x=>!x.alias));
  assert.ok(exactMenuDefaults(disk(),f.paths,{[n(c)]:otherOrigin}));
  assert.ok(exactMenuPaths(disk().map(x=>x.path),[f.repo,a,b,c]));guard();await shot("desktop-repo-menu-alias");
- record("GE-REP-006","actual desktop alias persists only exact chosen checkout and leaves sibling/default/Git identity unchanged",{a,b,c,alias,seededRegistrationOnly:true,gitUnchanged:true,externalActionsNotClaimed:true});
+ record("GE-REP-006","actual desktop alias persists only exact chosen checkout and leaves sibling/default/Git identity unchanged",{a,b,c,alias,seededRegistrationOnly:raw.seededRegistrationOnly,registrationMode:raw.registrationMode,gitUnchanged:true,externalActionsNotClaimed:true});
 }
 async function runHosted(){
  const f=scope(),out=process.env.GE_E2E_OUTPUT_DIR;

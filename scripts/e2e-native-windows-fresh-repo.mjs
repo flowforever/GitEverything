@@ -4,9 +4,40 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
-import {existsSync,readFileSync,writeFileSync} from "node:fs";
+import {existsSync,readFileSync,writeFileSync,realpathSync,lstatSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import {normalizeFixturePath,decodeScreenshot} from "./e2e-native-app-preferences-winmac.mjs";
 const norm=p=>normalizeFixturePath(p,"win32");
+// Canonicalize only the exact DOS-drive form emitted by Windows Rust
+// canonicalize; never accept UNC, GLOBALROOT, device paths or traversal.
+export function canonicalLocalWindowsPath(value){
+ if(typeof value!=="string"||value.includes("\0")||/[\r\n]/.test(value))return null;
+ let p=value.replaceAll("/","\\");
+ if(p.startsWith("\\\\?\\"))p=p.slice(4);
+ if(!/^[A-Za-z]:\\/.test(p)||p.slice(3).split("\\").some(x=>x==="."||x===".."||/[<>:"|?*]/.test(x)))return null;
+ return path.win32.normalize(p).replace(/\\+$/,"").toLowerCase();
+}
+export function exactWindowsProfileMarker(raw,expected){
+ const prefix="GE_NATIVE_RUNTIME_PROFILE_APPLIED=";
+ const lines=String(raw).split(/\r?\n/).filter(x=>x.startsWith(prefix));
+ if(lines.length!==1)return null;
+ const emitted=lines[0].slice(prefix.length),actual=canonicalLocalWindowsPath(emitted),want=canonicalLocalWindowsPath(expected);
+ if(!actual||!want||actual!==want)return null;
+ return {emitted,canonicalPath:actual,canonicalExpected:want};
+}
+function verifyProfileMarkerFile(log){
+ assert.equal(process.platform,"win32");assert.equal(process.env.GITHUB_ACTIONS,"true");assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
+ assert.equal(process.env.GE_FROZEN_DESKTOP_RUNTIME,"1");assert.equal(process.env.GE_FROZEN_DESKTOP_SCENARIO,"desktop-repo-ingress");
+ const root=realpathSync(process.env.GE_NATIVE_DIR),profile=process.env.GE_NATIVE_PROFILE,out=process.env.GE_E2E_OUTPUT_DIR;
+ assert.equal(canonicalLocalWindowsPath(path.dirname(root)),canonicalLocalWindowsPath(realpathSync(process.env.RUNNER_TEMP)));
+ assert.equal(canonicalLocalWindowsPath(profile),canonicalLocalWindowsPath(path.join(root,"profile")));
+ assert.equal(canonicalLocalWindowsPath(log),canonicalLocalWindowsPath(path.join(out,"app-fresh-err.log")));
+ const stat=lstatSync(log);assert.ok(stat.isFile()&&!stat.isSymbolicLink());
+ const proof=exactWindowsProfileMarker(readFileSync(log,"utf8"),profile);assert.ok(proof,"Runtime profile marker does not identify exact fixture");
+ for(const p of [profile,proof.emitted]){const st=lstatSync(p);assert.ok(st.isDirectory()&&!st.isSymbolicLink());assert.equal(canonicalLocalWindowsPath(realpathSync(p)),proof.canonicalExpected)}
+ writeFileSync(path.join(out,"runtime-profile-marker-proof.json"),JSON.stringify({...proof,realpathMatched:true},null,2)+"\n");
+}
+
 export function exactFreshWindowsRepository(s,repo){
  const tab=JSON.stringify(["repository",norm(repo)]);
  return s?.active?.length===1&&s.active[0]===tab&&s?.repoTabs===1&&s?.rows?.length===1&&s.rows[0]==="unstaged:e2e-file.txt";
@@ -40,3 +71,5 @@ export async function openWindowsFreshRepo({api,dom,until,click,repo,out,profile
  guard();writeFileSync(path.join(out,"windows-fresh-repository-after.png"),decodeScreenshot(await api("GET","/screenshot")));
  return {registrationMode:"actual-windows-native-picker",seededRegistrationOnly:false,selectedCheckout:repo,gitUnchanged:true};
 }
+
+if(process.argv[1]&&path.resolve(process.argv[1])===path.resolve(fileURLToPath(import.meta.url))){assert.equal(process.argv[2],"verify-profile-marker");verifyProfileMarkerFile(process.argv[3]);}

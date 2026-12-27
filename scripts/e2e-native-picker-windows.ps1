@@ -11,7 +11,9 @@ if ($mode -cnotin @('valid','invalid','cancel')) { throw 'Unknown fixture picker
 $scanMode = $env:GE_NATIVE_SCAN_PICKER_MODE
 $dialogTitle = 'Open repository'
 if ($scanMode) {
-  if ($env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-ingress' -or $scanMode -cnotin @('cancel','select','rescan') -or $env:GE_NATIVE_PICKER_GAP_MODE) { throw 'Invalid frozen Auto Scan picker scope' }
+  $ordinaryScan = $env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-ingress' -and $scanMode -cin @('cancel','select','rescan')
+  $identityScan = $env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-menu' -and $scanMode -ceq 'identity'
+  if ($env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or (!($ordinaryScan) -and !($identityScan)) -or $env:GE_NATIVE_PICKER_GAP_MODE) { throw 'Invalid frozen Auto Scan picker scope' }
   $dialogTitle = 'Choose a folder to scan for Git repositories'
   $mode = if ($scanMode -ceq 'cancel') { 'cancel' } else { 'valid' }
 }
@@ -20,11 +22,28 @@ $chosen = $expected
 if ($scanMode) {
   $prefix = 'native-scan-picker-' + $scanMode
   $chosen = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureScanParent'))
-  foreach ($candidate in @($chosen, (Join-Path $chosen 'FixtureScanAlpha'),(Join-Path $chosen 'FixtureScanAlpha\FixtureScanNested'),(Join-Path $chosen 'FixtureScanLinked'),(Join-Path $chosen 'FixtureScanBare.git'),(Join-Path $chosen 'FixtureNotRepo'))) {
+  if ($identityScan) {
+    $children = @('Alpha','Beta','Gamma','LinkedAlpha')
+    $dirs = @($chosen)
+    foreach ($name in @('Alpha','Beta','Gamma')) {
+      $dirs += (Join-Path $chosen $name)
+      $dirs += (Join-Path (Join-Path $chosen $name) 'CommonRepo')
+      $dirs += (Join-Path (Join-Path (Join-Path $chosen $name) 'CommonRepo') '.git')
+    }
+    $linked = Join-Path $chosen 'LinkedAlpha'
+    $dirs += $linked
+    $gitFile = Get-Item -LiteralPath (Join-Path $linked '.git')
+    if ($gitFile.PSIsContainer -or ($gitFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Invalid linked identity fixture'}
+  } else {
+    $children = @('FixtureScanAlpha','FixtureScanLinked','FixtureScanBare.git','FixtureNotRepo')
+    $dirs = @($chosen, (Join-Path $chosen 'FixtureScanAlpha'),(Join-Path $chosen 'FixtureScanAlpha\FixtureScanNested'),(Join-Path $chosen 'FixtureScanLinked'),(Join-Path $chosen 'FixtureScanBare.git'),(Join-Path $chosen 'FixtureNotRepo'))
+  }
+  foreach ($candidate in $dirs) {
     $item = Get-Item -LiteralPath $candidate
     if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid exact Auto Scan seed' }
   }
-  if ((Get-ChildItem -LiteralPath $chosen -Force).Count -ne 4 -or (Test-Path -LiteralPath (Join-Path $chosen '.git'))) { throw 'Unexpected Auto Scan root items' }
+  $actualChildren = @(Get-ChildItem -LiteralPath $chosen -Force | ForEach-Object Name | Sort-Object)
+  if (($actualChildren -join '|') -cne (($children | Sort-Object) -join '|') -or (Test-Path -LiteralPath (Join-Path $chosen '.git'))) { throw 'Unexpected Auto Scan root items' }
 }
 if ($mode -eq 'invalid') {
   $chosen = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureNonRepository'))

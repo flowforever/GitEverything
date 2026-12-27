@@ -1,4 +1,6 @@
-// Separate actual Windows native ingress/restart/scan scenario. No product
+// Single-launch actual Windows native ingress/scan. Frozen instrumentation
+// explicitly requires empty AppData and WebView2 at launch; restart is not
+// supported by this binary. Do not credit APP001 beyond fresh picker. No product
 // source change, no stage/commit rerun, no seeded recentRepos, no formal credit.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -14,6 +16,7 @@ import {assertPickerCloneIsolation} from "./e2e-native-windows-picker-clone.mjs"
 import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 import {sourceIdentity} from "./e2e-source-identity.mjs";
 import {decodeScreenshot,assertExactIsolatedProfile} from "./e2e-native-app-preferences-winmac.mjs";
+import {openWindowsFreshRepo,canonicalLocalWindowsPath} from "./e2e-native-windows-fresh-repo.mjs";
 
 export const norm=(p)=>p.replaceAll("\\","/").toLowerCase().replace(/\/+$/,"");
 export function exactPathSet(actual,expected) {
@@ -46,25 +49,6 @@ export function exactRepoAndRow(s,repo) {
   const tab=JSON.stringify(["repository",norm(repo)]);
   return s?.selected?.length===1 && s.selected[0]===tab && s.repoTabs===1 &&
     s?.rows?.length===1 && s.rows[0]==="unstaged:e2e-file.txt";
-}
-export function verifyCloseProof(close,previous){
-  assert.equal(close.pid,previous.pid);assert.ok(Number.isSafeInteger(close.hwnd)&&close.hwnd>0);
-  assert.equal(close.operation,"native CloseMainWindow (WM_CLOSE)");
-  assert.equal(close.graceful,true);assert.equal(close.exitCode,0);
-  assert.equal(close.remainingProcessCount,0);assert.equal(close.remainingListenerCount,0);
-}
-export function validateRestartBoundary(previous,current) {
-  assert.equal(previous.schemaVersion,1); assert.equal(previous.phase,"before");
-  assert.equal(previous.outcome,"subchecks-passed");
-  assert.equal(previous.sourceSha,current.sourceSha);assert.equal(previous.sourceTree,current.sourceTree);
-  assert.equal(previous.githubRunId,current.githubRunId);
-  assert.equal(previous.attempt,current.attempt);
-  assert.equal(previous.profile,current.profile);
-  assert.equal(previous.binarySha256,current.binarySha256);
-  assert.notEqual(previous.pid,current.pid);
-  assert.equal(previous.checks.filter(x=>x.name==="fresh actual native picker registers exact checkout").length,1);
-  assert.equal(previous.checks.filter(x=>x.name==="actual close-to-tray off persisted before native close").length,1);
-  assert.deepEqual(previous.git,current.git);
 }
 const fetchWD=async(method,endpoint,body)=>{
   const r=await fetch("http://127.0.0.1:4444"+endpoint,{method,headers:{"content-type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});
@@ -130,9 +114,10 @@ async function scan({api,dom,until,repo,out,record,root,paths,baseGuard}){
   assert.ok(exactPathSet(paths(),[repo,f.first,f.nested]));assert.deepEqual(await tabs(),initialTabs);guard();
   await screenshot(api,out,"ingress-scan-no-duplicates");
   record("GE-REP-002","actual Windows Auto Scan remaining batch and duplicate rescan preserve linked/bare/nonGit and original tabs",{paths:[f.first,f.nested],noDuplicates:true,noGitWrites:true,noNewTabs:true});
+  await text("Done");guard();
 }
 async function run(phase){
-  assert.ok(["before","after"].includes(phase));
+  assert.equal(phase,"fresh","Historical Windows binary cannot restart a nonempty profile");
   const root=assertIngressRuntime(),repo=process.env.GE_NATIVE_REPO,profile=process.env.GE_NATIVE_PROFILE,out=process.env.GE_E2E_OUTPUT_DIR;
   const identity=sourceIdentity();
   const instrumentation=JSON.parse(readFileSync(path.join(out,"test-instrumentation.json"),"utf8"));
@@ -144,10 +129,12 @@ async function run(phase){
   assert.equal(norm(runtime.profile),norm(profile));
   assert.equal(runtime.listener,"127.0.0.1:4444");
   assert.equal(runtime.sha256,provenance.historicalBuild.binarySha256);
+  const marker=JSON.parse(readFileSync(path.join(out,"runtime-profile-marker-proof.json"),"utf8"));
+  assert.equal(marker.realpathMatched,true);assert.equal(marker.canonicalPath,canonicalLocalWindowsPath(profile));assert.equal(marker.canonicalExpected,marker.canonicalPath);
   const initial=fixtureSnapshot(repo,"e2e-file.txt");
   assert.equal(initial.branch,"main");assert.equal(initial.status," M e2e-file.txt");assert.equal(initial.bytes,"base\nchanged\n");
   const guard=()=>{assertIngressRuntime();assert.deepEqual(fixtureSnapshot(repo,"e2e-file.txt"),initial)};
-  const report={schemaVersion:1,platform:"windows",phase,layer:"native",scope:"historical instrumented Windows GUI, candidate-only, no signed or physical claim",sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,githubRunId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,profile,pid:runtime.pid,binarySha256:runtime.sha256,git:initial,historicalBuildSource:hist,checks:[]};
+  const report={schemaVersion:1,platform:"windows",phase,layer:"native",scope:"historical instrumented Windows GUI fresh picker and Auto Scan only; restart not supported by frozen producer; no signed or physical claim",restartNotClaimed:true,sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,githubRunId:process.env.GITHUB_RUN_ID,attempt:process.env.GITHUB_RUN_ATTEMPT,profile,pid:runtime.pid,binarySha256:runtime.sha256,git:initial,historicalBuildSource:hist,checks:[]};
   const record=(id,name,details)=>report.checks.push({id,name,details,result:"passed"});
   let session;
   try{
@@ -163,44 +150,10 @@ async function run(phase){
     const paths=()=>disk().recentRepos.map(x=>x.path);
     const click=createNativeClick({api,dom,until,guard,label:"desktop repository ingress"});
     const css=s=>click("css selector",s);
-    const selected=()=>dom("return [...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(n=>n.getClientRects().length>0).map(n=>n.dataset.workTab)");
-    const state=()=>dom("return {selected:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(n=>n.getClientRects().length>0).map(n=>n.dataset.workTab),repoTabs:[...document.querySelectorAll('[data-work-tab][role=tab]')].filter(n=>n.dataset.workTab===arguments[0]&&n.getClientRects().length>0).length,rows:[...document.querySelectorAll('[data-row]')].filter(n=>n.getClientRects().length>0&&n.getAttribute('data-row').startsWith('unstaged:')).map(n=>n.getAttribute('data-row'))}",[JSON.stringify(["repository",norm(repo)])]);
     await css('[data-work-tab="repositories"]');
-    await until(()=>dom("return Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Open repository'&&!b.disabled)"),"Welcome/Repositories visible");
-    if(phase==="before"){
-      assert.equal(await dom("return document.querySelectorAll('[data-repo-path]').length"),0);
-      await screenshot(api,out,"ingress-fresh");
-      await picker({click,out,mode:"valid"});
-      await until(async()=>exactRepoAndRow(await state(),repo),"actual exact checkout opened");
-      await until(()=>exactPathSet(paths(),[repo]),"actual registration persisted");
-      guard();await screenshot(api,out,"ingress-before");
-      record("GE-APP-001","fresh actual native picker registers exact checkout",{emptyRepoList:true,exactPath:repo,selected:true,gitUnchanged:true});
-      await css('[data-work-tab="repositories"]');
-      await css('button[aria-label="More repository actions"]');
-      await click("xpath","//*[@role='menuitem' and normalize-space(.)='Settings']");
-      await until(async()=>JSON.stringify(await selected())===JSON.stringify(["settings"]),"Settings entered");
-      await css('nav[aria-label="Settings sections"] button[data-rail-item="general"]');
-      assert.equal(disk().closeToTray,true);
-      await click("xpath","//label[normalize-space(.)='Keep running in the tray when the window is closed']");
-      await click("xpath","//button[normalize-space(.)='Save changes']");
-      await until(()=>disk().closeToTray===false,"actual preference persisted");
-      await until(()=>dom("return ![...document.querySelectorAll('button')].some(n=>n.textContent.trim()==='Save changes'&&n.getClientRects().length>0)"),"save footer retired");
-      guard();await screenshot(api,out,"ingress-pre-close");
-      record("GE-APP-001","actual close-to-tray off persisted before native close",{closeToTray:false,registrationExact:true});
-    }else{
-      const previous=JSON.parse(readFileSync(path.join(out,"ingress-before.json"),"utf8"));
-      validateRestartBoundary(previous,report);
-      const close=JSON.parse(readFileSync(path.join(out,"ingress-native-close.json"),"utf8"));
-      verifyCloseProof(close,previous);
-      assert.equal(disk().closeToTray,false);assert.ok(exactPathSet(paths(),[repo]));
-      const row=await until(async()=>{const r=await dom("return [...document.querySelectorAll('[data-repo-path]')].filter(n=>n.getClientRects().length>0).map(n=>n.dataset.repoPath)");return exactPathSet(r,[repo])&&r},"durable repository row");
-      assert.ok(exactPathSet(row,[repo]));
-      await css("[data-repo-path="+JSON.stringify(row[0])+"] [role=option]");
-      await until(async()=>exactRepoAndRow(await state(),repo),"actual reopened exact durable checkout");
-      guard();await screenshot(api,out,"ingress-restarted");
-      record("GE-APP-001","actual native normal close and new process reopen same profile and exact durable checkout",{previousPid:previous.pid,newPid:runtime.pid,closeProof:close,registeredPath:repo,gitUnchanged:true,uniqueProcess:true});
-      await scan({api,dom,until,repo,out,record,root,paths,baseGuard:guard});
-    }
+    const proof=await openWindowsFreshRepo({api,dom,until,click,repo,out,profile,guard});
+    record("GE-APP-001","fresh actual native picker registers exact checkout; restart not claimed",{...proof,restartNotClaimed:true});
+    await scan({api,dom,until,repo,out,record,root,paths,baseGuard:guard});
     guard();report.outcome="subchecks-passed";
   }catch(e){report.outcome="failed";report.error=String(e.message);process.exitCode=1;console.error(e);if(session){try{await screenshot((m,e,b)=>fetchWD(m,"/session/"+session+e,b),out,"ingress-"+phase+"-failure")}catch{}}}
   finally{if(session)await fetchWD("DELETE","/session/"+session).catch(()=>{});writeFileSync(path.join(out,"ingress-"+phase+".json"),JSON.stringify(report,null,2)+"\n")}

@@ -1,4 +1,4 @@
-# Fresh actual Windows native profile/picker/restart + Auto Scan: no repeated
+# Fresh actual Windows native profile/picker + Auto Scan only: no restart, no repeated
 # core Git mutation or historical binary compile. Run only after authenticated
 # frozen desktop producer fetch (new exact current test source binding).
 $ErrorActionPreference='Stop'
@@ -21,7 +21,7 @@ function Git-Fixture([string[]]$Arguments) {
   if ($LASTEXITCODE -ne 0) {throw 'Git fixture seed failed'}
 }
 function Launch([string]$Phase) {
-  if ($Phase -cnotin @('before','after') -or @(Owned-Process).Count -ne 0 -or @(Fixture-Listeners).Count -ne 0) {throw 'Preexisting app process/listener'}
+  if ($Phase -cne 'fresh' -or @(Owned-Process).Count -ne 0 -or @(Fixture-Listeners).Count -ne 0) {throw 'Preexisting app process/listener'}
   $script:app=Start-Process -FilePath $env:GE_NATIVE_BIN -PassThru -RedirectStandardOutput (Join-Path $env:GE_E2E_OUTPUT_DIR "app-$Phase-out.log") -RedirectStandardError (Join-Path $env:GE_E2E_OUTPUT_DIR "app-$Phase-err.log")
   $deadline=(Get-Date).AddSeconds(50)
   do {
@@ -32,28 +32,13 @@ function Launch([string]$Phase) {
   } while ((Get-Date) -lt $deadline)
   $owned=@(Owned-Process)
   if ($listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $app.Id -or $listeners[0].LocalAddress -ne '127.0.0.1' -or $owned.Count -ne 1 -or $owned[0].Id -ne $app.Id) {throw 'Actual unique fixture process/loopback ownership mismatch'}
-  $marker=@(Select-String -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR "app-$Phase-err.log") -Pattern '^GE_NATIVE_RUNTIME_PROFILE_APPLIED=')
-  if ($marker.Count -ne 1 -or $marker[0].Line -cne ('GE_NATIVE_RUNTIME_PROFILE_APPLIED='+$env:GE_NATIVE_PROFILE)) {throw 'Runtime profile mismatch'}
+  node scripts/e2e-native-windows-fresh-repo.mjs verify-profile-marker (Join-Path $env:GE_E2E_OUTPUT_DIR "app-$Phase-err.log")
+  if ($LASTEXITCODE -ne 0) {throw 'Exact runtime canonical profile marker mismatch'}
   $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:GE_NATIVE_BIN).Hash.ToLowerInvariant()
   $proof=Get-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR 'frozen-desktop-provenance.json') -Raw | ConvertFrom-Json
   if ($proof.historicalBuild.binarySha256 -cne $hash) {throw 'Binary pin mismatch'}
   $env:GE_NATIVE_PID=[string]$app.Id
   @{pid=$app.Id;path=$env:GE_NATIVE_BIN;profile=$env:GE_NATIVE_PROFILE;sha256=$hash;listener='127.0.0.1:4444'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR "runtime-identity-$Phase.json") -Encoding utf8NoBOM
-}
-function Close-OwnedWindow {
-  $owned=@(Owned-Process)
-  if ($null -eq $app -or $app.HasExited -or $owned.Count -ne 1 -or $owned[0].Id -ne $app.Id -or $owned[0].Path -ine $env:GE_NATIVE_BIN) {throw 'Not exact current app'}
-  $app.Refresh()
-  $handle=$app.MainWindowHandle
-  if ($handle -eq [IntPtr]::Zero -or $app.MainWindowTitle -notlike '*GitEverything*') {throw 'No exact native app main window'}
-  $pidBefore=$app.Id
-  # Process.CloseMainWindow sends the native WM_CLOSE; never force-kill an app
-  # and call that normal shutdown. Independently require actual successful exit.
-  if (!$app.CloseMainWindow()) {throw 'Exact native window refused normal close'}
-  if (!$app.WaitForExit(30000) -or $app.ExitCode -ne 0) {throw 'Native close did not exit normally'}
-  if (@(Owned-Process).Count -ne 0 -or @(Fixture-Listeners).Count -ne 0) {throw 'Process/window/listener survived close'}
-  @{pid=$pidBefore;hwnd=$handle.ToInt64();operation='native CloseMainWindow (WM_CLOSE)';graceful=$true;exitCode=$app.ExitCode;remainingProcessCount=0;remainingListenerCount=0} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR 'ingress-native-close.json') -Encoding utf8NoBOM
-  $script:app=$null
 }
 try {
   New-Item -ItemType Directory -Path $env:GE_NATIVE_REPO,$env:GE_NATIVE_PROFILE -Force | Out-Null
@@ -80,16 +65,13 @@ try {
   Git-Fixture @('add','e2e-file.txt')
   Git-Fixture @('commit','-m','fixture baseline')
   [IO.File]::AppendAllText((Join-Path $env:GE_NATIVE_REPO 'e2e-file.txt'),"changed`n",[Text.UTF8Encoding]::new($false))
-  if (Test-Path -LiteralPath (Join-Path $env:GE_NATIVE_PROFILE 'settings.json')) {throw 'Not fresh profile'}
-  Launch before
-  node scripts/e2e-native-desktop-repo-ingress.mjs before
-  if ($LASTEXITCODE -ne 0) {throw 'Actual fresh user picker/close preference failed'}
-  Close-OwnedWindow
-  Launch after
-  node scripts/e2e-native-desktop-repo-ingress.mjs after
-  if ($LASTEXITCODE -ne 0) {throw 'Actual restart/Auto Scan failed'}
+  if (@(Get-ChildItem -LiteralPath $env:GE_NATIVE_PROFILE -Force).Count -ne 0) {throw 'Frozen producer requires completely empty profile'}
+  if (Test-Path -LiteralPath $env:WEBVIEW2_USER_DATA_FOLDER) {throw 'Frozen producer requires new WebView2 data folder'}
+  Launch fresh
+  node scripts/e2e-native-desktop-repo-ingress.mjs fresh
+  if ($LASTEXITCODE -ne 0) {throw 'Actual fresh user picker/Auto Scan failed'}
 } finally {
-  # Failure cleanup of only the independently matched fixture application.
+  # Cleanup of only independently matched fixture application; this is NOT a normal close/restart assertion.
   if ($null -ne $app -and !$app.HasExited) {
     if ((Get-Process -Id $app.Id).Path -ine $env:GE_NATIVE_BIN) {throw 'Refusing foreign process cleanup'}
     Stop-Process -Id $app.Id -Force; $app.WaitForExit(10000) | Out-Null

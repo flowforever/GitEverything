@@ -15,3 +15,21 @@ test("native exact menu same basename distinct checkout paths never alias siblin
   assert.equal(exactMenuDefaults(wrong,[a,b,c],{[n(b)]:sameOrigin,[n(c)]:otherOrigin}),false);
  }
 });
+import os from "node:os";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
+import {prepareMenuRegistration} from "./e2e-native-desktop-repo-menu.mjs";
+test("Windows frozen menu preparation leaves completely empty profile; Mac registration only; no alias/default/origin preseed",()=>{
+ const root=realpathSync(mkdtempSync(path.join(os.tmpdir(),"ge-menu-registration-")));
+ try{const win=path.join(root,"win"),mac=path.join(root,"mac"),repo=path.join(root,"FixtureCheckout"),paths=menuFixturePaths(root);mkdirSync(win);mkdirSync(mac);
+ assert.deepEqual(prepareMenuRegistration({profile:win,repo,paths,platform:"win32"}),{seededRegistrationOnly:false,registrationMode:"actual-windows-native-picker-and-scan"});assert.deepEqual(readdirSync(win),[]);
+ assert.deepEqual(prepareMenuRegistration({profile:mac,repo,paths,platform:"darwin"}),{seededRegistrationOnly:true,registrationMode:"seeded-macos-registration"});
+ const rows=JSON.parse(readFileSync(path.join(mac,"settings.json"),"utf8")).settings.recentRepos;assert.deepEqual(rows.map(x=>x.path),[repo,...paths]);assert.ok(rows.every(x=>!x.alias&&!x.reviewOrigin&&!x.reviewDefaultFor));
+ writeFileSync(path.join(win,"unrelated"),"not empty");assert.throws(()=>prepareMenuRegistration({profile:win,repo,paths,platform:"win32"}));
+ }finally{rmSync(root,{recursive:true,force:true})}
+});
+test("Windows identity scan mode limited to exact menu scenario, fixed native root with three main identities and linked negative",()=>{
+ const ps=readFileSync(new URL("./e2e-native-picker-windows.ps1",import.meta.url),"utf8");
+ for(const needle of ["$env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-repo-menu' -and $scanMode -ceq 'identity'","$children = @('Alpha','Beta','Gamma','LinkedAlpha')","$gitFile = Get-Item","Unexpected Auto Scan root items","ReadFolderText","IsExactChild(dialog,button,pid,1"])assert.ok(ps.includes(needle),needle);
+ const module=readFileSync(new URL("./e2e-native-desktop-repo-menu.mjs",import.meta.url),"utf8");
+ for(const needle of ["openWindowsFreshRepo",'GE_NATIVE_SCAN_PICKER_MODE:"identity"',"Available to add: 3","Add all (3)","exactMenuPaths(disk().map(x=>x.path),[repo,...paths])","assert.deepEqual(await tabs(),originalTabs)"])assert.ok(module.includes(needle),needle);
+});

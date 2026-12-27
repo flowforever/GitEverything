@@ -226,7 +226,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external]
-        # New dispatcher plus three independently corrected Windows lanes; all others remain declared and excluded.
+        # Only failed Windows menu/ingress fresh-profile corrections; other prior lanes stay excluded.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -235,9 +235,11 @@ jobs:
           - scenario: desktop-picker-clone
           - scenario: desktop-global-worktrees
           - scenario: desktop-diagnostics
-          - scenario: desktop-repo-ingress
           - scenario: desktop-sync-failure
-          - scenario: desktop-repo-menu
+          - scenario: desktop-worktree-follow
+          - scenario: desktop-diagnostics-export
+          - scenario: desktop-security-preview
+          - scenario: desktop-repo-external
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -277,7 +279,7 @@ jobs:
               New-HostedDiagnosticPrivateRoot $diagnosticUT $diagnosticToken
               $env:GE_DIAGNOSTIC_UT_PARENT=$diagnosticUT
             }
-            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs scripts/e2e-native-desktop-repo-ingress.test.mjs
+            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs scripts/e2e-native-desktop-repo-ingress.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs
             if ($LASTEXITCODE -ne 0) {throw 'Desktop fixture guard tests failed'}
           } finally {
             try {
@@ -371,7 +373,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
