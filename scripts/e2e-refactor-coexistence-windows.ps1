@@ -64,6 +64,31 @@ function Owners($p){
  if($web.Count -eq 0){throw 'Missing actual owned WebView2 after bounded startup wait'}
  return $ids
 }
+function Wait-Rendered($p,[string]$exe,[string]$title,[string]$role){
+ # #86 native titles and WebView2 children existed, but both actual first
+ # screenshots were entirely white. Require a real exact visible application
+ # control from the owned tree before any baseline is captured.
+ $deadline=(Get-Date).AddSeconds(45);$ids=Owners $p
+ do {
+  $h=Actual-Window $p $exe $title $true
+  $top=[Windows.Automation.AutomationElement]::FromHandle($h)
+  $cond=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),'Repositories'
+  $matches=@();$desktop=[Windows.Forms.SystemInformation]::VirtualScreen;$window=$top.Current.BoundingRectangle
+  foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$cond)){
+   try{$c=$e.Current;$b=$c.BoundingRectangle
+    if($c.Name -ceq 'Repositories' -and !$c.IsOffscreen -and $c.ProcessId -in $ids -and $b.Width -gt 0 -and $b.Height -gt 0 -and $b.Left -ge $desktop.Left -and $b.Top -ge $desktop.Top -and $b.Right -le $desktop.Right -and $b.Bottom -le $desktop.Bottom -and $b.Left -ge $window.Left -and $b.Top -ge $window.Top -and $b.Right -le $window.Right -and $b.Bottom -le $window.Bottom){$matches+=,$e}
+   }catch [Windows.Automation.ElementNotAvailableException]{continue}
+  }
+  if($matches.Count -eq 1){
+   $c=$matches[0].Current;$b=$c.BoundingRectangle;$null=Actual-Window $p $exe $title $true
+   @{time=(Get-Date).ToString('o');appPid=$p.Id;appPath=$exe;hwnd=$h.ToInt64();uiaPid=$c.ProcessId;control=$c.Name;role=$c.ControlType.ProgrammaticName;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ("rendered-"+$role+".json")) -Encoding utf8NoBOM
+   Capture ("rendered-"+$role);return
+  }
+  # WebView child startup may create further renderer processes.
+  $ids=Owners $p;Start-Sleep -Milliseconds 500
+ }while((Get-Date)-lt$deadline)
+ Capture ("not-rendered-"+$role);throw "Exact rendered Repositories unavailable: $role"
+}
 function Click-Exact($p,[string]$label){
  $end=(Get-Date).AddSeconds(25)
  do {$h=Actual-Window $p $pbin 'GitEverything Refactor Preview' $true;$ids=Owners $p;$top=[Windows.Automation.AutomationElement]::FromHandle($h);$condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$label
@@ -112,14 +137,14 @@ try {
  $stableRegistry=@(Registry-Record $stable "GitDesktop Flowforever" "0.15.111");if($stableRegistry.Count -ne 1){throw 'Exact stable uninstall registration missing/ambiguous'}
  $registryBefore=Shared-Registry;$registryBefore|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'stable-registry-before.json') -Encoding utf8NoBOM
  $stableRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'stable-uninstall-before.json') -Encoding utf8NoBOM
- $sp=Start-Process -FilePath $sbin -PassThru;$sw=Activate $sp $sbin 'GitEverything';Capture stable-first-window;$null=Owners $sp;$null=Actual-Window $sp $sbin 'GitEverything';Start-Sleep -Seconds 3;Capture stable-initial
+ $sp=Start-Process -FilePath $sbin -PassThru;$sw=Activate $sp $sbin 'GitEverything';Capture stable-first-window;$null=Owners $sp;$null=Actual-Window $sp $sbin 'GitEverything';Wait-Rendered $sp $sbin 'GitEverything' stable;Fixture-Profile 'wait-stable-quiescence';$null=Actual-Window $sp $sbin 'GitEverything';Capture stable-initial
  Fixture-Profile 'snapshot' @('stable-running','light');Fixture-Profile 'registrations' @('before')
  # Stable stays running throughout preview installation, restart and uninstall.
  Run-Installer $pa @('/S',('/D='+$preview))
  if(!(Test-Path -LiteralPath $pbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $preview 'uninstall.exe'))){throw 'Preview actual install missing'}
  $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1");if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
- $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true
+ $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview
  if($sp.Id -eq $pp.Id -or $sw -eq $pw){throw 'Application instances/windows collapsed'}
  Fixture-Profile 'snapshot' @('both-running','light');Capture preview-initial
  $null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;[Windows.Forms.SendKeys]::SendWait('^,')
