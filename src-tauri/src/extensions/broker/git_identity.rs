@@ -114,7 +114,7 @@ fn directory_id(file: &File) -> BrokerResult<DirectoryId> {
     Ok(id)
 }
 #[cfg(windows)]
-pub(super) fn check_handle_path(file: &File, path: &Path) -> BrokerResult<()> {
+fn check_handle_path(file: &File, path: &Path) -> BrokerResult<()> {
     use std::{ffi::OsString, os::windows::{ffi::OsStringExt, io::AsRawHandle}};
     use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
     let mut buffer = vec![0_u16; 32768];
@@ -176,8 +176,6 @@ impl ExactDirectory {
         Ok(result)
     }
     pub(super) fn path(&self) -> &Path { &self.path }
-    #[cfg(unix)]
-    pub(super) fn held_file(&self) -> &File { &self.held }
     pub(super) fn verify(&self) -> BrokerResult<()> {
         if canonical_directory(&self.path)? != self.path || directory_id(&self.held)? != self.id {
             return Err(stale());

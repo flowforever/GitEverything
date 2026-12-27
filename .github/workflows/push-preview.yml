@@ -29,8 +29,8 @@ concurrency:
 
 jobs:
   bundle:
-    needs: [refactor-guards]
-    if: ${{ !cancelled() && (github.ref != 'refs/heads/experiment/plugin-refactor-preview' || needs.refactor-guards.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true) }}
+    needs: [refactor-guards, refactor-native-guards]
+    if: ${{ !cancelled() && (github.ref != 'refs/heads/experiment/plugin-refactor-preview' || (needs.refactor-guards.result == 'success' && needs.refactor-native-guards.result == 'success')) && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true) }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -164,7 +164,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Exact reviewed preview scope
         run: node .github/scripts/refactor-preview-v2-scope.mjs verify
       - uses: pnpm/action-setup@v6.1.1
@@ -172,15 +172,6 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          save-if: false
-      - name: Linux Rust test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
       - run: pnpm install --frozen-lockfile
       - name: Exact source SDK and preview isolation guards
         run: |
@@ -190,9 +181,52 @@ jobs:
         run: pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/agent-harness-preview.test.ts src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts src/test/repository-checkout-tools.test.tsx
       - name: Full TypeScript check (no app package)
         run: pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-      - name: Native registry and package lifecycle tests (no app package)
-        run: |
-          mkdir -p dist && echo '<!doctype html>' > dist/index.html
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib extensions::
       - name: Verify source is still exact after scoped checks
         run: node .github/scripts/refactor-preview-v2-scope.mjs verify
+
+  refactor-native-guards:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only != true
+    name: Refactor preview native registry and package tests (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Exact reviewed preview scope
+        run: node .github/scripts/refactor-preview-v2-scope.mjs verify
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Linux Rust test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: All retained native extension tests on this actual platform (no app package)
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          mkdir -p dist && echo '<!doctype html>' > dist/index.html
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib extensions:: 2>&1 | tee "$RUNNER_TEMP/refactor-preview-native-tests.log"
+          node .github/scripts/refactor-preview-v2-scope.mjs native-log
+      - name: Preserve actual native guard log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Refactor-Preview-Native-Guards-${{ matrix.platform }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/refactor-preview-native-tests.log
+          if-no-files-found: warn
+          retention-days: 14

@@ -24,7 +24,7 @@ type Result<T> = std::result::Result<T, RunError>;
 pub(crate) struct RunHandle { registry: Uuid, sequence: u64, nonce: Uuid }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Provider { Codex, Claude, OpenCode, Pi, Python }
+pub(crate) enum Provider { Codex, Claude }
 
 /// Immutable trusted Core labels, NOT stable OS-file identity proof.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,20 +92,11 @@ impl RunRegistry {
         consent: bool) -> Result<Registration<'_>> {
         self.register_with_nonce(binding, controls, lifetime, consent, Uuid::new_v4())
     }
-    /// Host-only passive generation. No native control may be approved.
-    pub(super) fn register_passive(&self,binding:RunBinding,lifetime:Duration,consent:bool)->Result<Registration<'_>>{
-        self.register_inner(binding,Controls{cancel:false,steer:false},lifetime,consent,Uuid::new_v4(),true)
-    }
     // Private nonce parameter permits deterministic forced collision tests.
     fn register_with_nonce(&self, binding: RunBinding, controls: Controls, lifetime: Duration,
         consent: bool, nonce: Uuid) -> Result<Registration<'_>> {
-        self.register_inner(binding,controls,lifetime,consent,nonce,false)
-    }
-    fn register_inner(&self,binding:RunBinding,controls:Controls,lifetime:Duration,consent:bool,nonce:Uuid,passive:bool)->Result<Registration<'_>>{
         if !consent { return Err(RunError::Denied); }
-        if lifetime.is_zero() || lifetime > MAX_RUN_LIFETIME ||
-            (passive && (controls.cancel || controls.steer)) ||
-            (!passive && ((!controls.cancel && !controls.steer) || !matches!(binding.provider,Provider::Codex|Provider::Claude))) ||
+        if lifetime.is_zero() || lifetime > MAX_RUN_LIFETIME || (!controls.cancel && !controls.steer) ||
             (controls.steer && binding.provider != Provider::Codex) { return Err(RunError::Invalid); }
         let mut state = self.lock()?;
         let now = Instant::now();
@@ -256,25 +247,6 @@ mod tests {
         registry.approve_cancel(lease.handle(), &lease.binding, LIVE, true).unwrap()
     }
 
-    #[test]
-    fn passive_generation_grants_no_native_control_and_never_crosses_provider(){
-        let registry=RunRegistry::new();
-        let scope=VerifiedContext::verified("repo".into(),Some("checkout".into()),None,
-            "a".repeat(40),"b".repeat(40),1).unwrap();
-        for provider in [Provider::OpenCode,Provider::Pi,Provider::Python]{
-            let binding=RunBinding::verified(InstanceId::mint(),ContextId::mint(),scope.clone(),
-                provider,"connection".into(),"session".into(),"run".into()).unwrap();
-            assert!(registry.register(binding.clone(),BOTH,LIVE,true).is_err());
-            assert!(registry.register_passive(binding.clone(),LIVE,false).is_err());
-            let lease=registry.register_passive(binding.clone(),LIVE,true).unwrap();
-            assert!(registry.accept_event(&lease,None).is_ok());
-            assert!(registry.approve_cancel(lease.handle(),&binding,LIVE,true).is_err());
-            assert!(registry.bind_turn(&lease,"turn").is_err());
-            assert!(registry.approve_steer(lease.handle(),&binding,"turn","draft",LIVE,true).is_err());
-            registry.complete(&lease).unwrap();
-            assert!(registry.accept_event(&lease,None).is_err());
-        }
-    }
     #[test]
     fn nonce_collision_and_duplicate_session_never_alias_native_generation() {
         let r = RunRegistry::new();

@@ -5,12 +5,8 @@
 mod storage;
 pub(crate) mod git_read;
 mod git_identity;
-// Passive worker bytes/layout contract only. Signed deployment loader is closed.
-pub(crate) mod worker_provenance;
 // Passive native-generation contract only; no IPC or provider wiring.
 pub(crate) mod native_run;
-// Closed passive host lifecycle; fixture authority never compiled in release.
-pub(crate) mod passive_session;
 
 use serde::Serialize;
 use serde_json::Value;
