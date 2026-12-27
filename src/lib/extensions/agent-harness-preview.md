@@ -35,3 +35,40 @@ The real child exchanges a versioned connect request, hello, exact session/run e
 - [Pi RPC mode](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md), [commands](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc-commands.md): host-owned child session state, prompt/steer/follow-up disposition, abort and session-wide usage require version-specific correlation. Session-file switching does not establish control of an original external process; aggregate usage is not main/subagent attribution.
 
 The design deliberately downlevels unsupported session reopening, event recovery, actual Review integration and usage attribution instead of manufacturing parity.
+
+## Native built-in host-turn opt-in route
+
+`NativeBuiltinHarnessRoute` can be attached by a trusted Core caller to the
+existing `runAgentReview` or `runAgentSession` call through the optional
+`harnessObservation` property. There is no additional provider invocation.
+The pre-existing user's Review/Chat action still owns its native permission
+profile, model, checkout and execution. Without the optional property the
+normal code path and native arguments are unchanged. The route does not
+serialize itself, an approval callback, or raw provider prompts to a plugin.
+
+The host-approved provider, mode, exact legacy request ID, checkout path,
+common Git directory plus native worktree toplevel, and opaque generation/session/ref are bound before the
+actual existing native invocation. Identity is re-read before controls and
+metadata reads; stale/revoked routes cannot be reused, and metadata observer
+errors do not suppress the existing user's event delivery. The route sees
+only the existing native channel/settled return. Native session IDs and reported
+cost are available as bounded evidence; exact original external session
+control, real provider account identity, subagent usage and ordered external
+event recovery remain unverified.
+
+For a bound still-working host turn, a distinct explicit per-action approval
+allows the existing native cancellation command. For a live host-launched
+Codex session with actual nativeSession and steeringReady events, exact session/turn/request
+identity plus approved draft SHA-256 allows the existing steering command.
+Neither operation creates another provider process; an acknowledgement is
+only **received**, not handled or terminal. Cancellation completion comes
+from the original native call settling. Unsupported queue/follow-up/start or
+external session-open capabilities remain unavailable through this route.
+
+`src/test/agent-harness-native-route.test.ts` exercises the actual frontend
+Review/Session call path at the mocked native IPC boundary. It is not actual
+Codex/Claude provider execution or native GUI evidence. The optional route
+is not enabled by default; the existing Hook and fixed synthetic reference
+remain separate capability sources. User-facing permission UX, fully verified
+native worker packaging, external transport version tests and real provider
+parity are still separate integration/release gates.

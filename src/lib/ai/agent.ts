@@ -1,4 +1,5 @@
 import { Channel } from "@tauri-apps/api/core";
+import type { NativeBuiltinHarnessRoute } from "@/lib/extensions/agent-harness-native-route";
 import type { RemoteLens } from "@/lib/git/types/remote-lens";
 import type {
   AgentRunDefaults,
@@ -260,6 +261,8 @@ export interface AgentReviewArgs {
   timeoutConfigurable?: boolean;
   /** Caller-generated id used to cancel this run via `cancelAgentReview`. */
   reviewId: string;
+  /** Optional trusted Core observer; never serialized to native IPC. */
+  harnessObservation?: NativeBuiltinHarnessRoute;
   onEvent: (event: ReviewEvent) => void;
 }
 
@@ -297,24 +300,46 @@ function gatedChannel(onEvent: (event: ReviewEvent) => void): {
 export async function runAgentReview(
   args: AgentReviewArgs,
 ): Promise<ReviewEvent | null> {
-  const { channel, gate } = gatedChannel(args.onEvent);
-  const returned = await invoke<ReviewEvent | null>("agent_review", {
-    kind: args.kind,
-    binPath: args.binPath,
-    model: args.model,
-    effort: args.effort,
-    systemPrompt: args.systemPrompt,
-    userPrompt: args.userPrompt,
-    repoPath: args.repoPath,
-    repoAware: args.repoAware,
-    mcpSelf: Boolean(args.mcpSelf),
-    timeoutSecs: args.timeoutSecs ?? null,
-    timeoutConfigurable: Boolean(args.timeoutConfigurable),
-    reviewId: args.reviewId,
-    onEvent: channel,
-  });
-  await gate.finish(returned);
-  return returned;
+  const observation = args.harnessObservation;
+  if (observation) {
+    await observation.bindNativeTurn({
+      provider: args.kind,
+      mode: "review",
+      legacyRequestId: args.reviewId,
+      checkoutPath: args.repoPath,
+    });
+  }
+  const { channel, gate } = gatedChannel(
+    observation
+      ? (event) => {
+          observation.observeNativeEvent(event);
+          args.onEvent(event);
+        }
+      : args.onEvent,
+  );
+  try {
+    const returned = await invoke<ReviewEvent | null>("agent_review", {
+      kind: args.kind,
+      binPath: args.binPath,
+      model: args.model,
+      effort: args.effort,
+      systemPrompt: args.systemPrompt,
+      userPrompt: args.userPrompt,
+      repoPath: args.repoPath,
+      repoAware: args.repoAware,
+      mcpSelf: Boolean(args.mcpSelf),
+      timeoutSecs: args.timeoutSecs ?? null,
+      timeoutConfigurable: Boolean(args.timeoutConfigurable),
+      reviewId: args.reviewId,
+      onEvent: channel,
+    });
+    await gate.finish(returned);
+    if (observation) await observation.settleNativeReturn(returned);
+    return returned;
+  } catch (error) {
+    observation?.revoke();
+    throw error;
+  }
 }
 
 /** Signals an in-flight review to stop (kills the subprocess). */
@@ -376,6 +401,8 @@ export interface AgentSessionArgs {
   /** Opt in to an interactive Codex transport; other sessions retain their CLI. */
   liveSteering?: boolean;
   codexApproval?: "ask" | "auto-review";
+  /** Optional trusted Core observer; never serialized to native IPC. */
+  harnessObservation?: NativeBuiltinHarnessRoute;
   onEvent: (event: ReviewEvent) => void;
 }
 
@@ -403,33 +430,55 @@ export async function runAgentSession(
       "This Codex conversation has no saved session ID. Start a new conversation to continue.",
     );
   }
-  const { channel, gate } = gatedChannel(args.onEvent);
-  const returned = await invoke<ReviewEvent | null>("agent_session", {
-    agent: args.agent,
-    binPath: args.binPath,
-    model: args.model,
-    effort: args.effort,
-    systemPrompt: args.systemPrompt,
-    userPrompt: args.userPrompt,
-    worktreePath: args.worktreePath,
-    sessionId: args.sessionId,
-    resume: args.resume,
-    fork: args.fork ?? false,
-    readOnly: args.readOnly,
-    permissionMode: args.permissionMode,
-    web: args.web ?? false,
-    isolation: args.isolation,
-    nativeSessionId: args.nativeSessionId,
-    mcpServers: args.mcpServers,
-    mcpSelf: Boolean(args.mcpSelf),
-    mcpSelfRemote: args.mcpSelfRemote,
-    ...(args.inputImages?.length ? { inputImages: args.inputImages } : {}),
-    ...(args.liveSteering ? { liveSteering: true } : {}),
-    ...(args.codexApproval ? { codexApproval: args.codexApproval } : {}),
-    onEvent: channel,
-  });
-  await gate.finish(returned);
-  return returned;
+  const observation = args.harnessObservation;
+  if (observation) {
+    await observation.bindNativeTurn({
+      provider: args.agent,
+      mode: "session",
+      legacyRequestId: args.sessionId,
+      checkoutPath: args.worktreePath,
+    });
+  }
+  const { channel, gate } = gatedChannel(
+    observation
+      ? (event) => {
+          observation.observeNativeEvent(event);
+          args.onEvent(event);
+        }
+      : args.onEvent,
+  );
+  try {
+    const returned = await invoke<ReviewEvent | null>("agent_session", {
+      agent: args.agent,
+      binPath: args.binPath,
+      model: args.model,
+      effort: args.effort,
+      systemPrompt: args.systemPrompt,
+      userPrompt: args.userPrompt,
+      worktreePath: args.worktreePath,
+      sessionId: args.sessionId,
+      resume: args.resume,
+      fork: args.fork ?? false,
+      readOnly: args.readOnly,
+      permissionMode: args.permissionMode,
+      web: args.web ?? false,
+      isolation: args.isolation,
+      nativeSessionId: args.nativeSessionId,
+      mcpServers: args.mcpServers,
+      mcpSelf: Boolean(args.mcpSelf),
+      mcpSelfRemote: args.mcpSelfRemote,
+      ...(args.inputImages?.length ? { inputImages: args.inputImages } : {}),
+      ...(args.liveSteering ? { liveSteering: true } : {}),
+      ...(args.codexApproval ? { codexApproval: args.codexApproval } : {}),
+      onEvent: channel,
+    });
+    await gate.finish(returned);
+    if (observation) await observation.settleNativeReturn(returned);
+    return returned;
+  } catch (error) {
+    observation?.revoke();
+    throw error;
+  }
 }
 
 /** Signals an in-flight session to stop (shares the backend cancel registry). */

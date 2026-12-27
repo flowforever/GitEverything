@@ -3,6 +3,7 @@
 //! context, or approval. Runtime/adapters will receive opaque handles, not
 //! filesystem paths, credentials, or an ambient service object.
 mod storage;
+pub(crate) mod git_read;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -90,9 +91,9 @@ pub(crate) enum Capability {
 }
 impl Capability {
     fn supported(self) -> bool {
-        // The foundation only authorizes these read/own-data scopes. Snapshot
-        // and diff have no service implementation here. No writes or external
-        // actions can be reached through a grant or completing a call.
+        // The host-only git_read adapter implements immutable selected-file
+        // snapshot/diff inputs, and own storage is private. No external action
+        // or arbitrary process write can be reached through a grant.
         matches!(self, Self::SnapshotRead | Self::DiffRead | Self::StorageOwn)
     }
 }
@@ -468,6 +469,14 @@ impl Broker{
         if grant.lifetime==Lifetime::Once{state.grants.remove(&p.grant);}
         Ok(p)
     }
+    /// Exact host-owned context ID, distinct from two contexts with the same
+    /// binding labels. Only the ticket owner can ask; no external IPC uses it.
+    pub(crate) fn ticket_context(&self,instance:InstanceId,ticket:&Ticket)->BrokerResult<Option<ContextId>>{
+        let state=self.lock()?;
+        let p=state.pending.get(&ticket.id).ok_or_else(||fail(ErrorCode::Cancelled,"Call is no longer active."))?;
+        if p.instance!=instance||!Arc::ptr_eq(&p.cancellation.flag,&ticket.cancellation.flag){return Err(denied());}
+        p.cancellation.check()?;Ok(p.context)
+    }
     /// Trusted read adapter obtains the exact immutable binding before
     /// performing its own read-only service operation. It gets no provider
     /// token, path or filesystem handle from this broker. The separate
@@ -492,8 +501,8 @@ impl Broker{
         Ok(binding.clone())
     }
     /// Only a trusted read service adapter may deliver bounded response bytes.
-    /// This does not implement the actual Snapshot/Diff service. In particular,
-    /// storage calls cannot publish arbitrary runtime-supplied read responses.
+    /// The trusted git_read service is the bounded immutable local read caller.
+    /// Storage calls cannot publish arbitrary runtime-supplied read responses.
     /// The synchronous host sink is invoked under the authorization mutex,
     /// never returning a raw result for asynchronous later publication. The
     /// sink must be bounded and must not reenter the broker. Any future queued
@@ -509,7 +518,7 @@ impl Broker{
         let package=state.instances.get(&instance).ok_or_else(denied)?.package.clone();
         emit(Published{instance,package,context:pending.context,context_binding:pending.context_binding,request_id:pending.request_id,value:bytes})
     }
-    /// Own-storage service is the only concrete capability in this foundation.
+    /// Own-storage remains a private capability with its own checked writer.
     /// No caller-selected namespace/path; data version is a checked schema
     /// value. The state mutex stays held through atomic data operations so
     /// revocation cannot be acknowledged while an old write is pending.

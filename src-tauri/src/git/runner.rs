@@ -461,6 +461,129 @@ pub(crate) async fn run_git_raw_input_env(
     run_git_spawn(repo_path, args, input.map(str::as_bytes), envs, timeout).await
 }
 
+/// Fixed local-only native extension read operations. No caller-provided argv,
+/// shell, config, pathspec or ref syntax reaches this boundary.
+pub(crate) enum BrokerGitRead<'a> {
+    TopLevel,
+    CommonDir,
+    ObjectFormat,
+    Object(&'a str),
+}
+
+/// Private broker reads deliberately use a separate, credential-free command
+/// environment. Ordinary Git operations keep their existing runner and PATH.
+pub(crate) async fn run_git_broker_read(
+    checkout: &std::path::Path,
+    operation: BrokerGitRead<'_>,
+    output_limit: usize,
+    timeout: Duration,
+) -> AppResult<Vec<u8>> {
+    if output_limit == 0 || output_limit > 256 * 1024 || timeout.is_zero() {
+        return Err(AppError::InvalidArgument("Invalid immutable read budget.".into()));
+    }
+    let mut input = None;
+    let args: &[&str] = match operation {
+        BrokerGitRead::TopLevel => &["rev-parse", "--show-toplevel"],
+        BrokerGitRead::CommonDir => &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        BrokerGitRead::ObjectFormat => &["rev-parse", "--show-object-format"],
+        BrokerGitRead::Object(oid) => {
+            if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+                return Err(AppError::InvalidArgument("Invalid immutable object identity.".into()));
+            }
+            input = Some(format!("{oid}\n"));
+            &["cat-file", "--batch"]
+        }
+    };
+    let git = git_bin().await?;
+    if !git.is_absolute() {
+        return Err(AppError::GitNotFound);
+    }
+    let mut cmd = Command::new(git);
+    cmd.env_clear();
+    // Windows process loader and Git-for-Windows shim need OS system paths,
+    // not user PATH or credentials. Fail closed if the installed Git cannot run.
+    #[cfg(windows)]
+    for key in ["SYSTEMROOT", "WINDIR"] {
+        if let Some(value) = std::env::var_os(key) { cmd.env(key, value); }
+    }
+    #[cfg(windows)]
+    let null_config = "NUL";
+    #[cfg(not(windows))]
+    let null_config = "/dev/null";
+    cmd.current_dir(checkout)
+        .args(["--no-pager", "--no-replace-objects", "-c", "core.longpaths=true",
+            "-c", "protocol.allow=never", "-c", "core.fsmonitor=false",
+            "-c", "credential.helper="])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", null_config)
+        .env("GIT_ATTR_NOSYSTEM", "1")
+        // A promisor object must never trigger network/helper access even on
+        // Git versions that don't implement GIT_NO_LAZY_FETCH.
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .env("GIT_PROTOCOL_FROM_USER", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped()).stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let run = async {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut child = cmd.spawn()?;
+        #[cfg(windows)]
+        let job = child.raw_handle().and_then(GitJob::arm)
+            .ok_or_else(|| AppError::Command("Cannot isolate immutable Git child.".into()))?;
+        #[cfg(unix)]
+        let group = child.id().map(GitGroup);
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().ok_or_else(|| AppError::Command("Immutable Git output unavailable.".into()))?;
+        let stderr = child.stderr.take().ok_or_else(|| AppError::Command("Immutable Git error stream unavailable.".into()))?;
+        let write = async {
+            if let (Some(mut pipe), Some(input)) = (stdin, input) {
+                pipe.write_all(input.as_bytes()).await?;
+            }
+            Ok::<(), AppError>(())
+        };
+        let read = async {
+            let mut output = Vec::new();
+            stdout.take(output_limit as u64 + 1).read_to_end(&mut output).await?;
+            if output.len() > output_limit {
+                return Err(AppError::InvalidArgument("Immutable Git output exceeds limit.".into()));
+            }
+            Ok::<Vec<u8>, AppError>(output)
+        };
+        let errors = async {
+            let mut bytes = Vec::new();
+            stderr.take(4097).read_to_end(&mut bytes).await?;
+            if bytes.len() > 4096 {
+                return Err(AppError::InvalidArgument("Immutable Git diagnostic exceeds limit.".into()));
+            }
+            // Git diagnostics can include absolute paths and user config.
+            // Never retain/return them to this extension-facing read service.
+            Ok::<(), AppError>(())
+        };
+        // Unlike the ordinary runner this immediately abandons an overflowing
+        // stream. Dropping the armed process guard kills the whole child group.
+        let (_, output, _) = tokio::try_join!(write, read, errors)?;
+        let status = child.wait().await?;
+        #[cfg(windows)]
+        job.disarm();
+        #[cfg(unix)]
+        if let Some(group) = group { group.disarm(); }
+        if !status.success() {
+            return Err(AppError::Command("Immutable local Git read failed.".into()));
+        }
+        Ok(output)
+    };
+    tokio::time::timeout(timeout, run).await.map_err(|_| AppError::Timeout(timeout.as_secs()))?
+}
+
 /// The one spawn path under every raw runner. An abandoned run (a timeout, a failed
 /// wait) kills git's whole process tree on both platforms (`GitJob`, `GitGroup`).
 async fn run_git_spawn(
