@@ -38,8 +38,19 @@ try {
       const finder=spawnSync("/usr/libexec/PlistBuddy",["-c","Print :NSServices",plist],{encoding:"utf8"});
       assert.notEqual(finder.status,0,"Unexpected Finder Services registration");
       const exe=join(app,"Contents","MacOS",BIN);assert.ok(statSync(exe).isFile());
-      const arch=run("lipo",["-archs",exe]).trim().split(/\s+/).sort();assert.deepEqual(arch,["arm64","x86_64"]);
-      packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false};
+      const arch=run("lipo",["-archs",exe]).trim().split(/\s+/).sort();
+      const expected=process.env.PREVIEW_MAC_ARCH||"";
+      if(expected){
+        assert.ok(["arm64","x86_64"].includes(expected),"Unknown native Mac artifact architecture");
+        const native=run("uname",["-m"]).trim();
+        assert.equal(native,expected,"Not the requested actual native Mac runner");
+        assert.deepEqual(arch,[expected],"Expected single native architecture, never universal");
+        run("codesign",["--verify","--deep","--strict",app]);
+        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false,nativeRunnerArchitecture:native,architectureScope:"single-native",adHocSignatureIntegrityVerified:true};
+      }else{
+        assert.deepEqual(arch,["arm64","x86_64"]);
+        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false};
+      }
     } finally { run("hdiutil",["detach",temp]); }
   } else if (process.env.RUNNER_OS === "Windows") {
     const listing=run("C:\\Program Files\\7-Zip\\7z.exe",["l","-slt",resolve(installer)]);
