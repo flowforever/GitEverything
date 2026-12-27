@@ -7,6 +7,7 @@ import { writeFileSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeRepoClipboard } from "./e2e-native-repo-clipboard.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 import { testNativeBranch } from "./e2e-native-branch.mjs";
@@ -127,6 +128,7 @@ try {
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
+  await testNativeRepoClipboard({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeStash({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });

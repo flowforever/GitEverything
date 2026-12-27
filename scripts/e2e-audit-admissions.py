@@ -14,7 +14,7 @@ import zipfile
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-007)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -34,6 +34,31 @@ REPO_NAVIGATION_PAIRS = {('spatial-focus-hover-menu', 'vertical/light'), ('real-
 
 REPO_IDENTITY_PAIRS = {('actual-mywork-review-clone-identity', 'port'), ('actual-mywork-review-clone-identity', 'stale'), ('actual-mywork-review-clone-identity', 'namespace'), ('actual-mywork-review-clone-identity', 'automatic'), ('actual-mywork-review-clone-identity', 'host'), ('actual-mywork-review-clone-identity', 'explicit')}
 
+REPO_ACTIONS_PAIRS = {("actual-repository-menu-actions-and-settings","vertical/light")}
+
+MY_WORK_ISSUE_PAIRS = {("exact-repository-issue-identity-and-visibility", "in-list"), ("exact-repository-issue-identity-and-visibility", "off-first-page"), ("exact-issue-browser-fallback-without-clone", "remote-only"), ("exact-issue-browser-fallback-without-clone", "wrong-host")}
+
+WATCHED_MR_PAIRS = {("watch-add-filter-reload-remove","vertical/light"),("watch-add-filter-reload-remove","compact/dark"),("watched-exact-status-closed-rejected-merged-persisted","vertical/light")}
+
+MR_LOCAL_PAIRS = ({("exact-local-staged-unstaged-remote-diff-isolation",v) for v in ("vertical/light","compact/light","compact/dark")} |
+    {("local-association-refuses-missing-ambiguous-stale",v) for v in ("missing","wrong-host","ambiguous","branch-switched")})
+
+MR_LOCAL_CONTRACT = {
+    ("src/test/mr-local-worktree.test.ts", 'requires explicit source identity and rejects malformed names'),
+    ("src/test/mr-local-worktree.test.ts", 'finds one exact linked branch across repeated repo paths'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects exact branch in a different source identity: {"path":"other/sub/source"}'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects exact branch in a different source identity: {"path":"group/sub/target"}'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects exact branch in a different source identity: {"authority":"git.example.test"}'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects exact branch in a different source identity: {"host":"evil.example.test"}'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects exact branch in a different source identity: {"provider":"github"}'),
+    ("src/test/mr-local-worktree.test.ts", 'does not guess amongst distinct matching worktrees'),
+    ("src/test/mr-local-worktree.test.ts", 'deduplicates paths from multiple registered aliases'),
+    ("src/test/mr-local-worktree.test.ts", 'refuses main, detached and case-different branch rows'),
+    ("src/test/mr-local-worktree.test.ts", 'reports an unreadable source Worktree list without picking another'),
+    ("src/test/mr-local-worktree.test.ts", 'does not display stale status after a branch switch, deletion or replacement'),
+    ("src/test/mr-local-worktree.test.ts", 'rejects a local branch with a conflicting tracking route'),
+}
+
 def renderer_policy(env):
     if env["level"] != "renderer-e2e" or env["platform"] != "linux":
         return None
@@ -49,6 +74,14 @@ def renderer_policy(env):
         return ("desktop", REPO_NAVIGATION_PAIRS)
     if env["caseId"] == "GE-REP-007":
         return ("desktop", REPO_IDENTITY_PAIRS)
+    if env["caseId"] == "GE-REP-006":
+        return ("desktop", REPO_ACTIONS_PAIRS)
+    if env["caseId"] == "GE-MY-004":
+        return ("desktop", MY_WORK_ISSUE_PAIRS)
+    if env["caseId"] == "GE-MY-005":
+        return ("desktop", WATCHED_MR_PAIRS)
+    if env["caseId"] == "GE-MR-006":
+        return ("review", MR_LOCAL_PAIRS)
     return None
 
 def contract_policy(env):
@@ -66,6 +99,14 @@ def contract_policy(env):
         return REPO_NAVIGATION_CONTRACT
     if env["caseId"] == "GE-REP-007":
         return REPO_IDENTITY_CONTRACT
+    if env["caseId"] == "GE-REP-006":
+        return REPO_ACTIONS_CONTRACT
+    if env["caseId"] == "GE-MY-004":
+        return MY_WORK_ISSUE_CONTRACT
+    if env["caseId"] == "GE-MY-005":
+        return WATCHED_MR_CONTRACT
+    if env["caseId"] == "GE-MR-006":
+        return MR_LOCAL_CONTRACT
     return None
 
 
@@ -127,6 +168,44 @@ REPO_IDENTITY_CONTRACT = {
     ("src/test/mywork-existing-checkout.test.tsx", 'opens the matching clone with a automatic code-review preference'),
     ("src/test/mywork-existing-checkout.test.tsx", 'opens the matching clone with a explicit code-review preference'),
     ("src/test/mywork-existing-checkout.test.tsx", 'opens the matching clone with a stale code-review preference'),
+}
+
+REPO_ACTIONS_CONTRACT = {
+    ("src/test/repository-checkout-tools.test.tsx", 'runs the configured editor and terminal against the active worktree'),
+    ("src/test/repository-checkout-tools.test.tsx", 'reveals the current worktree when no editor is configured'),
+    ("src/test/repository-checkout-tools.test.tsx", 'uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned'),
+    ("src/test/repo-list-reopen-rows.test.tsx", 'marks the implicit default and moves the badge when choosing another clone'),
+    ("src/test/settings-written-publish.test.ts", 'keeps only one explicit clone per origin and preserves it across reopening'),
+    ("src/test/settings-written-publish.test.ts", 'persists and clears display alias only for the exact same-name checkout'),
+    ("src/test/clipboard-web-write.test.ts", 'writes the identical string through the web API'),
+    ("src/test/clipboard-native-write.test.tsx", 'toasts its message on success only'),
+    ("src/test/clipboard-native-write.test.tsx", 'rejects when the plugin rejects, without a web fallback'),
+}
+
+MY_WORK_ISSUE_CONTRACT = {
+    ('src/test/mywork-existing-checkout.test.tsx', 'opens a new Repo tab for the exact issue without probing MR branches'),
+    ('src/test/mywork-existing-checkout.test.tsx', 'reuses an already-open matching Repo tab even when that checkout is absent from recents'),
+    ('src/test/mywork-existing-checkout.test.tsx', 'uses the explicit default when there are multiple verified clones'),
+    ('src/test/mywork-existing-checkout.test.tsx', 'refuses the same repo name on a different host and uses browser fallback without cloning'),
+    ('src/test/mywork-existing-checkout.test.tsx', 'opens remote-only issues in the browser when no local checkout is known'),
+    ('src/test/mywork-existing-checkout.test.tsx', 'a late origin proof cannot replace a newer issue selection'),
+}
+
+WATCHED_MR_CONTRACT = {
+    ('src/test/mywork-watch-dialog.test.tsx', 'verifies first, saves only after explicit Watch and persists canonical URL after remount'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'refuses duplicate, closed, and failed links without a write'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'supports merged MR and actionable 100-watch limit'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'serializes add/remove and supports unwatch without a remote request'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'rechecks changed state at confirmation'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'persists a verified merged MR only after explicit confirmation and rechecks state'),
+    ('src/test/mywork-watch-dialog.test.tsx', 'keeps resolver and settings errors inline and retries'),
+}
+WATCHED_MR_BACKEND = {
+    'forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path',
+    'forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors',
+    'forge::gitlab_work::tests::watched_reads_filter_states_dedupe_targets_and_keep_normal_rows_on_failure',
+    'forge::gitlab_work::tests::watched_reads_validate_hosts_and_limit_requests_before_fetching',
+    'forge::gitlab_work::tests::watched_reads_use_bounded_concurrency',
 }
 
 def records(catalog):
@@ -230,6 +309,61 @@ def validate_archive(env, archive):
     assert report == env["reportText"].encode("utf-8"), "Actual raw report differs"
 
 
+def validate_watched_backend_api(env, run, job, artifact):
+    b = env["backendProof"]
+    assert b["runId"] == run["id"] == env["runId"]
+    assert b["jobId"] != env["jobId"] and b["artifactId"] != env["artifactId"]
+    assert b["jobConclusion"] == "success"
+    assert run["repository"]["id"] == REPO_ID and run["head_sha"] == env["headSha"]
+    assert run["status"] == "completed" and run["conclusion"] == "success"
+    assert run["path"].split("@")[0] == ".github/workflows/e2e-regression.yml"
+    assert 0 < b["attempt"] <= run["run_attempt"]
+    assert job["id"] == b["jobId"] and job["run_id"] == b["runId"] and job["run_attempt"] == b["attempt"]
+    assert job["name"] == "backend-contract" and job["status"] == "completed" and job["conclusion"] == "success"
+    assert job.get("started_at") and job.get("completed_at")
+    assert artifact["id"] == b["artifactId"] and not artifact["expired"]
+    assert artifact["name"] == f"e2e-backend-contract-{b['runId']}-attempt-{b['attempt']}"
+    assert artifact["digest"] == "sha256:" + b["artifactSha256"]
+    assert artifact["workflow_run"]["id"] == b["runId"] and artifact["workflow_run"]["head_sha"] == env["headSha"]
+    assert artifact["workflow_run"]["repository_id"] == REPO_ID
+    assert 0 < artifact["size_in_bytes"] <= 32 * 1024 * 1024
+
+def validate_watched_backend_archive(env, archive):
+    b=env["backendProof"]
+    assert hashlib.sha256(archive).hexdigest() == b["artifactSha256"]
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        for name, cap in [("backend-contract-evidence.json", 1024*1024), ("backend-contract.log",24*1024*1024)]:
+            assert z.namelist().count(name)==1 and z.getinfo(name).file_size <= cap
+        raw=z.read("backend-contract-evidence.json");log=z.read("backend-contract.log")
+    assert hashlib.sha256(raw).hexdigest()==b["reportSha256"] and raw==b["reportText"].encode("utf-8")
+    report=json.loads(raw)
+    assert report["schemaVersion"]==1 and report["platform"]=="linux" and report["layer"]=="backend-contract"
+    assert report["exitCode"]==0 and report["outcome"]=="subchecks-passed"
+    assert report["githubRunId"]==str(env["runId"]) and report["sourceSha"]==env["testedSourceSha"] and report["sourceTree"]==env["testedTree"]
+    ident=report["sourceIdentity"]
+    assert ident["sourceSha"]==env["testedSourceSha"] and ident["sourceTree"]==env["testedTree"]
+    assert ident["baselineSha"]==env["baselineSha"] and ident["baselineTree"]==env["baselineTree"] and ident["checkedBase"]==env["baselineSha"]
+    assert ident["sourceRelation"]=="exact-product-test-only-delta" and ident["productEquivalent"] is True and ident["nonTestChanges"]==[]
+    assert hashlib.sha256(log).hexdigest()==report["logSha256"]
+    # Independent parsing of actual raw Rust harness output, not its summary.
+    lines=log.decode("utf-8").splitlines()
+    results=[];observed=[]
+    for line in lines:
+        m=re.fullmatch(r"test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out; finished in [\d.]+s",line.strip())
+        if m:
+            assert m[1]=="ok" and int(m[3])==0 and int(m[6])==0
+            results.append(dict(outcome=m[1],passed=int(m[2]),failed=int(m[3]),ignored=int(m[4]),measured=int(m[5]),filtered=int(m[6])))
+        m=re.fullmatch(r"test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored(?:, .*)?)",line.strip())
+        if m and m[1] in WATCHED_MR_BACKEND:
+            assert m[2]=="ok"
+            observed.append(m[1])
+    assert results and sum(r["passed"] for r in results)>=len(WATCHED_MR_BACKEND)
+    assert results==report["summaries"]
+    assert len(observed)==len(WATCHED_MR_BACKEND) and set(observed)==WATCHED_MR_BACKEND
+    cases=[c for c in report["cases"] if c["id"]=="GE-MY-005"]
+    assert len(cases)==1 and len(cases[0]["assertions"])==len(WATCHED_MR_BACKEND)
+    assert {a["name"] for a in cases[0]["assertions"]}==WATCHED_MR_BACKEND and all(a["result"]=="passed" for a in cases[0]["assertions"])
+
 def gh(path):
     # Fixed canonical repo only. Read-only GET, no user secret other than CI's
     # normal GITHUB_TOKEN set by the workflow. Do not print any credentials.
@@ -258,6 +392,14 @@ def main():
         commit = json.loads(gh(f"git/commits/{env['testedSourceSha']}"))
         validate_api(env, run, matches[0], artifact, commit)
         validate_archive(env, gh(f"actions/artifacts/{env['artifactId']}/zip"))
+        if env["caseId"]=="GE-MY-005" and env["level"]=="contract":
+            b=env["backendProof"]
+            backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
+            backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]
+            assert len(backend_matches)==1
+            backend_artifact=json.loads(gh(f"actions/artifacts/{b['artifactId']}"))
+            validate_watched_backend_api(env,run,backend_matches[0],backend_artifact)
+            validate_watched_backend_archive(env,gh(f"actions/artifacts/{b['artifactId']}/zip"))
     print("Live GitHub artifact provenance verified for", len(selected_records(old, new, changed)), "new/changed admissions")
 
 

@@ -1,6 +1,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { AgentFileEvent } from "@/features/agent-progress/activity";
 import type {
+  Branch,
   CommitSummary,
   FileEntry,
   ForgeImplemented,
@@ -16,6 +17,9 @@ import { installTransport } from "@/lib/transport";
 export const params = new URLSearchParams(location.search);
 const loadingDemo = params.has("loading");
 const mutationDemo = params.has("git-mutation");
+const followDemo = params.has("follow-e2e");
+const historyDemo = params.has("history-e2e");
+const compareDemo = params.has("compare-e2e");
 const loadingGate = loadingDemo
   ? new Promise<void>((resolve) =>
       window.addEventListener("fixture-release-loading", () => resolve(), {
@@ -81,6 +85,97 @@ const commits: CommitSummary[] = hashes.map((hash, i) => ({
           ? [hashes[i + 1]]
           : [],
 }));
+// Separate history-only fixture: 205 records force the actual second page.
+const deepHistoryHash = "deadbeef".padEnd(40, "4");
+const deepHistorySubject = "E2E deep unique commit";
+const extraHistory = Array.from({ length: 197 }, (_, index) => ({
+  ...commits[0],
+  hash:
+    index === 195
+      ? deepHistoryHash
+      : `700000${index.toString(16).padStart(4, "0")}`.padEnd(40, "5"),
+  subject:
+    index === 195 ? deepHistorySubject : `E2E historical change ${index}`,
+  date: new Date(now - (index + 9) * 3600000).toISOString(),
+  tags: [],
+  isMerge: false,
+  parents: [] as string[],
+}));
+const historyRecords = historyDemo
+  ? [...commits, ...extraHistory].map((commit, index, records) => ({
+      ...commit,
+      parents: records[index + 1] ? [records[index + 1].hash] : [],
+    }))
+  : commits;
+const historyReads: Array<{ command: string; payload: unknown }> = [];
+function recordHistoryRead(command: string, payload: unknown) {
+  if (!historyDemo) return;
+  const { repoPath } = payload as { repoPath?: string };
+  if (repoPath !== repo) throw new Error("Unexpected history checkout");
+  historyReads.push({ command, payload });
+  document.documentElement.dataset.fixtureHistoryReads =
+    JSON.stringify(historyReads);
+}
+function exactHistoryCommit(hash?: string) {
+  const commit = historyRecords.find((candidate) => candidate.hash === hash);
+  if (historyDemo && !commit)
+    throw new Error("Unexpected exact history hash: " + hash);
+  return commit ?? commits[0];
+}
+const compareBranches: Branch[] = [
+  "feat/nav",
+  "master",
+  "release/next",
+  "release/next-hotfix",
+  "archived/hidden",
+  "gd/session/hidden",
+].map((name, index) => ({
+  name,
+  isCurrent: index === 0,
+  archived: name === "archived/hidden",
+  lastCommitDate: new Date(now - index * 60000).toISOString(),
+  upstream: null,
+  upstreamAhead: 0,
+  upstreamBehind: 0,
+  upstreamGone: false,
+  upstreamRemote: null,
+  upstreamRemoteRef: null,
+  keepLocal: false,
+  upstreamIsRemoteDefault: false,
+}));
+const compareReads: Array<{ command: string; payload: unknown }> = [];
+const compareWriteAttempts: string[] = [];
+function recordCompareRead(command: string, payload: unknown) {
+  if (!compareDemo) return;
+  const { repoPath } = payload as { repoPath?: string };
+  if (repoPath !== repo) throw new Error("Unexpected compare repository");
+  compareReads.push({ command, payload });
+  document.documentElement.dataset.fixtureCompareReads =
+    JSON.stringify(compareReads);
+}
+function compareFixtureTarget(args: { base?: string; compare?: string }) {
+  if (
+    !compareDemo ||
+    !["master", "release/next"].includes(args.base ?? "") ||
+    args.compare !== "feat/nav"
+  )
+    throw new Error("Unexpected exact compare refs");
+  return args.base === "master"
+    ? {
+        path: demoPaths[1],
+        content: "masterCompareOnly",
+        ahead: { ...commits[0], subject: "E2E master compare ahead" },
+        behind: { ...commits[1], subject: "E2E master compare behind" },
+        mergeBase: hashes[3],
+      }
+    : {
+        path: demoPaths[0],
+        content: "releaseNextCompareOnly",
+        ahead: { ...commits[2], subject: "E2E release compare ahead" },
+        behind: { ...commits[4], subject: "E2E release compare behind" },
+        mergeBase: hashes[5],
+      };
+}
 const tagRows = commits.map((commit, i) => ({
   name: "v1.8." + (8 - i),
   target: commit.hash,
@@ -155,9 +250,13 @@ export const demoPaths = [
   "src/navigation/resolve.ts",
   "src/navigation/source-map.ts",
 ] as const;
+const followExtraPath = "src/navigation/follow-extra.ts";
 const files = [
   { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
   { path: demoPaths[1], added: 4, deleted: 2, isBinary: false },
+  ...(followDemo
+    ? [{ path: followExtraPath, added: 4, deleted: 2, isBinary: false }]
+    : []),
 ];
 const entries: FileEntry[] = files.map(({ path }) => ({
   path,
@@ -180,8 +279,9 @@ const status = {
     pushRemote: "origin",
     pushBranch: "feat/nav",
   },
-  entries:
-    (mutationDemo || params.has("docs")) && initialTab === "changes"
+  entries: followDemo
+    ? entries.filter((entry) => entry.path === demoPaths[1])
+    : (mutationDemo || params.has("docs")) && initialTab === "changes"
       ? entries
       : [],
 };
@@ -241,9 +341,87 @@ export function confirmDemoEdit(path: string) {
     },
   ];
 }
+// Independent Follow Latest journey. Events and Git state change separately;
+// only the real app's IPC polling/refetch can observe them. No fixture writes
+// to React/query state, no forced selection, and no artificial hold interval.
+let followObservation = "initial";
+let followGitState = "initial";
+if (followDemo) {
+  window.addEventListener("e2e-follow-backend", (incoming) => {
+    const action = (incoming as CustomEvent<string>).detail;
+    const batch = [demoPaths[0], followExtraPath];
+    if (action === "pending" && followObservation === "initial") {
+      events = [
+        {
+          ...codex,
+          paths: batch,
+          toolUseId: "follow-two-file-batch",
+          status: "pending",
+          timestamp: Date.now(),
+        },
+      ];
+      followObservation = action;
+    } else if (action === "reported" && followObservation === "pending") {
+      events = [
+        {
+          ...codex,
+          paths: batch,
+          toolUseId: "follow-two-file-batch",
+          status: "reported",
+          timestamp: Date.now(),
+        },
+      ];
+      followObservation = action;
+    } else if (
+      action === "git-changed" &&
+      followObservation === "reported" &&
+      followGitState === "initial"
+    ) {
+      status.entries = [...entries];
+      followGitState = action;
+    } else if (
+      action === "disabled-event" &&
+      followGitState === "git-changed"
+    ) {
+      events = [
+        {
+          ...codex,
+          paths: [followExtraPath],
+          toolUseId: "disabled-tool",
+          status: "observed",
+          timestamp: Date.now(),
+        },
+      ];
+      followObservation = action;
+    } else if (
+      action === "new-event" &&
+      followObservation === "disabled-event"
+    ) {
+      events = [
+        {
+          ...codex,
+          paths: [demoPaths[0]],
+          toolUseId: "new-tool",
+          status: "observed",
+          timestamp: Date.now(),
+        },
+      ];
+      followObservation = action;
+    } else {
+      throw new Error(
+        "Unexpected Follow Latest synthetic backend sequence: " + action,
+      );
+    }
+  });
+}
+
 function sourceLines(file: string) {
   const sourceMap = file === demoPaths[1];
-  const name = sourceMap ? "mapPackageSource" : "resolvePackage";
+  const name = sourceMap
+    ? "mapPackageSource"
+    : file === followExtraPath
+      ? "followExtraPackage"
+      : "resolvePackage";
   return [
     'import { join } from "./path";',
     "",
@@ -330,7 +508,27 @@ installTransport({
       amend?: boolean;
       expectedHead?: string | null;
       expectedBranch?: string | null;
+      limit?: number;
+      skip?: number;
+      search?: string | null;
+      prefix?: string;
+      path?: string;
+      base?: string;
+      compare?: string;
     };
+    // Local comparison is read-only. Fail closed on any attempted Git write;
+    // retain the trace even if its rejected promise is handled by the UI.
+    if (
+      compareDemo &&
+      /^(git_(checkout|switch|reset|restore|stage|unstage|commit$|commit_amend|fetch|pull|push|create|delete|worktree_(add|remove|move)|merge(?!_base)|rebase|cherry_pick|revert|stash_(all|paths|pop|apply|drop)|discard))/.test(
+        command,
+      )
+    ) {
+      compareWriteAttempts.push(command);
+      document.documentElement.dataset.fixtureCompareWrites =
+        JSON.stringify(compareWriteAttempts);
+      throw new Error("Compare fixture refused Git write: " + command);
+    }
     if (
       loadingDemo &&
       ((initialTab === "changes" && command === "git_status") ||
@@ -353,10 +551,26 @@ installTransport({
           myReview: i === 1 ? "lgtm" : null,
         })) as T;
       case "git_list_tags":
+        recordHistoryRead(command, payload);
         return tagRows as T;
       case "git_worktree_list_user":
         return trees as T;
       case "git_status":
+        if (compareDemo) {
+          recordCompareRead(command, payload);
+          document.documentElement.dataset.fixtureCompareHead = JSON.stringify(
+            status.branch,
+          );
+        }
+        if (followDemo) {
+          if (args.repoPath !== repo)
+            throw new Error("Unexpected Follow Latest repository");
+          document.documentElement.dataset.followGitRead = JSON.stringify({
+            observation: followObservation,
+            state: followGitState,
+            paths: status.entries.map((entry) => entry.path),
+          });
+        }
         return structuredClone(status) as T;
       case "read_repo_branch_rules":
         if (!mutationDemo)
@@ -414,11 +628,36 @@ installTransport({
         observeMutation(command, payload);
         return { hash: fixtureCommitHash, raced: null } as T;
       }
-      case "git_log":
-        return commits as T;
+      case "git_log": {
+        if (!historyDemo) return commits as T;
+        recordHistoryRead(command, payload);
+        if (
+          args.limit !== 200 ||
+          !Number.isInteger(args.skip) ||
+          args.skip! < 0
+        )
+          throw new Error("Unexpected history paging");
+        const matching = args.search
+          ? historyRecords.filter((commit) =>
+              commit.subject.toLowerCase().includes(args.search!.toLowerCase()),
+            )
+          : historyRecords;
+        return matching.slice(args.skip, args.skip! + args.limit) as T;
+      }
+      case "git_find_commits_by_prefix":
+        if (
+          !historyDemo ||
+          !args.prefix ||
+          !/^[0-9a-f]{4,64}$/.test(args.prefix)
+        )
+          throw new Error("Unsupported synthetic prefix lookup");
+        recordHistoryRead(command, payload);
+        return historyRecords
+          .filter((commit) => commit.hash.startsWith(args.prefix!))
+          .map((commit) => ({ commit, onBranch: true })) as T;
       case "git_working_line_stats":
         return (
-          mutationDemo
+          mutationDemo || followDemo
             ? {
                 staged: files.filter((f) =>
                   status.entries.some((e) => e.path === f.path && e.staged),
@@ -430,8 +669,51 @@ installTransport({
             : { staged: [], unstaged: files }
         ) as T;
       case "git_diff_file":
-      case "git_commit_file_diff":
         return fileDiff(args.filePath ?? demoPaths[0]) as T;
+      case "git_blame":
+        if (
+          !historyDemo ||
+          args.rev !== deepHistoryHash ||
+          args.path !== demoPaths[0]
+        )
+          throw new Error("Unexpected historical Blame revision/path");
+        recordHistoryRead(command, payload);
+        return [
+          {
+            lineNo: 1,
+            hash: deepHistoryHash,
+            author: "E2E Historical Author",
+            time: Math.floor(now / 1000 - 3600),
+            summary: deepHistorySubject,
+            content: "const e2ePinnedHistoricalLine = true;",
+          },
+          {
+            lineNo: 2,
+            hash: historyRecords[204].hash,
+            author: "E2E Prior Author",
+            time: Math.floor(now / 1000 - 7200),
+            summary: historyRecords[204].subject,
+            content: "const e2eOlderLine = true;",
+          },
+        ] as T;
+      case "git_commit_file_diff": {
+        recordHistoryRead(command, payload);
+        if (historyDemo) exactHistoryCommit(args.hash);
+        const diff = fileDiff(args.filePath ?? demoPaths[0]);
+        return (
+          historyDemo &&
+          args.hash === deepHistoryHash &&
+          args.filePath === demoPaths[0]
+            ? {
+                ...diff,
+                text: diff.text.replaceAll(
+                  "resolvePackage",
+                  "deepRevisionOnly",
+                ),
+              }
+            : diff
+        ) as T;
+      }
       case "git_file_base64": {
         const file = args.filePath ?? demoPaths[0];
         const content =
@@ -446,22 +728,28 @@ installTransport({
         } as T;
       }
       case "git_commit_details": {
-        const commit =
-          commits.find(({ hash }) => hash === args.hash) ?? commits[0];
+        recordHistoryRead(command, payload);
+        const commit = exactHistoryCommit(args.hash);
         return {
           ...commit,
-          body: "Resolve source entries directly when generated output is absent.",
+          body:
+            historyDemo && args.hash === deepHistoryHash
+              ? "E2E exact historical revision body."
+              : "Resolve source entries directly when generated output is absent.",
           committerDate: commit.date,
         } as T;
       }
       case "git_commit_parents":
+        recordHistoryRead(command, payload);
         return (
-          commits.find(({ hash }) => hash === args.hash)?.parents ?? []
+          historyRecords.find(({ hash }) => hash === args.hash)?.parents ?? []
         ).map((hash) => ({
           hash,
-          subject: commits.find((c) => c.hash === hash)?.subject ?? "",
+          subject: historyRecords.find((c) => c.hash === hash)?.subject ?? "",
         })) as T;
       case "git_commit_files":
+        recordHistoryRead(command, payload);
+        if (historyDemo) exactHistoryCommit(args.hash);
         return files as T;
       case "git_commit_on_remote":
         return false as T;
@@ -484,14 +772,68 @@ installTransport({
       case "git_repo_identity":
         return mainRepo as T;
       case "git_branches":
+        recordCompareRead(command, payload);
+        return (compareDemo ? compareBranches : []) as T;
       case "git_remote_branches":
       case "git_remotes":
+        recordCompareRead(command, payload);
         return [] as T;
+      case "git_stash_count":
+        if (!compareDemo)
+          throw new Error("Unsupported fixture stash count query");
+        recordCompareRead(command, payload);
+        return 0 as T;
+      case "git_default_branch":
+        if (!compareDemo)
+          throw new Error("Unsupported fixture default branch query");
+        recordCompareRead(command, payload);
+        return "master" as T;
+      case "git_branch_divergence":
+        if (!compareDemo || args.base !== "feat/nav")
+          throw new Error("Unexpected compare divergence base");
+        recordCompareRead(command, payload);
+        return [] as T;
+      case "git_compare_branches": {
+        const target = compareFixtureTarget(args);
+        recordCompareRead(command, payload);
+        return { ahead: [target.ahead], behind: [target.behind] } as T;
+      }
+      case "git_branch_diff_files": {
+        const target = compareFixtureTarget(args);
+        recordCompareRead(command, payload);
+        return files.filter((file) => file.path === target.path) as T;
+      }
+      case "git_merge_base": {
+        const target = compareFixtureTarget(args);
+        recordCompareRead(command, payload);
+        return {
+          mergeBase: target.mergeBase,
+          compareRev: "refs/heads/feat/nav",
+        } as T;
+      }
+      case "git_branch_file_diff": {
+        const target = compareFixtureTarget(args);
+        if (args.filePath !== target.path)
+          throw new Error("Unexpected compare file");
+        recordCompareRead(command, payload);
+        const diff = fileDiff(args.filePath);
+        return {
+          ...diff,
+          text: diff.text
+            .replaceAll("resolvePackage", target.content)
+            .replaceAll("mapPackageSource", target.content),
+        } as T;
+      }
       case "agent_progress_settings":
         return { scopeRoots: [repo], providers: [] } as T;
       case "agent_progress_active":
         return events as T;
       case "agent_progress_read":
+        if (followDemo) {
+          if (args.repoPath !== repo)
+            throw new Error("Unexpected Follow Latest activity repository");
+          document.documentElement.dataset.followAgentRead = followObservation;
+        }
         return { scopeEnabled: true, events } as T;
       case "record_diagnostic_event":
       case "record_diagnostic":

@@ -13,6 +13,10 @@ import {
   verifyContractRepoPinsCase,
   verifyContractRepoNavigationCase,
   verifyContractRepoIdentityCase,
+  verifyContractRepoActionsCase,
+  verifyContractMyWorkIssueCase,
+  verifyContractWatchedMrCase,
+  verifyWatchedMrBackendProof,
   verifyNativeGitCase,
   verifyRendererGitCase,
   verifyRendererMarkdownCase,
@@ -20,6 +24,11 @@ import {
   verifyRendererRepoPinsCase,
   verifyRendererRepoNavigationCase,
   verifyRendererRepoIdentityCase,
+  verifyRendererRepoActionsCase,
+  verifyRendererMyWorkIssueCase,
+  verifyRendererWatchedMrCase,
+  verifyRendererMrLocalCase,
+  verifyContractMrLocalCase,
 } from "./e2e-case-admission.mjs";
 
 // These are synthetic validator unit fixtures, never catalog evidence.
@@ -926,4 +935,531 @@ test("review clone identity evidence requires every authority, namespace and pre
         "linux",
       ),
     );
+});
+
+test("repository menu evidence admits only exact renderer and contract, never native", () => {
+  const checks = [
+    {
+      id: "GE-REP-006",
+      check: "actual-repository-menu-actions-and-settings",
+      variant: "vertical/light",
+      suite: "desktop",
+      result: "passed",
+    },
+  ];
+  const r = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  verifyRendererRepoActionsCase(r, "linux");
+  for (const bad of [
+    [],
+    [...checks, checks[0]],
+    [{ ...checks[0], variant: "wrong" }],
+    [{ ...checks[0], result: "failed" }],
+  ])
+    assert.throws(() =>
+      verifyRendererRepoActionsCase({ ...r, checks: bad }, "linux"),
+    );
+  const assertions = [
+    {
+      path: "src/test/repository-checkout-tools.test.tsx",
+      title:
+        "runs the configured editor and terminal against the active worktree",
+    },
+    {
+      path: "src/test/repository-checkout-tools.test.tsx",
+      title: "reveals the current worktree when no editor is configured",
+    },
+    {
+      path: "src/test/repository-checkout-tools.test.tsx",
+      title:
+        "uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned",
+    },
+    {
+      path: "src/test/repo-list-reopen-rows.test.tsx",
+      title:
+        "marks the implicit default and moves the badge when choosing another clone",
+    },
+    {
+      path: "src/test/settings-written-publish.test.ts",
+      title:
+        "keeps only one explicit clone per origin and preserves it across reopening",
+    },
+    {
+      path: "src/test/settings-written-publish.test.ts",
+      title:
+        "persists and clears display alias only for the exact same-name checkout",
+    },
+    {
+      path: "src/test/clipboard-web-write.test.ts",
+      title: "writes the identical string through the web API",
+    },
+    {
+      path: "src/test/clipboard-native-write.test.tsx",
+      title: "toasts its message on success only",
+    },
+    {
+      path: "src/test/clipboard-native-write.test.tsx",
+      title: "rejects when the plugin rejects, without a web fallback",
+    },
+  ].map(({ path, title }) => ({
+    path,
+    title,
+    fullName: title,
+    status: "passed",
+  }));
+  const report = {
+    platform: "linux",
+    profile: "all-contract",
+    outcome: "passed",
+    exitCode: 0,
+    reportSha256: "a".repeat(64),
+    actualTests: { total: 9, passed: 9, failed: 0, pending: 0 },
+    cases: [
+      {
+        id: "GE-REP-006",
+        level: "contract",
+        platform: "linux",
+        result: "subchecks-passed",
+        assertions,
+      },
+    ],
+  };
+  verifyContractRepoActionsCase(report, "linux");
+  for (const bad of [
+    assertions.slice(0, -1),
+    [...assertions, assertions[0]],
+    [...assertions.slice(0, -1), { ...assertions.at(-1), status: "failed" }],
+  ])
+    assert.throws(() =>
+      verifyContractRepoActionsCase(
+        { ...report, cases: [{ ...report.cases[0], assertions: bad }] },
+        "linux",
+      ),
+    );
+  assert.throws(
+    () =>
+      verifyCaseAdmission(
+        { id: "GE-REP-006" },
+        { level: "native", platform: "linux" },
+        {},
+        ".",
+      ),
+    /not implemented/,
+  );
+});
+
+test("My Work issue evidence requires exact successful local and browser fallback journeys", () => {
+  const checks = [
+    ["exact-repository-issue-identity-and-visibility", "in-list"],
+    ["exact-repository-issue-identity-and-visibility", "off-first-page"],
+    ["exact-issue-browser-fallback-without-clone", "remote-only"],
+    ["exact-issue-browser-fallback-without-clone", "wrong-host"],
+  ].map(([check, variant]) => ({
+    id: "GE-MY-004",
+    check,
+    variant,
+    suite: "desktop",
+    result: "passed",
+  }));
+  const renderer = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  verifyRendererMyWorkIssueCase(renderer, "linux");
+  for (const bad of [
+    checks.slice(0, -1),
+    [...checks, checks[0]],
+    [...checks.slice(0, -1), { ...checks.at(-1), variant: "wrong" }],
+    [...checks.slice(0, -1), { ...checks.at(-1), result: "failed" }],
+    [...checks.slice(0, -1), { ...checks.at(-1), suite: "repo" }],
+  ])
+    assert.throws(() =>
+      verifyRendererMyWorkIssueCase({ ...renderer, checks: bad }, "linux"),
+    );
+  assert.throws(() => verifyRendererMyWorkIssueCase(renderer, "macos"));
+  const assertions = [
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "opens a new Repo tab for the exact issue without probing MR branches",
+    ],
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "reuses an already-open matching Repo tab even when that checkout is absent from recents",
+    ],
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "uses the explicit default when there are multiple verified clones",
+    ],
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "refuses the same repo name on a different host and uses browser fallback without cloning",
+    ],
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "opens remote-only issues in the browser when no local checkout is known",
+    ],
+    [
+      "src/test/mywork-existing-checkout.test.tsx",
+      "a late origin proof cannot replace a newer issue selection",
+    ],
+  ].map(([path, title]) => ({
+    path,
+    title,
+    fullName: title,
+    status: "passed",
+  }));
+  const contract = {
+    platform: "linux",
+    profile: "all-contract",
+    outcome: "passed",
+    exitCode: 0,
+    reportSha256: "a".repeat(64),
+    actualTests: { total: 6, passed: 6, failed: 0, pending: 0 },
+    cases: [
+      {
+        id: "GE-MY-004",
+        level: "contract",
+        platform: "linux",
+        result: "subchecks-passed",
+        assertions,
+      },
+    ],
+  };
+  verifyContractMyWorkIssueCase(contract, "linux");
+  for (const bad of [
+    assertions.slice(0, -1),
+    [...assertions, assertions[0]],
+    [...assertions.slice(0, -1), { ...assertions.at(-1), status: "failed" }],
+    [...assertions.slice(0, -1), { ...assertions.at(-1), path: "wrong" }],
+  ])
+    assert.throws(() =>
+      verifyContractMyWorkIssueCase(
+        { ...contract, cases: [{ ...contract.cases[0], assertions: bad }] },
+        "linux",
+      ),
+    );
+  assert.throws(
+    () =>
+      verifyCaseAdmission(
+        { id: "GE-MY-004" },
+        { level: "native", platform: "linux" },
+        {},
+        ".",
+      ),
+    /not implemented/,
+  );
+});
+
+test("Watched MR contract binds actual frontend and backend; renderer requires all three variants", () => {
+  const checks = [
+    ["watch-add-filter-reload-remove", "vertical/light"],
+    ["watch-add-filter-reload-remove", "compact/dark"],
+    ["watched-exact-status-closed-rejected-merged-persisted", "vertical/light"],
+  ].map(([check, variant]) => ({
+    id: "GE-MY-005",
+    check,
+    variant,
+    suite: "desktop",
+    result: "passed",
+  }));
+  const renderer = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  verifyRendererWatchedMrCase(renderer, "linux");
+  for (const bad of [
+    checks.slice(0, -1),
+    [...checks, checks[0]],
+    [...checks.slice(0, -1), { ...checks.at(-1), variant: "wrong" }],
+    [...checks.slice(0, -1), { ...checks.at(-1), result: "failed" }],
+  ])
+    assert.throws(() =>
+      verifyRendererWatchedMrCase({ ...renderer, checks: bad }, "linux"),
+    );
+  const assertions = [
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "verifies first, saves only after explicit Watch and persists canonical URL after remount",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "refuses duplicate, closed, and failed links without a write",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "supports merged MR and actionable 100-watch limit",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "serializes add/remove and supports unwatch without a remote request",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "rechecks changed state at confirmation",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "persists a verified merged MR only after explicit confirmation and rechecks state",
+    ],
+    [
+      "src/test/mywork-watch-dialog.test.tsx",
+      "keeps resolver and settings errors inline and retries",
+    ],
+  ].map(([path, title]) => ({
+    path,
+    title,
+    fullName: title,
+    status: "passed",
+  }));
+  const contract = {
+    platform: "linux",
+    profile: "all-contract",
+    outcome: "passed",
+    exitCode: 0,
+    reportSha256: "a".repeat(64),
+    actualTests: { total: 7, passed: 7, failed: 0, pending: 0 },
+    cases: [
+      {
+        id: "GE-MY-005",
+        level: "contract",
+        platform: "linux",
+        result: "subchecks-passed",
+        assertions,
+      },
+    ],
+  };
+  verifyContractWatchedMrCase(contract, "linux");
+  for (const bad of [
+    assertions.slice(0, -1),
+    [...assertions, assertions[0]],
+    [...assertions.slice(0, -1), { ...assertions.at(-1), status: "failed" }],
+  ])
+    assert.throws(() =>
+      verifyContractWatchedMrCase(
+        { ...contract, cases: [{ ...contract.cases[0], assertions: bad }] },
+        "linux",
+      ),
+    );
+  const names = [
+    "forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path",
+    "forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors",
+    "forge::gitlab_work::tests::watched_reads_filter_states_dedupe_targets_and_keep_normal_rows_on_failure",
+    "forge::gitlab_work::tests::watched_reads_validate_hosts_and_limit_requests_before_fetching",
+    "forge::gitlab_work::tests::watched_reads_use_bounded_concurrency",
+  ];
+  const src = "a".repeat(40),
+    tree = "b".repeat(40),
+    base = "c".repeat(40),
+    baseTree = "d".repeat(40);
+  const parent = {
+    runId: 10,
+    jobId: 11,
+    artifactId: 12,
+    testedSourceSha: src,
+    testedTree: tree,
+    baselineSha: base,
+    baselineTree: baseTree,
+  };
+  const report = {
+    schemaVersion: 1,
+    platform: "linux",
+    layer: "backend-contract",
+    outcome: "subchecks-passed",
+    exitCode: 0,
+    githubRunId: "10",
+    sourceSha: src,
+    sourceTree: tree,
+    sourceIdentity: {
+      sourceSha: src,
+      sourceTree: tree,
+      baselineSha: base,
+      baselineTree: baseTree,
+      checkedBase: base,
+      sourceRelation: "exact-product-test-only-delta",
+      productEquivalent: true,
+      nonTestChanges: [],
+    },
+    logSha256: "e".repeat(64),
+    summaries: [
+      {
+        outcome: "ok",
+        passed: 5,
+        failed: 0,
+        ignored: 0,
+        measured: 0,
+        filtered: 0,
+      },
+    ],
+    cases: [
+      {
+        id: "GE-MY-005",
+        assertions: names.map((name) => ({ name, result: "passed" })),
+      },
+    ],
+  };
+  const bind = (r) => {
+    const reportText = JSON.stringify(r);
+    return {
+      ...parent,
+      backendProof: {
+        runId: 10,
+        attempt: 1,
+        jobId: 15,
+        artifactId: 16,
+        jobConclusion: "success",
+        artifactSha256: "f".repeat(64),
+        reportText,
+        reportSha256: createHash("sha256").update(reportText).digest("hex"),
+      },
+    };
+  };
+  verifyWatchedMrBackendProof(bind(report));
+  assert.throws(() => verifyWatchedMrBackendProof(parent));
+  for (const wrong of [
+    { ...report, sourceSha: base },
+    { ...report, sourceTree: baseTree },
+    { ...report, outcome: "failed" },
+    { ...report, summaries: [{ ...report.summaries[0], filtered: 2 }] },
+    {
+      ...report,
+      cases: [
+        { ...report.cases[0], assertions: report.cases[0].assertions.slice(1) },
+      ],
+    },
+    {
+      ...report,
+      cases: [
+        {
+          ...report.cases[0],
+          assertions: [
+            ...report.cases[0].assertions,
+            report.cases[0].assertions[0],
+          ],
+        },
+      ],
+    },
+  ])
+    assert.throws(() => verifyWatchedMrBackendProof(bind(wrong)));
+  const valid = bind(report);
+  assert.throws(() =>
+    verifyWatchedMrBackendProof({
+      ...valid,
+      backendProof: { ...valid.backendProof, runId: 99 },
+    }),
+  );
+  assert.throws(() =>
+    verifyWatchedMrBackendProof({
+      ...valid,
+      backendProof: { ...valid.backendProof, jobId: parent.jobId },
+    }),
+  );
+  assert.throws(() =>
+    verifyWatchedMrBackendProof({
+      ...valid,
+      backendProof: { ...valid.backendProof, reportSha256: "0".repeat(64) },
+    }),
+  );
+});
+
+const mrLocalPairs = [
+  ["exact-local-staged-unstaged-remote-diff-isolation", "vertical/light"],
+  ["exact-local-staged-unstaged-remote-diff-isolation", "compact/light"],
+  ["exact-local-staged-unstaged-remote-diff-isolation", "compact/dark"],
+  ["local-association-refuses-missing-ambiguous-stale", "missing"],
+  ["local-association-refuses-missing-ambiguous-stale", "wrong-host"],
+  ["local-association-refuses-missing-ambiguous-stale", "ambiguous"],
+  ["local-association-refuses-missing-ambiguous-stale", "branch-switched"],
+];
+const mrLocalTitles = [
+  "requires explicit source identity and rejects malformed names",
+  "finds one exact linked branch across repeated repo paths",
+  'rejects exact branch in a different source identity: {"path":"other/sub/source"}',
+  'rejects exact branch in a different source identity: {"path":"group/sub/target"}',
+  'rejects exact branch in a different source identity: {"authority":"git.example.test"}',
+  'rejects exact branch in a different source identity: {"host":"evil.example.test"}',
+  'rejects exact branch in a different source identity: {"provider":"github"}',
+  "does not guess amongst distinct matching worktrees",
+  "deduplicates paths from multiple registered aliases",
+  "refuses main, detached and case-different branch rows",
+  "reports an unreadable source Worktree list without picking another",
+  "does not display stale status after a branch switch, deletion or replacement",
+  "rejects a local branch with a conflicting tracking route",
+];
+const mrLocalRendererReport = () => ({
+  platform: "linux",
+  layer: "renderer-e2e",
+  outcome: "subchecks-passed",
+  errors: [],
+  checks: mrLocalPairs.map(([check, variant]) => ({
+    id: "GE-MR-006",
+    check,
+    variant,
+    suite: "review",
+    result: "passed",
+  })),
+});
+const mrLocalContractReport = () => ({
+  platform: "linux",
+  profile: "all-contract",
+  outcome: "passed",
+  exitCode: 0,
+  reportSha256: "a".repeat(64),
+  actualTests: { total: 13, passed: 13, failed: 0, pending: 0 },
+  cases: [
+    {
+      id: "GE-MR-006",
+      level: "contract",
+      platform: "linux",
+      result: "subchecks-passed",
+      assertions: mrLocalTitles.map((title) => ({
+        path: "src/test/mr-local-worktree.test.ts",
+        title,
+        status: "passed",
+        fullName: "MR local worktree association " + title,
+      })),
+    },
+  ],
+});
+test("MR Local Changes renderer requires all seven exact identity and stale-association journeys", () => {
+  verifyRendererMrLocalCase(mrLocalRendererReport(), "linux");
+  for (const mutate of [
+    (r) => r.checks.pop(),
+    (r) => r.checks.push(r.checks[0]),
+    (r) => (r.checks[0].suite = "repo"),
+    (r) => (r.checks[0].result = "failed"),
+    (r) => (r.checks[0].variant = "wrong"),
+    (r) => r.errors.push("missing"),
+  ]) {
+    const r = mrLocalRendererReport();
+    mutate(r);
+    assert.throws(() => verifyRendererMrLocalCase(r, "linux"));
+  }
+  assert.throws(() =>
+    verifyRendererMrLocalCase(mrLocalRendererReport(), "macos"),
+  );
+});
+test("MR local contract requires all 13 exact positive, mismatch, alias and stale assertions", () => {
+  verifyContractMrLocalCase(mrLocalContractReport(), "linux");
+  for (const mutate of [
+    (r) => r.cases[0].assertions.pop(),
+    (r) => r.cases[0].assertions.push(r.cases[0].assertions[0]),
+    (r) => (r.cases[0].assertions[0].status = "pending"),
+    (r) => (r.cases[0].assertions[0].path = "src/test/wrong.test.ts"),
+    (r) => (r.actualTests.pending = 1),
+  ]) {
+    const r = mrLocalContractReport();
+    mutate(r);
+    assert.throws(() => verifyContractMrLocalCase(r, "linux"));
+  }
 });

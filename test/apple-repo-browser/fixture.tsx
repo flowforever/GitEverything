@@ -20,7 +20,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
 import { CommitBox } from "@/features/commit/CommitBox";
+import { BranchDiffView } from "@/features/compare/BranchDiffView";
+import { ComparePanel } from "@/features/compare/ComparePanel";
 import { DiffViewer } from "@/features/diff/DiffViewer";
+import { CommitDetailView } from "@/features/history/CommitDetailView";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
 import {
   type HistoryChangesSelection,
@@ -38,6 +41,7 @@ import { RepoWorkbenchTabs } from "@/features/repository/RepoWorkbenchTabs";
 import { RepoWorktreesPage } from "@/features/repository/RepoWorktreesPage";
 import { DetachedWindowChrome } from "@/features/review-windows/DetachedWindowChrome";
 import { TagsPanel } from "@/features/tags/TagsPanel";
+import { useRepoStatus } from "@/lib/git/queries";
 import { queryClient } from "@/lib/query-client";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
@@ -104,6 +108,33 @@ if (docs) {
   });
 }
 
+// Match RepositoryView's real Compare route: the picker owns the UI store's
+// target; the detail component uses that target and the actual status branch.
+function CompareFixtureRoute() {
+  const status = useRepoStatus(repo);
+  const compareBranch = useUiStore((state) => state.compareBranch);
+  const compareCommit = useUiStore((state) => state.compareCommitHash);
+  const currentName = status.data?.branch?.name;
+  return (
+    <>
+      <aside className="ge-repo-list-pane flex min-h-0 w-80 shrink-0 flex-col">
+        <ComparePanel repoPath={repo} />
+      </aside>
+      <div className="ge-repo-detail-pane min-h-0 min-w-0 flex-1">
+        {compareCommit ? (
+          <CommitDetailView repoPath={repo} hash={compareCommit} />
+        ) : compareBranch && currentName && compareBranch !== currentName ? (
+          <BranchDiffView
+            repoPath={repo}
+            base={compareBranch}
+            compare={currentName}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
   const tab = useUiStore((state) => state.repoTab);
   const motionContent = useRef<HTMLElement>(null);
@@ -127,7 +158,12 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
         tab={tab}
         onSelect={(next) => useUiStore.getState().setRepoTab(next)}
         showAutomation={false}
-        tools={[{ tab: "tags", label: "Tags", binding: null }]}
+        tools={[
+          { tab: "tags", label: "Tags", binding: null },
+          ...(params.has("compare-e2e")
+            ? [{ tab: "compare" as const, label: "Compare", binding: null }]
+            : []),
+        ]}
         taskRunning={false}
         repositoryActions={{
           groups: [],
@@ -172,6 +208,8 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
           </aside>
         ) : tab === "worktrees" ? (
           <RepoWorktreesPage repoPath={repo} />
+        ) : tab === "compare" && params.has("compare-e2e") ? (
+          <CompareFixtureRoute />
         ) : tab === "history" ? (
           <>
             <aside

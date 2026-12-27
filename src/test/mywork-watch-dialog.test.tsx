@@ -200,6 +200,22 @@ describe("Add Watch popup", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/closed/i);
     expect(saveSettingsPatch).not.toHaveBeenCalled();
   });
+  it("persists a verified merged MR only after explicit confirmation and rechecks state", async () => {
+    stored.myWorkWatchedMergeRequests = [OTHER];
+    native.resolve.mockResolvedValue({ item: ITEM, state: "merged" });
+    const user = userEvent.setup();
+    show();
+    await open(user);
+    await pasteAndVerify(user);
+    expect(saveSettingsPatch).not.toHaveBeenCalled();
+    await confirm(user);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(native.resolve).toHaveBeenCalledTimes(2);
+    expect(saveSettingsPatch).toHaveBeenCalledExactlyOnceWith({
+      myWorkWatchedMergeRequests: [OTHER, CANONICAL],
+    });
+    expect(stored.myWorkWatchedMergeRequests).toEqual([OTHER, CANONICAL]);
+  });
   it("supports merged MR and actionable 100-watch limit", async () => {
     stored.myWorkWatchedMergeRequests = Array.from(
       { length: 100 },

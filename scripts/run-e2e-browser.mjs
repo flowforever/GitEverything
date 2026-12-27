@@ -42,6 +42,9 @@ const env = { ...process.env, CHROME_BIN: chrome,
   GE_REVIEW_SCREENSHOT_DIR: path.join(output, "review"),
   GE_REVIEW_PREFS_SCREENSHOT_DIR: path.join(output, "preferences"),
   GE_REVIEW_PERF_OUTPUT: path.join(output, "renderer-performance-baseline.json"),
+  GE_SECURITY_SCREENSHOT_DIR: path.join(output, "security-privacy"),
+  GE_UPDATER_SCREENSHOT_DIR: path.join(output, "stable-updater"),
+  GE_AI_REVIEW_FAILURE_SCREENSHOT: path.join(output, "ai-review-failure.png"),
 };
 function step(name, command, args, timeout) {
   const started = Date.now();
@@ -63,6 +66,15 @@ const fixtures = [
   ["repo", "test/apple-repo-browser/check.mjs"],
   ["review", "test/apple-review-browser/check.mjs"],
   ["preferences", "test/apple-review-browser/check-preferences.mjs"],
+  ["security-privacy", "test/e2e/security-privacy-browser/check.mjs"],
+  ["navigation", "test/apple-review-browser/navigation/check.mjs"],
+  ["stable-updater", "test/e2e/stable-updater-browser/check.mjs"],
+  ["ai-review", "test/apple-review-browser/ai-journey-check.mjs"],
+  ["mr-chat", "test/apple-review-browser/chat-journey-check.mjs"],
+  ["mr-actions", "test/apple-review-browser/mr-actions/check.mjs"],
+  ["mywork", "test/e2e/mywork-browser/check.mjs"],
+  ["global-workspace", "test/e2e/global-workspace-browser/check.mjs"],
+  ["agent-activity", "test/apple-repo-browser/agent-activity-journey-check.mjs"],
 ];
 if (browserAvailable) {
   step("modal", process.execPath, [fixtures[0][1]], 180000);

@@ -1428,11 +1428,28 @@ try {
       "verified MR local worktree",
       30000,
     );
+    const remotePath = "src/navigation/resolve.ts";
+    const remoteSelector = 'button[data-path="' + remotePath + '"]';
+    await until(
+      () =>
+        evaluate(`!!document.querySelector(${JSON.stringify(remoteSelector)})`),
+      "exact remote MR file available",
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(remoteSelector)}).click()`,
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(remoteSelector)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+        ),
+      "exact remote snapshot before local navigation",
+    );
     await clickLabel("Local change: src/local-only.ts");
     await until(
       () =>
         evaluate(
-          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue")`,
+          `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue = 2")`,
         ),
       "local working diff",
     );
@@ -1514,7 +1531,7 @@ try {
     await until(
       () =>
         evaluate(
-          `!document.querySelector('[data-mr-local-diff]') && !!document.querySelector('button[data-path]')`,
+          `!document.querySelector('[data-mr-local-diff]') && document.querySelector(${JSON.stringify(remoteSelector)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot") && !document.querySelector("[data-mr-review-scroller]")?.innerText.includes("localValue")`,
         ),
       "MR code restored",
     );
@@ -1527,6 +1544,147 @@ try {
       ),
       "local tree collapses",
     );
+    const trace = await evaluate(
+      'JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]")',
+    );
+    const diffs = trace.filter((x) => x.command === "git_diff_file");
+    assert.ok(
+      diffs.some((x) => x.staged === false) &&
+        diffs.some((x) => x.staged === true),
+    );
+    assert.ok(
+      diffs.every(
+        (x) =>
+          x.repoPath === "/fixture/project/.worktrees/local-review" &&
+          x.filePath === "src/local-only.ts",
+      ),
+    );
+    assert.ok(
+      trace
+        .filter((x) => x.command === "git_worktree_list_user")
+        .every((x) => x.prune === false),
+    );
+    assert.equal(
+      await evaluate(
+        "document.documentElement.dataset.fixtureLocalAssociation",
+      ),
+      "matched",
+    );
+    evidence(
+      "GE-MR-006",
+      "exact-local-staged-unstaged-remote-diff-isolation",
+      layout + "/" + theme,
+    );
+  }
+
+  // Negative and stale-association journeys wait for the actual production
+  // discovery query's outcome; no-match is not inferred from a blank loader.
+  for (const [mode, expected] of [
+    ["missing", "missing"],
+    ["wrong-host", "missing"],
+    ["ambiguous", "ambiguous"],
+    ["unique", "matched"],
+  ]) {
+    const url =
+      fixture +
+      "?mode=local-changes&layout=vertical&theme=light&docs=1&local-association=" +
+      mode;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await send("Page.navigate", { url });
+    const remote = 'button[data-path="src/navigation/resolve.ts"]';
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(url)} && document.documentElement?.dataset.fixtureLocalAssociation===${JSON.stringify(expected)} && !!document.querySelector(${JSON.stringify(remote)})`,
+        ),
+      "actual settled local association " + mode,
+      30000,
+    );
+    await evaluate(`document.querySelector(${JSON.stringify(remote)}).click()`);
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(remote)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+        ),
+      "remote unchanged " + mode,
+    );
+    if (mode === "unique") {
+      await until(
+        () =>
+          evaluate(
+            `!!document.querySelector('section[aria-label="Local Changes"]')`,
+          ),
+        "real matched local tree",
+      );
+      await clickLabel("Local change: src/local-only.ts");
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-mr-local-diff]')?.innerText.includes("localValue = 2")`,
+          ),
+        "real local selection before branch switch",
+      );
+      await evaluate(
+        'window.dispatchEvent(new Event("fixture-local-branch-changed"))',
+      );
+      await until(
+        () =>
+          evaluate(
+            `JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]").some(x=>x.command==="git_status"&&x.switched===true) && !document.querySelector('section[aria-label="Local Changes"]') && !document.querySelector('[data-mr-local-diff]') && document.querySelector(${JSON.stringify(remote)})?.getAttribute("aria-selected")==="true" && document.querySelector("[data-mr-review-scroller]")?.innerText.includes("targetSnapshot")`,
+          ),
+        "actual polling invalidates stale linked checkout and restores remote exact selection",
+        20000,
+      );
+      evidence(
+        "GE-MR-006",
+        "local-association-refuses-missing-ambiguous-stale",
+        "branch-switched",
+      );
+    } else {
+      const trace = await evaluate(
+        'JSON.parse(document.documentElement.dataset.fixtureLocalReads??"[]")',
+      );
+      assert.ok(!trace.some((x) => x.command === "git_diff_file"));
+      assert.ok(
+        await evaluate(
+          `!document.querySelector('section[aria-label="Local Changes"]') && !document.querySelector('[data-mr-local-diff]') && !document.querySelector("[data-mr-review-scroller]")?.innerText.includes("localValue")`,
+        ),
+      );
+      if (mode === "ambiguous")
+        assert.deepEqual(
+          [
+            ...new Set(
+              trace
+                .filter((x) => x.command === "git_status")
+                .map((x) => x.repoPath),
+            ),
+          ].sort(),
+          [
+            "/fixture/project-copy/.worktrees/local-review",
+            "/fixture/project/.worktrees/local-review",
+          ].sort(),
+        );
+      if (mode === "wrong-host")
+        assert.ok(
+          trace.some((x) => x.command === "repo_origin_path") &&
+            !trace.some((x) => x.command === "git_worktree_list_user"),
+        );
+      if (mode === "missing")
+        assert.ok(
+          trace.some((x) => x.command === "git_worktree_list_user") &&
+            !trace.some((x) => x.command === "git_status"),
+        );
+      evidence(
+        "GE-MR-006",
+        "local-association-refuses-missing-ambiguous-stale",
+        mode,
+      );
+    }
   }
 
   // Production detached window chrome hosts the document toolbar itself,

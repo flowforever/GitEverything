@@ -12,6 +12,12 @@
       ]
     },
     {
+      "id": "GE-MY-005",
+      "check": "watched-exact-status-closed-rejected-merged-persisted",
+      "suite": "desktop",
+      "variants": ["vertical/light"]
+    },
+    {
       "id": "GE-MY-006",
       "check": "clipboard-qualifying-decline-duplicate-participant",
       "suite": "desktop",
@@ -86,6 +92,12 @@
         "in-list",
         "off-first-page"
       ]
+    },
+    {
+      "id": "GE-MY-004",
+      "check": "exact-issue-browser-fallback-without-clone",
+      "suite": "desktop",
+      "variants": ["remote-only", "wrong-host"]
     },
     {
       "id": "GE-APP-005",
@@ -399,6 +411,94 @@
         "namespace",
         "port"
       ]
-    }
+    },
+    {
+      "id": "GE-REP-006",
+      "check": "actual-repository-menu-actions-and-settings",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-MR-006",
+      "check": "exact-local-staged-unstaged-remote-diff-isolation",
+      "suite": "review",
+      "variants": ["vertical/light", "compact/light", "compact/dark"]
+    },
+    {
+      "id": "GE-MR-006",
+      "check": "local-association-refuses-missing-ambiguous-stale",
+      "suite": "review",
+      "variants": ["missing", "wrong-host", "ambiguous", "branch-switched"]
+    },
+    {"id": "GE-SEC-002", "check": "diagnostic-failure-private-error-and-explicit-copy-save", "suite": "security-privacy", "variants": ["light", "dark"]},
+    {"id": "GE-NAT-007", "check": "diagnostic-range-two-hours-day-custom-exact-invalid-no-read", "suite": "security-privacy", "variants": ["light", "dark"]},
+    {"id": "GE-SEC-001", "check": "malicious-markdown-script-form-ref-and-authority-inert", "suite": "security-privacy", "variants": ["renderer-body"]},
+    {"id": "GE-SEC-002", "check": "markdown-preview-opted-out-explicit-handoff-only", "suite": "security-privacy", "variants": ["renderer-body"]},
+    {"id": "GE-DIF-011", "check": "exact-token-ctrl-hover-no-snapshot-read-release", "suite": "navigation", "variants": ["split/light"]},
+    {"id": "GE-DIF-011", "check": "old-new-same-file-local-symbol-exact-immutable-line", "suite": "navigation", "variants": ["split/light"]},
+    {"id": "GE-DIF-012", "check": "reference-drawer-changed-unchanged-exact-peek-excludes-namesake", "suite": "navigation", "variants": ["split/light"]},
+    {"id": "GE-DIF-014", "check": "quick-open-unchanged-exact-file-line-and-back", "suite": "navigation", "variants": ["split/light"]},
+    {"id": "GE-WT-004", "check": "real-edit-pulse-clears-without-inventing-git-change", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-WT-003", "check": "real-two-file-follow-requires-git-evidence-keeps-focus", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-WT-003", "check": "real-disable-retains-selection-reenable-only-new-events", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-DIF-014", "check": "mr-search-explicit-unchanged-head-and-file-history", "suite": "navigation", "variants": ["split/light"]},
+    {"id": "GE-DIF-011", "check": "unbuilt-monorepo-workspace-export-base-peek-and-head-source", "suite": "navigation", "variants": ["split/light/workspace"]},
+    {"id": "GE-DIF-011", "check": "tracked-nested-tsconfig-alias-and-reexport-head-source", "suite": "navigation", "variants": ["split/light/workspace"]},
+    {"id": "GE-DIF-011", "check": "duplicate-workspace-package-refuses-arbitrary-or-external-source", "suite": "navigation", "variants": ["split/light/duplicate-workspace"]},
+    {"id": "GE-GIT-005", "check": "real-history-prefix-search-select-copy-and-exact-diff", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-GIT-005", "check": "real-history-load-more-then-local-filter", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-GIT-005", "check": "real-tags-filter-exact-commit-target-retains-selection", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-NAT-005", "check": "stable-passive-later-about-no-update-disposes-resource", "suite": "stable-updater", "variants": ["light", "dark"]},
+    {"id": "GE-NAT-005", "check": "check-failure-generic-error-manual-recovery", "suite": "stable-updater", "variants": ["light", "dark"]},
+    {"id": "GE-NAT-005", "check": "release-history-bounds-credentials-omit-read-only-disclosure", "suite": "stable-updater", "variants": ["light", "dark"]},
+    {"id": "GE-NAT-005", "check": "explicit-download-duplicate-resource-bounded-failure-retry", "suite": "stable-updater", "variants": ["light", "dark"]},
+    {"id": "GE-NAT-005", "check": "upstream-identifier-no-check-no-update-controls", "suite": "stable-updater", "variants": ["wrong-identifier"]},
+    {"id": "GE-AI-001", "check": "actual-global-skill-run-recent-order-exact-head", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-001", "check": "no-skill-local-mr-prompt-edit-save-deliberate-run", "suite": "ai-review", "variants": ["dark"]},
+    {"id": "GE-AI-001", "check": "explicit-ai-suggestion-metadata-only-editable-no-review", "suite": "ai-review", "variants": ["dark"]},
+    {"id": "GE-AI-001", "check": "discovered-skill-absent-at-exact-head-refused-before-provider", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-002", "check": "stream-owner-survives-mr-section-switch-and-saves", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-002", "check": "older-revision-result-remains-visible-navigation-refused", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-002", "check": "cancel-exact-active-run-releases-pinned-checkout", "suite": "ai-review", "variants": ["dark"]},
+    {"id": "GE-AI-002", "check": "provider-failure-keeps-private-partial-not-completed-after-reload", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-003", "check": "reloaded-current-finding-opens-exact-changes-head-line", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-AI-003", "check": "actual-inline-recheck-private-receipt-exact-comparison", "suite": "ai-review", "variants": ["light"]},
+    {"id": "GE-GIT-005", "check": "real-historical-file-blame-exact-revision-and-return", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-DIF-012", "check": "cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab", "suite": "navigation", "variants": ["split/light/cross-repo"]},
+    {"id": "GE-GIT-005", "check": "real-local-branch-compare-exact-refs-no-write", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-AI-005", "check": "actual-mr-section-file-selection-slash-skill-exact-context", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-AI-005", "check": "section-change-clears-file-and-attached-context-on-resume", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-AI-005", "check": "tracked-suggestions-and-explicit-attachment-exclusion-refuse-leak", "suite": "mr-chat", "variants": ["dark"]},
+    {"id": "GE-AI-006", "check": "exact-live-steering-ordered-persistence-and-copy-request", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-AI-006", "check": "stop-exact-running-session-keeps-conversation-history", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-AI-006", "check": "reload-hydrates-and-resumes-exact-saved-native-session", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-AI-006", "check": "non-codex-queue-dispatches-once-after-first-terminal", "suite": "mr-chat", "variants": ["dark"]},
+    {"id": "GE-AI-006", "check": "unsupported-live-steering-keeps-draft-until-normal-resume", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-MR-003", "check": "private-inline-draft-reload-edit-discard-and-submit-cancel", "suite": "mr-actions", "variants": ["split/light"]},
+    {"id": "GE-MR-003", "check": "submit-review-posts-one-exact-comment-then-clears-private-draft", "suite": "mr-actions", "variants": ["split/light"]},
+    {"id": "GE-MR-004", "check": "lgtm-plain-comment-approval-refusal-rollback-approve-withdraw", "suite": "mr-actions", "variants": ["split/light"]},
+    {"id": "GE-MY-001", "check": "actual-provider-host-iid-independence-and-group-collapse", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-MY-002", "check": "actual-200-unique-pagination-retry-provider-isolated-cursor", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-MY-003", "check": "actual-author-label-title-filter-intersection-and-clear", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-MY-002", "check": "actual-late-page-discarded-on-status-change-and-return", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-REP-002", "check": "real-auto-scan-cancel-identity-dedup-and-partial-warning", "suite": "desktop", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-REP-002", "check": "real-auto-scan-same-name-selected-batch-retry-exact-store", "suite": "desktop", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-REP-002", "check": "real-auto-scan-reload-dedup-and-no-new-tabs-or-clone", "suite": "desktop", "variants": ["vertical/light", "compact/dark"]},
+    {"id": "GE-APP-003", "check": "real-layout-picker-titlebar-pointer-keyboard-and-reload", "suite": "global-workspace", "variants": ["light/1440-to-900"]},
+    {"id": "GE-APP-003", "check": "real-interface-zoom-persist-reload-native-boundary-reset", "suite": "global-workspace", "variants": ["light/1440-to-900"]},
+    {"id": "GE-APP-008", "check": "real-command-palette-and-global-tab-shortcuts-editable-search", "suite": "global-workspace", "variants": ["light/1440-to-900"]},
+    {"id": "GE-APP-004", "check": "real-settings-help-tab-dedupe-close-and-selection", "suite": "global-workspace", "variants": ["light/1440-to-900"]},
+    {"id": "GE-APP-010", "check": "real-language-persistence-localized-help-search-narrow-and-return", "suite": "global-workspace", "variants": ["light/1440-to-900"]},
+    {"id": "GE-APP-007", "check": "real-scheme-setting-persist-reload-dark-help-contrast-and-light-return", "suite": "global-workspace", "variants": ["dark/900"]},
+    {"id": "GE-MY-001", "check": "actual-settings-opt-out-preserved-across-reload-no-github-requests", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-MR-003", "check": "returned-thread-local-reply-cancel-exact-reply-and-own-comment-edit", "suite": "mr-actions", "variants": ["split/light"]},
+    {"id": "GE-AG-005", "check": "tray-active-pinned-range-independent-index-generation", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-005", "check": "tray-late-snapshot-stale-action-rejected-before-retry", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-001", "check": "real-repo-agent-session-only-and-exact-open-codex", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-002", "check": "same-repo-distinct-checkout-duplicate-sessions-conflicting-actor-resync", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-AG-005", "check": "tray-native-edit-wave-dedupes-exact-checkout-in-app", "suite": "agent-activity", "variants": ["light"]},
+    {"id": "GE-MY-003", "check": "actual-saved-custom-label-queue-validation-dedup-and-reload", "suite": "mywork", "variants": ["light", "dark"]}
   ]
 }

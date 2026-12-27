@@ -285,6 +285,169 @@ class AdmissionAudit(unittest.TestCase):
         contract_validate()
         with self.assertRaises(AssertionError): contract_validate(missing=True)
 
+    def test_repo_actions_raw_renderer_and_contract_only(self):
+        pairs=sorted(m.REPO_ACTIONS_PAIRS)
+        self.assertEqual(len(pairs),1)
+        self.assertEqual(len(m.REPO_ACTIONS_CONTRACT),9)
+        report=b'{"actual":"desktop"}'
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed","steps":[{"name":"desktop","conclusion":"passed"}]}
+        def validate(markers):
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("desktop.log","\n".join("GE_RENDERER_CHECK "+json.dumps({"id":"GE-REP-006","check":c,"variant":v}) for c,v in markers))
+                z.writestr("browser-suite-result.json",json.dumps(suite))
+            data=buff.getvalue()
+            env={"caseId":"GE-REP-006","level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"b"*40,"testedTree":"c"*40,"artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}
+            m.validate_archive(env,data)
+        validate(pairs)
+        for bad in (pairs[:-1],pairs+[pairs[0]],pairs[:-1]+[("wrong","checkout")]):
+            with self.assertRaises(AssertionError): validate(bad)
+        self.assertEqual(m.contract_policy({"caseId":"GE-REP-006","level":"contract","platform":"linux"}),m.REPO_ACTIONS_CONTRACT)
+        def contract_validate(missing=False):
+            files=[]
+            for file in sorted({p for p,t in m.REPO_ACTIONS_CONTRACT}):
+                rows=[{"title":t,"status":"passed"} for p,t in sorted(m.REPO_ACTIONS_CONTRACT) if p==file]
+                files.append({"name":"/fixture/"+file,"assertionResults":rows})
+            if missing: files[-1]["assertionResults"].pop()
+            raw=json.dumps({"numTotalTests":9,"numPassedTests":9,"numFailedTests":0,"numPendingTests":0,"testResults":files}).encode()
+            summary=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("contract-case-evidence.json",summary)
+                z.writestr("vitest-report.json",raw)
+            data=buff.getvalue()
+            m.validate_archive({"caseId":"GE-REP-006","level":"contract","platform":"linux","artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(summary).hexdigest(),"reportText":summary.decode()},data)
+        contract_validate()
+        with self.assertRaises(AssertionError): contract_validate(missing=True)
+
+
+    def test_my_work_issue_raw_renderer_and_contract_only(self):
+        pairs=sorted(m.MY_WORK_ISSUE_PAIRS)
+        self.assertEqual(len(pairs),4)
+        self.assertEqual(len(m.MY_WORK_ISSUE_CONTRACT),6)
+        report=b'{"actual":"desktop"}'
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed","steps":[{"name":"desktop","conclusion":"passed"}]}
+        def validate(markers):
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("desktop.log","\n".join("GE_RENDERER_CHECK "+json.dumps({"id":"GE-MY-004","check":c,"variant":v}) for c,v in markers))
+                z.writestr("browser-suite-result.json",json.dumps(suite))
+            data=buff.getvalue()
+            env={"caseId":"GE-MY-004","level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"b"*40,"testedTree":"c"*40,"artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}
+            m.validate_archive(env,data)
+        validate(pairs)
+        for bad in (pairs[:-1],pairs+[pairs[0]],pairs[:-1]+[("wrong","checkout")]):
+            with self.assertRaises(AssertionError): validate(bad)
+        self.assertEqual(m.contract_policy({"caseId":"GE-MY-004","level":"contract","platform":"linux"}),m.MY_WORK_ISSUE_CONTRACT)
+        def contract_validate(missing=False):
+            files=[]
+            for file in sorted({p for p,t in m.MY_WORK_ISSUE_CONTRACT}):
+                rows=[{"title":t,"status":"passed"} for p,t in sorted(m.MY_WORK_ISSUE_CONTRACT) if p==file]
+                files.append({"name":"/fixture/"+file,"assertionResults":rows})
+            if missing: files[-1]["assertionResults"].pop()
+            raw=json.dumps({"numTotalTests":6,"numPassedTests":6,"numFailedTests":0,"numPendingTests":0,"testResults":files}).encode()
+            summary=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("contract-case-evidence.json",summary)
+                z.writestr("vitest-report.json",raw)
+            data=buff.getvalue()
+            m.validate_archive({"caseId":"GE-MY-004","level":"contract","platform":"linux","artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(summary).hexdigest(),"reportText":summary.decode()},data)
+        contract_validate()
+        with self.assertRaises(AssertionError): contract_validate(missing=True)
+
+
+    def test_mr_local_raw_renderer_and_contract_only(self):
+        pairs=sorted(m.MR_LOCAL_PAIRS)
+        self.assertEqual(len(pairs),7)
+        self.assertEqual(len(m.MR_LOCAL_CONTRACT),13)
+        report=b'{"actual":"review"}'
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed","steps":[{"name":"review","conclusion":"passed"}]}
+        def validate(markers):
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("review.log","\n".join("GE_RENDERER_CHECK "+json.dumps({"id":"GE-MR-006","check":c,"variant":v}) for c,v in markers))
+                z.writestr("browser-suite-result.json",json.dumps(suite))
+            data=buff.getvalue()
+            env={"caseId":"GE-MR-006","level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"b"*40,"testedTree":"c"*40,"artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}
+            m.validate_archive(env,data)
+        validate(pairs)
+        for bad in (pairs[:-1],pairs+[pairs[0]],pairs[:-1]+[("wrong","checkout")]):
+            with self.assertRaises(AssertionError): validate(bad)
+        self.assertEqual(m.contract_policy({"caseId":"GE-MR-006","level":"contract","platform":"linux"}),m.MR_LOCAL_CONTRACT)
+        def contract_validate(missing=False):
+            rows=[{"title":title,"status":"passed"} for file,title in sorted(m.MR_LOCAL_CONTRACT)]
+            if missing: rows.pop()
+            files=[{"name":"/fixture/src/test/mr-local-worktree.test.ts","assertionResults":rows}]
+            raw=json.dumps({"numTotalTests":13,"numPassedTests":13,"numFailedTests":0,"numPendingTests":0,"testResults":files}).encode()
+            summary=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("contract-case-evidence.json",summary)
+                z.writestr("vitest-report.json",raw)
+            data=buff.getvalue()
+            m.validate_archive({"caseId":"GE-MR-006","level":"contract","platform":"linux","artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(summary).hexdigest(),"reportText":summary.decode()},data)
+        contract_validate()
+        with self.assertRaises(AssertionError): contract_validate(missing=True)
+
+
+    def test_watched_backend_proof_binds_raw_full_run_and_exact_source(self):
+        src,tree,base,bt="a"*40,"b"*40,"c"*40,"d"*40
+        parent={"runId":10,"jobId":11,"artifactId":12,"testedSourceSha":src,"testedTree":tree,"baselineSha":base,"baselineTree":bt,"headSha":"e"*40}
+        names=sorted(m.WATCHED_MR_BACKEND)
+        self.assertEqual(len(names),5)
+        summary={"outcome":"ok","passed":5,"failed":0,"ignored":0,"measured":0,"filtered":0}
+        lines=[f"test {n} ... ok" for n in names]
+        result="test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        def bind(log, patch=None):
+            rawlog="\n".join(log).encode();report={"schemaVersion":1,"platform":"linux","layer":"backend-contract","exitCode":0,"outcome":"subchecks-passed","githubRunId":"10","sourceSha":src,"sourceTree":tree,"sourceIdentity":{"sourceSha":src,"sourceTree":tree,"baselineSha":base,"baselineTree":bt,"checkedBase":base,"sourceRelation":"exact-product-test-only-delta","productEquivalent":True,"nonTestChanges":[]},"logSha256":hashlib.sha256(rawlog).hexdigest(),"summaries":[summary],"cases":[{"id":"GE-MY-005","assertions":[{"name":n,"result":"passed"} for n in names]}]}
+            if patch:report.update(patch)
+            raw=json.dumps(report).encode();buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("backend-contract-evidence.json",raw);z.writestr("backend-contract.log",rawlog)
+            archive=buf.getvalue();env={**parent,"backendProof":{"runId":10,"attempt":1,"jobId":15,"artifactId":16,"jobConclusion":"success","artifactSha256":hashlib.sha256(archive).hexdigest(),"reportText":raw.decode(),"reportSha256":hashlib.sha256(raw).hexdigest()}}
+            return env,archive
+        valid,archive=bind(lines+[result]);m.validate_watched_backend_archive(valid,archive)
+        for bad in (lines[:-1]+[result],lines+[lines[0],result],lines[:-1]+[lines[-1].replace("ok","ignored"),result],lines+[result.replace("0 filtered out","1 filtered out")]):
+            with self.assertRaises(AssertionError): m.validate_watched_backend_archive(*bind(bad))
+        for patch in ({"sourceSha":base},{"sourceTree":bt},{"outcome":"failed"},{"githubRunId":"99"},{"cases":[]}):
+            with self.assertRaises(AssertionError):m.validate_watched_backend_archive(*bind(lines+[result],patch))
+        run={"id":10,"head_sha":parent["headSha"],"status":"completed","conclusion":"success","repository":{"id":m.REPO_ID},"path":".github/workflows/e2e-regression.yml","run_attempt":1}
+        job={"id":15,"run_id":10,"run_attempt":1,"name":"backend-contract","status":"completed","conclusion":"success","started_at":"start","completed_at":"end"}
+        art={"id":16,"expired":False,"name":"e2e-backend-contract-10-attempt-1","digest":"sha256:"+valid["backendProof"]["artifactSha256"],"workflow_run":{"id":10,"head_sha":parent["headSha"],"repository_id":m.REPO_ID},"size_in_bytes":len(archive)}
+        m.validate_watched_backend_api(valid,run,job,art)
+        for wrong in ({**job,"name":"contract"},{**job,"conclusion":"failure"},{**job,"run_attempt":2},{**job,"id":11}):
+            with self.assertRaises(AssertionError):m.validate_watched_backend_api(valid,run,wrong,art)
+        with self.assertRaises(AssertionError):m.validate_watched_backend_api(valid,run,job,{**art,"name":"e2e-backend-contract-99-attempt-1"})
+
+    def test_watched_frontend_raw_artifacts_require_exact_cases(self):
+        self.assertEqual(len(m.WATCHED_MR_PAIRS),3);self.assertEqual(len(m.WATCHED_MR_CONTRACT),7)
+        report=b'{"actual":"desktop"}'
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed","steps":[{"name":"desktop","conclusion":"passed"}]}
+        def validate(markers):
+            buff=io.BytesIO()
+            with zipfile.ZipFile(buff,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("desktop.log","\n".join("GE_RENDERER_CHECK "+json.dumps({"id":"GE-MY-005","check":c,"variant":v}) for c,v in markers))
+                z.writestr("browser-suite-result.json",json.dumps(suite))
+            data=buff.getvalue();env={"caseId":"GE-MY-005","level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"b"*40,"testedTree":"c"*40,"artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()};m.validate_archive(env,data)
+        pairs=sorted(m.WATCHED_MR_PAIRS);validate(pairs)
+        for bad in (pairs[:-1],pairs+[pairs[0]],pairs[:-1]+[("wrong","wrong")]):
+            with self.assertRaises(AssertionError):validate(bad)
+        def contract_validate(missing=False):
+            rows=[{"title":t,"status":"passed"} for p,t in sorted(m.WATCHED_MR_CONTRACT)]
+            if missing:rows.pop()
+            files=[{"name":"/fixture/src/test/mywork-watch-dialog.test.tsx","assertionResults":rows}]
+            raw=json.dumps({"numTotalTests":7,"numPassedTests":7,"numFailedTests":0,"numPendingTests":0,"testResults":files}).encode();summary=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode();buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("contract-case-evidence.json",summary);z.writestr("vitest-report.json",raw)
+            data=buf.getvalue();m.validate_archive({"caseId":"GE-MY-005","level":"contract","platform":"linux","artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(summary).hexdigest(),"reportText":summary.decode()},data)
+        contract_validate()
+        with self.assertRaises(AssertionError):contract_validate(missing=True)
+
 
 
 if __name__=="__main__":

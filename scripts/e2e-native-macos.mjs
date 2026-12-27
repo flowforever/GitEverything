@@ -6,6 +6,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeRepoClipboard } from "./e2e-native-repo-clipboard.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 import { testNativeBranch } from "./e2e-native-branch.mjs";
@@ -299,6 +300,7 @@ try {
       out,
       record,
     });
+    await testNativeRepoClipboard({ api, dom, until, git, repo, out, record });
     await testNativeStash({ api, dom, until, git, repo, out, record });
     await testNativeWorktree({ api, dom, until, git, repo, out, record });
     await testNativeBranch({ api, dom, until, git, repo, out, record });

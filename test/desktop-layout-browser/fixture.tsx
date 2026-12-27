@@ -6,7 +6,7 @@ import { useClipboardMergeRequest } from "@/features/mywork/useClipboardMergeReq
 import { WatchMrDialog } from "@/features/mywork/WatchMrDialog";
 import { TabPanel } from "@/features/repository/TabPanel";
 import { useModalGateOpen } from "@/lib/hotkeys/modal-gate";
-import { demoWatches, repos, rows } from "./fixture-data";
+import { cloneMeta, demoWatches, repos, rows } from "./fixture-data";
 import "@/App.css";
 // Match the app entry point: vendor Diff CSS follows App.css.
 import "@git-diff-view/react/styles/diff-view.css";
@@ -40,6 +40,7 @@ const page = params.get("page") ?? "mywork";
 const mode = params.get("layout") ?? "vertical";
 const docs = params.has("docs");
 const issueRoute = params.has("issue-route");
+const issueFallback = params.has("issue-fallback");
 const navDemo = params.has("repo-nav-demo");
 const reviewDemo = params.has("review-identity-demo");
 const settingsPanel =
@@ -66,6 +67,11 @@ const settings = {
     externalEditor: "code",
     externalEditorName: "Visual Studio Code",
   }),
+  ...(params.has("repo-actions-demo") && {
+    terminal: "system",
+    terminalPath: "",
+    terminalCommand: "",
+  }),
   ...(params.has("mentioned") && { myWorkTeamLabels: ["fixture-team"] }),
   theme:
     THEME_ORDER.find((t) => t === params.get("palette")) ??
@@ -77,8 +83,12 @@ queryClient.setQueryData(
   ["repo-owners", repos.map((repo) => repo.path).sort()],
   repos.map((repo) => ({
     ...repo,
-    originPath: `${repo.owner}/${repo.repoName}`,
-    originAuthority: repo.host,
+    originPath: reviewDemo
+      ? cloneMeta.find((m) => m.path === repo.path)?.origin
+      : `${repo.owner}/${repo.repoName}`,
+    originAuthority: reviewDemo
+      ? cloneMeta.find((m) => m.path === repo.path)?.authority
+      : repo.host,
   })),
 );
 commitTheme(settings);
@@ -113,8 +123,11 @@ if (params.has("activity")) {
 }
 const store = useUiStore.getState();
 const startingRepo = reviewDemo ? repos.at(-1)! : navDemo ? repos[1] : repos[0];
-store.openRepo({ root: startingRepo.path, name: startingRepo.name });
-for (const item of navDemo || reviewDemo ? [] : rows.slice(0, 3)) {
+if (!issueFallback)
+  store.openRepo({ root: startingRepo.path, name: startingRepo.name });
+for (const item of navDemo || reviewDemo || issueFallback
+  ? []
+  : rows.slice(0, 3)) {
   const repo = repos.find((candidate) => candidate.name === item.repoName)!;
   store.openPr({
     kind: "remote",

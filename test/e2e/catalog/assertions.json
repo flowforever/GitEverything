@@ -151,6 +151,18 @@
         {
           "path": "src/test/mywork-watch-dialog.test.tsx",
           "title": "serializes add/remove and supports unwatch without a remote request"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "rechecks changed state at confirmation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "persists a verified merged MR only after explicit confirmation and rechecks state"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "keeps resolver and settings errors inline and retries"
         }
       ]
     },
@@ -202,11 +214,39 @@
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"other/sub/source\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"group/sub/target\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"authority\":\"git.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"host\":\"evil.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"provider\":\"github\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
           "title": "does not guess amongst distinct matching worktrees"
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
+          "title": "deduplicates paths from multiple registered aliases"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
           "title": "refuses main, detached and case-different branch rows"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "reports an unreadable source Worktree list without picking another"
         },
         {
           "path": "src/test/mr-local-worktree.test.ts",
@@ -539,6 +579,30 @@
         {
           "path": "src/test/repository-checkout-tools.test.tsx",
           "title": "uses the same checkout tools in the menu and dialog and reuses the worktree actions when pinned"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "marks the implicit default and moves the badge when choosing another clone"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps only one explicit clone per origin and preserves it across reopening"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "persists and clears display alias only for the exact same-name checkout"
+        },
+        {
+          "path": "src/test/clipboard-web-write.test.ts",
+          "title": "writes the identical string through the web API"
+        },
+        {
+          "path": "src/test/clipboard-native-write.test.tsx",
+          "title": "toasts its message on success only"
+        },
+        {
+          "path": "src/test/clipboard-native-write.test.tsx",
+          "title": "rejects when the plugin rejects, without a web fallback"
         }
       ]
     },
@@ -879,6 +943,14 @@
         {
           "path": "src/test/mywork-existing-checkout.test.tsx",
           "title": "refuses the same repo name on a different host and uses browser fallback without cloning"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens remote-only issues in the browser when no local checkout is known"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "a late origin proof cannot replace a newer issue selection"
         }
       ]
     },
@@ -1887,6 +1959,34 @@
         {
           "path": "src/test/app-update-removal.test.tsx",
           "title": "checks at launch, on every About entry, and on manual retry"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "dismisses with Later, suppresses the same version on remount, and allows an explicit recheck"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "coalesces repeated manual checks but reports their result"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "ignores an unavailable feed without showing an install option"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "loads the offered release range only when expanded without blocking download"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "reveals a passive reminder at four hours, handles offline checks, and clears its timer"
+        },
+        {
+          "path": "src/test/release-history.test.ts",
+          "title": "applies exact version bounds across pages regardless of publication order"
+        },
+        {
+          "path": "src/test/release-history.test.ts",
+          "title": "rejects an invalid or non-increasing range before sending a request"
         }
       ]
     },

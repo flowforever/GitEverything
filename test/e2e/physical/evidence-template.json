@@ -1,0 +1,468 @@
+{
+  "schemaVersion": 1,
+  "scope": "Blank physical operator evidence template: no automatic claims or matrix admission",
+  "baseline": {
+    "tag": "fork-v0.15.111",
+    "version": "0.15.111",
+    "sourceSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "sourceTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "cells": [
+    {
+      "caseId": "GE-DIF-013",
+      "platform": "macos",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "coast-bottom-and-top-hold-current",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "early-release-and-reversal-return",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "armed-release-one-neighbor-and-boundary",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "short-file-no-scrollbar-and-toolbar",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "continuous-and-full-file-regression",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-001",
+      "platform": "macos",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "native-menu-present",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "cold-open-primary-and-nested",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "warm-open-exact-linked-and-same-name",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "non-repo-rejected-no-changes",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "own-menu-removed-unrelated-preserved",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-001",
+      "platform": "windows",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "native-menu-present",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "cold-open-primary-and-nested",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "warm-open-exact-linked-and-same-name",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "non-repo-rejected-no-changes",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "own-menu-removed-unrelated-preserved",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-002",
+      "platform": "macos",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "native-tray-placement-and-dismiss",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "active-first-recent-ordered",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "worktree-time-filters-and-mr-filter-independent",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "row-opens-exact-linked-changes-and-notification",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "activity-stops-and-native-menu-fallback",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-002",
+      "platform": "windows",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "native-tray-placement-and-dismiss",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "active-first-recent-ordered",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "worktree-time-filters-and-mr-filter-independent",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "row-opens-exact-linked-changes-and-notification",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "activity-stops-and-native-menu-fallback",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-008",
+      "platform": "linux",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "speech-workspace-and-navigation",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-readonly-diff-file-and-keyboard",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-confirmation-and-cancel-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "zoom-layout-and-dialog-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "light-dark-and-no-silent-controls",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-008",
+      "platform": "windows",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "speech-workspace-and-navigation",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-readonly-diff-file-and-keyboard",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-confirmation-and-cancel-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "zoom-layout-and-dialog-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "light-dark-and-no-silent-controls",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    },
+    {
+      "caseId": "GE-NAT-008",
+      "platform": "macos",
+      "level": "physical",
+      "result": "not-run",
+      "operator": null,
+      "device": {
+        "class": null,
+        "physical": null,
+        "osVersion": null,
+        "arch": null,
+        "input": null,
+        "assistiveTechnology": null,
+        "assistiveVersion": null
+      },
+      "startedAtUtc": null,
+      "finishedAtUtc": null,
+      "baselineAsset": null,
+      "fixtureManifest": null,
+      "beforeSnapshot": null,
+      "afterSnapshot": null,
+      "steps": [
+        {
+          "id": "speech-workspace-and-navigation",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-readonly-diff-file-and-keyboard",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "speech-confirmation-and-cancel-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "zoom-layout-and-dialog-focus",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "light-dark-and-no-silent-controls",
+          "result": "not-run",
+          "observed": null,
+          "evidence": []
+        }
+      ],
+      "artifactIndex": [],
+      "reason": null,
+      "independentReviewer": null
+    }
+  ]
+}
