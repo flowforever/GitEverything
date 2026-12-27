@@ -9,6 +9,8 @@ mod git_identity;
 pub(crate) mod worker_provenance;
 // Separate closed executable v2 byte snapshot; no production constructor.
 pub(crate) mod component_snapshot;
+// Closed Core activation transaction and exact bounded worker protocol lifecycle.
+pub(crate) mod worker_activation;
 // Passive native-generation contract only; no IPC or provider wiring.
 pub(crate) mod native_run;
 // Closed passive host lifecycle; fixture authority never compiled in release.

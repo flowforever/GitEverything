@@ -416,20 +416,21 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #158 parent and pinned host Agent Lifecycle frontend paths"
+        name: "Attest exact Agent Lifecycle parent and pinned Core activation transaction paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-agent-turn-lifecycle-scope.mjs
+          node scripts/plugin-worker-activation-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact direct #158 parent native, SDK, transport and dependency objects unchanged; host Agent Lifecycle is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=worker-activation-native-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact Agent Lifecycle parent frontend and dependency objects unchanged; only seven Core activation transaction tests per native platform, no prior proof relabel, frontend/app/worker build or activation.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -613,25 +614,118 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-worker-activation:
+    needs: plugin-platform-compile-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact native-only Core activation source and scope
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE" = worker-activation-native-only
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-worker-activation-proof"
+          proof="$RUNNER_TEMP/plugin-worker-activation-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          PROFILE=refactor-baseline node scripts/plugin-worker-activation-scope.mjs > "$proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-worker-activation-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Private retry native Rust dependencies/target cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Seven exact Core worker activation transaction unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          mkdir -p dist
+          printf '<!doctype html><title>Core native unit tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-worker-activation-proof"
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions::broker::worker_activation::tests:: --jobs 2 2>&1 | tee "$proof/worker-activation.log"
+          tr -d '\r' < "$proof/worker-activation.log" > "$proof/worker-activation.log.normalized"
+          cat > "$proof/expected-tests.txt" <<'ROSTER'
+          test extensions::broker::worker_activation::tests::production_activation_requests_real_store_and_never_create_epoch_or_permit ... ok
+          test extensions::broker::worker_activation::tests::host_worker_wire_exact_independent_vector_and_bounds ... ok
+          test extensions::broker::worker_activation::tests::fixture_activation_requires_affine_exact_approval_and_independent_launch_binding ... ok
+          test extensions::broker::worker_activation::tests::one_shot_request_private_pipe_and_terminal_consumption ... ok
+          test extensions::broker::worker_activation::tests::invalid_frame_or_pre_dispatch_response_latches_revoked ... ok
+          test extensions::broker::worker_activation::tests::registry_revocation_and_current_context_or_deadline_clear_unpublished_result ... ok
+          test extensions::broker::worker_activation::tests::terminal_race_cannot_deliver_twice_and_revocation_clears ... ok
+          ROSTER
+          LC_ALL=C sort "$proof/expected-tests.txt" > "$proof/expected-tests.sorted"
+          grep -E '^test extensions::.* \.\.\. (ok|FAILED|ignored)$' "$proof/worker-activation.log.normalized" | LC_ALL=C sort > "$proof/actual-tests.sorted"
+          diff -u "$proof/expected-tests.sorted" "$proof/actual-tests.sorted"
+          grep -E '^test result: ok\. 7 passed; 0 failed; 0 ignored' "$proof/worker-activation.log.normalized"
+          git diff --exit-code -- src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-worker-activation-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-worker-activation-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current frontend proof and intentional native skip
+      - name: Require only current exact native Core activation transaction tests
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
           FRONTEND: ${{ needs.plugin-platform-forward-frontend.result }}
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
+          ACTIVATION: ${{ needs.plugin-platform-forward-worker-activation.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = frontend-only
-          test "$FRONTEND" = success
+          test "$SCOPE" = worker-activation-native-only
+          test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
-          echo 'Current source: fixed host-owned native callback presentation for Session and MR Chat; exact native transport, ownership, permission and checkpoint paths preserved.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native/SDK and dependency identities unchanged from direct #158 parent; prior #152 native and #158 frontend evidence remain separate. Native intentionally skipped, no new native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped frontend-only gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$ACTIVATION" = success
+          echo 'Exact current seven closed Core activation transaction unit tests per native platform only. No repeat or reuse of prior native/SDK/frontend proof.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
