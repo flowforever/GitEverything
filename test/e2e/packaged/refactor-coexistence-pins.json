@@ -19,6 +19,16 @@
       "installerSha256": "a89ed4272ab1cfd6d836bd9da3e21473678d6b77788b8dc3da1dca3cbd4b7cd3",
       "installerBytes": 105736696,
       "manifestSha256": "8a280d7b75c84d7b6aadf48a67f46d671dbf7620eb96bd4dc3d3df486557723c"
+    },
+    "windows": {
+      "jobId": 161166266249,
+      "artifactId": 17980639143,
+      "archiveSha256": "7452f46602ee89ae695545f25b9e49e9cbd12400ca06d4a15c8c4fc4a14cad22",
+      "archiveBytes": 20360339,
+      "installerName": "GitEverything Refactor Preview_3.28.1_x64-setup.exe",
+      "installerSha256": "44926380e48bb37beaa2e77be77155fd461dbeb9f5124bb47d0a589df35a887f",
+      "installerBytes": 20372459,
+      "manifestSha256": "d1a5303d317df53a144534376d3abb241e4fd61ea27fd639fdf417a6473c9485"
     }
   }
 }
