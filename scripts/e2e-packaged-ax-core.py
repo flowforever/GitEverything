@@ -158,6 +158,19 @@ def exact_readonly_matches(nodes,label,container):
     return [n for n in nodes if label in readonly_values(n) and
         n.states.get("FOCUSABLE") is False and ancestry_has(n,*container)]
 
+def exact_all_files_switch(nodes,repo,checked=None):
+    # #130 actual linked Changes defaulted to All files, hiding clean state.
+    # Bind only the observed source-declared switch in the exact repo pane.
+    out=[]
+    for n in nodes:
+        if n.name!="All files" or not eligible(n,{"toggle button"},positive=("ENABLED","SENSITIVE")):continue
+        if n.attrs.get("computed-role")!="switch" or n.attrs.get("xml-roles")!="switch" or n.attrs.get("tag")!="button" or n.attrs.get("toolkit")!="WebKitGTK":continue
+        if not ancestry_has(n,{"scroll pane"},{repo}) or not ancestry_has(n,{"panel","grouping","group"},{"Working changes"}):continue
+        state=n.states.get("CHECKED")
+        if type(state) is not bool or (checked is not None and state is not checked):continue
+        out.append(n)
+    return out
+
 def row_path_matches(nodes,full,branch,container=None):
     # PathText may expose as native Text rather than a named static leaf.
     # Exact path components (or full path) AND branch under same physical row.
@@ -450,8 +463,7 @@ class CoreAX:
             return worktrees_modal_matches(nodes,old,path,"FixtureWorktree")
         self._act(search,"open exact linked option "+name,click=True)
         self.linked_targets[name]=linked;self.current_repo=name
-        self.expect_text("Changes")
-        self.expect_text("No local changes")
+        self._changes_only_clean()
     def switch_linked_exact(self,name):
         require(name in self.linked_targets,"unknown linked target")
         repo=self.linked_targets[name]
@@ -459,7 +471,20 @@ class CoreAX:
         self.control_by_id(work_document_tab_id(["repository",str(repo)]),"tab",
             self.navigation_region(),click=True,ancestor=({"page tab list"},{"Work documents"}))
         self.current_repo=name
+        self._changes_only_clean()
+    def _changes_only_clean(self):
         self.expect_text("Changes")
+        repo=self.current_repo
+        def search(checked=None):
+            nodes=self.ax.scan(None,None)
+            matches=exact_all_files_switch(nodes,repo,checked)
+            self.semantic_notes["all-files:"+repo]=[{"node":asdict(n)} for n in exact_all_files_switch(nodes,repo)]
+            return matches
+        current=self._wait(search,"exact owned All files scope")
+        self._record(current,"All files scope before clean Changes")
+        if current.states["CHECKED"]:
+            self._act(lambda:search(True),"switch actual All files off",click=True)
+        self._act(lambda:search(False),"exact changed-only scope")
         self.expect_text("No local changes")
     def _input(self,name,click=False,value=None,focused=False):
         require(name in {"Commit title","Branch name","Folder"},"unexpected input")

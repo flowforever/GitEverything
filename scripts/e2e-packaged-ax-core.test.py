@@ -388,6 +388,30 @@ class CoreTests(unittest.TestCase):
                 changed=[replace(n,states={**n.states,"ENABLED":False}) if n==modal else n for n in nodes]
                 self.assertEqual(core.worktrees_modal_matches(changed,source,path,"FixtureWorktree"),[])
                 self.assertNotEqual(core.work_document_tab_id(["repository",path]),core.work_document_tab_id(["repository",path+"-other"]))
+    @unittest.skipUnless(os.environ.get("GE_AX_R130_RAW"),"authenticated R130 archive not supplied")
+    def test_replay_r130_actual_linked_tab_and_all_files_switch(self):
+        archive=Path(os.environ["GE_AX_R130_RAW"])
+        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),"585b6b3be231314e859745bbfd92b8dfbd1384af4376201f4f7abffae297e87b")
+        with zipfile.ZipFile(archive) as z:
+            self.assertIsNone(z.testzip())
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"780ace4dd4632ad235b37d0ffe8f809dc1cd5b11")
+            self.assertEqual(identity["sourceTree"],"8341598bdd429e99a1ff98c1575daf6305bd64bd")
+            raw=json.loads(z.read("core-ax-raw-controls.json"))
+            click,=[x for x in raw if x["semanticTarget"]=="open exact linked option FixtureLinkedAlpha"]
+            self.assertEqual(click["node"]["attrs"]["computed-role"],"option")
+            self.assertEqual(len(click["nativeClick"]),2)
+            selected=[x for x in raw if x["node"]["name"]=="FixtureLinkedAlpha" and x["node"]["attrs"].get("computed-role")=="tab"]
+            self.assertTrue(selected and all(x["node"]["states"]["SELECTED"] for x in selected))
+            report=json.loads(z.read("core-ax-failure-diagnostic.json"))
+            self.assertEqual(report["error"],"unavailable exact AX control: No local changes")
+            actual,=[x for x in report["ownedNodes"] if x["name"]=="All files"]
+            observed=node(actual["name"],actual["role"],tuple(tuple(a) for a in actual["ancestry"]),tuple(actual["rect"]),states=actual["states"],attrs={k:v for k,v in actual["attrs"].items() if v is not None})
+            self.assertEqual(core.exact_all_files_switch([observed],"FixtureLinkedAlpha",True),[observed])
+            self.assertEqual(core.exact_all_files_switch([observed],"FixtureLinkedAlpha",False),[])
+            self.assertEqual(core.exact_all_files_switch([observed],"FixtureLinkedBeta",True),[])
+            self.assertEqual(core.exact_all_files_switch([replace(observed,attrs={**observed.attrs,"computed-role":"button"})],"FixtureLinkedAlpha",True),[])
+            self.assertEqual(core.exact_all_files_switch([replace(observed,states={**observed.states,"ENABLED":False})],"FixtureLinkedAlpha",True),[])
     def test_linked_target_rejects_wrong_source_and_unknown_switch_before_input(self):
         d=Mock();ad=Mock();ui=core.CoreAX(d,ad,Mock())
         ui.current_repo="FixtureRepo"
