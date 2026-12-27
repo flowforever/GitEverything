@@ -15,6 +15,9 @@ mod registry;
 // Host-only readiness diagnostics; no executable activation or IPC is exposed.
 #[allow(dead_code)]
 pub(crate) mod worker_readiness;
+// Read-only OS capability probe; no confinement or launch authority.
+#[allow(dead_code)]
+pub(crate) mod confinement_probe;
 pub(crate) mod source_ipc;
 
 use std::path::Path;

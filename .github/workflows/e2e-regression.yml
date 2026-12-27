@@ -416,20 +416,21 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #141 parent and pinned Code Navigation and Markdown frontend paths"
+        name: "Attest exact #146 parent and pinned native confinement diagnostic paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-code-navigation-scope.mjs
+          node scripts/plugin-confinement-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact #141 native source and dependency objects unchanged; current Code Navigation and Markdown scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=native-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact #146 frontend and dependency objects unchanged; current scope native confinement diagnostics only, no frontend repeat or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Code Navigation and Markdown are frontend-only. Historical native roster retained below.
+  # Native confinement diagnostics only; historical frontend job intentionally skipped.
   plugin-platform-forward-frontend:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -511,9 +512,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
-    # Historical native roster retained intact. This exact reviewed increment
-    # is frontend-only; the final gate requires this job to be skipped.
-    if: ${{ false }}
+    # Preserve exact #141 roster and add scoped confinement diagnostics.
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -521,13 +520,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 79
+            expected: 83
           - os: windows-2025
             platform: windows
-            expected: 73
+            expected: 75
           - os: macos-26-intel
             platform: macos-intel
-            expected: 79
+            expected: 81
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -537,8 +536,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
       - name: Verify exact native source and pinned toolchain (fail closed)
+        # Probe code is only executed by scoped libtest, never product/worker.
         shell: bash
         env:
           EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
@@ -548,6 +549,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-native-proof"
+          PROFILE=refactor-baseline node scripts/plugin-confinement-scope.mjs > "$RUNNER_TEMP/plugin-native-proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-confinement-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-native-proof/source.txt"
           rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
           rustc +1.98.0 -vV | tee "$RUNNER_TEMP/plugin-native-proof/rust-version.txt"
@@ -568,7 +574,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, Harness selection and exact cold/LocalPR tests
+      - name: Cargo locked native broker, confinement diagnostics and exact cold/LocalPR tests
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -576,6 +582,7 @@ jobs:
         run: |
           set -euo pipefail
           test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
           mkdir -p dist
           printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
           cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
@@ -643,6 +650,8 @@ jobs:
           # fixture_child_entry marker is only a dispatcher, not substantive.
           # Roster only, not transferred proof. Every name must actually pass.
           cat > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::confinement_probe::tests::even_best_case_kernel_capability_never_removes_launch_blockers ... ok
+          test extensions::confinement_probe::tests::unsupported_platform_reports_no_capability_success_and_denies ... ok
           test extensions::broker::harness_selection::tests::harness_selection_exact_scope_consent_only_proves_readiness_never_launch ... ok
           test extensions::broker::harness_selection::tests::harness_selection_missing_expired_or_mismatched_review_consent_denies ... ok
           test extensions::broker::harness_selection::tests::harness_selection_same_bytes_replacement_and_hardlink_alias_deny ... ok
@@ -732,11 +741,26 @@ jobs:
           test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok
           ROSTER
           fi
+          if [ "$EXPECTED_PLATFORM" = linux ]; then
+            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::confinement_probe::linux::tests::candidate_abi_threshold_never_attempts_unsupported_allocation ... ok
+          test extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation ... ok
+          ROSTER
+          fi
           test "$(wc -l < "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" | tr -d ' ')" = "$EXPECTED_COUNT"
           LC_ALL=C sort "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted"
           grep -E '^test extensions::.* \.\.\. (ok|FAILED|ignored)$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized" | LC_ALL=C sort > "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
           diff -u "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted" "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
           grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          # Preserve a bounded actual diagnostic receipt separately. The
+          # native test launches only its exact trusted libtest child.
+          if [ "$EXPECTED_PLATFORM" = linux ]; then
+            probe=extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation
+            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$probe" --jobs 2 -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log"
+            tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log" > "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
+            test "$(grep -c 'CONFINEMENT_PROBE_DENIED .*; enforcement=false$' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized")" = 1
+            grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
+          fi
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
           cold=git::runner::broker_cache_tests::private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git
@@ -766,7 +790,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current frontend proof and intentional native skip
+      - name: Require exact native diagnostic proof and intentional frontend skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -776,9 +800,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = frontend-only
-          test "$FRONTEND" = success
-          test "$NATIVE" = skipped
-          echo 'Current source: host TypeScript/JavaScript definition, references and Peek symbols + existing keyboard/import/source regression. 112 frontend tests, 186 existing Node checks, 8 scope guards, both TypeScript and static quality.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native source is exactly #141 f5ac9762/tree9ef0cbb1; its native evidence remains separate. No native compilation or native test execution was performed for this increment.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped frontend-only gate passed. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SCOPE" = native-only
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = success
+          echo 'Current source: exact prior native roster plus closed confinement diagnostics (83 Linux / 75 Windows / 81 Mac Intel, separate cold/local review). Diagnostic denial remains mandatory.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Frontend source and dependency objects are exactly #146 f505cf16/treeb8284229; prior frontend evidence remains separate, no frontend repeat.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped native-only diagnostic gate passed; no OS confinement enforcement verified. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
