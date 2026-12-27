@@ -180,6 +180,24 @@ test("transient empty DOM without restored visible rows is rejected", async () =
   assert.equal(f.calls.includes("restored"), false);
 });
 
+test("a selected field losing its range to single-character deletion never counts as restored", async () => {
+  const { before, focused, selected } = clearFixture();
+  // The actual Windows #351 artifact showed selection 0..23 before the
+  // second element/value request, then only its last character disappeared.
+  const truncated = {
+    ...focused,
+    value: focused.value.slice(0, -1),
+    selectionStart: focused.value.length - 1,
+    selectionEnd: focused.value.length - 1,
+  };
+  const f = clearFixture({
+    snapshots: [before, focused, selected, selected, truncated, truncated],
+  });
+  await assert.rejects(f.run(), /timed out/);
+  assert.equal(f.calls.filter((c) => c === "real-backspace").length, 1);
+  assert.equal(f.calls.includes("restored"), false);
+});
+
 test("hidden input, unfocused field, inactive tab, or invalid fixture never receives native keys", async () => {
   const { before } = clearFixture();
   for (const f of [
