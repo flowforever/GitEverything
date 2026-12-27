@@ -35,6 +35,10 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
+      - name: Validate sole diagnostic lane topology and isolation flag before consumers
+        run: |
+          python3 -B scripts/e2e-native-frozen-reuse.test.py
+          python3 -B scripts/e2e-native-network-namespace.test.py
       - name: Exact explicit initial build or immutable previous artifact plan
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
@@ -52,8 +56,8 @@ jobs:
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
         # Preserve the complete reviewed 41-scenario declaration.
-        # #100: actual detached-window closure error only; no successful
-        # lanes or unsupported input capability gaps are repeated.
+        # #100 Issues exact candidate diagnostic only; preserve successful
+        # #109 detached MR and all other reviewed lanes without rerunning.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -88,8 +92,8 @@ jobs:
           - scenario: forge-gui-clipboard
           - scenario: forge-gui-edge
           - scenario: forge-gui-mr-chat
+          - scenario: forge-gui-mr-detach
           - scenario: forge-gui-queues
-          - scenario: forge-gui-issues
           - scenario: forge-gui-mr-local
           - scenario: forge-gui-mr-local-missing
           - scenario: forge-gui-mr-local-ambiguous
@@ -147,7 +151,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual new native WebDriver E2E in exact fresh isolated fixture
+      - name: Actual new native WebDriver Issue read-only candidate diagnostic (non-admission)
+        env:
+          GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY: "1"
         run: bash scripts/e2e-native-linux-frozen.sh
       - name: Verify unadmitted Hook actual raw observations
         if: matrix.scenario == 'agent-hook-candidate'

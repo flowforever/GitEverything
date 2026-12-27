@@ -110,6 +110,9 @@ function actualKey(...args){
 async function main(){
  const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey));
  assert.equal(process.env.GE_NATIVE_SCENARIO,journey==='authored'?'forge-gui':'forge-gui-'+journey);assert.equal(process.platform,'linux');
+ const issueDiagnosticOnly=journey==='issues';
+ assert.equal(process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY,issueDiagnosticOnly?'1':undefined,
+   'exact isolated Issue-only diagnostic flag required');
  const root=realpathSync(process.env.GE_NATIVE_DIR),out=realpathSync(process.env.GE_E2E_OUTPUT_DIR),app=realpathSync(process.env.GE_NATIVE_BIN);
  assert.equal(app,path.join(root,'gitdesktop'));assert.equal(root,process.env.GE_NATIVE_DIR);
  assert.equal(path.dirname(out),realpathSync(process.env.RUNNER_TEMP));assert.ok(process.env.DISPLAY);
@@ -131,15 +134,15 @@ async function main(){
  if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',teamLabels:journey==='queues'});
  const chatFixture=journey==='mr-chat'?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
- const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:['mr','issues'].includes(journey),observeRequest:row=>{
+ const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',observeRequest:row=>{
    if(guiPhase){const exe=findAppCli(row.host,app,pins);traces.push({...row,processes:exe});}
  }});
  const preflight=fixture.checks;assert.equal(preflight.length,7);
  const start=fixture.journal().length;
  const report={schemaVersion:1,journey,layer:'native-forge-gui-candidate',platform:'linux',scenario:process.env.GE_NATIVE_SCENARIO,
-   scope:journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo and explicit synthetic Issue create':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return with private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
+   scope:journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo and read-only New diagnostic; non-admission':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return with private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
    githubRunId:process.env.GITHUB_RUN_ID,sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,sourceIdentity:identity,
-   pinsSha256:PIN_SHA256,applicationSha256:appSha256,preflight,checks:[],caseAdmitted:false,realAccountUsed:false,remoteWrites:'not-verified'};
+   pinsSha256:PIN_SHA256,applicationSha256:appSha256,preflight,checks:[],caseAdmitted:false,realAccountUsed:false,diagnosticOnly:issueDiagnosticOnly,remoteWrites:'not-verified'};
  const call=async(method,endpoint,body)=>{
  const r=await fetch('http://127.0.0.1:4444'+endpoint,{method,headers:{'content-type':'application/json'},
   ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(35000)});
@@ -217,7 +220,22 @@ async function main(){
   if(journey==='issues'){
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75',value);};
-    report.checks=await runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal:()=>fixture.journal().slice(start)});
+    report.checks=await runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal:()=>fixture.journal().slice(start),guard:exactForeground,
+      diagnosticOnly:issueDiagnosticOnly,
+      observeDiagnostic:proof=>{
+        const requests=fixture.journal().slice(start),owned=traces.filter(r=>r.processes.length>0);
+        assert.ok(requests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'),'diagnostic attempted remote write');
+        for(const suffix of ['', '/notes']){
+          const route='/api/v4/projects/team%2Fproject/issues/2'+suffix;
+          assert.ok(requests.some(r=>r.host===GL&&r.method==='GET'&&r.path===route&&r.account==='fixture-user'&&r.status===200));
+          assert.ok(owned.some(r=>r.host===GL&&r.method==='GET'&&r.path===route),'diagnostic requires actual app-owned exact Issue read');
+        }
+        report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
+        report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);
+        report.localGitUnchanged=true;report.remoteWrites=false;report.issueDiagnosticReached=true;
+        writeFileSync(path.join(out,'forge-issue-new-candidates-diagnostic.json'),JSON.stringify(proof,null,2)+'\n',{flag:'wx',mode:0o600});
+      }});
+    assert.equal(issueDiagnosticOnly,false,'Issue diagnostic-only may not return success');
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     for(const [method,route] of [['GET','/api/v4/projects/team%2Fproject/issues/2'],['POST','/api/v4/projects/team%2Fproject/issues']])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method===method&&r.path===route),'missing actual app-owned exact Issue route '+route);
     report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
