@@ -322,6 +322,14 @@ const actionsDemo =
 const pinDemo =
   (request.has("pin-demo") || actionsDemo) && request.has("folder-grid");
 const navDemo = request.has("repo-nav-demo") && request.has("folder-grid");
+const securityRepo = navDemo && request.has("security-repo");
+if (securityRepo) {
+  const repo = repos.find((r) => r.path === "/Projects/orbit-ui");
+  if (!repo) throw Error("Missing security fixture repo");
+  repo.alias =
+    '<img src=x onerror="document.documentElement.dataset.fixtureExecuted=1">';
+}
+
 const navMain = "/Projects/orbit-ui";
 const navLinked = "/Projects/orbit-ui/.worktrees/nav";
 const navIdentity = "/Projects/orbit-ui/.git";
@@ -849,7 +857,7 @@ installTransport({
     }
 
     if (
-      actionsDemo &&
+      (actionsDemo || securityRepo) &&
       ["open_in_terminal", "open_with_default", "open_with_program"].includes(
         cmd,
       )

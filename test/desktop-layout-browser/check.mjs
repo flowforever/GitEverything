@@ -1492,11 +1492,13 @@ try {
     "enter-linked",
     "shift-enter-main",
     "context-menu-main",
+    "security-hostile-alias",
   ]) {
     const url =
       fixture +
       "?page=repositories&layout=vertical&dark=0&folder-grid=1&repo-nav-demo=1&action=" +
-      action;
+      action +
+      (action === "security-hostile-alias" ? "&security-repo=1" : "");
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1440,
       height: 900,
@@ -1526,7 +1528,46 @@ try {
       ),
       main,
     );
-    if (action === "context-menu-main") {
+    if (action === "security-hostile-alias") {
+      const result = await evaluate(
+        `(()=>{const row=document.querySelector(${JSON.stringify(locator)});return {text:row.innerText,title:row.title,unsafe:!!row.querySelector('img[src="x"],script,[onerror]'),executed:document.documentElement.dataset.fixtureExecuted,calls:JSON.parse(document.documentElement.dataset.fixtureExternalActions||"[]")}})()`,
+      );
+      const alias =
+        '<img src=x onerror="document.documentElement.dataset.fixtureExecuted=1">';
+      assert.ok(
+        result.text.includes(alias),
+        "hostile alias not shown as literal text",
+      );
+      assert.equal(result.unsafe, false);
+      assert.equal(result.executed, undefined);
+      assert.deepEqual(result.calls, []);
+      assert.equal(
+        await evaluate(
+          `document.querySelector("[data-fixture-actual-repo-landing]")?.dataset.fixtureActualRepoLanding===${JSON.stringify(linked)}`,
+        ),
+        false,
+      );
+      const rect = await until(
+        () =>
+          evaluate(
+            `(()=>{const row=document.querySelector(${JSON.stringify(locator)});row.scrollIntoView({block:"center"});const r=row.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return row.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+          ),
+        "actual hostile alias repo click",
+      );
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rect });
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...rect,
+      });
+    } else if (action === "context-menu-main") {
       const rect = await evaluate(
         "(()=>{const r=document.activeElement.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()",
       );
@@ -1576,7 +1617,9 @@ try {
         modifiers,
       });
     }
-    const target = action === "enter-linked" ? linked : main;
+    const target = ["enter-linked", "security-hostile-alias"].includes(action)
+      ? linked
+      : main;
     const targetId = JSON.stringify(["repository", target]);
     const priorId = JSON.stringify(["repository", prior]);
     await until(
@@ -1592,7 +1635,23 @@ try {
         ),
       "actual selected precise checkout tab: " + target,
     );
-    evidence("GE-REP-005", "real-repo-grid-checkout-navigation", action);
+    if (action === "security-hostile-alias") {
+      assert.equal(
+        await evaluate("document.documentElement.dataset.fixtureExecuted"),
+        undefined,
+      );
+      assert.deepEqual(
+        await evaluate(
+          'JSON.parse(document.documentElement.dataset.fixtureExternalActions||"[]")',
+        ),
+        [],
+      );
+      evidence(
+        "GE-SEC-001",
+        "actual-hostile-repo-alias-text-exact-checkout-open",
+        "vertical/light",
+      );
+    } else evidence("GE-REP-005", "real-repo-grid-checkout-navigation", action);
   }
   // Same-name clone identity and Review default: actual My Work row click,
   // exact live-origin proof through synthetic local Git, real selected MR tab.

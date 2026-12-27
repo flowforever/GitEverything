@@ -631,6 +631,106 @@ try {
     "repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
     "light",
   );
+  // Actual Repo Changes > All files renders the typed native refusal without
+  // data or retry. The fixture never reads a real computer filesystem.
+  await send("Page.navigate", { url: fixture + "?security-preview=1" });
+  const allFiles = `document.querySelector('button[role="switch"][aria-label="All files"]')`;
+  await until(
+    () =>
+      evaluate(
+        `!!(${allFiles}) && ((${allFiles}).getAttribute("aria-checked")==="true" || document.body.innerText.includes("No local changes"))`,
+      ),
+    "resolved clean-worktree scope",
+  );
+  if (await evaluate(`(${allFiles}).getAttribute("aria-checked")!=="true"`))
+    await mouse(await hitElement(allFiles, "actual All files switch"));
+  await until(
+    () => evaluate(`(${allFiles})?.getAttribute("aria-checked")==="true"`),
+    "actual all files scope active",
+  );
+  const previewSel = 'section[aria-label="Read-only file preview"]';
+  const selectedPreview = async (name, expected) => {
+    const sel = `[data-inventory-path="${name}"] button[data-inventory-row]`;
+    await scroll(`document.querySelector(${JSON.stringify(sel)})`);
+    await mouse(
+      await hitElement(
+        `document.querySelector(${JSON.stringify(sel)})`,
+        "exact inventory " + name,
+      ),
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(previewSel)})?.innerText.includes(${JSON.stringify(expected)})`,
+        ),
+      "actual preview " + name,
+    );
+  };
+  await selectedPreview(
+    "security-good.txt",
+    "Synthetic allowed initial preview",
+  );
+  const before = await readTrace();
+  await selectedPreview("security-linked.txt", "Couldn’t read this file.");
+  const failure = await evaluate(
+    `(()=>{const p=document.querySelector(${JSON.stringify(previewSel)});return {text:p.innerText,content:!!p.querySelector('pre,.cm-content,img'),retry:[...p.querySelectorAll('button')].some(x=>x.innerText.trim()==="Retry"||x.getAttribute('aria-label')==="Find in file")}})()`,
+  );
+  assert.ok(
+    !failure.text.includes("Synthetic allowed initial preview") &&
+      !failure.text.includes("Synthetic allowed recovery preview"),
+  );
+  assert.equal(failure.content, false);
+  assert.equal(failure.retry, false);
+  const after = await readTrace();
+  const srcCalls = (xs) => xs.filter((x) => x.command === "git_file_base64");
+  assert.deepEqual(srcCalls(after.slice(before.length)), [
+    {
+      command: "git_file_base64",
+      args: {
+        repoPath: "/synthetic/orbit-ui/.worktrees/nav",
+        rev: null,
+        filePath: "security-linked.txt",
+        probeSize: false,
+      },
+    },
+  ]);
+  const unsafe = (xs) =>
+    xs.filter((x) =>
+      /open_in|open_with|clipboard|forge_.*(?:create|merge|approve|post|comment)|git_.*(?:write|stage|commit|push|checkout|discard|stash)/i.test(
+        x.command,
+      ),
+    );
+  assert.deepEqual(unsafe(after.slice(before.length)), []);
+  await noRejected();
+  await selectedPreview(
+    "security-recovery.txt",
+    "Synthetic allowed recovery preview",
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(previewSel)})?.innerText.includes("Synthetic allowed initial preview")`,
+    ),
+    false,
+  );
+  const recovered = await readTrace();
+  assert.deepEqual(srcCalls(recovered.slice(after.length)), [
+    {
+      command: "git_file_base64",
+      args: {
+        repoPath: "/synthetic/orbit-ui/.worktrees/nav",
+        rev: null,
+        filePath: "security-recovery.txt",
+        probeSize: false,
+      },
+    },
+  ]);
+  assert.deepEqual(unsafe(recovered.slice(after.length)), []);
+  await noRejected();
+  evidence(
+    "GE-SEC-001",
+    "actual-worktree-preview-link-refusal-no-content-retry-or-write",
+    "light",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

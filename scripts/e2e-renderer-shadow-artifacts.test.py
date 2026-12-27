@@ -116,6 +116,55 @@ class ShadowArtifactTests(unittest.TestCase):
         self.reject(override={"actions/artifacts/201/zip":b"bad bytes"})
         data=test_data();bad=archive({"wrong-file":"x"});data[4][201]=bad;data[3][0]["digest"]="sha256:"+hashlib.sha256(bad).hexdigest();self.reject(data)
 
+    def test_canonical_requires_all_five_fresh_shards_without_serial(self):
+        data=test_data()
+        data[2].pop()
+        data[3].pop()
+        data[4].pop(206)
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d)/"canonical"
+            M.download(root,CTX,TREE,get_stub(data),canonical=True,serial_result=None)
+            p=json.loads((root/"artifact-provenance.json").read_text())
+            self.assertIsNone(p["serial"])
+            self.assertFalse((root/"serial.zip").exists())
+            self.assertEqual(set(p["shards"]),set(M.SHARDS))
+            self.assertEqual(p["scope"],"controlled canonical renderer shards; partial subchecks only")
+            self.assertTrue(all((root/"input"/s/"shard-result.json").is_file() for s in M.SHARDS))
+
+    def test_canonical_fails_closed_on_serial_result_duplicate_or_missing_shard(self):
+        self.reject(canonical=True,serial_result=None) # prior canonical artifact exists
+        data=test_data();data[3].pop();self.reject(data,canonical=True,serial_result="success")
+        for failure in ("missing","failed","wrong-attempt","digest","size","extra"):
+            data=test_data();data[3].pop()
+            if failure=="missing":data[3].pop(0)
+            if failure=="failed":data[2][0]["conclusion"]="failure"
+            if failure=="wrong-attempt":data[2][0]["run_attempt"]=1
+            if failure=="digest":data[3][0]["digest"]="sha256:"+"0"*64
+            if failure=="size":data[3][0]["size_in_bytes"]+=1
+            if failure=="extra":data[3].append({**data[3][0],"id":999})
+            self.reject(data,canonical=True,serial_result=None)
+        self.reject(canonical=True,serial_result=None,matrix_result="cancelled")
+        self.reject(canonical=True,serial_result=None,matrix_result="skipped")
+
+    def test_scoped_workflow_keeps_mandatory_job_and_original_serial_route(self):
+        workflow=pathlib.Path(__file__).parent.parent.joinpath(".github/workflows/e2e-regression.yml").read_text()
+        renderer=workflow.split("  renderer:\n",1)[1].split("  renderer-shadow-shard:\n",1)[0]
+        matrix=workflow.split("  renderer-shadow-shard:\n",1)[1].split("  native-linux:\n",1)[0]
+        scope=next(line.strip()[4:] for line in matrix.splitlines() if line.startswith("    if: "))
+        self.assertIn("CONTROLLED_SHARDS: "+scope,renderer)
+        self.assertIn("needs: [renderer-shadow-shard]",renderer)
+        self.assertIn("if: ${{ always() && !cancelled() }}",renderer)
+        self.assertIn('test "$SHARD_RESULT" = success',renderer)
+        self.assertIn('test "$SHARD_RESULT" = skipped',renderer)
+        self.assertIn("node scripts/run-e2e-browser.mjs",renderer)
+        self.assertIn("scripts/e2e-renderer-shadow-artifacts.py --canonical",renderer)
+        self.assertIn("scripts/e2e-renderer-shards.mjs merge",renderer)
+        self.assertIn("matrix:\n        shard: [core, review, lifecycle, work, diff]",matrix)
+        self.assertIn("fail-fast: false",matrix)
+        self.assertEqual(renderer.count("name: e2e-renderer-${{ github.run_id }}-attempt-${{ github.run_attempt }}"),2)
+        self.assertIn("needs: [renderer, contract, backend-contract",workflow)
+        self.assertIn('test "$RENDERER_RESULT" = success',workflow)
+
     def test_serial_failure_is_not_a_comparable_speed_result(self):
         data=test_data();data[2][-1]["conclusion"]="failure"
         with tempfile.TemporaryDirectory() as d:

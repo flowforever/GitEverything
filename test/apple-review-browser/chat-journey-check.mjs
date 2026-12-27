@@ -165,6 +165,18 @@ try {
     return result.value;
   }
 
+  const externalRequests = [];
+  socket.addEventListener("message", ({ data }) => {
+    const msg = JSON.parse(data);
+    if (msg.method !== "Network.requestWillBeSent") return;
+    const url = new URL(msg.params.request.url);
+    if (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.origin !== new URL(fixture).origin
+    )
+      externalRequests.push(url.href);
+  });
+  await send("Network.enable");
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 1000,
@@ -849,6 +861,175 @@ try {
     evidence(
       "GE-AI-006",
       "unsupported-live-steering-keeps-draft-until-normal-resume",
+      "light",
+    );
+    // Hostile MR data is rendered by the actual Conversation and Chat components.
+    await open("security");
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('section[aria-label^="Notifications"][data-react-aria-top-layer]')`,
+        ),
+      "mounted real notification host",
+    );
+    const hostileTitle =
+      '<script>document.documentElement.dataset.fixtureExecuted="1"</script>';
+    await text(hostileTitle);
+    const description =
+      'section.conversation-description[aria-label="Description"]';
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector(${JSON.stringify(description)})?.innerText.includes("Synthetic hostile MR description")`,
+        ),
+      "actual hostile text description",
+    );
+    const beforeHostile = await state();
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector(${JSON.stringify(description)}+" script, "+${JSON.stringify(description)}+" form, "+${JSON.stringify(description)}+" iframe, "+${JSON.stringify(description)}+" [onclick]")`,
+      ),
+      false,
+    );
+    assert.equal(
+      await evaluate("document.documentElement.dataset.fixtureExecuted"),
+      undefined,
+    );
+    for (const label of ["Script URL", "Authority link", "Inline event"]) {
+      const locator = `[...document.querySelectorAll(${JSON.stringify(description)}+" a, "+${JSON.stringify(description)}+" span")].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&x.getClientRects().length)`;
+      assert.equal(
+        await evaluate(`!!(${locator})`),
+        true,
+        "expected actual hostile label: " + label,
+      );
+      if (label === "Script URL")
+        assert.equal(
+          await evaluate(`(${locator}).hasAttribute("href")`),
+          false,
+          "executable URL not stripped",
+        );
+      const beforeNetwork = externalRequests.length;
+      await click(locator, label);
+      assert.equal(
+        await evaluate("location.href"),
+        fixture + "?scenario=security&theme=light",
+      );
+      assert.equal(
+        await evaluate("document.documentElement.dataset.fixtureExecuted"),
+        undefined,
+      );
+      assert.equal(
+        externalRequests.length,
+        beforeNetwork,
+        "hostile click attempted external network",
+      );
+    }
+    const afterHostile = await state();
+    clean(afterHostile);
+    assert.equal(sessionCalls(afterHostile).length, 0);
+    assert.equal(
+      await evaluate("location.search"),
+      "?scenario=security&theme=light",
+    );
+    assert.deepEqual(
+      afterHostile.trace
+        .slice(beforeHostile.trace.length)
+        .filter(
+          (x) =>
+            /open|write|post|comment|approve|merge|agent_session/i.test(
+              x.command,
+            ) && !/^plugin:store\|/.test(x.command),
+        ),
+      [],
+    );
+    evidence(
+      "GE-SEC-001",
+      "actual-mr-description-and-title-hostile-text-inert",
+      "light",
+    );
+
+    await click(
+      `[...document.querySelectorAll("button")].find(b=>b.innerText.trim().startsWith("Changes")&&b.getClientRects().length)`,
+      "Security Changes",
+    );
+    await selectFile(privatePath);
+    await type("Test synthetic reference boundaries");
+    await ariaClick("Send message");
+    await text("Synthetic streaming answer 1");
+    await event("security-done");
+    await until(
+      async () =>
+        records(await state()).some(
+          (r) =>
+            r.turns.length === 1 && r.turns[0].status === "done" && !r.running,
+        ),
+      "settled security response",
+    );
+    const invalidRefs = [
+      "../outside.ts",
+      "%2e%2e/outside.ts",
+      "/fixture/mr-chat-other/outside.ts",
+      "/fixture/mr-chat/../outside.ts",
+      "src/navigation/resolve.ts:0",
+    ];
+    const refusal =
+      "Use a path inside this repository and a positive line number.";
+    const linkFor = (ref) =>
+      `[...document.querySelectorAll('code[data-gd-file][role="button"]')].find(x=>x.textContent.trim()===${JSON.stringify(ref)}&&x.getClientRects().length)`;
+    const selectedPath = (path) =>
+      evaluate(
+        `(()=>{const x=[...document.querySelectorAll('[data-diff-file-path]')].find(x=>x.dataset.diffFilePath===${JSON.stringify(path)}&&!x.closest('[hidden],[inert]')&&x.getClientRects().length);return !!x&&x.dataset.diffHeadSha==="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"&&x.dataset.diffContextPending!=="true"})()`,
+      );
+    for (const ref of invalidRefs) {
+      // Toasts may remain while the real pointer is hovering the notification
+      // area. Observe a newly emitted DOM node rather than waiting for timeout.
+      await evaluate(
+        `window.__fixtureSeenRefusalNodes=new WeakSet([...document.querySelectorAll('[data-sonner-toast]')]);true`,
+      );
+      const before = await state();
+      clean(before);
+      assert.ok(await selectedPath(privatePath));
+      await click(linkFor(ref), ref);
+      await until(
+        () =>
+          evaluate(
+            `[...document.querySelectorAll('[data-sonner-toast][data-mounted="true"]')].some(n=>!window.__fixtureSeenRefusalNodes.has(n)&&n.textContent.includes(${JSON.stringify(refusal)}))`,
+          ),
+        "fresh actual refusal toast: " + ref,
+      );
+      const after = await state();
+      clean(after);
+      assert.ok(await selectedPath(privatePath));
+      assert.equal(sessionCalls(after).length, 1);
+      assert.deepEqual(
+        after.trace
+          .slice(before.trace.length)
+          .filter(
+            (x) =>
+              /git_pr_snapshot|open|forge_|agent_session|clipboard|write/i.test(
+                x.command,
+              ) && !/^plugin:store\|/.test(x.command),
+          ),
+        [],
+        "Refused link caused a native boundary crossing: " + ref,
+      );
+    }
+    await click(linkFor("src/navigation/resolve.ts:2"), "valid control");
+    await until(
+      () => selectedPath(publicPath),
+      "valid control lands exact head",
+    );
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const el=document.activeElement;return el?.dataset.diffFilePath===${JSON.stringify(publicPath)}&&!!el.querySelector('[data-line-new-num="2"],.diff-line-new-num [data-line-num="2"]')})()`,
+        ),
+      "valid line-two navigation focus",
+    );
+    clean(await state());
+    evidence(
+      "GE-SEC-001",
+      "actual-mr-chat-traversal-and-outside-checkout-refused-no-read",
       "light",
     );
     console.log("MR Chat renderer journey passed");

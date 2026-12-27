@@ -62,6 +62,7 @@ import {nat007ContractPolicy, verifyNat007ContractCase, NAT007_BACKEND_NAMES} fr
 import {sec002ContractPolicy, verifySec002ContractCase, SEC002_BACKEND_NAMES} from "./e2e-sec002-contract-policy.mjs";
 import {sec001ContractPolicy, verifySec001ContractCase, SEC001_BACKEND_NAMES} from "./e2e-sec-contract-policy.mjs";
 import { NAT_RENDERER_POLICIES, verifyNatRendererCase } from "./e2e-nat-renderer-policy.mjs";
+import { sec001RendererPolicy, verifySec001RendererCase } from "./e2e-sec-renderer-policy.mjs";
 
 import {
   nativeWorktreePolicy,
@@ -889,6 +890,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   const sec002Contract=sec002ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const secContract=sec001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const natRenderer = result.platform==="linux" && result.level==="renderer-e2e" && Object.hasOwn(NAT_RENDERER_POLICIES,c.id);
+  const secRenderer = sec001RendererPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const git003Contract = git003ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const wt001Contract = wt001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const windowsShellPackaged = isWindowsShellPackagedCase(c.id,result.level,result.platform);
@@ -999,6 +1001,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       windowsShellPackaged ||
       nativeGit ||
       natRenderer ||
+      secRenderer ||
       natContract ||
       sec002Contract ||
       secContract ||
@@ -1150,6 +1153,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   else if (sec002Contract) {verifySec002ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
   else if (secContract) {verifySec001ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
   else if (natRenderer) verifyNatRendererCase(report,result.platform,c.id);
+  else if (secRenderer) verifySec001RendererCase(report,result.platform,c.id);
   else if (nativeWorktree) verifyNativeWorktreeAdmission(envelope, report, root);
   else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)

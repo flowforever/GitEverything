@@ -317,9 +317,10 @@ test("artifact symlink and stale aggregate output rejected", () => {
     });
 });
 
-// Verify the actual independent Python auditor (not a cloned adapter) accepts
-// the output shape and raw-log promotion. The fixture logs are synthetic only.
-test("synthetic sharded aggregate is compatible with existing independent archive audit", () =>
+// Verify actual independent Python audit on promoted raw logs. Legacy serial
+// archive shape remains compatible; a synthetic shard plan cannot substitute
+// for independently authenticated canonical shard evidence.
+test("legacy raw archive remains compatible; sharded output requires independent binding", () =>
   fixture(({ merge, output }) => {
     assert.equal(merge().conclusion, "passed");
     const check = spawnSync(
@@ -331,13 +332,24 @@ import hashlib,importlib.util,io,json,pathlib,sys,zipfile
 spec=importlib.util.spec_from_file_location("audit", "scripts/e2e-audit-admissions.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 out=pathlib.Path(sys.argv[1]);report=(out/"renderer-case-evidence.json").read_bytes()
-content=io.BytesIO()
-with zipfile.ZipFile(content,"w") as z:
-  for p in out.iterdir():
-    if p.is_file():z.write(p,p.name)
-data=content.getvalue()
+def archive(include_shard_plan):
+    content=io.BytesIO()
+    with zipfile.ZipFile(content,"w") as z:
+        for p in out.iterdir():
+            if p.is_file() and (include_shard_plan or p.name!="renderer-shard-plan.json"):
+                z.write(p,p.name)
+    return content.getvalue()
+legacy=archive(False);unbound=archive(True)
+assert (out/"renderer-shard-plan.json").is_file()
 for case in ("GE-APP-003","GE-AI-001","GE-REP-003"):
-  m.validate_archive({"caseId":case,"level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"a"*40,"testedTree":"b"*40,"artifactSha256":hashlib.sha256(data).hexdigest(),"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+    env={"caseId":case,"level":"renderer-e2e","platform":"linux","runId":123,"testedSourceSha":"a"*40,"testedTree":"b"*40,"reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}
+    m.validate_archive(dict(env,artifactSha256=hashlib.sha256(legacy).hexdigest()),legacy)
+    try:
+        m.validate_archive(dict(env,artifactSha256=hashlib.sha256(unbound).hexdigest()),unbound)
+    except AssertionError as error:
+        assert "Canonical renderer archive requires independent raw shard verification" in str(error),str(error)
+    else:
+        raise AssertionError("Synthetic shard plan unexpectedly accepted without independently verified raw linkage")
 `,
         output,
       ],

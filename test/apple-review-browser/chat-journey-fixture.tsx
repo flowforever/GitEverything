@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
 import type { ReviewEvent } from "@/lib/ai/agent";
@@ -26,7 +27,9 @@ import { conversationReads } from "./conversation-fixture-data";
 // No seed of chat sessions or turns: real hydrate, send, resume and persistence.
 const query = new URLSearchParams(location.search);
 const scenario = query.get("scenario") ?? "codex";
-if (!["codex", "claude", "excluded", "unsupported"].includes(scenario))
+if (
+  !["codex", "claude", "excluded", "unsupported", "security"].includes(scenario)
+)
   throw Error("Invalid chat fixture scenario");
 const agent = scenario === "claude" ? "claude" : "codex";
 const repoPath = "/fixture/mr-chat";
@@ -91,6 +94,22 @@ const reads = conversationReads({
   diff: files.map(({ path }) => diffFor(path)).join(""),
   reviewCenter: true,
 });
+const hostileTitle =
+  '<script>document.documentElement.dataset.fixtureExecuted="1"</script>';
+if (scenario === "security") {
+  reads.set("forge_pr_view", {
+    ...(reads.get("forge_pr_view") as Record<string, unknown>),
+    title: hostileTitle,
+    body: [
+      "## Synthetic hostile MR description",
+      '<a href="javascript:document.documentElement.dataset.fixtureExecuted=1">Script URL</a>',
+      '<a href="//untrusted.invalid/synthetic-token">Authority link</a>',
+      '<form action="https://untrusted.invalid/form"><button>Blocked form</button></form>',
+      '<script>document.documentElement.dataset.fixtureExecuted="1"</script>',
+      '<span onclick="document.documentElement.dataset.fixtureExecuted=1">Inline event</span>',
+    ].join("\n\n"),
+  });
+}
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   defaultAgent: agent as "claude" | "codex",
@@ -248,6 +267,29 @@ window.addEventListener("fixture-chat-provider", (event) => {
       expect(agent === "codex", "Non-Codex steering event");
       emit(run, { kind: "steeringUnavailable" });
       break;
+    case "security-done": {
+      expect(scenario === "security", "Unexpected security fixture event");
+      const suffix =
+        "\n\n" +
+        [
+          "../outside.ts",
+          "%2e%2e/outside.ts",
+          "/fixture/mr-chat-other/outside.ts",
+          "/fixture/mr-chat/../outside.ts",
+          "src/navigation/resolve.ts:0",
+          "src/navigation/resolve.ts:2",
+        ]
+          .map((ref) => "`" + ref + "`")
+          .join("\n\n");
+      emit(run, { kind: "delta", text: suffix });
+      settle(run, {
+        kind: "done",
+        text: "Synthetic streaming answer " + run.number + suffix,
+        isError: false,
+        costUsd: null,
+      });
+      break;
+    }
     case "done":
       // Native session deltas and terminal text agree; the renderer stores
       // segments separately for an ordered transcript.
@@ -473,7 +515,8 @@ async function openMR() {
       section: "conversation",
       document: {
         ...identity,
-        title: "Resolve package sources",
+        title:
+          scenario === "security" ? hostileTitle : "Resolve package sources",
         section: "conversation",
         repoPath,
         repoName: "project",
@@ -491,6 +534,9 @@ async function openMR() {
         <PanelPortalBoundary>
           <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
             <RemotePrView repoPath={repoPath} number={42} retainedDocument />
+            {scenario === "security" && (
+              <Toaster position="bottom-right" theme={settings.theme} />
+            )}
           </div>
         </PanelPortalBoundary>
       </TooltipProvider>

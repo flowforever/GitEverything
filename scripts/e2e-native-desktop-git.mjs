@@ -54,7 +54,11 @@ export function validWindowsContextKeyProof(proof, inputs, selector) {
     proof?.trusted === true &&
     proof.onExactRow === true &&
     proof.selector === selector &&
-    [0, 2].includes(proof.button) &&
+    proof.type === "contextmenu" &&
+    // WebView2 emits button=-1 for the actual keyboard-origin contextmenu
+    // after VK_APPS, rather than a physical mouse button. This exception
+    // applies only to the separately guarded trusted ContextMenu key path.
+    [-1, 0, 2].includes(proof.button) &&
     Array.isArray(inputs) &&
     inputs.some(
       (e) =>

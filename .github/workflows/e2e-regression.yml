@@ -100,6 +100,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
+    # Keep the public mandatory job/artifact identity. Only the previously
+    # parity-proved draft PR uses fresh exact-run shards; all other events
+    # retain the unchanged serial execution.
+    needs: [renderer-shadow-shard]
+    if: ${{ always() && !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -108,8 +116,20 @@ jobs:
     steps:
       - name: Set renderer artifact directory
         run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-e2e-regression" >> "$GITHUB_ENV"
+      - name: Require the exact scoped renderer execution route
+        env:
+          CONTROLLED_SHARDS: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+          SHARD_RESULT: ${{ needs.renderer-shadow-shard.result }}
+        run: |
+          if test "$CONTROLLED_SHARDS" = true; then
+            test "$SHARD_RESULT" = success
+          else
+            test "$CONTROLLED_SHARDS" = false
+            test "$SHARD_RESULT" = skipped
+          fi
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: pnpm/action-setup@v6.1.1
@@ -118,9 +138,32 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: ${{ needs.renderer-shadow-shard.result == 'skipped' }}
       - run: node scripts/check-e2e-catalog.mjs
       - name: Run all existing renderer suites on production components
+        if: ${{ needs.renderer-shadow-shard.result == 'skipped' }}
         run: node scripts/run-e2e-browser.mjs
+      - name: Validate exact shard membership and artifact provenance guards
+        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
+        run: |
+          node --test scripts/e2e-renderer-shards.test.mjs scripts/e2e-renderer-evidence.test.mjs
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shard-unpack.test.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.test.py
+      - name: Authenticate every fresh exact-run shard ZIP
+        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHADOW_MATRIX_RESULT: ${{ needs.renderer-shadow-shard.result }}
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py --canonical "$RUNNER_TEMP/ge-renderer-canonical-input"
+      - name: Reconstruct canonical report with the original renderer oracle
+        if: ${{ needs.renderer-shadow-shard.result == 'success' }}
+        run: |
+          node scripts/e2e-renderer-shards.mjs merge "$RUNNER_TEMP/ge-renderer-canonical-input/input" "$GE_E2E_OUTPUT_DIR"
+          cp "$RUNNER_TEMP/ge-renderer-canonical-input/artifact-provenance.json" "$GE_E2E_OUTPUT_DIR/artifact-provenance.json"
+          for folder in desktop repo review preferences; do
+            test -d "$GE_E2E_OUTPUT_DIR/shards/core/$folder"
+            cp -a "$GE_E2E_OUTPUT_DIR/shards/core/$folder" "$GE_E2E_OUTPUT_DIR/$folder"
+          done
       - name: Publish renderer summary and catalog coverage
         if: always()
         run: |
@@ -134,7 +177,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+        if: ${{ always() && needs.renderer-shadow-shard.result == 'skipped' }}
         with:
           name: e2e-renderer-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
@@ -146,8 +189,23 @@ jobs:
             ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
           if-no-files-found: error
           retention-days: 14
-  # One-draft-PR shadow pilot only. The original renderer job above remains
-  # the mandatory serial evidence gate and publishes the canonical artifact.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && needs.renderer-shadow-shard.result != 'skipped' }}
+        with:
+          name: e2e-renderer-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.json
+            ${{ env.GE_E2E_OUTPUT_DIR }}/*.log
+            ${{ env.GE_E2E_OUTPUT_DIR }}/desktop
+            ${{ env.GE_E2E_OUTPUT_DIR }}/repo
+            ${{ env.GE_E2E_OUTPUT_DIR }}/review
+            ${{ env.GE_E2E_OUTPUT_DIR }}/preferences
+            ${{ env.GE_E2E_OUTPUT_DIR }}/shards
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+  # Controlled draft-PR renderer shards, authenticated by the mandatory
+  # renderer job above. Retain existing names for exact artifact provenance.
   renderer-shadow-shard:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
     name: Renderer shadow shard (${{ matrix.shard }})
@@ -185,62 +243,6 @@ jobs:
         with:
           name: e2e-renderer-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.shard }}
           path: ${{ env.GE_SHADOW_SHARD_DIR }}
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-  renderer-shadow-aggregate:
-    # Always expose a failed/incomplete shadow; never substitute its output
-    # for the serial renderer job, even when the serial job is slower.
-    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
-    name: Renderer shadow aggregate (not baseline admission)
-    needs: [renderer, renderer-shadow-shard]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GE_E2E_PROFILE: ${{ inputs.profile || (github.event.schedule == '47 19 * * 6' && 'weekly' || 'daily') }}
-      SHADOW_MATRIX_RESULT: ${{ needs.renderer-shadow-shard.result }}
-      SHADOW_SERIAL_RESULT: ${{ needs.renderer.result }}
-    steps:
-      - name: Set separate shadow merge directory
-        run: |
-          echo "GE_SHADOW_ROOT=$RUNNER_TEMP/ge-renderer-shadow-aggregate" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Validate standalone sharding and raw artifact admission guards
-        run: |
-          node --test scripts/e2e-renderer-shards.test.mjs scripts/e2e-renderer-evidence.test.mjs
-          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shard-unpack.test.py
-          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.test.py
-      - name: Download exact successful shard ZIPs with independent API digest verification
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py "$GE_SHADOW_ROOT"
-      - name: Merge fresh raw logs and evaluate exact markers using original renderer oracle
-        run: |
-          node scripts/e2e-renderer-shards.mjs merge "$GE_SHADOW_ROOT/input" "$GE_SHADOW_ROOT/result"
-          PYTHONDONTWRITEBYTECODE=1 python3 scripts/e2e-renderer-shadow-artifacts.py --compare "$GE_SHADOW_ROOT"
-      - name: Publish shadow pilot timing (not baseline admission)
-        if: always()
-        run: |
-          if test -f "$GE_SHADOW_ROOT/comparison.json"; then
-            cat "$GE_SHADOW_ROOT/comparison.json" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Shadow pilot did not produce a verified comparison; serial renderer gate remains mandatory." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: e2e-renderer-shadow-aggregate-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ env.GE_SHADOW_ROOT }}/artifact-provenance.json
-            ${{ env.GE_SHADOW_ROOT }}/comparison.json
-            ${{ env.GE_SHADOW_ROOT }}/result
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

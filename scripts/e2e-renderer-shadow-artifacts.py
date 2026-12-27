@@ -2,7 +2,8 @@
 
 Only called by the independently permissioned aggregate job. No token appears
 in command arguments or output. Raw ZIP SHA-256 is verified against GitHub's
-artifact API digest before strict extraction. Serial evidence remains canonical.
+artifact API digest before strict extraction. Shadow comparison remains available. The controlled canonical path authenticates
+all five fresh shards without consulting a prior serial result.
 """
 import datetime as dt
 import hashlib
@@ -125,7 +126,7 @@ def exact_one(items, name, label):
     return selected[0]
 
 
-def download(root, context, tree, get=github_get, matrix_result="success", serial_result="success"):
+def download(root, context, tree, get=github_get, matrix_result="success", serial_result="success", *, canonical=False):
     require(matrix_result == "success", "shadow matrix job failed; no aggregate can pass")
     require(not root.exists() and not root.is_symlink(), "shadow download directory must be fresh")
     run, attempt = context["run"], context["attempt"]
@@ -136,9 +137,14 @@ def download(root, context, tree, get=github_get, matrix_result="success", seria
     names = [prefix + shard for shard in SHARDS]
     require(sorted(j["name"] for j in jobs if j["name"].startswith("Renderer shadow shard (")) == sorted(f"Renderer shadow shard ({s})" for s in SHARDS), "missing/duplicate/unexpected matrix job")
     require(sorted(a["name"] for a in artifacts if a["name"].startswith(prefix)) == sorted(names), "missing/duplicate/unexpected shard artifact")
-    serial = validate_job(exact_one(jobs, "renderer", "serial job"), "renderer", context, success=False)
-    require((serial_result == "success") == (serial["conclusion"] == "success"), "serial job result differs from workflow needs")
-    provenance = {"schemaVersion": 1, **context, "tree": tree, "scope": "shadow pilot only, not baseline admission", "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(), "shards": {}, "serial": serial}
+    if canonical:
+        require(serial_result is None, "canonical shards must not rely on serial results")
+        require(not any(a["name"] == f"e2e-renderer-{run}-attempt-{attempt}" for a in artifacts), "canonical artifact already exists for this attempt")
+        serial = None
+    else:
+        serial = validate_job(exact_one(jobs, "renderer", "serial job"), "renderer", context, success=False)
+        require((serial_result == "success") == (serial["conclusion"] == "success"), "serial job result differs from workflow needs")
+    provenance = {"schemaVersion": 1, **context, "tree": tree, "scope": "controlled canonical renderer shards; partial subchecks only" if canonical else "shadow pilot only, not baseline admission", "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(), "shards": {}, "serial": serial}
     root.mkdir(parents=True)
     (root / "input").mkdir()
     # Verify list row AND separate exact artifact metadata endpoint, then raw
@@ -148,7 +154,7 @@ def download(root, context, tree, get=github_get, matrix_result="success", seria
         exact_meta = validate_artifact(json.loads(get(f"actions/artifacts/{listed_meta['artifactId']}")), name, context)
         require(exact_meta == listed_meta, "artifact list/detail metadata mismatch")
         data = get(f"actions/artifacts/{exact_meta['artifactId']}/zip")
-        require(0 < len(data) <= MAX_SIZE and hashlib.sha256(data).hexdigest() == exact_meta["sha256"], "raw downloaded artifact digest mismatch")
+        require(len(data) == exact_meta["metadataSize"] and hashlib.sha256(data).hexdigest() == exact_meta["sha256"], "raw downloaded artifact digest mismatch")
         return exact_meta, data
     for shard in SHARDS:
         name = f"Renderer shadow shard ({shard})"
@@ -158,7 +164,7 @@ def download(root, context, tree, get=github_get, matrix_result="success", seria
         provenance["shards"][shard] = {**job, **artifact}
     all_artifact_ids = [a["artifactId"] for a in provenance["shards"].values()]
     require(len(all_artifact_ids) == len(set(all_artifact_ids)), "reused artifact ID across shards")
-    if serial["conclusion"] == "success":
+    if serial is not None and serial["conclusion"] == "success":
         info, data = fetch(f"e2e-renderer-{run}-attempt-{attempt}")
         require(info["artifactId"] not in all_artifact_ids, "serial artifact collides with shadow")
         (root / "serial.zip").write_bytes(data)
@@ -219,12 +225,13 @@ def compare(root):
 if __name__ == "__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--compare":
         compare(pathlib.Path(sys.argv[2]))
-    elif len(sys.argv)==2:
+    elif len(sys.argv)==2 or (len(sys.argv)==3 and sys.argv[1]=="--canonical"):
+        canonical=len(sys.argv)==3
         event=json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         context=exact_scope(event,os.environ)
         source=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
         tree=subprocess.check_output(["git","rev-parse","HEAD^{tree}"],text=True).strip()
         require(source==context["source"] and SHA.fullmatch(tree), "local checkout not exact workflow source")
-        download(pathlib.Path(sys.argv[1]),context,tree,matrix_result=os.environ["SHADOW_MATRIX_RESULT"],serial_result=os.environ["SHADOW_SERIAL_RESULT"])
+        download(pathlib.Path(sys.argv[-1]),context,tree,matrix_result=os.environ["SHADOW_MATRIX_RESULT"],serial_result=None if canonical else os.environ["SHADOW_SERIAL_RESULT"],canonical=canonical)
     else:
-        raise SystemExit("Usage: e2e-renderer-shadow-artifacts.py ROOT | --compare ROOT")
+        raise SystemExit("Usage: e2e-renderer-shadow-artifacts.py ROOT | --compare ROOT | --canonical ROOT")

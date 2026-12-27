@@ -429,6 +429,61 @@ class AdmissionAudit(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 m.validate_api(env,r,j,a,c)
 
+    def test_canonical_size_bound_only_after_independent_binding(self):
+        env={"caseId":"GE-APP-001","level":"renderer-e2e","runId":123,"headSha":"a"*40,"attempt":1,"jobId":456,"platform":"linux","artifactId":789,"artifactSha256":"a"*64,"testedSourceSha":"b"*40,"testedTree":"c"*40}
+        run={"id":123,"repository":{"id":m.REPO_ID},"head_sha":env["headSha"],"path":".github/workflows/e2e-regression.yml","status":"completed","conclusion":"success","run_attempt":1,"event":"pull_request"}
+        job={"id":456,"run_id":123,"run_attempt":1,"name":"renderer","status":"completed","conclusion":"success","started_at":"x","completed_at":"y"}
+        artifact={"id":789,"expired":False,"name":"e2e-renderer-123-attempt-1","digest":"sha256:"+env["artifactSha256"],"size_in_bytes":45*1024*1024,"workflow_run":{"id":123,"head_sha":env["headSha"],"repository_id":m.REPO_ID}}
+        commit={"sha":env["testedSourceSha"],"tree":{"sha":env["testedTree"]},"parents":[{"sha":env["headSha"]}]}
+        with self.assertRaises(AssertionError):m.validate_api(env,run,job,artifact,commit)
+        b=dict(sourceSha=env["testedSourceSha"],sourceTree=env["testedTree"],runId=123,attempt=1,canonicalArtifactId=789,canonicalArtifactSha256=env["artifactSha256"],suites=36,markers=1,planSha256="e"*64,scope="exact fresh raw shards; renderer partial subchecks, not Case admission",shards={s:dict(jobId=1+i,artifactId=20+i,sha256="d"*64,conclusion="success") for i,s in enumerate(m._renderer_canonical.SHARDS)})
+        # The caller-provided trusted binding models a successful independently
+        # verified live route. An envelope field or a partial binding alone
+        # never unlocks the bound.
+        m.validate_api(env,run,job,artifact,commit,canonical_binding=b)
+        with self.assertRaises(AssertionError):m.validate_api(dict(env,rendererExecutionBinding=b),run,job,artifact,commit)
+        for bad in (dict(b,attempt=2),dict(b,sourceTree="f"*40),dict(b,shards={}),dict(b,canonicalArtifactSha256="f"*64)):
+            with self.assertRaises(ValueError):m.validate_api(env,run,job,artifact,commit,canonical_binding=bad)
+        with self.assertRaises(ValueError):m.validate_api(dict(env,level="contract"),run,job,artifact,commit,canonical_binding=b)
+        with self.assertRaises(AssertionError):m.validate_api(env,run,job,dict(artifact,size_in_bytes=129*1024*1024),commit,canonical_binding=b)
+        contract=dict(env,level="contract")
+        with self.assertRaises(AssertionError):m.validate_api(contract,run,dict(job,name="contract"),dict(artifact,name="e2e-contract-123-attempt-1"),commit)
+
+    def test_canonical_purported_archive_cannot_bypass_raw_linkage(self):
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w") as z:
+            z.writestr("artifact-provenance.json","{}")
+            z.writestr("renderer-shard-plan.json","{}")
+            z.writestr("renderer-case-evidence.json","{}")
+        raw=buf.getvalue()
+        env=dict(caseId="GE-APP-001",level="renderer-e2e",platform="linux",artifactSha256=hashlib.sha256(raw).hexdigest())
+        with self.assertRaisesRegex(AssertionError,"independent raw shard verification"):
+            m.validate_archive(env,raw)
+
+    def test_canonical_raw_member_binding_rejects_foreign_missing_or_tampered_bytes(self):
+        v=m._renderer_canonical
+        plan={"shards":{s:[s] for s in v.SHARDS}}
+        def make(entries):
+            b=io.BytesIO()
+            with zipfile.ZipFile(b,"w") as z:
+                for k,r in entries.items():z.writestr(k,r)
+            return zipfile.ZipFile(io.BytesIO(b.getvalue()))
+        raw={};promoted={}
+        for shard in v.SHARDS:
+            entries={shard+".log":shard.encode(),"shard-result.json":json.dumps({"steps":[{"name":shard}]})}
+            if shard=="core":
+                for f in ("desktop","repo","review","preferences"):entries[f+"/screen.png"]=f.encode()
+                for f in ("renderer-performance-baseline.json","renderer-repo-performance-baseline.json"):entries[f]="{}"
+            raw[shard]=make(entries)
+            promoted.update({"shards/"+shard+"/"+k:r for k,r in entries.items()})
+            promoted[shard+".log"]=entries[shard+".log"]
+            if shard=="core":
+                promoted.update({k:r for k,r in entries.items() if "/" in k or k.startswith("renderer-")})
+        with make(promoted) as canonical:v.verify_member_binding(canonical,raw,plan)
+        for bad in ({**promoted,"shards/core/unknown.txt":"foreign"},{**promoted,"core.log":"tampered"},{**promoted,"shards/core/core.log":"tampered"},{k:r for k,r in promoted.items() if k!="shards/review/review.log"}):
+            with make(bad) as canonical,self.assertRaises(ValueError):v.verify_member_binding(canonical,raw,plan)
+        for z in raw.values():z.close()
+
     def test_repo_grid_requires_all_unique_desktop_markers_and_fixed_contract(self):
         pairs = sorted(m.REPO_GRID_PAIRS)
         self.assertEqual(len(pairs), 13)

@@ -156,7 +156,7 @@ test("real WebDriver context gesture uses exact element origin and right mouse d
 
 test("Windows native key proof requires trusted exact keydown and resulting exact context menu", () => {
   const selector = '[data-row="unstaged:e2e-file.txt"]';
-  const event = { trusted: true, onExactRow: true, selector, button: 0 },
+  const event = { trusted: true, onExactRow: true, selector, type: "contextmenu", button: 0 },
     key = {
       trusted: true,
       onExactRow: true,
@@ -169,11 +169,24 @@ test("Windows native key proof requires trusted exact keydown and resulting exac
     validWindowsContextKeyProof({ ...event, button: 2 }, [key], selector),
     true,
   );
+  // Shape observed in actual 15th hosted WebView2 native-key telemetry.
+  const keyboardMenu = { ...event, button: -1 };
+  const keyboardInputs = [
+    { ...key, code: "" },
+    { ...key, type: "keyup", code: "" },
+    keyboardMenu,
+  ];
+  assert.equal(validWindowsContextKeyProof(keyboardMenu, keyboardInputs, selector), true);
+  assert.equal(validWindowsContextKeyProof(keyboardMenu, [], selector), false);
+  assert.equal(validWindowsContextKeyProof(keyboardMenu, [{ ...key, trusted: false }], selector), false);
+  assert.equal(validWindowsContextKeyProof({ ...keyboardMenu, trusted: false }, keyboardInputs, selector), false);
   for (const bad of [
     { trusted: false },
     { onExactRow: false },
     { selector: "wrong" },
+    { type: "pointerdown" },
     { button: 1 },
+    { button: -2 },
   ])
     assert.equal(
       validWindowsContextKeyProof({ ...event, ...bad }, [key], selector),

@@ -1219,6 +1219,10 @@
         "light",
         "dark"
       ]
-    }
+    },
+    {"id": "GE-SEC-001", "check": "actual-mr-description-and-title-hostile-text-inert", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-SEC-001", "check": "actual-mr-chat-traversal-and-outside-checkout-refused-no-read", "suite": "mr-chat", "variants": ["light"]},
+    {"id": "GE-SEC-001", "check": "actual-hostile-repo-alias-text-exact-checkout-open", "suite": "desktop", "variants": ["vertical/light"]},
+    {"id": "GE-SEC-001", "check": "actual-worktree-preview-link-refusal-no-content-retry-or-write", "suite": "repo-forge", "variants": ["light"]}
   ]
 }

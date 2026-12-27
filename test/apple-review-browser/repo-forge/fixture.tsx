@@ -208,11 +208,58 @@ mockIPC(
   { shouldMockEvents: true },
 );
 const backing = getTransport();
+const securityPreview = new URLSearchParams(location.search).has(
+  "security-preview",
+);
+const previewPaths = [
+  "security-good.txt",
+  "security-linked.txt",
+  "security-recovery.txt",
+];
 let newIssueCreated = false;
 let newMrCreated = false;
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     record(command, args);
+    if (securityPreview && command === "git_list_tracked") {
+      if (args?.repoPath !== repo) return refuse("wrong security tracked repo");
+      const tracked = await backing.invoke<
+        { path: string; undecodable: boolean }[]
+      >(command, args);
+      return [
+        ...tracked,
+        ...previewPaths.map((path) => ({ path, undecodable: false })),
+      ] as T;
+    }
+    if (
+      securityPreview &&
+      command === "git_file_base64" &&
+      previewPaths.includes(String(args?.filePath))
+    ) {
+      if (
+        args?.repoPath !== repo ||
+        args.rev !== null ||
+        args.probeSize !== false
+      )
+        return refuse("wrong security preview scope");
+      if (args.filePath === "security-linked.txt")
+        throw {
+          kind: "invalidArgument",
+          message:
+            "Can't read security-linked.txt — it's reached through a symbolic link or junction.",
+        };
+      const text =
+        args.filePath === "security-good.txt"
+          ? "Synthetic allowed initial preview"
+          : "Synthetic allowed recovery preview";
+      return {
+        base64: btoa(text),
+        size: text.length,
+        mime: null,
+        tooLarge: false,
+      } as T;
+    }
+
     if (args?.repoPath && args.repoPath !== repo)
       return refuse("wrong repository " + command);
     const scoped = () => {
@@ -497,7 +544,10 @@ async function start() {
   await new Promise<void>((onApplied) =>
     useUiStore
       .getState()
-      .openRepo({ root: repo, name: "orbit-ui" }, { tab: "pulls", onApplied }),
+      .openRepo(
+        { root: repo, name: "orbit-ui" },
+        { tab: securityPreview ? "changes" : "pulls", onApplied },
+      ),
   );
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>

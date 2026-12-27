@@ -12,6 +12,11 @@ import re
 import subprocess
 import zipfile
 
+_renderer_canonical_spec = importlib.util.spec_from_file_location("e2e_renderer_canonical_admission", pathlib.Path(__file__).with_name("e2e-renderer-canonical-admission.py"))
+assert _renderer_canonical_spec and _renderer_canonical_spec.loader
+_renderer_canonical = importlib.util.module_from_spec(_renderer_canonical_spec)
+_renderer_canonical_spec.loader.exec_module(_renderer_canonical)
+
 _git_policy_spec = importlib.util.spec_from_file_location("e2e_git_layer_policy", pathlib.Path(__file__).with_name("e2e-git-layer-policy.py"))
 assert _git_policy_spec and _git_policy_spec.loader
 _git_policy = importlib.util.module_from_spec(_git_policy_spec)
@@ -65,6 +70,11 @@ _nat_renderer_spec = importlib.util.spec_from_file_location("e2e_nat_renderer_po
 assert _nat_renderer_spec and _nat_renderer_spec.loader
 _nat_renderer = importlib.util.module_from_spec(_nat_renderer_spec)
 _nat_renderer_spec.loader.exec_module(_nat_renderer)
+_sec_renderer_spec=importlib.util.spec_from_file_location('e2e_sec_renderer_policy',pathlib.Path(__file__).with_name('e2e-sec-renderer-policy.py'))
+assert _sec_renderer_spec and _sec_renderer_spec.loader
+_sec_renderer=importlib.util.module_from_spec(_sec_renderer_spec)
+_sec_renderer_spec.loader.exec_module(_sec_renderer)
+
 
 _nat007_spec=importlib.util.spec_from_file_location("e2e_nat_contract_policy",pathlib.Path(__file__).with_name("e2e-nat-contract-policy.py"))
 assert _nat007_spec and _nat007_spec.loader
@@ -366,6 +376,8 @@ def renderer_policy(env):
         return None
     nat_policy = _nat_renderer.nat_renderer_policy(env)
     if nat_policy is not None: return nat_policy
+    sec_policy=_sec_renderer.sec001_renderer_policy(env)
+    if sec_policy is not None: return sec_policy
     mr_entry_policy = _mr_entry_policy.mr_entry_renderer_policy(env)
     if mr_entry_policy is not None:
         return mr_entry_policy
@@ -629,7 +641,9 @@ def selected_records(old, new, changed):
             if prior.get(k) != r or r["evidence_file"] in changed]
 
 
-def validate_api(env, run, job, artifact, commit):
+def validate_api(env, run, job, artifact, commit, *, canonical_binding=None):
+    if canonical_binding is not None:
+        _renderer_canonical.check_binding(env,canonical_binding)
     if _wt_native.native_worktree_policy(env):
         _wt_native.validate_api(env,run,job,artifact,commit)
         return
@@ -664,7 +678,10 @@ def validate_api(env, run, job, artifact, commit):
     assert artifact["workflow_run"]["id"] == env["runId"]
     assert artifact["workflow_run"]["head_sha"] == env["headSha"]
     assert artifact["workflow_run"]["repository_id"] == REPO_ID
-    assert 0 < artifact["size_in_bytes"] <= 32 * 1024 * 1024
+    # Only an independently verified exact canonical Renderer binding can
+    # unlock the larger bound. All prior and other layer limits remain 32 MiB.
+    limit=128*1024*1024 if canonical_binding is not None else 32*1024*1024
+    assert 0 < artifact["size_in_bytes"] <= limit
     assert commit["sha"] == env["testedSourceSha"]
     assert commit["tree"]["sha"] == env["testedTree"]
     if run["event"] == "pull_request":
@@ -715,16 +732,29 @@ def audit_package_landed(env, root, admission_base):
     assert _package_policy.verify_landed_tree(root,meta=env,manifest=manifest,landed_sha=landed)
     return pins,manifest
 
-def validate_archive(env, archive):
+def validate_archive(env, archive, *, canonical_binding=None):
+    if canonical_binding is not None:
+        _renderer_canonical.check_binding(env,canonical_binding)
     if _wt_native.native_worktree_policy(env):
         _wt_native.validate_archive(env,archive)
         return
+    if canonical_binding is None and len(archive)>32*1024*1024:
+        raise AssertionError("Oversized evidence requires independently verified canonical Renderer binding")
     assert hashlib.sha256(archive).hexdigest() == env["artifactSha256"], "Actual artifact ZIP hash differs"
     renderer = renderer_policy(env)
     contract = contract_policy(env)
     assert renderer or contract or (env["level"] == "native" and env["caseId"] == "GE-GIT-001")
     name = "renderer-case-evidence.json" if renderer else "contract-case-evidence.json" if contract else ("native-seeded-case-evidence.json" if env["platform"] == "macos" else "native-case-evidence.json")
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        if renderer and ("artifact-provenance.json" in z.namelist() or "renderer-shard-plan.json" in z.namelist()):
+            assert canonical_binding is not None,"Canonical renderer archive requires independent raw shard verification"
+        if canonical_binding is not None:
+            assert renderer and z.namelist().count("artifact-provenance.json")==1 and z.namelist().count("renderer-shard-plan.json")==1
+            assert len(archive)<=128*1024*1024
+            provenance=json.loads(z.read("artifact-provenance.json"))
+            plan=json.loads(z.read("renderer-shard-plan.json"))
+            assert provenance["serial"] is None and provenance["shards"]==canonical_binding["shards"]
+            assert plan["planSha256"]==canonical_binding["planSha256"]
         assert z.namelist().count(name) == 1
         assert z.getinfo(name).file_size < 1024 * 1024
         report = z.read(name)
@@ -750,6 +780,9 @@ def validate_archive(env, archive):
                 assert len(steps) == 1 and steps[0]["conclusion"] == "passed"
                 if _nat_renderer.nat_renderer_policy(env) is not None:
                     _nat_renderer.verify_nat_raw_renderer_log(env,suite_name,z.read(log_name).decode("utf-8"))
+                    continue
+                if _sec_renderer.sec001_renderer_policy(env) is not None:
+                    _sec_renderer.verify_sec001_raw_renderer_log(env,suite_name,z.read(log_name).decode('utf-8'))
                     continue
                 if _mr_entry_policy.mr_entry_renderer_policy(env) is not None:
                     _mr_entry_policy.verify_mr_entry_raw_renderer_log(env, suite_name, z.read(log_name).decode("utf-8"))
@@ -882,6 +915,7 @@ def main():
     new = json.loads(pathlib.Path(CAT).read_text())
     changed = set(subprocess.check_output(["git", "diff", "--name-only", "-z", base, "HEAD"]).decode().split("\0"))
     native_execution_cache={}
+    renderer_execution_cache={}
     for key, r in selected_records(old, new, changed):
         assert EVIDENCE.fullmatch(r["evidence_file"])
         env = json.loads(pathlib.Path(r["evidence_file"]).read_text())
@@ -894,8 +928,21 @@ def main():
         assert len(matches) == 1
         artifact = json.loads(gh(f"actions/artifacts/{env['artifactId']}"))
         commit = json.loads(gh(f"git/commits/{env['testedSourceSha']}"))
-        validate_api(env, run, matches[0], artifact, commit)
-        archive=gh(f"actions/artifacts/{env['artifactId']}/zip")
+        canonical_binding=None
+        if renderer_policy(env) and _renderer_canonical.is_reviewed_cutover(pathlib.Path.cwd(),env):
+            assert attempt["total_count"]==len(attempt["jobs"]),"Incomplete exact renderer attempt job list"
+            cache_key=(env["runId"],env["attempt"],env["jobId"],env["artifactId"],env["artifactSha256"],env["testedSourceSha"],env["testedTree"],env["landedSourceSha"])
+            if cache_key not in renderer_execution_cache:
+                assert 0<artifact["size_in_bytes"]<=128*1024*1024
+                archive=gh(f"actions/artifacts/{env['artifactId']}/zip")
+                canonical_binding=_renderer_canonical.verify_live(env,run,attempt["jobs"],commit,artifact,archive,pathlib.Path.cwd(),base,gh)
+                renderer_execution_cache[cache_key]=(archive,canonical_binding)
+            archive,canonical_binding=renderer_execution_cache[cache_key]
+            if "rendererExecutionBinding" in env:assert env["rendererExecutionBinding"]==canonical_binding,"Staged canonical binding differs from actual live independent proof"
+            validate_api(env,run,matches[0],artifact,commit,canonical_binding=canonical_binding)
+        else:
+            validate_api(env,run,matches[0],artifact,commit)
+            archive=gh(f"actions/artifacts/{env['artifactId']}/zip")
         if package_policy(env):
             pins,manifest=audit_package_landed(env,pathlib.Path.cwd(),base)
             # Read individual actual job object, match exact attempted job;
@@ -908,7 +955,7 @@ def main():
             validate_package_archive(env,archive,run,detail,artifact,commit,job_steps=detail["steps"],
                 job_logs=logs.decode("utf-8"),pins=pins,manifest=manifest)
         else:
-            validate_archive(env,archive)
+            validate_archive(env,archive,canonical_binding=canonical_binding)
         wt_policy = _wt_native.native_worktree_policy(env)
         if wt_policy:
             _,producer_path = wt_policy
