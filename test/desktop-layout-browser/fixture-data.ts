@@ -77,6 +77,23 @@ if (new URLSearchParams(location.search).has("folder-grid")) {
   }
 }
 
+// Dedicated benchmark opt-in. The same production RepoList receives 120 exact
+// distinct checkouts; only synthetic input data changes, not React behavior.
+if (new URLSearchParams(location.search).has("repo-perf")) {
+  for (let index = 0; repos.length < 120; index++) {
+    const name = `perf-checkout-${String(index).padStart(3, "0")}`;
+    const owner = `benchmark-${Math.floor(index / 16)}`;
+    repos.push({
+      ...repos[0],
+      name,
+      repoName: name,
+      owner,
+      path: `/Benchmark/${owner}/${name}`,
+      pinned: false,
+    });
+  }
+}
+
 export const rows: MyWorkItem[] = [
   ["orbit-ui", 142, "Improve navigation for workspace packages", "alex.lee"],
   ["orbit-ui", 138, "Update document preview layouts", "maya.chen"],

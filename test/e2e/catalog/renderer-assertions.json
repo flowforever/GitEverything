@@ -814,6 +814,15 @@
       "variants": [
         "dark/1440"
       ]
+    },
+    {
+      "id": "GE-PERF-001",
+      "check": "actual-renderer-120-repository-search-navigation-p50-p95-workload",
+      "suite": "repo-performance",
+      "variants": [
+        "grid/vertical/light",
+        "list/compact/dark"
+      ]
     }
   ]
 }

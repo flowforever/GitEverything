@@ -8,6 +8,7 @@ import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
 import {
   clearNativeWorktreeSearch,
+  macWorktreeSelectedBackspace,
   worktreeSearchSnapshot,
 } from "./e2e-native-worktree-search.mjs";
 
@@ -351,10 +352,44 @@ async function testOneNativeWorktree(
                 (process.platform === "darwin" ? "\uE03D" : "\uE009") +
                   "a\uE000",
               ),
-        backspace: (id) =>
-          process.platform === "linux"
-            ? keyboard("BackSpace")
-            : wdKeys(id, "\uE003"),
+        backspace: (id) => {
+          if (process.platform === "linux") return keyboard("BackSpace");
+          if (process.platform === "darwin") {
+            observations.deletionMethod = "single-W3C-Meta-A-Null-Backspace";
+            return macWorktreeSelectedBackspace(api, id);
+          }
+          assert.equal(process.platform, "win32");
+          // Windows embedded WebDriver reset the selection at the start of
+          // the next /value request. The preceding actual Ctrl+A selection
+          // is verified by clearNativeWorktreeSearch; preserve it with one
+          // guarded native key, not another element/value or /clear call.
+          const key = spawnSync(
+            "pwsh",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "-STA",
+              "-File",
+              "scripts/e2e-native-backspace-windows.ps1",
+            ],
+            { encoding: "utf8", timeout: 15000, windowsHide: true },
+          );
+          observations.nativeBackspace = {
+            status: key.status,
+            stdout: key.stdout,
+            stderr: key.stderr,
+          };
+          writeFileSync(
+            path.join(out, evidenceFile),
+            JSON.stringify(observations, null, 2) + "\n",
+          );
+          assert.equal(
+            key.status,
+            0,
+            key.stderr || String(key.error || "Native Backspace failed"),
+          );
+          console.log(key.stdout?.trim());
+        },
         until,
         observe: (stage, state) => {
           observations[stage] = state;

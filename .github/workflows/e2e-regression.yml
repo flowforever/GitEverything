@@ -173,13 +173,60 @@ jobs:
           cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
       - name: Verify native synthetic Git operation fixture guards
-        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs
+        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-forge-fixture.test.mjs
       - name: Actual Tauri GUI + native folder picker and isolated Git index
         run: bash scripts/e2e-native-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: e2e-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  native-linux-expanded:
+    name: native-linux-expanded (${{ matrix.scenario }})
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics]
+    env:
+      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Set native artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-expanded-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Install WebKit and isolated native-driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+          cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Verify supplemental native fixture guards
+        run: |
+          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs
+          python3 -B scripts/e2e-native-network-namespace.test.py
+      - name: Actual isolated Tauri supplemental scenario
+        run: bash scripts/e2e-native-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-linux-expanded-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
@@ -379,7 +426,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   baseline-readiness:
-    needs: [renderer, contract, backend-contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
+    needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     steps:
@@ -396,6 +443,7 @@ jobs:
           CONTRACT_RESULT: ${{ needs.contract.result }}
           BACKEND_CONTRACT_RESULT: ${{ needs.backend-contract.result }}
           NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
+          NATIVE_LINUX_EXPANDED_RESULT: ${{ needs.native-linux-expanded.result }}
           NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
           NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
           PACKAGED_LINUX_RESULT: ${{ needs.packaged-linux.result }}
@@ -406,6 +454,7 @@ jobs:
           test "$CONTRACT_RESULT" = success
           test "$BACKEND_CONTRACT_RESULT" = success
           test "$NATIVE_LINUX_RESULT" = success
+          test "$NATIVE_LINUX_EXPANDED_RESULT" = success
           test "$NATIVE_WINDOWS_RESULT" = success
           test "$NATIVE_MACOS_RESULT" = success
           test "$PACKAGED_LINUX_RESULT" = success

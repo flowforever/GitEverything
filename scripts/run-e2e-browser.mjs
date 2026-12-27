@@ -41,6 +41,7 @@ const env = { ...process.env, CHROME_BIN: chrome,
   APPLE_REPO_SCREENSHOT_DIR: path.join(output, "repo"),
   GE_REVIEW_SCREENSHOT_DIR: path.join(output, "review"),
   GE_REVIEW_PREFS_SCREENSHOT_DIR: path.join(output, "preferences"),
+  GE_REPO_PERF_OUTPUT: path.join(output, "renderer-repo-performance-baseline.json"),
   GE_REVIEW_PERF_OUTPUT: path.join(output, "renderer-performance-baseline.json"),
   GE_SECURITY_SCREENSHOT_DIR: path.join(output, "security-privacy"),
   GE_UPDATER_SCREENSHOT_DIR: path.join(output, "stable-updater"),
@@ -64,6 +65,7 @@ const browserAvailable = step("chrome-version", chrome, ["--version"], 20000);
 const fixtures = [
   ["modal", "test/modal-layout-browser/check.mjs"],
   ["desktop", "test/desktop-layout-browser/check.mjs"],
+  ["repo-performance", "test/desktop-layout-browser/repo-performance-check.mjs"],
   ["repo", "test/apple-repo-browser/check.mjs"],
   ["review", "test/apple-review-browser/check.mjs"],
   ["preferences", "test/apple-review-browser/check-preferences.mjs"],
@@ -115,7 +117,7 @@ if (browserAvailable) {
             : name === "accessibility-mr-search"
               ? { GE_A11Y_MR_DIST: passed("mr-sections") ? builtMrSections : path.join(output, "a11y-mr-fixture"), GE_A11Y_MR_REUSE: passed("mr-sections") ? "1" : "0" }
               : {};
-      step(name, process.execPath, [script], ["preferences", "profile-startup", "profile-relocate", "updater-wake", "diff-concurrency", "tray-popover"].includes(name) ? 360000 : 240000, extra);
+      step(name, process.execPath, [script], ["preferences", "profile-startup", "profile-relocate", "updater-wake", "diff-concurrency", "tray-popover", "repo-performance"].includes(name) ? 360000 : 240000, extra);
     }
   } else for (const [name] of fixtures.slice(1)) run.steps.push({ name, conclusion: "blocked", reason: "fixture build failed" });
 } else {

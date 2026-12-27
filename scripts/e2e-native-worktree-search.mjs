@@ -18,6 +18,16 @@ export function worktreeSearchSnapshot(dom, selector) {
       emptyMessage:page.innerText.includes("No matching worktrees.")};`);
 }
 
+// The macOS embedded WebDriver can move the selection to the ending caret
+// before a separate element/value request. Repeat the actual select-all and
+// release its modifier before Backspace in ONE request on the same proven field.
+// No DOM input mutation, /clear, OS-level key injection or fallback retries.
+export function macWorktreeSelectedBackspace(api, id) {
+  assert.ok(typeof id === "string" && id.length > 0);
+  const text = "\uE03Da\uE000\uE003";
+  return api("POST", "/element/" + id + "/value", { text, value: [...text] });
+}
+
 const exactPaths = (actual, expected) => {
   if (!Array.isArray(actual) || actual.length !== expected.length) return false;
   const sorted = [...expected].sort();
@@ -82,6 +92,10 @@ export async function clearNativeWorktreeSearch({
   guard();
   assert.equal(await isActive(), true);
   const preDelete = await snapshot();
+  assert.equal(preDelete.visiblePages, 1);
+  assert.equal(preDelete.visibleFields, 1);
+  assert.equal(preDelete.firstMatch, true);
+  assert.ok(exactPaths(preDelete.paths, currentPaths));
   assert.equal(preDelete.focused, true);
   assert.equal(preDelete.value, expectedValue);
   assert.equal(preDelete.selectionStart, 0);

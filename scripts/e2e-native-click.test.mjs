@@ -82,6 +82,7 @@ test("invisible controls and invalid fixture never click", async () => {
 
 import {
   clearNativeWorktreeSearch,
+  macWorktreeSelectedBackspace,
   worktreeSearchSnapshot,
 } from "./e2e-native-worktree-search.mjs";
 
@@ -180,6 +181,24 @@ test("transient empty DOM without restored visible rows is rejected", async () =
   assert.equal(f.calls.includes("restored"), false);
 });
 
+test("a selected field losing its range to single-character deletion never counts as restored", async () => {
+  const { before, focused, selected } = clearFixture();
+  // Actual macOS #350 and Windows #351 artifacts showed selection 0..23 before the
+  // second element/value request, then only its last character disappeared.
+  const truncated = {
+    ...focused,
+    value: focused.value.slice(0, -1),
+    selectionStart: focused.value.length - 1,
+    selectionEnd: focused.value.length - 1,
+  };
+  const f = clearFixture({
+    snapshots: [before, focused, selected, selected, truncated, truncated],
+  });
+  await assert.rejects(f.run(), /timed out/);
+  assert.equal(f.calls.filter((c) => c === "real-backspace").length, 1);
+  assert.equal(f.calls.includes("restored"), false);
+});
+
 test("hidden input, unfocused field, inactive tab, or invalid fixture never receives native keys", async () => {
   const { before } = clearFixture();
   for (const f of [
@@ -211,4 +230,35 @@ test("visible snapshot is read-only and filters Activity-hidden peers", async ()
     assert.doesNotMatch(script, /\.click\(|\.dispatchEvent\(|\.value\s*=[^=]/);
     return {};
   }, '[aria-label="Search worktrees"]');
+});
+
+test("macOS selected Backspace uses one W3C request, with actual select-all and modifier release before deletion", async () => {
+  const calls = [];
+  await macWorktreeSelectedBackspace(
+    async (...args) => calls.push(args),
+    "exact-visible-field",
+  );
+  assert.deepEqual(calls, [
+    [
+      "POST",
+      "/element/exact-visible-field/value",
+      {
+        text: "\uE03Da\uE000\uE003",
+        value: ["\uE03D", "a", "\uE000", "\uE003"],
+      },
+    ],
+  ]);
+});
+
+test("delete refuses changed visible page or filtered row after successful select-all", async () => {
+  const { before, focused, selected } = clearFixture();
+  for (const unsafe of [
+    { ...selected, visiblePages: 2 },
+    { ...selected, firstMatch: false },
+    { ...selected, paths: ["/fixture/unexpected"] },
+  ]) {
+    const f = clearFixture({ snapshots: [before, focused, selected, unsafe] });
+    await assert.rejects(f.run());
+    assert.equal(f.calls.includes("real-backspace"), false);
+  }
 });

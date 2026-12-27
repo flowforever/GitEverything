@@ -564,3 +564,33 @@ paired performance requirements remain independently gated.
   source, exact required marker sets, and actual full successful jobs. The
   Windows packaged shell policy is isolated pending fully qualified exact
   artifact/landed evidence; no new matrix cell is automatically admitted.
+
+### Native supplemental candidates
+
+The six independent disposable Linux native scenarios are a separate matrix:
+preferences, profile restart, file-only clone, Diff keyboard/caret, native
+Agent process bridge, diagnostics privacy. The original cross-platform core
+native suite remains independent. Each expanded job builds the exact App,
+starts an actual WebKit WebView and uses its own private fixture and Xvfb.
+After the build, a verified separate network and mount namespace with only
+loopback and no external routes is required, with exact unprivileged fixture
+user and inherited authentication environment removed. A failure to establish
+isolation is a test failure, not a skipped or simulated pass.
+
+Each independent job stores its raw native evidence and namespace proof,
+with an attempt-specific scenario artifact name; failure in one does not
+suppress the other scenarios. The native App profile restart verifies manual
+reopen and durable preferences, not automatic tab restoration (not currently
+provided). Agent uses actual Tauri IPC and a synthetic local executable,
+not actual provider UI/credential/network proof. Clone requires a local
+file-only origin and exact checkout, no real Forge calls. Diagnostics uses
+strict isolated synthetic malformed storage with explicit clipboard action.
+Diff uses its own second isolated repository and verifies no Git mutation.
+No expanded scenario result is counted automatically as full native Case,
+OS physical, or whole-product evidence.
+
+A separate offline cryptographic verification report covers six actual
+0.15.110/0.15.111 signed update packages using exact bytes and the authenticated
+stable fork public key, including negative signature/version tests; it does
+not constitute OS code-signing trust, installed update/rollback or formal
+Case admission.

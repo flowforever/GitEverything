@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {diagnosticStore,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
+test('only private hosted fixture path, no symlink redirection or local computer',()=>{
+  const temp=mkdtempSync(path.join(os.tmpdir(),'native-diagnostics-test-'));
+  try {
+    const root=path.join(temp,'ge-native-e2e.fixture');
+    const home=path.join(root,'home'), data=path.join(root,'data');
+    const dir=path.join(data,'io.github.flowforever.giteverything.e2e');
+    mkdirSync(home,{recursive:true}); mkdirSync(dir,{recursive:true}); chmodSync(root,0o700);
+    const store=path.join(dir,'support-diagnostics.json'); writeFileSync(store,'[]');
+    const env={GITHUB_ACTIONS:'true',RUNNER_OS:'Linux',GE_NATIVE_NETWORK_ISOLATED:'1',DISPLAY:':fixture',GE_NATIVE_DIR:root,RUNNER_TEMP:temp,HOME:home,XDG_DATA_HOME:data};
+    assert.equal(diagnosticStore(env,dir),store);
+    assert.throws(()=>diagnosticStore(env,temp),/Unexpected Tauri/);
+    const session=fixtureStoreSession(env,dir);
+    session.replace('[1]');assert.equal(readFileSync(store,'utf8'),'[1]');
+    session.restore();assert.equal(readFileSync(store,'utf8'),'[]');
+    rmSync(store);
+    const absent=fixtureStoreSession(env,dir);
+    assert.equal(existsSync(store),false);
+    absent.replace('[2]');assert.equal(readFileSync(store,'utf8'),'[2]');
+    absent.restore();assert.equal(existsSync(store),false);
+    rmSync(dir,{recursive:true});
+    const absentDir=fixtureStoreSession(env,dir);
+    absentDir.replace('[3]');assert.equal(readFileSync(store,'utf8'),'[3]');
+    absentDir.restore();assert.equal(existsSync(store),false);
+    writeFileSync(store,'[]');
+    assert.throws(()=>diagnosticStore({...env,GE_NATIVE_NETWORK_ISOLATED:''},dir));
+    assert.throws(()=>diagnosticStore({...env,GITHUB_ACTIONS:'false'},dir));
+    assert.throws(()=>diagnosticStore({...env,HOME:temp},dir));
+    rmSync(store);const external=path.join(temp,'different.json');writeFileSync(external,'[]');symlinkSync(external,store);
+    assert.throws(()=>diagnosticStore(env,dir),/regular fixture/);
+    rmSync(store);linkSync(external,store);
+    assert.throws(()=>diagnosticStore(env,dir),/regular fixture/);
+    rmSync(dir,{recursive:true});symlinkSync(temp,dir,'dir');
+    assert.throws(()=>diagnosticStore(env,dir),/Private directory/);
+    assert.equal(readFileSync(external,'utf8'),'[]');
+  }finally{rmSync(temp,{recursive:true,force:true});}
+});
+test('exact inside-range event and canary negative checks never pass a blank or leaked report',()=>{
+  const now=1800000000000;
+  const records=fixtureRecords(now);
+  assert.deepEqual(records.map(r=>now-r.at),[60000,10800000,2678400000]);
+  const good='GitEverything diagnostic report\n2026-01-01  shell_folder.open_failed\n';
+  verifyReport(good,'private-canary');
+  for(const invalid of ['',good+'private-canary',good+'browser.handoff_failed',good+'review_workbench.finding_draft_added','GitEverything diagnostic report\n'])assert.throws(()=>verifyReport(invalid,'private-canary'));
+});
