@@ -415,16 +415,16 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #119 parent, transactional epoch and closed Component snapshot
+        name: Attest exact #120 parent and explicit transaction unlock correction
         shell: bash
         run: |
           set -euo pipefail
-          parent=29dc54744657a5ba6328d3663ac23e65392072ca
-          tree=f30fe0126c8a36730b42e439b18019362e678c42
+          parent=9cbf408f1de2495d92c5bd773944064f8d48f136
+          tree=7fb92ad4dea6c184e5caeec06b299341834f1a7b
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/component-snapshot.md src-tauri/src/extensions/broker/component_snapshot.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/registry.rs)"
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/registry.rs)"
           test "$(git rev-parse HEAD:plugin-host/Cargo.lock)" = 06c2438ee7bcc93113f748c35fe85d0688d48724
           test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
           test "$(git rev-parse HEAD:plugin-host/ci/preview-worker-package.md)" = 26b71a4b6655fcbf752b5bf71abe1cf7dd651e55
@@ -442,13 +442,13 @@ jobs:
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = d3b1e4c9a3f874910d40be72b1cc18530a0cabcf
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = aad6799cd21e55c83583a21b6c1a46b08988bbe6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = d8fc066d9684e7b098d3611c77b5916155b55d33
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e1eb343dfcd7e3b12bf7d3c21d62c7d3536e7615
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 03187caf522c840fbaf5a6c12a02b4cb1ee9e829
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = 2ab0ee82c7390b636722c16aa07c698a3f783f05
           test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
           test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = c63aabf2b732c2bcc11ab0c784146ea334653c00
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = 1d7aff274cac29713ab2a1200318199e25e840ba
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker-readiness.md)" = 49ae2ca028ddb2285e047f39d53a6ab538445f1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker_readiness.rs)" = 3c44bf01ce6535e452ef34d6966da8a7dc076330
           test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
@@ -471,7 +471,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped transactional epoch + closed Component candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped explicit transaction unlock candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
   # Exact #119 frontend and metadata helper success independently raw audited.
   # This child changes only private Rust contracts and their tests. No repeated
@@ -543,13 +543,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 62
+            expected: 63
           - os: windows-2025
             platform: windows
             expected: 58
           - os: macos-26-intel
             platform: macos-intel
-            expected: 62
+            expected: 63
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -590,7 +590,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, transactional epoch, closed Component + separate cold resolver
+      - name: Cargo locked native broker explicit epoch unlock, closed Component + separate cold resolver
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -656,6 +656,9 @@ jobs:
           if [ "$EXPECTED_PLATFORM" != windows ]; then
             grep -Fx 'test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           fi
+          if [ "$EXPECTED_PLATFORM" != windows ]; then
+            grep -Fx 'test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          fi
           grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
@@ -687,10 +690,10 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: actual native transaction epoch and closed immutable Component fixture tests, preserve existing registry schema and mutation/worker proof. No worker execution or app bundle.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior exact #119 public29dc547/treef30fe012 frontend36/36 and metadata5/5 independently raw authenticated (artifact17992202693 SHA6bc9cec05b481a603f9ead1c3c813586eda7974b395ef4f11d9186daf3751a52), unchanged source; no redundant run. Linux49+1 passed; Windows44/46 two actual registry held-target replacement failures; require fresh all platform native tests for epoch correction and new Component snapshot.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Wasmtime locked prior compile proof unchanged; no standalone host build. Component header/digests only, actual Component semantic/import parse, signed deployment, runtime sandbox and live consent/activation not established.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: explicit transaction unlock on scope exit, deterministic Unix duplicated descriptor regression, test-only passive denial reason/sequence diagnostics; all current native contracts, no app bundle or execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior #120 exact9cbf408/tree7fb92ad Win58+cold1 passed; Linux/Mac61/62, same passive loop failure. All epoch4, Component9/8 and worker8 passed; no cold reached on Unix. Local OS flock duplicate replay proved mechanism, hosted cause not assumed. Fresh source native tests required, retain concurrent Git tests. Prior #119 frontend36/5 proof unchanged, skip duplicate.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No authenticated worker deployment, actual Component type/import validation, OS sandbox, third-party harness execution, or production activation.' >> "$GITHUB_STEP_SUMMARY"
           test "$GATE" = success
           test "$FRONTEND" = skipped
           test "$NATIVE" = success
-          echo 'Only scoped native tests passed; no formal E2E admission or production activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Only scoped native test execution passed; no formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

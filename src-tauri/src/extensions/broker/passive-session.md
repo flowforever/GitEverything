@@ -34,7 +34,18 @@ registry reads/enable/mutations. Its bounded magic + UUIDv4 bytes are held
 under a short nonblocking OS file lock inside the same Store lock
 ([Rust File::try_lock](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock);
 flock/LockFileEx; available since Rust 1.89). No long-lived registry or epoch
-handle is held by a lease. Symlink, reparse, hardlink, wrong file identity,
+handle is held by a lease. The epoch lock guard explicitly unlocks on
+transaction exit (including errors) before closing its descriptor. On Unix
+flock attaches to an open file description; a duplicate descriptor or child
+inherited just before exec can otherwise retain the lock after the original
+descriptor closes. A deterministic Unix duplicate-descriptor regression
+checks both contention during the transaction and fresh acquisition after
+drop with the duplicate still live. #120 Linux/macOS rejected one bounded
+fixture event, Windows passed. Descriptor retention is a reproduced plausible
+mechanism, not a confirmed cause of those exact earlier failures; test-only
+fixed denial reasons and the exact rejected sequence now distinguish any
+remaining failure. No production denial text, limits or authority are relaxed.
+Symlink, reparse, hardlink, wrong file identity,
 missing/malformed epoch, busy or unavailable lock all fail closed.
 
 With an epoch present, **every** cooperating successful mutation including

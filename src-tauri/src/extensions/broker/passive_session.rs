@@ -10,6 +10,15 @@ use uuid::Uuid;
 
 type Result<T>=std::result::Result<T,String>;
 fn deny()->String{"Passive Harness authority unavailable.".into()}
+/// Fixed diagnostic reasons in native tests only. Production continues to
+/// expose the same non-sensitive generic denial, with no identity or data.
+fn deny_at(reason:&'static str)->String{
+    #[cfg(test)]
+    {reason.into()}
+    #[cfg(not(test))]
+    {let _=reason;deny()}
+}
+
 const MAX_EVENTS:usize=128;
 const MAX_BYTES:usize=64*1024;
 const MAX_DELTA:usize=4*1024;
@@ -119,18 +128,18 @@ impl PassiveSession<'_>{
     /// and this session's revocation. No application/UI callback, serialized
     /// result queue or provider sender may execute under either lock.
     fn checked<T>(&self,presented:&Identity,apply:impl FnOnce(&mut State)->Result<T>)->Result<T>{
-        if presented!=&self.identity{return Err(deny());}
+        if presented!=&self.identity{return Err(deny_at("passive-foreign-identity"));}
         if !self.approval.permitted()||self.approval.expires<=Instant::now(){
-            self.revoke()?;return Err(deny());
+            self.revoke()?;return Err(deny_at("passive-approval-expired-or-denied"));
         }
         // Layer authority errors outside ordinary invalid-frame errors.
         // A bad/different event must not revoke a legitimate observer, but
         // a failed installed lease can never be restored by re-enabling.
         let result=self.store.with_enabled_passive_snapshot(self.approval.package.id(),self.approval.package.digest(),&self.approval.app_version,PassiveEpochMode::RequireExisting,
             |package,stamp,_|{
-                if package!=self.approval.package||!self.approval.stamp.matches(&stamp){return Err(deny());}
-                let mut state=self.state.lock().map_err(|_|deny())?;
-                if state.revoked||self.approval.expires<=Instant::now(){return Err(deny());}
+                if package!=self.approval.package||!self.approval.stamp.matches(&stamp){return Err(deny_at("passive-registry-package-or-stamp-mismatch"));}
+                let mut state=self.state.lock().map_err(|_|deny_at("passive-state-lock"))?;
+                if state.revoked||self.approval.expires<=Instant::now(){return Err(deny_at("passive-revoked-or-expired"));}
                 Ok(apply(&mut state))
             });
         match result{
@@ -138,28 +147,32 @@ impl PassiveSession<'_>{
             // Registry lock was released before local retire/clear. Fail
             // closed on a busy/unavailable registry rather than retaining
             // old data for later implicit reauthorization.
-            Err(_)=>{self.revoke()?;Err(deny())}
+            Err(error)=>{
+                self.revoke()?;
+                #[cfg(test)] {Err(error)}
+                #[cfg(not(test))] {let _=error;Err(deny())}
+            }
         }
     }
     fn ingest(&self,frame:Frame)->Result<Ingest>{
         self.checked(&frame.identity.clone(),|state|{
-            if frame.seq==0||!opaque_label(&frame.event_id){return Err(deny());}
+            if frame.seq==0||!opaque_label(&frame.event_id){return Err(deny_at("passive-invalid-event-id"));}
             if let Some(existing)=state.snapshot.events.iter().find(|e|e.seq==frame.seq||e.event_id==frame.event_id){
-                return if existing==&frame{Ok(Ingest::Duplicate)}else{Err(deny())};
+                return if existing==&frame{Ok(Ingest::Duplicate)}else{Err(deny_at("passive-conflicting-duplicate"))};
             }
             let next=state.snapshot.events.len()+1;
-            if next>MAX_EVENTS||frame.seq!=next as u64{return Err(deny());}
+            if next>MAX_EVENTS||frame.seq!=next as u64{return Err(deny_at("passive-count-bound-or-gap"));}
             let (phase,delta_bytes)=match (&state.snapshot.phase,&frame.signal){
                 (Phase::Waiting,Signal::Started)=>(Phase::Working,0),
                 (Phase::Working,Signal::Delta(text)) if !text.is_empty()&&text.len()<=MAX_DELTA&&!text.contains('\0')=>(Phase::Working,text.len()),
                 (Phase::Working,Signal::Ended(outcome))=>(Phase::Terminal(*outcome),0),
-                _=>return Err(deny()),
+                _=>return Err(deny_at("passive-phase-or-delta-bound")),
             };
             let charge=frame.event_id.len()+delta_bytes;
-            let bytes=state.bytes.checked_add(charge).filter(|n|*n<=MAX_BYTES).ok_or_else(deny)?;
-            self.host.runs.accept_event(&self.registration,None).map_err(|_|deny())?;
+            let bytes=state.bytes.checked_add(charge).filter(|n|*n<=MAX_BYTES).ok_or_else(||deny_at("passive-aggregate-byte-bound"))?;
+            self.host.runs.accept_event(&self.registration,None).map_err(|_|deny_at("passive-native-generation-not-active"))?;
             if matches!(phase,Phase::Terminal(_)){
-                self.host.runs.complete(&self.registration).map_err(|_|deny())?;
+                self.host.runs.complete(&self.registration).map_err(|_|deny_at("passive-native-generation-completion"))?;
             }
             // All fallible checks completed before mutation.
             state.snapshot.phase=phase;state.bytes=bytes;state.snapshot.events.push(frame);
@@ -284,7 +297,8 @@ mod tests{
         let limited=host.attach(&store,approved(&store,&digest,Provider::Pi)).unwrap();
         limited.ingest(frame(&limited,1,Signal::Started)).unwrap();
         for seq in 2..=MAX_EVENTS as u64{
-            limited.ingest(frame(&limited,seq,Signal::Delta("x".into()))).unwrap();
+            limited.ingest(frame(&limited,seq,Signal::Delta("x".into())))
+                .unwrap_or_else(|e|panic!("bounded passive fixture event {seq} rejected: {e}"));
         }
         assert!(limited.ingest(frame(&limited,MAX_EVENTS as u64+1,Signal::Delta("extra".into()))).is_err());
         assert_eq!(limited.read(&limited.identity()).unwrap().events.len(),MAX_EVENTS);

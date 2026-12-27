@@ -170,7 +170,41 @@ const EPOCH_MAGIC:&[u8;8]=b"GEPEV1!!";
 const EPOCH_LEN:usize=24;
 #[derive(Debug,PartialEq,Eq)]
 struct EpochIdentity{file:RegistryFileId,token:[u8;16]}
-struct PassiveEpoch{file:File,identity:EpochIdentity}
+/// An explicit unlock guard releases the transaction's OS lock even if a
+/// Unix child temporarily inherited the open file description across fork
+/// before exec (or another duplicate descriptor is still live). Dropping
+/// only the original descriptor can leave that lock held until the last
+/// duplicate closes. Never unlock before the scoped transaction ends.
+struct LockedEpochFile(File);
+impl LockedEpochFile{
+    fn acquire(file:File)->Result<Self>{
+        file.try_lock().map_err(|error|{
+            #[cfg(test)]
+            {match error{
+                std::fs::TryLockError::WouldBlock=>invalid("Passive registry epoch lock busy."),
+                std::fs::TryLockError::Error(_)=>invalid("Passive registry epoch lock I/O failure."),
+            }}
+            #[cfg(not(test))]
+            {let _=error;epoch_error()}
+        })?;
+        Ok(Self(file))
+    }
+}
+impl std::ops::Deref for LockedEpochFile{
+    type Target=File;
+    fn deref(&self)->&File{&self.0}
+}
+impl std::ops::DerefMut for LockedEpochFile{
+    fn deref_mut(&mut self)->&mut File{&mut self.0}
+}
+impl Drop for LockedEpochFile{
+    fn drop(&mut self){
+        // Unlock errors cannot grant authority. Close the owned descriptor
+        // regardless; a later lock acquisition still fails closed if busy.
+        let _=self.0.unlock();
+    }
+}
+struct PassiveEpoch{file:LockedEpochFile,identity:EpochIdentity}
 #[derive(Clone,Copy)]
 pub(super) enum PassiveEpochMode{RequireExisting,CreateIfAbsent}
 fn epoch_error()->String{invalid("Passive registry epoch unavailable.")}
@@ -220,9 +254,9 @@ impl PassiveEpoch{
             Ok(m)=>m,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(None),Err(_)=>return Err(epoch_error()),
         };
         if !package::plain_file(&meta)||meta.len()!=EPOCH_LEN as u64{return Err(epoch_error());}
-        let mut file=Self::options().open(path).map_err(|_|epoch_error())?;
+        let file=Self::options().open(path).map_err(|_|epoch_error())?;
         let id=Self::secure_file(&file,path)?;
-        file.try_lock().map_err(|_|epoch_error())?;
+        let mut file=LockedEpochFile::acquire(file)?;
         let token=Self::read_token(&mut file)?;
         if Self::secure_file(&file,path)?!=id{return Err(epoch_error());}
         Ok(Some(Self{file,identity:EpochIdentity{file:id,token}}))
@@ -230,9 +264,9 @@ impl PassiveEpoch{
     fn create(path:&Path)->Result<Self>{
         // Exclusive create only after a verified installed package and
         // explicit host admission, never ordinary read/enable.
-        let mut file=Self::options().create_new(true).open(path).map_err(|_|epoch_error())?;
+        let file=Self::options().create_new(true).open(path).map_err(|_|epoch_error())?;
         let id=Self::secure_file(&file,path)?;
-        file.try_lock().map_err(|_|epoch_error())?;
+        let mut file=LockedEpochFile::acquire(file)?;
         let token=*uuid::Uuid::new_v4().as_bytes();
         Self::write_token(&mut file,token)?;
         if Self::read_token(&mut file)?!=token||Self::secure_file(&file,path)?!=id{return Err(epoch_error());}
@@ -709,6 +743,27 @@ mod tests {
         let fresh=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
         assert!(!first.matches(&fresh));assert_ne!(first.epoch.token,fresh.epoch.token);
         assert_eq!(fs::read(store.path()).unwrap(),before);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn passive_epoch_unlocks_transaction_even_with_inherited_open_description(){
+        let (_temp,_source,store,digest)=enabled_epoch_fixture();
+        epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        let path=store.epoch_path();
+        let transaction=PassiveEpoch::existing(&path).unwrap().unwrap();
+        // try_clone() duplicates the descriptor sharing the same Unix open
+        // file description, just as fork temporarily does before exec.
+        let inherited=transaction.file.try_clone().unwrap();
+        assert!(PassiveEpoch::existing(&path).is_err());
+        drop(transaction);
+        // The inherited descriptor remains alive, but the old transaction's
+        // lock has been explicitly unlocked. Old implementation (close only)
+        // deterministically refuses this fresh independent acquisition.
+        let fresh=PassiveEpoch::existing(&path).unwrap().unwrap();
+        assert!(PassiveEpoch::existing(&path).is_err());
+        drop(fresh);
+        drop(inherited);
+        assert!(PassiveEpoch::existing(&path).unwrap().is_some());
     }
     #[test]
     fn passive_epoch_observation_and_mutation_serialize_with_real_store_lock(){
