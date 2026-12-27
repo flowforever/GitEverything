@@ -111,6 +111,10 @@ PY
 # control BEFORE case input. Keep startup screenshots in separate directory
 # so case-specific evidence filenames cannot collide.
 mkdir /evidence/startup
+if test "$GE_UI_CASE" = ax-navigation-probe; then
+  test "${GE_UI_AX_SCENARIO:-}" = navigation-probe
+  python3 /case.py --ready
+else
 python3 - <<'PYREADY'
 import importlib.util,os,pathlib
 spec=importlib.util.spec_from_file_location("external_ui","/ui-driver.py")
@@ -119,6 +123,7 @@ d=mod.ExternalUIDriver(os.environ["GE_UI_WINDOW_ID"],os.environ["GE_UI_PID"],os.
 d.wait_ready()
 pathlib.Path("/evidence/startup/ready.json").write_text(__import__("json").dumps({"scope":"positive visible actual Repositories nav before first case input","observation":d.last}))
 PYREADY
+fi
 python3 /case.py
 test -s /evidence/external-checks.jsonl
 '
