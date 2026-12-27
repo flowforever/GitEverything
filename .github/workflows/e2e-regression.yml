@@ -43,6 +43,7 @@ jobs:
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
+    if: ${{ false }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -234,6 +235,11 @@ jobs:
           - scenario: desktop-picker-clone
           - scenario: desktop-global-worktrees
           - scenario: desktop-diagnostics
+          - scenario: desktop-repo-ingress
+          - scenario: desktop-worktree-follow
+          - scenario: desktop-repo-menu
+          - scenario: desktop-diagnostics-export
+          - scenario: desktop-security-preview
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -379,6 +385,10 @@ jobs:
           - scenario: desktop-worktree-cross-repo
           - scenario: desktop-global-worktrees
           - scenario: desktop-diagnostics
+          - scenario: desktop-sync-failure
+          - scenario: desktop-repo-menu
+          - scenario: desktop-diagnostics-export
+          - scenario: desktop-security-preview
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}

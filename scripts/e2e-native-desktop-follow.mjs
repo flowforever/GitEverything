@@ -68,6 +68,15 @@ function progressBase(root){
   for(const d of [lib,base]){if(!existsSync(d))mkdirSync(d,{mode:0o700});plain(d)}
   return base;
 }
+// The real Settings leave guard may intercept tab navigation after hook install.
+// Verify the unique actual prompt and fixture-only draft before saving.
+export function exactFollowSavePrompt(value,providerHome) {
+  return value?.settingsActive===true && value?.repoActive===false && value?.input===providerHome &&
+    Array.isArray(value?.dialogs) && value.dialogs.length===1 &&
+    value.dialogs[0].title==="Unsaved changes" &&
+    value.dialogs[0].text.includes("You have changes that haven't been saved yet.") &&
+    JSON.stringify(value.dialogs[0].buttons)===JSON.stringify(["Keep editing","Discard and close","Save and close"]);
+}
 export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   assert.equal(process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,"desktop-worktree-follow");
   assert.equal(process.env.GE_FROZEN_DESKTOP_RUNTIME,"1");
@@ -140,7 +149,22 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   await until(()=>existsSync(hookfile)&&readFileSync(hookfile,"utf8").includes("giteverything-agent-progress-v1"),"actual synthetic hook installed");
   plain(hookfile,false);const installed=readPrefs().installed;assert.deepEqual(Object.keys(installed),["codex"]);
   assert.equal(norm(installed.codex.configPath),norm(hookfile));assert.ok(installed.codex.command.includes("giteverything-agent-progress-v1"));
-  await css(repoTab);await until(()=>dom("return document.querySelector("+JSON.stringify(repoTab)+")?.getAttribute('aria-selected')==='true'"),"exact repository active");
+  const hookBytes=readFileSync(hookfile);
+  const repoActive=()=>dom("return document.querySelector("+JSON.stringify(repoTab)+")?.getAttribute('aria-selected')==='true'");
+  const leaveState=()=>dom(`const shown=n=>n.getClientRects().length>0&&!n.closest('[hidden]');
+    const dialogs=[...document.querySelectorAll('[role=dialog]')].filter(shown).map(n=>({title:n.querySelector('h2')?.textContent?.trim()??'',text:n.innerText,buttons:[...n.querySelectorAll('button')].filter(b=>shown(b)&&b.innerText.trim()).map(b=>b.innerText.trim())}));
+    return {settingsActive:document.querySelector('[data-work-tab=settings]')?.getAttribute('aria-selected')==='true',repoActive:document.querySelector(${JSON.stringify(repoTab)})?.getAttribute('aria-selected')==='true',input:document.querySelector(${JSON.stringify(input)})?.value??null,dialogs};`);
+  await css(repoTab);
+  // A healthy direct switch is allowed only with the exact original active
+  // checkout. If Settings holds the move, use its actual Save and close.
+  const leaving=await until(async()=>{const v=await leaveState();return exactFollowSavePrompt(v,providerHome)||v.repoActive&&v.dialogs.length===0?v:false},"exact repo switch or Settings unsaved prompt");
+  if(exactFollowSavePrompt(leaving,providerHome)){
+    guard();assert.deepEqual(readPrefs().installed,installed);assert.deepEqual(readFileSync(hookfile),hookBytes);
+    await click("xpath",'//*[@role="dialog"][.//h2[normalize-space(.)="Unsaved changes"]]//button[normalize-space(.)="Save and close"]');
+  }
+  await until(async()=>await repoActive()&&(await leaveState()).dialogs.length===0,"exact repository active after Settings leave");
+  guard();plain(hookfile,false);assert.deepEqual(readFileSync(hookfile),hookBytes);assert.deepEqual(readPrefs().installed,installed);
+  assert.equal(norm(readPrefs().installed.codex.configPath),norm(hookfile));
   // No fake event; the binary's actual shell snapshot detects changes made by
   // the external fixture process between PreToolUse and PostToolUse.
   const hook=(event,call)=>{

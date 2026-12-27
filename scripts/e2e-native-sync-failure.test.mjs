@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
+  lstatSync,
+  symlinkSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -15,8 +17,31 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { prepareNativeSyncFailure } from "./e2e-native-sync-failure.mjs";
 
+function fixtureTempRoot() {
+  // GitHub Windows may expose os.tmpdir() through a DOS 8.3 alias even
+  // after the JS realpath call. Prefer the exact hosted runner temp root;
+  // ordinary local tests use only the OS-native canonical temp directory.
+  const hostedWindows=process.platform==="win32" && process.env.GITHUB_ACTIONS==="true";
+  const supplied=hostedWindows ? process.env.RUNNER_TEMP : os.tmpdir();
+  if(hostedWindows) {
+    assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
+    assert.equal(process.env.RUNNER_OS,"Windows");
+    assert.equal(process.env.GITHUB_REPOSITORY,"flowforever/GitEverything");
+    assert.equal(process.env.GITHUB_EVENT_NAME,"workflow_dispatch");
+    assert.equal(process.env.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen");
+    assert.ok(path.isAbsolute(supplied));
+  }
+  const resolved=realpathSync.native(supplied);
+  const st=lstatSync(resolved); assert.ok(st.isDirectory()&&!st.isSymbolicLink());
+  if(hostedWindows) {
+    const norm=p=>p.replaceAll("\\","/").toLowerCase();
+    assert.equal(norm(path.resolve(supplied)),norm(resolved));
+    assert.ok(!resolved.includes("~"),"hosted fixture root must not use a DOS short path");
+  }
+  return resolved;
+}
 function fixture(run) {
-  const root = mkdtempSync(path.join(realpathSync(os.tmpdir()), "ge-native-sync-failure-"));
+  const root = mkdtempSync(path.join(fixtureTempRoot(), "ge-native-sync-failure-"));
   const env = [
     "GIT_ALLOW_PROTOCOL",
     "GIT_CONFIG_NOSYSTEM",
@@ -181,13 +206,18 @@ test("unsafe config, scope and dirty clone refused before fixture setup", () => 
     assert.throws(() => prepareNativeSyncFailure({ ...ctx, repo: ctx.target })),
   );
   fixture((ctx) => {
+    const alias=path.join(ctx.root,"AliasCheckout");
+    symlinkSync(ctx.repo,alias,process.platform==="win32"?"junction":"dir");
+    assert.throws(()=>prepareNativeSyncFailure({...ctx,repo:alias}));
+  });
+  fixture((ctx) => {
     process.env.GIT_ALLOW_PROTOCOL = "https";
     assert.throws(() => prepareNativeSyncFailure(ctx));
   });
 });
 
 test("desktop primary file-only fixture has actual unavailable/rejection/three-stage conflict and exact abort",()=>{
-  const root=mkdtempSync(path.join(realpathSync(os.tmpdir()),"ge-desktop-sync-contract-"));
+  const root=mkdtempSync(path.join(fixtureTempRoot(),"ge-desktop-sync-contract-"));
   const repo=path.join(root,"FixtureCheckout");
   const before=Object.fromEntries(["GIT_ALLOW_PROTOCOL","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL"].map(k=>[k,process.env[k]]));
   process.env.GIT_ALLOW_PROTOCOL="file";process.env.GIT_CONFIG_NOSYSTEM="1";process.env.GIT_CONFIG_GLOBAL=process.platform==="win32"?"NUL":"/dev/null";
@@ -196,7 +226,7 @@ test("desktop primary file-only fixture has actual unavailable/rejection/three-s
   try{
     mkdirSync(repo);git("init","-b","main");git("config","user.name","Synthetic");git("config","user.email","fixture@example.invalid");git("config","core.autocrlf","false");git("config","commit.gpgsign","false");
     writeFileSync(path.join(repo,"e2e-file.txt"),"desktop baseline\n");git("add",".");git("commit","-m","fixture baseline");
-    const f=prepareNativeSyncFailure({root,repo,desktopPrimary:true});assert.equal(f.clone,realpathSync(repo));assert.equal(f.tracked,"e2e-file.txt");
+    const f=prepareNativeSyncFailure({root,repo,desktopPrimary:true});assert.equal(f.clone,realpathSync.native(repo));assert.equal(f.tracked,"e2e-file.txt");
     f.disconnect();for(const op of ["fetch","push"]){assert.notEqual(raw(op,"origin","main").status,0);f.guard()}
     f.reconnect();const incoming=f.publishIncoming();assert.notEqual(raw("push","origin","main").status,0);f.guard();
     git("fetch","origin");f.acceptFetch();assert.equal(f.remoteHead,incoming);

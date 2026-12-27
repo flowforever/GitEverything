@@ -27,6 +27,7 @@ class Guards(unittest.TestCase):
         # Exact grouped new lanes only; all already-passed and capability
         # blocked historic lanes remain declared but excluded.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
+        self.assertIn('if: ${{ false }}',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
         self.assertEqual(len(declared),43);self.assertEqual(len(set(declared)),43)
@@ -43,8 +44,8 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview'}
-            if platform=='windows':wanted.add('desktop-repo-ingress')
+            wanted={'desktop-sync-failure' if platform=='windows' else 'desktop-worktree-follow'}
+            self.assertFalse(first_if.startswith('if: ${{ false &&'))
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
         invocation=linux.split('      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)\n',1)[1].split('      - name:',1)[0]

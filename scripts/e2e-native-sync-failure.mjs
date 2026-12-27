@@ -39,7 +39,7 @@ const exact = (p, isDir = true) => {
   const s = lstatSync(p);
   assert.ok(isDir ? s.isDirectory() : s.isFile());
   assert.ok(!s.isSymbolicLink());
-  assert.equal(norm(realpathSync(p)), norm(path.resolve(p)));
+  assert.equal(norm(realpathSync.native(p)), norm(path.resolve(p)));
 };
 const norm = (p) => process.platform === "win32" ? p.replaceAll("\\","/").toLowerCase() : p;
 const absent = (p) => {
@@ -68,9 +68,13 @@ const snap = (p, proof) => ({
 });
 
 export function prepareNativeSyncFailure({ root, repo, desktopPrimary = false }) {
-  root = realpathSync(root);
-  assert.equal(norm(realpathSync(repo)),norm(path.join(root,"FixtureCheckout")));
-  repo = realpathSync(repo);
+  // Resolve with the OS native API (including Windows 8.3 names). Reject
+  // redirected lexical roots before normalization; never relax exact scope.
+  exact(root);
+  exact(repo);
+  root = realpathSync.native(root);
+  assert.equal(norm(realpathSync.native(repo)),norm(path.join(root,"FixtureCheckout")));
+  repo = realpathSync.native(repo);
   const tracked=desktopPrimary ? "e2e-file.txt" : linuxTracked;
   const parent = desktopPrimary ? root : path.join(root, "FixtureCloneParent");
   const clone = desktopPrimary ? repo : path.join(parent, "FixtureCloneSource");
@@ -118,9 +122,9 @@ export function prepareNativeSyncFailure({ root, repo, desktopPrimary = false })
       exact(r);
       exact(path.join(r, ".git"));
       exact(path.join(r, f), false);
-      assert.equal(norm(realpathSync(git(r, "rev-parse", "--show-toplevel"))), norm(r));
+      assert.equal(norm(realpathSync.native(git(r, "rev-parse", "--show-toplevel"))), norm(r));
       assert.equal(
-        norm(realpathSync(git(r, "rev-parse", "--absolute-git-dir"))),
+        norm(realpathSync.native(git(r, "rev-parse", "--absolute-git-dir"))),
         norm(path.join(r, ".git")),
       );
       assert.equal(git(r, "branch", "--show-current"), "main");
@@ -133,7 +137,7 @@ export function prepareNativeSyncFailure({ root, repo, desktopPrimary = false })
     }
     assert.equal(b("rev-parse", "--is-bare-repository"), "true");
     assert.equal(
-      norm(realpathSync(b("rev-parse", "--absolute-git-dir"))),
+      norm(realpathSync.native(b("rev-parse", "--absolute-git-dir"))),
       norm(barePath()),
     );
     if(!desktopPrimary)assert.equal(

@@ -3,7 +3,7 @@ import {mkdirSync,mkdtempSync,rmSync,readFileSync,symlinkSync,realpathSync} from
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import {externalFixtureEdit,exactFreshProgressCandidates,exactObservedEvent} from "./e2e-native-desktop-follow.mjs";
+import {externalFixtureEdit,exactFreshProgressCandidates,exactObservedEvent,exactFollowSavePrompt} from "./e2e-native-desktop-follow.mjs";
 test("real bounded external process edits only the exact fresh named file",()=>{
  const root=mkdtempSync(path.join(realpathSync(os.tmpdir()),"ge-desktop-follow-unit-"));
  try{
@@ -31,4 +31,12 @@ test("real shell-observed receipt requires exact provider/session/checkout/call/
  for(const patch of [{provider:"claude"},{sessionId:"other"},{toolUseId:"other"},{worktreePath:"/foreign"},{paths:["e2e-follow-b.txt"]},{status:"reported"},{timestamp:0},{worktreePath:null}]){
   assert.equal(check([{...event,...patch}]),false);
  }
+});
+
+test("Save and close requires exact fixture-only Settings leave prompt and no active repository",()=>{
+ const providerHome="/fixture/owned-codex-home";
+ const dialog={title:"Unsaved changes",text:"You have changes that haven't been saved yet.",buttons:["Keep editing","Discard and close","Save and close"]};
+ const valid={settingsActive:true,repoActive:false,input:providerHome,dialogs:[dialog]};
+ assert.equal(exactFollowSavePrompt(valid,providerHome),true);
+ for(const invalid of [{settingsActive:false},{repoActive:true},{input:"/foreign"},{dialogs:[]},{dialogs:[dialog,dialog]},{dialogs:[{...dialog,title:"Other"}]},{dialogs:[{...dialog,text:"Other"}]},{dialogs:[{...dialog,buttons:["Discard and close","Save and close"]}]}])assert.equal(exactFollowSavePrompt({...valid,...invalid},providerHome),false);
 });
