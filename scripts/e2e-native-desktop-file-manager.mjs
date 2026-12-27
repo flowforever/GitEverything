@@ -32,7 +32,7 @@ export function exactManagerObservation(v,{phase,platform,repo,appPid,managerExe
  const m=v.matches[0];if(!m||!exactPath(m.path,repo,platform)||!Number.isSafeInteger(m.ownerPid)||m.ownerPid<=0||m.ownerPid===appPid||m.ownerPid!==v.foregroundPid||m.foreground!==true||m.visible!==true||!exactPath(m.ownerExe,managerExe,platform))return false;
  if(platform==="win32")return m.minimized===false&&["CabinetWClass","ExploreWClass"].includes(m.className)&&exactPath(m.shellExe,managerExe,platform)&&typeof m.hwnd==="string"&&/^[1-9][0-9]*$/.test(m.hwnd)&&m.hwnd===v.foregroundHwnd;
  if(!Array.isArray(m.windowIDs)||m.windowIDs.length!==1||!Number.isSafeInteger(m.windowIDs[0])||m.windowIDs[0]<=0||typeof m.documentURL!=="string")return false;
- try{const u=new URL(m.documentURL);return u.protocol==="file:"&&path.posix.normalize(fileURLToPath(u)).replace(/\/+$/,"")===repo}catch{return false}
+ try{const u=new URL(m.documentURL);return u.protocol==="file:"&&path.posix.normalize(fileURLToPath(u,{windows:false})).replace(/\/+$/,"")===repo}catch{return false}
 }
 function scope(){
  const e=process.env,win=process.platform==="win32";

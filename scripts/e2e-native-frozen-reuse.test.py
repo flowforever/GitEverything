@@ -24,10 +24,9 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Only distinct unverified Linux Edge; already passed account bracket excluded.
-        # Other known native targets are declared but disabled.
+        # Only Windows file-manager retry; Linux and Mac declared but disabled.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
-        self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
+        self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ false && needs.scope.result == 'success' }}")
         self.assertIn('    needs: [scope]',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
@@ -43,13 +42,13 @@ class Guards(unittest.TestCase):
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertEqual(first_if,"if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertEqual(first_if,"if: ${{ "+("false && " if platform=='macos' else "")+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
             self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
             wanted={'desktop-repo-file-manager'} if platform=='windows' else {'desktop-repo-file-manager','desktop-stash-complete','desktop-global-worktrees'}
-            self.assertFalse(first_if.startswith('if: ${{ false &&'))
+            self.assertEqual(first_if.startswith('if: ${{ false &&'),platform=='macos')
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
                 self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)
@@ -58,6 +57,9 @@ class Guards(unittest.TestCase):
             if platform=='windows':
                 self.assertIn("node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs",job)
                 self.assertIn('python scripts/e2e-native-frozen-desktop.py fetch windows',job)
+                self.assertIn("$env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-file-manager'",job)
+                self.assertIn("preflight-source-identity.json",job)
+                self.assertIn("$identity.sourceTree -cne (git rev-parse 'HEAD^{tree}')",job)
                 self.assertIn('scripts/e2e-native-windows-frozen.ps1',job)
             self.assertIn('scripts/e2e-native-follow-hook-config.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-shell-receipt.test.mjs',job)

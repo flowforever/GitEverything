@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact native Edge, file-manager destinations, Mac Stash and passive sort diagnostic only; other choices refused
+        description: daily = exact Windows native file-manager only; other choices refused
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate exact native Edge, file-manager, Mac Stash and passive sort scopes before consumers
+      - name: Validate sole Windows native file-manager scope and isolation before consumer
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
@@ -43,7 +43,7 @@ jobs:
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
-    if: ${{ needs.scope.result == 'success' }}
+    if: ${{ false && needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -261,7 +261,16 @@ jobs:
       - name: Set current scenario and fresh evidence directory
         shell: pwsh
         run: |
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-frozen-windows-${{ matrix.scenario }}-evidence" >> $env:GITHUB_ENV
+          if ($env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-file-manager') {throw 'Unexpected sole file-manager consumer'}
+          $out=Join-Path $env:RUNNER_TEMP "ge-native-frozen-windows-${{ matrix.scenario }}-evidence"
+          if (Test-Path -LiteralPath $out) {throw 'Preexisting evidence path'}
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $source=node scripts/e2e-source-identity.mjs
+          if ($LASTEXITCODE -ne 0) {throw 'Unverified current source'}
+          $identity=$source | ConvertFrom-Json
+          if (!$identity.productEquivalent -or $identity.sourceSha -cne $env:GITHUB_SHA -or $identity.sourceTree -cne (git rev-parse 'HEAD^{tree}')) {throw 'Exact source identity refusal'}
+          $source | Set-Content -Encoding utf8 -LiteralPath (Join-Path $out 'preflight-source-identity.json')
+          "GE_E2E_OUTPUT_DIR=$out" >> $env:GITHUB_ENV
           if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'core') {"GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> $env:GITHUB_ENV}
           else {"GE_NATIVE_DESKTOP_GIT_SCENARIO=$env:GE_FROZEN_DESKTOP_SCENARIO" >> $env:GITHUB_ENV}
       - name: Local desktop fixture guards (UT only, no native admission)
@@ -375,7 +384,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
