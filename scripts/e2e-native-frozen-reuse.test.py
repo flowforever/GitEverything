@@ -44,12 +44,29 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-worktree-follow','desktop-repo-menu'} if platform=='windows' else {'desktop-worktree-follow'}
+            wanted={'desktop-worktree-follow'}
             self.assertTrue(first_if.startswith("if: ${{ always() && !cancelled() && needs.scope.result == 'success' &&"))
             self.assertIn('scripts/e2e-native-follow-hook-config.test.mjs',job)
             self.assertIn('scripts/e2e-native-follow-shell-receipt.test.mjs',job)
+            self.assertIn('scripts/e2e-native-follow-inventory.test.mjs',job)
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
+        # Receipt is a third independent job, not a frozen app consumer.
+        import re
+        self.assertEqual(set(re.findall(r'^  ([a-z-]+):$',w.split('jobs:\n',1)[1],re.M)),{'scope','native-functional','desktop-build-windows','desktop-functional-windows','desktop-build-macos','desktop-functional-macos','receipt'})
+        receipt=w.split('  receipt:\n',1)[1]
+        self.assertIn("if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-native-functional-frozen' && inputs.profile == 'daily'",receipt)
+        self.assertIn('runs-on: windows-2025',receipt);self.assertIn('timeout-minutes: 15',receipt)
+        self.assertIn("GE_E2E_RECEIPT_DIAGNOSTIC: '1'",receipt)
+        self.assertEqual(re.findall(r'uses: ([^\n]+)',receipt),['actions/checkout@v7','actions/setup-node@v7.1.0','actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'])
+        self.assertIn('persist-credentials: false',receipt)
+        self.assertIn('node scripts/e2e-source-identity.mjs',receipt)
+        self.assertIn("$identity.sourceTree -cne (git rev-parse 'HEAD^{tree}')",receipt)
+        self.assertIn('node --test scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs',receipt)
+        self.assertIn('nonadmission-windows-dispatch-fixture-diagnostic-',receipt)
+        self.assertEqual(len(re.findall(r'^        run: \|$',receipt,re.M)),2)
+        for forbidden in ('needs:','strategy:','matrix:','GH_TOKEN','frozen-desktop.py','frozen-reuse.py','pnpm','cargo','download-artifact','native-windows-frozen','native-macos-frozen','native-linux-frozen'):
+            self.assertNotIn(forbidden,receipt)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
         invocation=linux.split('      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)

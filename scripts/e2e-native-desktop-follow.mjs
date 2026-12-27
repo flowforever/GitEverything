@@ -15,6 +15,7 @@ import { fixtureSnapshot } from "./e2e-native-git-gap-fixtures.mjs";
 import { assertHookSilent } from "./e2e-native-agent-progress.mjs";
 import { assertFollowHookConfig } from "./e2e-native-follow-hook-config.mjs";
 import {parseShellReceipt,actualBeforeSnapshot,exactScopedShellReceipt} from "./e2e-native-follow-shell-receipt.mjs";
+import {followInventoryFilter,followInventoryRow,readFollowInventory,exactInventoryScope,exactInventoryObservedRow,exactInventoryCurrent} from "./e2e-native-follow-inventory.mjs";
 import { exactFollowStatus, followFiles } from "./e2e-native-worktree-follow.mjs";
 const session="00000000-0000-4000-8000-000000000093";
 const names=["io.github.flowforever.gitdesktop","com.thebguy.gitdesktop"];
@@ -99,12 +100,12 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   const click=createNativeClick({api,dom,until,guard,label:"desktop Follow Latest"});
   const css=s=>click("css selector",s), text=s=>click("xpath","//button[normalize-space(.)="+JSON.stringify(s)+"]");
   const settings='[data-work-tab="settings"]',repoTab="[data-work-tab="+JSON.stringify(JSON.stringify(["repository",norm(repo)]))+"]";
-  const activity="summary[data-agent-follow-control]",toggle='[role="switch"][data-agent-follow-control]',filter='input[placeholder="Filter"]';
-  const row=p=>'[data-row='+JSON.stringify("unstaged:"+p)+']';
+  const activity="summary[data-agent-follow-control]",toggle='[role="switch"][data-agent-follow-control]',filter=followInventoryFilter;
+  const row=followInventoryRow;
   const visible=s=>dom("const n=document.querySelector("+JSON.stringify(s)+");return !!n&&n.getClientRects().length>0");
-  const selected=()=>dom("return [...document.querySelectorAll('[data-row][aria-selected=true]')].filter(n=>n.getClientRects().length>0).map(n=>n.getAttribute('data-row'))");
-  const exactSelect=p=>until(async()=>JSON.stringify(await selected())===JSON.stringify(["unstaged:"+p]),"exact native selected "+p,35000);
-  const focused=()=>dom("return document.hasFocus()&&document.activeElement===document.querySelector("+JSON.stringify(filter)+")");
+  const inventory=p=>dom(`return (${readFollowInventory.toString()})(document,${JSON.stringify(p)})`);
+  const exactSelect=p=>until(async()=>exactInventoryCurrent(await inventory(p),p),"exact native selected inventory file and unstaged diff "+p,35000);
+  const focused=async()=>{const v=await inventory(followFiles[0]);return exactInventoryScope(v)&&v.focused===true};
   const oldFocus=()=>until(focused,"exact actual filter focus");
   const shot=async name=>{
     const png=Buffer.from(await api("GET","/screenshot"),"base64");assert.ok(png.length>1000&&png.subarray(0,8).toString("hex")==="89504e470d0a1a0a");
@@ -166,6 +167,9 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   await until(async()=>await repoActive()&&(await leaveState()).dialogs.length===0,"exact repository active after Settings leave");
   guard();plain(hookfile,false);assert.deepEqual(readFileSync(hookfile),hookBytes);assert.deepEqual(readPrefs().installed,installed);
   assert.equal(norm(readPrefs().installed.codex.configPath),norm(hookfile));
+  // Keep the actual default All Files view; do not change the user's scope to
+  // make the obsolete Changes-only selector pass.
+  await until(async()=>exactInventoryScope(await inventory(followFiles[0])),"actual All Files repository inventory and exact filter");
   // No fake event; the binary's actual shell snapshot detects changes made by
   // the external fixture process between PreToolUse and PostToolUse.
   const hook=(event,call)=>{
@@ -195,7 +199,10 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
     edit(p);const postSince=Date.now();hook("PostToolUse",call);
     await receiptProof(call,"after",{since:postSince,file:p});
     await until(()=>exactObservedEvent(readEvents(),call,p,repo),"real shipped hook observed exact external Git file");
-    await until(()=>visible(row(p)),"actual Git watcher row "+p,35000);
+    let last;
+    await until(async()=>{last=await inventory(p);return exactInventoryObservedRow(last)},"actual Git watcher inventory row and observed badge "+p,35000).catch(error=>{
+      writeFileSync(path.join(out,"desktop-follow-inventory-"+p+".json"),JSON.stringify(last??null,null,2),{flag:"wx"});throw error;
+    });
   };
   const openFollow=async()=>{
     if(!await dom("return document.querySelector("+JSON.stringify(activity)+")?.parentElement?.open===true"))await css(activity);
@@ -212,9 +219,9 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   guard();record("GE-WT-003","actual desktop shipped shell hook and external fixture process yield ordered real Git-confirmed Follow latest without stealing filter focus",{files:[a,b],actualExternalWriter:true,syntheticHookPayload:true,noProviderClaim:true});
   await openFollow();await css(toggle);await until(()=>followState(false),"actual Follow latest off");
   await css(row(a));await exactSelect(a);
-  await batch(c,"fixture-follow-paused");await delay(3000);assert.deepEqual(await selected(),["unstaged:"+a]);await shot("paused");
+  await batch(c,"fixture-follow-paused");await delay(3000);assert.equal(exactInventoryCurrent(await inventory(a),a),true);await shot("paused");
   await openFollow();await css(toggle);await until(()=>followState(true),"actual Follow latest resumed");
-  await delay(3000);assert.deepEqual(await selected(),["unstaged:"+a]);
+  await delay(3000);assert.equal(exactInventoryCurrent(await inventory(a),a),true);
   await css(filter);await oldFocus();await batch(d,"fixture-follow-new");await exactSelect(d);assert.equal(await focused(),true);await shot("resumed");
   guard();record("GE-WT-003","actual desktop Follow latest disabled retains manual selection and re-enable follows only new external Git-observed file",{paused:c,followed:d,noOldReplay:true,actualExternalWriter:true,noProviderClaim:true});
   // Only synthetic metadata from the fresh exact progress directory is kept.

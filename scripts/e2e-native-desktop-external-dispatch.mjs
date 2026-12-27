@@ -25,7 +25,7 @@ const exact=(p,dir=true)=>{
 // The #136 actual native receipt used RUNNER~1 for argv/executable but
 // runneradmin for .NET CurrentDirectory. Never infer an 8.3 alias from text:
 // both paths must resolve to one actual non-reparse filesystem object.
-export function nativeWindowsPathProof(actual,expected,{directory}){
+export function nativeWindowsPathProof(actual,expected,{directory,observer}){
  const trace={matches:false,stage:"platform",directory,actual:{},expected:{}};
  if(process.platform!=="win32"||typeof directory!=="boolean")return trace;
  function identity(value,side){
@@ -35,22 +35,36 @@ export function nativeWindowsPathProof(actual,expected,{directory}){
   let p=value.replaceAll("/","\\");if(p.startsWith("\\\\?\\"))p=p.slice(4);
   p=path.win32.normalize(p);
   const components=[];for(let current=p;;){components.push(current);const parent=path.win32.dirname(current);if(parent===current)break;current=parent}
-  for(let i=0;i<components.length;i++){
-   proof.stage="ancestor-lstat";proof.ancestorIndex=i;
+  // Exact synthetic fixture roots only, plus their enumerated ancestors.
+  // The same compiled fixed fixture exposes GetFileAttributesW read-only;
+  // avoid PowerShell's provider/quoting ambiguity observed in #140.
+  proof.stage="observer-scope";
+  const roots=observer?.roots?.map(canonicalLocalWindowsPath);
+  const within=q=>{const x=canonicalLocalWindowsPath(q);return !!x&&Array.isArray(roots)&&roots.length>0&&roots.every(Boolean)&&roots.some(r=>x===r||x.startsWith(r+"\\"))};
+  if(!within(p)||!within(observer?.program)||!/^[a-f0-9]{48}$/.test(observer?.nonce??"")||!/^[a-f0-9]{64}$/.test(observer?.sha256??""))throw Error("Unknown native fixture observer scope");
+  const observedProgram=lstatSync(observer.program);
+  if(!observedProgram.isFile()||observedProgram.isSymbolicLink()||hash(observer.program)!==observer.sha256)throw Error("Unverified native fixture observer");
+  if(components.length<2||components.length>32)throw Error("Unexpected fixture ancestors");
+  proof.stage="win32-attributes";
+  const inspection=spawnSync(observer.program,["--fixture-attributes",observer.nonce,...components],{encoding:"utf8",timeout:10000,windowsHide:true});
+  proof.reparseInspection={status:inspection.status,signal:inspection.signal,errorCode:inspection.error?.code??null};
+  if(inspection.status!==0)throw Error("Native GetFileAttributesW observer failed");
+  const rows=JSON.parse(inspection.stdout);
+  if(!Array.isArray(rows)||rows.length!==components.length)throw Error("Native attribute response cardinality mismatch");
+  proof.attributes=rows;
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i];proof.ancestorIndex=i;proof.stage="win32-attribute-record";
+   if(!row||Object.keys(row).sort().join(",")!=="attributes,path,win32Error"||row.path!==components[i]||!Number.isInteger(row.attributes)||row.attributes<0||row.attributes>0xffffffff||!Number.isInteger(row.win32Error)||row.win32Error<0||row.win32Error>0xffffffff)throw Error("Unknown native attribute record");
+   proof.stage="win32-attribute-error";
+   if(row.attributes===0xffffffff||row.win32Error!==0)throw Error("Win32 attribute error");
+   proof.stage="win32-reparse";
+   if((row.attributes&0x400)||(row.attributes&0x40))throw Error("Reparse or device refused");
+   proof.stage="win32-type";
+   if(Boolean(row.attributes&0x10)!==(i>0||directory))throw Error("Unexpected native file type");
+   proof.stage="ancestor-lstat";
    const stat=lstatSync(components[i],{bigint:true});proof.stage="ancestor-type";
    if(stat.isSymbolicLink()||((i>0||directory)?!stat.isDirectory():!stat.isFile()))throw Error("Unexpected fixture path shape");
   }
-  // Node's symbolic-link flag is narrower than the Windows ReparsePoint
-  // attribute. Inspect every exact ancestor, including hidden entries,
-  // using a fixed literal-path script and an environment data value only.
-  proof.stage="reparse-attributes";
-  const powershell=path.win32.join(process.env.WINDIR??"","System32","WindowsPowerShell","v1.0","powershell.exe");
-  if(!canonicalLocalWindowsPath(powershell))throw Error("Unknown Windows PowerShell path");
-  const inspection=spawnSync(powershell,["-NoProfile","-NonInteractive","-Command",
-   "$ErrorActionPreference='Stop';$items=@(ConvertFrom-Json $env:GE_PRIVATE_DISPATCH_IDENTITY_PATHS);if($items.Count -lt 2){throw 'Missing exact ancestors'};foreach($p in $items){$i=Get-Item -Force -LiteralPath $p;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Reparse point refused'}};[Console]::Write('exact-non-reparse')"],
-   {env:{...process.env,GE_PRIVATE_DISPATCH_IDENTITY_PATHS:JSON.stringify(components)},encoding:"utf8",timeout:10000,windowsHide:true});
-  proof.reparseInspection={status:inspection.status,signal:inspection.signal,exact:inspection.stdout==="exact-non-reparse",errorCode:inspection.error?.code??null};
-  if(inspection.status!==0||inspection.stdout!=="exact-non-reparse")throw Error("Unknown or reparse fixture identity");
   proof.stage="native-realpath";
   const resolved=realpathSync.native(p),canonical=canonicalLocalWindowsPath(resolved);
   if(!canonical)throw Error("Resolved path not local DOS drive");
@@ -64,13 +78,13 @@ export function nativeWindowsPathProof(actual,expected,{directory}){
 }
 export function sameNativeWindowsPath(actual,expected,options){return nativeWindowsPathProof(actual,expected,options).matches}
 
-export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,platform=process.platform,nativeWindowsIdentity=false}){
+export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,platform=process.platform,nativeWindowsIdentity=false,nativeWindowsObserver}){
  const obj=value&&typeof value==="object"&&!Array.isArray(value)?value:{};
  // Windows Rust canonicalization can expose a local drive verbatim spelling
  // (actual #129). Accept only strict equivalent local DOS-drive paths; reject
  // UNC, device namespaces, traversal, and any different resolved target.
  const shape=p=>typeof p==="string"?(platform==="win32"?canonicalLocalWindowsPath(p):path.posix.isAbsolute(p)?norm(p,platform):null):null;
- const equal=(x,y,directory)=>shape(x)!==null&&shape(y)!==null&&(nativeWindowsIdentity?platform==="win32"&&sameNativeWindowsPath(x,y,{directory}):shape(x)===shape(y));
+ const equal=(x,y,directory)=>shape(x)!==null&&shape(y)!==null&&(nativeWindowsIdentity?platform==="win32"&&sameNativeWindowsPath(x,y,{directory,observer:nativeWindowsObserver}):shape(x)===shape(y));
  const argv=Array.isArray(obj.argv)&&obj.argv.every(x=>typeof x==="string")?obj.argv:[];
  return {
   mode:["Editor","Terminal"].includes(mode),
@@ -109,9 +123,22 @@ public static class FixtureDispatch {
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,EntryPoint="Process32FirstW",ExactSpelling=true,SetLastError=true)] static extern bool Process32FirstW(IntPtr h,ref Entry e);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,EntryPoint="Process32NextW",ExactSpelling=true,SetLastError=true)] static extern bool Process32NextW(IntPtr h,ref Entry e);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,EntryPoint="GetFileAttributesW",ExactSpelling=true,SetLastError=true)] static extern uint GetFileAttributesW(string name);
+ static int Observe(string[] args){
+  if(args.Length<4||args.Length>34||args[1]!=${JSON.stringify(nonce)})return 4;
+  string[] rows=new string[args.Length-2];
+  for(int k=2;k<args.Length;k++){
+   string name=args[k];
+   if(name.Length<3||name.Length>32767||!char.IsLetter(name[0])||name[1]!=':'||name[2]!=(char)92||name.IndexOf((char)0)>=0)return 5;
+   uint attributes=GetFileAttributesW(name);int error=attributes==0xffffffff?Marshal.GetLastWin32Error():0;
+   rows[k-2]="{"+J("path")+":"+J(name)+","+J("attributes")+":"+attributes.ToString(CultureInfo.InvariantCulture)+","+J("win32Error")+":"+error.ToString(CultureInfo.InvariantCulture)+"}";
+  }
+  Console.Write("["+String.Join(",",rows)+"]");return 0;
+ }
+
  static uint Parent(uint pid){IntPtr h=CreateToolhelp32Snapshot(2,0);if(h==new IntPtr(-1))throw new Exception("snapshot");try{Entry e=new Entry();e.size=(uint)Marshal.SizeOf(typeof(Entry));if(Process32FirstW(h,ref e)){do{if(e.pid==pid)return e.parent;}while(Process32NextW(h,ref e));}throw new Exception("own process missing");}finally{CloseHandle(h);}}
  static string J(string file){StringBuilder b=new StringBuilder();b.Append((char)34);foreach(char c in file){b.Append((char)92).Append('u').Append(((int)c).ToString("x4",CultureInfo.InvariantCulture));}b.Append((char)34);return b.ToString();}
- public static int Main(string[] args){using(Process p=Process.GetCurrentProcess()){uint pid=(uint)p.Id;uint parent=Parent(pid);if(parent==0)return 1;string[] words=Array.ConvertAll<string,string>(args,J);string data="{"+J("argv")+":["+String.Join(",",words)+"],"+J("cwd")+":"+J(Directory.GetCurrentDirectory())+","+J("executable")+":"+J(p.MainModule.FileName)+","+J("nonce")+":"+J(${JSON.stringify(nonce)})+","+J("parentPid")+":"+parent.ToString(CultureInfo.InvariantCulture)+","+J("pid")+":"+pid.ToString(CultureInfo.InvariantCulture)+"}";using(FileStream f=new FileStream(${JSON.stringify(receipt)},FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] bytes=new UTF8Encoding(false).GetBytes(data);f.Write(bytes,0,bytes.Length);}return 0;}}
+ public static int Main(string[] args){if(args.Length>0&&args[0]=="--fixture-attributes")return Observe(args);using(Process p=Process.GetCurrentProcess()){uint pid=(uint)p.Id;uint parent=Parent(pid);if(parent==0)return 1;string[] words=Array.ConvertAll<string,string>(args,J);string data="{"+J("argv")+":["+String.Join(",",words)+"],"+J("cwd")+":"+J(Directory.GetCurrentDirectory())+","+J("executable")+":"+J(p.MainModule.FileName)+","+J("nonce")+":"+J(${JSON.stringify(nonce)})+","+J("parentPid")+":"+parent.ToString(CultureInfo.InvariantCulture)+","+J("pid")+":"+pid.ToString(CultureInfo.InvariantCulture)+"}";using(FileStream f=new FileStream(${JSON.stringify(receipt)},FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] bytes=new UTF8Encoding(false).GetBytes(data);f.Write(bytes,0,bytes.Length);}return 0;}}
 }`;
 export function pythonHelper({python,receipt,nonce}){
  assert.ok(path.isAbsolute(python)&&!/[\s\r\n]/.test(python));
@@ -207,7 +234,7 @@ export async function runDesktopExternal({api,dom,until,repo,out,record,runtime}
   assert.ok(!existsSync(h[mode].receipt));guard();
   await css(action);await menu(label);
   const v=await until(()=>{if(!existsSync(h[mode].receipt))return false;exact(h[mode].receipt,false);try{return JSON.parse(readFileSync(h[mode].receipt,"utf8"))}catch(e){if(e instanceof SyntaxError)return false;throw e}},"actual child receipt "+mode);
-  const expected={mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid,nativeWindowsIdentity:process.platform==="win32"};
+  const expected={mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid,nativeWindowsIdentity:process.platform==="win32",nativeWindowsObserver:{program:h[mode].program,nonce:h[mode].nonce,sha256:h[mode].sha256,roots:process.platform==="win32"?[f.root,realpathSync.native(f.root)]:[]}};
   const checks=dispatchReceiptChecks(v,expected);
   assert.equal(Object.values(checks).every(Boolean),true,"exact child receipt mismatch: "+JSON.stringify({checks,actual:v,expected}));
   const resolvePath=process.platform==="win32"?realpathSync.native:realpathSync;

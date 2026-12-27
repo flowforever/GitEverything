@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync,rmSync,readdirSync,lstatSync,symlinkSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync,rmSync,readdirSync,lstatSync,symlinkSync,existsSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
@@ -36,7 +36,7 @@ test("Unix executable fixture actually records exact child argv/cwd/parent PID a
 });
 test("Windows helper is real fixed native process parent and exclusive receipt, not cmd batch shim",()=>{
  const code=csharpHelper("C:\\fixture path\\receipt.json",nonce);
- for(const required of ["CreateToolhelp32Snapshot","Process32FirstW","Process32NextW","Process.GetCurrentProcess()","MainModule.FileName","FileMode.CreateNew","Directory.GetCurrentDirectory()","C:\\\\fixture path\\\\receipt.json",nonce])assert.ok(code.includes(required),required);
+ for(const required of ["CreateToolhelp32Snapshot","Process32FirstW","Process32NextW","Process.GetCurrentProcess()","GetFileAttributesW","Marshal.GetLastWin32Error()","--fixture-attributes","MainModule.FileName","FileMode.CreateNew","Directory.GetCurrentDirectory()","C:\\\\fixture path\\\\receipt.json",nonce])assert.ok(code.includes(required),required);
  assert.ok(!code.includes("cmd.exe")&&!code.includes("Process.Start"));
  const win="C:\\fixture\\repo";assert.equal(validateDispatchReceipt({argv:[win],cwd:"C:\\fixture",executable:"C:\\fixture\\Editor.exe",nonce,pid:12,parentPid:8},{mode:"Editor",repo:win,program:"C:\\fixture\\Editor.exe",nonce,parentPid:9,platform:"win32"}),false);
 });
@@ -58,23 +58,27 @@ test("Windows actual compiler and disposable native child receipt, no applicatio
  try{
  persist("desktop-external-fixture-stage",stage);
  root=realpathSync.native(inputRoot);
- stage.canonicalRoot=root;stage.rootProof=nativeWindowsPathProof(inputRoot,root,{directory:true});stage.stage="root-identity";
- persist("desktop-external-fixture-stage",stage);
- assert.ok(stage.rootProof.matches,JSON.stringify(stage.rootProof));
+ stage.canonicalRoot=root;stage.stage="root-canonicalized";persist("desktop-external-fixture-stage",stage);
 
  const dir=path.join(root,"fixture path Ω"),program=path.join(root,"FixtureTerminal.exe"),receipt=path.join(root,"receipt.json"),src=path.join(root,"fixture.cs");mkdirSync(dir);
  writeFileSync(src,csharpHelper(receipt,nonce),{flag:"wx"});const compiler=path.join(process.env.WINDIR,"Microsoft.NET","Framework64","v4.0.30319","csc.exe");
  const compile=spawnSync(compiler,["/nologo","/target:exe","/out:"+program,src],{encoding:"utf8",timeout:30000,windowsHide:true});assert.equal(compile.status,0,compile.stdout+compile.stderr);
+ const hash=v=>createHash("sha256").update(v).digest("hex");
+ const observer={program,nonce,sha256:hash(readFileSync(program)),roots:[inputRoot,root]};
+ const refusedObserver=spawnSync(program,["--fixture-attributes","0".repeat(48),dir,root],{encoding:"utf8",timeout:10000,windowsHide:true});
+ assert.equal(refusedObserver.status,4);assert.ok(!existsSync(receipt));
+ stage.rootProof=nativeWindowsPathProof(inputRoot,root,{directory:true,observer});stage.stage="root-identity";persist("desktop-external-fixture-stage",stage);
+ assert.ok(stage.rootProof.matches,JSON.stringify(stage.rootProof));
+ assert.ok(!existsSync(receipt),"native attributes observer must not create child receipt");
  const r=spawnSync(program,["--fixture-target",dir],{cwd:dir,encoding:"utf8",timeout:10000,windowsHide:true});assert.equal(r.status,0,r.stderr);
  const bytes=readFileSync(receipt,"utf8"),v=JSON.parse(bytes);
- const expected={mode:"Terminal",repo:dir,program,nonce,parentPid:process.pid,platform:"win32",nativeWindowsIdentity:true};
+ const expected={mode:"Terminal",repo:dir,program,nonce,parentPid:process.pid,platform:"win32",nativeWindowsIdentity:true,nativeWindowsObserver:observer};
  const aliasDir=path.join(inputRoot,"fixture path Ω"),aliasProgram=path.join(inputRoot,"FixtureTerminal.exe");
  const unrelated=path.join(root,"Unrelated"),junction=path.join(root,"Reparse");
  mkdirSync(unrelated);symlinkSync(dir,junction,"junction");
- const paths={aliasDirectory:nativeWindowsPathProof(aliasDir,dir,{directory:true}),aliasProgram:nativeWindowsPathProof(aliasProgram,program,{directory:false}),unrelated:nativeWindowsPathProof(unrelated,dir,{directory:true}),missing:nativeWindowsPathProof(path.join(root,"Missing"),dir,{directory:true}),reparse:nativeWindowsPathProof(junction,dir,{directory:true}),wrongType:nativeWindowsPathProof(program,dir,{directory:true})};
- const identity={inputRoot,canonicalRoot:root,aliasDirectory:paths.aliasDirectory.matches,aliasProgram:paths.aliasProgram.matches,unrelatedRejected:!paths.unrelated.matches,missingRejected:!paths.missing.matches,reparseRejected:!paths.reparse.matches,wrongTypeRejected:!paths.wrongType.matches};
+ const paths={aliasDirectory:nativeWindowsPathProof(aliasDir,dir,{directory:true,observer}),aliasProgram:nativeWindowsPathProof(aliasProgram,program,{directory:false,observer}),unrelated:nativeWindowsPathProof(unrelated,dir,{directory:true,observer}),missing:nativeWindowsPathProof(path.join(root,"Missing"),dir,{directory:true,observer}),reparse:nativeWindowsPathProof(junction,dir,{directory:true,observer}),wrongType:nativeWindowsPathProof(program,dir,{directory:true,observer}),outside:nativeWindowsPathProof(path.dirname(root),dir,{directory:true,observer})};
+ const identity={inputRoot,canonicalRoot:root,aliasDirectory:paths.aliasDirectory.matches,aliasProgram:paths.aliasProgram.matches,unrelatedRejected:!paths.unrelated.matches&&paths.unrelated.stage==="same-native-object",missingRejected:!paths.missing.matches&&paths.missing.actual.stage==="win32-attribute-error"&&paths.missing.actual.attributes?.[0]?.attributes===0xffffffff&&[2,3].includes(paths.missing.actual.attributes?.[0]?.win32Error),reparseRejected:!paths.reparse.matches&&paths.reparse.actual.stage==="win32-reparse"&&Boolean(paths.reparse.actual.attributes?.[0]?.attributes&0x400),wrongTypeRejected:!paths.wrongType.matches&&paths.wrongType.actual.stage==="win32-type"&&!(paths.wrongType.actual.attributes?.[0]?.attributes&0x10),outsideRejected:!paths.outside.matches&&paths.outside.actual.stage==="observer-scope"};
  stage.pathProofs=paths;stage.stage="fixture-paths";persist("desktop-external-fixture-stage",stage);
- const hash=v=>createHash("sha256").update(v).digest("hex");
  const diagnostic={scope:"synthetic Windows direct child fixture UT only",actual:v,expected,checks:dispatchReceiptChecks(v,expected),filesystemIdentity:identity,spawnPid:r.pid,sha256:{receipt:hash(readFileSync(receipt)),program:hash(readFileSync(program)),source:hash(readFileSync(src)),expected:hash(JSON.stringify(expected))}};
  persist("desktop-external-fixture-ut",diagnostic);
  assert.ok(Object.entries(identity).filter(([k])=>!["inputRoot","canonicalRoot"].includes(k)).every(([,v])=>v===true),JSON.stringify(identity));
