@@ -28,14 +28,9 @@ import {
   bbReportLabel,
   bbResultLabel,
   linkOutLabel,
-  useBitbucketFindings,
 } from "@/lib/bitbucket/security-findings";
-import {
-  forgeReady,
-  forgeSupports,
-  repoKeys,
-  useForgeStatus,
-} from "@/lib/git/queries";
+import { useSecurityFindingsContribution } from "@/lib/extensions/security-findings-adapter";
+import { repoKeys, useForgeStatus } from "@/lib/git/queries";
 import type {
   CodeScanningAlertOut,
   CvssOut,
@@ -45,12 +40,6 @@ import type {
   RepoAdvisoryOut,
   SecretScanningAlertOut,
 } from "@/lib/github/security-findings";
-import {
-  useCodeScanningAlerts,
-  useDependabotAlerts,
-  useRepoAdvisories,
-  useSecretScanningAlerts,
-} from "@/lib/github/security-findings";
 import type {
   GlCodeQualityFindingOut,
   GlFindingsOut,
@@ -59,7 +48,6 @@ import type {
 import {
   codeQualityFindingId,
   secureFindingId,
-  useGitLabFindings,
 } from "@/lib/gitlab/security-findings";
 import {
   type FindingsLimits,
@@ -824,47 +812,19 @@ export function FindingDetailView({
   repoPath: string;
   active: boolean;
 }) {
-  const selectedFinding = useUiStore((s) => s.selectedFinding);
+  const selected = useUiStore((s) => s.selectedFinding);
   const limits = useUiStore((s) => s.findingsLimits);
   const forge = useForgeStatus(repoPath);
-  const enabled =
-    forgeReady(forge.data) && forgeSupports(forge.data, "securityFindings");
-  // Same hooks, same provider gate and same store limits as the panel, so these
-  // are cache hits rather than a second fetch — and the other provider's
-  // commands are never invoked.
-  const provider = forge.data?.provider;
-  const onGitHub = enabled && provider === "github";
-  const alerts = useDependabotAlerts(repoPath, onGitHub, active, limits.alerts);
-  const codeScanning = useCodeScanningAlerts(
-    repoPath,
-    onGitHub,
-    active,
-    limits.codeScanning,
-  );
-  const secrets = useSecretScanningAlerts(
-    repoPath,
-    onGitHub,
-    active,
-    limits.secretScanning,
-  );
-  const advisories = useRepoAdvisories(
-    repoPath,
-    onGitHub,
-    active,
-    limits.advisories,
-  );
-  const gl = useGitLabFindings(
-    repoPath,
-    enabled && provider === "gitlab",
-    active,
-    limits.gitlab,
-  );
-  const bb = useBitbucketFindings(
-    repoPath,
-    enabled && provider === "bitbucket",
-    active,
-    limits.bitbucket,
-  );
+  const { route, alerts, codeScanning, secrets, advisories, gl, bb } =
+    useSecurityFindingsContribution({
+      repoPath,
+      status: forge.data,
+      limits,
+      active,
+    });
+  const enabled = route.enabled;
+  // Never let a selection from a previous Forge resolve a foreign cache.
+  const selectedFinding = route.ownsSelection(selected) ? selected : null;
 
   // Only the selected finding's own category decides the pending/error state —
   // a sibling category failing must not blank a finding that loaded fine. Typed
@@ -985,8 +945,21 @@ export function FindingDetailView({
   // for the skeleton. Every arm's root is the same host div, so React keeps that
   // node through the swap and on into the loaded finding, and focus lands there.
   const { hostRef, retryRef } = useRetryFocusRescue(
-    pane === "error" && query.isError,
+    pane === "error" &&
+      query.isError &&
+      (!selected || selectedFinding !== null),
   );
+  if (selected && !selectedFinding) {
+    return (
+      <div
+        ref={hostRef}
+        tabIndex={-1}
+        className="p-6 text-center text-sm text-muted-foreground outline-none"
+      >
+        This finding is no longer in the list.
+      </div>
+    );
+  }
   if (pane === "skeleton") {
     return (
       <div ref={hostRef} tabIndex={-1} className="space-y-3 p-4 outline-none">

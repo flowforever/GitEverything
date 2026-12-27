@@ -1,5 +1,21 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  "Installed snapshot conflict": "已安装快照冲突",
+  "This snapshot is already installed.": "此快照已经安装。",
+  "An extension with this ID is already installed.": "相同 ID 的扩展已安装。",
+  "View the installed extension to manage its enabled state.":
+    "查看已安装扩展，管理其启用状态。",
+  "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.":
+    "不会替换已安装快照。请先查看并明确卸载，再重新安装。",
+  "Installed version": "已安装版本",
+  "Installed source": "已安装来源",
+  "Installed package SHA-256": "已安装包 SHA-256",
+  "Installed source lock SHA-256": "已安装来源锁 SHA-256",
+  "GitHub release asset": "GitHub Release 附件",
+  "GitHub repository directory": "GitHub 仓库目录",
+  "Installation requires a current extension registry and Developer mode.":
+    "安装需要最新的扩展注册信息，并开启开发者模式。",
+  "View installed extension": "查看已安装扩展",
   "Canonical source": "规范来源地址",
   "Publisher (manifest-declared)": "发布者（清单声明）",
   "Resolved commit": "锁定 Commit",

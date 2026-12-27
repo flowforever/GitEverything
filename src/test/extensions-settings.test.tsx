@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -11,10 +12,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ExtensionSummary,
+  extensionKey,
   validExtensionSource,
   validSourcePreview,
 } from "@/features/extensions/api";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
+import { installPreviewDisposition } from "@/features/extensions/install-preview";
 
 const { invoke, open, recordDiagnostic } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -566,5 +569,223 @@ describe("Remote extension source consent", () => {
     expect(
       invoke.mock.calls.filter(([name]) => name === "extension_install_source"),
     ).toHaveLength(1);
+  });
+});
+
+describe("Installed snapshot conflict preview", () => {
+  it("keeps exact package and provenance identity separate from same-ID conflicts", () => {
+    const state = (installed: ExtensionSummary) => ({
+      developerMode: true,
+      plugins: [installed],
+    });
+    expect(
+      installPreviewDisposition(state({ ...fixture, enabled: true }), fixture)
+        .kind,
+    ).toBe("already-installed");
+    expect(
+      installPreviewDisposition(
+        state({ ...fixture, version: "2.0.0", digest: "b".repeat(64) }),
+        fixture,
+      ).kind,
+    ).toBe("conflicting");
+    expect(
+      installPreviewDisposition(state(remoteFixture), remoteFixture).kind,
+    ).toBe("already-installed");
+    expect(
+      installPreviewDisposition(state(remoteFixture), npmFixture).kind,
+    ).toBe("conflicting");
+    expect(
+      installPreviewDisposition(state(remoteFixture), {
+        ...remoteFixture,
+        lockDigest: "f".repeat(64),
+      }).kind,
+    ).toBe("conflicting");
+    expect(
+      installPreviewDisposition(
+        state({ ...fixture, id: "other.fixture" }),
+        fixture,
+      ).kind,
+    ).toBe("installable");
+    expect(
+      installPreviewDisposition(
+        { developerMode: false, plugins: [fixture] },
+        fixture,
+      ).kind,
+    ).toBe("unavailable");
+    expect(
+      installPreviewDisposition(
+        { developerMode: true, plugins: [fixture, fixture] },
+        fixture,
+      ).kind,
+    ).toBe("unavailable");
+    expect(
+      installPreviewDisposition(
+        { developerMode: true, plugins: [] },
+        { ...fixture, digest: "bad" },
+      ).kind,
+    ).toBe("unavailable");
+  });
+
+  it("already-installed local snapshot has exact identity and View installed, never repeats install or modifies enable state", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [{ ...fixture, enabled: true }],
+    });
+    const user = setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    // The existing list search may hide the installed row; View installed restores it.
+    await user.type(
+      screen.getByRole("textbox", { name: "Search extensions" }),
+      "nonmatching",
+    );
+    expect(screen.getByText("No matching extensions")).toBeVisible();
+    open.mockResolvedValueOnce("/synthetic/extension");
+    invoke.mockResolvedValueOnce(fixture);
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    const conflict = within(dialog).getByRole("region", {
+      name: "Installed snapshot conflict",
+    });
+    expect(
+      within(conflict).getByText("This snapshot is already installed."),
+    ).toBeVisible();
+    expect(within(conflict).getByText(fixture.digest)).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Install disabled" }),
+    ).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("button", { name: "View installed extension" }),
+    );
+    await screen.findByRole("article", { name: "Extension details" });
+    expect(screen.getByRole("button", { name: "Disable" })).toBeEnabled();
+    expect(
+      screen.getByRole("textbox", { name: "Search extensions" }),
+    ).toHaveValue("");
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+    ]);
+  });
+
+  it("remote same-ID conflict with different locked origin is displayed and canceled on View installed, not uninstalled or replaced", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [remoteFixture],
+    });
+    const user = setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    await user.click(
+      screen.getByRole("button", { name: "Install from GitHub or npm" }),
+    );
+    const form = screen.getByRole("dialog", {
+      name: "Install from GitHub or npm",
+    });
+    await user.type(
+      within(form).getByRole("textbox", { name: "GitHub URL or npm package" }),
+      "npm:@fixture/review@1.0.0",
+    );
+    invoke.mockResolvedValueOnce({ ...remotePreview, summary: npmFixture });
+    await user.click(
+      within(form).getByRole("button", { name: "Allow network and preview" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    const conflict = within(dialog).getByRole("region", {
+      name: "Installed snapshot conflict",
+    });
+    expect(
+      within(conflict).getByText(
+        "An extension with this ID is already installed.",
+      ),
+    ).toBeVisible();
+    expect(
+      within(conflict).getByText(remoteFixture.sourceLock!.canonicalURL),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText(npmFixture.sourceLock!.canonicalURL),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Install disabled" }),
+    ).toBeDisabled();
+    invoke.mockResolvedValueOnce(undefined);
+    await user.click(
+      within(dialog).getByRole("button", { name: "View installed extension" }),
+    );
+    await screen.findByRole("article", { name: "Extension details" });
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_source",
+      "extension_cancel_source",
+    ]);
+    expect(invoke).toHaveBeenCalledWith("extension_cancel_source", {
+      token: remotePreview.token,
+    });
+  });
+
+  it("blocks an open preview while registry revalidation is pending/failed and reclassifies a newly installed ID after retry", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <ExtensionsSection />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await screen.findByText("No extensions installed");
+    open.mockResolvedValueOnce("/synthetic/extension");
+    invoke.mockResolvedValueOnce(fixture);
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    const install = within(dialog).getByRole("button", {
+      name: "Install disabled",
+    });
+    expect(install).toBeEnabled();
+    let fail: (cause: Error) => void = () => {
+      throw new Error("missing registry request");
+    };
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    act(() => {
+      void client.invalidateQueries({ queryKey: extensionKey, exact: true });
+    });
+    await waitFor(() => expect(install).toBeDisabled());
+    await act(async () => fail(new Error("Registry unavailable")));
+    expect(
+      await within(dialog).findByText(
+        "Installation requires a current extension registry and Developer mode.",
+      ),
+    ).toBeVisible();
+    expect(install).toBeDisabled();
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [{ ...fixture, version: "2.0.0", digest: "f".repeat(64) }],
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Retry" }));
+    const conflict = await within(dialog).findByRole("region", {
+      name: "Installed snapshot conflict",
+    });
+    expect(within(conflict).getByText("2.0.0")).toBeVisible();
+    expect(install).toBeDisabled();
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+      "extension_list",
+      "extension_list",
+    ]);
   });
 });

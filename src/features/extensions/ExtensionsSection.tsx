@@ -26,6 +26,7 @@ import {
   cancelExtensionSource,
   changeExtensions,
   type ExtensionAction,
+  type ExtensionState,
   type ExtensionSummary,
   extensionKey,
   previewExtensionDirectory,
@@ -33,6 +34,7 @@ import {
   validExtensionSource,
   validSourcePreview,
 } from "./api";
+import { installPreviewDisposition } from "./install-preview";
 import { useExtensionRegistry } from "./registry";
 
 type PickedExtension =
@@ -85,6 +87,72 @@ function SourceDetails({ plugin }: { plugin: ExtensionSummary }) {
   );
 }
 const mutationKey = ["extensions", "mutation"] as const;
+
+function InstallConflict({
+  installed,
+  sameSnapshot,
+}: {
+  installed: ExtensionSummary;
+  sameSnapshot: boolean;
+}) {
+  const t = useT();
+  return (
+    <section
+      aria-label={t("Installed snapshot conflict")}
+      className="mb-4 space-y-2 rounded-md border bg-muted/40 p-3 text-xs"
+    >
+      <h4 className="font-semibold">
+        {sameSnapshot
+          ? t("This snapshot is already installed.")
+          : t("An extension with this ID is already installed.")}
+      </h4>
+      <p className="text-muted-foreground">
+        {sameSnapshot
+          ? t("View the installed extension to manage its enabled state.")
+          : t(
+              "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.",
+            )}
+      </p>
+      <dl className="space-y-1">
+        <div>
+          <dt className="text-muted-foreground">{t("Installed version")}</dt>
+          <dd className="break-all font-mono">{installed.version}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Installed source")}</dt>
+          <dd className="break-all">
+            {installed.source === "local-directory"
+              ? t("Local directory")
+              : installed.source === "npm"
+                ? t("npm")
+                : installed.source === "github-asset"
+                  ? t("GitHub release asset")
+                  : t("GitHub repository directory")}
+            {installed.sourceLock && validExtensionSource(installed) && (
+              <code className="mt-1 block break-all">
+                {installed.sourceLock.canonicalURL}
+              </code>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            {t("Installed package SHA-256")}
+          </dt>
+          <dd className="break-all font-mono">{installed.digest}</dd>
+        </div>
+        {installed.lockDigest && validExtensionSource(installed) && (
+          <div>
+            <dt className="text-muted-foreground">
+              {t("Installed source lock SHA-256")}
+            </dt>
+            <dd className="break-all font-mono">{installed.lockDigest}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
 
 function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
   const t = useT();
@@ -289,6 +357,17 @@ export function ExtensionsSection() {
   const state = registry.data;
   const busy =
     reading || writes > 0 || mutation.isPending || registry.isFetching;
+  const previewDisposition = picked
+    ? installPreviewDisposition(
+        registry.isSuccess && !registry.isFetching ? state : undefined,
+        picked.manifest,
+      )
+    : undefined;
+  const previewExisting =
+    previewDisposition?.kind === "already-installed" ||
+    previewDisposition?.kind === "conflicting"
+      ? previewDisposition.installed
+      : null;
   const search = filter.trim().toLocaleLowerCase();
   const visible =
     state?.plugins.filter((plugin) =>
@@ -322,9 +401,11 @@ export function ExtensionsSection() {
       const manifest = await previewExtensionDirectory(path);
       if (!mounted.current) return;
       if (
-        manifest.enabled ||
-        manifest.builtIn ||
-        !/^[0-9a-f]{64}$/.test(manifest.digest)
+        manifest.enabled !== false ||
+        manifest.builtIn !== false ||
+        manifest.runtimeKind !== "declarative" ||
+        manifest.source !== "local-directory" ||
+        !validExtensionSource(manifest)
       ) {
         throw new Error(t("Extension preview is no longer valid."));
       }
@@ -415,6 +496,27 @@ export function ExtensionsSection() {
 
   async function apply(action: ExtensionAction) {
     if (actionLock.current || busy) return;
+    if (action.kind === "install" || action.kind === "installSource") {
+      // Re-read this exact registry cache at action time, not a prior render.
+      // Another window may have installed that ID during preview. Native
+      // still rechecks atomically if a write races the following IPC.
+      const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+      if (
+        !picked ||
+        current?.status !== "success" ||
+        current.fetchStatus !== "idle" ||
+        installPreviewDisposition(current.data, picked.manifest).kind !==
+          "installable" ||
+        action.expectedDigest !== picked.manifest.digest ||
+        (action.kind === "install"
+          ? picked.kind !== "directory" || action.path !== picked.path
+          : picked.kind !== "remote" ||
+            action.expectedLockDigest !== picked.manifest.lockDigest)
+      ) {
+        setError(t("Extension preview is no longer valid."));
+        return;
+      }
+    }
     if (action.kind === "installSource") {
       if (
         !state?.developerMode ||
@@ -436,7 +538,9 @@ export function ExtensionsSection() {
       if (!mounted.current) return;
       if (action.kind === "install" || action.kind === "installSource") {
         const added = next.plugins.find(
-          (plugin) => plugin.digest === action.expectedDigest,
+          (plugin) =>
+            plugin.id === picked?.manifest.id &&
+            plugin.digest === action.expectedDigest,
         );
         if (added) setSelectedId(added.id);
         setFilter("");
@@ -790,6 +894,33 @@ export function ExtensionsSection() {
               </DialogDescription>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto px-0.5">
+              {previewExisting && (
+                <InstallConflict
+                  installed={previewExisting}
+                  sameSnapshot={
+                    previewDisposition?.kind === "already-installed"
+                  }
+                />
+              )}
+              {previewDisposition?.kind === "unavailable" && (
+                <div className="mb-3 space-y-2 rounded-md border bg-muted/40 p-3 text-xs">
+                  <p role="status">
+                    {t(
+                      "Installation requires a current extension registry and Developer mode.",
+                    )}
+                  </p>
+                  {registry.isError && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void registry.refetch()}
+                    >
+                      {t("Retry")}
+                    </Button>
+                  )}
+                </div>
+              )}
               <PluginDetails plugin={picked.manifest} />
               {error && (
                 <p
@@ -808,8 +939,37 @@ export function ExtensionsSection() {
               >
                 {t("Cancel")}
               </Button>
+              {previewExisting && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    const current =
+                      queryClient.getQueryState<ExtensionState>(extensionKey);
+                    if (
+                      current?.status !== "success" ||
+                      current.fetchStatus !== "idle"
+                    )
+                      return;
+                    const disposition = installPreviewDisposition(
+                      current.data,
+                      picked.manifest,
+                    );
+                    if (
+                      disposition.kind !== "already-installed" &&
+                      disposition.kind !== "conflicting"
+                    )
+                      return;
+                    setSelectedId(disposition.installed.id);
+                    setFilter("");
+                    setError(null);
+                    dismissPreview();
+                  }}
+                >
+                  {t("View installed extension")}
+                </Button>
+              )}
               <Button
-                disabled={busy || !state?.developerMode}
+                disabled={busy || previewDisposition?.kind !== "installable"}
                 onClick={() =>
                   void apply(
                     picked.kind === "directory"
