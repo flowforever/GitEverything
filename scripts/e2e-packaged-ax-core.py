@@ -295,6 +295,7 @@ class CoreAX:
         self.ax=observer if observer is not None else adapter.AccessibilityObserver(driver)
         self.root=root;self.profile=profile
         self.events=[];self.identity_notes={};self.semantic_notes={};self.current_repo=None;self.input_label=None;self.input_value=None
+        self.linked_targets={}
     @property
     def last(self):return self.d.last
     def geometry(self):return self.d.geometry()
@@ -428,10 +429,38 @@ class CoreAX:
         return bounds
     def _active_repo(self):
         require(self.current_repo is not None,"no validated exact checkout")
-        repo=self._registered(self.current_repo)
+        repo=self.linked_targets.get(self.current_repo)
+        if repo is None:repo=self._registered(self.current_repo)
+        else:require(repo.resolve(strict=True)==repo and (repo/".git").is_file() and not (repo/".git").is_symlink(),"linked checkout identity changed")
         self.control_by_id(work_document_tab_id(["repository",str(repo)]),"tab",
             self.navigation_region(),positive=("SELECTED",),
             ancestor=({"page tab list"},{"Work documents"}))
+    def open_linked_exact(self,name,primary,linked):
+        # R9 proved both exact modal AX options and Git identities; click the
+        # same real option rather than Escape followed by an unrelated row.
+        # The signed source WorktreeList.handleOpen calls openWorktree(w.path),
+        # and repositoryDocumentId binds the resulting tab to info.root.
+        expected={"FixtureRepo":"FixtureLinkedAlpha","FixtureBeta":"FixtureLinkedBeta"}
+        require(self.current_repo in expected and expected[self.current_repo]==name and name not in self.linked_targets,"wrong linked source or duplicate registration")
+        require(self._registered(self.current_repo)==primary and linked==self.root/name and linked.resolve(strict=True)==linked and (linked/".git").is_file() and not (linked/".git").is_symlink(),"wrong independently verified linked destination")
+        old=self.current_repo;path=str(linked)
+        def search():
+            nodes=self.ax.scan(None,None)
+            self.semantic_notes["linked-activation:"+path]=[{"node":asdict(n)} for n in nodes if ancestry_has(n,DIALOG,{"Worktrees"}) and (n.attrs.get("computed-role")=="option" or n.name=="Close")][:32]
+            return worktrees_modal_matches(nodes,old,path,"FixtureWorktree")
+        self._act(search,"open exact linked option "+name,click=True)
+        self.linked_targets[name]=linked;self.current_repo=name
+        self.expect_text("Changes")
+        self.expect_text("No local changes")
+    def switch_linked_exact(self,name):
+        require(name in self.linked_targets,"unknown linked target")
+        repo=self.linked_targets[name]
+        require(repo.resolve(strict=True)==repo and (repo/".git").is_file() and not (repo/".git").is_symlink(),"linked checkout identity changed")
+        self.control_by_id(work_document_tab_id(["repository",str(repo)]),"tab",
+            self.navigation_region(),click=True,ancestor=({"page tab list"},{"Work documents"}))
+        self.current_repo=name
+        self.expect_text("Changes")
+        self.expect_text("No local changes")
     def _input(self,name,click=False,value=None,focused=False):
         require(name in {"Commit title","Branch name","Folder"},"unexpected input")
         region=None

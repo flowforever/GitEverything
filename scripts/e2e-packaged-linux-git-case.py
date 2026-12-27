@@ -422,8 +422,16 @@ def create_linked(ui,root,primary,name):
         ui.git_checkpoint("worktree-"+name,{"primary":str(primary),"linked":str(linked),
             "gitCommonDir":common,"expectedPrimaryHead":original["head"],
             "primaryState":state(primary),"linkedState":state(linked)})
-    ui.expect_text(name)
-    ui.record("GE-WT-001","actual released GUI creates independent linked checkout with exact branch, common Git dir, HEAD/index and unchanged primary",{"primary":str(primary),"linked":str(linked),"head":head(linked),"branch":BRANCH,"gitCommonDir":common,"partialCase":True})
+    exact_open=hasattr(ui,"open_linked_exact")
+    if exact_open:
+        post_create=(state(primary),state(linked))
+        ui.open_linked_exact(name,primary,linked)
+        require((state(primary),state(linked))==post_create,"Opening linked checkout altered exact Git state")
+        # Distinct stable fixture labels fix the observed #92 report collision.
+        ui.record("GE-WT-001","actual released GUI creates and opens exact linked Changes: "+name,{"primary":str(primary),"linked":str(linked),"head":head(linked),"branch":BRANCH,"gitCommonDir":common,"selectedExactLinkedTab":True,"cleanChanges":True,"gitStateUnchangedOnOpen":True,"partialCase":True})
+    else:
+        ui.expect_text(name)
+        ui.record("GE-WT-001","actual released GUI creates independent linked checkout with exact branch, common Git dir, HEAD/index and unchanged primary",{"primary":str(primary),"linked":str(linked),"head":head(linked),"branch":BRANCH,"gitCommonDir":common,"partialCase":True})
     return linked
 
 
@@ -432,7 +440,15 @@ def worktree_create(ui,root,repo):
     open_repo(ui,"FixtureBeta")
     second=create_linked(ui,root,root/"FixtureBeta","FixtureLinkedBeta")
     require(git(first,"rev-parse","--absolute-git-dir")!=git(second,"rev-parse","--absolute-git-dir"),"Same-name linked Git dir conflated")
-    ui.record("GE-WT-001","actual released GUI same-name linked Worktree creation in two independent repos",{"first":str(first),"second":str(second),"sameBranch":BRANCH,"differentGitDirs":True,"partialCase":True,"remainingGap":"exact transit to each linked changes tab needs external UI row identity"})
+    if hasattr(ui,"switch_linked_exact"):
+        paths=(repo,first,root/"FixtureBeta",second)
+        before=tuple(state(p) for p in paths)
+        for name in ("FixtureLinkedAlpha","FixtureLinkedBeta"):
+            ui.switch_linked_exact(name)
+            require(tuple(state(p) for p in paths)==before,"Cross-repo linked selection changed Git state")
+        ui.record("GE-WT-001","actual released GUI switches exact same-name linked Changes across independent repositories",{"first":str(first),"second":str(second),"sameBranch":BRANCH,"differentGitDirs":True,"selectedExactLinkedTabs":True,"cleanChanges":True,"fourGitStatesUnchanged":True,"partialCase":True})
+    else:
+        ui.record("GE-WT-001","actual released GUI same-name linked Worktree creation in two independent repos",{"first":str(first),"second":str(second),"sameBranch":BRANCH,"differentGitDirs":True,"partialCase":True,"remainingGap":"exact transit to each linked changes tab needs external UI row identity"})
 
 
 def worktree_inventory(ui,root,repo):

@@ -347,6 +347,53 @@ class CoreTests(unittest.TestCase):
                     replace(row,states={**row.states,"EDITABLE":True}),
                     replace(row,attrs={**row.attrs,"toolkit":"Other"})):
                     self.assertEqual(core.row_path_matches([altered],path,"FixtureWorktree",container),[])
+    @unittest.skipUnless(os.environ.get("GE_AX_R92_RAW"),"authenticated R92 artifact not supplied")
+    def test_replay_actual_r92_both_unique_modal_options_and_collision(self):
+        archive=Path(os.environ["GE_AX_R92_RAW"])
+        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(),"35d7e4439e3eae5aff3bbec799e758075cd312755d60069b233411d82f784f2e")
+        with zipfile.ZipFile(archive) as z:
+            self.assertIsNone(z.testzip())
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"8037b7f320ae12065ef5442354ad3cf8171f5d48")
+            self.assertTrue(identity["productEquivalent"])
+            diag=json.loads(z.read("core-ax-semantic-diagnostics.json"))
+            self.assertNotIn("external-ui-report.json",z.namelist())
+            rows=[json.loads(x) for x in z.read("external-checks.jsonl").decode().splitlines()]
+            # The actual journey reached both create checkpoints, but the
+            # outer report refused equal (caseId,check) names.
+            keys=[(x["caseId"],x["check"]) for x in rows]
+            self.assertLess(len(set(keys)),len(keys))
+            for source,target in (("FixtureRepo","FixtureLinkedAlpha"),("FixtureBeta","FixtureLinkedBeta")):
+                key,=[k for k in diag if k.startswith("linked-modal:") and k.endswith("/"+target)]
+                path=key.removeprefix("linked-modal:")
+                nodes=[adapter.Node(**{**r["node"],"rect":tuple(r["node"]["rect"]),"ancestry":tuple(tuple(a) for a in r["node"]["ancestry"])}) for r in diag[key]]
+                # R92 diagnostic deliberately retains descendant options,
+                # not the parent dialog's independent rectangle. Replay the
+                # actual option metadata, then separately exercise the whole
+                # matcher with a synthetic enclosing-dialog guard fixture.
+                actual_name="FixtureWorktree\n"+str(Path(path).parent)+" /"+Path(path).name+" Active just now"
+                modal,=[n for n in nodes if n.name==actual_name and n.attrs.get("computed-role")=="option"]
+                self.assertTrue(modal.states["ENABLED"] and modal.states["SENSITIVE"])
+                self.assertTrue(core.ancestry_has(modal,{"scroll pane"},{source}))
+                self.assertTrue(core.ancestry_has(modal,{"list box"},{"Worktrees"}))
+                self.assertTrue(core.ancestry_has(modal,{"dialog"},{"Worktrees"}))
+                self.assertEqual(core.worktrees_modal_matches(nodes,source,path,"FixtureWorktree"),[])
+                dialog_ancestry=modal.ancestry[:modal.ancestry.index(("dialog","Worktrees"))]
+                synthetic_dialog=node("Worktrees","dialog",dialog_ancestry,rect=(350,250,590,300),attrs={"computed-role":"dialog","toolkit":"WebKitGTK"})
+                nodes=[*nodes,synthetic_dialog]
+                self.assertEqual(core.worktrees_modal_matches(nodes,source,path,"FixtureWorktree"),[modal])
+                self.assertEqual(core.worktrees_modal_matches(nodes,"Other",path,"FixtureWorktree"),[])
+                self.assertEqual(core.worktrees_modal_matches(nodes,source,path+"-other","FixtureWorktree"),[])
+                self.assertEqual(core.worktrees_modal_matches(nodes,source,path,"Other"),[])
+                changed=[replace(n,states={**n.states,"ENABLED":False}) if n==modal else n for n in nodes]
+                self.assertEqual(core.worktrees_modal_matches(changed,source,path,"FixtureWorktree"),[])
+                self.assertNotEqual(core.work_document_tab_id(["repository",path]),core.work_document_tab_id(["repository",path+"-other"]))
+    def test_linked_target_rejects_wrong_source_and_unknown_switch_before_input(self):
+        d=Mock();ad=Mock();ui=core.CoreAX(d,ad,Mock())
+        ui.current_repo="FixtureRepo"
+        with self.assertRaises(core.CoreUnavailable):ui.open_linked_exact("FixtureLinkedBeta",Path("/tmp/primary"),Path("/tmp/linked"))
+        with self.assertRaises(core.CoreUnavailable):ui.switch_linked_exact("FixtureLinkedAlpha")
+        ad.command.assert_not_called()
     def test_git_checkpoint_retains_post_action_screenshot_without_pass_marker(self):
         d=Mock();ad=Mock();ad.sha.return_value="sha"
         with tempfile.TemporaryDirectory() as td:
