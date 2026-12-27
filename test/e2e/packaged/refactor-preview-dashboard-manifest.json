@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "example.repo-dashboard",
+  "displayName": "Repo Dashboard",
+  "publisher": "example",
+  "version": "1.0.0",
+  "engines": {
+    "gitEverything": ">=0.14.0 <1.0.0",
+    "pluginApi": "^1.0.0"
+  },
+  "runtime": {
+    "kind": "declarative"
+  },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "reviewProfiles": [],
+    "views": [
+      {
+        "id": "repo-dashboard",
+        "title": "Repo Dashboard",
+        "location": "repo.tab",
+        "kind": "dashboard",
+        "description": "Static example of host-owned dashboard data.",
+        "sections": [
+          {
+            "title": "Project guide",
+            "items": [
+              {
+                "label": "Review policy",
+                "value": "Read-only review; publish only after confirmation"
+              },
+              {
+                "label": "Git workflow",
+                "value": "Inspect changes before staging or committing"
+              }
+            ]
+          },
+          {
+            "title": "Runtime status",
+            "items": [
+              {
+                "label": "Branch, Worktree and CI",
+                "value": "Live data unavailable in the declarative preview"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

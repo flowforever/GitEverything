@@ -1,11 +1,10 @@
-# Branch-local consumer-only capability check; never merge into master/#351.
-name: NON-ADMISSION Refactor Preview V2 coexistence
-run-name: NON-ADMISSION exact V2 preview and signed stable coexistence (${{ inputs.profile }})
+# Dedicated non-admission actual plugin UI on previously verified V2 AppImage.
+name: NON-ADMISSION Refactor Preview local declarative plugin UI
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = preview coexistence only
+        description: daily = exact V2 plugin UI only
         type: choice
         required: true
         default: daily
@@ -13,47 +12,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-refactor-coexistence-${{ github.ref }}
+  group: nonadmission-refactor-plugin-ui-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  ready:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-v2-coexistence' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact ready platform selection
+  plugin-ui:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-v2-plugin-ui' && inputs.profile == 'daily'
+    name: NON-ADMISSION actual V2 Linux local extension install and use
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      matrix: ${{ steps.ready.outputs.matrix }}
-      notReady: ${{ steps.ready.outputs.notReady }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: |
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-      - name: Derive exact pinned ready platform matrix (no missing platforms admitted)
-        id: ready
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.py matrix >> "$GITHUB_OUTPUT"
-      - name: Report absent/unverified platforms explicitly
-        env:
-          NOT_READY: ${{ steps.ready.outputs.notReady }}
-        run: |
-          echo "Not ready / not tested: $NOT_READY"
-  coexistence:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-v2-coexistence' && inputs.profile == 'daily'
-    needs: [ready]
-    name: NON-ADMISSION exact stable + preview coexistence (${{ matrix.variant }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.ready.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,57 +35,40 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Fresh output and exact staged paths (Unix)
-        if: runner.os != 'Windows'
+      - name: Fresh exact output staging
         run: |
-          mkdir "$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/ge-packaged-linux-evidence"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
           echo "GE_PREVIEW_DIR=$RUNNER_TEMP/ge-preview-input" >> "$GITHUB_ENV"
-      - name: Fresh output and exact staged paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" | Out-Null
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> $env:GITHUB_ENV
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_PREVIEW_DIR=$env:RUNNER_TEMP/ge-preview-input" >> $env:GITHUB_ENV
-      - name: Stable offline crypto dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: |
           python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-      - name: Exact artifact negative guards
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.test.py
-      - name: Authenticate exact producer archive and verify stable signatures independently (no product build)
+      - name: Exact source and independent artifact negative guards
+        run: |
+          python -B scripts/e2e-refactor-coexistence-artifacts.test.py
+          python -B scripts/e2e-refactor-preview-plugin-ui.test.py
+          node scripts/e2e-source-identity.mjs
+      - name: Authenticate existing exact V2 package and both native guard receipts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.py ${{ matrix.variant }}
+        run: python -B scripts/e2e-refactor-preview-plugin-artifact.py
       - name: Prepare Linux runtime packages only
-        if: runner.os == 'Linux'
-        run: docker build --build-arg GE_AX_DEPS=1 -t ge-coexist-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
-      - name: Actual simultaneous Linux AppImage launches, UI, restart and portable removal
-        if: runner.os == 'Linux'
+        run: docker build --build-arg GE_AX_DEPS=1 -t ge-plugin-preview-ui -f test/e2e/packaged/Dockerfile test/e2e/packaged
+      - name: Actual V2 local declarative plugin UI; fresh profile and no stable launch
         run: |
           docker run --rm --network none \
-            -e GE_COEXIST_EXTENSION_UI=${{ matrix.extensionProbe }} -e GE_PACKAGED_CONTAINER=offline-fixture -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_PREVIEW_DIR:/preview:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-linux.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-linux-ui.py:/linux-ui.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-extension.py:/extensions.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-git-case.py:/git-case.py:ro" \
-            -v "$GITHUB_WORKSPACE/test/e2e/packaged/refactor-preview-v2-local-manifest.json:/extension-manifest.json:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-profile.py:/profile.py:ro" \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
+            -v "$GE_PREVIEW_DIR:/preview:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-preview-plugin-ui.sh:/test.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-preview-plugin-ui.py:/plugin-ui.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui_driver.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff_ax.py:ro" \
-            ge-coexist-linux bash /test.sh
-      - name: Actual Windows NSIS dual installation, UI, restart and native uninstall
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/e2e-refactor-coexistence-windows.ps1
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-git-case.py:/git-case.py:ro" \
+            -v "$GITHUB_WORKSPACE/test/e2e/packaged/refactor-preview-v2-local-manifest.json:/review-manifest.json:ro" \
+            -v "$GITHUB_WORKSPACE/test/e2e/packaged/refactor-preview-dashboard-manifest.json:/dashboard-manifest.json:ro" \
+            ge-plugin-preview-ui bash /test.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: nonadmission-refactor-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.variant }}
+          name: nonadmission-refactor-preview-plugin-ui-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
