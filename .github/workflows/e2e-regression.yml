@@ -134,7 +134,7 @@ jobs:
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/ge-packaged-linux-evidence"
       - name: Install offline signature verifier dependency
-        run: python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
       - name: Authenticate exact producer transfer and independently verify signed release
         env:
           GH_TOKEN: ${{ github.token }}
