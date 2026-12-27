@@ -126,7 +126,7 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
                 let b=bounds(node)
                 let visible=b.map{rect.contains($0)} ?? false
                 let candidateBounds:Any
-                if let b=b {candidateBounds=[$0.minX,$0.minY,$0.maxX,$0.maxY]} else {candidateBounds=NSNull()}
+                if let b=b {candidateBounds=[b.minX,b.minY,b.maxX,b.maxY]} else {candidateBounds=NSNull()}
                 repositoryCandidates.append(["role":role,"bounds":candidateBounds,"fullyWithinOwnedWindow":visible,
                     "eligibleGlobalTab":visible && role==kAXRadioButtonRole as String])
             }
