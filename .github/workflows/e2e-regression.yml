@@ -317,7 +317,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify supplemental native fixture guards
         run: |
-          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs
           python3 -B scripts/e2e-native-network-namespace.test.py
           python3 -B scripts/e2e-native-diff-picker-linux.test.py
       - name: Actual isolated Tauri supplemental scenario
@@ -329,6 +329,201 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
+  native-linux-gap:
+    name: native-linux-gap (${{ matrix.scenario }})
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        scenario: [branch-gap, stash-pop-gap, picker-refusal]
+    env:
+      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Set native artifact directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-gap-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Install WebKit and isolated native-driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+          cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Verify supplemental native fixture guards
+        run: |
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs
+          python3 -B scripts/e2e-native-network-namespace.test.py
+          python3 -B scripts/e2e-native-diff-picker-linux.test.py
+      - name: Actual isolated Tauri gap-closing scenario
+        run: bash scripts/e2e-native-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-linux-gap-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  # Additive controlled PR shadow only. No canonical jobs, artifact names,
+  # readiness dependency or baseline credit change.
+  native-linux-build-shadow:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    name: Native Linux shadow build (not baseline admission)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Set private builder output
+        run: echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-output" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          cache-targets: false
+          cache-bin: false
+          save-if: false
+      - name: Install exact matching native build and driver dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+      - run: pnpm install --frozen-lockfile
+      - name: Verify shadow-only provenance and exact original fixture guards
+        run: python3 -B scripts/e2e-native-build-shadow.test.py
+      - name: Build fresh exact native executable and locked driver once
+        run: bash scripts/e2e-native-build-shadow.sh
+      - name: Record exact builder identity and actual file digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py manifest "$GE_NATIVE_SHADOW_BUILD_DIR"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-native-linux-build-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_NATIVE_SHADOW_BUILD_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+  native-linux-scenario-shadow:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [native-linux-build-shadow]
+    name: Native Linux shadow scenario (${{ matrix.scenario }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure]
+    env:
+      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - name: Set independent download and scenario evidence roots
+        run: |
+          echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-shadow-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install exact matching runtime and native-driver dependencies (no app build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+          test -d "$HOME/.cargo/bin" || mkdir -p "$HOME/.cargo/bin"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - name: Verify unchanged supplemental native fixture guards
+        run: |
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs
+          python3 -B scripts/e2e-native-network-namespace.test.py
+          python3 -B scripts/e2e-native-diff-picker-linux.test.py
+          python3 -B scripts/e2e-native-build-shadow.test.py
+      - name: Authenticate exact builder raw ZIP, manifest, binary and ABI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
+      - name: Actual unchanged native scenario in fresh isolated profile
+        run: bash scripts/e2e-native-linux-shadow.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-native-linux-scenario-shadow-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.scenario }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+  native-linux-build-shadow-aggregate:
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [native-linux-build-shadow, native-linux-scenario-shadow, native-linux-expanded]
+    name: Native Linux shadow aggregate (not baseline admission)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SHADOW_BUILD_RESULT: ${{ needs.native-linux-build-shadow.result }}
+      SHADOW_MATRIX_RESULT: ${{ needs.native-linux-scenario-shadow.result }}
+      SHADOW_SERIAL_RESULT: ${{ needs.native-linux-expanded.result }}
+    steps:
+      - name: Set independent aggregate evidence root
+        run: echo "GE_NATIVE_SHADOW_ROOT=$RUNNER_TEMP/ge-native-shadow-aggregate" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify shadow parity and raw artifact guards
+        run: python3 -B scripts/e2e-native-build-shadow.test.py
+      - name: Independently verify original and shadow exact run artifacts and semantic parity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-native-build-shadow-artifacts.py aggregate "$GE_NATIVE_SHADOW_ROOT"
+      - name: Publish measured shadow comparison only when every original and shadow scenario passes
+        if: always()
+        run: |
+          if test -f "$GE_NATIVE_SHADOW_ROOT/comparison.json"; then
+            cat "$GE_NATIVE_SHADOW_ROOT/comparison.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No verified Native Linux parity; canonical native gates remain mandatory." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-native-linux-shadow-aggregate-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_NATIVE_SHADOW_ROOT }}/comparison.json
+          if-no-files-found: error
+          retention-days: 7
   forge-protocol-preflight:
     # Protocol-only pilot, not a native GUI Case nor baseline admission.
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
@@ -640,7 +835,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   baseline-readiness:
-    needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
+    needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     steps:
@@ -658,6 +853,7 @@ jobs:
           BACKEND_CONTRACT_RESULT: ${{ needs.backend-contract.result }}
           NATIVE_LINUX_RESULT: ${{ needs.native-linux.result }}
           NATIVE_LINUX_EXPANDED_RESULT: ${{ needs.native-linux-expanded.result }}
+          NATIVE_LINUX_GAP_RESULT: ${{ needs.native-linux-gap.result }}
           NATIVE_WINDOWS_RESULT: ${{ needs.native-windows.result }}
           NATIVE_MACOS_RESULT: ${{ needs.native-macos.result }}
           PACKAGED_LINUX_RESULT: ${{ needs.packaged-linux.result }}
@@ -669,6 +865,7 @@ jobs:
           test "$BACKEND_CONTRACT_RESULT" = success
           test "$NATIVE_LINUX_RESULT" = success
           test "$NATIVE_LINUX_EXPANDED_RESULT" = success
+          test "$NATIVE_LINUX_GAP_RESULT" = success
           test "$NATIVE_WINDOWS_RESULT" = success
           test "$NATIVE_MACOS_RESULT" = success
           test "$PACKAGED_LINUX_RESULT" = success

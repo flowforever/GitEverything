@@ -3,6 +3,7 @@
 // dispatch/focus/selection changes, global focus forcing, or OS permission
 // changes. This module never substitutes a keyboard-value write for actions.
 import assert from "node:assert/strict";
+import { openNativeDiffOptions } from "./e2e-native-diff-toolbar.mjs";
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -585,9 +586,7 @@ export async function testNativeDesktopDiff({
       );
     const originallySplit = await split();
     if (!originallySplit) {
-      await sel(
-        '[data-flow-current="true"] button[aria-label^="Diff options"]',
-      );
+      await openNativeDiffOptions({ dom, until, sel, file: "a.txt" });
       await click("xpath", "//label[normalize-space(.)='Split']");
       await until(split, "actual Split layout");
       await key("Escape");
@@ -738,9 +737,7 @@ export async function testNativeDesktopDiff({
       },
     );
     if (!originallySplit) {
-      await sel(
-        '[data-flow-current="true"] button[aria-label^="Diff options"]',
-      );
+      await openNativeDiffOptions({ dom, until, sel, file: "a.txt" });
       await click("xpath", "//label[normalize-space(.)='Unified']");
       await until(
         async () => !(await split()),

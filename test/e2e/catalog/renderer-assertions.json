@@ -499,6 +499,12 @@
       "suite": "navigation",
       "variants": ["split/light/member"]
     },
+    {
+      "id": "GE-DIF-014",
+      "check": "actual-copy-path-syntax-options-exact-source-no-unintended-write",
+      "suite": "navigation",
+      "variants": ["split/light/toolbar"]
+    },
     {"id": "GE-DIF-012", "check": "cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab", "suite": "navigation", "variants": ["split/light/cross-repo"]},
     {"id": "GE-GIT-005", "check": "real-local-branch-compare-exact-refs-no-write", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
     {"id": "GE-AI-005", "check": "actual-mr-section-file-selection-slash-skill-exact-context", "suite": "mr-chat", "variants": ["light"]},
@@ -513,6 +519,7 @@
     {"id": "GE-MR-003", "check": "submit-review-posts-one-exact-comment-then-clears-private-draft", "suite": "mr-actions", "variants": ["split/light"]},
     {"id": "GE-MR-004", "check": "lgtm-plain-comment-approval-refusal-rollback-approve-withdraw", "suite": "mr-actions", "variants": ["split/light"]},
     {"id": "GE-MY-001", "check": "actual-provider-host-iid-independence-and-group-collapse", "suite": "mywork", "variants": ["light", "dark"]},
+    {"id": "GE-MY-001", "check": "actual-team-mentioned-todo-host-scopes-counts-exact-completion", "suite": "mywork", "variants": ["light", "dark"]},
     {"id": "GE-MY-002", "check": "actual-200-unique-pagination-retry-provider-isolated-cursor", "suite": "mywork", "variants": ["light", "dark"]},
     {"id": "GE-MY-003", "check": "actual-author-label-title-filter-intersection-and-clear", "suite": "mywork", "variants": ["light", "dark"]},
     {"id": "GE-MY-002", "check": "actual-late-page-discarded-on-status-change-and-return", "suite": "mywork", "variants": ["light", "dark"]},
@@ -607,6 +614,12 @@
         "light",
         "dark"
       ]
+    },
+    {
+      "id": "GE-DIF-012",
+      "check": "partial-unsupported-reference-old-new-exact-peek-no-guessed-target",
+      "suite": "navigation",
+      "variants": ["split/light/partial-references"]
     },
     {
       "id": "GE-NAT-003",

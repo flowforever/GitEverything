@@ -1,0 +1,181 @@
+"""Synthetic policy tests only; no Tauri native pass, no real GitHub calls."""
+import copy
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+HERE=pathlib.Path(__file__).resolve().parent
+def load(name):
+    spec=importlib.util.spec_from_file_location(name,HERE/("e2e-native-build-shadow-"+name+".py"))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+a=load("artifacts");c=load("compare");l=load("launch")
+CTX={"run":123,"attempt":1,"source":"a"*40,"head":"b"*40}
+TREE="c"*40
+IDENT={"sourceSha":CTX["source"],"sourceTree":TREE,"productEquivalent":True}
+LOCKS={n:"d"*64 for n in a.LOCK_PATHS}
+ABI={"arch":"x86_64","packages":{p:"fixture-version" for p in a.PACKAGES},"node":"v1","pnpm":"1","image":{"ImageOS":"ubuntu24","ImageVersion":"fixture"}}
+JOB={"jobId":8,"name":a.BUILD_JOB,"start":"2026-12-27T01:00:00Z","end":"2026-12-27T01:01:00Z"}
+ELF=b"\x7fELF\x02\x01"+bytes(12)+b"\x3e\x00"+bytes(44)
+ROOT="/home/runner/work/_temp/ge-native-e2e.Xyz123"
+ROOT2="/home/runner/work/_temp/ge-native-e2e.Abc987"
+def build_files():
+    files={"gitdesktop":ELF+b"app","tauri-driver":ELF+b"driver","test-config.json":a.CONFIG,"build.log":b"synthetic build log"}
+    m={"schemaVersion":1,"scope":"native Linux shadow only; not baseline admission","context":CTX,"tree":TREE,"builderJobId":JOB["jobId"],"sourceIdentity":IDENT,"locks":LOCKS,"abi":ABI,"toolchain":{"driver":"tauri-driver 2.1.0","forkStable":"1","analyticsDisabled":True},"configSha256":a.digest(a.CONFIG),"files":{n:{"sha256":a.digest(b),"size":len(b)} for n,b in files.items()}}
+    files["manifest.json"]=json.dumps(m).encode();return files
+def zip_bytes(rows):
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,"w") as z:
+        for name,data in rows:z.writestr(name,data)
+    return out.getvalue()
+def encoded(x):return json.dumps(x).encode()
+def reports(s,root=ROOT):
+    n={"schemaVersion":1,"sourceSha":CTX["source"],"githubRunId":str(CTX["run"]),"scenario":s,"fixtureRoot":root,"result":"passed","childExitCode":0,"uid":1001,"capabilitiesDropped":True,"noNewPrivileges":True,"credentialEnvironmentAllowlistOnly":True,"freshGhConfig":True,"freshGlabConfig":True,"loopbackOnly":True,"noNonLoopbackRoutes":True,"defaultRoute":False,"supplementaryGroups":[],"parentNetns":"net:[1]","privateNetns":"net:[2]","parentMountns":"mnt:[3]","privateMountns":"mnt:[4]","networkBefore":{"interfaces":["lo"],"nonLoopbackRoutes":0,"defaultRoute":False},"networkAfter":{"interfaces":["lo"],"nonLoopbackRoutes":0,"defaultRoute":False}}
+    checks=[{"id":i,"name":name,"result":"passed","details":{"syntheticPolicyTestOnly":True}} for i,name in c.BASE+c.EXTRAS[s]]
+    if s=="profile-restart":checks[4]["details"].update(oldProcess={"pid":"11","start":"100","state":"S"},newProcess={"pid":"12","start":"101","state":"R"})
+    r={"schemaVersion":1,"platform":"linux","layer":"native","scenario":s,"outcome":"subchecks-passed","sourceSha":CTX["source"],"sourceTree":TREE,"githubRunId":str(CTX["run"]),"sourceIdentity":IDENT,"checks":checks,"networkIsolation":{**{k:v for k,v in n.items() if k not in ("childExitCode","networkAfter")},"result":"running"}}
+    return {"native-case-evidence.json":encoded(r),"network-isolation.json":encoded(n),"native-picker.log":b"fixture","driver.log":b"fixture","native-changes.png":b"\x89PNG\r\n\x1a\nfixture","window-manager.log":b""}
+def shadow_files(s,files,root=ROOT):
+    builder={"artifactId":9,"binarySha256":a.digest(files["gitdesktop"]),"driverSha256":a.digest(files["tauri-driver"])}
+    result=reports(s,root)
+    result.update({"shadow-build-provenance.json":encoded({"context":CTX,"tree":TREE,"builder":builder,"scenario":s,"consumerAbi":ABI}),"shadow-build-manifest.json":files["manifest.json"],"shadow-build-test-config.json":files["test-config.json"],"shadow-cleanup.json":encoded({"removedExactFixture":True,"childExitCode":0}),"shadow-driver-summary.json":encoded({"driverSha256":builder["driverSha256"]})})
+    rows=[{"pid":11,"start":"100"}]+([{"pid":12,"start":"101"}] if s=="profile-restart" else [])
+    for row in rows:
+        suffix=f"{row['pid']}-{row['start']}.json"
+        proof={**row,"binary":root+"/gitdesktop","sha256":builder["binarySha256"],"fixtureRoot":root}
+        result["shadow-launch-"+suffix]=encoded(proof)
+        result["shadow-exec-"+suffix]=encoded({**proof,"actualProcExe":True,"exactProfile":True,"uid":1001})
+    result["shadow-process-summary.json"]=encoded({"fixtureRoot":root,"sha256":builder["binarySha256"],"allExited":True,"binaryUnchanged":True,"launches":rows})
+    return builder,result
+
+class Policy(unittest.TestCase):
+    def test_shadow_and_original_exact_scope(self):
+        repo=HERE.parent
+        old=(HERE/"e2e-native-linux.sh").read_text()
+        new=(HERE/"e2e-native-linux-shadow.sh").read_text()
+        # Byte-identical original Git fixture and actual wrapper namespace
+        # command; original source and display scenario files untouched.
+        block=old[old.index("export GE_NATIVE_REPO="):old.index('exec "$GE_NATIVE_BIN"')]
+        self.assertIn(block,new)
+        self.assertIn("python3 -B scripts/e2e-native-network-namespace.py",new)
+        self.assertIn('-- /bin/bash "$command"',new)
+        self.assertNotIn("tauri build",new)
+        self.assertIn("ge-native-e2e.XXXXXX",new)
+        workflow=(repo/".github/workflows/e2e-regression.yml").read_text()
+        for marker in ("  native-linux-expanded:","  native-linux-build-shadow:","  native-linux-scenario-shadow:"):
+            self.assertIn(marker,workflow)
+        self.assertEqual(workflow.count("scenario: ["+", ".join(a.SCENARIOS)+"]"),2)
+        self.assertIn("needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]",workflow)
+        self.assertIn("needs: [native-linux-build-shadow, native-linux-scenario-shadow, native-linux-expanded]",workflow)
+        self.assertEqual(workflow.count("name: Actual isolated Tauri supplemental scenario"),1)
+    def test_strict_build_zip_negatives(self):
+        files=build_files();data=zip_bytes(files.items())
+        self.assertEqual(a.strict_zip(data,a.digest(data),a.MAX_BUILD,a.BUILD_FILES),files)
+        for rows in (list(files.items())+[("../escape",b"bad")],list(files.items())+[("injected",b"bad")],[(k,v) for k,v in files.items() if k!="gitdesktop"],list(files.items())+[("gitdesktop",b"other")]):
+            raw=zip_bytes(rows)
+            with self.assertRaises(ValueError):a.strict_zip(raw,a.digest(raw),a.MAX_BUILD,a.BUILD_FILES)
+        with self.assertRaises(ValueError):a.strict_zip(data,"0"*64,a.MAX_BUILD,a.BUILD_FILES)
+        with self.assertRaises(ValueError):a.strict_zip(data,a.digest(data),20,a.BUILD_FILES)
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,"w") as z:
+            f=zipfile.ZipInfo("gitdesktop");f.create_system=3;f.external_attr=(stat.S_IFLNK|0o777)<<16;z.writestr(f,"/tmp/other")
+        with self.assertRaises(ValueError):a.strict_zip(out.getvalue(),a.digest(out.getvalue()),a.MAX_BUILD,a.BUILD_FILES)
+    def test_exact_manifest_and_digest(self):
+        files=build_files();a.verify_build(files,CTX,TREE,JOB,IDENT,LOCKS,ABI)
+        for k,v in (("context",{**CTX,"attempt":2}),("tree","d"*40),("builderJobId",999),("locks",{}),("sourceIdentity",{}),("configSha256","f"*64),("abi",{**ABI,"arch":"aarch64"})):
+            changed=copy.deepcopy(files);m=json.loads(changed["manifest.json"]);m[k]=v;changed["manifest.json"]=encoded(m)
+            with self.assertRaises(ValueError):a.verify_build(changed,CTX,TREE,JOB,IDENT,LOCKS,ABI)
+        for k in ("gitdesktop","tauri-driver","test-config.json","build.log"):
+            changed={**files,k:files[k]+b"altered"}
+            with self.assertRaises(ValueError):a.verify_build(changed,CTX,TREE,JOB,IDENT,LOCKS,ABI)
+    def test_all_ten_reports_and_exact_process_evidence(self):
+        self.assertEqual(tuple(c.EXTRAS),a.SCENARIOS)
+        for scenario in a.SCENARIOS:
+            files=build_files();builder,shadow=shadow_files(scenario,files,ROOT2)
+            _,_,canonical=c.verify_original(reports(scenario),CTX,TREE,IDENT,scenario)
+            self.assertEqual(c.verify_shadow(shadow,CTX,TREE,IDENT,scenario,builder,files),canonical)
+            for key in ("shadow-cleanup.json","shadow-build-manifest.json","shadow-launch-11-100.json","shadow-exec-11-100.json","shadow-driver-summary.json","shadow-process-summary.json","network-isolation.json"):
+                broken={**shadow};broken.pop(key)
+                with self.assertRaises((ValueError,KeyError)):c.verify_shadow(broken,CTX,TREE,IDENT,scenario,builder,files)
+            row=json.loads(shadow["native-case-evidence.json"]);row["checks"].pop()
+            with self.assertRaises(ValueError):c.verify_shadow({**shadow,"native-case-evidence.json":encoded(row)},CTX,TREE,IDENT,scenario,builder,files)
+            row=json.loads(shadow["shadow-exec-11-100.json"]);row["sha256"]="0"*64
+            with self.assertRaises(ValueError):c.verify_shadow({**shadow,"shadow-exec-11-100.json":encoded(row)},CTX,TREE,IDENT,scenario,builder,files)
+    def test_namespace_failure_and_normalization(self):
+        files=reports("clone")
+        for key,val in (("childExitCode",1),("privateNetns","net:[1]"),("freshGhConfig",False),("networkAfter",{"interfaces":["eth0"],"nonLoopbackRoutes":1,"defaultRoute":True})):
+            n=json.loads(files["network-isolation.json"]);n[key]=val
+            with self.assertRaises(ValueError):c.verify_original({**files,"network-isolation.json":encoded(n)},CTX,TREE,IDENT,"clone")
+        def detail(root,sha,second):return c.canonical_details([{"id":"x","name":"x","result":"passed","details":{"priorCheckout":root+"/home/FixtureCheckout","head":sha,"sourceHead":second,"specific":True}}],root)
+        self.assertEqual(detail(ROOT,"a"*40,"a"*40),detail(ROOT2,"b"*40,"b"*40))
+        self.assertNotEqual(detail(ROOT,"a"*40,"a"*40),detail(ROOT2,"b"*40,"c"*40))
+        with self.assertRaises(ValueError):detail("/not-fixture","x","x")
+    def test_job_artifact_upload_and_full_matrix_negative_paths(self):
+        files=build_files()
+        jobs=[];arts=[];routes={}
+        builder,_=shadow_files("preferences",files)
+        for i,scenario in enumerate(a.SCENARIOS):
+            for pilot in (True,False):
+                job_id=100+2*i+int(pilot);artifact_id=1000+2*i+int(pilot)
+                name=a.shadow_job(scenario) if pilot else a.serial_job(scenario)
+                art_name=a.artifact_name(a.SCENARIO_PREFIX,CTX,scenario) if pilot else f"e2e-native-linux-expanded-{scenario}-{CTX['run']}-attempt-{CTX['attempt']}"
+                j={"id":job_id,"name":name,"run_id":CTX["run"],"run_attempt":CTX["attempt"],"head_sha":CTX["head"],"status":"completed","conclusion":"success","started_at":"2026-12-27T01:10:00Z","completed_at":"2026-12-27T01:12:00Z"}
+                jobs.append(j)
+                data=zip_bytes((shadow_files(scenario,files)[1] if pilot else reports(scenario)).items())
+                info={"id":artifact_id,"name":art_name,"expired":False,"size_in_bytes":len(data),"workflow_run":{"id":CTX["run"],"head_sha":CTX["head"],"repository_id":a.api.REPO_ID},"digest":"sha256:"+a.digest(data)}
+                arts.append(info)
+                routes[f"actions/artifacts/{artifact_id}"]=encoded(info)
+                routes[f"actions/artifacts/{artifact_id}/zip"]=data
+                routes[f"actions/jobs/{job_id}/logs"]=(f"2026Z SHA256 digest of uploaded artifact is {a.digest(data)}\n2026Z Artifact {art_name} successfully finalized. Artifact ID {artifact_id}\n").encode()
+        comparison=lambda j=jobs,art=arts,r=routes: c.compare_all(j,art,CTX,TREE,IDENT,builder,files,r.__getitem__,a)
+        result,ss,cs=comparison()
+        self.assertEqual((len(result),len(ss),len(cs)),(10,10,10))
+        for bad in (jobs[:-1],jobs+[jobs[0]], [{**jobs[0],"conclusion":"failure"},*jobs[1:]],[{**jobs[0],"run_attempt":2},*jobs[1:]]):
+            with self.assertRaises(ValueError):comparison(j=bad)
+        for bad in (arts[:-1],arts+[arts[0]]):
+            with self.assertRaises(ValueError):comparison(art=bad)
+        for key in ("actions/artifacts/1000/zip","actions/jobs/100/logs"):
+            changed={**routes,key:b"wrong"}
+            with self.assertRaises(ValueError):comparison(r=changed)
+        changed={**routes};info=json.loads(changed["actions/artifacts/1000"]);info["digest"]="sha256:"+"0"*64;changed["actions/artifacts/1000"]=encoded(info)
+        with self.assertRaises(ValueError):comparison(r=changed)
+        # Valid new raw digest/job provenance but changed actual named details
+        # must still fail policy comparison, not merely archive validation.
+        changed={**routes}
+        wrong=reports("preferences");rep=json.loads(wrong["native-case-evidence.json"]);rep["checks"][0]["details"]["syntheticPolicyTestOnly"]=False;wrong["native-case-evidence.json"]=encoded(rep)
+        data=zip_bytes(wrong.items());info={**arts[1],"digest":"sha256:"+a.digest(data),"size_in_bytes":len(data)}
+        changed["actions/artifacts/1000/zip"]=data
+        # 1000 is canonical preferences (pilot uses 1001).
+        info={**arts[1],"id":1000,"name":a.artifact_name("e2e-native-linux-expanded-preferences",CTX),"digest":"sha256:"+a.digest(data),"size_in_bytes":len(data)}
+        changed["actions/artifacts/1000"]=encoded(info)
+        changed["actions/jobs/100/logs"]=(f"SHA256 digest of uploaded artifact is {a.digest(data)}\nArtifact {info['name']} successfully finalized. Artifact ID 1000\n").encode()
+        changed_arts=[info if x["id"]==1000 else x for x in arts]
+        with self.assertRaisesRegex(ValueError,"semantic detail parity"):comparison(art=changed_arts,r=changed)
+
+    def test_actual_owned_proc_exe_observer(self):
+        # Actual harmless subprocess, not Tauri or physical proof. No host
+        # credential access; only read this spawned exact fixture process.
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);binary=root/"gitdesktop";out=root/"output";out.mkdir()
+            shutil.copyfile("/bin/sleep",binary);binary.chmod(0o500)
+            env={"HOME":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime")}
+            proc=subprocess.Popen([str(binary),"5"],env=env)
+            try:
+                st=l.start(proc.pid)[0]
+                l.actual(proc.pid,st,root,binary,l.hash_file(binary),out)
+                self.assertEqual(len(list(out.glob("shadow-exec-*.json"))),1)
+                self.assertIn(proc.pid,l.live_executables(binary))
+                with self.assertRaises(ValueError):l.actual(proc.pid,st,root,binary,"0"*64,out)
+                with self.assertRaises(ValueError):l.actual(proc.pid,"0",root,binary,l.hash_file(binary),out)
+            finally:proc.terminate();proc.wait()
+            self.assertNotIn(proc.pid,l.live_executables(binary))
+
+if __name__=="__main__":unittest.main()

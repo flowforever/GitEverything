@@ -42,10 +42,15 @@ assert _mr_entry_policy_spec and _mr_entry_policy_spec.loader
 _mr_entry_policy = importlib.util.module_from_spec(_mr_entry_policy_spec)
 _mr_entry_policy_spec.loader.exec_module(_mr_entry_policy)
 
+_mr_metadata_policy_spec = importlib.util.spec_from_file_location("e2e_mr_metadata_contract_policy", pathlib.Path(__file__).with_name("e2e-mr-metadata-contract-policy.py"))
+assert _mr_metadata_policy_spec and _mr_metadata_policy_spec.loader
+_mr_metadata_policy = importlib.util.module_from_spec(_mr_metadata_policy_spec)
+_mr_metadata_policy_spec.loader.exec_module(_mr_metadata_policy)
+
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-007|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -92,6 +97,13 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MY-001": {
+        "mywork": (
+            {("GE-MY-001",c,v) for c in ("actual-provider-host-iid-independence-and-group-collapse","actual-settings-opt-out-preserved-across-reload-no-github-requests","actual-team-mentioned-todo-host-scopes-counts-exact-completion") for v in ("light","dark")} |
+            {("GE-MY-002",c,v) for c in ("actual-200-unique-pagination-retry-provider-isolated-cursor","actual-late-page-discarded-on-status-change-and-return") for v in ("light","dark")}
+        ),
+        "desktop": {("GE-MY-001","mentioned-mine-list-geometry-and-collapse",v) for v in ("vertical/light","compact/light","horizontal/light","vertical/dark","compact/dark","horizontal/dark")},
+    },
     "GE-MY-003": {
         "mywork": (
             {("GE-MY-002",c,v) for c in ("actual-200-unique-pagination-retry-provider-isolated-cursor","actual-late-page-discarded-on-status-change-and-return") for v in ("light","dark")} |
@@ -109,6 +121,8 @@ WORK_RENDERER_POLICY = {
         'mywork': {
             ('GE-MY-001', 'actual-provider-host-iid-independence-and-group-collapse', 'light'),
             ('GE-MY-001', 'actual-provider-host-iid-independence-and-group-collapse', 'dark'),
+            ('GE-MY-001', 'actual-team-mentioned-todo-host-scopes-counts-exact-completion', 'light'),
+            ('GE-MY-001', 'actual-team-mentioned-todo-host-scopes-counts-exact-completion', 'dark'),
             ('GE-MY-001', 'actual-settings-opt-out-preserved-across-reload-no-github-requests', 'light'),
             ('GE-MY-001', 'actual-settings-opt-out-preserved-across-reload-no-github-requests', 'dark'),
             ('GE-MY-002', 'actual-200-unique-pagination-retry-provider-isolated-cursor', 'light'),
@@ -225,6 +239,9 @@ def renderer_policy(env):
 def contract_policy(env):
     if env["level"] != "contract" or env["platform"] != "linux":
         return None
+    mr_metadata_policy = _mr_metadata_policy.mr_metadata_contract_policy(env)
+    if mr_metadata_policy is not None:
+        return mr_metadata_policy
     app_policy = _app_policy.app_layer_contract_policy(env)
     if app_policy is not None:
         return app_policy
@@ -470,6 +487,11 @@ def validate_archive(env, archive):
             summary = json.loads(report)
             assert hashlib.sha256(raw).hexdigest() == summary["reportSha256"]
             actual = json.loads(raw)
+            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012"):
+                # A failed file can register zero tests while every registered
+                # test passes (observed in the first local shared-cache run).
+                # These new policies require the raw Vitest suite conclusion.
+                assert actual["success"] is True and actual["numFailedTestSuites"] == 0
             assert actual["numTotalTests"] > 0
             assert actual["numPassedTests"] == actual["numTotalTests"]
             assert actual["numFailedTests"] == 0 and actual["numPendingTests"] == 0

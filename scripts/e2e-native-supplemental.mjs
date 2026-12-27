@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -95,6 +95,17 @@ export async function runNativeSupplemental(scenario,args) {
     } else {
       const {testNativeStashRefusal}=await import("./e2e-native-stash-refusal.mjs");
       await testNativeStashRefusal(args);
+    }
+  } else if (scenario==="branch-gap" || scenario==="stash-pop-gap" || scenario==="picker-refusal") {
+    const {testNativeClone}=await import("./e2e-native-clone.mjs");
+    if (scenario==="picker-refusal") {
+      const {testNativePickerRefusal}=await import("./e2e-native-picker-refusal.mjs");
+      await testNativePickerRefusal(args);
+      await testNativeClone(args);
+    } else {
+      await testNativeClone(args);
+      const {testNativeBranchGap,testNativeTwoStashPop}=await import("./e2e-native-git-gap-gui.mjs");
+      await (scenario==="branch-gap"?testNativeBranchGap:testNativeTwoStashPop)(args);
     }
   } else if (scenario==="diff") {
     const {testNativeDiff}=await import("./e2e-native-diff.mjs");

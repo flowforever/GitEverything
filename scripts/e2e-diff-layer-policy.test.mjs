@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   DIFF_LAYER_CONTRACT_POLICIES,
@@ -32,12 +33,18 @@ const report = (id) => {
   };
 };
 
-test("only complete definition and edge gesture contract layers have a fixed policy", () => {
+test("reviewed complete Diff contract layers require exact fixed policies", () => {
   assert.deepEqual(Object.keys(DIFF_LAYER_CONTRACT_POLICIES), [
+    "GE-DIF-002",
+    "GE-DIF-003",
+    "GE-DIF-012",
     "GE-DIF-011",
     "GE-DIF-013",
   ]);
   for (const [id, count] of [
+    ["GE-DIF-002", 13],
+    ["GE-DIF-003", 10],
+    ["GE-DIF-012", 18],
     ["GE-DIF-011", 17],
     ["GE-DIF-013", 14],
   ]) {
@@ -46,7 +53,7 @@ test("only complete definition and edge gesture contract layers have a fixed pol
     assert.equal(new Set(exact.map((a) => JSON.stringify(a))).size, count);
     verifyDiffLayerContractCase(report(id), "linux", id);
     assert.throws(() =>
-      verifyDiffLayerContractCase(report(id), "linux", "GE-DIF-012"),
+      verifyDiffLayerContractCase(report(id), "linux", "GE-DIF-015"),
     );
     assert.throws(() => verifyDiffLayerContractCase(report(id), "macos", id));
   }
@@ -75,4 +82,17 @@ test("reject missing direction/definition, integration, duplicate, skipped, unre
       mutate(r);
       assert.throws(() => verifyDiffLayerContractCase(r, "linux", id));
     }
+});
+
+test("all exact fixed Diff contract requirements equal the canonical catalog registration", () => {
+  const registry = JSON.parse(
+    readFileSync("test/e2e/catalog/assertions.json", "utf8"),
+  ).cases;
+  for (const [id, expected] of Object.entries(DIFF_LAYER_CONTRACT_POLICIES)) {
+    const c = registry.find((c) => c.id === id);
+    assert.deepEqual(
+      c.assertions.map((a) => JSON.stringify([a.path, a.title])).sort(),
+      expected.map((a) => JSON.stringify(a)).sort(),
+    );
+  }
 });

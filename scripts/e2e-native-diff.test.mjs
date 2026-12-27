@@ -101,3 +101,128 @@ test("native pointer payload is a genuine WebDriver viewport move and one button
   ])
     assert.throws(() => nativeDiffPointer(...point));
 });
+
+// The generic installless Node guard runs without dependencies. The E2E
+// catalog and native fixture guard jobs install exact locked dependencies
+// and require execution; a missing/broken installed dependency cannot pass.
+let jsdomPath;
+try {
+  jsdomPath = import.meta.resolve("jsdom");
+} catch (error) {
+  if (process.env.GE_E2E_EXPECT_DEPS === "1" || error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+}
+const JSDOM = jsdomPath ? (await import(jsdomPath)).JSDOM : undefined;
+const domTest = (title, fn) => test(title, {skip: JSDOM ? false : "installless guard; E2E catalog enforces installed DOM tests"}, fn);
+import {
+  nativeDiffOptionsLocator,
+  nativeDiffToolbarReady,
+  openNativeDiffOptions,
+} from "./e2e-native-diff-toolbar.mjs";
+
+const header =
+  '<header data-review-file-header><div class="review-continuous-header-controls"><button aria-label="Diff options">options</button></div></header>';
+const shell = (file = "a.txt", staging = "unstaged") =>
+  '<div data-local-diff-shell="true" data-repo-search-staging="' +
+  staging +
+  '" ' +
+  (file ? 'data-diff-file-path="' + file + '"' : "") +
+  "></div>";
+const continuous = (file = "a.txt", staging = "unstaged", active = true) =>
+  '<section data-flow-current="' +
+  active +
+  '">' +
+  header +
+  shell(file, staging) +
+  "</section>";
+const paged = (file = "a.txt", staging = "unstaged", active = true) =>
+  '<div class="review-paged-frame"><div class="review-paged-sheet">' +
+  header +
+  '<div class="review-paged-viewport"><div><section data-flow-current="' +
+  active +
+  '">' +
+  shell(file, staging) +
+  "</section></div></div></div></div>";
+
+function toolbarFixture(markup) {
+  const window = new JSDOM(markup, { runScripts: "outside-only" }).window;
+  for (const button of window.document.querySelectorAll("button")) {
+    // Unit guard only: model a nonzero visible rectangle so the selector
+    // predicate, not JSDOM's absence of layout, decides the match.
+    button.getBoundingClientRect = () => ({ width: 20, height: 20 });
+  }
+  const evaluate = (code) => window.Function(code)();
+  return { window, evaluate };
+}
+domTest("exact current toolbar locator covers actual header portal shape in paged and continuous review, unlike old body-descendant locator", () => {
+  const locator = nativeDiffOptionsLocator("a.txt");
+  for (const [markup, oldCount] of [
+    [paged(), 0],
+    [continuous(), 1],
+  ]) {
+    const { window, evaluate } = toolbarFixture(
+      markup + continuous("b.txt", "unstaged", false),
+    );
+    assert.equal(
+      window.document.querySelectorAll(
+        '[data-flow-current="true"] button[aria-label^="Diff options"]',
+      ).length,
+      oldCount,
+    );
+    assert.equal(window.document.querySelectorAll(locator).length, 1);
+    assert.equal(evaluate(nativeDiffToolbarReady(locator)), true);
+    window.close();
+  }
+});
+
+domTest("Diff toolbar guard rejects stale/fetching wrong path, staged side, invalid file, inert/hidden, disabled and ambiguous duplicate active controls", async () => {
+  assert.throws(() => nativeDiffOptionsLocator("other.txt"));
+  for (const markup of [
+    paged("b.txt"),
+    paged("a.txt", "staged"),
+    paged("", "unstaged"),
+    paged("a.txt", "unstaged", false),
+    "<div inert>" + paged() + "</div>",
+    '<div aria-hidden="true">' + paged() + "</div>",
+    paged().replace("<button ", "<button disabled "),
+    paged() + continuous(),
+  ]) {
+    const { window, evaluate } = toolbarFixture(markup);
+    let clicks = 0;
+    await assert.rejects(
+      openNativeDiffOptions({
+        file: "a.txt",
+        dom: async (code) => evaluate(code),
+        until: async (fn) => {
+          assert.equal(await fn(), true);
+        },
+        sel: async () => {
+          clicks++;
+        },
+      }),
+    );
+    assert.equal(clicks, 0);
+    window.close();
+  }
+});
+
+domTest("Diff toolbar dispatches only exact current file locator after read-only predicate; no global fallback", async () => {
+  const { window, evaluate } = toolbarFixture(paged());
+  const calls = [];
+  await openNativeDiffOptions({
+    file: "a.txt",
+    dom: async (code) => {
+      assert.ok(!code.includes(".click("));
+      calls.push("observe");
+      return evaluate(code);
+    },
+    until: async (fn) => {
+      assert.equal(await fn(), true);
+    },
+    sel: async (locator) => {
+      assert.equal(locator, nativeDiffOptionsLocator("a.txt"));
+      calls.push("native click");
+    },
+  });
+  assert.deepEqual(calls, ["observe", "native click"]);
+  window.close();
+});

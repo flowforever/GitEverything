@@ -475,6 +475,22 @@
         {
           "path": "src/test/repository-document-tabs.test.tsx",
           "title": "drops a pending repository activation after a newer navigation"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "reuses the same MR document after switching queues and closes only its active identity"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "closes through the existing shortcut and restores the active MR"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "uses the normal leave guard for the close shortcut and returns to the active review"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "closes active repository tabs through their ordered neighbors, then home"
         }
       ]
     },
@@ -555,6 +571,22 @@
         {
           "path": "src/test/glass-motion.test.tsx",
           "title": "does not animate routed content when reduced motion is requested"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "shares Classic White surfaces and changes only first-group accent tokens"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "changes only the chosen family and does not overwrite either on Follow system"
+        },
+        {
+          "path": "src/test/theme-preferences.test.ts",
+          "title": "follows the OS using each remembered palette on startup and on changes"
+        },
+        {
+          "path": "src/test/glass-motion.test.tsx",
+          "title": "fades only the existing content node after navigation and cancels a superseded animation"
         }
       ]
     },
@@ -1099,6 +1131,30 @@
         {
           "path": "src/test/browser-mr-handoff.test.tsx",
           "title": "records failed lookups without opening any tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "adds one verified background tab without changing active view"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens a notification in a Review tab, closes the menu and reuses the tab"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "keeps the notification's destination and cannot confuse equal numbers in different projects"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "does not land an older notification after the user navigates away"
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens and reuses the exact My Work MR document from its live verified checkout"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection"
         }
       ]
     },
@@ -1123,6 +1179,30 @@
         {
           "path": "src/test/labels-popover.test.tsx",
           "title": "finds a long label at the end of the list without losing checked drafts"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "copies the full MR URL without opening the browser"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "distinguishes my review from unmet approval requirements in MR Detail"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "renders exact MR description author participants labels and formal approvals without confusing known failure and empty checks"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "opens checks from the standalone pipeline status row"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps metadata visible and updates it when a different MR loads"
         }
       ]
     },
@@ -1279,6 +1359,34 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "offers retry when head preparation fails and leaves Diff reachable"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "labels the readable side when the other is too large and offers one-click return to Diff"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the layout radios follow the preference and write the pick"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "a narrow pane holds Split with its reason and writes nothing"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the palette flips the layout on the read-only host, never while narrow"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the palette flips the layout on the staging host, never while narrow"
+        },
+        {
+          "path": "src/test/view-preferences.test.tsx",
+          "title": "restores independent modes across mounted viewers and a fresh mount"
+        },
+        {
+          "path": "src/test/diff-viewer-typechange.test.tsx",
+          "title": "uses shared file paging and shares Full file across index and worktree"
         }
       ]
     },
@@ -1299,6 +1407,34 @@
         {
           "path": "src/test/all-files-context-menus.test.tsx",
           "title": "shares compact icons, directory order, collapse/expand and reveal controls with MR files"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals an externally opened unchanged file without expanding unrelated folders"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals only the selected unchanged commit file after the inventory arrives"
+        },
+        {
+          "path": "src/test/path-tree-changed-counts.test.ts",
+          "title": "counts unique paths recursively, not source-only or unrelated prefix paths"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "marks every changed ancestor in All files while leaving source-only branches plain"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "starts All files closed and expands one directory level without selecting files"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "reveals a requested file through only its closed ancestors without taking header focus"
         }
       ]
     },
@@ -1559,6 +1695,62 @@
         {
           "path": "src/test/load-package-source.test.ts",
           "title": "reads only lazy tracked imports from the chosen immutable package"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "resolves only verified tracked stale output identity"
+        },
+        {
+          "path": "src/test/review-reference-engine.test.ts",
+          "title": "finds cross-package references with a missing shared declaration config, reporting partial coverage"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds old-side references in unchanged files and restores the review"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds new-side references in unchanged files and restores the review"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses commit to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses version-tag to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses automatic to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "uses private-unbuilt to open the exact external definition without replacing the diff"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates missing snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates unsupported snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "separates failed snapshot reads from the API diagnostics"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "records the reference snapshot API failure without its private error payload"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+        },
+        {
+          "path": "src/test/review-definition-navigation.test.tsx",
+          "title": "finds literal text in the pinned cross-repository source tab"
         }
       ]
     },
@@ -1705,12 +1897,88 @@
           "title": "passes image bytes to the native session without adding them to the prompt"
         },
         {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "rejects an absent native ID (null) before starting the CLI"
+        },
+        {
           "path": "src/test/agent-session-mcp.test.ts",
           "title": "leaves built-in MCP disabled for callers that did not opt in"
         },
         {
           "path": "src/test/agent-session-mcp.test.ts",
           "title": "keeps the editing permission independent from the MCP opt-in"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends only the MR link when a native conversation starts and resumes without repeating MR metadata"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "switches MRs without carrying the prior draft, attachments, transcript, or native session"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "refuses a follow-up that names another MR even when the session id is valid"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps an in-flight response scoped to its MR while another MR is visible"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends multiple follow-ups to the exact active Codex turn without a local queue"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps the draft when Codex rejects a follow-up instead of queuing or starting a turn"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps unsupported live follow-up local until explicit exact native-session resume"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "queues an explicit follow-up while keeping the next draft editable"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "pauses a queued message after the current turn is stopped and preserves a newer draft"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "does not dispatch a queued follow-up on another MR or changed revision"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds another turn until the cancelled CLI transport settles after the cancellation signal"
+        },
+        {
+          "path": "src/test/mr-chat-copy.test.tsx",
+          "title": "copies each sent message and only the AI reply text"
+        },
+        {
+          "path": "src/test/mr-chat-copy.test.tsx",
+          "title": "omits the AI copy action until there is text and leaves copy off elsewhere"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "reloads acknowledged follow-ups without reviving the live steering handle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "restores the same MR/native session and marks an interrupted turn idle"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "rebuilds the same chat from prior messages and its MR link without loading the whole diff"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "honors Stop while the missing-thread transport is still settling"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "waits for the rejected channel to settle and ignores its late events during recovery"
         }
       ]
     },
@@ -2003,6 +2271,42 @@
         {
           "path": "src/test/jira-connections.test.tsx",
           "title": "never shows account A's cached or late Jira issue or parent after replacing A with denied B"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "does not retarget an old project to a new default or revive a disabled binding"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "opens a project beyond the first page from Review without a repo link without rewriting explicit links or code"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "preserves plaintext URLs, bracket links and code in title or commit text"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "keeps an ambiguous key plain without a matching default and refreshes at six hours"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "navigates to the parent inside the preview and returns (parent failure: false)"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "navigates to the parent inside the preview and returns (parent failure: true)"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "drops cached Jira detail and rejects a late list after disconnect"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "closes the parent preview when the account changes on the same site"
+        },
+        {
+          "path": "src/test/jira-connections.test.tsx",
+          "title": "isolates identical issue keys on two hosts and sends only exact host and issue key to the read boundary"
         },
         {
           "path": "src/test/linked-issue-extraction-prs.test.tsx",

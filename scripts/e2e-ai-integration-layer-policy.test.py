@@ -51,8 +51,8 @@ class AiIntegrationPolicy(unittest.TestCase):
         }
         self.assertEqual(set(js["renderer"]), expected_ids)
         self.assertEqual(set(AI_INTEGRATION_RENDERER_POLICIES), expected_ids)
-        self.assertEqual(set(AI_INTEGRATION_CONTRACT_POLICIES), {"GE-AI-001"})
-        self.assertEqual(set(js["contract"]), {"GE-AI-001"})
+        self.assertEqual(set(AI_INTEGRATION_CONTRACT_POLICIES), {"GE-AI-001", "GE-AI-006", "GE-INT-001"})
+        self.assertEqual(set(js["contract"]), {"GE-AI-001", "GE-AI-006", "GE-INT-001"})
         for case, rows in js["contract"].items():
             self.assertEqual(frozenset(tuple(row) for row in rows), AI_INTEGRATION_CONTRACT_POLICIES[case])
         for case, rows in js["renderer"].items():

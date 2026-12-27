@@ -33,3 +33,47 @@ test('fixture observes only authenticated synthetic routes, no token/body in evi
    assert.deepEqual(seen,[{host:GH,method:'GET',path:'/api/v3/user'}]);
  }finally{await f.close();}
 });
+
+// The generic installless Node guard runs without dependencies. The E2E
+// catalog and native fixture guard jobs install exact locked dependencies
+// and require execution; a missing/broken installed dependency cannot pass.
+let jsdomPath;
+try {
+  jsdomPath = import.meta.resolve("jsdom");
+} catch (error) {
+  if (process.env.GE_E2E_EXPECT_DEPS === "1" || error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+}
+const JSDOM = jsdomPath ? (await import(jsdomPath)).JSDOM : undefined;
+const domTest = (title, fn) => test(title, {skip: JSDOM ? false : "installless guard; E2E catalog enforces installed DOM tests"}, fn);
+import { FORGE_GUI_DOM } from "./e2e-native-forge-gui.mjs";
+
+domTest("exact native WebDriver wire predicates compile and observe quoted selectors without interpolation", () => {
+ const window = new JSDOM(`
+   <select aria-label="Work provider">
+    <option value="all">All providers</option>
+    <option value="github">GitHub</option>
+    <option value="gitlab">GitLab</option>
+   </select>
+   <input data-work-filter value="Synthetic change 257">
+   <button class="work-layout-toggle" data-layout="vertical"></button>
+   <div aria-label="Personal merge request scope"></div>
+ `, {runScripts:"outside-only"}).window;
+ // Compile/evaluate the very wire script and args used by execute/sync.
+ const dom=(script,args)=>window.Function(script)(...args);
+ const d=FORGE_GUI_DOM;
+ assert.equal(dom(d.present, [[d.provider,d.filter]]),true);
+ assert.equal(dom(d.present, [[d.personalScope]]),true);
+ assert.equal(dom(d.present, [[d.verticalLayout,d.personalScope]]),true);
+ assert.equal(dom(d.present, [[d.horizontalLayout]]),false);
+ assert.equal(dom(d.value,[d.provider,"all"]),true);
+ assert.equal(dom(d.value,[d.provider,"github"]),false);
+ assert.equal(dom(d.value,[d.filter,"Synthetic change 257"]),true);
+ assert.equal(dom(d.value,[d.filter,"Synthetic change 258"]),false);
+ // Negative: no stale/missing selector can be accepted; the old reported
+ // wire payload was syntactically invalid even with the correct DOM present.
+ window.document.querySelector(d.provider).remove();
+ assert.equal(dom(d.present, [[d.provider,d.filter]]),false);
+ assert.equal(dom(d.value,[d.provider,"all"]),false);
+ assert.throws(()=>window.Function('return document.querySelector("select[aria-label="Work provider"]")'), /missing|Unexpected/);
+ window.close();
+});

@@ -940,6 +940,57 @@ describe("MR chat scope", () => {
     await act(async () => settle());
   });
 
+  it("keeps unsupported live follow-up local until explicit exact native-session resume", async () => {
+    let first!: AgentSessionArgs;
+    let settle!: () => void;
+    external.run.mockImplementationOnce((args: AgentSessionArgs) => {
+      first = args;
+      args.onEvent({ kind: "nativeSession", id: "fixture-original-native" });
+      args.onEvent({ kind: "steeringUnavailable" });
+      return new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+    });
+    const user = userEvent.setup();
+    mountSidebar();
+    const editor = () =>
+      screen.getByRole("textbox", { name: "Message about this MR" });
+    await user.type(editor(), "Start Codex{Enter}");
+    await waitFor(() => expect(external.run).toHaveBeenCalledTimes(1));
+    await user.type(editor(), "Preserve this draft{Enter}");
+    expect(
+      await screen.findByText(
+        "This Codex turn cannot receive live follow-ups. You can send your draft after it finishes.",
+      ),
+    ).toBeVisible();
+    expect(editor()).toHaveValue("Preserve this draft");
+    expect(external.steer).not.toHaveBeenCalled();
+    expect(external.run).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Queued next message")).not.toBeInTheDocument();
+    await act(async () => {
+      first.onEvent({
+        kind: "done",
+        text: "Original response",
+        isError: false,
+        costUsd: null,
+      });
+      settle();
+    });
+    await screen.findByText("Original response");
+    expect(editor()).toHaveValue("Preserve this draft");
+    expect(external.run).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(external.run).toHaveBeenCalledTimes(2));
+    expect(external.run.mock.calls[1][0]).toMatchObject({
+      sessionId: first.sessionId,
+      nativeSessionId: "fixture-original-native",
+      resume: true,
+      worktreePath: context.repoPath,
+      userPrompt: expect.stringContaining("Preserve this draft"),
+    });
+    expect(external.steer).not.toHaveBeenCalled();
+  });
+
   it("queues an explicit follow-up while keeping the next draft editable", async () => {
     let first!: AgentSessionArgs;
     let settle!: () => void;

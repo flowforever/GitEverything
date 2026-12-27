@@ -13,6 +13,7 @@ import {
 
 test("only completed work Case layers get fixed policies, missing prerequisites fail closed", () => {
   assert.deepEqual(Object.keys(WORK_RENDERER_POLICIES), [
+    "GE-MY-001",
     "GE-MY-002",
     "GE-MY-003",
     "GE-MY-006",
@@ -107,10 +108,8 @@ test("full contract lists reject missing named tests, duplicate, failed, incompl
     !Object.hasOwn(WORK_RENDERER_POLICIES, "GE-MR-005"),
     "manual refresh cannot establish automatic new-head detection",
   );
-  assert.ok(
-    !Object.hasOwn(WORK_RENDERER_POLICIES, "GE-MY-001"),
-    "mixed provider subset cannot establish all queue counts",
-  );
+  assert.ok(!Object.hasOwn(WORK_CONTRACT_POLICIES, "GE-MY-001"),
+    "renderer does not grant a contract layer");
 });
 test("clipboard role/host qualification needs independently hashed exact backend report, not Watch report or pass-shaped claim", () => {
   const names = [

@@ -21,6 +21,17 @@ assert os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("DISPLAY")
 assert ROOT and REPO == os.path.join(ROOT, "home", "FixtureCheckout")
 assert os.path.isdir(os.path.join(REPO, ".git"))
 assert os.environ.get("RUNNER_OS") == "Linux"
+MODE = os.environ.get("GE_NATIVE_PICKER_GAP_MODE", "")
+assert MODE in ("", "cancel", "invalid", "valid"), "Unknown isolated picker mode"
+if MODE:
+    assert os.environ.get("GE_NATIVE_NETWORK_ISOLATED") == "1"
+    assert os.environ.get("GE_NATIVE_SCENARIO") == "picker-refusal"
+    assert os.path.realpath(ROOT) == ROOT
+    if MODE == "invalid":
+        REPO = os.path.join(ROOT, "home", "FixtureNonRepository")
+        assert os.path.isdir(REPO) and os.path.realpath(REPO) == REPO
+        assert os.listdir(REPO) == ["sentinel.txt"]
+        assert not os.path.lexists(os.path.join(REPO, ".git"))
 
 def walk(node, depth=0):
     if depth > 14:
@@ -105,7 +116,7 @@ def exact_breadcrumb(dialog):
 
 def capture(name):
     # Bounded evidence of the actual isolated native desktop, not WebView-only.
-    output = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    output = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], (MODE + "-" if MODE else "") + name)
     subprocess.run(["import", "-window", "root", output], check=False, timeout=10)
 
 def key(*keys):
@@ -136,7 +147,7 @@ def window_geometry(window):
 def visible_text(window, label, name, region):
     # OCR the actual root screenshot; constrain all matches to the specific
     # current dialog and semantic region. Never click a stale relative point.
-    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], name)
+    screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], (MODE + "-" if MODE else "") + name)
     capture(name)
     x, y, w, h = window_geometry(window)
     ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
@@ -194,6 +205,11 @@ def keyboard_picker(window):
 try:
     window = wait(native_window, "unique visible native GTK X11 dialog")
     focus_window(window)
+    if MODE == "cancel":
+        click_text(window, "Cancel", "native-picker-cancel.png", (.45, .8, 1, 1))
+        wait(lambda: native_window() is None, "native picker dismissed by Cancel")
+        print("Native picker cancelled via visible native Cancel button", flush=True)
+        sys.exit(0)
     try:
         picker = wait(find_picker, "visible native GTK accessibility dialog", timeout=5)
     except RuntimeError:

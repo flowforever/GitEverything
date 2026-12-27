@@ -22,6 +22,7 @@ import type { ForgeImplemented, ForgeStatus } from "@/lib/git/types";
 import { type LocalPr, listLocalPrs } from "@/lib/pulls/local";
 import { loadSettings } from "@/lib/settings/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
+import { useUiStore } from "@/lib/stores/ui";
 
 vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
@@ -372,6 +373,82 @@ describe("PullRequestsPanel (real panel)", () => {
     vi.mocked(forgeStatus).mockImplementation(
       () => new Promise(() => undefined),
     );
+  });
+
+  it("opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection", async () => {
+    const before = useUiStore.getState();
+    const url = "https://git.test/group/sub/repo/-/merge_requests/42";
+    const repo = "C:/repo";
+    vi.mocked(loadSettings).mockResolvedValue(DEFAULT_SETTINGS);
+    vi.mocked(forgeStatus).mockResolvedValue({
+      ...READY_GITHUB,
+      provider: "gitlab",
+      host: "git.test",
+    });
+    vi.mocked(listLocalPrs).mockResolvedValue([]);
+    vi.mocked(forgePrListPage).mockResolvedValue({
+      capped: false,
+      rows: [
+        {
+          number: 42,
+          url,
+          title: "Exact MR selection",
+          baseRefName: "main",
+          headRefName: "feature/source",
+          isDraft: false,
+          state: "OPEN",
+          author: { login: "alice" },
+          labels: [],
+          createdAt: "",
+          updatedAt: "2026-12-21T00:00:00Z",
+          headSha: "",
+        },
+      ],
+    });
+    try {
+      useUiStore.setState({
+        repoPath: repo,
+        repoName: "repo",
+        workDocuments: { documents: [], activeId: null },
+      });
+      renderPanel(true);
+      const clickRow = () =>
+        userEvent.click(screen.getByText("Exact MR selection"));
+      await screen.findByText("Exact MR selection");
+      await clickRow();
+      const assertExact = () => {
+        const s = useUiStore.getState();
+        expect(s.workDocuments.documents).toHaveLength(1);
+        expect(s.workDocuments.activeId).toBe(
+          JSON.stringify(["git.test", "group/sub/repo", 42]),
+        );
+        expect(s.workDocuments.documents[0]).toMatchObject({
+          host: "git.test",
+          repoFullName: "group/sub/repo",
+          number: 42,
+          repoPath: repo,
+          url,
+        });
+        expect(s.selectedPr).toEqual({ kind: "remote", id: "42" });
+      };
+      await waitFor(assertExact);
+      act(() =>
+        useUiStore
+          .getState()
+          .openRepo({ root: repo, name: "repo" }, { tab: "pulls" }),
+      );
+      await waitFor(() =>
+        expect(useUiStore.getState().workDocuments.activeId).toBe(
+          JSON.stringify(["repository", repo.toLowerCase()]),
+        ),
+      );
+      expect(useUiStore.getState().workDocuments.documents).toHaveLength(1);
+      await clickRow();
+      await waitFor(assertExact);
+    } finally {
+      cleanup();
+      useUiStore.setState(before);
+    }
   });
 
   it("shows target branch and My Works status semantics in Repo Detail", async () => {

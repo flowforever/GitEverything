@@ -127,6 +127,16 @@ const other = item(
 );
 const sequence = (a: number, b: number) =>
   Array.from({ length: b - a + 1 }, (_, i) => item("github", a + i));
+let todos = [gl, secondary].map((host) => ({
+  id: "9007199254740993",
+  host,
+  title: "Review " + host,
+  action: "mentioned",
+  targetType: "MergeRequest",
+  url: "https://" + host + "/team/project/-/merge_requests/1",
+  updatedAt: "2026-12-01T00:00:00Z",
+  item: null,
+}));
 let failed = false;
 let hold = false;
 window.addEventListener("fixture-hold-page", () => {
@@ -166,7 +176,7 @@ installTransport({
           const labels = args.labels as string[];
           return {
             items: [second, shadow].filter((x) =>
-              (x.labels ?? []).some((v) => labels.includes(v)),
+              (x.labels ?? []).some((v) => labels.includes(v)) || labels.includes("fixture-team"),
             ),
             truncated: false,
           } as T;
@@ -175,6 +185,7 @@ installTransport({
           return {
             items: [
               item("gitlab", 901, gl, "team/project", "Mentioned GitLab exact"),
+              item("gitlab", 901, secondary, "team/project", "Mentioned Shadow exact"),
             ],
             truncated: false,
           } as T;
@@ -194,9 +205,19 @@ installTransport({
           } as T;
         return { items: [second, shadow], truncated: false } as T;
       case "gitlab_work_mr_statuses":
-        return [] as T;
+        return (args?.urls as string[]).map((url) => ({
+          url,
+          pipelineStatus: url.startsWith("https://" + gl + "/") ? "failed" : null,
+          approved: url.startsWith("https://" + gl + "/") ? false : null,
+          myReview: url.startsWith("https://" + gl + "/") ? "lgtm" : null,
+        })) as T;
       case "gitlab_work_todos":
-        return { items: [], truncated: false } as T;
+        return { items: [...todos], truncated: false } as T;
+      case "gitlab_work_todo_done":
+        if (args?.host !== gl || args?.id !== "9007199254740993")
+          return rejected(command);
+        todos = todos.filter((todo) => todo.host !== args.host || todo.id !== args.id);
+        return undefined as T;
       case "record_diagnostic_event":
         return undefined as T;
       case "app_store_lock_acquire":

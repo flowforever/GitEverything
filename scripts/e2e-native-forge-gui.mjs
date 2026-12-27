@@ -12,6 +12,18 @@ import {PIN_SHA256,reviewedPins} from './e2e-native-forge-preflight-run.mjs';
 import {GL,GH} from './e2e-native-forge-fixture.mjs';
 import {sourceIdentity} from './e2e-source-identity.mjs';
 const ASSET=257;
+// Each script is the exact WebDriver execute/sync wire payload. Pass selector
+// strings through args, never nest JS-escaped selector quotes in JS source.
+export const FORGE_GUI_DOM = Object.freeze({
+  provider: 'select[aria-label="Work provider"]',
+  filter: '[data-work-filter]',
+  personalScope: '[aria-label="Personal merge request scope"]',
+  verticalLayout: 'button.work-layout-toggle[data-layout="vertical"]',
+  horizontalLayout: 'button.work-layout-toggle[data-layout="horizontal"]',
+  present: 'return arguments[0].every(selector => Boolean(document.querySelector(selector)));',
+  value: 'return document.querySelector(arguments[0])?.value === arguments[1];',
+});
+
 export function expectedAuthoredUrls(provider='all'){
  const hosts=provider==='github'?[GH]:provider==='gitlab'?[GL]:[GH,GL];
  assert.ok(['all','github','gitlab'].includes(provider));
@@ -126,24 +138,24 @@ async function main(){
   const rows=()=>dom('return Array.from(document.querySelectorAll("[data-my-work-url]")).map(e=>({url:e.dataset.myWorkUrl,id:e.id,text:e.innerText,visible:!!e.getClientRects().length}))');
   const screenshot=async(name)=>{const bytes=await api('GET','/screenshot');assert.equal(typeof bytes,'string');const png=Buffer.from(bytes,'base64');assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(png.readUInt32BE(16)>=320&&png.readUInt32BE(20)>=240);writeFileSync(path.join(out,name),png);};
   await until(()=>dom('return Boolean(window.__TAURI_INTERNALS__)&&document.readyState==="complete"'),'real native WebView');
-  if(!await dom('return Boolean(document.querySelector("[data-work-filter]"))')){
+  if(!await dom(FORGE_GUI_DOM.present, [[FORGE_GUI_DOM.filter]])){
     await click('css selector','[data-work-tab="home"]');
   }
-  await until(()=>dom('return Boolean(document.querySelector("select[aria-label=\"Work provider\"]")&&document.querySelector("[data-work-filter]"))'),'both configured native My Work sources');
+  await until(()=>dom(FORGE_GUI_DOM.present, [[FORGE_GUI_DOM.provider, FORGE_GUI_DOM.filter]]),'both configured native My Work sources');
   // Fresh profile defaults horizontal; Overview and its authored scopes
   // intentionally appear in vertical mode. Enter via actual layout button.
-  if(!await dom('return Boolean(document.querySelector("[aria-label=\"Personal merge request scope\"]"))')){
-    await click('css selector','button.work-layout-toggle[data-layout="horizontal"]');
-    await until(()=>dom('return Boolean(document.querySelector("button.work-layout-toggle[data-layout=\"vertical\"]")&&document.querySelector("[aria-label=\"Personal merge request scope\"]"))'),'vertical workspace and real personal scopes');
+  if(!await dom(FORGE_GUI_DOM.present, [[FORGE_GUI_DOM.personalScope]])){
+    await click('css selector',FORGE_GUI_DOM.horizontalLayout);
+    await until(()=>dom(FORGE_GUI_DOM.present, [[FORGE_GUI_DOM.verticalLayout, FORGE_GUI_DOM.personalScope]]),'vertical workspace and real personal scopes');
   }
   // Exact user-visible "My MRs" authored scope; enough matching rows in both
   // native provider responses to disambiguate equal IID and repository name.
   await click('xpath','//button[normalize-space(.)="My MRs"]');
   await until(()=>dom('return Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="My MRs"&&b.getAttribute("aria-pressed")==="true")'),'authored scope active');
   const setQuery=async(text)=>{
-    await click('css selector','[data-work-filter]');
+    await click('css selector',FORGE_GUI_DOM.filter);
     actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',text);
-    await until(()=>dom('return document.querySelector("[data-work-filter]")?.value===arguments[0]',[text]),'real native filter value');
+    await until(()=>dom(FORGE_GUI_DOM.value,[FORGE_GUI_DOM.filter,text]),'real native filter value');
   };
   const waitRows=async(provider,label)=>until(async()=>{const current=await rows();verifyRows(current,provider);return current;},label);
   await setQuery('Synthetic change '+ASSET);
@@ -152,9 +164,9 @@ async function main(){
   report.checks.push({name:'authored exact same-number cross-host and cross-repository rows',result:'passed',rows:both});
   const setProvider=async(provider,index)=>{
     // Native select gets real keyboard input, not DOM value assignment.
-    await click('css selector','select[aria-label="Work provider"]');
+    await click('css selector',FORGE_GUI_DOM.provider);
     actualKey('key','--clearmodifiers','Home',...Array.from({length:index},()=> 'Down'),'Return');
-    await until(()=>dom('return document.querySelector("select[aria-label=\"Work provider\"]")?.value===arguments[0]',[provider]),'provider select '+provider);
+    await until(()=>dom(FORGE_GUI_DOM.value,[FORGE_GUI_DOM.provider,provider]),'provider select '+provider);
     const current=await waitRows(provider,'exact '+provider+' visible rows');
     report.checks.push({name:'provider filter '+provider,result:'passed',rows:current});
   };

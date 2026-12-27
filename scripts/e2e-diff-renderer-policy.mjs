@@ -13,7 +13,48 @@ const rows = (suite, checks, variants, caseId = id) =>
 // Exact symbol and immutable location assertions, including class members,
 // tracked workspace alias/re-export, duplicate workspace refusal and Ctrl release.
 const semantic = "GE-DIF-011";
+const reference = "GE-DIF-012";
+const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  [toolbar]: Object.freeze([
+    ...rows(
+      "navigation",
+      [
+        "quick-open-unchanged-exact-file-line-and-back",
+        "mr-search-explicit-unchanged-head-and-file-history",
+      ],
+      ["split/light"],
+      toolbar,
+    ),
+    ...rows(
+      "navigation",
+      ["actual-copy-path-syntax-options-exact-source-no-unintended-write"],
+      ["split/light/toolbar"],
+      toolbar,
+    ),
+  ]),
+  // Actual changed/unchanged references and Peek, immutable cross-repo
+  // selected tag, plus explicit unsupported/partial at both exact sides.
+  [reference]: Object.freeze([
+    ...rows(
+      "navigation",
+      ["reference-drawer-changed-unchanged-exact-peek-excludes-namesake"],
+      ["split/light"],
+      reference,
+    ),
+    ...rows(
+      "navigation",
+      ["cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab"],
+      ["split/light/cross-repo"],
+      reference,
+    ),
+    ...rows(
+      "navigation",
+      ["partial-unsupported-reference-old-new-exact-peek-no-guessed-target"],
+      ["split/light/partial-references"],
+      reference,
+    ),
+  ]),
   [semantic]: Object.freeze([
     ...rows(
       "navigation",

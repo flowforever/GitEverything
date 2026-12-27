@@ -38,7 +38,12 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-APP-002",
     "GE-APP-003",
   ]);
-  assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), ["GE-APP-003"]);
+  assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), [
+    "GE-APP-003",
+    "GE-APP-004",
+    "GE-APP-007",
+    "GE-APP-010",
+  ]);
   for (const id of [
     "GE-APP-004",
     "GE-APP-005",
@@ -52,7 +57,10 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-SEC-003",
   ]) {
     assert.ok(!Object.hasOwn(APP_LAYER_RENDERER_POLICIES, id));
-    assert.ok(!Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, id));
+    assert.equal(
+      Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, id),
+      ["GE-APP-004", "GE-APP-007", "GE-APP-010"].includes(id),
+    );
   }
 });
 test("renderer denies missing, duplicate, failed, invented, wrong variant/suite and non-renderer proof", () => {
@@ -134,6 +142,12 @@ test("contract requires all exact state/path assertions and no pending or failed
     verifyAppLayerContractCase(r, "linux", id);
     for (const mutate of [
       (r) => r.cases[0].assertions.pop(),
+      (r) =>
+        r.cases[0].assertions.push({
+          ...r.cases[0].assertions[0],
+          title: "invented",
+        }),
+      (r) => (r.platform = "windows"),
       (r) => r.cases[0].assertions.push(r.cases[0].assertions[0]),
       (r) => (r.cases[0].assertions[0].path = "wrong.tsx"),
       (r) => (r.cases[0].assertions[0].status = "failed"),

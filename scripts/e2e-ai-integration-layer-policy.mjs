@@ -116,7 +116,8 @@ export const AI_INTEGRATION_RENDERER_POLICIES = Object.freeze({
   ),
 });
 
-// Only complete Quick Run contract is admitted; other contract/native layers stay closed.
+// Complete named contracts: Quick Run, MR Chat lifecycle, and Jira isolated reads.
+// Native/provider claims and the explicitly missing scopes below remain closed.
 // Missing scope: AI-003 original review-session opening; AI-005 general Repo
 // context; AG-001 real hooks/Claude integration; AG-002 lost/reordered/
 // disconnected events; AG-003 external original-session Review Comment;
@@ -133,6 +134,166 @@ export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
     ].map((title) =>
       Object.freeze(["src/test/review-quick-run.test.tsx", title]),
     ),
+  ),
+  "GE-AI-006": Object.freeze(
+    [
+      [
+        "src/test/agent-session-resume.test.ts",
+        "resumes a specific host thread",
+      ],
+      [
+        "src/test/agent-session-resume.test.ts",
+        "passes image bytes to the native session without adding them to the prompt",
+      ],
+      [
+        "src/test/agent-session-resume.test.ts",
+        "rejects an absent native ID (null) before starting the CLI",
+      ],
+      [
+        "src/test/agent-session-mcp.test.ts",
+        "leaves built-in MCP disabled for callers that did not opt in",
+      ],
+      [
+        "src/test/agent-session-mcp.test.ts",
+        "keeps the editing permission independent from the MCP opt-in",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "sends only the MR link when a native conversation starts and resumes without repeating MR metadata",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "switches MRs without carrying the prior draft, attachments, transcript, or native session",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "refuses a follow-up that names another MR even when the session id is valid",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "keeps an in-flight response scoped to its MR while another MR is visible",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "sends multiple follow-ups to the exact active Codex turn without a local queue",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "keeps the draft when Codex rejects a follow-up instead of queuing or starting a turn",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "keeps unsupported live follow-up local until explicit exact native-session resume",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "queues an explicit follow-up while keeping the next draft editable",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "pauses a queued message after the current turn is stopped and preserves a newer draft",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "does not dispatch a queued follow-up on another MR or changed revision",
+      ],
+      [
+        "src/test/mr-chat.test.tsx",
+        "holds another turn until the cancelled CLI transport settles after the cancellation signal",
+      ],
+      [
+        "src/test/mr-chat-copy.test.tsx",
+        "copies each sent message and only the AI reply text",
+      ],
+      [
+        "src/test/mr-chat-copy.test.tsx",
+        "omits the AI copy action until there is text and leaves copy off elsewhere",
+      ],
+      [
+        "src/test/mr-chat-persistence.test.ts",
+        "reloads acknowledged follow-ups without reviving the live steering handle",
+      ],
+      [
+        "src/test/mr-chat-persistence.test.ts",
+        "restores the same MR/native session and marks an interrupted turn idle",
+      ],
+      [
+        "src/test/mr-chat-recovery.test.ts",
+        "rebuilds the same chat from prior messages and its MR link without loading the whole diff",
+      ],
+      [
+        "src/test/mr-chat-recovery.test.ts",
+        "honors Stop while the missing-thread transport is still settling",
+      ],
+      [
+        "src/test/mr-chat-recovery.test.ts",
+        "waits for the rejected channel to settle and ignores its late events during recovery",
+      ],
+    ].map((row) => Object.freeze(row)),
+  ),
+  "GE-INT-001": Object.freeze(
+    [
+      [
+        "src/test/jira-connections.test.tsx",
+        "keeps the exact HTTPS context path and rejects unsafe credential destinations",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "validates a PAT without persisting it in the Jira connection catalog",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "retains an expired catalog when refresh fails and never reuses it for another account",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "never shows account A's cached or late Jira issue or parent after replacing A with denied B",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "does not retarget an old project to a new default or revive a disabled binding",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "opens a project beyond the first page from Review without a repo link without rewriting explicit links or code",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "preserves plaintext URLs, bracket links and code in title or commit text",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "keeps an ambiguous key plain without a matching default and refreshes at six hours",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "navigates to the parent inside the preview and returns (parent failure: false)",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "navigates to the parent inside the preview and returns (parent failure: true)",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "drops cached Jira detail and rejects a late list after disconnect",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "closes the parent preview when the account changes on the same site",
+      ],
+      [
+        "src/test/jira-connections.test.tsx",
+        "isolates identical issue keys on two hosts and sends only exact host and issue key to the read boundary",
+      ],
+      [
+        "src/test/linked-issue-extraction-prs.test.tsx",
+        "adds no chip for a probed number that is a pull request",
+      ],
+      [
+        "src/test/linked-issue-extraction-prs.test.tsx",
+        "adds a probed number that is an issue",
+      ],
+    ].map((row) => Object.freeze(row)),
   ),
 });
 

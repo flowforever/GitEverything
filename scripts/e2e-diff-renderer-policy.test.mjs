@@ -183,3 +183,99 @@ test("GE-DIF-011 immutable symbol renderer requires six fixed independent named 
     arr.map((c) => [c.suite, c.id, c.check, c.variant]).sort();
   assert.deepEqual(sort(registered), sort(checks));
 });
+
+test("GE-DIF-012 immutable partial reference renderer requires three fixed independent named assertions", () => {
+  const id = "GE-DIF-012";
+  const checks = DIFF_RENDERER_POLICIES[id].map((c) => ({
+    ...c,
+    result: "passed",
+  }));
+  const report = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  assert.equal(checks.length, 3);
+  verifyDiffRendererCase(report, "linux", id);
+  for (let i = 0; i < checks.length; i++) {
+    const missing = structuredClone(report);
+    missing.checks.splice(i, 1);
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+    missing.checks.push({ ...missing.checks[0] });
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+  }
+  for (const [key, value] of [
+    ["suite", "preferences"],
+    ["variant", "split/dark"],
+    ["result", "skipped"],
+  ]) {
+    const bad = structuredClone(report);
+    bad.checks[0][key] = value;
+    assert.throws(() => verifyDiffRendererCase(bad, "linux", id));
+  }
+  const registered = JSON.parse(
+    readFileSync("test/e2e/catalog/renderer-assertions.json", "utf8"),
+  )
+    .checks.filter((c) => c.id === id)
+    .flatMap((c) =>
+      c.variants.map((variant) => ({
+        id: c.id,
+        suite: c.suite,
+        check: c.check,
+        variant,
+      })),
+    );
+  const sort = (arr) =>
+    arr.map((c) => [c.suite, c.id, c.check, c.variant]).sort();
+  assert.deepEqual(sort(registered), sort(checks));
+});
+
+test("GE-DIF-014 exact navigation and toolbar renderer requires three fixed independent named assertions", () => {
+  const id = "GE-DIF-014";
+  const checks = DIFF_RENDERER_POLICIES[id].map((c) => ({
+    ...c,
+    result: "passed",
+  }));
+  const report = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  assert.equal(checks.length, 3);
+  verifyDiffRendererCase(report, "linux", id);
+  for (let i = 0; i < checks.length; i++) {
+    const missing = structuredClone(report);
+    missing.checks.splice(i, 1);
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+    missing.checks.push({ ...missing.checks[0] });
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+  }
+  for (const [key, value] of [
+    ["suite", "preferences"],
+    ["variant", "split/dark"],
+    ["result", "skipped"],
+  ]) {
+    const bad = structuredClone(report);
+    bad.checks[0][key] = value;
+    assert.throws(() => verifyDiffRendererCase(bad, "linux", id));
+  }
+  const registered = JSON.parse(
+    readFileSync("test/e2e/catalog/renderer-assertions.json", "utf8"),
+  )
+    .checks.filter((c) => c.id === id)
+    .flatMap((c) =>
+      c.variants.map((variant) => ({
+        id: c.id,
+        suite: c.suite,
+        check: c.check,
+        variant,
+      })),
+    );
+  const sort = (arr) =>
+    arr.map((c) => [c.suite, c.id, c.check, c.variant]).sort();
+  assert.deepEqual(sort(registered), sort(checks));
+});

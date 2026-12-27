@@ -32,33 +32,37 @@ class AdmissionAudit(unittest.TestCase):
         with self.assertRaises(AssertionError):
             m.validate_archive(r,data+b"fake")
 
-    def test_ai_quickrun_contract_requires_raw_exact_titles_and_no_duplicate(self):
-        env={"caseId":"GE-AI-001","level":"contract","platform":"linux"}
-        expected=m.contract_policy(env)
-        self.assertEqual(len(expected),4)
-        self.assertIsNone(m.contract_policy(dict(env,caseId="GE-AG-005")))
-        self.assertIsNone(m.contract_policy(dict(env,platform="windows")))
-        assertions=[{"title": title,"status":"passed","fullName":"review Quick Run "+title} for path,title in sorted(expected)]
-        file_path="/runner/work/repo/src/test/review-quick-run.test.tsx"
-        def validate(rows, filename=file_path):
-            raw=json.dumps({"numTotalTests":4,"numPassedTests":4,"numFailedTests":0,"numPendingTests":0,
-                "testResults":[{"name":filename,"assertionResults":rows}]}).encode()
-            report=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
-            buf=io.BytesIO()
-            with zipfile.ZipFile(buf,"w") as z:
-                z.writestr("contract-case-evidence.json",report)
-                z.writestr("vitest-report.json",raw)
-            data=buf.getvalue()
-            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
-                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}, data)
-        validate(assertions)
-        for bad in (assertions[:-1], assertions+[assertions[0]],
-                [dict(assertions[0],status="skipped")]+assertions[1:],
-                [dict(assertions[0],title="fake")]+assertions[1:]):
-            with self.assertRaises(AssertionError):
-                validate(bad)
-        with self.assertRaises(AssertionError):
-            validate(assertions,file_path+".wrong")
+    def test_reviewed_ai_and_jira_contracts_require_raw_exact_titles_and_no_duplicate(self):
+        for cid, count in (("GE-AI-001",4),("GE-AI-006",23),("GE-INT-001",15)):
+            env={"caseId":cid,"level":"contract","platform":"linux"}
+            expected=m.contract_policy(env)
+            self.assertEqual(len(expected),count)
+            self.assertIsNone(m.contract_policy(dict(env,caseId="GE-AG-005")))
+            self.assertIsNone(m.contract_policy(dict(env,platform="windows")))
+            files={}
+            for path,title in sorted(expected):
+                files.setdefault(path,[]).append({"title":title,"status":"passed","fullName":"fixture "+title})
+            def validate(rows):
+                raw=json.dumps({"numTotalTests":count,"numPassedTests":count,"numFailedTests":0,"numPendingTests":0,
+                    "testResults":[{"name":"/runner/work/repo/"+name,"assertionResults":assertions} for name,assertions in rows.items()]}).encode()
+                report=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+                buf=io.BytesIO()
+                with zipfile.ZipFile(buf,"w") as z:
+                    z.writestr("contract-case-evidence.json",report)
+                    z.writestr("vitest-report.json",raw)
+                data=buf.getvalue()
+                m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                    "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}, data)
+            validate(files)
+            for path,assertions in files.items():
+                for bad in (assertions[:-1], assertions+[assertions[0]],
+                        [dict(assertions[0],status="skipped")]+assertions[1:],
+                        [dict(assertions[0],title="fake")]+assertions[1:]):
+                    with self.assertRaises(AssertionError):
+                        validate(dict(files,**{path:bad}))
+                renamed=dict(files);renamed[path+".wrong"]=renamed.pop(path)
+                with self.assertRaises(AssertionError):
+                    validate(renamed)
 
     def test_markdown_admission_requires_actual_unique_raw_log_and_exact_suite(self):
         suite = {"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed", "steps":[{"name":"preferences","conclusion":"passed"}]}
@@ -131,6 +135,130 @@ class AdmissionAudit(unittest.TestCase):
         self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-011/renderer-e2e-linux-123.json"))
         policy=m.renderer_policy(env)
         self.assertEqual({k:len(v) for k,v in policy.items()},{"navigation":6})
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed",
+               "steps":[{"name":name,"conclusion":"passed"} for name in policy]}
+        report=b'{"synthetic":"unit fixture, no admission"}'
+        logs={name:["GE_RENDERER_CHECK "+json.dumps({"id":cid,"check":check,"variant":variant})
+                    for cid,check,variant in sorted(rows)] for name,rows in policy.items()}
+        def validate(actual_logs, actual_suite):
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("browser-suite-result.json",json.dumps(actual_suite))
+                for name,lines in actual_logs.items():
+                    z.writestr(name+".log","\n".join(lines))
+            data=buf.getvalue()
+            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+        validate(logs,suite)
+        for name,rows in logs.items():
+            for index in range(len(rows)):
+                with self.assertRaises(AssertionError):
+                    validate({**logs,name:rows[:index]+rows[index+1:]},suite)
+            with self.assertRaises(AssertionError):
+                validate({**logs,name:rows+[rows[0]]},suite)
+            with self.assertRaises(AssertionError):
+                validate({k:v for k,v in logs.items() if k!=name},suite)
+        with self.assertRaises(AssertionError):
+            validate({"preferences":logs["navigation"]},suite)
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"steps":[{"name":"navigation","conclusion":"failed"}]})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceRun":"124"})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceSha":"d"*40})
+
+    def test_reviewed_diff_contract_raw_exact_named_assertions_required(self):
+        for case, count in [("GE-DIF-002",13), ("GE-DIF-003",10), ("GE-DIF-012",18)]:
+            env={"caseId":case,"level":"contract","platform":"linux"}
+            required=m.contract_policy(env)
+            self.assertEqual(len(required),count)
+            if case != "GE-DIF-012":
+                self.assertIsNone(m.renderer_policy({**env,"level":"renderer-e2e"}))
+            self.assertIsNone(m.contract_policy({**env,"platform":"windows"}))
+            self.assertIsNotNone(m.EVIDENCE.fullmatch(
+                f"docs/quality/baseline/evidence/{case}/contract-linux-123.json"))
+            files=[{"name":"/fixture/"+p,
+                    "assertionResults":[{"title":t,"status":"passed"} for q,t in sorted(required) if q==p]}
+                   for p in sorted({p for p,t in required})]
+            def validate(actual, failures=0, failed_suites=0, success=True):
+                raw=json.dumps({"numTotalTests":count,"numPassedTests":count-failures,
+                                "numFailedTests":failures,"numPendingTests":0,
+                                "numFailedTestSuites":failed_suites,"success":success,
+                                "testResults":actual}).encode()
+                report=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+                buf=io.BytesIO()
+                with zipfile.ZipFile(buf,"w") as z:
+                    z.writestr("contract-case-evidence.json",report)
+                    z.writestr("vitest-report.json",raw)
+                data=buf.getvalue()
+                m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                                    "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+            validate(files)
+            for index,file in enumerate(files):
+                for i in range(len(file["assertionResults"])):
+                    missing=json.loads(json.dumps(files))
+                    missing[index]["assertionResults"].pop(i)
+                    with self.assertRaises(AssertionError): validate(missing)
+                    duplicate=json.loads(json.dumps(files))
+                    duplicate[index]["assertionResults"].append(duplicate[index]["assertionResults"][i])
+                    with self.assertRaises(AssertionError): validate(duplicate)
+                    pending=json.loads(json.dumps(files))
+                    pending[index]["assertionResults"][i]["status"]="pending"
+                    with self.assertRaises(AssertionError): validate(pending)
+            with self.assertRaises(AssertionError): validate(files, failures=1)
+            with self.assertRaises(AssertionError): validate(files, failed_suites=1)
+            with self.assertRaises(AssertionError): validate(files, success=False)
+
+    def test_diff_reference_admission_needs_exact_canonical_raw_suite_with_every_marker(self):
+        env={"caseId":"GE-DIF-012","level":"renderer-e2e","platform":"linux","runId":123,
+             "testedSourceSha":"b"*40,"testedTree":"c"*40}
+        self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
+        self.assertIsNone(m.renderer_policy({**env,"level":"native"}))
+        self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-012/renderer-e2e-linux-123.json"))
+        policy=m.renderer_policy(env)
+        self.assertEqual({k:len(v) for k,v in policy.items()},{"navigation":3})
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed",
+               "steps":[{"name":name,"conclusion":"passed"} for name in policy]}
+        report=b'{"synthetic":"unit fixture, no admission"}'
+        logs={name:["GE_RENDERER_CHECK "+json.dumps({"id":cid,"check":check,"variant":variant})
+                    for cid,check,variant in sorted(rows)] for name,rows in policy.items()}
+        def validate(actual_logs, actual_suite):
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("browser-suite-result.json",json.dumps(actual_suite))
+                for name,lines in actual_logs.items():
+                    z.writestr(name+".log","\n".join(lines))
+            data=buf.getvalue()
+            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+        validate(logs,suite)
+        for name,rows in logs.items():
+            for index in range(len(rows)):
+                with self.assertRaises(AssertionError):
+                    validate({**logs,name:rows[:index]+rows[index+1:]},suite)
+            with self.assertRaises(AssertionError):
+                validate({**logs,name:rows+[rows[0]]},suite)
+            with self.assertRaises(AssertionError):
+                validate({k:v for k,v in logs.items() if k!=name},suite)
+        with self.assertRaises(AssertionError):
+            validate({"preferences":logs["navigation"]},suite)
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"steps":[{"name":"navigation","conclusion":"failed"}]})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceRun":"124"})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceSha":"d"*40})
+
+    def test_diff_toolbar_admission_needs_exact_canonical_raw_suite_with_every_marker(self):
+        env={"caseId":"GE-DIF-014","level":"renderer-e2e","platform":"linux","runId":123,
+             "testedSourceSha":"b"*40,"testedTree":"c"*40}
+        self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
+        self.assertIsNone(m.renderer_policy({**env,"level":"native"}))
+        self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-014/renderer-e2e-linux-123.json"))
+        policy=m.renderer_policy(env)
+        self.assertEqual({k:len(v) for k,v in policy.items()},{"navigation":3})
         suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed",
                "steps":[{"name":name,"conclusion":"passed"} for name in policy]}
         report=b'{"synthetic":"unit fixture, no admission"}'
@@ -565,7 +693,7 @@ class AdmissionAudit(unittest.TestCase):
     def test_work_renderer_admission_requires_all_cases_and_suites_in_actual_raw_archive(self):
         required_by_case = {**m.WORK_RENDERER_POLICY, "GE-MR-001": m.renderer_policy({"caseId":"GE-MR-001","level":"renderer-e2e","platform":"linux"})}
         self.assertIsNotNone(required_by_case["GE-MR-001"])
-        self.assertIsNone(m.contract_policy({"caseId":"GE-MR-001","level":"contract","platform":"linux"}))
+        self.assertIsNotNone(m.contract_policy({"caseId":"GE-MR-001","level":"contract","platform":"linux"}))
         for case, required in required_by_case.items():
             logs={suite:["GE_RENDERER_CHECK "+json.dumps({"id":i,"check":c,"variant":v}) for i,c,v in sorted(rows)] for suite,rows in required.items()}
             suite={"sourceSha":"a"*40,"sourceTree":"b"*40,"sourceRun":"31","conclusion":"passed","steps":[{"name":n,"conclusion":"passed"} for n in logs]}
@@ -584,13 +712,14 @@ class AdmissionAudit(unittest.TestCase):
                 with self.assertRaises(AssertionError):validate({k:v for k,v in logs.items() if k!=name},suite)
             with self.assertRaises(AssertionError):validate(logs,{**suite,"sourceTree":"c"*40})
             with self.assertRaises(AssertionError):validate(logs,{**suite,"steps":[{**step,"conclusion":"failure"} for step in suite["steps"]]})
-        self.assertIsNone(m.renderer_policy({"caseId":"GE-MY-001","level":"renderer-e2e","platform":"linux"}))
+        self.assertIsNone(m.contract_policy({"caseId":"GE-MY-001","level":"contract","platform":"linux"}))
         self.assertIsNone(m.renderer_policy({"caseId":"GE-MR-005","level":"renderer-e2e","platform":"linux"}))
         self.assertIsNone(m.contract_policy({"caseId":"GE-MR-003","level":"contract","platform":"linux"}))
 
 
     def test_work_contract_admission_requires_fixed_named_raw_tests_not_summary_only(self):
-        for case, expected in m.WORK_CONTRACT_POLICY.items():
+        required_by_case = {**m.WORK_CONTRACT_POLICY, **m._mr_metadata_policy.MR_METADATA_CONTRACT_POLICY}
+        for case, expected in required_by_case.items():
             files=[{"name":"/fixture/"+p,"assertionResults":[{"title":t,"status":"passed"} for pp,t in sorted(expected) if pp==p]} for p in sorted({p for p,t in expected})]
             def validate(rows,failed=0,pending=0):
                 raw=json.dumps({"numTotalTests":len(expected),"numPassedTests":len(expected),"numFailedTests":failed,"numPendingTests":pending,"testResults":rows}).encode()
@@ -605,7 +734,7 @@ class AdmissionAudit(unittest.TestCase):
                 with self.assertRaises(AssertionError):validate([{**files[0],"assertionResults":bad}]+files[1:])
             with self.assertRaises(AssertionError):validate(files,pending=1)
             with self.assertRaises(AssertionError):validate([{**files[0],"name":"/wrong.tsx"}]+files[1:])
-        self.assertIsNone(m.contract_policy({"caseId":"GE-MR-002","level":"contract","platform":"linux"}))
+        self.assertIsNotNone(m.contract_policy({"caseId":"GE-MR-002","level":"contract","platform":"linux"}))
 
     def test_clipboard_backend_raw_roles_and_link_tests_require_exact_same_source(self):
         src,tree,base,bt="a"*40,"b"*40,"c"*40,"d"*40

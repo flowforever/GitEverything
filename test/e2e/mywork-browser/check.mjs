@@ -376,6 +376,45 @@ try {
         "actual-provider-host-iid-independence-and-group-collapse",
         variant,
       );
+      // Real category navigation: GitHub is currently supported for My only;
+      // GitLab's Team, Mentioned and Todos remain scoped to their connected hosts.
+      const queueTab = (label) =>
+        `[...document.querySelectorAll('[role="tab"]')].find(x=>x.getClientRects().length && x.innerText.trim().startsWith(${JSON.stringify(label)}))`;
+      const waitQueue = (label, count) => until(
+        () => evaluate(`(() => {const el=${queueTab(label)};return el?.getAttribute("aria-selected")==="true" && el.innerText.trim().endsWith(${JSON.stringify(String(count))})})()`),
+        "selected queue count " + label + " " + count,
+      );
+      await waitQueue("My Merge Requests", "4+");
+      await until(() => evaluate(`!!${row(gl+1)}.querySelector('[title="Pipeline: Failed"]') && !!${row(sh+1)}.querySelector('[title="Pipeline: Not available"]') && !${row(gh+1)}.querySelector('[title^="Pipeline:"]') && ${row(gl+1)}.innerText.includes("Reviewed by me") && !${row(sh+1)}.innerText.includes("Reviewed by me")`), "exact-host failed, reviewed and unknown metadata with no false GitHub pipeline");
+      assert.ok(await evaluate(`${row(gh+1)}.textContent.includes("github.com") && ${row(gl+1)}.textContent.includes("git.example.invalid") && ${row(sh+1)}.textContent.includes("git.shadow.invalid")`));
+      await click(queueTab("Team Merge Requests"), "team queue");
+      await waitRow(gl + 1);
+      await waitRow(sh + 1);
+      await waitMissing(gh + 1);
+      await waitQueue("Team Merge Requests", 2);
+      assert.equal(await evaluate(`!!${sq('select[aria-label="Work provider"]')}`), false);
+      assert.ok((await state()).calls.some(c => c.command === "gitlab_work_items" && c.args.section === "team" && c.args.labels.includes("fixture-team")));
+      await click(queueTab("Mentioned Me"), "mentioned queue");
+      await waitRow(gl + 901);
+      await waitRow(sh + 901);
+      await waitMissing(gl + 1);
+      await waitQueue("Mentioned Me", 2);
+      await click(queueTab("Todos"), "todos queue");
+      await until(() => evaluate('document.querySelectorAll("[role=listitem]").length===2 && document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")'), "two distinct host todos");
+      await waitQueue("Todos", 2);
+      const todoCalls = () => state().then(s => s.calls.filter(c => c.command === "gitlab_work_todo_done"));
+      assert.deepEqual(await todoCalls(), []);
+      await click(sq('[aria-label="Mark complete: Review git.example.invalid"]'), "complete exact host todo");
+      await until(() => evaluate('!document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")'), "only exact host todo removed");
+      await waitQueue("Todos", 1);
+      assert.deepEqual((await todoCalls()).map(c=>c.args), [{host:"git.example.invalid",id:"9007199254740993"}]);
+      await click(queueTab("My Merge Requests"), "return to unified mine");
+      await waitRow(gh + 1);
+      await waitRow(gl + 1);
+      await waitRow(sh + 1);
+      await waitQueue("My Merge Requests", "4+");
+      assert.equal((await state()).violation, undefined);
+      evidence("GE-MY-001", "actual-team-mentioned-todo-host-scopes-counts-exact-completion", variant);
       await select(sq('select[aria-label="Work provider"]'), "github");
       await click(
         sq('button[aria-label="Work results status"]'),

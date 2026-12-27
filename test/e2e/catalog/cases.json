@@ -575,17 +575,32 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-keyword-search.test.ts",
         "src/test/repo-list-worktrees.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-003/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-003/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -613,16 +628,31 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-list-worktrees.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-004/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-004/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -650,17 +680,32 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repo-list-worktrees.test.tsx",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-list-reopen-rows.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-005/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-005/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -742,7 +787,7 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "src/test/repo-identity-unmemoized.test.ts",
         "src/test/review-checkouts.test.ts",
@@ -752,10 +797,25 @@
         "src/test/review-mr-link-tabs.test.tsx",
         "src/test/mywork-existing-checkout.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-007/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-007/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -784,7 +844,7 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "src/test/commit-form-disclosure.test.tsx",
         "src/test/changes-context-menu.test.tsx",
@@ -815,11 +875,25 @@
           "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
           "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/native-macos-51994833981.json",
           "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
         }
       ],
-      "gaps": [
-        "Native Linux, Windows, macOS Intel admitted; contract and renderer E2E remain required."
-      ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -1531,7 +1605,10 @@
         "src/test/browser-mr-handoff.test.tsx",
         "src/test/repo-identity-unmemoized.test.ts",
         "test/e2e/mr-entry-browser/check.mjs",
-        "test/apple-review-browser/repo-forge/check.mjs"
+        "test/apple-review-browser/repo-forge/check.mjs",
+        "src/test/mr-notification-navigation.test.tsx",
+        "src/test/mywork-existing-checkout.test.tsx",
+        "src/test/pr-list-state-tabs.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1570,7 +1647,8 @@
         "src/test/review-nav-metadata.test.tsx",
         "src/test/review-branch-copy.test.tsx",
         "src/test/labels-popover.test.tsx",
-        "test/apple-review-browser/mr-metadata/check.mjs"
+        "test/apple-review-browser/mr-metadata/check.mjs",
+        "src/test/attachment-pr-view.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1970,7 +2048,10 @@
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/diff-mode-line-anchor.test.tsx",
         "src/test/diff-show-full-focus.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/hide-whitespace.test.tsx",
+        "src/test/view-preferences.test.tsx",
+        "src/test/diff-viewer-typechange.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2007,7 +2088,9 @@
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
         "src/test/all-files-context-menus.test.tsx",
-        "src/test/repository-workbench-redesign.test.tsx"
+        "src/test/repository-workbench-redesign.test.tsx",
+        "src/test/path-tree-changed-counts.test.ts",
+        "src/test/pr-files-tree.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2729,7 +2812,11 @@
       "candidate_evidence": [
         "src/test/agent-session-resume.test.ts",
         "src/test/agent-session-mcp.test.ts",
-        "test/apple-review-browser/chat-journey-check.mjs"
+        "test/apple-review-browser/chat-journey-check.mjs",
+        "src/test/mr-chat.test.tsx",
+        "src/test/mr-chat-copy.test.tsx",
+        "src/test/mr-chat-persistence.test.ts",
+        "src/test/mr-chat-recovery.test.ts"
       ],
       "verified_results": [],
       "gaps": [

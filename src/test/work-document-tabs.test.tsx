@@ -311,6 +311,49 @@ describe("fixed work tabs", () => {
     expect(tab("My works")).toHaveAttribute("aria-selected", "true");
   });
 
+  it("reuses the same MR document after switching queues and closes only its active identity", async () => {
+    const user = userEvent.setup();
+    openDocuments();
+    render(<WorkDocumentBar />);
+    await user.click(tab("My works"));
+    const originalIds = store().workDocuments.documents.map(documentId);
+    expect(originalIds).toEqual([documentId(FIRST), documentId(SECOND)]);
+    act(() =>
+      store().openPr({
+        kind: "remote",
+        ref: String(FIRST.number),
+        repoPath: FIRST.repoPath,
+        repoName: FIRST.repoName,
+        section: "conversation",
+        document: FIRST,
+      }),
+    );
+    expect(store().workDocuments.documents.map(documentId)).toEqual(
+      originalIds,
+    );
+    expect(
+      screen.getAllByRole("tab", { name: /First merge request/ }),
+    ).toHaveLength(1);
+    expect(tab(/First merge request/)).toHaveAttribute("aria-selected", "true");
+    expect(store().selectedPr).toEqual({ kind: "remote", id: "7" });
+    await user.click(
+      screen.getByRole("button", { name: "Close team/repo !7" }),
+    );
+    await waitFor(() =>
+      expect(tab(/Second merge request/)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(store().workDocuments.documents.map(documentId)).toEqual([
+      originalIds[1],
+    ]);
+    expect(store().selectedPr).toEqual({ kind: "remote", id: "8" });
+    expect(
+      screen.queryByRole("tab", { name: /First merge request/ }),
+    ).toBeNull();
+  });
+
   it.each([
     { repoTab: "changes" as const },
     { selectedPr: { kind: "remote" as const, id: "99" } },

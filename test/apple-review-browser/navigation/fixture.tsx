@@ -43,6 +43,11 @@ const workspace =
   scenario === "workspace" || scenario === "duplicate-workspace";
 const external = scenario === "cross-repo";
 const member = scenario === "member";
+const partial = scenario === "partial-references";
+const toolbar = scenario === "toolbar";
+let toolbarLock: string | null = null;
+let toolbarLockSequence = 0;
+const unavailableReference = "src/too-large-reference.ts";
 const main = workspace ? "apps/web/src/index.ts" : "src/main.ts";
 const math = "src/math.ts";
 const consumer = "src/consumer.ts";
@@ -257,6 +262,18 @@ installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
     record(command, args);
+    if (toolbar && command === "app_store_lock_acquire") {
+      if (args?.store !== "settings.json" || toolbarLock !== null)
+        throw Error("Unexpected synthetic toolbar lock acquire");
+      toolbarLock = "toolbar-settings-lock-" + ++toolbarLockSequence;
+      return toolbarLock as T;
+    }
+    if (toolbar && command === "app_store_lock_release") {
+      if (!toolbarLock || args?.id !== toolbarLock)
+        throw Error("Unexpected synthetic toolbar lock release");
+      toolbarLock = null;
+      return undefined as T;
+    }
     if (
       [
         "git_pr_snapshot_files",
@@ -276,7 +293,10 @@ installTransport({
       >;
       if (command === "git_pr_snapshot_files") {
         if (args.number !== identity.number) throw Error("Wrong MR listing");
-        return Object.keys(data).map((path) => ({
+        return [
+          ...Object.keys(data),
+          ...(partial ? [unavailableReference] : []),
+        ].map((path) => ({
           path,
           undecodable: false,
         })) as T;
@@ -298,6 +318,15 @@ installTransport({
           patch,
         } as T;
       }
+      // Listed but genuinely unavailable from the read boundary, not a
+      // fabricated UI state. All other exact snapshot bytes remain readable.
+      if (partial && args.filePath === unavailableReference)
+        return {
+          base64: null,
+          size: 20_000_001,
+          mime: null,
+          tooLarge: true,
+        } as T;
       if (
         typeof args.filePath !== "string" ||
         !Object.hasOwn(data, args.filePath)
@@ -443,6 +472,67 @@ if (external) {
       if (command === "plugin:store|entries") return [["settings", settings]];
       record(command, args as Record<string, unknown> | undefined);
       throw Error("Unexpected isolated cross-repo IPC command: " + command);
+    },
+    { shouldMockEvents: true },
+  );
+}
+if (toolbar) {
+  // Synthetic settings backend only. Observe exact committed settings at
+  // store save; do not mutate renderer state or intercept clipboard API.
+  const stores = new Map<
+    number,
+    { name: string; data: Record<string, unknown> }
+  >();
+  const committed: unknown[] = [];
+  mockWindows("main");
+  mockIPC(
+    (command, raw) => {
+      const args = (raw ?? {}) as Record<string, unknown>;
+      if (command === "plugin:store|load") {
+        const name = String(args.path);
+        if (
+          !/^(settings|pr-reviews|notifications|notification-overrides|analytics|pr-review-drafts|jira-links|repo-lens|mr-chat|agent-sessions)\.json$/.test(
+            name,
+          )
+        )
+          throw Error("Unexpected isolated toolbar store " + name);
+        const old = [...stores].find(([, s]) => s.name === name);
+        if (old) return old[0];
+        const rid = stores.size + 1;
+        stores.set(rid, {
+          name,
+          data: name === "settings.json" ? { settings } : {},
+        });
+        return rid;
+      }
+      if (command.startsWith("plugin:store|")) {
+        const store = stores.get(Number(args.rid));
+        if (!store) throw Error("Unknown synthetic store");
+        const key = String(args.key);
+        if (command === "plugin:store|get")
+          return [store.data[key] ?? null, Object.hasOwn(store.data, key)];
+        if (command === "plugin:store|entries")
+          return Object.entries(store.data);
+        if (command === "plugin:store|has")
+          return Object.hasOwn(store.data, key);
+        if (command === "plugin:store|reload") return;
+        if (
+          command === "plugin:store|set" &&
+          store.name === "settings.json" &&
+          key === "settings"
+        ) {
+          store.data[key] = args.value;
+          return;
+        }
+        if (command === "plugin:store|save" && store.name === "settings.json") {
+          committed.push(structuredClone(store.data.settings));
+          document.documentElement.dataset.navigationToolbarSettings =
+            JSON.stringify(committed);
+          return;
+        }
+      }
+      record(command, args);
+      throw Error("Unexpected isolated toolbar IPC command " + command);
     },
     { shouldMockEvents: true },
   );

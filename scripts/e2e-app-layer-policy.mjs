@@ -82,6 +82,62 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
       "a form Save carries the live zoom, not the seed-time one",
     ]),
   ]),
+  // Functional workspace contract only: real WorkDocumentBar + UI store
+  // deduplication, exact MR/repo state restoration, active/background close,
+  // Settings/Help/fixed tabs, a stale pending activation. Actual fit/paint
+  // and inactive surface semantics remain an unresolved renderer gate.
+  "GE-APP-004": Object.freeze([
+    ...titles("src/test/work-document-tabs.test.tsx", [
+      "opens once, keeps its entry on another work tab, and closes without changing the current view when inactive",
+      "opens once, survives switching tabs, participates in cycling and closes independently",
+      "leaves MR tabs open when switching between the chooser and My works",
+      "reuses the same MR document after switching queues and closes only its active identity",
+      "closes through the existing shortcut and restores the active MR",
+      "uses the normal leave guard for the close shortcut and returns to the active review",
+    ]),
+    ...titles("src/test/repository-document-tabs.test.tsx", [
+      "opens and reuses a closable tab for each chosen checkout",
+      "restores each repository tab's selections and navigation history",
+      "closes a background repository without moving the focused tab",
+      "closes active repository tabs through their ordered neighbors, then home",
+      "drops a pending repository activation after a newer navigation",
+    ]),
+  ]),
+  // Theme contracts cover all three families, persistence and follow-system
+  // preferences, GlassSelection's single semantic control layer, reduced
+  // motion and cancellation. No evidence of real per-page visual fidelity.
+  "GE-APP-007": Object.freeze([
+    ...titles("src/test/theme-preferences.test.ts", [
+      "lists ten light, ten independent white workspace and ten dark presets",
+      "shares Classic White surfaces and changes only first-group accent tokens",
+      "keeps every white-workspace surface neutral except the navigation tint",
+      "shares neutral dark workspace surfaces and retains every accent identity",
+      "changes only the chosen family and does not overwrite either on Follow system",
+      "follows the OS using each remembered palette on startup and on changes",
+      "restores a new white workspace and dark pair after restarting",
+    ]),
+    ...titles("src/test/glass-motion.test.tsx", [
+      "keeps a single decorative layer, real labels and focus; no duplicate controls",
+      "fades only the existing content node after navigation and cancels a superseded animation",
+      "does not animate routed content when reduced motion is requested",
+    ]),
+  ]),
+  // Localization and Help behavior/guide contents. Visual text clipping
+  // and actual zoomed Help layout remain renderer proof, not this layer.
+  "GE-APP-010": Object.freeze([
+    ...titles("src/test/app-language.test.tsx", [
+      "changes the mounted UI and lang only once the store commits",
+      "does not change the UI when the settings write fails",
+    ]),
+    ...titles("src/test/help-screen.test.tsx", [
+      "groups topics, searches article content and restores navigation when cleared",
+    ]),
+    ...titles("src/test/help-content.test.ts", [
+      "uses unique section IDs and current branding",
+      "makes current workflows independently discoverable",
+      "resolves shortcut and inline AI tokens in every section",
+    ]),
+  ]),
 });
 export function verifyAppLayerRendererCase(report, platform, id) {
   assert.equal(platform, "linux");

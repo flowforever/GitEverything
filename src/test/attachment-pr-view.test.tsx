@@ -1357,6 +1357,89 @@ describe("RemotePrView header disclosure", () => {
     }
   });
 
+  it("renders exact MR description author participants labels and formal approvals without confusing known failure and empty checks", async () => {
+    const user = (label: string) => ({
+      id: label,
+      label,
+      avatarUrl: "",
+      isBot: false,
+    });
+    vi.mocked(forgePrView).mockResolvedValue({
+      ...pr(),
+      body: "## Synthetic metadata overview",
+      author: "author.fixture",
+      headRefName: "feat/source-exact",
+      baseRefName: "release/target-exact",
+      assignees: [user("assignee.fixture")],
+      reviewers: [user("reviewer.fixture")],
+      labels: [{ id: "11", name: "fixture-review", color: "4061a0" }],
+      checks: [{ name: "Synthetic failing test", status: "failure" }],
+    });
+    vi.mocked(forgePrApprovals).mockResolvedValue({
+      viewerHasApproved: false,
+      approvedBy: ["reviewer.fixture"],
+      approvalsRequired: 2,
+      approvalsLeft: 1,
+      viewerRequestedChanges: false,
+    });
+    mount();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Synthetic metadata overview",
+      }),
+    ).toBeVisible();
+    expect(
+      document.querySelector(".review-workbench-nav-author"),
+    ).toHaveTextContent("author.fixture");
+    expect(screen.getAllByTitle("feat/source-exact")[0]).toBeVisible();
+    expect(screen.getAllByTitle("release/target-exact")[0]).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Assignees" })).getByText(
+        /assignee\.fixture/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Reviewers" })).getByText(
+        /reviewer\.fixture/,
+      ),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Labels" })).getByText(
+        "fixture-review",
+      ),
+    ).toBeVisible();
+    expect(await screen.findByText("1 of 2 approvals")).toBeVisible();
+    const pipeline = screen.getByRole("group", { name: "Pipeline Status" });
+    expect(within(pipeline).getByText(/1 failed/i)).toBeVisible();
+    expect(within(pipeline).queryByText("No checks")).toBeNull();
+    expect(within(pipeline).queryByText(/passed/i)).toBeNull();
+  });
+
+  it("discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty", async () => {
+    vi.mocked(forgePrView).mockResolvedValue({
+      ...pr(),
+      checks: [],
+      checksUnknown: true,
+      reviewersUnknown: true,
+    });
+    vi.mocked(forgePrApprovals).mockRejectedValueOnce(
+      new Error("synthetic approval read refused"),
+    );
+    mount();
+    await screen.findByRole("heading", { name: "Merge request seven" });
+    const pipeline = screen.getByRole("group", { name: "Pipeline Status" });
+    expect(within(pipeline).getByText("Unknown")).toBeVisible();
+    expect(within(pipeline).queryByText("No checks")).toBeNull();
+    expect(within(pipeline).queryByText(/passed/i)).toBeNull();
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    await waitFor(() =>
+      expect(approve).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(approve).not.toHaveAttribute("aria-pressed");
+    expect(screen.queryByText(/of .* approvals/)).toBeNull();
+    expect(screen.getByText(/Couldn't fully load review status/)).toBeVisible();
+  });
+
   it("opens checks from the standalone pipeline status row", async () => {
     vi.mocked(forgePrView).mockResolvedValue({
       ...pr(),

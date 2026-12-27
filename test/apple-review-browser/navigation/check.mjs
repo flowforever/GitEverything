@@ -1000,6 +1000,219 @@ try {
     "old-new-this-member-exact-class-declaration",
     "split/light/member",
   );
+  // A real unavailable tracked source must not be silently represented as
+  // complete reference coverage. Verify old and new exact revision/line
+  // results, an explicit partial result banner, an actual refused read at
+  // the boundary, and no guessed references to unavailable or namesake files.
+  await send("Page.navigate", {
+    url: fixture + "?theme=light&scenario=partial-references",
+  });
+  await until(
+    () =>
+      evaluate(
+        'document.body?.innerText.includes("result = local") && !!document.querySelector("td.diff-line-new-content")',
+      ),
+    "partial reference comparison",
+    30000,
+  );
+  for (const [side, sha, line, revision] of [
+    ["old", "b", 3, "Old side · bbbbbbbb"],
+    ["new", "a", 4, "New side · aaaaaaaa"],
+  ]) {
+    const point = await definitionPoint(side, "total", "result = local");
+    await mouse(point, 0, true);
+    await clickButton("Find References");
+    const groups = await until(
+      () =>
+        evaluate(
+          `(()=>{const p=document.querySelector('${refDrawer}');if(!p||!p.innerText.includes("Partial results · Some files or dependencies were not analyzed."))return null;return [...p.querySelectorAll("[role=group]")].map(g=>({name:g.getAttribute("aria-label"),paths:[...g.querySelectorAll("button")].map(b=>b.textContent.trim())}));})()`,
+        ),
+      "explicit partial reference result banner",
+      30000,
+    );
+    assert.ok(
+      groups.some(
+        (g) =>
+          g.name === "Changed files" && g.paths.includes("src/main.ts:" + line),
+      ),
+    );
+    assert.ok(
+      groups.some(
+        (g) =>
+          g.name === "Unchanged files" && g.paths.includes("src/consumer.ts:3"),
+      ),
+    );
+    assert.ok(
+      !groups.some((g) =>
+        g.paths.some(
+          (path) =>
+            path.includes("decoy.ts") ||
+            path.includes("too-large-reference.ts"),
+        ),
+      ),
+    );
+    await clickButton("src/consumer.ts:3");
+    await waitPreview(
+      refDrawer,
+      "src/consumer.ts",
+      3,
+      revision,
+      "export const newConsumer = total();",
+    );
+    const trace = await getTrace();
+    assertScope(trace);
+    for (const filePath of ["src/too-large-reference.ts", "src/consumer.ts"]) {
+      assert.ok(
+        snapshots(trace).some(
+          (r) =>
+            r.command === "git_pr_snapshot_file" &&
+            r.args.headSha === sha.repeat(40) &&
+            r.args.filePath === filePath,
+        ),
+        "actual exact snapshot read " + filePath,
+      );
+    }
+    await closePreview();
+    await until(
+      () => evaluate('!!document.querySelector("td.diff-line-new-content")'),
+      "back to unchanged original comparison",
+    );
+  }
+  assert.deepEqual(
+    (await getTrace()).filter((r) => !allowedReads.has(r.command)),
+    [],
+  );
+  evidence(
+    "GE-DIF-012",
+    "partial-unsupported-reference-old-new-exact-peek-no-guessed-target",
+    "split/light/partial-references",
+  );
+  // Actual toolbar operations on the same exact MR snapshot. Use headless
+  // Chromium's genuine isolated clipboard and exact synthetic settings writes.
+  await send("Page.navigate", {
+    url: fixture + "?theme=light&scenario=toolbar",
+  });
+  await until(
+    () =>
+      evaluate(
+        'document.body?.innerText.includes("result = local") && !!document.querySelector("td.diff-line-new-content")',
+      ),
+    "actual toolbar comparison",
+    30000,
+  );
+  await send("Browser.grantPermissions", {
+    origin: new URL(fixture).origin,
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+  });
+  const sentinel = "GE_NAVIGATION_SYNTHETIC_CLIPBOARD_SENTINEL";
+  assert.equal(
+    await evaluate(
+      `navigator.clipboard.writeText(${JSON.stringify(sentinel)}).then(()=>true)`,
+    ),
+    true,
+  );
+  assert.equal(await evaluate("navigator.clipboard.readText()"), sentinel);
+  await clickButton("Copy file path");
+  await until(
+    () => evaluate('navigator.clipboard.readText().then(t=>t==="src/main.ts")'),
+    "actual exact clipboard file path",
+  );
+  assert.equal(await evaluate("navigator.clipboard.readText()"), "src/main.ts");
+  const language = (title) =>
+    `[...document.querySelectorAll('button[title]')].find(b=>b.title===${JSON.stringify(title)})`;
+  await mouse(
+    await hitElement(
+      language("Syntax: TypeScript"),
+      "TypeScript syntax control",
+    ),
+  );
+  const input = await hitElement(
+    `document.querySelector('input[placeholder="Search languages…"]')`,
+    "actual syntax search",
+  );
+  await mouse(input);
+  await send("Input.insertText", { text: "javascript" });
+  await mouse(
+    await hitElement(
+      `[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="JavaScriptjavascript")`,
+      "exact JavaScript language item",
+    ),
+  );
+  await until(
+    () => evaluate(`!!(${language("Syntax: JavaScript")})`),
+    "actual JavaScript syntax selected",
+  );
+  const saved = () =>
+    evaluate(
+      'JSON.parse(document.documentElement.dataset.navigationToolbarSettings??"[]")',
+    );
+  await until(
+    async () => (await saved()).some((s) => s.syntaxMap.ts === "javascript"),
+    "exact persisted syntax preference",
+  );
+  await clickButton("Diff options");
+  const radio = (name) =>
+    `[...document.querySelectorAll('[role=radio]')].find(b=>b.labels?.[0]?.textContent.trim()===${JSON.stringify(name)}||document.getElementById(b.getAttribute("aria-labelledby"))?.textContent.trim()===${JSON.stringify(name)}||[...document.querySelectorAll("label")].some(l=>l.htmlFor===b.id&&l.textContent.trim()===${JSON.stringify(name)}))`;
+  await mouse(await hitElement(radio("Unified"), "actual Unified diff option"));
+  await until(
+    async () => (await saved()).some((s) => s.diffViewMode === "unified"),
+    "exact persisted Unified diff preference",
+  );
+  await until(
+    () =>
+      evaluate(
+        '!!document.querySelector("tr[data-line] [data-line-new-num]") && !document.querySelector("td.diff-line-new-content")',
+      ),
+    "actual Unified diff rows",
+  );
+  const active = await evaluate("document.body.innerText");
+  assert.ok(
+    active.includes("const local = 97;") &&
+      active.includes("const local = 17;"),
+  );
+  await until(
+    async () =>
+      (await getTrace()).filter((r) => r.command === "app_store_lock_release")
+        .length === 2,
+    "both exact settings lock releases",
+  );
+  const writes = await saved();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].syntaxMap.ts, "javascript");
+  assert.equal(writes[0].diffViewMode, "split");
+  assert.equal(writes[1].diffViewMode, "unified");
+  assert.deepEqual(writes[1], { ...writes[0], diffViewMode: "unified" });
+  const trace = await getTrace();
+  assertScope(trace);
+  assert.deepEqual(
+    trace.filter((r) => !allowedReads.has(r.command)),
+    [
+      { command: "app_store_lock_acquire", args: { store: "settings.json" } },
+      {
+        command: "app_store_lock_release",
+        args: { id: "toolbar-settings-lock-1" },
+      },
+      { command: "app_store_lock_acquire", args: { store: "settings.json" } },
+      {
+        command: "app_store_lock_release",
+        args: { id: "toolbar-settings-lock-2" },
+      },
+    ],
+  );
+  const currentIdentity = await evaluate(
+    `(()=>{const g=document.querySelector('[data-diff-file-path="src/main.ts"]');return [g?.dataset.diffBeforePath,g?.dataset.diffBeforeRevision,g?.dataset.diffAfterPath,g?.dataset.diffAfterRevision]})()`,
+  );
+  assert.deepEqual(currentIdentity, [
+    "src/main.ts",
+    "b".repeat(40),
+    "src/main.ts",
+    "a".repeat(40),
+  ]);
+  evidence(
+    "GE-DIF-014",
+    "actual-copy-path-syntax-options-exact-source-no-unintended-write",
+    "split/light/toolbar",
+  );
   console.log("Exact MR source navigation on the production renderer passed");
 } catch (error) {
   console.error(error);

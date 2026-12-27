@@ -12,7 +12,31 @@ def markers(checks, variants, case=CASE):
 
 
 SEMANTIC = "GE-DIF-011"
+REFERENCE = "GE-DIF-012"
+TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    TOOLBAR: {
+        "navigation": markers(
+            ("quick-open-unchanged-exact-file-line-and-back",
+             "mr-search-explicit-unchanged-head-and-file-history"),
+            ("split/light",), TOOLBAR,
+        ) | markers(
+            ("actual-copy-path-syntax-options-exact-source-no-unintended-write",),
+            ("split/light/toolbar",), TOOLBAR,
+        ),
+    },
+    REFERENCE: {
+        "navigation": markers(
+            ("reference-drawer-changed-unchanged-exact-peek-excludes-namesake",),
+            ("split/light",), REFERENCE,
+        ) | markers(
+            ("cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab",),
+            ("split/light/cross-repo",), REFERENCE,
+        ) | markers(
+            ("partial-unsupported-reference-old-new-exact-peek-no-guessed-target",),
+            ("split/light/partial-references",), REFERENCE,
+        ),
+    },
     SEMANTIC: {
         "navigation": markers(
             ("exact-token-ctrl-hover-no-snapshot-read-release",

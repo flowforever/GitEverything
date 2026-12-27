@@ -2,6 +2,7 @@
 // or rewrite the Stage/Unstage/Commit fixture. All tested interaction is native
 // pointer/keyboard, with observations through read-only WebDriver DOM queries.
 import assert from "node:assert/strict";
+import { openNativeDiffOptions } from "./e2e-native-diff-toolbar.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -305,7 +306,7 @@ export async function testNativeDiff({
     );
   const originallySplit = await splitRendered();
   if (!originallySplit) {
-    await sel('[data-flow-current="true"] button[aria-label^="Diff options"]');
+    await openNativeDiffOptions({ dom, until, sel, file: "a.txt" });
     await click("xpath", "//label[normalize-space(.)='Split']");
     await until(splitRendered, "actual split old/new renderer");
     key("Escape");
@@ -483,7 +484,7 @@ export async function testNativeDiff({
   );
 
   if (!originallySplit) {
-    await sel('[data-flow-current="true"] button[aria-label^="Diff options"]');
+    await openNativeDiffOptions({ dom, until, sel, file: "a.txt" });
     await click("xpath", "//label[normalize-space(.)='Unified']");
     await until(
       async () => !(await splitRendered()),

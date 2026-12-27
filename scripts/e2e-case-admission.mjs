@@ -48,6 +48,11 @@ import {
   verifyMrEntryRendererCase,
 } from "./e2e-mr-entry-layer-policy.mjs";
 
+import {
+  MR_METADATA_CONTRACT_POLICIES,
+  verifyMrMetadataContractCase,
+} from "./e2e-mr-metadata-contract-policy.mjs";
+
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
@@ -795,6 +800,10 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.level === "contract" &&
     Object.hasOwn(WORK_CONTRACT_POLICIES, c.id);
 
+  const mrMetadataContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(MR_METADATA_CONTRACT_POLICIES, c.id);
   const mrEntryRenderer =
     result.platform === "linux" &&
     result.level === "renderer-e2e" &&
@@ -918,6 +927,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   assert.ok(
     workRenderer ||
       workContract ||
+      mrMetadataContract ||
       mrEntryRenderer ||
       appLayerRenderer ||
       appLayerContract ||
@@ -960,7 +970,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.evidence_file,
     nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-007|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1045,7 +1055,8 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
     else verifyWorkContractCase(report, result.platform, c.id);
     if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
-  } else if (mrEntryRenderer) verifyMrEntryRendererCase(report, result.platform, c.id);
+  } else if (mrMetadataContract) verifyMrMetadataContractCase(report, result.platform, c.id);
+  else if (mrEntryRenderer) verifyMrEntryRendererCase(report, result.platform, c.id);
   else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
   else if (appLayerContract) verifyAppLayerContractCase(report, result.platform, c.id);
   else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);

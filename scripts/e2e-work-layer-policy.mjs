@@ -10,6 +10,7 @@ const rows = (id, suite, names, vs = variants) =>
   );
 const myworkIdentity = rows("GE-MY-001", "mywork", [
   "actual-provider-host-iid-independence-and-group-collapse",
+  "actual-team-mentioned-todo-host-scopes-counts-exact-completion",
   "actual-settings-opt-out-preserved-across-reload-no-github-requests",
 ]);
 const myworkPagination = rows("GE-MY-002", "mywork", [
@@ -17,6 +18,16 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  // Existing product provides GitHub in My only; other queues are GitLab
+  // account-wide. Verify their actual scope/counts/status rather than invent
+  // unsupported Github Team/Mentioned/Todo behavior. The desktop geometry
+  // markers ensure list consistency across all three layouts.
+  "GE-MY-001": [
+    ...myworkIdentity,
+    ...myworkPagination,
+    ...rows("GE-MY-001", "desktop", ["mentioned-mine-list-geometry-and-collapse"],
+      ["vertical/light", "compact/light", "horizontal/light", "vertical/dark", "compact/dark", "horizontal/dark"]),
+  ],
   "GE-MY-002": [...myworkIdentity, ...myworkPagination],
   // Status transitions are already in the pagination journey. The additional
   // production TabPanel journey proves filter/queue retention across Settings.

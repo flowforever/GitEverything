@@ -30,10 +30,12 @@ const reportFor = (id) => ({
   })),
 });
 
-test("policies name only demonstrably covered renderer and Quick Run contract layers; incomplete/native cases stay closed", () => {
+test("policies name only demonstrably covered renderer and reviewed contract layers; incomplete/native cases stay closed", () => {
   assert.deepEqual(Object.keys(AI_INTEGRATION_RENDERER_POLICIES), completeIds);
   assert.deepEqual(Object.keys(AI_INTEGRATION_CONTRACT_POLICIES), [
     "GE-AI-001",
+    "GE-AI-006",
+    "GE-INT-001",
   ]);
   for (const id of [
     "GE-AI-003",
@@ -189,78 +191,86 @@ test("current Review reload is a required prerequisite but not AI-003 admission"
   );
 });
 
-test("AI Quick Run exact contract requires every fixed named assertion and rejects counterfeit success", () => {
-  const id = "GE-AI-001";
-  const expected = AI_INTEGRATION_CONTRACT_POLICIES[id];
-  const report = {
-    platform: "linux",
-    profile: "all-contract",
-    outcome: "passed",
-    exitCode: 0,
-    reportSha256: "a".repeat(64),
-    actualTests: { total: 4, passed: 4, failed: 0, pending: 0 },
-    cases: [
-      {
-        id,
-        level: "contract",
-        platform: "linux",
-        coverage: "partial-subchecks",
-        result: "subchecks-passed",
-        assertions: expected.map(([path, title]) => ({
-          path,
-          title,
-          status: "passed",
-          fullName: "review Quick Run " + title,
-        })),
+test("AI and Jira exact contracts require every fixed named assertion and reject counterfeit success", () => {
+  for (const id of Object.keys(AI_INTEGRATION_CONTRACT_POLICIES)) {
+    const expected = AI_INTEGRATION_CONTRACT_POLICIES[id];
+    const report = {
+      platform: "linux",
+      profile: "all-contract",
+      outcome: "passed",
+      exitCode: 0,
+      reportSha256: "a".repeat(64),
+      actualTests: {
+        total: expected.length,
+        passed: expected.length,
+        failed: 0,
+        pending: 0,
       },
-    ],
-  };
-  assert.equal(verifyAiIntegrationContractCase(report, "linux", id), true);
-  assert.throws(() => verifyAiIntegrationContractCase(report, "windows", id));
-  for (const unsupported of [
-    "GE-AG-005",
-    "GE-AI-003",
-    "__proto__",
-    "constructor",
-  ])
-    assert.throws(() =>
-      verifyAiIntegrationContractCase(report, "linux", unsupported),
-    );
-  for (let i = 0; i < expected.length; i++) {
-    for (const mutate of [
-      (r) => r.cases[0].assertions.splice(i, 1),
-      (r) => r.cases[0].assertions.push(r.cases[0].assertions[i]),
-      (r) => (r.cases[0].assertions[i].path += "fake"),
-      (r) => (r.cases[0].assertions[i].title += "fake"),
-      (r) => (r.cases[0].assertions[i].status = "skipped"),
-      (r) => (r.cases[0].assertions[i].fullName = "unrelated"),
-      (r) => (r.cases[0].coverage = "complete"),
-      (r) => (r.actualTests.failed = 1),
-      (r) => (r.actualTests.pending = 1),
-      (r) => (r.reportSha256 = "fake"),
-      (r) => (r.outcome = "failed"),
-      (r) => r.cases.push(r.cases[0]),
-    ]) {
-      const bad = structuredClone(report);
-      mutate(bad);
-      assert.throws(() => verifyAiIntegrationContractCase(bad, "linux", id));
+      cases: [
+        {
+          id,
+          level: "contract",
+          platform: "linux",
+          coverage: "partial-subchecks",
+          result: "subchecks-passed",
+          assertions: expected.map(([path, title]) => ({
+            path,
+            title,
+            status: "passed",
+            fullName: "review Quick Run " + title,
+          })),
+        },
+      ],
+    };
+    assert.equal(verifyAiIntegrationContractCase(report, "linux", id), true);
+    assert.throws(() => verifyAiIntegrationContractCase(report, "windows", id));
+    for (const unsupported of [
+      "GE-AG-005",
+      "GE-AI-003",
+      "__proto__",
+      "constructor",
+    ])
+      assert.throws(() =>
+        verifyAiIntegrationContractCase(report, "linux", unsupported),
+      );
+    for (let i = 0; i < expected.length; i++) {
+      for (const mutate of [
+        (r) => r.cases[0].assertions.splice(i, 1),
+        (r) => r.cases[0].assertions.push(r.cases[0].assertions[i]),
+        (r) => (r.cases[0].assertions[i].path += "fake"),
+        (r) => (r.cases[0].assertions[i].title += "fake"),
+        (r) => (r.cases[0].assertions[i].status = "skipped"),
+        (r) => (r.cases[0].assertions[i].fullName = "unrelated"),
+        (r) => (r.cases[0].coverage = "complete"),
+        (r) => (r.actualTests.failed = 1),
+        (r) => (r.actualTests.pending = 1),
+        (r) => (r.reportSha256 = "fake"),
+        (r) => (r.outcome = "failed"),
+        (r) => r.cases.push(r.cases[0]),
+      ]) {
+        const bad = structuredClone(report);
+        mutate(bad);
+        assert.throws(() => verifyAiIntegrationContractCase(bad, "linux", id));
+      }
     }
   }
 });
-test("catalog keeps all four fixed Quick Run assertions as named partial subchecks", () => {
+test("catalog keeps all fixed contract assertions as named partial subchecks", () => {
   const registry = JSON.parse(
     readFileSync(
       new URL("../test/e2e/catalog/assertions.json", import.meta.url),
       "utf8",
     ),
   );
-  const actual = registry.cases.filter((c) => c.id === "GE-AI-001");
-  assert.equal(actual.length, 1);
-  assert.equal(actual[0].coverage, "partial-subchecks");
-  assert.equal(actual[0].level, "contract");
-  assert.equal(actual[0].platform, "linux");
-  assert.deepEqual(
-    actual[0].assertions.map((a) => [a.path, a.title]),
-    AI_INTEGRATION_CONTRACT_POLICIES["GE-AI-001"],
-  );
+  for (const id of Object.keys(AI_INTEGRATION_CONTRACT_POLICIES)) {
+    const actual = registry.cases.filter((c) => c.id === id);
+    assert.equal(actual.length, 1);
+    assert.equal(actual[0].coverage, "partial-subchecks");
+    assert.equal(actual[0].level, "contract");
+    assert.equal(actual[0].platform, "linux");
+    assert.deepEqual(
+      actual[0].assertions.map((a) => [a.path, a.title]),
+      AI_INTEGRATION_CONTRACT_POLICIES[id],
+    );
+  }
 });

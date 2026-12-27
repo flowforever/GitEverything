@@ -62,5 +62,43 @@ class DiffRendererPolicyTest(unittest.TestCase):
                 P.verify_diff_renderer_case(bad,"linux",P.SEMANTIC)
 
 
+    def test_reference_renderer_complete_and_fail_closed(self):
+        report=self.report(P.REFERENCE)
+        self.assertEqual(len(report["checks"]),3)
+        P.verify_diff_renderer_case(report,"linux",P.REFERENCE)
+        for row in report["checks"]:
+            missing=self.report(P.REFERENCE)
+            missing["checks"].remove(row)
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.REFERENCE)
+            missing["checks"].append(copy.deepcopy(missing["checks"][0]))
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.REFERENCE)
+        for key,value in [("suite","preferences"),("variant","split/dark"),("result","skipped")]:
+            bad=self.report(P.REFERENCE)
+            bad["checks"][0][key]=value
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(bad,"linux",P.REFERENCE)
+
+
+    def test_toolbar_renderer_complete_and_fail_closed(self):
+        report=self.report(P.TOOLBAR)
+        self.assertEqual(len(report["checks"]),3)
+        P.verify_diff_renderer_case(report,"linux",P.TOOLBAR)
+        for row in report["checks"]:
+            missing=self.report(P.TOOLBAR)
+            missing["checks"].remove(row)
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.TOOLBAR)
+            missing["checks"].append(copy.deepcopy(missing["checks"][0]))
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.TOOLBAR)
+        for key,value in [("suite","preferences"),("variant","split/dark"),("result","skipped")]:
+            bad=self.report(P.TOOLBAR)
+            bad["checks"][0][key]=value
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(bad,"linux",P.TOOLBAR)
+
+
 if __name__ == "__main__":
     unittest.main()
