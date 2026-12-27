@@ -107,6 +107,11 @@ test("accepts only exact owned-window proof in actual hosted 1x zero-outer WK vi
     { x: 200 }, { y: 1304 }, { globalInputPosted: true },
     { existingGrant: false }, { windowX: NaN }, { pid: 124 },
   ]) assert.equal(exactMacHelperProof({...p, ...bad}, v, 123, "move-posted"), false);
+  const observed={...p,coordinateMode:"owned-window-relative-zero-outer-observed-32",windowHeight:800};
+  assert.equal(exactMacHelperProof(observed,v,123,"move-posted"),true);
+  for(const invalid of [{windowHeight:799},{windowWidth:1279},{y:296},{coordinateMode:"owned-window-relative-zero-outer"}])
+    assert.equal(exactMacHelperProof({...observed,...invalid},v,123,"move-posted"),false);
+  assert.equal(exactMacHelperProof(observed,{...v,innerHeight:767},123,"move-posted"),false);
   for (const bad of [{ outerHeight: 768 }, { devicePixelRatio: 2 }])
     assert.equal(exactMacHelperProof(p, {...v, ...bad}, 123, "move-posted"), false);
 });
@@ -122,7 +127,7 @@ test("native source checks pre-existing grant and exact owned front window twice
   assert.match(swift, /equalCoordinate\(rect.minX, v.screenX\)/);
   assert.match(swift, /v.outerWidth == 0 && v.outerHeight == 0 && v.devicePixelRatio == 1/);
   assert.match(swift, /owned.count == 1, let rect = boundsFor\(owned\[0\]\)/);
-  assert.match(swift, /equalCoordinate\(rect.width,v.innerWidth\), equalCoordinate\(rect.height,v.innerHeight\)/);
+  assert.match(swift, /equalCoordinate\(rect.width,v.innerWidth\), relativeHeight\(rect\)/);
   assert.match(swift, /point = CGPoint\(x: rect.minX \+ v.x, y: rect.minY \+ v.y\)/);
   assert.match(swift, /let initial = verifyTarget\(\)/);
   assert.match(swift, /readLine\(\)/);

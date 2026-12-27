@@ -210,6 +210,18 @@ export async function settledEdgeState(observe,{timeoutMs=6000,sampleMs=120,stab
   } while(Date.now()<expires);
   throw new Error("native Diff geometry did not settle before wheel preparation");
 }
+// One closed shared vocabulary for the writer and the actual bounded
+// approach loop. R76's native callback rejected the new numbered approach
+// label before writing the trusted-wheel evidence; never broaden to arbitrary
+// filename strings or allow overwrite of an earlier observation.
+const NATIVE_EDGE_TRACE_LABELS=new Set([
+  ...Array.from({length:5},(_,index)=>"approach-bottom-"+(index+1)),
+  "fling","short-release","next","reverse","previous"
+]);
+export function nativeEdgeTraceLabel(label) {
+  assert.ok(NATIVE_EDGE_TRACE_LABELS.has(label),"invalid native edge trace label");
+  return label;
+}
 const ticks=(dy,n,pause=20)=>Array.from({length:n},()=>({dy,pause}));
 export async function runNativeMrEdge({
   api,dom,click,guard,until,screenshot,record,comparison,journal,observeTrace=()=>{},
@@ -249,6 +261,7 @@ export async function runNativeMrEdge({
   const first=EDGE_MR.paths[0],next=EDGE_MR.paths[1];
   await until(async()=>{const s=await state();return s.path===first&&s.max>200&&s.hit;},"exact first synthetic MR file");
   async function wheels(label,points,from,settle=450){
+    nativeEdgeTraceLabel(label);
     await invariant();const s=await sane(from);
     const x=Math.floor(s.rect[0]+s.rect[2]/2),y=Math.floor(s.rect[1]+s.rect[3]/2);
     const nonce="edge-"+String(Date.now())+"-"+String(Math.random());

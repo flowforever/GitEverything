@@ -16,7 +16,7 @@ import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
 import {runNativeClipboardJourney} from './e2e-native-forge-clipboard-journey.mjs';
-import {runNativeMrEdge,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
+import {runNativeMrEdge,nativeEdgeTraceLabel,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
 import {prepareNativeMrChatFixture,runNativeMrChatJourney} from './e2e-native-mr-chat-journey.mjs';
 import {runNativeMrDetach} from './e2e-native-forge-mr-detach.mjs';
 import {runNativeQueuesJourney} from './e2e-native-forge-queues-journey.mjs';
@@ -216,7 +216,7 @@ async function main(){
   }
   if(journey==='issues'){
     const compareBefore=comparison.snapshot();
-    const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
+    const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75',value);};
     report.checks=await runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal:()=>fixture.journal().slice(start)});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     for(const [method,route] of [['GET','/api/v4/projects/team%2Fproject/issues/2'],['POST','/api/v4/projects/team%2Fproject/issues']])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method===method&&r.path===route),'missing actual app-owned exact Issue route '+route);
@@ -276,7 +276,7 @@ async function main(){
     };
     await runNativeMrEdge({api,dom,click,guard,until,screenshot:name=>screenshot(name+'.png'),
       record:(caseId,name,details)=>report.checks.push({caseId,name,details,result:'passed'}),comparison,journal:()=>fixture.journal().slice(start),
-      observeTrace:trace=>{assert.ok(['approach-bottom','fling','short-release','next','reverse','previous'].includes(trace.label));writeFileSync(path.join(out,'native-mr-edge-trace-'+trace.label+'.json'),JSON.stringify(trace,null,2)+'\n',{flag:'wx',mode:0o600});}});
+      observeTrace:trace=>{const label=nativeEdgeTraceLabel(trace.label);writeFileSync(path.join(out,'native-mr-edge-trace-'+label+'.json'),JSON.stringify(trace,null,2)+'\n',{flag:'wx',mode:0o600});}});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/4/changes'));
     assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
@@ -298,7 +298,7 @@ async function main(){
   }
   if(journey==='mr'){
     const compareBefore=comparison.snapshot();
-    const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
+    const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75',value);};
     report.checks=await runNativeMrJourney({dom,click,typeText,until,screenshot,root,comparison,journal:()=>fixture.journal().slice(start)});
     report.appRequests=fixture.journal().slice(start);
     report.cliProcessTraces=traces.filter(r=>r.processes.length>0);

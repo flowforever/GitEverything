@@ -13,6 +13,9 @@ export function exactDetachedSurface(s,detached){
  return s?.focused===true&&s?.title===true&&s?.branch===true&&s?.draft===DRAFT&&s?.dock===(detached?1:0)&&s?.tabs===(detached?0:1);
 }
 function xd(...args){const r=spawnSync('/usr/bin/xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0);return r.stdout.trim();}
+export function exactNewForeground(main,current,title){
+ return current?.pid===main.pid&&typeof current.win==='string'&&/^\d+$/.test(current.win)&&current.win!==main.win&&title==='Synthetic change 4';
+}
 export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
  const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock='button[aria-label="Move to Main Window"]';
@@ -33,12 +36,16 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
  const second=await until(async()=>newExactHandle(handles,await api('GET','/window/handles')),'actual unique detached MR window handle');
  await api('POST','/window',{handle:second});
- const detached=foreground();assert.equal(detached.pid,mainWindow.pid);assert.notEqual(detached.win,mainWindow.win);
- assert.equal(xd('getwindowname',detached.win),'Synthetic change 4');
+ const detached=await until(async()=>{
+   const current=foreground();
+   if(!exactNewForeground(mainWindow,current,xd('getwindowname',current.win)))return null;
+   return await exactDetachedSurface(await surface(),true)?current:null;
+ },'actual detached MR distinct same-process focused window with exact loaded private draft');
+ assert.notEqual(detached.win,mainWindow.win);assert.equal(detached.pid,mainWindow.pid);
  await until(async()=>exactDetachedSurface(await surface(),true),'actual detached MR exact private draft');
  await screenshot('native-mr-detached.png');assert.deepEqual(comparison.snapshot(),before);
  await click('css selector',dock);await until(async()=>JSON.stringify(await api('GET','/window/handles'))===JSON.stringify(handles),'detached MR native handle closed');
- await api('POST','/window',{handle:main});assert.deepEqual(foreground(),mainWindow);
+ await api('POST','/window',{handle:main});await until(()=>{const current=foreground();return current.win===mainWindow.win&&current.pid===mainWindow.pid;},'actual original native main foreground restored');assert.deepEqual(foreground(),mainWindow);
  await until(async()=>exactDetachedSurface(await surface(),false),'restored one exact main MR tab private draft');
  await click('xpath',nav('Changes'));await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',['[role="treeitem"][data-path="fixture.txt"]']),'restored actual exact file path');
  await click('css selector','[role="treeitem"][data-path="fixture.txt"]');

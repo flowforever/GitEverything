@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID} from './e2e-native-forge-mr-journey.mjs';
+import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText} from './e2e-native-forge-mr-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {GL} from './e2e-native-forge-fixture.mjs';
 test('real fixture Git base/head and private seed point only to exact matching checkout, never seed outcome',()=>{
@@ -41,4 +41,17 @@ test('MR candidate requires exact writes and markers, refuses missing or wrong i
  }
  assert.throws(()=>exactMrMutationProof(journal,checks.slice(1),git,git));
  assert.throws(()=>exactMrMutationProof(journal,checks,git,[{...git[0],file:'changed'}]));
+});
+
+test('native text guard refuses truncated, unfocused or ambiguous input before action',async()=>{
+ const calls=[];let good=true;
+ const deps={
+   click:async(using,selector)=>calls.push([using,selector]),
+   typeText:async(value)=>calls.push(value),
+   until:async(fn)=>{assert.equal(await fn(),true)},
+   dom:async(source,args)=>{assert.match(source,/document\.activeElement===ns\[0\]/);assert.match(source,/ns\.length===1/);assert.match(source,/value===arguments\[1\]/);assert.deepEqual(args,['textarea','Synthetic signed review note']);return good;}
+ };
+ await replaceExactNativeText(deps,'textarea','Synthetic signed review note');
+ assert.deepEqual(calls,[['css selector','textarea'],'Synthetic signed review note']);
+ good=false;await assert.rejects(replaceExactNativeText(deps,'textarea','Synthetic signed review note'));
 });

@@ -18,7 +18,9 @@ assert os.environ.get("GE_NATIVE_NETWORK_ISOLATED")=="1" and SCENARIO in ("repo-
 assert os.environ.get("HOME")==str(ROOT/"home") and os.environ.get("DISPLAY")
 BIN=pathlib.Path(os.environ["GE_NATIVE_BIN"]).resolve(strict=True)
 assert ROOT in BIN.parents
-TARGET=ROOT/"home"/("FixtureScanParent" if SCENARIO=="repo-auto-scan" else "FixtureIdentityParent")
+# Both independent jobs use the same proven, unambiguous OCR folder label;
+# their private roots and repository identities remain entirely separate.
+TARGET=ROOT/"home"/"FixtureScanParent"
 assert TARGET.resolve(strict=True)==TARGET and TARGET.is_dir()
 TITLE="Choose a folder to scan for Git repositories"
 MODE=os.environ.get("GE_NATIVE_SCAN_PICKER_MODE")

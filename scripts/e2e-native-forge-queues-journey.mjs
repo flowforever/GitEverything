@@ -24,7 +24,7 @@ export function verifyQueueEvidence(checks,journal){
   }
   assert.ok(journal.some(r=>r.host===host&&r.queue?.state==='opened'&&r.queue.role==='author'&&r.queue.page>=2&&r.status===200),'missing genuine subsequent authored provider page '+host);
  }
- assert.ok(journal.some(r=>r.host===GL&&r.queue?.label==='Synthetic'&&r.status===200),'missing genuine Team labeled provider request');
+ assert.ok(journal.some(r=>r.host===GL&&r.queue?.label==='TeamFixture'&&r.status===200),'missing genuine Team labeled provider request');
  assert.ok(journal.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
 }
 export async function runNativeQueuesJourney({dom,click,typeText,until,screenshot,journal}){

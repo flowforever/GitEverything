@@ -2,11 +2,23 @@
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') { throw 'Hosted Windows CI only' }
 if (!$env:RUNNER_TEMP -or !$env:GE_E2E_OUTPUT_DIR) { throw 'Missing runner directories' }
+$diagnosticToken=$null
+if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') {
+  . ./scripts/e2e-native-windows-diagnostic-owner.ps1
+  $diagnosticToken=Enter-HostedDiagnosticOwner
+}
+try {
 $env:GE_NATIVE_DIR = Join-Path $env:RUNNER_TEMP ('ge-native-e2e-' + [Guid]::NewGuid().ToString('n'))
 $env:GE_NATIVE_REPO = Join-Path $env:GE_NATIVE_DIR 'home\FixtureCheckout'
 $env:GE_NATIVE_BIN = Join-Path $env:GE_NATIVE_DIR 'gitdesktop.exe'
 $env:GE_NATIVE_PROFILE = Join-Path $env:GE_NATIVE_DIR 'profile'
+if ($null -ne $diagnosticToken) {
+  New-HostedDiagnosticPrivateRoot $env:GE_NATIVE_DIR $diagnosticToken
+}
 New-Item -ItemType Directory -Force -Path $env:GE_E2E_OUTPUT_DIR,$env:GE_NATIVE_REPO,$env:GE_NATIVE_PROFILE | Out-Null
+if ($null -ne $diagnosticToken) {
+  @{scope='disposable diagnostics process token default owner; no privileges or existing ACL changed';sid=$diagnosticToken.sid;originalDefaultOwner=$diagnosticToken.previous;currentDefaultOwner=$diagnosticToken.sid;pid=$PID;privateRoot=$env:GE_NATIVE_DIR}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR 'diagnostic-owner-setup.json') -Encoding utf8NoBOM
+}
 $app=$null
 $reuse=$env:GE_WIN_NATIVE_BUILD_ONCE -ceq "true"
 $startedAt=Get-Date
@@ -124,4 +136,7 @@ try {
   } else {
   Remove-Item -LiteralPath $env:GE_NATIVE_DIR -Recurse -Force -ErrorAction SilentlyContinue
   }
+}
+} finally {
+  if ($null -ne $diagnosticToken) {Restore-HostedDiagnosticOwner $diagnosticToken}
 }

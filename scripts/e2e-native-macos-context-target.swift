@@ -68,6 +68,14 @@ func owner(_ item: [String: Any]) -> Int32? {
     (item[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
 }
 func equalCoordinate(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
+// #76 actual 1x embedded WK viewport 1280x768, screenshot/native window
+// 1280x800 and exact conflict row at viewport y224 (no origin offset).
+// Only permit this single observed surplus geometry for a non-click move.
+// Caller must independently prove trusted exact DOM x/y and row before click.
+func relativeHeight(_ rect: CGRect) -> Bool {
+    equalCoordinate(rect.height,v.innerHeight) ||
+      (v.innerWidth == 1280 && v.innerHeight == 768 && rect.width == 1280 && rect.height == 800)
+}
 func verifyTarget() -> Target {
     // This is the very same process that will post; no inference from the
     // separate successful read-only grant diagnostic.
@@ -89,7 +97,7 @@ func verifyTarget() -> Target {
         // size can provide its origin. Later trusted row movement is still
         // mandatory before a click, independently on the actual WebView.
         guard owned.count == 1, let rect = boundsFor(owned[0]),
-              equalCoordinate(rect.width,v.innerWidth), equalCoordinate(rect.height,v.innerHeight),
+              equalCoordinate(rect.width,v.innerWidth), relativeHeight(rect),
               rect.minX.isFinite && rect.minY.isFinite
         else {
             // Only dimensions of the exact already-verified fixture PID;
@@ -110,7 +118,7 @@ func verifyTarget() -> Target {
     require(matches.count == 1, "ambiguous owning window")
     if missingOuterGeometry {
         require(owned.count == 1 && boundsFor(owned[0]) == rect &&
-                equalCoordinate(rect.width,v.innerWidth) && equalCoordinate(rect.height,v.innerHeight) &&
+                equalCoordinate(rect.width,v.innerWidth) && relativeHeight(rect) &&
                 equalCoordinate(point.x, rect.minX + v.x) && equalCoordinate(point.y, rect.minY + v.y),
                 "Owned window relative viewport geometry changed")
     } else {
@@ -130,7 +138,7 @@ func event(_ type: CGEventType, _ button: CGMouseButton, _ target: Target) -> CG
 let initial = verifyTarget()
 func proof(_ phase: String, _ target: Target) -> [String: Any] {
     ["phase":phase,"existingGrant":true,"pid":Int(pid),"windowID":target.id,
-     "coordinateMode":missingOuterGeometry ? "owned-window-relative-zero-outer" : "dom-global-exact",
+     "coordinateMode":missingOuterGeometry ? (equalCoordinate(target.bounds.height,v.innerHeight) ? "owned-window-relative-zero-outer" : "owned-window-relative-zero-outer-observed-32") : "dom-global-exact",
      "x":target.point.x,"y":target.point.y,"windowX":target.bounds.minX,"windowY":target.bounds.minY,
      "windowWidth":target.bounds.width,"windowHeight":target.bounds.height,
      "accessRequested":false,"permissionsChanged":false,"globalInputPosted":false]

@@ -31,7 +31,7 @@ export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=f
  const dir=path.join(root,'data','io.github.flowforever.giteverything.e2e');
  assert.equal(realpathSync(path.dirname(dir)),path.dirname(dir));
  mkdirSync(dir,{mode:0o700});
- writeFileSync(path.join(dir,'settings.json'),JSON.stringify({settings:{recentRepos:knownRepos,theme:'light',uiLanguage:'en',autoFetch:false,openClipboardMergeRequests:clipboard,...(teamLabels?{myWorkTeamLabels:["Synthetic"]}:{}),analyticsEnabled:false,recordReplay:false,seenAnalyticsNotice:true}}),{mode:0o600,flag:'wx'});
+ writeFileSync(path.join(dir,'settings.json'),JSON.stringify({settings:{recentRepos:knownRepos,theme:'light',uiLanguage:'en',autoFetch:false,openClipboardMergeRequests:clipboard,...(teamLabels?{myWorkTeamLabels:["TeamFixture"]}:{}),analyticsEnabled:false,recordReplay:false,seenAnalyticsNotice:true}}),{mode:0o600,flag:'wx'});
 }
 export function exactMrMutationProof(journal,checks,before,after){
  assert.deepEqual(checks.map(x=>x.name),MR_MARKERS);
@@ -77,6 +77,11 @@ export async function openNativePrivateComment({dom,click,until}){
  await until(visible,'actual expanded private comment composer');
  return editor;
 }
+export async function replaceExactNativeText({dom,click,typeText,until},selector,value){
+ await click('css selector',selector);
+ await typeText(value);
+ await until(()=>dom('const ns=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));return ns.length===1&&document.activeElement===ns[0]&&ns[0].value===arguments[1];',[selector,value]),'exact focused native draft bytes before action');
+}
 export async function runNativeMrJourney({dom,click,typeText,until,screenshot,root,comparison,journal}){
  const checks=[],before=comparison.snapshot();
  const record=async(i,details={})=>{await screenshot('forge-mr-'+(i+1)+'.png');checks.push({name:MR_MARKERS[i],result:'passed',...details});};
@@ -99,7 +104,7 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
  assert.equal(gitAfterRead[1].status,'MM fixture.txt\n');assert.equal(gitAfterRead[1].head,comparison.head);
  await record(3,{linked:comparison.linked,stagedIndex:gitAfterRead[1].index,localBytes:gitAfterRead[1].file});
  await click('xpath',section('Conversation'));
- await click('css selector',await openNativePrivateComment({dom,click,until}));await typeText('Synthetic signed review note');
+ await replaceExactNativeText({dom,click,typeText,until},await openNativePrivateComment({dom,click,until}),'Synthetic signed review note');
  assert.deepEqual(writes(),[],'private typing performed a provider write');
  await until(()=>btnVisible('Comment'),'explicit Comment enabled');
  await click('xpath',button('Comment'));
@@ -111,10 +116,10 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
    await click('xpath','//*[@role="menuitem" and normalize-space(.)="Edit"]');
    await until(()=>visible('[aria-label="Edit comment"]'),'actual own editable comment');
  };
- await editNote();await click('css selector','[aria-label="Edit comment"]');await typeText('Synthetic cancelled edit');
+ await editNote();await replaceExactNativeText({dom,click,typeText,until},'[aria-label="Edit comment"]','Synthetic cancelled edit');
  await click('xpath',button('Cancel'));assert.equal(writes().length,1);
  await until(()=>text('Synthetic signed review note'),'original own note preserved');
- await editNote();await click('css selector','[aria-label="Edit comment"]');await typeText('Synthetic signed review note edited');
+ await editNote();await replaceExactNativeText({dom,click,typeText,until},'[aria-label="Edit comment"]','Synthetic signed review note edited');
  await click('xpath',button('Save'));
  await until(()=>writes().some(r=>r.mutation==='note-edit'&&r.status===200&&r.target===9001),'actual exact own note edit acknowledgement');
  await until(()=>text('Synthetic signed review note edited'),'actual edited own note visible');

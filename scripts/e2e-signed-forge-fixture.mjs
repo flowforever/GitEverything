@@ -157,7 +157,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
         if(host===GL&&url.pathname==='/api/v4/merge_requests'){
           const state=url.searchParams.get('state')??'opened',scope=url.searchParams.get('scope')??'all',page=url.searchParams.get('page')??'1';
           if(['opened','merged','closed','all'].includes(state)&&['all','created_by_me','assigned_to_me'].includes(scope)&&/^\d{1,3}$/.test(page)){
-            entry.queue={state,role:url.searchParams.get('reviewer_username')===account?'reviewer':scope==='created_by_me'?'author':scope==='assigned_to_me'?'assignee':'all',page:Number(page),label:url.searchParams.get('labels')==='Synthetic'?'Synthetic':null};
+            entry.queue={state,role:url.searchParams.get('reviewer_username')===account?'reviewer':scope==='created_by_me'?'author':scope==='assigned_to_me'?'assignee':'all',page:Number(page),label:['Synthetic','TeamFixture'].includes(url.searchParams.get('labels'))?url.searchParams.get('labels'):null};
           }
         }
         if(host===GH&&graph){try{
@@ -240,6 +240,9 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
             assert.equal(r.status,200);rows.push({id,action_name:'mentioned',state:'pending',target_type:'MergeRequest',target_url:r.body.web_url,target:typed(r.body,iid),updated_at:'2026-01-01T00:00:00Z'});
           }
           return finish(200,rows,{'X-Next-Page':''});
+        }
+        if(allowSyntheticWrites&&host===GL&&readable&&!url.search&&account==='fixture-user'&&url.pathname===PROJECT+'/members/all/1'){
+          return finish(200,{...person,access_level:40});
         }
         if(host===GL&&url.pathname===PROJECT+'/issues'){
           const state=url.searchParams.get('state')??'opened',page=Number(url.searchParams.get('page')??'1'),size=Number(url.searchParams.get('per_page')??'100');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync, realpathSync } from 'node:fs';
+import { mkdtempSync, lstatSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {diagnosticStore,desktopDiagnosticStore,validateWindowsDiagnosticAcl,windowsDiagnosticAclScript,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
@@ -65,8 +65,27 @@ test('Desktop live diagnostic guard is required in exactly the dedicated diagnos
   assert.throws(()=>desktopDiagnosticGuardRequired('win32','core','required'));
 });
 test('actual desktop diagnostic fixture has exact user ownership, restores bytes and rejects wrong paths, aliases and links',
-  {skip:!desktopDiagnosticGuardRequired(process.platform,process.env.GE_FROZEN_DESKTOP_SCENARIO,process.env.GE_E2E_DESKTOP_DIAGNOSTIC_GUARD)},()=>{
-  const temp=mkdtempSync(path.join(realpathSync.native(os.tmpdir()),'native-desktop-diagnostics-test-'));
+  {skip:!desktopDiagnosticGuardRequired(process.platform,process.env.GE_FROZEN_DESKTOP_SCENARIO,process.env.GE_E2E_DESKTOP_DIAGNOSTIC_GUARD)||(process.platform==='win32'&&!process.env.GE_FROZEN_DESKTOP_SCENARIO)},()=>{
+  let parent=realpathSync.native(os.tmpdir());
+  if(process.platform==='win32'){
+    // The dedicated disposable CI process creates this protected root before
+    // launching Node with exact TokenUser as default owner. No local user
+    // token or ACL mutation; missing hosted setup fails, not skips.
+    assert.equal(process.env.GITHUB_ACTIONS,'true');
+    assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+    assert.equal(process.env.RUNNER_OS,'Windows');
+    assert.equal(process.env.GITHUB_REPOSITORY,'flowforever/GitEverything');
+    assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch');
+    assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');
+    assert.equal(process.env.GE_FROZEN_DESKTOP_SCENARIO,'desktop-diagnostics');
+    const fold=p=>p.replaceAll('\\','/').toLowerCase();
+    parent=realpathSync.native(process.env.GE_DIAGNOSTIC_UT_PARENT);
+    assert.equal(fold(path.resolve(process.env.GE_DIAGNOSTIC_UT_PARENT)),fold(parent));
+    assert.equal(fold(path.dirname(parent)),fold(realpathSync.native(process.env.RUNNER_TEMP)));
+    assert.match(path.basename(parent),/^ge-native-diag-ut-[a-f0-9]{32}$/);
+    const st=lstatSync(parent);assert.ok(st.isDirectory()&&!st.isSymbolicLink());
+  }
+  const temp=mkdtempSync(path.join(parent,'native-desktop-diagnostics-test-'));
   try{
     const root=path.join(temp,process.platform==='win32'?'ge-native-e2e-fixture':'ge-native-mac.fixture');
     const profile=path.join(root,'profile'), store=path.join(profile,'support-diagnostics.json');
@@ -176,4 +195,32 @@ test("Windows private ACL reader is read-only .NET owner/DACL access, not module
  assert.match(source,/GetAccessRules\(\$true,\$true,\$sidType\)/);
  assert.match(source,/GetOwner\(\$sidType\)/);
  assert.doesNotMatch(source,/\b(?:Get-Acl|Set-Acl|SetAccessControl|icacls)\b/);
+});
+
+test('Windows diagnostic owner setup only selects existing own token user for fresh protected roots; strict reader unchanged',()=>{
+ const setup=readFileSync(new URL('./e2e-native-windows-diagnostic-owner.ps1',import.meta.url),'utf8');
+ const run=readFileSync(new URL('./e2e-native-windows-frozen.ps1',import.meta.url),'utf8');
+ assert.match(setup,/TOKEN_QUERY\|TOKEN_ADJUST_DEFAULT/);
+ assert.match(setup,/user!=expectedUser/);
+ assert.match(setup,/SetOwner\(t,user\)/);
+ assert.match(setup,/Sid\(t,TokenOwner\)!=user/);
+ assert.match(setup,/SetOwner\(t,previous\)/);
+ assert.match(setup,/D:P\(A;OICI;FA/);
+ assert.match(setup,/CreateDirectoryW\(path,ref a\)/);
+ assert.match(setup,/Test-Path -LiteralPath \$full/);
+ assert.doesNotMatch(setup,/AdjustTokenPrivileges|SetNamedSecurityInfo|SetAccessControl|icacls|Set-Acl|takeown/i);
+ assert.ok(run.indexOf('Enter-HostedDiagnosticOwner')<run.indexOf('New-HostedDiagnosticPrivateRoot'));
+ assert.ok(run.indexOf('New-HostedDiagnosticPrivateRoot')<run.indexOf('Start-Process -FilePath'));
+ assert.match(run,/Restore-HostedDiagnosticOwner \$diagnosticToken/);
+});
+
+import {revealDiagnosticAboutByTab,DIAGNOSTIC_RAIL_FOCUS} from './e2e-native-diagnostics-privacy.mjs';
+test("Mac actual Tab route requires every exact focused rail item before About hit",async()=>{
+ const items=["general","appearance","about"];let step=0,calls=[];
+ const opts={dom:async s=>s===DIAGNOSTIC_RAIL_FOCUS?{items,focused:items[step]}:{ready:step===2,canScrollDown:step<2},
+  until:async f=>{for(let i=0;i<4;i++){const result=await f();if(result)return result;}throw Error("no exact observation");},
+  guard:()=>calls.push("guard"),click:async(...args)=>calls.push(args),tab:async()=>{calls.push("tab");step++;}};
+ await revealDiagnosticAboutByTab(opts);assert.equal(step,2);assert.equal(calls.filter(c=>c==="tab").length,2);
+ step=0;await assert.rejects(revealDiagnosticAboutByTab({...opts,tab:async()=>{step+=2;}}),/no exact observation/);
+ step=0;await assert.rejects(revealDiagnosticAboutByTab({...opts,tab:async()=>{}}),/no exact observation/);
 });

@@ -69,6 +69,63 @@ export function validateReviewRecord(c,p,r,posted=false){
  return {id:r.id,head:r.headSha,comparisonKey:w.comparisonKey,focus:w.focus,model:r.model,private:!posted,postedAt:r.postedAt??null,textSha256:sha(r.text)};
 }
 export function verifyAiReviewPost(rows){const writes=rows.filter(r=>r.method!=="GET"&&r.path!=="/api/graphql");assert.equal(writes.length,1);const r=writes[0];assert.equal(r.host,HOST);assert.equal(r.method,"POST");assert.equal(r.path,"/api/v4/projects/team%2Fproject/merge_requests/4/notes");assert.equal(r.mutation,"ai-review-note-post");assert.equal(r.status,201);assert.equal(r.target,9001);assert.equal(r.bodySha256,sha(BODY));return {host:r.host,path:r.path,method:r.method,mutation:r.mutation,status:r.status,noteId:r.target,bodySha256:r.bodySha256};}
+// The actual provider picker is a scrollable Base UI listbox. A rendered
+// option outside the visible popup is not a native mouse hit target.
+// Observe only the list owned by this exact trigger; use genuine keyboard
+// focus navigation and require the exact focused target before pressing Return.
+export const REVIEW_PROVIDER_TRIGGER='.review-center-advanced button[data-confirm-fallback]';
+export const REVIEW_PROVIDER_SELECT_DOM=`const visible=n=>!!n&&n.getClientRects().length>0&&!n.closest("[hidden],[inert],[aria-hidden=true]");
+ const triggers=[...document.querySelectorAll(arguments[0])].filter(visible);
+ if(triggers.length!==1)return null;
+ const trigger=triggers[0],values=[...trigger.querySelectorAll('[data-slot="select-value"]')];
+ if(values.length!==1||trigger.getAttribute("role")!=="combobox"||trigger.getAttribute("aria-haspopup")!=="listbox")return null;
+ const expanded=trigger.getAttribute("aria-expanded"),label=values[0].textContent.trim();
+ if(expanded==="false")return {expanded:false,label,items:[]};
+ if(expanded!=="true")return null;
+ const id=trigger.getAttribute("aria-controls");
+ if(!id)return null;
+ const lists=[...document.querySelectorAll("[id]")].filter(n=>n.id===id&&n.getAttribute("role")==="listbox"&&visible(n));
+ if(lists.length!==1)return null;
+ const list=lists[0],active=document.activeElement;
+ const items=[...list.querySelectorAll('[role="option"][data-slot="select-item"]')].filter(visible).map(n=>{
+   const focused=active===n||n.contains(active)||(!!n.id&&(active===trigger||active===list||list.contains(active))&&active?.getAttribute("aria-activedescendant")===n.id);
+   return {label:n.innerText.trim(),disabled:n.getAttribute("aria-disabled")==="true"||n.hasAttribute("data-disabled"),selected:n.getAttribute("aria-selected")==="true",highlighted:n.hasAttribute("data-highlighted"),focused};
+ });
+ return {expanded:true,label,items};`;
+export function reviewProviderPlan(snapshot){
+ if(snapshot?.expanded!==true||typeof snapshot.label!=="string"||!Array.isArray(snapshot.items)||snapshot.items.length<2||snapshot.items.length>24)return null;
+ if(snapshot.items.some(i=>!i||typeof i!=="object"||["disabled","selected","highlighted","focused"].some(k=>typeof i[k]!=="boolean")))return null;
+ const labels=snapshot.items.map(i=>i.label);
+ if(labels.some(label=>typeof label!=="string"||!label)||new Set(labels).size!==labels.length)return null;
+ const enabled=snapshot.items.filter(i=>i.disabled===false);
+ if(enabled.filter(i=>i.label==="Codex (CLI)").length!==1)return null;
+ const selected=snapshot.items.filter(i=>i.selected===true);
+ if(selected.length!==1||selected[0].label!==snapshot.label||selected[0].disabled)return null;
+ return enabled.map(i=>i.label);
+}
+export function exactReviewProviderFocus(snapshot,expected,plan){
+ if(!Array.isArray(plan)||JSON.stringify(reviewProviderPlan(snapshot))!==JSON.stringify(plan))return false;
+ const highlighted=snapshot.items.filter(i=>i.highlighted===true);
+ const focused=snapshot.items.filter(i=>i.focused===true);
+ return highlighted.length===1&&focused.length===1&&highlighted[0]===focused[0]&&focused[0].label===expected&&focused[0].disabled===false;
+}
+export async function selectCodexReviewProvider({dom,actualKey,until}){
+ const observe=()=>dom(REVIEW_PROVIDER_SELECT_DOM,[REVIEW_PROVIDER_TRIGGER]);
+ const snapshot=await until(async()=>{const state=await observe();return reviewProviderPlan(state)?state:null;},"exact linked Review provider listbox");
+ const plan=reviewProviderPlan(snapshot),index=plan.indexOf("Codex (CLI)");
+ assert.ok(index>=0);
+ actualKey("key","--clearmodifiers","Home");
+ await until(async()=>exactReviewProviderFocus(await observe(),plan[0],plan),"native focus first provider");
+ for(let i=1;i<=index;i++){
+   actualKey("key","--clearmodifiers","Down");
+   await until(async()=>exactReviewProviderFocus(await observe(),plan[i],plan),"native focus exact provider "+plan[i]);
+ }
+ assert.ok(exactReviewProviderFocus(await observe(),"Codex (CLI)",plan),"exact Codex native focus required before selection");
+ actualKey("key","--clearmodifiers","Return");
+ await until(async()=>{const state=await observe();return state?.expanded===false&&state.label==="Codex (CLI)";},"exact selected Codex provider");
+ return {selected:"Codex (CLI)",navigation:"native-keyboard",steps:index};
+}
+
 export async function runNativeMrAiReviewJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal,reviewFixture}){
  isolated(root,comparison);assert.equal(reviewFixture.root,root);const before=comparison.snapshot(),checks=[],receipts={};
  const writes=()=>journal().filter(r=>r.method!=="GET"&&r.path!=="/api/graphql");
@@ -81,14 +138,13 @@ export async function runNativeMrAiReviewJourney({dom,click,typeText,actualKey,u
  const record=async(i,detail)=>{assert.ok(await active());assert.deepEqual(before,comparison.snapshot());if(i!==3)assert.deepEqual(writes(),[]);await screenshot("forge-ai-review-"+(i+1)+".png");checks.push({caseId:["GE-AI-001","GE-AI-002","GE-AI-001","GE-AI-004"][i],name:NATIVE_AI_REVIEW_MARKERS[i],result:"passed",...detail});};
  await until(()=>visible(".review-center-quick"),"actual AI Quick Run");
  await textBtn(".review-center-quick","Advanced");
- await safeClick(".review-center-advanced button[data-confirm-fallback]");
- await until(()=>dom('const n=[...document.querySelectorAll("[role=option]")].filter(x=>x.innerText.trim()==="Codex (CLI)");return n.length===1&&n[0].getClientRects().length>0;'),"actual Codex provider option");
- await click("xpath",'//*[@role="option" and normalize-space(.)="Codex (CLI)"]');
+ await safeClick(REVIEW_PROVIDER_TRIGGER);
+ const providerSelection=await selectCodexReviewProvider({dom,actualKey,until});
  const model=".review-center-advanced input[role=combobox]";await safeClick(model);await typeText(MODEL);actualKey("key","--clearmodifiers","Escape");await until(async()=>(await visible(model))?.value===MODEL,"exact model");
  const clickSkill=async()=>{await until(()=>dom('const rows=[...document.querySelectorAll(".review-center-quick .review-center-row")].filter(r=>r.innerText.includes(arguments[0])&&r.innerText.includes("Global"));return rows.length===1&&[...rows[0].querySelectorAll("button")].filter(b=>b.innerText.trim()==="Run"&&!b.disabled&&b.getAttribute("aria-disabled")!=="true").length===1;',[SKILL]),"exact real global skill");await click("xpath",'//section[contains(@class,"review-center-quick")]//div[contains(@class,"review-center-row") and contains(normalize-space(.),'+JSON.stringify(SKILL)+') and contains(normalize-space(.),"Global")]//button[normalize-space(.)="Run"]');};
  const prove=async(p)=>{const start=await until(()=>receipt(reviewFixture,p,"native-start"),"native review child started");const prompt=await until(()=>receipt(reviewFixture,p,"prompt"),"real focus prompt receipt");const ready=await until(()=>receipt(reviewFixture,p,"ready"),"held native review process");validateReviewStart(p,start.metadata,prompt.metadata,ready.metadata);const live=proveLive(reviewFixture,comparison,start.metadata);receipts[p.tag]={start,prompt,ready,live};return live;};
  const finish=async(p,live)=>{writeFileSync(path.join(reviewFixture.journal,p.tag+".release"),"release\n",{flag:"wx",mode:0o600});const done=await until(()=>receipt(reviewFixture,p,"done"),"native terminal receipt");keys(done.metadata,["sha256"]);assert.equal(done.metadata.sha256,sha(p.result));receipts[p.tag].done=done;await until(()=>!existsSync("/proc/"+live.pid),"native reviewer child reaped");const row=await until(()=>reviewRecords(root).rows.find(r=>r.text===p.result),"actual completed durable review");return row;};
- const skill=reviewPlan(comparison,"skill");installPlan(reviewFixture,skill);await clickSkill();const skillLive=await prove(skill);await until(()=>text("Running new review"),"actual running UI");const skillRow=await finish(skill,skillLive);const first=validateReviewRecord(comparison,skill,skillRow);await until(()=>text("Fixture native skill result"),"actual rendered finding");await record(0,{review:first,receipt:receipts[skill.tag]});
+ const skill=reviewPlan(comparison,"skill");installPlan(reviewFixture,skill);await clickSkill();const skillLive=await prove(skill);await until(()=>text("Running new review"),"actual running UI");const skillRow=await finish(skill,skillLive);const first=validateReviewRecord(comparison,skill,skillRow);await until(()=>text("Fixture native skill result"),"actual rendered finding");await record(0,{review:first,receipt:receipts[skill.tag],providerSelection});
  const cancel=reviewPlan(comparison,"cancel");installPlan(reviewFixture,cancel);await clickSkill();const cancelLive=await prove(cancel);await textBtn(".review-center-advanced","Cancel");await until(()=>!existsSync("/proc/"+cancelLive.pid),"actual Cancel reaps exact child");assert.equal(receipt(reviewFixture,cancel,"done"),null);
  await until(()=>dom('return document.body.innerText.includes("Fixture native skill result")&&!document.body.innerText.includes("Running new review");'),"prior completed result remains visible");assert.deepEqual(reviewRecords(root).rows.filter(r=>r.phase!=="error").map(r=>r.id),[first.id]);await record(1,{priorReviewId:first.id,cancelledPid:cancelLive.pid,noTerminal:true,receipt:receipts[cancel.tag]});
  await textBtn(".review-center-quick","New prompt");const promptField=".review-center-quick textarea[aria-label=\"Review focus\"]",name=".review-center-quick .review-center-editor input";

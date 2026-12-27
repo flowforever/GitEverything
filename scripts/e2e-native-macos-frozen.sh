@@ -93,7 +93,7 @@ start_app() {
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
   test "$(ps -p "$app_pid" -o comm=)" = "$GE_NATIVE_BIN" || { echo "Unexpected child executable"; return 1; }
-  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics; then
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees; then
     # Bind scoped native input helper to this exact app process; only this
     # hosted case will consume the PID, never other desktop scenarios.
     export GE_NATIVE_PID="$app_pid"

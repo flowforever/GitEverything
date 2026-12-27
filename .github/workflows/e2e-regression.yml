@@ -86,6 +86,7 @@ jobs:
           - scenario: forge-gui-mr-local-missing
           - scenario: forge-gui-mr-local
           - scenario: forge-gui-mr-local-ambiguous
+          - scenario: forge-gui-mr-chat
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -218,6 +219,7 @@ jobs:
           - scenario: desktop-stash-complete
           - scenario: desktop-worktree-cross-repo
           - scenario: desktop-picker-clone
+          - scenario: desktop-global-worktrees
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -247,7 +249,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Desktop artifact guard tests failed' }
           if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='required' }
           else { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='not-applicable' }
-          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
+          $diagnosticToken=$null
+          $diagnosticUT=$null
+          try {
+            if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') {
+              . ./scripts/e2e-native-windows-diagnostic-owner.ps1
+              $diagnosticToken=Enter-HostedDiagnosticOwner
+              $diagnosticUT=Join-Path $env:RUNNER_TEMP ('ge-native-diag-ut-'+[Guid]::NewGuid().ToString('n'))
+              New-HostedDiagnosticPrivateRoot $diagnosticUT $diagnosticToken
+              $env:GE_DIAGNOSTIC_UT_PARENT=$diagnosticUT
+            }
+            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
+            if ($LASTEXITCODE -ne 0) {throw 'Desktop fixture guard tests failed'}
+          } finally {
+            try {
+              if ($diagnosticUT -and (Test-Path -LiteralPath $diagnosticUT)) {
+                # The owned Node test must remove its own nested fixture.
+                if (@(Get-ChildItem -LiteralPath $diagnosticUT -Force).Count -ne 0) {throw 'Diagnostic UT fixture cleanup incomplete'}
+                [IO.Directory]::Delete($diagnosticUT,$false)
+              }
+              Remove-Item Env:GE_DIAGNOSTIC_UT_PARENT -ErrorAction SilentlyContinue
+            } finally {
+              if ($null -ne $diagnosticToken) {Restore-HostedDiagnosticOwner $diagnosticToken}
+            }
+          }
       - name: Independently authenticate exact current or pinned historical raw build artifact
         shell: pwsh
         env:
@@ -330,6 +355,7 @@ jobs:
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
+          - scenario: desktop-worktree-cross-repo
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}

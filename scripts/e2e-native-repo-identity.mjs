@@ -43,7 +43,11 @@ export function seedRepoIdentity(root, repo) {
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   ])
     assert.ok(!process.env[key]);
-  const parent = path.join(root, "FixtureIdentityParent");
+  // Same unambiguous synthetic folder label used by the actual Auto Scan
+  // lane. Both scenarios have separate private roots; this does not alias
+  // owners. Native #76 OCR clicked the prior exact row, but its breadcrumb
+  // visually confounded uppercase I with lowercase l.
+  const parent = path.join(root, "FixtureScanParent");
   assert.equal(existsSync(parent), false);
   mkdirSync(parent);
   const file = "identity-proof.txt";
@@ -192,8 +196,20 @@ export async function testNativeRepoIdentity({
   const opening = text("Auto Scan");
   opening.catch(() => {});
   await until(() => {
-    const r = spawnSync("xdotool", ["search", "--onlyvisible", "--name", "^Choose a folder to scan for Git repositories$"], {encoding:"utf8", timeout:5000});
-    return r.status === 0 && r.stdout.trim().split(/\s+/).filter(Boolean).length === 1;
+    const r = spawnSync(
+      "xdotool",
+      [
+        "search",
+        "--onlyvisible",
+        "--name",
+        "^Choose a folder to scan for Git repositories$",
+      ],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    return (
+      r.status === 0 &&
+      r.stdout.trim().split(/\s+/).filter(Boolean).length === 1
+    );
   }, "actual unique native Auto Scan chooser");
   const choice = spawnSync(
     "/usr/bin/python3",

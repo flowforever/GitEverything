@@ -7,12 +7,16 @@ export function fixedDesktopInputOperation(scenario) {
   assert.ok(["desktop-global-worktrees","desktop-diagnostics"].includes(scenario),"unapproved fixed native scenario");
   return scenario==="desktop-global-worktrees"?"fixed native oldest sort keys":"fixed native settings shortcut";
 }
-export function verifyFixedDesktopInputProof(proof,pid,scenario) {
+export function verifyFixedDesktopInputProof(proof,pid,scenario,mode) {
   assert.ok(Number.isInteger(pid)&&pid>0);
-  assert.equal(proof.pid,pid);assert.equal(proof.operation,fixedDesktopInputOperation(scenario));
+  assert.equal(proof.pid,pid);
+  const rail=mode==="diagnostic-rail-tab";
+  assert.ok(mode===undefined||(rail&&scenario==="desktop-diagnostics"&&process.platform!=="win32"));
+  assert.equal(proof.operation,rail?"fixed native diagnostic rail Tab":fixedDesktopInputOperation(scenario));
   if(process.platform==="win32"){assert.ok(Number.isInteger(proof.hwnd)&&proof.hwnd>0);assert.equal(proof.focusForced,false);}
   else {assert.ok(Number.isInteger(proof.windowID)&&proof.windowID>0);assert.equal(proof.globalInputPosted,false);assert.equal(proof.permissionsChanged,false);}
-  if(scenario==="desktop-global-worktrees")assert.deepEqual(proof.keys,["Down","Enter"]);
+  if(rail)assert.deepEqual(proof.keys,["Tab"]);
+  else if(scenario==="desktop-global-worktrees")assert.deepEqual(proof.keys,["Down","Enter"]);
   else assert.deepEqual(proof.keys,process.platform==="win32"?["Ctrl+,"]:["Cmd+,"]);
 }
 export function prepareDesktopFixedInput(root,scenario) {
@@ -26,10 +30,10 @@ export function prepareDesktopFixedInput(root,scenario) {
   assert.equal(norm(root),norm(realpathSync(process.env.GE_NATIVE_DIR)));
   assert.equal(norm(path.dirname(root)),norm(realpathSync(process.env.RUNNER_TEMP)));
   const pid=Number(process.env.GE_NATIVE_PID);
-  const invoke=(command,args)=>{
+  const invoke=(command,args,mode)=>{
     const r=spawnSync(command,args,{encoding:"utf8",timeout:15000,windowsHide:true});
     assert.equal(r.status,0,r.stderr||String(r.error));const proof=JSON.parse(r.stdout.trim());
-    verifyFixedDesktopInputProof(proof,pid,scenario);return proof;
+    verifyFixedDesktopInputProof(proof,pid,scenario,mode);return proof;
   };
   if(process.platform==="win32")return ()=>invoke("pwsh",["-NoProfile","-NonInteractive","-STA","-File","test/e2e/native/windows-fixed-keys.ps1"]);
   const binary=path.join(root,"native-fixed-keys");
@@ -37,5 +41,8 @@ export function prepareDesktopFixedInput(root,scenario) {
   const compile=spawnSync("/usr/bin/xcrun",["swiftc","test/e2e/native/macos-fixed-keys.swift","-o",binary],{encoding:"utf8",timeout:120000});
   assert.equal(compile.status,0,compile.stderr||String(compile.error));
   assert.equal(realpathSync(binary),binary);const st=lstatSync(binary);assert.ok(st.isFile()&&!st.isSymbolicLink());
-  return ()=>invoke(binary,[]);
+  return mode=>{
+    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-tab"),"unapproved native input mode");
+    return invoke(binary,mode?[mode]:[],mode);
+  };
 }

@@ -2,6 +2,7 @@
 // Issue creation. No actual public forge or direct product state injection.
 import assert from 'node:assert/strict';
 import {GL} from './e2e-native-forge-fixture.mjs';
+import {replaceExactNativeText} from './e2e-native-forge-mr-journey.mjs';
 const ISSUE='https://'+GL+'/team/project/-/issues/2';
 export const ISSUE_MARKERS=[
  'actual My Work exact Issue routes to matching native Repo tab and remote detail',
@@ -44,11 +45,11 @@ export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until
  await until(async()=>await text('Synthetic exact issue detail 2')&&await text('Synthetic issue note 2'),'actual remote exact issue detail and note');
  await record(0,{repoTab,issue:ISSUE});
  const openCreate=async()=>{
-  await click('css selector','button[aria-label="New"]');
+  await click('xpath','//button[@aria-haspopup="menu" and (normalize-space(.)="New" or @aria-label="New")]');
   await click('xpath','//*[@role="menuitem" and normalize-space(.)="Issue on GitLab…"]');
   await until(()=>visible('[role="dialog"] input[placeholder="Summarize the issue"]'),'actual remote Issue create dialog');
-  await click('css selector','[role="dialog"] input[placeholder="Summarize the issue"]');await typeText('Synthetic native issue');
-  await click('css selector','[role="dialog"] textarea[placeholder="Jot down rough notes, then draft with AI"]');await typeText('Synthetic exact issue body');
+  await replaceExactNativeText({dom,click,typeText,until},'[role="dialog"] input[placeholder="Summarize the issue"]','Synthetic native issue');
+  await replaceExactNativeText({dom,click,typeText,until},'[role="dialog"] textarea[placeholder="Jot down rough notes, then draft with AI"]','Synthetic exact issue body');
  };
  await openCreate();assert.deepEqual(writes(),[]);
  await click('xpath','//*[@role="dialog"]//button[normalize-space(.)="Cancel"]');

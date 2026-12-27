@@ -4,7 +4,7 @@ import {spawnSync} from "node:child_process";
 import {mkdtempSync,mkdirSync,writeFileSync,realpathSync,rmSync,readFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,assertNativeApproach,edgeApproachDelta,settledEdgeState,NATIVE_EDGE_DOM} from "./e2e-native-mr-edge.mjs";
+import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,assertNativeApproach,edgeApproachDelta,settledEdgeState,nativeEdgeTraceLabel,NATIVE_EDGE_DOM} from "./e2e-native-mr-edge.mjs";
 test("real Git fixture comparison: exact long MR revision and three paths",()=>{
  const root=realpathSync(mkdtempSync(path.join(os.tmpdir(),"ge-edge-unit-")));
  const repo=path.join(root,"FixtureCheckout"),linked=path.join(root,"FixtureLinked");
@@ -107,4 +107,14 @@ test("replay authenticated R70 actual trusted wheel without claiming fling passe
   assert.equal(last.path,a);assert.equal(last.top,3057);assert.equal(last.max,5397);
   assert.equal(edgeApproachDelta(last),2315);
   assertNativeApproach({path:a,top:0,max:3082},last,evidence.trace,a);
+});
+
+test("closed native trace filename vocabulary covers all bounded approach attempts and actual gestures",()=>{
+  for(const label of [...Array.from({length:5},(_,i)=>"approach-bottom-"+(i+1)),"fling","short-release","next","reverse","previous"])
+    assert.equal(nativeEdgeTraceLabel(label),label);
+  for(const label of ["approach-bottom","approach-bottom-0","approach-bottom-6","approach-bottom-1/../evil","next\n","../fling",null])
+    assert.throws(()=>nativeEdgeTraceLabel(label));
+  const source=readFileSync(new URL("./e2e-native-forge-gui.mjs",import.meta.url),"utf8");
+  assert.match(source,/const label=nativeEdgeTraceLabel\(trace.label\)/);
+  assert.match(source,/native-mr-edge-trace-'.*label.*'\.json'.*flag:'wx'/);
 });

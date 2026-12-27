@@ -230,6 +230,34 @@ export async function revealDiagnosticAbout({dom,until,guard,wheel}){
     },'actual About rail wheel progress and stable hit geometry',6000);
   }
 }
+export const DIAGNOSTIC_RAIL_FOCUS=`const rail=document.querySelector('nav[aria-label="Settings sections"]');
+  const focused=document.activeElement;
+  const buttons=rail?[...rail.querySelectorAll('button[data-rail-item]')].filter(n=>!n.disabled&&n.getClientRects().length>0):[];
+  return {focused:document.hasFocus()&&buttons.includes(focused)?focused.getAttribute('data-rail-item'):null,items:buttons.map(n=>n.getAttribute('data-rail-item'))};`;
+// #76 actual embedded Mac wheel returned without scroll progress. Diagnostics
+// tests report export, not wheel behavior; use real native Tab from a known
+// rail control and require every actual focus traversal and final visible hit.
+export async function revealDiagnosticAboutByTab({dom,until,guard,click,tab}){
+  const initial=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);
+  if(initial?.ready)return;
+  assert.ok(initial?.canScrollDown,"About must be a real clipped rail item");
+  guard();await click('css selector','nav[aria-label="Settings sections"] button[data-rail-item="general"]');
+  let current=await until(async()=>{
+    const v=await dom(DIAGNOSTIC_RAIL_FOCUS);
+    return v?.focused==="general"&&v;
+  },"actual General rail focus");
+  const items=current.items;
+  assert.ok(Array.isArray(items)&&items.length<=32&&new Set(items).size===items.length&&items[0]==="general"&&items.includes("about"),"unexpected rail traversal");
+  for(let i=1;i<=items.indexOf("about");i++){
+    guard();await tab();
+    current=await until(async()=>{
+      const v=await dom(DIAGNOSTIC_RAIL_FOCUS);
+      return v?.focused===items[i]&&JSON.stringify(v.items)===JSON.stringify(items)&&v;
+    },"actual next focused rail item "+items[i]);
+  }
+  assert.equal(current.focused,"about");
+  await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);return v?.ready&&v;},"actual visible About hit after keyboard traversal");
+}
 function actualRailWheel(x,y){
   const run=(...args)=>{
     const r=spawnSync('xdotool',args,{encoding:'utf8',timeout:10000});
@@ -265,6 +293,7 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
   const button=(label)=>click('xpath','//button[normalize-space(.)='+JSON.stringify(label)+']');
   const preview=()=>dom('return document.querySelector("textarea[aria-label=\\"Diagnostic report preview\\"]")?.value??null');
   const visibleError=()=>dom('return [...document.querySelectorAll("[role=status]")].some(e=>e.textContent.trim()==="Could not generate the local report."&&e.getClientRects().length>0)');
+  let nativeSettings;
   try {
     // Navigate from the current repo using the real Settings tab or button.
     // WebDriver invokes real clicks; the DOM queries are read-only.
@@ -276,7 +305,7 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       else if(desktop) {
         // Actual native shortcut. The Command palette button is not visible
         // in the released desktop Repo layout (Mac #70 failed before opening).
-        const nativeSettings=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+        nativeSettings=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
         assert.equal(await dom('return document.hasFocus()'),true);
         fixture.guard();
         const proof=nativeSettings();
@@ -298,7 +327,13 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       }
       await until(settingsActive,'real Settings tab active');
     }
-    await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:desktop?async(x,y)=>{
+    if(process.platform==="darwin"){
+      await revealDiagnosticAboutByTab({dom,until,guard:fixture.guard,click,tab:()=>{
+        nativeSettings??=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+        const proof=nativeSettings("diagnostic-rail-tab");
+        assert.equal(proof.operation,"fixed native diagnostic rail Tab");
+      }});
+    }else await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:desktop?async(x,y)=>{
       assert.equal(await dom('return document.hasFocus()'),true);
       await api('POST','/actions',{actions:[{type:'wheel',id:'settings-rail-wheel',actions:[{type:'scroll',origin:'viewport',x,y,deltaX:0,deltaY:120,duration:150}]}]});
       await api('DELETE','/actions');

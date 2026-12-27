@@ -23,7 +23,7 @@ function rows(host, repo, viewer) {
     const url = 'https://' + host + '/' + repo + (host === GL ? '/-/merge_requests/' : '/pull/') + n;
     return {id:n, iid:n, number:n, title, description:'Synthetic description', web_url:url, url, html_url:url, state:host === GL ? state : state === 'opened' ? 'OPEN' : state.toUpperCase(),
       source_branch:'fixture/change-' + n, target_branch:'main', updated_at:timestamp, updatedAt:timestamp, created_at:timestamp, createdAt:timestamp,
-      author, user:author, labels:host === GL ? ['Synthetic'] : {nodes:[{name:'Synthetic',color:'446688'}]},
+      author, user:author, labels:host === GL ? ['Synthetic',...(n===4?['TeamFixture']:[])] : {nodes:[{name:'Synthetic',color:'446688'}]},
       assignees:host === GL ? assignees : {nodes:assignees,pageInfo:{hasNextPage:false}}, reviewers,
       reviewRequests:{nodes:reviewers.map(p=>({requestedReviewer:p})),pageInfo:{hasNextPage:false}},
       repository:{nameWithOwner:repo,name:repo.split('/').at(-1)}, isDraft:false, draft:false,
@@ -111,7 +111,7 @@ export async function startForgeFixture({port=0, tls, viewer='fixture-user', fai
         if(!repos.includes(repo))return error(res,404,'Unknown synthetic project');
         const route=match[2]??'';
         if(!route)return json(res,200,{id:projectId(repo),path_with_namespace:repo,web_url:'https://'+host+'/'+repo});
-        if(route==='labels')return pagination(url,res,[{name:'Synthetic',color:'#446688'}]);
+        if(route==='labels')return pagination(url,res,[{name:'Synthetic',color:'#446688'},{name:'TeamFixture',color:'#668844'}]);
         const jobs=/^pipelines\/(\d+)\/jobs$/.exec(route);
         if(jobs){
           const row=rows(host,repo,viewer).find(r=>r.head_pipeline?.id===Number(jobs[1]));

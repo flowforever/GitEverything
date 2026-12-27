@@ -161,6 +161,19 @@ export async function testNativeHistoryMetadata(args) {
       "exact entered native history query",
     );
   };
+  const tool = async (label) => {
+    await css('button[aria-label="Repository tools"]');
+    await input('input[aria-label="Find a tool"]', label);
+    // Tool rows also render keyboard shortcut text (observed #76 Tags
+    // Ctrl+8). Match the actual exact label span inside its real item,
+    // never require the whole row to equal the title.
+    await click(
+      "xpath",
+      "//*[@data-slot='dropdown-menu-item'][.//span[normalize-space(.)=" +
+        JSON.stringify(label) +
+        "]]",
+    );
+  };
   const shot = async (name) => {
     const png = Buffer.from(await api("GET", "/screenshot"), "base64");
     assert.ok(
@@ -355,8 +368,7 @@ export async function testNativeHistoryMetadata(args) {
     "actual native History Load more then exact local filter finds previously off-page commit",
     { deep: f.deep, gitUnchanged: true },
   );
-  await css('button[aria-label="Repository tools"]');
-  await menu("Tags");
+  await tool("Tags");
   const tag = '[data-row="native-history-tag"]',
     tf = 'input[aria-label="Filter tags"]';
   await until(
@@ -391,13 +403,12 @@ export async function testNativeHistoryMetadata(args) {
     "actual native Tags filter exact historical tag target SHA and selected row persists",
     { tag: "native-history-tag", deep: f.deep, gitUnchanged: true },
   );
-  await css('button[aria-label="Repository tools"]');
-  await menu("Compare");
+  await tool("Compare");
   await css('[aria-label="Compare with branch"]');
   await input('input[placeholder="Filter branches…"]', "native-compare-base");
   await click(
     "xpath",
-    '//*[@role="option" and normalize-space(.)="native-compare-base"]',
+    '//*[@data-slot="combobox-item"][.//span[normalize-space(.)="native-compare-base"]]',
   );
   await until(
     () =>

@@ -243,3 +243,25 @@ test('AI Review-only isolated fixture accepts one exact branded body and no othe
    assert.deepEqual(git.snapshot(),before);
  }finally{if(f)await f.close();git.close();rmSync(parent,{recursive:true,force:true});}
 });
+
+test('Team unique synthetic label includes exactly both cross-repo !4s, unlike generic title search',async()=>withFixture(async(f,g)=>{
+ const endpoint='/api/v4/merge_requests?state=opened&scope=all&labels=TeamFixture&per_page=100&page=1';
+ const r=await req(f,endpoint);assert.equal(r.status,200);
+ assert.deepEqual(r.body.map(x=>x.web_url).sort(),['https://'+GL+'/team/other/-/merge_requests/4','https://'+GL+'/team/project/-/merge_requests/4']);
+ assert.equal(r.headers['x-next-page'],'');assert.ok(r.body.every(x=>x.labels.includes('TeamFixture')&&x.labels.includes('Synthetic')));
+ assert.deepEqual((await req(f,endpoint.replace('TeamFixture','NotTeam'))).body,[]);
+ assert.equal(f.journal().find(x=>x.queue?.label==='TeamFixture')?.status,200);
+ assert.equal((await req(f,root+'/members/all/1')).status,404);
+}));
+test('synthetic writable fixture reports one exact authenticated project membership, not arbitrary membership',async()=>{
+ const parent=mkdtempSync(path.join(os.tmpdir(),'signed-forge-member-test-')),git=createSignedForgeGitFixture(parent);let f;
+ try{
+  f=await startSignedForgeFixture({git,allowSyntheticWrites:true});
+  const endpoint=root+'/members/all/1';const r=await req(f,endpoint);
+  assert.equal(r.status,200);assert.deepEqual(r.body,{id:1,username:'fixture-user',name:'fixture-user',login:'fixture-user',access_level:40});
+  for(const wrong of [root+'/members/all/2','/api/v4/projects/team%2Fother/members/all/1',endpoint+'?extra=yes'])assert.equal((await req(f,wrong)).status,404);
+  assert.equal((await req(f,endpoint,{token:'wrong'})).status,401);
+  f.setViewer('fixture-next');assert.equal((await req(f,endpoint)).status,404);
+  assert.deepEqual(f.syntheticState().notes,[]);
+ }finally{if(f)await f.close();git.close();rmSync(parent,{recursive:true,force:true});}
+});
