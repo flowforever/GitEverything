@@ -72,12 +72,85 @@ class Policy(unittest.TestCase):
         self.assertNotIn("tauri build",new)
         self.assertIn("ge-native-e2e.XXXXXX",new)
         workflow=(repo/".github/workflows/e2e-regression.yml").read_text()
-        for marker in ("  native-linux-expanded:","  native-linux-build-shadow:","  native-linux-scenario-shadow:"):
+        for marker in ("  native-linux-expanded:","  native-linux-build-shadow:","  native-linux-build-shadow-aggregate:"):
             self.assertIn(marker,workflow)
-        self.assertEqual(workflow.count("scenario: ["+", ".join(a.SCENARIOS)+"]"),2)
+        self.assertNotIn("  native-linux-scenario-shadow:",workflow)
+        self.assertEqual(workflow.count("scenario: ["+", ".join(a.SCENARIOS)+"]"),1)
         self.assertIn("needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, native-windows-git, native-macos-git, packaged-linux, packaged-windows, packaged-macos]",workflow)
-        self.assertIn("needs: [native-linux-build-shadow, native-linux-scenario-shadow, native-linux-expanded]",workflow)
+        self.assertIn("needs: [native-linux-build-shadow, native-linux-expanded]",workflow)
         self.assertEqual(workflow.count("name: Actual isolated Tauri supplemental scenario"),1)
+        exp=workflow.split("  native-linux-expanded:\n",1)[1].split("  native-linux-gap:\n",1)[0]
+        needle="github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository"
+        self.assertIn("always() && !cancelled() && ((("+needle+") && needs.native-linux-build-shadow.result == 'success') || (!("+needle+") && needs.native-linux-build-shadow.result == 'skipped'))",exp)
+        self.assertIn("needs: [native-linux-build-shadow]",exp)
+        self.assertIn("name: e2e-native-linux-expanded-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}",exp)
+        self.assertIn("name: Actual isolated Tauri supplemental scenario\n        if: ${{ needs.native-linux-build-shadow.result == 'skipped' }}\n        run: bash scripts/e2e-native-linux.sh",exp)
+        self.assertIn("name: Actual unchanged native scenario in fresh isolated profile\n        if: ${{ needs.native-linux-build-shadow.result == 'success' }}\n        run: bash scripts/e2e-native-linux-shadow.sh",exp)
+        self.assertIn("name: Authenticate exact builder raw ZIP, manifest, binary and ABI\n        if: ${{ needs.native-linux-build-shadow.result == 'success' }}",exp)
+        agg=workflow.split("  native-linux-build-shadow-aggregate:\n",1)[1].split("  forge-protocol-preflight:",1)[0]
+        self.assertIn("always() && "+needle,agg)
+        self.assertIn("name: Native Linux build-once canonical aggregate",agg)
+        self.assertIn("CANONICAL_MATRIX_RESULT: ${{ needs.native-linux-expanded.result }}",agg)
+        self.assertIn("artifacts.py aggregate-canonical",agg)
+        self.assertIn("canonical-verification.json",agg)
+        self.assertNotIn("continue-on-error",agg)
+        self.assertNotIn("native-linux-scenario-shadow",agg)
+    def test_canonical_build_once_exact_matrix_and_no_original_only_substitution(self):
+        files=build_files(); builder,_=shadow_files('preferences',files); builder['jobId']=8
+        jobs=[]; arts=[]; routes={}; raw_by_id={}
+        def replace(i, raw):
+            job=jobs[i]; info=arts[i]; data=zip_bytes(raw.items()); sha=a.digest(data)
+            info.update(digest='sha256:'+sha,size_in_bytes=len(data))
+            routes[f"actions/artifacts/{info['id']}"]=encoded(info)
+            routes[f"actions/artifacts/{info['id']}/zip"]=data
+            routes[f"actions/jobs/{job['id']}/logs"]=(f"SHA256 digest of uploaded artifact is {sha}\nArtifact {info['name']} successfully finalized. Artifact ID {info['id']}\n").encode()
+        for i,s in enumerate(a.SCENARIOS):
+            jobs.append({'id':100+i,'name':a.serial_job(s),'run_id':CTX['run'],'run_attempt':CTX['attempt'],'head_sha':CTX['head'],'status':'completed','conclusion':'success','started_at':'2026-12-27T01:10:00Z','completed_at':'2026-12-27T01:12:00Z'})
+            arts.append({'id':1000+i,'name':f"e2e-native-linux-expanded-{s}-{CTX['run']}-attempt-{CTX['attempt']}",'expired':False,'workflow_run':{'id':CTX['run'],'head_sha':CTX['head'],'repository_id':a.api.REPO_ID}})
+            _,raw=shadow_files(s,files);p=json.loads(raw['shadow-build-provenance.json']);p['builder']=builder;raw['shadow-build-provenance.json']=encoded(p);raw_by_id[i]=raw;replace(i,raw)
+        check=lambda j=jobs,ar=arts,r=routes:c.verify_canonical_build_once(j,ar,CTX,TREE,IDENT,builder,files,r.__getitem__,a)
+        actual=check();self.assertEqual(len(actual),10);self.assertEqual(sum(len(x['checks']) for x in actual.values()),68)
+        for bad in (jobs[:-1],jobs+[jobs[0]],jobs+[{**jobs[0],'name':a.shadow_job('preferences')}],[{**jobs[0],'conclusion':'failure'},*jobs[1:]],[{**jobs[0],'run_attempt':2},*jobs[1:]]):
+            with self.assertRaises(ValueError):check(j=bad)
+        for bad in (arts[:-1],arts+[arts[0]],arts+[{**arts[0],'name':a.artifact_name(a.SCENARIO_PREFIX,CTX,'preferences')}]):
+            with self.assertRaises(ValueError):check(ar=bad)
+        for key in ('actions/artifacts/1000/zip','actions/jobs/100/logs'):
+            with self.assertRaises(ValueError):check(r={**routes,key:b'wrong'})
+        replace(0,reports('preferences'))
+        with self.assertRaises((ValueError,KeyError)):check()
+        replace(0,raw_by_id[0]); self.assertEqual(len(check()),10)
+        broken=dict(raw_by_id[0]);broken.pop('shadow-process-summary.json');replace(0,broken)
+        with self.assertRaises((ValueError,KeyError)):check()
+        # Rebuild synthetic builder metadata and bind all ten raw consumers
+        # to the independently authenticated exact builder object.
+        bj={"id":8,"name":a.BUILD_JOB,"run_id":CTX["run"],"run_attempt":CTX["attempt"],"head_sha":CTX["head"],"status":"completed","conclusion":"success","started_at":"2026-12-27T01:00:00Z","completed_at":"2026-12-27T01:01:00Z"}
+        jobs.append(bj);arts.append({"id":9,"name":a.artifact_name(a.BUILD_PREFIX,CTX),"expired":False,"workflow_run":{"id":CTX["run"],"head_sha":CTX["head"],"repository_id":a.api.REPO_ID}})
+        replace(10,files)
+        bjv=a.api.validate_job(bj,a.BUILD_JOB,CTX);bma=a.api.validate_artifact(arts[10],arts[10]["name"],CTX)
+        builder={**bjv,**bma,"binarySha256":a.digest(files["gitdesktop"]),"driverSha256":a.digest(files["tauri-driver"]),"configSha256":a.digest(files["test-config.json"]),"manifestSha256":a.digest(files["manifest.json"])}
+        for i,scenario in enumerate(a.SCENARIOS):
+            _,raw=shadow_files(scenario,files);p=json.loads(raw["shadow-build-provenance.json"]);p["builder"]=builder;raw["shadow-build-provenance.json"]=encoded(p);replace(i,raw)
+        full=check();expected=c.canonical_verification(CTX,TREE,builder,full,a)
+        agj={"id":10,"name":c.CANONICAL_AGG_JOB,"run_id":CTX["run"],"run_attempt":CTX["attempt"],"head_sha":CTX["head"],"status":"completed","conclusion":"success","started_at":"2026-12-27T01:12:00Z","completed_at":"2026-12-27T01:13:00Z"}
+        jobs.append(agj);arts.append({"id":11,"name":a.artifact_name(c.CANONICAL_AGG_PREFIX,CTX),"expired":False,"workflow_run":{"id":CTX["run"],"head_sha":CTX["head"],"repository_id":a.api.REPO_ID}})
+        replace(11,{"canonical-verification.json":encoded(expected)})
+        result=c.verify_canonical_aggregate(jobs,arts,CTX,TREE,IDENT,LOCKS,routes.__getitem__,a)
+        self.assertEqual(result[-1],expected)
+        binding=c.canonical_proof_binding(CTX,TREE,"clone",*result[:5])
+        self.assertEqual(binding["verifiedCheckCount"],68);self.assertEqual(binding["aggregateJobId"],10)
+        self.assertEqual(binding["scenarioArtifactId"],1002)
+        for bad in ({**expected,"allTenVerified":False},{**expected,"verifiedCheckCount":67},{**expected,"scenarios":{}},{**expected,"buildAndMatrixWallSeconds":1}):
+            replace(11,{"canonical-verification.json":encoded(bad)})
+            with self.assertRaises(ValueError):c.verify_canonical_aggregate(jobs,arts,CTX,TREE,IDENT,LOCKS,routes.__getitem__,a)
+
+    def test_canonical_aggregate_fails_before_api_on_failed_builder_or_consumer(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td)/"uncreated"
+            for build,matrix in (("failure","skipped"),("skipped","success"),("success","failure"),("success","skipped"),("","success")):
+                with patch.dict(os.environ,{"SHADOW_BUILD_RESULT":build,"CANONICAL_MATRIX_RESULT":matrix}):
+                    with self.assertRaises(ValueError):c.aggregate_canonical(root,a)
+                self.assertFalse(root.exists())
     def test_strict_build_zip_negatives(self):
         files=build_files();data=zip_bytes(files.items())
         self.assertEqual(a.strict_zip(data,a.digest(data),a.MAX_BUILD,a.BUILD_FILES),files)

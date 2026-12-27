@@ -802,6 +802,152 @@ try {
     "112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom",
     "light/1440",
   );
+  evidence(
+    "GE-DIF-002",
+    "full-comparison-overbudget-safe-readonly-side-and-next-file-still-full",
+    "light/1440",
+  );
+  // Separate real layout-preference journey. The simulated native store saves
+  // the selected mode at the service boundary across actual browser reloads.
+  // Neither UI state nor the selected source/line is assigned by this test.
+  const layoutUrl = fixture + "?layout-persist=1";
+  await send("Page.navigate", { url: layoutUrl });
+  const openLayoutFiles = async () => {
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(layoutUrl)}&&document.body?.innerText.includes("Immutable media fixture overview")`,
+        ),
+      "actual layout MR overview",
+      30000,
+    );
+    await section("files");
+    await until(
+      () => evaluate(`!!document.querySelector('button[aria-label="Diff"]')`),
+      "actual Diff toolbar",
+    );
+    if (
+      !(await evaluate(
+        `document.querySelector('button[aria-label="Diff"]')?.getAttribute("aria-pressed")==="true"`,
+      ))
+    )
+      await clickButton("Diff");
+    if (!(await evaluate('!!document.querySelector(".review-paged-scroll")')))
+      await clickButton("Single file");
+    await until(
+      () => evaluate('!!document.querySelector(".review-paged-scroll")'),
+      "actual Single File layout",
+    );
+  };
+  const persistedMode = () =>
+    evaluate('sessionStorage.getItem("ge-synthetic-diff-media-layout-mode")');
+  const writes = () =>
+    evaluate(
+      'JSON.parse(document.documentElement.dataset.mediaLayoutWrites??"[]")',
+    );
+  const radio = (name) =>
+    `[...document.querySelectorAll('[role=radio]')].find(b=>b.labels?.[0]?.textContent.trim()===${JSON.stringify(name)}||document.getElementById(b.getAttribute("aria-labelledby"))?.textContent.trim()===${JSON.stringify(name)}||[...document.querySelectorAll("label")].some(l=>l.htmlFor===b.id&&l.textContent.trim()===${JSON.stringify(name)}))`;
+  const verifyExactLayout = async (path, mode, oldText, newText) => {
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const m=${marker(path)};if(!m||m.dataset.diffBeforeRevision!==${JSON.stringify(base)}||m.dataset.diffAfterRevision!==${JSON.stringify(head)})return false;const split=!!m.querySelector("td.diff-line-old-content")&&!!m.querySelector("td.diff-line-new-content");return split===${mode === "split"}&&!!m.querySelector('tr[data-line] [data-line-new-num="2"], tr[data-line] .diff-line-new-num [data-line-num="2"]')&&m.innerText.includes(${JSON.stringify(oldText)})&&m.innerText.includes(${JSON.stringify(newText)})})()`,
+        ),
+      "actual exact " + mode + " layout of " + path,
+      30000,
+    );
+  };
+  const modified = [
+    "modified.ts",
+    "export const updated = 10;",
+    "export const updated = 20;",
+  ];
+  const renamed = [
+    "renamed.ts",
+    "export const renamed = 30;",
+    "export const renamed = 31;",
+  ];
+  const verifyFile = async (file, mode) => {
+    await select(file[0]);
+    await verifyExactLayout(file[0], mode, file[1], file[2]);
+  };
+  const chooseLayout = async (name, mode) => {
+    await clickButton("Diff options");
+    await mouse(await hitElement(radio(name), "actual " + name + " option"));
+    await until(
+      async () => (await persistedMode()) === mode,
+      "synthetic native settings actually saved " + mode,
+    );
+    await key("keyDown", "Escape", "Escape", 27);
+    await key("keyUp", "Escape", "Escape", 27);
+  };
+  await openLayoutFiles();
+  assert.equal(await persistedMode(), null, "new isolated durable fixture");
+  await verifyFile(modified, "split");
+  await chooseLayout("Unified", "unified");
+  await verifyExactLayout(modified[0], "unified", modified[1], modified[2]);
+  await verifyFile(renamed, "unified");
+  assert.deepEqual(await writes(), ["unified"]);
+  await noWrite();
+  await send("Page.reload");
+  await openLayoutFiles();
+  assert.equal(await persistedMode(), "unified");
+  await verifyFile(modified, "unified");
+  await verifyFile(renamed, "unified");
+  assert.deepEqual(await writes(), []);
+  await chooseLayout("Split", "split");
+  await verifyExactLayout(renamed[0], "split", renamed[1], renamed[2]);
+  await verifyFile(modified, "split");
+  assert.deepEqual(await writes(), ["split"]);
+  await noWrite();
+  await send("Page.reload");
+  await openLayoutFiles();
+  assert.equal(await persistedMode(), "split");
+  await verifyFile(modified, "split");
+  await verifyFile(renamed, "split");
+  assert.deepEqual(await writes(), []);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 900,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await verifyExactLayout(renamed[0], "unified", renamed[1], renamed[2]);
+  await clickButton("Diff options");
+  await until(
+    () =>
+      evaluate(
+        `(()=>{const b=${radio("Split")};const ids=b?.getAttribute("aria-describedby")?.split(/\\s+/)??[];return !!b&&(b.hasAttribute("data-readonly")||b.getAttribute("aria-readonly")==="true")&&ids.some(id=>document.getElementById(id)?.textContent.toLowerCase().includes("narrow"))})()`,
+      ),
+    "narrow Split read-only with actual reason",
+  );
+  await mouse(
+    await hitElement(radio("Split"), "read-only narrow Split control"),
+  );
+  await verifyExactLayout(renamed[0], "unified", renamed[1], renamed[2]);
+  assert.equal(
+    await persistedMode(),
+    "split",
+    "narrow fallback must not overwrite preference",
+  );
+  assert.deepEqual(await writes(), []);
+  await key("keyDown", "Escape", "Escape", 27);
+  await key("keyUp", "Escape", "Escape", 27);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 1000,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await verifyExactLayout(renamed[0], "split", renamed[1], renamed[2]);
+  assert.equal(await persistedMode(), "split");
+  assert.deepEqual(await writes(), []);
+  await noWrite();
+  evidence(
+    "GE-DIF-002",
+    "actual-split-unified-global-file-and-reload-persistence-narrow-safe-fallback",
+    "light/1440",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

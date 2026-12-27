@@ -231,12 +231,12 @@ def main():
     op=sys.argv[1];root=pathlib.Path(sys.argv[2]).resolve()
     if op=="manifest":create_manifest(root)
     elif op=="fetch":download_build(root)
-    elif op=="aggregate":
-        from_aggregate()
+    elif op in ("aggregate","aggregate-canonical"):
+        from_aggregate(op)
     else:raise ValueError("unknown operation")
-def from_aggregate():
+def from_aggregate(op):
     # Kept separate for review and testability; no test execution in auditor.
     spec=importlib.util.spec_from_file_location("native_shadow_compare",HERE/"e2e-native-build-shadow-compare.py")
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-    module.aggregate(pathlib.Path(sys.argv[2]).resolve(),sys.modules[__name__])
+    (module.aggregate_canonical if op=="aggregate-canonical" else module.aggregate)(pathlib.Path(sys.argv[2]).resolve(),sys.modules[__name__])
 if __name__=="__main__":main()

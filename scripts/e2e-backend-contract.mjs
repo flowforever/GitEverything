@@ -28,6 +28,8 @@ export const BACKEND_CHECKS = Object.freeze({
   ].map((name) => module + name),
   "GE-MR-009": [
     "mr_status_query_uses_validated_targets_and_parses_only_matching_results",
+    "partial_hosts_keep_items_and_all_failed_hosts_return_an_error",
+    "personal_mrs_include_assigned_reviewed_and_authored",
   ].map((name) => module + name),
   "GE-INT-002": [
     "browser_integration::tests::manifest_public_key_matches_allowlisted_origin",

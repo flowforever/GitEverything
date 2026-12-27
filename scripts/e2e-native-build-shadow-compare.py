@@ -197,3 +197,66 @@ def aggregate(root,helper):
         return (max(helper.api.stamp(x["end"]) for x in rows)-min(helper.api.stamp(x["start"]) for x in rows)).total_seconds()
     root.mkdir()
     helper.jsonwrite(root/"comparison.json",{"scope":"native build-once shadow only; not baseline admission","context":ctx,"tree":tree,"builder":builder,"semanticParity":True,"scenarios":report,"shadowBuildAndMatrixWallSeconds":duration([builder,*shadow]),"canonicalMatrixWallSeconds":duration(serial),"aggregateObservedWallSeconds":(dt.datetime.now(dt.timezone.utc)-helper.api.stamp(builder["start"])).total_seconds()})
+
+CANONICAL_AGG_JOB="Native Linux build-once canonical aggregate"
+CANONICAL_AGG_PREFIX="e2e-native-linux-canonical-build-once-aggregate"
+def verify_canonical_build_once(jobs,artifacts,ctx,tree,identity,builder,build_files,get,helper):
+    names={helper.serial_job(s) for s in SCENARIOS}
+    actual=[j['name'] for j in jobs if j['name'].startswith('native-linux-expanded (')]
+    require(len(actual)==len(SCENARIOS) and set(actual)==names,'missing/extra/duplicate canonical scenario job')
+    require(not any(j['name'].startswith('Native Linux shadow scenario (') for j in jobs),'unexpected duplicate shadow matrix in canonical cutover')
+    prefix='e2e-native-linux-expanded-'; suffix=f"-{ctx['run']}-attempt-{ctx['attempt']}"
+    expected={prefix+s+suffix for s in SCENARIOS}
+    actual_artifacts=[a['name'] for a in artifacts if a['name'].startswith(prefix) and a['name'].endswith(suffix)]
+    require(len(actual_artifacts)==len(SCENARIOS) and set(actual_artifacts)==expected,'missing/extra/duplicate canonical artifact')
+    require(not any(a['name'].startswith(helper.artifact_name(helper.SCENARIO_PREFIX,ctx)+'-') for a in artifacts),'unexpected duplicate shadow artifacts')
+    result={}; seen={builder['artifactId']}; seen_jobs={builder['jobId']}
+    for scenario in SCENARIOS:
+        name=helper.serial_job(scenario)
+        job=helper.api.validate_job(helper.api.exact_one(jobs,name,'canonical job'),name,ctx)
+        a,files=helper.fetch(prefix+scenario+suffix,ctx,artifacts,get,limit=helper.MAX_REPORT,job=job)
+        require(a['artifactId'] not in seen and job['jobId'] not in seen_jobs,'duplicate/reused canonical job or artifact')
+        seen.add(a['artifactId']); seen_jobs.add(job['jobId'])
+        checks=verify_shadow(files,ctx,tree,identity,scenario,builder,build_files)
+        result[scenario]={'canonical':{**job,**a},'checks':checks}
+    require(sum(len(v['checks']) for v in result.values())==sum(len(BASE+EXTRAS[s]) for s in SCENARIOS),'incomplete actual canonical checks')
+    return result
+
+def canonical_verification(ctx,tree,builder,report,helper):
+    rows=[builder,*[v['canonical'] for v in report.values()]]
+    wall=(max(helper.api.stamp(x['end']) for x in rows)-min(helper.api.stamp(x['start']) for x in rows)).total_seconds()
+    return {'schemaVersion':1,'scope':'native Linux canonical build-once current-run verification','context':ctx,'tree':tree,'builder':builder,'allTenVerified':True,'scenarios':report,'verifiedCheckCount':sum(len(v['checks']) for v in report.values()),'buildAndMatrixWallSeconds':wall}
+
+def aggregate_canonical(root,helper):
+    require(os.environ.get('SHADOW_BUILD_RESULT')=='success' and os.environ.get('CANONICAL_MATRIX_RESULT')=='success','required canonical builder or matrix failed')
+    require(not root.exists() and not root.is_symlink(),'canonical aggregate output must be fresh')
+    ctx,tree=helper.context();identity=helper.local_identity()
+    jobs=helper.job_list(ctx);artifacts=helper.api.listed(helper.api.github_get,f"actions/runs/{ctx['run']}/artifacts",'artifacts')
+    builder,build_files,_=helper.get_build(ctx,tree,jobs,artifacts)
+    report=verify_canonical_build_once(jobs,artifacts,ctx,tree,identity,builder,build_files,helper.github_get,helper)
+    root.mkdir()
+    helper.jsonwrite(root/'canonical-verification.json',canonical_verification(ctx,tree,builder,report,helper))
+
+def verify_canonical_aggregate(jobs,artifacts,ctx,tree,identity,locks,get,helper):
+    # Used by the independent proof staging and live evidence audit; all raw
+    # builder, canonical scenario and aggregate bytes are bound to this run.
+    build_job=helper.api.validate_job(helper.api.exact_one(jobs,helper.BUILD_JOB,"builder"),helper.BUILD_JOB,ctx)
+    a,bf=helper.fetch(helper.artifact_name(helper.BUILD_PREFIX,ctx),ctx,artifacts,get,exact_files=helper.BUILD_FILES,job=build_job)
+    m=helper.verify_build(bf,ctx,tree,build_job,identity,locks)
+    builder={**build_job,**a,"binarySha256":m["files"]["gitdesktop"]["sha256"],"driverSha256":m["files"]["tauri-driver"]["sha256"],"configSha256":m["configSha256"],"manifestSha256":helper.digest(bf["manifest.json"])}
+    report=verify_canonical_build_once(jobs,artifacts,ctx,tree,identity,builder,bf,get,helper)
+    aggjob=helper.api.validate_job(helper.api.exact_one(jobs,CANONICAL_AGG_JOB,"canonical aggregate"),CANONICAL_AGG_JOB,ctx)
+    require(aggjob["jobId"] not in {builder["jobId"],*[row["canonical"]["jobId"] for row in report.values()]},"reused aggregate job")
+    aggra,agg=helper.fetch(helper.artifact_name(CANONICAL_AGG_PREFIX,ctx),ctx,artifacts,get,limit=helper.MAX_REPORT,exact_files={"canonical-verification.json"},job=aggjob)
+    require(aggra["artifactId"] not in {builder["artifactId"],*[row["canonical"]["artifactId"] for row in report.values()]},"reused aggregate artifact")
+    expected=canonical_verification(ctx,tree,builder,report,helper)
+    require(json.loads(agg["canonical-verification.json"])==expected,"actual canonical aggregate differs from independent raw verification")
+    return builder,report,aggjob,aggra,helper.digest(agg["canonical-verification.json"]),expected
+
+def canonical_proof_binding(ctx,tree,scenario,builder,report,aggjob,aggra,aggregate_report_sha):
+    row=report[scenario]["canonical"]
+    return {"mode":"canonical-build-once","runId":ctx["run"],"attempt":ctx["attempt"],"testedSourceSha":ctx["source"],"testedTree":tree,
+            "scenario":scenario,"scenarioJobId":row["jobId"],"scenarioArtifactId":row["artifactId"],"scenarioArtifactSha256":row["sha256"],
+            "builderJobId":builder["jobId"],"builderArtifactId":builder["artifactId"],"builderArtifactSha256":builder["sha256"],"builderManifestSha256":builder["manifestSha256"],
+            "aggregateJobId":aggjob["jobId"],"aggregateArtifactId":aggra["artifactId"],"aggregateArtifactSha256":aggra["sha256"],
+            "aggregateReportSha256":aggregate_report_sha,"verifiedCheckCount":sum(len(v["checks"]) for v in report.values())}

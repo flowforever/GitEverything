@@ -252,11 +252,11 @@ export async function testNativeAgentProgress({ dom, record, out }) {
     observed.rawInboxBefore=inspectRawInbox(env.data,terminal);
     const rejectOpen=async(repoPath,sessionId)=>{
       const response=await dom(
-        "return window.__TAURI_INTERNALS__.invoke('agent_progress_open_codex_session', {repoPath:arguments[0],sessionId:arguments[1]}).then(()=>({ok:true}),error=>({ok:false,error:String(typeof error==='string'?error:JSON.stringify(error))}))",
+        "return window.__TAURI_INTERNALS__.invoke('agent_progress_open_codex_session', {repoPath:arguments[0],sessionId:arguments[1]}).then(()=>({ok:true}),error=>({ok:false,refusal:String(typeof error==='string'?error:JSON.stringify(error))}))",
         [repoPath,sessionId],
       );
       assert.equal(response.ok,false);
-      return {repoPath,sessionId,error:response.error};
+      return {repoPath,sessionId,error:response.refusal};
     };
     observed.wrongCheckout=await rejectOpen(fixture.repo,SESSION);
     assert.match(observed.wrongCheckout.error,/not recorded for the selected worktree/i);

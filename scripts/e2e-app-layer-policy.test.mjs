@@ -59,7 +59,11 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-APP-003",
     "GE-APP-004",
     "GE-APP-005",
+    "GE-APP-006",
+    "GE-APP-007",
+    "GE-APP-009",
     "GE-APP-010",
+    "GE-NAT-003",
     "GE-REP-001",
   ]);
   assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), [
@@ -90,7 +94,12 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
   ]) {
     assert.equal(
       Object.hasOwn(APP_LAYER_RENDERER_POLICIES, id),
-      id === "GE-APP-004" || id === "GE-APP-005" || id === "GE-APP-010",
+      id === "GE-APP-004" ||
+        id === "GE-APP-005" ||
+        id === "GE-APP-006" ||
+        id === "GE-APP-007" ||
+        id === "GE-APP-009" ||
+        id === "GE-APP-010",
     );
     assert.equal(
       Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, id),

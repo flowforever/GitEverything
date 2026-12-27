@@ -16,7 +16,9 @@ def packet(case,root):
     module,path=p.native_worktree_policy(env)
     source=here.with_name(path.split("/")[-1]).read_bytes()
     (root/"scripts").mkdir();(root/"scripts"/path.split("/")[-1]).write_bytes(source)
-    git(root,"add","scripts");git(root,"commit","-m","test-only landed producer")
+    (root/".github/workflows").mkdir(parents=True)
+    (root/".github/workflows/e2e-regression.yml").write_text("# historical independently built fixture\n")
+    git(root,"add","scripts",".github");git(root,"commit","-m","test-only landed producer")
     landed=git(root,"rev-parse","HEAD").decode().strip()
     real_tree=git(root,"rev-parse","HEAD^{tree}").decode().strip()
     base=git(root,"rev-parse","HEAD^").decode().strip()
@@ -59,5 +61,26 @@ class Dispatch(unittest.TestCase):
                 # A side commit containing the same actual producer cannot be admitted.
                 git(root,"checkout","--detach",env["baselineSha"])
                 with self.assertRaises(subprocess.CalledProcessError):p.verify_landed_source(env,blob,root)
+
+    def test_execution_mode_requires_exact_binding_and_live_pilot_scope(self):
+        from types import SimpleNamespace
+        env={"caseId":"GE-WT-001","platform":"linux","level":"native","runId":1,"attempt":1,"jobId":3,"artifactId":4,"jobConclusion":"success","testedSourceSha":"a"*40,"testedTree":"b"*40,"artifactSha256":"c"*64}
+        m,path=p.native_worktree_policy(env)
+        env["nativeProof"]={"scenario":m.SCENARIO,"producerPath":path,"producerSha256":m.PRODUCER_SHA256,"artifactName":f"e2e-native-linux-expanded-{m.SCENARIO}-1-attempt-1","runConclusion":"success","runAttempt":1}
+        old=b"# historical workflow";new=b"name: Native Linux build-once canonical aggregate"
+        self.assertFalse(p.verify_execution_mode(env,old))
+        with self.assertRaises(AssertionError):p.verify_execution_mode(env,new)
+        env["nativeExecutionMode"]="canonical-build-once"
+        env["nativeBuildOnceProof"]={"mode":"canonical-build-once","runId":1,"attempt":1,"testedSourceSha":"a"*40,"testedTree":"b"*40,"scenario":m.SCENARIO,"scenarioJobId":3,"scenarioArtifactId":4,"scenarioArtifactSha256":"c"*64,"verifiedCheckCount":68,"builderJobId":5,"builderArtifactId":6,"aggregateJobId":7,"aggregateArtifactId":8,"builderArtifactSha256":"c"*64,"builderManifestSha256":"d"*64,"aggregateArtifactSha256":"e"*64,"aggregateReportSha256":"f"*64}
+        self.assertTrue(p.verify_execution_mode(env,new))
+        with self.assertRaises(AssertionError):p.verify_execution_mode(env,old)
+        for k,v in [("attempt",2),("verifiedCheckCount",67),("aggregateJobId",3),("builderArtifactId",4),("testedTree","d"*40),("scenarioArtifactSha256","a"*64)]:
+            q=copy.deepcopy(env);q["nativeBuildOnceProof"][k]=v
+            with self.assertRaises(AssertionError):p.verify_execution_mode(q,new)
+        run={"event":"pull_request","head_branch":"test/e2e-parallel-full-product-coverage","repository":{"id":1460836179},"head_repository":{"id":1460836179,"full_name":"flowforever/GitEverything"},"pull_requests":[{"number":351,"head":{"sha":"a"*40}}]}
+        self.assertTrue(p.exact_pilot_run(run,"a"*40))
+        self.assertFalse(p.exact_pilot_run(run,"b"*40))
+        self.assertFalse(p.exact_pilot_run({**run,"event":"schedule"},"a"*40))
+        self.assertFalse(p.exact_pilot_run({**run,"head_repository":{"id":9,"full_name":"foreign/repo"}},"a"*40))
 
 if __name__=="__main__":unittest.main()

@@ -22,6 +22,8 @@ _SAFE=tuple(re.compile(r) for r in (
     r"^test/e2e/",r"^src/test/",r"^test/(?:apple-review-browser|apple-repo-browser|desktop-layout-browser|modal-layout-browser)/",
     r"^docs/quality/",r"^\.github/workflows/e2e-[a-z-]+\.yml$",
     r"^scripts/e2e-native-macos-input-preflight\.swift$",
+    r"^scripts/e2e-native-macos-context-target\.swift$",
+    r"^test/theme-surface-probe\.(?:mjs|d\.mts)$",
     r"^scripts/e2e-sec002-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/e2e-(?:git-003|wt-001)-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/(?:audit-e2e-schedule|check-e2e-catalog|check-e2e-pr-scope|e2e-[a-z-]+|run-e2e-[a-z-]+)(?:\.test)?\.(?:mjs|sh|py|ps1)$",
@@ -78,6 +80,7 @@ def verify_landed_source(env,source_blob,root):
     paths=_git(root,"diff","--name-only","--no-renames","-z",base,landed).decode("utf-8").split("\0")
     assert all(any(rx.match(p) for rx in _SAFE) for p in paths if p),"Evidence source contains product changes"
     assert _git(root,"show",landed+":"+path)==raw,"Landed producer differs from exact tested producer"
+    verify_execution_mode(env,_git(root,"show",landed+":.github/workflows/e2e-regression.yml"))
     # If the tested commit is locally reachable, assert its tree independently
     # of API as well; the API commit check is mandatory even when it isn't.
     test_sha=env["testedSourceSha"]
@@ -85,3 +88,68 @@ def verify_landed_source(env,source_blob,root):
     if probe.returncode==0:
         assert _git(root,"rev-parse",test_sha+"^{tree}").decode().strip()==env["testedTree"]
         assert _git(root,"show",test_sha+":"+path)==raw
+
+def verify_execution_mode(env,workflow):
+    """Conditional exact-source proof envelope; live API audit verifies the run's scope."""
+    cutover=b"name: Native Linux build-once canonical aggregate" in workflow
+    if not cutover:
+        assert "nativeExecutionMode" not in env and "nativeBuildOnceProof" not in env
+        return False
+    mode=env.get("nativeExecutionMode")
+    if mode=="serial-nonpilot":
+        assert "nativeBuildOnceProof" not in env
+        return False
+    assert mode=="canonical-build-once"
+    q=env["nativeBuildOnceProof"];m,_=_proof(env)
+    expected={"mode":"canonical-build-once","runId":env["runId"],"attempt":env["attempt"],"testedSourceSha":env["testedSourceSha"],"testedTree":env["testedTree"],"scenario":m.SCENARIO,"scenarioJobId":env["jobId"],"scenarioArtifactId":env["artifactId"],"scenarioArtifactSha256":env["artifactSha256"],"verifiedCheckCount":68}
+    assert all(q[k]==v for k,v in expected.items())
+    for key in ("builderJobId","aggregateJobId","builderArtifactId","aggregateArtifactId"):
+        assert type(q[key]) is int and q[key]>0
+    assert len({q["scenarioJobId"],q["builderJobId"],q["aggregateJobId"]})==3
+    assert len({q["scenarioArtifactId"],q["builderArtifactId"],q["aggregateArtifactId"]})==3
+    for key in ("builderArtifactSha256","builderManifestSha256","aggregateArtifactSha256","aggregateReportSha256"):
+        assert re.fullmatch(r"[a-f0-9]{64}",q[key])
+    return True
+
+def exact_pilot_run(run,head):
+    return (run.get("event")=="pull_request"
+            and run.get("head_branch")=="test/e2e-parallel-full-product-coverage"
+            and run.get("repository",{}).get("id")==1460836179
+            and run.get("head_repository",{}).get("id")==1460836179
+            and run.get("head_repository",{}).get("full_name")=="flowforever/GitEverything"
+            and any(x.get("number")==351 and x.get("head",{}).get("sha")==head for x in run.get("pull_requests",[])))
+
+def verify_live_execution(env,run,jobs,commit,root,get,cache):
+    workflow=_git(root,"show",env["landedSourceSha"]+":.github/workflows/e2e-regression.yml")
+    cutover=b"name: Native Linux build-once canonical aggregate" in workflow
+    mode=verify_execution_mode(env,workflow)
+    if not cutover:return
+    pilot=exact_pilot_run(run,env["headSha"])
+    assert pilot==mode,"execution mode inconsistent with actual scoped run"
+    if not pilot:
+        # The marker-bearing workflow explicitly retains independent serial
+        # tests outside the reviewed PR. Require that actual serial step.
+        row=next(j for j in jobs if j["id"]==env["jobId"])
+        detail=__import__("json").loads(get(f"actions/jobs/{row['id']}"))
+        assert all(detail[k]==row[k] for k in ("id","name","run_id","run_attempt","head_sha","status","conclusion"))
+        steps=detail["steps"]
+        assert [x["conclusion"] for x in steps if x["name"]=="Actual isolated Tauri supplemental scenario"]==["success"]
+        assert [x["conclusion"] for x in steps if x["name"]=="Actual unchanged native scenario in fresh isolated profile"]==["skipped"]
+        return
+    import json
+    h=_load("e2e-native-build-shadow-artifacts");c=_load("e2e-native-build-shadow-compare")
+    # The verifier is source-bound: the merged test-only tree is already equal
+    # to the actual tested tree, and the audit must use that reviewed verifier.
+    for n in ("e2e-native-build-shadow-artifacts.py","e2e-native-build-shadow-compare.py","e2e-renderer-shadow-artifacts.py"):
+        assert _git(root,"show",env["landedSourceSha"]+":scripts/"+n)==pathlib.Path(__file__).with_name(n).read_bytes()
+    ctx={"run":env["runId"],"attempt":env["attempt"],"head":env["headSha"],"source":env["testedSourceSha"]}
+    h.api.validate_run(run,commit,ctx,env["testedTree"])
+    ident=json.loads(env["reportText"])["sourceIdentity"]
+    key=(ctx["run"],ctx["attempt"],ctx["head"],ctx["source"],env["testedTree"])
+    if key not in cache:
+        artifacts=h.api.listed(get,f"actions/runs/{ctx['run']}/artifacts","artifacts")
+        locks={n:hashlib.sha256(_git(root,"show",env["landedSourceSha"]+":"+n)).hexdigest() for n in h.LOCK_PATHS}
+        cache[key]=c.verify_canonical_aggregate(jobs,artifacts,ctx,env["testedTree"],ident,locks,get,h)
+    builder,report,aggjob,aggra,aggsha,_=cache[key]
+    expected=c.canonical_proof_binding(ctx,env["testedTree"],native_worktree_policy(env)[0].SCENARIO,builder,report,aggjob,aggra,aggsha)
+    assert env["nativeBuildOnceProof"]==expected,"exact live canonical build-once proof differs"

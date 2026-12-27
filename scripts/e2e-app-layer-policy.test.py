@@ -34,7 +34,7 @@ class AppLayerPolicyTest(unittest.TestCase):
                 log=["GE_RENDERER_CHECK "+json.dumps({"id":i,"check":c,"variant":v}) for i,c,v in sorted(rows)]
                 verify=lambda lines: m.verify_app_layer_raw_renderer_log(env,suite,"\n".join(lines))
                 verify(log)
-                verify(log+["GE_RENDERER_CHECK "+json.dumps({"id":"GE-APP-009","check":"unrelated","variant":"x"})])
+                verify(log+["GE_RENDERER_CHECK "+json.dumps({"id":"GE-SEC-003","check":"unrelated","variant":"x"})])
                 for bad in [log[:-1],log+[log[0]],log[:-1]+[log[-1].replace('"check":','"not_check":')],log[:-1]+["GE_RENDERER_CHECK "+json.dumps({"id":case,"check":"wrong","variant":"wrong"})]]:
                     with self.assertRaises(AssertionError):verify(bad)
                 with self.assertRaises(AssertionError):m.verify_app_layer_raw_renderer_log(env,"wrong-suite","\n".join(log))

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "vite";
+import { reloadSameFrame } from "./reload-same-frame.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -94,10 +95,16 @@ try {
   });
   let id = 0;
   const requests = new Map();
+  const observers = new Set();
+  const subscribe = (observer) => {
+    observers.add(observer);
+    return () => observers.delete(observer);
+  };
   const network = [];
   const blocked = [];
   socket.addEventListener("message", ({ data }) => {
     const reply = JSON.parse(data);
+    for (const observer of observers) observer(reply);
     if (reply.method === "Runtime.exceptionThrown")
       console.error(
         "Chromium exception",
@@ -120,7 +127,10 @@ try {
     const request = requests.get(reply.id);
     if (!request) return;
     requests.delete(reply.id);
-    if (reply.error) request.reject(new Error(JSON.stringify(reply.error)));
+    if (reply.error)
+      request.reject(
+        new Error(`CDP ${request.method}: ${JSON.stringify(reply.error)}`),
+      );
     else request.resolve(reply.result);
   });
   function send(method, params = {}) {
@@ -131,6 +141,7 @@ try {
         reject(new Error(`CDP timed out: ${method}`));
       }, 120000);
       requests.set(next, {
+        method,
         resolve: (value) => {
           clearTimeout(timeout);
           resolve(value);
@@ -383,7 +394,12 @@ try {
     before["last-checkout.json"].malformed,
   );
   // Native Rust-owned Session files are not exercised in this renderer suite.
-  await send("Page.reload");
+  await reloadSameFrame({
+    send,
+    subscribe,
+    until,
+    expectedUrl: fixture + "?mode=changes",
+  });
   await until(() => has("#work-tab-repositories"), "app restart", 40000);
   await repos();
   await until(() => has(`[data-repo-path="${main}"]`), "new row after restart");

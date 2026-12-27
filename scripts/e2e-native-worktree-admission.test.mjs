@@ -64,7 +64,12 @@ test("ordinary full JS admission dispatch accepts only both exact Linux native W
         path.join(root, policy.producerPath),
         readFileSync(path.join(here, "..", policy.producerPath)),
       );
-      git(root, "add", "scripts");
+      mkdirSync(path.join(root, ".github/workflows"), { recursive: true });
+      writeFileSync(
+        path.join(root, ".github/workflows/e2e-regression.yml"),
+        "# historical independently built fixture\n",
+      );
+      git(root, "add", "scripts", ".github");
       git(root, "commit", "-m", "reviewed producer");
       const landedSourceSha = git(root, "rev-parse", "HEAD"),
         testedTree = git(root, "rev-parse", "HEAD^{tree}");
@@ -147,6 +152,64 @@ test("ordinary full JS admission dispatch accepts only both exact Linux native W
       bad.reportText = JSON.stringify(r);
       bad.reportSha256 = digest(bad.reportText);
       assert.throws(() => validate(bad));
+      // The cutover mode must be explicit and bound to the exact source,
+      // current scenario and distinct builder and aggregate artifacts.
+      writeFileSync(
+        path.join(root, ".github/workflows/e2e-regression.yml"),
+        "name: Native Linux build-once canonical aggregate\n",
+      );
+      git(root, "add", ".github");
+      git(root, "commit", "-m", "canonical build-once fixture");
+      const cut = structuredClone(envelope);
+      cut.landedSourceSha =
+        cut.headSha =
+        cut.testedSourceSha =
+          git(root, "rev-parse", "HEAD");
+      cut.testedTree = git(root, "rev-parse", "HEAD^{tree}");
+      const cutReport = JSON.parse(cut.reportText);
+      cutReport.sourceSha = cut.testedSourceSha;
+      cutReport.sourceTree = cut.testedTree;
+      cutReport.sourceIdentity.sourceSha = cut.testedSourceSha;
+      cutReport.sourceIdentity.sourceTree = cut.testedTree;
+      cutReport.networkIsolation.sourceSha = cut.testedSourceSha;
+      cut.reportText = JSON.stringify(cutReport);
+      cut.reportSha256 = digest(cut.reportText);
+      assert.throws(() => validate(cut));
+      cut.nativeExecutionMode = "canonical-build-once";
+      assert.throws(() => validate(cut));
+      cut.nativeBuildOnceProof = {
+        mode: "canonical-build-once",
+        runId: cut.runId,
+        attempt: cut.attempt,
+        testedSourceSha: cut.testedSourceSha,
+        testedTree: cut.testedTree,
+        scenario: policy.scenario,
+        scenarioJobId: cut.jobId,
+        scenarioArtifactId: cut.artifactId,
+        scenarioArtifactSha256: cut.artifactSha256,
+        verifiedCheckCount: 68,
+        builderJobId: 1,
+        builderArtifactId: 2,
+        aggregateJobId: 3,
+        aggregateArtifactId: 4,
+        builderArtifactSha256: "a".repeat(64),
+        builderManifestSha256: "b".repeat(64),
+        aggregateArtifactSha256: "c".repeat(64),
+        aggregateReportSha256: "e".repeat(64),
+      };
+      assert.equal(validate(cut), true);
+      for (const edit of [
+        (q) => q.nativeBuildOnceProof.attempt++,
+        (q) => q.nativeBuildOnceProof.verifiedCheckCount--,
+        (q) => (q.nativeBuildOnceProof.aggregateJobId = q.jobId),
+        (q) => (q.nativeBuildOnceProof.builderArtifactId = q.artifactId),
+        (q) => (q.nativeBuildOnceProof.testedTree = "a".repeat(40)),
+        (q) => (q.nativeBuildOnceProof.scenarioArtifactSha256 = "e".repeat(64)),
+      ]) {
+        const q = structuredClone(cut);
+        edit(q);
+        assert.throws(() => validate(q));
+      }
       // The actual blob must match the pinned producer, not a current modified file.
       writeFileSync(path.join(root, policy.producerPath), "altered");
       git(root, "add", "scripts");

@@ -168,6 +168,22 @@
       ]
     },
     {
+      "id": "GE-DIF-002",
+      "check": "full-comparison-overbudget-safe-readonly-side-and-next-file-still-full",
+      "suite": "diff-media",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-DIF-002",
+      "check": "actual-split-unified-global-file-and-reload-persistence-narrow-safe-fallback",
+      "suite": "diff-media",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
       "id": "GE-DIF-006",
       "check": "distant-real-wheel-hydration-anchor-and-exact-tree-jump",
       "suite": "preferences",
@@ -296,6 +312,16 @@
     {
       "id": "GE-DIF-004",
       "check": "retained-file-tree-hover-pin-opened-files-no-resting-line",
+      "suite": "review",
+      "variants": [
+        "vertical",
+        "compact",
+        "horizontal"
+      ]
+    },
+    {
+      "id": "GE-DIF-004",
+      "check": "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
       "suite": "review",
       "variants": [
         "vertical",
@@ -564,6 +590,8 @@
     {"id": "GE-INT-001", "check": "ambiguous-project-without-default-remains-text-unique-host-still-loads", "suite": "jira-review", "variants": ["light"]},
     {"id": "GE-MR-005", "check": "incoming-head-held-diff-and-scoped-old-draft-write-gated-until-explicit-load", "suite": "mr-refresh", "variants": ["split/light"]},
     {"id": "GE-MR-005", "check": "explicit-new-comparison-clears-old-line-anchor-preserves-unsent-conversation", "suite": "mr-refresh", "variants": ["split/light"]},
+    {"id": "GE-MR-009", "check": "actual-cold-http-errors-details-retry-and-incomplete-empty-distinction", "suite": "mywork", "variants": ["light"]},
+    {"id": "GE-MR-009", "check": "actual-active-account-switch-holds-new-result-and-logout-hides-old-rows", "suite": "mywork", "variants": ["light"]},
     {"id": "GE-MR-009", "check": "rate-limited-retained-mr-refresh-keeps-draft-and-offers-retry", "suite": "mr-refresh", "variants": ["split/light"]},
     {"id": "GE-MR-009", "check": "browser-offline-review-submit-refused-and-reconnect-never-replays", "suite": "mr-refresh", "variants": ["split/light"]},
     {"id": "GE-APP-006", "check": "real-detached-repository-boot-wrong-checkout-refused", "suite": "repo-window", "variants": ["light/1440"]},
@@ -927,6 +955,233 @@
       "check": "actual-app-workspace-tabs-open-restore-dedup-close-inactive-glass",
       "suite": "profile-startup",
       "variants": ["light/horizontal-compact-vertical"]
+    },
+    {
+      "id": "GE-APP-009",
+      "check": "actual-app-empty-mr-error-retry-out-of-order-tab-isolation",
+      "suite": "profile-startup",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-APP-006",
+      "check": "actual-detached-mr-close-cancel-dock-selected-file-draft-session",
+      "suite": "profile-startup",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "actual-browser-offline-no-mr-detail-poll-reconnect-exact-held-comparison",
+      "suite": "mr-refresh",
+      "variants": [
+        "split/light"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "actual-browser-offline-mywork-no-poll-single-reconnect-held-row",
+      "suite": "mr-entry",
+      "variants": [
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "actual-chat-freeze-offline-reconnect-keeps-draft-explicit-resume-one-session",
+      "suite": "mr-chat",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "workspace-glass-popover-dropdown-and-reduced-motion",
+      "suite": "desktop",
+      "variants": [
+        "horizontal/light/motion",
+        "vertical/light/motion",
+        "compact/dark/motion",
+        "vertical/dark/motion",
+        "compact/light/reduced"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "mr-real-tab-glass-transitions",
+      "suite": "review",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/dark"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "desktop-rendered-theme-neutral-contrast-geometry",
+      "suite": "desktop",
+      "variants": [
+        "mywork/compact/light",
+        "mywork/compact/warm-paper",
+        "mywork/compact/mist-blue",
+        "mywork/compact/sage",
+        "mywork/compact/soft-lavender",
+        "mywork/compact/teal",
+        "mywork/compact/indigo",
+        "mywork/compact/amber",
+        "mywork/compact/rose",
+        "mywork/compact/ink-gray",
+        "mywork/compact/light-white",
+        "mywork/compact/warm-paper-white",
+        "mywork/compact/mist-blue-white",
+        "mywork/compact/sage-white",
+        "mywork/compact/soft-lavender-white",
+        "mywork/compact/teal-white",
+        "mywork/compact/indigo-white",
+        "mywork/compact/amber-white",
+        "mywork/compact/rose-white",
+        "mywork/compact/ink-gray-white",
+        "mywork/compact/dark",
+        "mywork/compact/slate",
+        "mywork/compact/warm-graphite",
+        "mywork/compact/deep-ocean",
+        "mywork/compact/smoked-violet",
+        "mywork/compact/teal-dark",
+        "mywork/compact/indigo-dark",
+        "mywork/compact/amber-dark",
+        "mywork/compact/rose-dark",
+        "mywork/compact/ink-gray-dark",
+        "mywork/vertical/light",
+        "mywork/vertical/light-white",
+        "mywork/vertical/dark",
+        "mywork/vertical/slate",
+        "repositories/compact/light",
+        "repositories/compact/warm-paper",
+        "repositories/compact/mist-blue",
+        "repositories/compact/sage",
+        "repositories/compact/soft-lavender",
+        "repositories/compact/teal",
+        "repositories/compact/indigo",
+        "repositories/compact/amber",
+        "repositories/compact/rose",
+        "repositories/compact/ink-gray",
+        "repositories/compact/light-white",
+        "repositories/compact/warm-paper-white",
+        "repositories/compact/mist-blue-white",
+        "repositories/compact/sage-white",
+        "repositories/compact/soft-lavender-white",
+        "repositories/compact/teal-white",
+        "repositories/compact/indigo-white",
+        "repositories/compact/amber-white",
+        "repositories/compact/rose-white",
+        "repositories/compact/ink-gray-white",
+        "repositories/compact/dark",
+        "repositories/compact/slate",
+        "repositories/compact/warm-graphite",
+        "repositories/compact/deep-ocean",
+        "repositories/compact/smoked-violet",
+        "repositories/compact/teal-dark",
+        "repositories/compact/indigo-dark",
+        "repositories/compact/amber-dark",
+        "repositories/compact/rose-dark",
+        "repositories/compact/ink-gray-dark",
+        "repositories/vertical/light",
+        "repositories/vertical/light-white",
+        "repositories/vertical/dark",
+        "repositories/vertical/slate"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "mr-rendered-theme-neutral-contrast-diff-geometry",
+      "suite": "review",
+      "variants": [
+        "compact/light",
+        "compact/warm-paper",
+        "compact/mist-blue",
+        "compact/sage",
+        "compact/soft-lavender",
+        "compact/teal",
+        "compact/indigo",
+        "compact/amber",
+        "compact/rose",
+        "compact/ink-gray",
+        "compact/light-white",
+        "compact/warm-paper-white",
+        "compact/mist-blue-white",
+        "compact/sage-white",
+        "compact/soft-lavender-white",
+        "compact/teal-white",
+        "compact/indigo-white",
+        "compact/amber-white",
+        "compact/rose-white",
+        "compact/ink-gray-white",
+        "compact/dark",
+        "compact/slate",
+        "compact/warm-graphite",
+        "compact/deep-ocean",
+        "compact/smoked-violet",
+        "compact/teal-dark",
+        "compact/indigo-dark",
+        "compact/amber-dark",
+        "compact/rose-dark",
+        "compact/ink-gray-dark",
+        "vertical/light",
+        "vertical/light-white",
+        "vertical/dark",
+        "vertical/slate"
+      ]
+    },
+    {
+      "id": "GE-APP-007",
+      "check": "repo-rendered-theme-neutral-contrast-diff-geometry",
+      "suite": "repo",
+      "variants": [
+        "vertical/history/light",
+        "vertical/history/light-white",
+        "vertical/history/dark",
+        "vertical/history/slate",
+        "vertical/changes/light",
+        "vertical/changes/light-white",
+        "vertical/changes/dark",
+        "vertical/changes/slate",
+        "compact/history/light",
+        "compact/history/light-white",
+        "compact/history/dark",
+        "compact/history/slate",
+        "compact/changes/light",
+        "compact/changes/warm-paper",
+        "compact/changes/mist-blue",
+        "compact/changes/sage",
+        "compact/changes/soft-lavender",
+        "compact/changes/teal",
+        "compact/changes/indigo",
+        "compact/changes/amber",
+        "compact/changes/rose",
+        "compact/changes/ink-gray",
+        "compact/changes/light-white",
+        "compact/changes/warm-paper-white",
+        "compact/changes/mist-blue-white",
+        "compact/changes/sage-white",
+        "compact/changes/soft-lavender-white",
+        "compact/changes/teal-white",
+        "compact/changes/indigo-white",
+        "compact/changes/amber-white",
+        "compact/changes/rose-white",
+        "compact/changes/ink-gray-white",
+        "compact/changes/dark",
+        "compact/changes/slate",
+        "compact/changes/warm-graphite",
+        "compact/changes/deep-ocean",
+        "compact/changes/smoked-violet",
+        "compact/changes/teal-dark",
+        "compact/changes/indigo-dark",
+        "compact/changes/amber-dark",
+        "compact/changes/rose-dark",
+        "compact/changes/ink-gray-dark"
+      ]
     }
   ]
 }

@@ -50,6 +50,26 @@ GIT_LAYER_CONTRACT_POLICY = {
         "does not scan if the native folder picker is cancelled",
         "distinguishes empty results from an incomplete scan and failure",
     )),
+    "GE-GIT-005": _titles("src/test/history-search.test.tsx", (
+        "finds a commit beyond the loaded pages by an uppercase, padded prefix",
+        "accepts a full 64-char id",
+        "lists every on-branch match of an ambiguous prefix, in wire order",
+        "copies the exact full searched SHA rather than the abbreviated row label or another matching commit",
+        "loads the next exact history page once, locally filters its unique commit and retains exact selection without a search-all read",
+    )) | _titles("src/test/repo-tag-table.test.tsx", (
+        "displays fetched commit information and keeps row selection and filtering",
+        "filters by tag name, exposes the exact full target SHA and preserves selection on clearing without checkout",
+    )) | _titles("src/test/compare-remote-picker.test.tsx", (
+        "stores a local pick bare and never fetches",
+        "selects the exact slashed local compare ref, reads exact repo and pair, and replaces old commits without fetching or adding a remote",
+    )) | _titles("src/test/blame-dialog-rev.test.tsx", (
+        "reads the exact repository path and full historical revision, never substituting working-tree blame on revision failure",
+    )) | _titles("src/test/repo-commit-diff-exact.test.tsx", (
+        "paints modified Commit Detail with exact parent and commit path counts hunk rows",
+        "paints added Commit Detail with exact parent and commit path counts hunk rows",
+        "paints deleted Commit Detail with exact parent and commit path counts hunk rows",
+        "paints renamed Commit Detail with exact parent and commit path counts hunk rows",
+    )),
     "GE-WT-002": _titles("src/test/recent-worktrees-panel.test.tsx", (
         "lists all unique local worktrees across repositories by HEAD commit, excluding main checkouts and internal sessions",
         "uses linked-only passive reads, filters by repository, branch and path, and sorts known HEAD times",
@@ -61,5 +81,20 @@ GIT_LAYER_CONTRACT_POLICY = {
         "does not force a clean worktree",
         "prevents removal if the status read fails",
         "keeps locked worktrees protected even with a known list",
+    )),
+    "GE-WT-003": _titles("src/test/agent-file-progress.test.tsx", (
+        "follows only a fresh unambiguous event verified by a subsequent Git read",
+        "opts into automatic tracking once and restores manual selections when turned off",
+        "shows a shell-observed Git change without claiming confirmed authorship",
+        "loads worktree activity in automatic mode with no manual selections",
+        "can pause Follow latest and opens only diff-confirmed history rows",
+        "shows each confirmed file in a batch, waits before switching, and stops on manual scroll",
+    )) | _titles("src/test/agent-progress-work-tabs.test.tsx", (
+        "counts distinct editing files only on their checkout and keeps compact tabs dot-only",
+    )) | _titles("src/test/e2e-worktree-follow-contract.test.tsx", (
+        "actual Changes follows each independently Git-confirmed file in order without moving user focus or following a foreign checkout",
+        "actual Follow latest switch retains manual selection while off, does not replay old reports after re-enable and follows only a new Git-confirmed report",
+        "actual Changes keeps selection on a stale failed Git read and follows the exact reported path only after a successful new Git status",
+        "actual Changes stops activity and automatic file selection when the checkout observation scope is disabled despite later confirmed Git changes",
     )),
 }

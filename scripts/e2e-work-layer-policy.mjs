@@ -18,6 +18,26 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MR-009": [
+    ...rows(
+      "GE-MR-009",
+      "mywork",
+      [
+        "actual-cold-http-errors-details-retry-and-incomplete-empty-distinction",
+        "actual-active-account-switch-holds-new-result-and-logout-hides-old-rows",
+      ],
+      ["light"],
+    ),
+    ...rows(
+      "GE-MR-009",
+      "mr-refresh",
+      [
+        "rate-limited-retained-mr-refresh-keeps-draft-and-offers-retry",
+        "browser-offline-review-submit-refused-and-reconnect-never-replays",
+      ],
+      ["split/light"],
+    ),
+  ],
   "GE-MR-010": rows(
     "GE-MR-010",
     "repo-forge",
@@ -152,6 +172,68 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
 });
 const titles = (path, names) => names.map((title) => [path, title]);
 export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MR-009": [
+    [
+      "src/test/myworks-home.test.tsx",
+      "detects a CLI account change independently and clears inactive personal pages",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "clears fresh home pages when reconnecting without any repository status query",
+    ],
+    [
+      "src/test/pr-diff-context.test.tsx",
+      "keeps the partial diff while nearby code waits for the connection",
+    ],
+    [
+      "src/test/pr-diff-context.test.tsx",
+      "retains the partial patch when the paired versions cannot be read",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "shows HTTP 401 as failure not empty, retains exact error details and retries to known empty",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "shows HTTP 403 as failure not empty, retains exact error details and retries to known empty",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "shows HTTP 429 as failure not empty, retains exact error details and retries to known empty",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "shows HTTP 503 as failure not empty, retains exact error details and retries to known empty",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "distinguishes incomplete empty provider response from a known empty inbox",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "shows offline first read as waiting rather than known empty and reconnects to the actual result",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "clears the visible old account MR when a new authenticated account is confirmed and hides it on logout",
+    ],
+    [
+      "src/test/ai-review-draft-submit.test.tsx",
+      "refuses offline review submit, preserves exact draft on reconnect and never replays until explicit submit",
+    ],
+    [
+      "src/test/attachment-pr-view.test.tsx",
+      "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response",
+    ],
+    [
+      "src/test/attachment-pr-view.test.tsx",
+      "never paints a slow superseded MR response over the newer exact selected MR after its content is visible",
+    ],
+    [
+      "src/test/attachment-pr-view.test.tsx",
+      "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty",
+    ],
+  ],
   "GE-MR-010": [
     [
       "src/test/create-local-issue-drafts.test.tsx",

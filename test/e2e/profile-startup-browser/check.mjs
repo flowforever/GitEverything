@@ -8,6 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "vite";
+import { verifyLoadingRecoveryJourney } from "./loading-recovery-journey.mjs";
+import { verifyReviewHandoffJourney } from "./review-handoff-journey.mjs";
 import { verifyShellOpenJourney } from "./shell-open-journey.mjs";
 import { verifyWorkspaceTabJourney } from "./workspace-tab-journey.mjs";
 
@@ -258,6 +260,27 @@ try {
       clickCount: 1,
     });
   };
+  await verifyReviewHandoffJourney({
+    fixture,
+    send,
+    evaluate,
+    until,
+    click,
+    evidence,
+    calls,
+    safe,
+  });
+  await verifyLoadingRecoveryJourney({
+    fixture,
+    send,
+    evaluate,
+    until,
+    click,
+    evidence,
+    repos,
+    calls,
+    safe,
+  });
   await verifyWorkspaceTabJourney({
     fixture,
     send,

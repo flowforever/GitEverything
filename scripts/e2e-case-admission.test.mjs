@@ -1914,7 +1914,7 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
 
 // Synthetic validator fixtures, not admitted reports or executed Case evidence.
 test("reviewed view, inventory and reference contract envelopes enforce exact full fixed requirements", () => {
-  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008"]) withRepo((x)=>{
+  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008", "GE-DIF-014", "GE-DIF-004"]) withRepo((x)=>{
     const rows=DIFF_LAYER_CONTRACT_POLICIES[id];
     const result={...x.result,level:"contract",evidence_file:`docs/quality/baseline/evidence/${id}/contract-linux-123.json`};
     const envelope={...x.envelope,caseId:id,level:"contract"};

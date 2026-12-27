@@ -171,11 +171,11 @@ class AdmissionAudit(unittest.TestCase):
             validate(logs,{**suite,"sourceSha":"d"*40})
 
     def test_reviewed_diff_contract_raw_exact_named_assertions_required(self):
-        for case, count in [("GE-DIF-002",13), ("GE-DIF-003",10), ("GE-DIF-012",18), ("GE-DIF-006",16), ("GE-DIF-005",11), ("GE-DIF-010",18), ("GE-DIF-015",8), ("GE-DIF-001",21), ("GE-DIF-008",10)]:
+        for case, count in [("GE-DIF-002",13), ("GE-DIF-003",10), ("GE-DIF-012",18), ("GE-DIF-006",16), ("GE-DIF-005",11), ("GE-DIF-010",18), ("GE-DIF-015",8), ("GE-DIF-001",21), ("GE-DIF-008",10), ("GE-DIF-014",21), ("GE-DIF-004",9)]:
             env={"caseId":case,"level":"contract","platform":"linux"}
             required=m.contract_policy(env)
             self.assertEqual(len(required),count)
-            if case in ("GE-DIF-002","GE-DIF-003"):
+            if case == "GE-DIF-003":
                 self.assertIsNone(m.renderer_policy({**env,"level":"renderer-e2e"}))
             self.assertIsNone(m.contract_policy({**env,"platform":"windows"}))
             self.assertIsNotNone(m.EVIDENCE.fullmatch(
@@ -295,7 +295,7 @@ class AdmissionAudit(unittest.TestCase):
             validate(logs,{**suite,"sourceSha":"d"*40})
 
     def test_diff_source_media_admission_needs_exact_raw_suite_with_every_marker(self):
-        for case, counts in [("GE-DIF-005",{"review":3,"diff-media":1}),("GE-DIF-006",{"preferences":3,"diff-concurrency":1}),("GE-DIF-010",{"diff-media":7}),("GE-DIF-015",{"preferences":3,"diff-media":1}),("GE-DIF-001",{"repo":2,"diff-media":2}),("GE-DIF-013",{"review":3})]:
+        for case, counts in [("GE-DIF-005",{"review":3,"diff-media":1}),("GE-DIF-006",{"preferences":3,"diff-concurrency":1}),("GE-DIF-010",{"diff-media":7}),("GE-DIF-015",{"preferences":3,"diff-media":1}),("GE-DIF-001",{"repo":2,"diff-media":2}),("GE-DIF-013",{"review":3}),("GE-DIF-004",{"review":6}),("GE-DIF-002",{"preferences":3,"diff-media":2})]:
             env={"caseId":case,"level":"renderer-e2e","platform":"linux","runId":123,
                  "testedSourceSha":"b"*40,"testedTree":"c"*40}
             self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
@@ -815,6 +815,35 @@ class AdmissionAudit(unittest.TestCase):
         def bind(log,patch=None):
             rawlog="\n".join(log).encode()
             report={"schemaVersion":1,"platform":"linux","layer":"backend-contract","exitCode":0,"outcome":"subchecks-passed","githubRunId":"10","sourceSha":src,"sourceTree":tree,"sourceIdentity":{"sourceSha":src,"sourceTree":tree,"baselineSha":base,"baselineTree":bt,"checkedBase":base,"sourceRelation":"exact-product-test-only-delta","productEquivalent":True,"nonTestChanges":[]},"logSha256":hashlib.sha256(rawlog).hexdigest(),"summaries":[{"outcome":"ok","passed":9,"failed":0,"ignored":0,"measured":0,"filtered":0}],"cases":[{"id":"GE-INT-002","assertions":[{"name":n,"result":"passed"} for n in names]}]}
+            if patch:report.update(patch)
+            raw=json.dumps(report).encode();buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("backend-contract-evidence.json",raw);z.writestr("backend-contract.log",rawlog)
+            archive=buf.getvalue()
+            return {**parent,"backendProof":{"runId":10,"attempt":1,"jobId":15,"artifactId":16,"jobConclusion":"success","artifactSha256":hashlib.sha256(archive).hexdigest(),"reportText":raw.decode(),"reportSha256":hashlib.sha256(raw).hexdigest()}},archive
+        m.validate_watched_backend_archive(*bind(lines+[result]))
+        for name in names:
+            check=f"test {name} ... ok"
+            for bad in ([x for x in lines if x!=check]+[result],lines+[check,result],[x.replace(check,check.replace("ok","ignored")) for x in lines]+[result]):
+                with self.assertRaises(AssertionError):m.validate_watched_backend_archive(*bind(bad))
+        for patch in [{"sourceTree":bt},{"githubRunId":"99"},{"cases":[]},{"outcome":"failed"}]:
+            with self.assertRaises(AssertionError):m.validate_watched_backend_archive(*bind(lines+[result],patch))
+        with self.assertRaises(AssertionError):m.backend_tests(dict(parent,level="renderer-e2e"))
+
+
+    def test_mr_failure_contract_needs_exact_same_source_raw_native_status_partial_identity(self):
+        src,tree,base,bt="a"*40,"b"*40,"c"*40,"d"*40
+        parent={"caseId":"GE-MR-009","level":"contract","platform":"linux","attempt":1,"runId":10,"jobId":11,"artifactId":12,"testedSourceSha":src,"testedTree":tree,"baselineSha":base,"baselineTree":bt}
+        names=sorted(m.MR_FAILURE_BACKEND)
+        self.assertEqual(len(names),3)
+        self.assertEqual(m.backend_tests(parent),set(names))
+        js_names=json.loads(subprocess.check_output(["node","--input-type=module","-e",'import {BACKEND_CHECKS} from "./e2e-backend-contract.mjs";console.log(JSON.stringify(BACKEND_CHECKS["GE-MR-009"]));'],cwd=pathlib.Path(__file__).parent,text=True))
+        self.assertCountEqual(js_names,names)
+        result="test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+        lines=[f"test {n} ... ok" for n in names]
+        def bind(log,patch=None):
+            rawlog="\n".join(log).encode()
+            report={"schemaVersion":1,"platform":"linux","layer":"backend-contract","exitCode":0,"outcome":"subchecks-passed","githubRunId":"10","sourceSha":src,"sourceTree":tree,"sourceIdentity":{"sourceSha":src,"sourceTree":tree,"baselineSha":base,"baselineTree":bt,"checkedBase":base,"sourceRelation":"exact-product-test-only-delta","productEquivalent":True,"nonTestChanges":[]},"logSha256":hashlib.sha256(rawlog).hexdigest(),"summaries":[{"outcome":"ok","passed":3,"failed":0,"ignored":0,"measured":0,"filtered":0}],"cases":[{"id":"GE-MR-009","assertions":[{"name":n,"result":"passed"} for n in names]}]}
             if patch:report.update(patch)
             raw=json.dumps(report).encode();buf=io.BytesIO()
             with zipfile.ZipFile(buf,"w") as z:

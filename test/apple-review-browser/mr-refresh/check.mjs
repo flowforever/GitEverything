@@ -472,6 +472,11 @@ try {
     "actual-browser-reconnect-auto-refresh-held-comparison-and-private-draft-without-manual-reload",
     "split/light",
   );
+  evidence(
+    "GE-NAT-003",
+    "actual-browser-offline-no-mr-detail-poll-reconnect-exact-held-comparison",
+    "split/light",
+  );
 
   await clickButton("Load new changes");
   await waitDiff(headB, 5, newLine);

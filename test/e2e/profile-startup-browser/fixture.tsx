@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { ReviewSnapshot } from "@/features/review-windows/bridge";
 import { getTransport } from "@/lib/transport";
 import { repo } from "../../apple-repo-browser/fixture-data";
 import { conversationReads } from "../../apple-review-browser/conversation-fixture-data";
@@ -13,7 +14,22 @@ const installedVersion =
   params.get("installed-version") === "0.15.112" ? "0.15.112" : "0.15.111";
 const main = "/synthetic/orbit-ui";
 const shellDemo = profile === "shell-open";
-const tabDemo = profile === "workspace-tabs";
+const recoveryDemo = profile === "loading-recovery";
+const reviewHandoff = profile === "review-handoff";
+const detachedReview = reviewHandoff && params.get("window") === "detached";
+const reviewLabel = "mr-review-fixture";
+const reviewKey = "fixture-review-handoff";
+const handoffPaths = [
+  "src/navigation/resolve.ts",
+  "src/navigation/snapshot.ts",
+];
+const reviewDiff = handoffPaths
+  .map(
+    (path, i) =>
+      `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,2 +1,2 @@\n const shared = true;\n-const oldValue = ${i};\n+const reviewedValue = ${i + 10};\n`,
+  )
+  .join("");
+const tabDemo = profile === "workspace-tabs" || recoveryDemo || reviewHandoff;
 const tabMrNumber = 142;
 const tabMrTitle = "Resolve workspace entry against source mapping";
 const tabMrReads = tabDemo
@@ -24,14 +40,94 @@ const tabMrReads = tabDemo
       source: "feat/1",
       url: "https://git.example.test/team/orbit-ui/-/merge_requests/142",
       headSha: "a".repeat(40),
-      files: [],
-      diff: "",
+      files: reviewHandoff
+        ? handoffPaths.map((path) => ({ path, additions: 1, deletions: 1 }))
+        : [],
+      diff: reviewHandoff ? reviewDiff : "",
     })
   : null;
 if (tabMrReads) {
   const d = tabMrReads.get("forge_pr_view") as { title: string };
   tabMrReads.set("forge_pr_view", { ...d, title: tabMrTitle });
 }
+const reviewIdentity = {
+  host: "git.example.test",
+  repoFullName: "team/orbit-ui",
+  number: 142,
+};
+const reviewId = JSON.stringify([
+  reviewIdentity.host,
+  reviewIdentity.repoFullName,
+  reviewIdentity.number,
+]);
+const reviewBoot: ReviewSnapshot = {
+  document: {
+    ...reviewIdentity,
+    repoPath: main,
+    repoName: "orbit-ui",
+    title: tabMrTitle,
+    url: "https://git.example.test/team/orbit-ui/-/merge_requests/142",
+    section: "conversation",
+  },
+  drafts: { [reviewId + "|comment"]: "Initial unsent MR draft" },
+  chatSessions: [
+    {
+      id: "fixture-session-reviewed",
+      mr: reviewIdentity,
+      repoPath: main,
+      agent: "codex",
+      model: "fixture-model",
+      effort: "",
+      readOnly: true,
+      nativeSessionId: "fixture-native-preserved",
+      state: "active",
+      running: false,
+      turns: [],
+    },
+  ],
+  uploads: [],
+  chatCollapsed: true,
+  selectedChat: "fixture-session-reviewed",
+  scroll: {},
+};
+const secondMrReads = recoveryDemo
+  ? conversationReads({
+      host: "git.example.test",
+      repoFullName: "team/orbit-ui",
+      number: 141,
+      source: "feat/2",
+      url: "https://git.example.test/team/orbit-ui/-/merge_requests/141",
+      headSha: "d".repeat(40),
+      files: [],
+      diff: "",
+    })
+  : null;
+if (secondMrReads) {
+  const d = secondMrReads.get("forge_pr_view") as {
+    title: string;
+    body: string;
+  };
+  secondMrReads.set("forge_pr_view", {
+    ...d,
+    title: "Exact replacement MR",
+    body: "Distinct replacement body for MR 141",
+  });
+}
+let retryArmed = false;
+const recoveryGate = recoveryDemo
+  ? new Promise<void>((resolve) => {
+      window.addEventListener(
+        "fixture-arm-mr-retry",
+        () => {
+          retryArmed = true;
+        },
+        { once: true },
+      );
+      window.addEventListener("fixture-release-mr-retry", () => resolve(), {
+        once: true,
+      });
+    })
+  : Promise.resolve();
 const shellCold = repo + "/src";
 const shellMain = main + "/src";
 const shellInvalid = "/synthetic/not-a-repository";
@@ -109,7 +205,13 @@ if (shellDemo)
     void emit("shell-open-folder");
   });
 
-mockWindows("main");
+mockWindows(detachedReview ? reviewLabel : "main");
+if (reviewHandoff) {
+  window.addEventListener(
+    "fixture-deliver-review-return",
+    () => void emit("review-window-returned", reviewLabel),
+  );
+}
 mockIPC(
   async (command, args) => {
     const a = args as Record<string, unknown>;
@@ -222,6 +324,51 @@ mockIPC(
           authority: "git.example.test",
           provider: "gitlab",
         };
+      case "review_window_boot":
+        if (!detachedReview) throw Error("Wrong detached MR boot");
+        return params.has("reopen")
+          ? JSON.parse(sessionStorage.getItem(reviewKey + "-reopened")!)
+          : reviewBoot;
+      case "review_window_set_parked":
+      case "review_window_ready":
+        if (!detachedReview) throw Error("Wrong detached MR boundary");
+        return;
+      case "review_window_return":
+        if (!detachedReview || typeof a.dock !== "boolean" || !a.snapshot)
+          throw Error("Unexpected review return");
+        sessionStorage.setItem(
+          reviewKey,
+          JSON.stringify({
+            label: reviewLabel,
+            snapshot: a.snapshot,
+            dock: a.dock,
+          }),
+        );
+        return;
+      case "review_window_read_return":
+        if (!reviewHandoff || detachedReview || a.label !== reviewLabel)
+          throw Error("Wrong main review return");
+        return JSON.parse(sessionStorage.getItem(reviewKey)!);
+      case "review_window_destroy":
+        if (!reviewHandoff || detachedReview || a.label !== reviewLabel)
+          throw Error("Wrong detached MR destroy");
+        document.documentElement.dataset.fixtureReviewDestroyed = reviewLabel;
+        return;
+      case "review_window_open":
+        if (!reviewHandoff || detachedReview || !a.snapshot)
+          throw Error("Unexpected main review detach");
+        sessionStorage.setItem(
+          reviewKey + "-reopened",
+          JSON.stringify(a.snapshot),
+        );
+        // Model only native ownership-ready event; actual main hook relinquishes
+        // the source tab only after readiness and invokes native show.
+        setTimeout(() => void emit("review-window-ready", reviewLabel), 50);
+        return reviewLabel;
+      case "review_window_show":
+        if (!reviewHandoff || detachedReview || a.label !== reviewLabel)
+          throw Error("Wrong review window show");
+        return;
       case "repo_window_manifest":
       case "review_window_manifest":
         return [];
@@ -294,18 +441,68 @@ mockIPC(
       tabMrReads &&
       tabMrReads.has(command) &&
       (command.startsWith("forge_pr_") ||
-        command === "forge_gl_mr_merge_state") &&
+        command === "forge_gl_mr_merge_state" ||
+        (reviewHandoff &&
+          [
+            "forge_status",
+            "forge_repo_write_access",
+            "git_review_worktree",
+          ].includes(command))) &&
       command !== "forge_pr_list" &&
       command !== "forge_pr_list_page"
     ) {
       if (a.repoPath !== main && a.repoPath !== repo)
         throw new Error("Wrong MR checkout");
-      if ("number" in a && a.number !== tabMrNumber)
+      if ("number" in a && "prNumber" in a && a.number !== a.prNumber)
+        throw new Error("Conflicting MR number");
+      const number = a.number ?? a.prNumber ?? tabMrNumber;
+      if (number !== tabMrNumber && !(recoveryDemo && number === 141))
         throw new Error("Wrong MR number");
-      if ("prNumber" in a && a.prNumber !== tabMrNumber)
-        throw new Error("Wrong MR number");
+      const selectedReads = number === 141 ? secondMrReads! : tabMrReads;
+      if (
+        recoveryDemo &&
+        number === tabMrNumber &&
+        command === "forge_pr_view"
+      ) {
+        if (!retryArmed) {
+          trace(command, args, "first-load-error");
+          throw new Error("Synthetic initial detail unavailable");
+        }
+        trace(command, args, "held-retry");
+        await recoveryGate;
+        trace(command, args, "released-retry");
+      }
       trace(command, args, "exact-tab-mr-read");
-      return tabMrReads.get(command);
+      return selectedReads.get(command);
+    }
+    if (reviewHandoff && command === "git_pr_snapshot_comparison") {
+      const i = handoffPaths.indexOf(String(a.filePath));
+      if (
+        a.repoPath !== main ||
+        a.number !== 142 ||
+        a.headSha !== "a".repeat(40) ||
+        a.lens !== "origin" ||
+        i < 0
+      )
+        throw Error("Wrong exact MR comparison");
+      const bytes = (text: string) => ({
+        base64: btoa(text),
+        size: new TextEncoder().encode(text).length,
+        mime: null,
+        tooLarge: false,
+      });
+      const path = handoffPaths[i];
+      return {
+        baseSha: "b".repeat(40),
+        headSha: a.headSha,
+        oldPath: path,
+        newPath: path,
+        before: bytes(`const shared = true;\nconst oldValue = ${i};\n`),
+        after: bytes(
+          `const shared = true;\nconst reviewedValue = ${i + 10};\n`,
+        ),
+        patch: `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,2 +1,2 @@\n const shared = true;\n-const oldValue = ${i};\n+const reviewedValue = ${i + 10};\n`,
+      };
     }
     try {
       const payload = a?.repoPath === main ? { ...a, repoPath: repo } : a;

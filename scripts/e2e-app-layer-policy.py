@@ -36,10 +36,53 @@ APP_LAYER_RENDERER_POLICY = MappingProxyType({
         "repo": frozenset(("GE-APP-005", "nested-dialog-select-escape-pointer-release", variant) for variant in ("vertical/light", "compact/dark", "horizontal/dark")),
         "review": frozenset(("GE-APP-005", "review-file-tree-hover-escape-focus-pin-retained-panel", variant) for variant in ("vertical", "compact", "horizontal")),
     }),
+    "GE-APP-006": MappingProxyType({
+        "repo": frozenset(("GE-APP-006", "detached-repo-compact-frame-and-dock-action", variant) for variant in ("mac/1440", "mac/640", "native/1024")),
+        "repo-window": _markers("GE-APP-006", (
+            "real-detached-repository-boot-wrong-checkout-refused",
+            "real-detached-repository-draft-diff-reload-cancel-retry",
+            "real-main-window-wrong-checkout-return-deduplicated-refused",
+            "real-main-recovered-return-restores-exact-checkout-diff-draft",
+        ), "light/1440"),
+        "profile-startup": _markers("GE-APP-006", ("actual-detached-mr-close-cancel-dock-selected-file-draft-session",), "light/1440"),
+    }),
+    "GE-APP-007": MappingProxyType({
+        "repo": frozenset(("GE-APP-007", "repo-tab-liquid-glass-transition", variant) for variant in ["vertical/light/pulls", "vertical/light/worktrees", "vertical/light/changes", "compact/dark/pulls", "compact/dark/worktrees", "compact/dark/changes", "horizontal/dark/pulls", "horizontal/dark/worktrees", "horizontal/dark/changes"]) |
+            frozenset(("GE-APP-007", "repo-compact-toolbar-and-viewport-fit", variant) for variant in ["tags/1440", "tags/1024", "pulls/1440", "pulls/1024", "worktrees/1440", "worktrees/1024", "history/1440", "history/1024"]) |
+            frozenset(("GE-APP-007", "repo-neutral-surface-across-light-palettes", variant) for variant in ["vertical/history", "vertical/changes", "compact/history", "compact/changes"]) |
+            frozenset(("GE-APP-007", "repo-rendered-theme-neutral-contrast-diff-geometry", variant) for variant in ["vertical/history/light", "vertical/history/light-white", "vertical/history/dark", "vertical/history/slate", "vertical/changes/light", "vertical/changes/light-white", "vertical/changes/dark", "vertical/changes/slate", "compact/history/light", "compact/history/light-white", "compact/history/dark", "compact/history/slate", "compact/changes/light", "compact/changes/warm-paper", "compact/changes/mist-blue", "compact/changes/sage", "compact/changes/soft-lavender", "compact/changes/teal", "compact/changes/indigo", "compact/changes/amber", "compact/changes/rose", "compact/changes/ink-gray", "compact/changes/light-white", "compact/changes/warm-paper-white", "compact/changes/mist-blue-white", "compact/changes/sage-white", "compact/changes/soft-lavender-white", "compact/changes/teal-white", "compact/changes/indigo-white", "compact/changes/amber-white", "compact/changes/rose-white", "compact/changes/ink-gray-white", "compact/changes/dark", "compact/changes/slate", "compact/changes/warm-graphite", "compact/changes/deep-ocean", "compact/changes/smoked-violet", "compact/changes/teal-dark", "compact/changes/indigo-dark", "compact/changes/amber-dark", "compact/changes/rose-dark", "compact/changes/ink-gray-dark"]),
+        "global-workspace": frozenset(("GE-APP-007", "real-scheme-setting-persist-reload-dark-help-contrast-and-light-return", variant) for variant in ["dark/900"]),
+        "desktop": frozenset(("GE-APP-007", "workspace-glass-popover-dropdown-and-reduced-motion", variant) for variant in ["horizontal/light/motion", "vertical/light/motion", "compact/dark/motion", "vertical/dark/motion", "compact/light/reduced"]) |
+            frozenset(("GE-APP-007", "desktop-rendered-theme-neutral-contrast-geometry", variant) for variant in ["mywork/compact/light", "mywork/compact/warm-paper", "mywork/compact/mist-blue", "mywork/compact/sage", "mywork/compact/soft-lavender", "mywork/compact/teal", "mywork/compact/indigo", "mywork/compact/amber", "mywork/compact/rose", "mywork/compact/ink-gray", "mywork/compact/light-white", "mywork/compact/warm-paper-white", "mywork/compact/mist-blue-white", "mywork/compact/sage-white", "mywork/compact/soft-lavender-white", "mywork/compact/teal-white", "mywork/compact/indigo-white", "mywork/compact/amber-white", "mywork/compact/rose-white", "mywork/compact/ink-gray-white", "mywork/compact/dark", "mywork/compact/slate", "mywork/compact/warm-graphite", "mywork/compact/deep-ocean", "mywork/compact/smoked-violet", "mywork/compact/teal-dark", "mywork/compact/indigo-dark", "mywork/compact/amber-dark", "mywork/compact/rose-dark", "mywork/compact/ink-gray-dark", "mywork/vertical/light", "mywork/vertical/light-white", "mywork/vertical/dark", "mywork/vertical/slate", "repositories/compact/light", "repositories/compact/warm-paper", "repositories/compact/mist-blue", "repositories/compact/sage", "repositories/compact/soft-lavender", "repositories/compact/teal", "repositories/compact/indigo", "repositories/compact/amber", "repositories/compact/rose", "repositories/compact/ink-gray", "repositories/compact/light-white", "repositories/compact/warm-paper-white", "repositories/compact/mist-blue-white", "repositories/compact/sage-white", "repositories/compact/soft-lavender-white", "repositories/compact/teal-white", "repositories/compact/indigo-white", "repositories/compact/amber-white", "repositories/compact/rose-white", "repositories/compact/ink-gray-white", "repositories/compact/dark", "repositories/compact/slate", "repositories/compact/warm-graphite", "repositories/compact/deep-ocean", "repositories/compact/smoked-violet", "repositories/compact/teal-dark", "repositories/compact/indigo-dark", "repositories/compact/amber-dark", "repositories/compact/rose-dark", "repositories/compact/ink-gray-dark", "repositories/vertical/light", "repositories/vertical/light-white", "repositories/vertical/dark", "repositories/vertical/slate"]),
+        "review": frozenset(("GE-APP-007", "mr-real-tab-glass-transitions", variant) for variant in ["vertical/light", "compact/dark", "horizontal/dark"]) |
+            frozenset(("GE-APP-007", "mr-rendered-theme-neutral-contrast-diff-geometry", variant) for variant in ["compact/light", "compact/warm-paper", "compact/mist-blue", "compact/sage", "compact/soft-lavender", "compact/teal", "compact/indigo", "compact/amber", "compact/rose", "compact/ink-gray", "compact/light-white", "compact/warm-paper-white", "compact/mist-blue-white", "compact/sage-white", "compact/soft-lavender-white", "compact/teal-white", "compact/indigo-white", "compact/amber-white", "compact/rose-white", "compact/ink-gray-white", "compact/dark", "compact/slate", "compact/warm-graphite", "compact/deep-ocean", "compact/smoked-violet", "compact/teal-dark", "compact/indigo-dark", "compact/amber-dark", "compact/rose-dark", "compact/ink-gray-dark", "vertical/light", "vertical/light-white", "vertical/dark", "vertical/slate"]),
+    }),
+    "GE-APP-009": MappingProxyType({
+        "desktop": frozenset(("GE-APP-009", "unknown-loading-not-empty-and-stable-geometry", variant) for variant in (
+            "mywork/vertical", "repositories/compact", "repositories/vertical", "all-worktrees/horizontal", "repositories/horizontal",
+        )),
+        "review": frozenset(("GE-APP-009", "real-mr-pending-no-fake-status-and-stable-toolbar", variant) for variant in (
+            "conversation/vertical", "commits/compact", "design-diff/vertical", "review-center/compact", "design-diff/horizontal", "detached/horizontal",
+        )),
+        "repo": frozenset(("GE-APP-009", "repo-loading-no-false-empty-stable-toolbar", variant) for variant in (
+            "changes/vertical", "pulls/compact", "worktrees/vertical", "tags/compact", "history/vertical",
+        )),
+        "profile-startup": _markers("GE-APP-009", ("actual-app-empty-mr-error-retry-out-of-order-tab-isolation",), "light/1440"),
+    }),
     "GE-APP-010": MappingProxyType({"global-workspace": frozenset((
         ("GE-APP-010", "real-language-persistence-localized-help-search-narrow-and-return", "light/1440-to-900"),
         ("GE-APP-010", "real-bilingual-online-manual-boundary-localized-topic-and-minimum-width", "zh-CN/en-900-to-640"),
     ))}),
+    "GE-NAT-003": MappingProxyType({
+        "updater-wake": _markers("GE-NAT-003", (
+            "real-updater-wake-native-focus-dedup-saved-frequency",
+            "real-updater-offline-backoff-reconnect-replaces-passive-candidate",
+            "real-updater-unmount-retires-wake-timer-listeners-resource",
+        ), "light/1440"),
+        "mr-refresh": _markers("GE-NAT-003", ("actual-browser-offline-no-mr-detail-poll-reconnect-exact-held-comparison",), "split/light"),
+        "mr-entry": _markers("GE-NAT-003", ("actual-browser-offline-mywork-no-poll-single-reconnect-held-row",), "dark"),
+        "mr-chat": _markers("GE-NAT-003", ("actual-chat-freeze-offline-reconnect-keeps-draft-explicit-resume-one-session",), "light"),
+    }),
     "GE-REP-001": MappingProxyType({
         "desktop": frozenset(("GE-REP-001", check, variant) for check in (
             "real-picker-cancel-invalid-no-row-then-exact-open",

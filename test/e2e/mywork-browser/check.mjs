@@ -380,41 +380,90 @@ try {
       // GitLab's Team, Mentioned and Todos remain scoped to their connected hosts.
       const queueTab = (label) =>
         `[...document.querySelectorAll('[role="tab"]')].find(x=>x.getClientRects().length && x.innerText.trim().startsWith(${JSON.stringify(label)}))`;
-      const waitQueue = (label, count) => until(
-        () => evaluate(`(() => {const el=${queueTab(label)};return el?.getAttribute("aria-selected")==="true" && el.innerText.trim().endsWith(${JSON.stringify(String(count))})})()`),
-        "selected queue count " + label + " " + count,
-      );
+      const waitQueue = (label, count) =>
+        until(
+          () =>
+            evaluate(
+              `(() => {const el=${queueTab(label)};return el?.getAttribute("aria-selected")==="true" && el.innerText.trim().endsWith(${JSON.stringify(String(count))})})()`,
+            ),
+          "selected queue count " + label + " " + count,
+        );
       await waitQueue("My Merge Requests", "4+");
-      await until(() => evaluate(`!!${row(gl+1)}.querySelector('[title="Pipeline: Failed"]') && !!${row(sh+1)}.querySelector('[title="Pipeline: Not available"]') && !${row(gh+1)}.querySelector('[title^="Pipeline:"]') && ${row(gl+1)}.innerText.includes("Reviewed by me") && !${row(sh+1)}.innerText.includes("Reviewed by me")`), "exact-host failed, reviewed and unknown metadata with no false GitHub pipeline");
-      assert.ok(await evaluate(`${row(gh+1)}.textContent.includes("github.com") && ${row(gl+1)}.textContent.includes("git.example.invalid") && ${row(sh+1)}.textContent.includes("git.shadow.invalid")`));
+      await until(
+        () =>
+          evaluate(
+            `!!${row(gl + 1)}.querySelector('[title="Pipeline: Failed"]') && !!${row(sh + 1)}.querySelector('[title="Pipeline: Not available"]') && !${row(gh + 1)}.querySelector('[title^="Pipeline:"]') && ${row(gl + 1)}.innerText.includes("Reviewed by me") && !${row(sh + 1)}.innerText.includes("Reviewed by me")`,
+          ),
+        "exact-host failed, reviewed and unknown metadata with no false GitHub pipeline",
+      );
+      assert.ok(
+        await evaluate(
+          `${row(gh + 1)}.textContent.includes("github.com") && ${row(gl + 1)}.textContent.includes("git.example.invalid") && ${row(sh + 1)}.textContent.includes("git.shadow.invalid")`,
+        ),
+      );
       await click(queueTab("Team Merge Requests"), "team queue");
       await waitRow(gl + 1);
       await waitRow(sh + 1);
       await waitMissing(gh + 1);
       await waitQueue("Team Merge Requests", 2);
-      assert.equal(await evaluate(`!!${sq('select[aria-label="Work provider"]')}`), false);
-      assert.ok((await state()).calls.some(c => c.command === "gitlab_work_items" && c.args.section === "team" && c.args.labels.includes("fixture-team")));
+      assert.equal(
+        await evaluate(`!!${sq('select[aria-label="Work provider"]')}`),
+        false,
+      );
+      assert.ok(
+        (await state()).calls.some(
+          (c) =>
+            c.command === "gitlab_work_items" &&
+            c.args.section === "team" &&
+            c.args.labels.includes("fixture-team"),
+        ),
+      );
       await click(queueTab("Mentioned Me"), "mentioned queue");
       await waitRow(gl + 901);
       await waitRow(sh + 901);
       await waitMissing(gl + 1);
       await waitQueue("Mentioned Me", 2);
       await click(queueTab("Todos"), "todos queue");
-      await until(() => evaluate('document.querySelectorAll("[role=listitem]").length===2 && document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")'), "two distinct host todos");
+      await until(
+        () =>
+          evaluate(
+            'document.querySelectorAll("[role=listitem]").length===2 && document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")',
+          ),
+        "two distinct host todos",
+      );
       await waitQueue("Todos", 2);
-      const todoCalls = () => state().then(s => s.calls.filter(c => c.command === "gitlab_work_todo_done"));
+      const todoCalls = () =>
+        state().then((s) =>
+          s.calls.filter((c) => c.command === "gitlab_work_todo_done"),
+        );
       assert.deepEqual(await todoCalls(), []);
-      await click(sq('[aria-label="Mark complete: Review git.example.invalid"]'), "complete exact host todo");
-      await until(() => evaluate('!document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")'), "only exact host todo removed");
+      await click(
+        sq('[aria-label="Mark complete: Review git.example.invalid"]'),
+        "complete exact host todo",
+      );
+      await until(
+        () =>
+          evaluate(
+            '!document.body.innerText.includes("Review git.example.invalid") && document.body.innerText.includes("Review git.shadow.invalid")',
+          ),
+        "only exact host todo removed",
+      );
       await waitQueue("Todos", 1);
-      assert.deepEqual((await todoCalls()).map(c=>c.args), [{host:"git.example.invalid",id:"9007199254740993"}]);
+      assert.deepEqual(
+        (await todoCalls()).map((c) => c.args),
+        [{ host: "git.example.invalid", id: "9007199254740993" }],
+      );
       await click(queueTab("My Merge Requests"), "return to unified mine");
       await waitRow(gh + 1);
       await waitRow(gl + 1);
       await waitRow(sh + 1);
       await waitQueue("My Merge Requests", "4+");
       assert.equal((await state()).violation, undefined);
-      evidence("GE-MY-001", "actual-team-mentioned-todo-host-scopes-counts-exact-completion", variant);
+      evidence(
+        "GE-MY-001",
+        "actual-team-mentioned-todo-host-scopes-counts-exact-completion",
+        variant,
+      );
       await select(sq('select[aria-label="Work provider"]'), "github");
       await click(
         sq('button[aria-label="Work results status"]'),
@@ -791,6 +840,126 @@ try {
         variant,
       );
     }
+
+    // A separate cold-start fixture uses only one synthetic GitLab account.
+    // Source control events change only its fake IPC state, not React/query state.
+    const changeMrSource = (mode, hold = false) =>
+      evaluate(
+        `window.dispatchEvent(new CustomEvent("fixture-mr009-source",{detail:${JSON.stringify({ mode, hold })}}))`,
+      );
+    const refresh = sq('button[aria-label="Refresh"]');
+    const emptyText = "No open items in this category.";
+    const visibleText = (text) =>
+      until(
+        () =>
+          evaluate(
+            `document.body?.innerText.includes(${JSON.stringify(text)})`,
+          ),
+        "actual " + text,
+      );
+    const exactEmpty = async () => {
+      await visibleText(emptyText);
+      assert.deepEqual((await state()).rows, []);
+    };
+    for (const [code, message] of [
+      ["401", "HTTP 401: Unauthorized"],
+      ["403", "HTTP 403: Forbidden"],
+      ["429", "HTTP 429: Too Many Requests"],
+      ["503", "HTTP 503: Service Unavailable"],
+    ]) {
+      const query = "?variant=light&scenario=mr009&fault=" + code;
+      await send("Page.navigate", { url: fixture + query });
+      await until(
+        () =>
+          evaluate(
+            `location.search===${JSON.stringify(query)} && document.body?.innerText.includes("Couldn't load your work")`,
+          ),
+        "cold provider failure " + code,
+      );
+      assert.equal((await state()).text.includes(emptyText), false);
+      assert.deepEqual((await state()).rows, []);
+      await click(button("Details"), "actual error details " + code);
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[role="dialog"] pre')?.textContent.trim()===${JSON.stringify(message)}`,
+          ),
+        "exact raw provider error " + code,
+      );
+      await click(
+        `[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.innerText.trim()==="Close")`,
+        "close error details",
+      );
+      await changeMrSource("empty");
+      await click(button("Retry"), "actual retry " + code);
+      await exactEmpty();
+      assert.equal((await state()).violation, undefined);
+    }
+    await changeMrSource("partial");
+    await click(refresh, "refresh into explicitly incomplete response");
+    await visibleText("didn't return everything");
+    assert.equal((await state()).text.includes(emptyText), false);
+    await changeMrSource("empty");
+    await click(refresh, "refresh into known complete response");
+    await exactEmpty();
+    evidence(
+      "GE-MR-009",
+      "actual-cold-http-errors-details-retry-and-incomplete-empty-distinction",
+      "light",
+    );
+
+    await changeMrSource("first");
+    await click(refresh, "refresh actual first account");
+    await waitRow(gl + 17);
+    assert.deepEqual((await state()).rows, [gl + 17]);
+    await until(
+      () =>
+        evaluate(
+          `!!${row(gl + 17)}.querySelector('[title="Pipeline: Not available"]')`,
+        ),
+      "unknown pipeline never success",
+    );
+    assert.equal((await state()).text.includes("Reviewed by me"), false);
+    await changeMrSource("second", true);
+    await click(refresh, "refresh actual account switch");
+    await until(
+      () =>
+        evaluate(
+          `document.documentElement.dataset.fixtureFailureAccount==="second-user" && document.documentElement.dataset.fixtureGate==="mr009-account"`,
+        ),
+      "second account received while new inbox held",
+    );
+    await waitMissing(gl + 17);
+    assert.equal((await state()).text.includes(emptyText), false);
+    assert.deepEqual((await state()).rows, []);
+    await evaluate(
+      'window.dispatchEvent(new Event("fixture-release-mr009-account"))',
+    );
+    await waitRow(gl + 18);
+    assert.deepEqual((await state()).rows, [gl + 18]);
+    assert.equal((await state()).text.includes("First account only"), false);
+    await changeMrSource("logout");
+    await click(refresh, "actual logout source refresh");
+    await visibleText(
+      "Connect GitLab or GitHub in Settings → Accounts to see your work.",
+    );
+    assert.deepEqual((await state()).rows, []);
+    assert.equal((await state()).text.includes("Second account only"), false);
+    const final = await state();
+    assert.equal(final.violation, undefined);
+    assert.equal(
+      final.calls.some((c) =>
+        /^(github_work_|gitlab_work_todo_done|forge_pr_(?:comment|approve|merge|close))/.test(
+          c.command,
+        ),
+      ),
+      false,
+    );
+    evidence(
+      "GE-MR-009",
+      "actual-active-account-switch-holds-new-result-and-logout-hides-old-rows",
+      "light",
+    );
     console.log("My Work actual renderer journeys passed");
   } catch (error) {
     const debug = await state();

@@ -15,6 +15,13 @@ SEMANTIC = "GE-DIF-011"
 REFERENCE = "GE-DIF-012"
 TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    "GE-DIF-004": {
+        "review": markers(("retained-file-tree-hover-pin-opened-files-no-resting-line","actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin"),("vertical","compact","horizontal"),"GE-DIF-004"),
+    },
+    "GE-DIF-002": {
+        "preferences": markers(("full-file-global-preference-reload-and-restore",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-002"),
+        "diff-media": markers(("full-comparison-overbudget-safe-readonly-side-and-next-file-still-full","actual-split-unified-global-file-and-reload-persistence-narrow-safe-fallback"),("light/1440",),"GE-DIF-002"),
+    },
     "GE-DIF-013": {
         "review": markers(("browser-synthetic-wheel-fling-armed-release-and-reverse",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-013"),
     },

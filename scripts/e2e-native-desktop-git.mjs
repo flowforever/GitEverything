@@ -15,6 +15,11 @@ import {
   seedDesktopHistory,
   seedDesktopTwoStashes,
 } from "./e2e-native-desktop-git-fixtures.mjs";
+import {
+  postMacContextToExactTarget,
+  trustedMacMove,
+  validMacViewport,
+} from "./e2e-native-macos-context-target.mjs";
 import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 
@@ -133,7 +138,8 @@ async function harness(args, label) {
     // and omit contextmenu. Do not retry W3C on Windows. Use the focused file
     // row's standard native Context Menu key, exactly scoped to the fixture.
     const nativeWindowsKey = process.platform === "win32";
-    if (nativeWindowsKey) {
+    const nativeMacContext = process.platform === "darwin";
+    if (nativeWindowsKey || nativeMacContext) {
       assert.equal(
         process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,
         "desktop-stash-complete",
@@ -145,7 +151,7 @@ async function harness(args, label) {
           dom(
             `const r=document.querySelector(${JSON.stringify(selector)});return document.hasFocus()&&!!r&&document.activeElement===r&&r.getAttribute("aria-selected")==="true"&&r.getClientRects().length>0;`,
           ),
-        "exact actual focused selected conflict row for Context Menu key",
+        "exact actual focused selected conflict row for native Context Menu",
       );
     }
     // Prove actual visible target and hit point in exact active fixture, then
@@ -175,7 +181,7 @@ async function harness(args, label) {
     // native contextmenu to the exact row is an explicit hosted blocker.
     const nonce = String(Date.now()) + ":" + selector;
     const installed = await dom(
-      `const key=${JSON.stringify(nonce)},selector=${JSON.stringify(selector)};if(window.__geDesktopGitContextProof)return false;const rows=[...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length>0);if(rows.length!==1)return false;const target=rows[0];const evidence={key,event:null,inputs:[]};const listener=e=>{const data={type:e.type,trusted:e.isTrusted,button:e.button,key:e.key,code:e.code,onExactRow:e.composedPath().includes(target),selector,x:e.clientX,y:e.clientY};if(evidence.inputs.length<30)evidence.inputs.push(data);if(e.type==="contextmenu")evidence.event=data;};window.__geDesktopGitContextProof={evidence,listener};for(const type of ["pointerdown","pointerup","mousedown","mouseup","keydown","keyup","contextmenu"])document.addEventListener(type,listener,{capture:true,passive:true});return true`,
+      `const key=${JSON.stringify(nonce)},selector=${JSON.stringify(selector)};if(window.__geDesktopGitContextProof)return false;const rows=[...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length>0);if(rows.length!==1)return false;const target=rows[0];const evidence={key,event:null,inputs:[]};const listener=e=>{const data={type:e.type,trusted:e.isTrusted,button:e.button,key:e.key,code:e.code,onExactRow:e.composedPath().includes(target),selector,x:e.clientX,y:e.clientY};if(evidence.inputs.length<30)evidence.inputs.push(data);if(e.type==="contextmenu")evidence.event=data;};window.__geDesktopGitContextProof={evidence,listener};for(const type of ["pointermove","mousemove","pointerdown","pointerup","mousedown","mouseup","keydown","keyup","contextmenu"])document.addEventListener(type,listener,{capture:true,passive:true});return true`,
     );
     assert.equal(installed, true);
     try {
@@ -213,6 +219,53 @@ async function harness(args, label) {
           key.stderr || String(key.error || "Native Context Menu key failed"),
         );
         console.log(key.stdout?.trim());
+      } else if (nativeMacContext) {
+        // Twelfth native WKWebView artifact17960992015 proves its embedded
+        // W3C events are untrusted. Separate actual probe17961308649 observed
+        // a grant only for its own process. The helper must recheck itself.
+        const viewportSnapshot = () =>
+          dom(
+            `const r=document.querySelector(${JSON.stringify(selector)});if(!r||!document.hasFocus()||document.activeElement!==r||r.getAttribute("aria-selected")!=="true"||!r.contains(document.elementFromPoint(${point.x},${point.y})))return null;return {x:${point.x},y:${point.y},screenX:window.screenX,screenY:window.screenY,innerWidth:window.innerWidth,innerHeight:window.innerHeight,outerWidth:window.outerWidth,outerHeight:window.outerHeight,devicePixelRatio:window.devicePixelRatio};`,
+          );
+        const viewport = await viewportSnapshot();
+        assert.ok(
+          validMacViewport(viewport),
+          "No exact focused Mac viewport geometry",
+        );
+        const guardTarget = async () => {
+          assert.equal(await active(), true);
+          assert.deepEqual(
+            await viewportSnapshot(),
+            viewport,
+            "Mac exact target geometry/focus changed",
+          );
+          f.guard();
+        };
+        const readInputs = () =>
+          dom(
+            `return window.__geDesktopGitContextProof?.evidence?.key===${JSON.stringify(nonce)}?window.__geDesktopGitContextProof.evidence.inputs:null`,
+          );
+        await postMacContextToExactTarget({
+          viewport,
+          guardTarget,
+          observeTrustedMove: () =>
+            until(
+              async () => {
+                const inputs = await readInputs();
+                return trustedMacMove(inputs, point, selector) ? inputs : false;
+              },
+              "actual trusted Mac movement at exact focused conflict row",
+              9000,
+            ),
+          diagnostic: (data) =>
+            writeFileSync(
+              path.join(
+                out,
+                "native-desktop-mac-context-helper-" + Date.now() + ".json",
+              ),
+              JSON.stringify({ selector, viewport, ...data }, null, 2) + "\n",
+            ),
+        });
       } else {
         await api("POST", "/actions", desktopRightClick(elementId));
         await api("DELETE", "/actions");
@@ -239,7 +292,7 @@ async function harness(args, label) {
       assert.equal(proof.selector, selector);
     } finally {
       const observation = await dom(
-        `const p=window.__geDesktopGitContextProof;if(p?.evidence?.key===${JSON.stringify(nonce)}){for(const type of ["pointerdown","pointerup","mousedown","mouseup","keydown","keyup","contextmenu"])document.removeEventListener(type,p.listener,true);delete window.__geDesktopGitContextProof;return p.evidence;}return null`,
+        `const p=window.__geDesktopGitContextProof;if(p?.evidence?.key===${JSON.stringify(nonce)}){for(const type of ["pointermove","mousemove","pointerdown","pointerup","mousedown","mouseup","keydown","keyup","contextmenu"])document.removeEventListener(type,p.listener,true);delete window.__geDesktopGitContextProof;return p.evidence;}return null`,
       );
       writeFileSync(
         path.join(out, "native-desktop-context-" + Date.now() + ".json"),
@@ -249,7 +302,9 @@ async function harness(args, label) {
             point,
             origin: nativeWindowsKey
               ? "windows-native-vk-apps"
-              : "exact-element",
+              : nativeMacContext
+                ? "macos-targeted-quartz-pid"
+                : "exact-element",
             observation,
           },
           null,

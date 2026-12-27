@@ -217,9 +217,24 @@ const violation = (message: string): never => {
 const expect = (condition: unknown, message: string) => {
   if (!condition) violation(message);
 };
+// Only the explicitly separate layout-persistence journey simulates a durable
+// native settings store across real Page.reload. Other fixture runs remain
+// byte-for-byte behaviorally unchanged and no product preference is injected.
+const layoutPersistence = new URLSearchParams(location.search).has(
+  "layout-persist",
+);
+const layoutStorageKey = "ge-synthetic-diff-media-layout-mode";
+const priorMode = layoutPersistence
+  ? sessionStorage.getItem(layoutStorageKey)
+  : null;
+expect(
+  priorMode === null || priorMode === "unified" || priorMode === "split",
+  "invalid synthetic saved mode",
+);
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
-  diffViewMode: "split" as const,
+  diffViewMode:
+    priorMode === "unified" ? ("unified" as const) : ("split" as const),
   diffFileListCollapsed: false,
   autoCheckUpdates: false,
   seenGuideNudge: true,
@@ -281,8 +296,22 @@ mockIPC(
         store.data[key] = args.value;
         return;
       }
-      if (store.name === "settings.json" && command === "plugin:store|save")
+      if (store.name === "settings.json" && command === "plugin:store|save") {
+        if (layoutPersistence) {
+          const value = store.data.settings as typeof settings;
+          expect(
+            value.diffViewMode === "unified" || value.diffViewMode === "split",
+            "invalid saved synthetic mode",
+          );
+          sessionStorage.setItem(layoutStorageKey, value.diffViewMode);
+          const saved = JSON.parse(
+            root.dataset.mediaLayoutWrites ?? "[]",
+          ) as string[];
+          saved.push(value.diffViewMode);
+          root.dataset.mediaLayoutWrites = JSON.stringify(saved);
+        }
         return;
+      }
       record(command, { store: store.name, ...args });
       return violation("unexpected fixture store mutation " + command);
     }
@@ -332,10 +361,28 @@ const bytes = (text: string) => {
     tooLarge: false,
   };
 };
+let layoutLock: string | null = null;
+let layoutLockCount = 0;
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     if (command.includes("diagnostic")) return undefined as T;
     record(command, args);
+    if (layoutPersistence && command === "app_store_lock_acquire") {
+      expect(
+        args?.store === "settings.json" && layoutLock === null,
+        "wrong synthetic layout settings lock",
+      );
+      layoutLock = "media-layout-lock-" + ++layoutLockCount;
+      return layoutLock as T;
+    }
+    if (layoutPersistence && command === "app_store_lock_release") {
+      expect(
+        layoutLock !== null && args?.id === layoutLock,
+        "wrong synthetic layout settings release",
+      );
+      layoutLock = null;
+      return undefined as T;
+    }
     if (command === "git_repo_identity") return (repoPath + "/.git") as T;
     if (command === "repo_origin_path")
       return {

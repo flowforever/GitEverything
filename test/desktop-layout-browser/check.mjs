@@ -14,7 +14,13 @@ import {
   verifyGlassMove,
   verifyPopup,
 } from "../glass-motion-probe.mjs";
-import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import {
+  assertThemeGeometry,
+  DARK_MATRIX,
+  LIGHT_MATRIX,
+  neutralSurfaceProbe,
+  themeGeometryProbe,
+} from "../theme-surface-probe.mjs";
 import { verifyOpenCloneJourney } from "./open-clone-journey.mjs";
 import { verifyAutoScanJourney } from "./scan-journey.mjs";
 
@@ -940,6 +946,15 @@ try {
       "rapid keyboard return",
     );
     assert.deepEqual(await geometry(), before);
+    evidence(
+      "GE-APP-007",
+      "workspace-glass-popover-dropdown-and-reduced-motion",
+      layout +
+        "/" +
+        (dark ? "dark" : "light") +
+        "/" +
+        (reduced ? "reduced" : "motion"),
+    );
   }
   await send("Emulation.setEmulatedMedia", { features: [] });
   // Record the real navigation transactions without replacing or skipping
@@ -2924,22 +2939,10 @@ try {
   // and Repositories in both layouts, alongside all other palettes.
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
-  const bases = [
-    "light",
-    "warm-paper",
-    "mist-blue",
-    "sage",
-    "soft-lavender",
-    "teal",
-    "indigo",
-    "amber",
-    "rose",
-    "ink-gray",
-  ];
   for (const [surface, layout, palettes] of [
-    ["repositories", "compact", [...bases, ...bases.map((t) => t + "-white")]],
+    ["repositories", "compact", LIGHT_MATRIX],
     ["repositories", "vertical", ["light", "light-white"]],
-    ["mywork", "compact", ["light", "light-white"]],
+    ["mywork", "compact", LIGHT_MATRIX],
     ["mywork", "vertical", ["light", "light-white"]],
   ]) {
     let baseline;
@@ -2982,6 +2985,16 @@ try {
           baseline,
           surface + " neutral chrome " + palette,
         );
+      assertThemeGeometry(
+        assert,
+        await evaluate(themeGeometryProbe(selectors, palette)),
+        palette,
+      );
+      evidence(
+        "GE-APP-007",
+        "desktop-rendered-theme-neutral-contrast-geometry",
+        surface + "/" + layout + "/" + palette,
+      );
       if (themeShots && palette === "light-white") {
         const screenshot = await send("Page.captureScreenshot", {
           format: "png",
@@ -2998,18 +3011,7 @@ try {
   const darkAuditDir = process.env.GE_DARK_AUDIT_DIR;
   {
     if (darkAuditDir) await mkdir(darkAuditDir, { recursive: true });
-    const palettes = [
-      "dark",
-      "slate",
-      "warm-graphite",
-      "deep-ocean",
-      "smoked-violet",
-      "teal-dark",
-      "indigo-dark",
-      "amber-dark",
-      "rose-dark",
-      "ink-gray-dark",
-    ];
+    const palettes = DARK_MATRIX;
     for (const surface of ["mywork", "repositories"]) {
       for (const [layout, themes] of [
         ["compact", palettes],
@@ -3058,6 +3060,27 @@ try {
               baseline,
               surface + " neutral dark chrome " + palette,
             );
+          assertThemeGeometry(
+            assert,
+            await evaluate(
+              themeGeometryProbe(
+                [
+                  ".work-titlebar-tabs",
+                  ".gd-desktop-content",
+                  surface === "repositories"
+                    ? ".repositories-group"
+                    : ".work-repo-heading",
+                ],
+                palette,
+              ),
+            ),
+            palette,
+          );
+          evidence(
+            "GE-APP-007",
+            "desktop-rendered-theme-neutral-contrast-geometry",
+            surface + "/" + layout + "/" + palette,
+          );
           if (darkAuditDir) {
             const shot = await send("Page.captureScreenshot", {
               format: "png",

@@ -8,12 +8,18 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
-import { verifyGlassMove } from "../glass-motion-probe.mjs";
+import { contrastProbe, verifyGlassMove } from "../glass-motion-probe.mjs";
 import {
   assertSemanticDiff,
+  assertThemeGeometry,
+  BASE_THEME_MATRIX,
+  DARK_MATRIX,
   diffSemanticProbe,
+  FULL_THEME_MATRIX,
   neutralSurfaceProbe,
+  themeGeometryProbe,
 } from "../theme-surface-probe.mjs";
+import { verifyRailRetention } from "./rail-retention-journey.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -325,6 +331,11 @@ try {
       target: '[data-review-section="conversation"]',
       name: `review-return-${layout}-${theme}`,
     });
+    evidence(
+      "GE-APP-007",
+      "mr-real-tab-glass-transitions",
+      layout + "/" + theme,
+    );
   }
   const measure = `(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, bottom:r.bottom, right:r.right }; };
@@ -1106,6 +1117,29 @@ try {
       layout,
     );
   }
+  // Real filtered scroll state + selection + actual width drag across
+  // collapse/hover/pin. The existing companion journey proves Opened Files.
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 900, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    await verifyRailRetention({
+      evaluate,
+      send,
+      until,
+      fixture,
+      layout,
+      width,
+      height,
+      theme,
+    });
+    evidence(
+      "GE-DIF-004",
+      "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+      layout,
+    );
+  }
   // Hold an actual production MR-detail read, then let that exact read settle.
   // No fixture-only skeletons or fake status/action DOM.
   const loadingOutput = process.env.GE_LOADING_SCREENSHOTS;
@@ -1575,8 +1609,10 @@ try {
   const themeShots = process.env.GE_THEME_MATRIX_DIR;
   if (themeShots) await mkdir(themeShots, { recursive: true });
   for (const layout of ["vertical", "compact"]) {
-    let baseline;
-    for (const palette of ["light", "light-white"]) {
+    const baselines = new Map();
+    for (const palette of layout === "compact"
+      ? FULL_THEME_MATRIX
+      : BASE_THEME_MATRIX) {
       const url =
         fixture +
         `?mode=design-diff&layout=${layout}&docs=1&palette=${palette}`;
@@ -1595,15 +1631,41 @@ try {
         "MR theme " + palette,
       );
       await evaluate("document.fonts.ready.then(() => true)");
-      const observed = await evaluate(
-        neutralSurfaceProbe([
-          ".work-titlebar-tabs",
-          ".review-workbench-nav",
-          ".gd-workspace-list-rail",
-        ]),
+      const selectors = [
+        ".work-titlebar-tabs",
+        ".review-workbench-nav",
+        ".gd-workspace-list-rail",
+      ];
+      const observed = await evaluate(neutralSurfaceProbe(selectors));
+      const scheme = DARK_MATRIX.includes(palette) ? "dark" : "light";
+      if (!baselines.has(scheme)) baselines.set(scheme, observed);
+      else if (palette !== "slate")
+        assert.deepEqual(
+          observed,
+          baselines.get(scheme),
+          "MR neutral chrome " + palette,
+        );
+      assertThemeGeometry(
+        assert,
+        await evaluate(themeGeometryProbe(selectors, palette)),
+        palette,
       );
-      if (!baseline) baseline = observed;
-      else assert.deepEqual(observed, baseline, "MR neutral chrome " + palette);
+      const contrast = await until(
+        () => evaluate(contrastProbe),
+        "actual MR workspace contrast " + palette,
+      );
+      assert.ok(
+        contrast.active >= 4.5 &&
+          contrast.moving >= 4.5 &&
+          contrast.idle >= 4.5,
+        JSON.stringify(contrast),
+      );
+      assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
+      evidence(
+        "GE-APP-007",
+        "mr-rendered-theme-neutral-contrast-diff-geometry",
+        layout + "/" + palette,
+      );
       if (themeShots && palette === "light-white") {
         const shot = await send("Page.captureScreenshot", { format: "png" });
         await writeFile(

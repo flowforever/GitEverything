@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/e2e-macos-input-capability-probe.yml"
       - "scripts/e2e-native-macos-input-preflight.swift"
+      - "scripts/e2e-native-macos-context-target.swift"
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +22,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Typecheck targeted helper without executing it
+        run: xcrun swiftc -typecheck scripts/e2e-native-macos-context-target.swift
       - name: Read pre-existing grant without requesting access
         shell: bash
         run: |

@@ -83,3 +83,29 @@ test("candidate producer is separate, exact test-only, and not listed in canonic
   assert.doesNotMatch(canonical,/agent-hook-candidate/);
   assert.ok(isTestOnlyDelta([".github/workflows/e2e-native-hook-candidate.yml","scripts/e2e-native-agent-progress-candidate.mjs","scripts/e2e-native-agent-progress-candidate.test.mjs","scripts/e2e-native-supplemental.mjs"]));
 });
+
+test("expected native session refusal stays outside the WebDriver transport error envelope",async()=>{
+  const producer=readFileSync(new URL("./e2e-native-agent-progress.mjs",import.meta.url),"utf8");
+  const driver=readFileSync(new URL("./e2e-native-linux.mjs",import.meta.url),"utf8");
+  const exactBody=producer.match(/const rejectOpen=(async\(repoPath,sessionId\)=>\{[\s\S]*?\n    \});/);
+  const exactTransport=driver.match(/const call = (async \(method, endpoint, body\) => \{[\s\S]*?\n\});/);
+  assert.ok(exactBody && exactTransport,"expected exact production test helpers");
+  const loadReject=new Function("dom","assert",`return (${exactBody[1]})`);
+  const loadTransport=new Function("fetch","assert",`return (${exactTransport[1]})`);
+  const refusal="invalid argument: This Codex session is not recorded for the selected worktree.";
+  const makeCall=(value,status=200)=>loadTransport(async()=>({ok:status===200,status,json:async()=>({value})}),assert);
+  // Invoke the exact embedded script with the expected arguments and a
+  // separately bound window, simulating only the transport round-trip.
+  const exactDom=(invoke,status=200)=>async(script,args)=>{
+    const scriptFn=new Function("window",`return function(){${script}};`)({__TAURI_INTERNALS__:{invoke}});
+    const value=await scriptFn(...args);
+    return makeCall(value,status)("POST","/session/fixture/execute/sync",{});
+  };
+  const reject=loadReject(exactDom(async()=>{throw refusal;}),assert);
+  assert.deepEqual(await reject("/fixture","session"),{repoPath:"/fixture",sessionId:"session",error:refusal});
+  const nested=loadReject(exactDom(async()=>{throw {message:"Invalid Codex session ID."};}),assert);
+  assert.match((await nested("/fixture","invalid")).error,/Invalid Codex session ID/);
+  await assert.rejects(()=>loadReject(exactDom(async()=>null),assert)("/fixture","session"));
+  await assert.rejects(()=>loadReject(exactDom(async()=>{throw refusal;},500),assert)("/fixture","session"),/WebDriver POST/);
+  await assert.rejects(()=>makeCall({error:"webdriver failure"})("POST","/session/fixture/execute/sync",{}),/webdriver failure/);
+});

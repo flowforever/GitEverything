@@ -16,6 +16,38 @@ const semantic = "GE-DIF-011";
 const reference = "GE-DIF-012";
 const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  // Actual browser file rail and Opened Files, then exact retained filter,
+  // selected immutable file, real wheel and pointer resize/repin in each layout.
+  "GE-DIF-004": Object.freeze(
+    rows(
+      "review",
+      [
+        "retained-file-tree-hover-pin-opened-files-no-resting-line",
+        "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+      ],
+      ["vertical", "compact", "horizontal"],
+      "GE-DIF-004",
+    ),
+  ),
+  // Three real global Full file reload journeys, plus exact Split/Unified
+  // layout across immutable changed files/reload and safe narrow/large fallbacks.
+  "GE-DIF-002": Object.freeze([
+    ...rows(
+      "preferences",
+      ["full-file-global-preference-reload-and-restore"],
+      ["vertical/light", "compact/dark", "horizontal/light"],
+      "GE-DIF-002",
+    ),
+    ...rows(
+      "diff-media",
+      [
+        "full-comparison-overbudget-safe-readonly-side-and-next-file-still-full",
+        "actual-split-unified-global-file-and-reload-persistence-narrow-safe-fallback",
+      ],
+      ["light/1440"],
+      "GE-DIF-002",
+    ),
+  ]),
   // Deterministic renderer wheel samples exercise the production handler,
   // exact adjacent file and landing, early release, coasting, and reversal.
   // Native hardware phase and physical trackpad are deliberately separate.

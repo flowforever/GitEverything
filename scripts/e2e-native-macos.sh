@@ -105,6 +105,11 @@ start_app() {
     sleep .2
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete; then
+    # Bind scoped native input helper to this exact app process; only this
+    # hosted case will consume the PID, never other desktop scenarios.
+    export GE_NATIVE_PID="$app_pid"
+  fi
   grep -Fx "GE_NATIVE_WEBVIEW_ID_APPLIED=$GE_NATIVE_WEBVIEW_ID" "$GE_E2E_OUTPUT_DIR/app-$label.log"
 }
 test ! -e "$GE_NATIVE_PROFILE/settings.json"

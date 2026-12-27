@@ -91,7 +91,7 @@ _wt_native_spec.loader.exec_module(_wt_native)
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-009|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-004|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -138,6 +138,10 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MR-009": {
+        "mywork": {("GE-MR-009",c,"light") for c in ("actual-cold-http-errors-details-retry-and-incomplete-empty-distinction","actual-active-account-switch-holds-new-result-and-logout-hides-old-rows")},
+        "mr-refresh": {("GE-MR-009",c,"split/light") for c in ("rate-limited-retained-mr-refresh-keeps-draft-and-offers-retry","browser-offline-review-submit-refused-and-reconnect-never-replays")},
+    },
     "GE-MR-010": {"repo-forge": {("GE-MR-010",c,"light") for c in ("repo-mr-state-tabs-pagination-filter-and-open-exact-late-page-document","repo-issue-state-tabs-pagination-filter-and-open-exact-late-page-detail","repo-issue-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail","repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail")}},
     "GE-MR-007": {
         "review": {("GE-MR-007","actual-large-conversation-image-aspect-fit-100-percent-and-return",v) for v in ("vertical/light","compact/dark","horizontal/dark")},
@@ -217,6 +221,23 @@ WORK_RENDERER_POLICY = {
     },
 }
 WORK_CONTRACT_POLICY = {
+    "GE-MR-009": {
+        ("src/test/myworks-home.test.tsx", "detects a CLI account change independently and clears inactive personal pages"),
+        ("src/test/myworks-home.test.tsx", "clears fresh home pages when reconnecting without any repository status query"),
+        ("src/test/pr-diff-context.test.tsx", "keeps the partial diff while nearby code waits for the connection"),
+        ("src/test/pr-diff-context.test.tsx", "retains the partial patch when the paired versions cannot be read"),
+        ("src/test/myworks-home.test.tsx", "shows HTTP 401 as failure not empty, retains exact error details and retries to known empty"),
+        ("src/test/myworks-home.test.tsx", "shows HTTP 403 as failure not empty, retains exact error details and retries to known empty"),
+        ("src/test/myworks-home.test.tsx", "shows HTTP 429 as failure not empty, retains exact error details and retries to known empty"),
+        ("src/test/myworks-home.test.tsx", "shows HTTP 503 as failure not empty, retains exact error details and retries to known empty"),
+        ("src/test/myworks-home.test.tsx", "distinguishes incomplete empty provider response from a known empty inbox"),
+        ("src/test/myworks-home.test.tsx", "shows offline first read as waiting rather than known empty and reconnects to the actual result"),
+        ("src/test/myworks-home.test.tsx", "clears the visible old account MR when a new authenticated account is confirmed and hides it on logout"),
+        ("src/test/ai-review-draft-submit.test.tsx", "refuses offline review submit, preserves exact draft on reconnect and never replays until explicit submit"),
+        ("src/test/attachment-pr-view.test.tsx", "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response"),
+        ("src/test/attachment-pr-view.test.tsx", "never paints a slow superseded MR response over the newer exact selected MR after its content is visible"),
+        ("src/test/attachment-pr-view.test.tsx", "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"),
+    },
     "GE-MR-010": {
         ("src/test/create-local-issue-drafts.test.tsx", "holds Create with its reason and starts nothing more while its create runs (T19)"),
         ("src/test/create-local-issue-drafts.test.tsx", "holds the newer draft after the older create settles (T20)"),
@@ -568,8 +589,17 @@ TOOLS_BACKEND = {
     'agent::tests::copilot_explicit_permissions_keep_denies_or_select_native_all_paths',
 }
 
+MR_FAILURE_BACKEND = {
+    "forge::gitlab_work::tests::mr_status_query_uses_validated_targets_and_parses_only_matching_results",
+    "forge::gitlab_work::tests::partial_hosts_keep_items_and_all_failed_hosts_return_an_error",
+    "forge::gitlab_work::tests::personal_mrs_include_assigned_reviewed_and_authored",
+}
+
 def backend_tests(env):
-    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003")
+    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-MR-009", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003")
+    if env["caseId"] == "GE-MR-009":
+        assert env["level"]=="contract" and env["platform"]=="linux"
+        return MR_FAILURE_BACKEND
     if env["caseId"] == "GE-NAT-007":
         assert env["level"]=="contract"
         return _nat007.NAT007_BACKEND_NAMES
@@ -747,7 +777,7 @@ def validate_archive(env, archive):
             summary = json.loads(report)
             assert hashlib.sha256(raw).hexdigest() == summary["reportSha256"]
             actual = json.loads(raw)
-            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008"):
+            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008", "GE-DIF-014", "GE-DIF-004"):
                 # A failed file can register zero tests while every registered
                 # test passes (observed in the first local shared-cache run).
                 # These new policies require the raw Vitest suite conclusion.
@@ -787,7 +817,7 @@ def validate_watched_backend_api(env, run, job, artifact):
     assert run["status"] == "completed" and run["conclusion"] == "success"
     assert run["path"].split("@")[0] == ".github/workflows/e2e-regression.yml"
     assert 0 < b["attempt"] <= run["run_attempt"]
-    if env["caseId"] in ("GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"):
+    if env["caseId"] in ("GE-MR-009","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"):
         assert env["level"]=="contract" and env["platform"]=="linux"
         assert b["attempt"]==env["attempt"]==run["run_attempt"]
     assert job["id"] == b["jobId"] and job["run_id"] == b["runId"] and job["run_attempt"] == b["attempt"]
@@ -851,6 +881,7 @@ def main():
     old = json.loads(subprocess.check_output(["git", "show", f"{base}:{CAT}"]))
     new = json.loads(pathlib.Path(CAT).read_text())
     changed = set(subprocess.check_output(["git", "diff", "--name-only", "-z", base, "HEAD"]).decode().split("\0"))
+    native_execution_cache={}
     for key, r in selected_records(old, new, changed):
         assert EVIDENCE.fullmatch(r["evidence_file"])
         env = json.loads(pathlib.Path(r["evidence_file"]).read_text())
@@ -884,7 +915,8 @@ def main():
             producer = json.loads(gh(f"contents/{producer_path}?ref={env['testedSourceSha']}"))
             subprocess.run(["git","merge-base","--is-ancestor",env["landedSourceSha"],base],check=True)
             _wt_native.verify_landed_source(env,producer,pathlib.Path.cwd())
-        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"] in ("GE-INT-002","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003") and env["level"]=="contract"):
+            _wt_native.verify_live_execution(env,run,attempt["jobs"],commit,pathlib.Path.cwd(),gh,native_execution_cache)
+        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"] in ("GE-MR-009","GE-INT-002","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003") and env["level"]=="contract"):
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
             backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]

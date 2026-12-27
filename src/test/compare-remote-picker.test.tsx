@@ -16,6 +16,7 @@ import {
 } from "@/lib/git/api";
 import type {
   Branch,
+  CommitSummary,
   ForgeStatus,
   RemoteBranch,
   RepoStatus,
@@ -217,6 +218,52 @@ describe("Compare picker Remote group", () => {
     );
     expect(useUiStore.getState().compareBranch).toBe("origin/dup");
     expect(gitFetchRemote).not.toHaveBeenCalled();
+  });
+
+  it("selects the exact slashed local compare ref, reads exact repo and pair, and replaces old commits without fetching or adding a remote", async () => {
+    const user = userEvent.setup();
+    const commit = (hash: string, subject: string) =>
+      ({
+        hash,
+        subject,
+        author: "Synthetic",
+        authorEmail: "",
+        date: day(1),
+        committerDate: day(1),
+        tags: [],
+        isMerge: false,
+      }) satisfies CommitSummary;
+    const first = commit("a".repeat(40), "Main comparison only");
+    const second = commit(
+      "b".repeat(40),
+      "Exact slashed local comparison only",
+    );
+    vi.mocked(gitCompareBranches).mockImplementation(
+      async (repo, base, compare) => {
+        expect(repo).toBe(REPO);
+        expect(compare).toBe("feat");
+        if (base === "main") return { ahead: [first], behind: [] };
+        if (base === "origin/dup") return { ahead: [second], behind: [] };
+        throw Error("Unexpected compare base " + base);
+      },
+    );
+    renderPanel();
+    expect(await screen.findByText(first.subject)).toBeVisible();
+    const list = await openPicker(user);
+    await user.click(
+      within(list).getByRole("option", { name: /^origin\/dup/ }),
+    );
+    expect(await screen.findByText(second.subject)).toBeVisible();
+    expect(screen.queryByText(first.subject)).toBeNull();
+    expect(useUiStore.getState().compareBranch).toBe("origin/dup");
+    expect(gitCompareBranches).toHaveBeenCalledWith(REPO, "main", "feat");
+    expect(gitCompareBranches).toHaveBeenCalledWith(REPO, "origin/dup", "feat");
+    expect(gitFetchRemote).not.toHaveBeenCalled();
+    expect(gitRemoteAdd).not.toHaveBeenCalled();
+    const row = document.querySelector(`[data-row="${second.hash}"]`);
+    expect(row).toBeInTheDocument();
+    await user.click(row as Element);
+    expect(useUiStore.getState().compareCommitHash).toBe(second.hash);
   });
 
   it("stores a remote pick as its full ref and fetches that remote once", async () => {

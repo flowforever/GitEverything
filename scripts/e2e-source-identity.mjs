@@ -11,6 +11,8 @@ const SAFE = [
   /^test\/e2e\//, /^src\/test\//, /^test\/(?:apple-review-browser|apple-repo-browser|desktop-layout-browser|modal-layout-browser)\//,
   /^docs\/quality\//, /^\.github\/workflows\/e2e-[a-z-]+\.yml$/,
   /^scripts\/e2e-native-macos-input-preflight\.swift$/,
+  /^scripts\/e2e-native-macos-context-target\.swift$/,
+  /^test\/theme-surface-probe\.(?:mjs|d\.mts)$/,
   /^scripts\/e2e-sec002-contract-policy(?:\.test)?\.(?:mjs|py)$/,
   /^scripts\/e2e-(?:git-003|wt-001)-contract-policy(?:\.test)?\.(?:mjs|py)$/,
   /^scripts\/(?:audit-e2e-schedule|check-e2e-catalog|check-e2e-pr-scope|e2e-[a-z-]+|run-e2e-[a-z-]+)(?:\.test)?\.(?:mjs|sh|py|ps1)$/

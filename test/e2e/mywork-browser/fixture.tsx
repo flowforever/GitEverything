@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "@/App.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ErrorDialog } from "@/features/errors/ErrorDialog";
 import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
 import { TabPanel } from "@/features/repository/TabPanel";
@@ -19,7 +20,11 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const params = new URLSearchParams(location.search);
-const key = "mywork-fixture-settings-" + params.get("variant");
+const mrFailureScenario = params.get("scenario") === "mr009";
+const key =
+  "mywork-fixture-settings-" +
+  params.get("variant") +
+  (mrFailureScenario ? "-mr009" : "");
 let settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   ...JSON.parse(sessionStorage.getItem(key) ?? "{}"),
@@ -32,6 +37,7 @@ let settings = {
   theme: params.get("variant") === "dark" ? "dark" : "light",
   myWorkTeamLabels: ["fixture-team"],
 };
+if (mrFailureScenario) settings.myWorkIncludeGitHub = false;
 let diskSettings = structuredClone(settings);
 queryClient.setQueryData(settingsKeys.settings, settings);
 applyLanguage("en");
@@ -139,6 +145,46 @@ let todos = [gl, secondary].map((host) => ({
 }));
 let failed = false;
 let hold = false;
+const faultMessages = {
+  "401": "HTTP 401: Unauthorized",
+  "403": "HTTP 403: Forbidden",
+  "429": "HTTP 429: Too Many Requests",
+  "503": "HTTP 503: Service Unavailable",
+} as const;
+type FaultCode = keyof typeof faultMessages;
+type FailureMode =
+  | FaultCode
+  | "empty"
+  | "partial"
+  | "first"
+  | "second"
+  | "logout";
+const scenarioModes = [
+  "401",
+  "403",
+  "429",
+  "503",
+  "empty",
+  "partial",
+  "first",
+  "second",
+  "logout",
+] as const;
+let failureMode = (params.get("fault") ?? "empty") as FailureMode;
+let failureAccount = "first-user";
+let failureHeld = false;
+window.addEventListener("fixture-mr009-source", (event) => {
+  if (!mrFailureScenario) return rejected("MR009 event outside scenario");
+  const next = (event as CustomEvent<{ mode: FailureMode; hold?: boolean }>)
+    .detail;
+  if (!scenarioModes.includes(next.mode))
+    return rejected("invalid synthetic source state");
+  failureMode = next.mode;
+  failureHeld = next.hold === true;
+  if (next.mode === "first") failureAccount = "first-user";
+  if (next.mode === "second") failureAccount = "second-user";
+});
+
 window.addEventListener("fixture-hold-page", () => {
   hold = true;
 });
@@ -147,10 +193,29 @@ installTransport({
     trace(command, args);
     switch (command) {
       case "github_work_accounts":
+        if (mrFailureScenario)
+          return rejected("opted-out GitHub account lookup");
         return [{ host: gh, login: "gh-viewer" }] as T;
       case "gitlab_work_hosts":
+        if (mrFailureScenario)
+          return (failureMode === "logout" ? [] : [gl]) as T;
         return [gl, secondary] as T;
       case "gitlab_work_accounts":
+        if (mrFailureScenario) {
+          document.documentElement.dataset.fixtureFailureAccount =
+            failureMode === "logout" ? "none" : failureAccount;
+          return (
+            failureMode === "logout"
+              ? []
+              : [
+                  {
+                    host: gl,
+                    login: failureAccount,
+                    accountId: failureAccount === "first-user" ? "42" : "43",
+                  },
+                ]
+          ) as T;
+        }
         return [
           { host: gl, login: "gl-viewer", accountId: "42" },
           { host: secondary, login: "shadow-viewer", accountId: "84" },
@@ -172,11 +237,48 @@ installTransport({
           } as T;
         return { items: [first, other], truncated: true } as T;
       case "gitlab_work_items":
+        if (mrFailureScenario) {
+          if (args?.section !== "mine" || args?.status !== "open")
+            return rejected("unexpected MR009 queue " + JSON.stringify(args));
+          const mode = failureMode;
+          if (Object.hasOwn(faultMessages, mode))
+            throw { kind: "glab", message: faultMessages[mode as FaultCode] };
+          if (failureHeld) await gate("mr009-account");
+          return {
+            items:
+              mode === "first"
+                ? [
+                    item(
+                      "gitlab",
+                      17,
+                      gl,
+                      "team/project",
+                      "First account only",
+                      "first-user",
+                    ),
+                  ]
+                : mode === "second"
+                  ? [
+                      item(
+                        "gitlab",
+                        18,
+                        gl,
+                        "team/project",
+                        "Second account only",
+                        "second-user",
+                      ),
+                    ]
+                  : [],
+            truncated: mode === "partial",
+          } as T;
+        }
         if (args?.section === "team") {
           const labels = args.labels as string[];
           return {
-            items: [second, shadow].filter((x) =>
-              (x.labels ?? []).some((v) => labels.includes(v)) || labels.includes("fixture-team"),
+            items: [second, shadow].filter(
+              (x) =>
+                (x.labels ?? []).some((v) => labels.includes(v)) ||
+                labels.includes("fixture-team"),
             ),
             truncated: false,
           } as T;
@@ -185,7 +287,13 @@ installTransport({
           return {
             items: [
               item("gitlab", 901, gl, "team/project", "Mentioned GitLab exact"),
-              item("gitlab", 901, secondary, "team/project", "Mentioned Shadow exact"),
+              item(
+                "gitlab",
+                901,
+                secondary,
+                "team/project",
+                "Mentioned Shadow exact",
+              ),
             ],
             truncated: false,
           } as T;
@@ -205,9 +313,19 @@ installTransport({
           } as T;
         return { items: [second, shadow], truncated: false } as T;
       case "gitlab_work_mr_statuses":
-        return (args?.urls as string[]).map((url) => ({
+        if (!Array.isArray(args?.urls)) return rejected(command + ":urls");
+        if (mrFailureScenario)
+          return (args.urls as string[]).map((url) => ({
+            url,
+            pipelineStatus: null,
+            approved: null,
+            myReview: null,
+          })) as T;
+        return (args.urls as string[]).map((url) => ({
           url,
-          pipelineStatus: url.startsWith("https://" + gl + "/") ? "failed" : null,
+          pipelineStatus: url.startsWith("https://" + gl + "/")
+            ? "failed"
+            : null,
           approved: url.startsWith("https://" + gl + "/") ? false : null,
           myReview: url.startsWith("https://" + gl + "/") ? "lgtm" : null,
         })) as T;
@@ -216,7 +334,9 @@ installTransport({
       case "gitlab_work_todo_done":
         if (args?.host !== gl || args?.id !== "9007199254740993")
           return rejected(command);
-        todos = todos.filter((todo) => todo.host !== args.host || todo.id !== args.id);
+        todos = todos.filter(
+          (todo) => todo.host !== args.host || todo.id !== args.id,
+        );
         return undefined as T;
       case "record_diagnostic_event":
         return undefined as T;
@@ -352,6 +472,7 @@ function Fixture() {
               </TabPanel>
             </div>
           </div>
+          {mrFailureScenario && <ErrorDialog />}
         </PanelPortalBoundary>
       </TooltipProvider>
     </QueryClientProvider>

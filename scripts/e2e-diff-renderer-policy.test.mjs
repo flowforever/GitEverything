@@ -280,12 +280,14 @@ test("GE-DIF-014 exact navigation and toolbar renderer requires three fixed inde
   assert.deepEqual(sort(registered), sort(checks));
 });
 
-test("GE-DIF-001/005/006/010/013/015 exact renderer policies guard real scope, every marker and raw registration", () => {
+test("GE-DIF-001/002/004/005/006/010/013/015 exact renderer policies guard real scope, every marker and raw registration", () => {
   const registry = JSON.parse(
     readFileSync("test/e2e/catalog/renderer-assertions.json", "utf8"),
   ).checks;
   for (const [id, count] of [
     ["GE-DIF-001", 4],
+    ["GE-DIF-004", 6],
+    ["GE-DIF-002", 5],
     ["GE-DIF-005", 4],
     ["GE-DIF-006", 4],
     ["GE-DIF-010", 7],

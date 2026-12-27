@@ -8,16 +8,25 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
-import { verifyGlassMove, verifyPopup } from "../glass-motion-probe.mjs";
+import {
+  contrastProbe,
+  verifyGlassMove,
+  verifyPopup,
+} from "../glass-motion-probe.mjs";
 import {
   assertSemanticDiff,
+  assertThemeGeometry,
+  BASE_THEME_MATRIX,
+  DARK_MATRIX,
   diffSemanticProbe,
+  FULL_THEME_MATRIX,
   neutralSurfaceProbe,
+  themeGeometryProbe,
 } from "../theme-surface-probe.mjs";
 import { verifyBranchStashJourney } from "./branch-stash-journey.mjs";
 import { verifyLocalCompareJourney } from "./compare-journey.mjs";
-import { verifyFollowJourney } from "./follow-journey.mjs";
 import { verifyRepoExactDiffJourney } from "./exact-diff-journey.mjs";
+import { verifyFollowJourney } from "./follow-journey.mjs";
 import { verifyGitHistoryJourney } from "./history-journey.mjs";
 import { verifySyncJourney } from "./sync-journey.mjs";
 import { verifyWorktreeCreateJourney } from "./worktree-create-journey.mjs";
@@ -720,8 +729,10 @@ try {
         ".gd-desktop-content",
         ".ge-repo-list-pane",
       ];
-      let baseline;
-      for (const palette of ["light", "light-white"]) {
+      const baselines = new Map();
+      for (const palette of layout === "compact" && mode === "changes"
+        ? FULL_THEME_MATRIX
+        : BASE_THEME_MATRIX) {
         const url =
           fixture + `?docs=1&mode=${mode}&layout=${layout}&palette=${palette}`;
         await send("Emulation.setDeviceMetricsOverride", {
@@ -740,13 +751,36 @@ try {
         );
         await delay(300);
         const observed = await evaluate(neutralSurfaceProbe(selectors));
-        if (!baseline) baseline = observed;
-        else
+        const scheme = DARK_MATRIX.includes(palette) ? "dark" : "light";
+        if (!baselines.has(scheme)) baselines.set(scheme, observed);
+        else if (palette !== "slate")
           assert.deepEqual(
             observed,
-            baseline,
+            baselines.get(scheme),
             mode + " neutral chrome " + palette,
           );
+        assertThemeGeometry(
+          assert,
+          await evaluate(themeGeometryProbe(selectors, palette)),
+          palette,
+        );
+        const contrast = await until(
+          () => evaluate(contrastProbe),
+          "actual Repo workspace contrast " + palette,
+        );
+        assert.ok(
+          contrast.active >= 4.5 &&
+            contrast.moving >= 4.5 &&
+            contrast.idle >= 4.5,
+          JSON.stringify(contrast),
+        );
+        if (mode === "changes")
+          assertSemanticDiff(assert, await evaluate(diffSemanticProbe));
+        evidence(
+          "GE-APP-007",
+          "repo-rendered-theme-neutral-contrast-diff-geometry",
+          layout + "/" + mode + "/" + palette,
+        );
         if (palette === "light-white")
           evidence(
             "GE-APP-007",

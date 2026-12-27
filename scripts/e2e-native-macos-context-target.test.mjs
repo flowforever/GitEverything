@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  exactMacHelperProof,
+  MAC_CONTEXT_ROW,
+  trustedMacMove,
+  validMacViewport,
+} from "./e2e-native-macos-context-target.mjs";
+
+test("requires exact finite Mac viewport coordinates, bounded dimensions and hit", () => {
+  const viewport = {
+    x: 200,
+    y: 224,
+    screenX: 12,
+    screenY: 40,
+    innerWidth: 1280,
+    innerHeight: 800,
+    outerWidth: 1280,
+    outerHeight: 800,
+    devicePixelRatio: 2,
+  };
+  assert.equal(validMacViewport(viewport), true);
+  for (const bad of [
+    { x: 1280 },
+    { y: -1 },
+    { x: 1.5 },
+    { innerWidth: Infinity },
+    { devicePixelRatio: 0 },
+    { outerHeight: "800" },
+    { screenY: NaN },
+  ])
+    assert.equal(validMacViewport({ ...viewport, ...bad }), false);
+  const move = {
+    type: "mousemove",
+    trusted: true,
+    onExactRow: true,
+    selector: MAC_CONTEXT_ROW,
+    x: 200,
+    y: 224,
+  };
+  assert.equal(trustedMacMove([move], viewport), true);
+  for (const bad of [
+    { trusted: false },
+    { onExactRow: false },
+    { selector: "wrong" },
+    { x: 210 },
+    { type: "mousedown" },
+  ])
+    assert.equal(trustedMacMove([{ ...move, ...bad }], viewport), false);
+  const proof = {
+    phase: "move-posted",
+    existingGrant: true,
+    pid: 123,
+    windowID: 5,
+    x: 212,
+    y: 264,
+    windowX: 12,
+    windowY: 40,
+    windowWidth: 1280,
+    windowHeight: 800,
+    accessRequested: false,
+    permissionsChanged: false,
+    globalInputPosted: false,
+  };
+  assert.equal(exactMacHelperProof(proof, viewport, 123, "move-posted"), true);
+  for (const bad of [
+    { existingGrant: false },
+    { pid: 124 },
+    { windowID: 0 },
+    { x: 180 },
+    { windowY: 50 },
+    { windowHeight: 790 },
+    { accessRequested: true },
+    { permissionsChanged: true },
+    { globalInputPosted: true },
+  ])
+    assert.equal(
+      exactMacHelperProof({ ...proof, ...bad }, viewport, 123, "move-posted"),
+      false,
+    );
+  assert.equal(
+    exactMacHelperProof(proof, viewport, 123, "context-posted"),
+    false,
+  );
+});
+test("native source checks pre-existing grant and exact owned front window twice, waits for trusted target confirmation, never global posts", () => {
+  const swift = readFileSync(
+    new URL("./e2e-native-macos-context-target.swift", import.meta.url),
+    "utf8",
+  );
+  assert.match(swift, /require\(CGPreflightPostEventAccess\(\)/);
+  assert.match(swift, /frontmostApplication\?\.processIdentifier == pid/);
+  assert.match(swift, /canonical\(url.path\) == binary/);
+  assert.match(swift, /covering.first, owner\(top\) == pid/);
+  assert.match(swift, /equalCoordinate\(rect.minX, v.screenX\)/);
+  assert.match(swift, /let initial = verifyTarget\(\)/);
+  assert.match(swift, /readLine\(\)/);
+  assert.match(swift, /confirmation == "confirmed-exact-conflict-row"/);
+  assert.match(swift, /let final = verifyTarget\(\)/);
+  assert.match(
+    swift,
+    /initial.id == final.id && initial.bounds == final.bounds/,
+  );
+  assert.match(swift, /event\(\.mouseMoved,\.right\)\.postToPid\(pid\)/);
+  assert.match(swift, /down.postToPid\(pid\)\s+up.postToPid\(pid\)/);
+  assert.doesNotMatch(
+    swift,
+    /CGRequestPostEventAccess|CGEventPost\(|\.post\(tap:|AXIsProcessTrusted|NSAppleScript|\.activate\(/,
+  );
+});

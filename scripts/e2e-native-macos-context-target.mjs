@@ -1,0 +1,170 @@
+// Controller for the isolated native Mac helper. Only the actual passive
+// trusted DOM/viewport observation can release its one targeted click.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+export const MAC_CONTEXT_ROW = '[data-row="unstaged:e2e-file.txt"]';
+export const MAC_CONTEXT_CONFIRM = "confirmed-exact-conflict-row";
+export function validMacViewport(v) {
+  return (
+    !!v &&
+    [
+      "x",
+      "y",
+      "screenX",
+      "screenY",
+      "innerWidth",
+      "innerHeight",
+      "outerWidth",
+      "outerHeight",
+      "devicePixelRatio",
+    ].every((k) => typeof v[k] === "number" && Number.isFinite(v[k])) &&
+    Number.isInteger(v.x) &&
+    Number.isInteger(v.y) &&
+    v.x >= 0 &&
+    v.y >= 0 &&
+    v.x < v.innerWidth &&
+    v.y < v.innerHeight &&
+    v.innerWidth >= 320 &&
+    v.innerHeight >= 240 &&
+    v.innerWidth <= 4096 &&
+    v.innerHeight <= 4096 &&
+    v.devicePixelRatio >= 1 &&
+    v.devicePixelRatio <= 4
+  );
+}
+export function trustedMacMove(input, point, selector = MAC_CONTEXT_ROW) {
+  return (
+    Array.isArray(input) &&
+    input.some(
+      (e) =>
+        ["pointermove", "mousemove"].includes(e.type) &&
+        e.trusted === true &&
+        e.onExactRow === true &&
+        e.selector === selector &&
+        Number.isFinite(e.x) &&
+        Number.isFinite(e.y) &&
+        Math.abs(e.x - point.x) <= 1 &&
+        Math.abs(e.y - point.y) <= 1,
+    )
+  );
+}
+export function exactMacHelperProof(observation, viewport, pid, phase) {
+  return (
+    !!observation &&
+    validMacViewport(viewport) &&
+    observation.phase === phase &&
+    observation.existingGrant === true &&
+    observation.pid === pid &&
+    Number.isInteger(observation.windowID) &&
+    observation.windowID > 0 &&
+    observation.accessRequested === false &&
+    observation.permissionsChanged === false &&
+    observation.globalInputPosted === false &&
+    [
+      ["x", viewport.screenX + viewport.x],
+      ["y", viewport.screenY + viewport.y],
+      ["windowX", viewport.screenX],
+      ["windowY", viewport.screenY],
+      ["windowWidth", viewport.innerWidth],
+      ["windowHeight", viewport.innerHeight],
+    ].every(
+      ([k, v]) =>
+        Number.isFinite(observation[k]) && Math.abs(observation[k] - v) <= 1,
+    )
+  );
+}
+export async function postMacContextToExactTarget({
+  viewport,
+  guardTarget,
+  observeTrustedMove,
+  diagnostic,
+}) {
+  assert.equal(process.platform, "darwin");
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.RUNNER_OS, "macOS");
+  assert.equal(
+    process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,
+    "desktop-stash-complete",
+  );
+  assert.ok(validMacViewport(viewport));
+  const pid = Number(process.env.GE_NATIVE_PID);
+  assert.ok(Number.isInteger(pid) && pid > 0);
+  assert.equal(typeof diagnostic, "function");
+  await guardTarget();
+  const child = spawn(
+    "/usr/bin/xcrun",
+    ["swift", "scripts/e2e-native-macos-context-target.swift"],
+    {
+      env: {
+        ...process.env,
+        GE_MAC_CONTEXT_TARGET_JSON: JSON.stringify(viewport),
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  const lines = createInterface({ input: child.stdout });
+  const proofs = [];
+  let stderr = "",
+    status = null,
+    procError = null;
+  lines.on("line", (line) => {
+    try {
+      proofs.push(JSON.parse(line));
+    } catch {
+      procError = Error("Unexpected native context helper output");
+    }
+  });
+  child.stderr.on("data", (data) => {
+    stderr = (stderr + String(data)).slice(-4000);
+  });
+  child.on("error", (e) => {
+    procError = e;
+  });
+  child.stdin.on("error", (e) => {
+    procError = e;
+  });
+  child.on("close", (code, signal) => {
+    status = { code, signal };
+  });
+  const phase = async (name, timeout) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (procError) throw procError;
+      const found = proofs.find((p) => p?.phase === name);
+      if (found) return found;
+      if (status) throw Error("Mac native context helper blocked: " + stderr);
+      await delay(100);
+    }
+    throw Error("Timed out: native Mac helper " + name);
+  };
+  let confirmed = false;
+  try {
+    const move = await phase("move-posted", 60000);
+    assert.ok(exactMacHelperProof(move, viewport, pid, "move-posted"));
+    const inputs = await observeTrustedMove();
+    assert.ok(
+      trustedMacMove(inputs, viewport),
+      "No actual trusted pointer movement at exact Mac conflict row",
+    );
+    // Recheck actual focus, checkout, exact row and unchanged viewport after
+    // movement. Helper independently rechecks current grant and owned window.
+    await guardTarget();
+    assert.equal(status, null, "Mac helper already stopped");
+    child.stdin.end(MAC_CONTEXT_CONFIRM + "\n");
+    confirmed = true;
+    const click = await phase("context-posted", 10000);
+    assert.ok(exactMacHelperProof(click, viewport, pid, "context-posted"));
+    assert.equal(click.windowID, move.windowID, "Owned window changed");
+    const deadline = Date.now() + 3000;
+    while (!status && Date.now() < deadline) await delay(60);
+    assert.equal(status?.code, 0, stderr);
+    return { move, click };
+  } finally {
+    if (!confirmed) child.stdin.destroy();
+    if (!status) child.kill("SIGTERM");
+    lines.close();
+    diagnostic({ proofs, stderr, confirmed, status });
+  }
+}

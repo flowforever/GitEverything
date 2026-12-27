@@ -580,6 +580,11 @@ try {
         "actual-automatic-reconnect-refresh-retains-row-filter-and-document",
         variant,
       );
+      evidence(
+        "GE-NAT-003",
+        "actual-browser-offline-mywork-no-poll-single-reconnect-held-row",
+        variant,
+      );
     }
   } catch (error) {
     const s = await state();

@@ -78,4 +78,78 @@ export function verifyNativeWorktreeAdmission(envelope, report, root) {
   p.verifyProducer(
     gitBytes(root, ["show", envelope.landedSourceSha + ":" + p.producerPath]),
   );
+  const workflow = gitBytes(root, [
+    "show",
+    envelope.landedSourceSha + ":.github/workflows/e2e-regression.yml",
+  ]).toString("utf8");
+  const cutover = workflow.includes(
+    "name: Native Linux build-once canonical aggregate",
+  );
+  if (!cutover) {
+    assert.equal(envelope.nativeExecutionMode, undefined);
+    assert.equal(envelope.nativeBuildOnceProof, undefined);
+    return;
+  }
+  if (envelope.nativeExecutionMode === "serial-nonpilot") {
+    // The independent live audit rechecks the actual run event, PR scope and
+    // canonical serial job. This flag alone cannot qualify a proof.
+    assert.equal(envelope.nativeBuildOnceProof, undefined);
+    return;
+  }
+  assert.equal(envelope.nativeExecutionMode, "canonical-build-once");
+  const proof = envelope.nativeBuildOnceProof;
+  assert.ok(proof && typeof proof === "object");
+  assert.deepEqual(
+    [
+      proof.mode,
+      proof.runId,
+      proof.attempt,
+      proof.testedSourceSha,
+      proof.testedTree,
+      proof.scenario,
+      proof.scenarioJobId,
+      proof.scenarioArtifactId,
+      proof.scenarioArtifactSha256,
+      proof.verifiedCheckCount,
+    ],
+    [
+      "canonical-build-once",
+      envelope.runId,
+      envelope.attempt,
+      envelope.testedSourceSha,
+      envelope.testedTree,
+      p.scenario,
+      envelope.jobId,
+      envelope.artifactId,
+      envelope.artifactSha256,
+      68,
+    ],
+  );
+  assert.equal(
+    new Set([proof.scenarioJobId, proof.builderJobId, proof.aggregateJobId])
+      .size,
+    3,
+  );
+  assert.equal(
+    new Set([
+      proof.scenarioArtifactId,
+      proof.builderArtifactId,
+      proof.aggregateArtifactId,
+    ]).size,
+    3,
+  );
+  for (const k of [
+    "builderJobId",
+    "aggregateJobId",
+    "builderArtifactId",
+    "aggregateArtifactId",
+  ])
+    assert.ok(Number.isSafeInteger(proof[k]) && proof[k] > 0);
+  for (const k of [
+    "builderArtifactSha256",
+    "builderManifestSha256",
+    "aggregateArtifactSha256",
+    "aggregateReportSha256",
+  ])
+    assert.match(proof[k], /^[a-f0-9]{64}$/);
 }

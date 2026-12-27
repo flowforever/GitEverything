@@ -692,10 +692,11 @@ export function verifyContractWatchedMrCase(report, platform) {
 // precisely the same source and workflow, never just a pass flag.
 export function verifyWatchedMrBackendProof(envelope) {
   const caseId = envelope.caseId ?? "GE-MY-005";
-  assert.ok(["GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003"].includes(caseId));
+  assert.ok(["GE-MY-005", "GE-MY-006", "GE-MR-009", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003"].includes(caseId));
   const backendNames =
     caseId === "GE-MY-005"
       ? watchedMrBackend
+      : caseId === "GE-MR-009" ? ["forge::gitlab_work::tests::mr_status_query_uses_validated_targets_and_parses_only_matching_results", "forge::gitlab_work::tests::partial_hosts_keep_items_and_all_failed_hosts_return_an_error", "forge::gitlab_work::tests::personal_mrs_include_assigned_reviewed_and_authored"]
       : caseId === "GE-NAT-007" ? NAT007_BACKEND_NAMES : caseId === "GE-SEC-001" ? SEC001_BACKEND_NAMES : caseId === "GE-SEC-002" ? SEC002_BACKEND_NAMES : caseId === "GE-INT-003" ? [
   "pty::tests::resolve_script_relative_path_joins_cwd",
   "pty::tests::resolve_script_absolute_path_ignores_cwd",
@@ -737,7 +738,7 @@ export function verifyWatchedMrBackendProof(envelope) {
       positive(b.artifactId),
   );
   assert.equal(b.runId, envelope.runId);
-  if(["GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"].includes(caseId)){assert.equal(envelope.level,"contract");assert.equal(envelope.platform,"linux");assert.equal(b.attempt,envelope.attempt);}
+  if(["GE-MR-009","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"].includes(caseId)){assert.equal(envelope.level,"contract");assert.equal(envelope.platform,"linux");assert.equal(b.attempt,envelope.attempt);}
   assert.notEqual(b.jobId, envelope.jobId);
   assert.notEqual(b.artifactId, envelope.artifactId);
   assert.equal(b.jobConclusion, "success");
@@ -1038,7 +1039,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       ? /^docs\/quality\/baseline\/evidence\/GE-NAT-001\/packaged-windows-\d+\.json$/
       : nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-009|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-004|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1129,7 +1130,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   } else if (workRenderer || workContract) {
     if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
     else verifyWorkContractCase(report, result.platform, c.id);
-    if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
+    if (c.id === "GE-MY-006" || (c.id === "GE-MR-009" && workContract)) verifyWatchedMrBackendProof(envelope);
   } else if (mrMetadataContract) verifyMrMetadataContractCase(report, result.platform, c.id);
   else if (mrEntryRenderer) verifyMrEntryRendererCase(report, result.platform, c.id);
   else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);

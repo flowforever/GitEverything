@@ -9,7 +9,9 @@ $expectedRepo = [IO.Path]::GetFullPath((Join-Path $root 'home\FixtureCheckout'))
 $expectedBin = [IO.Path]::GetFullPath((Join-Path $root 'gitdesktop.exe'))
 if ([IO.Path]::GetFullPath($env:GE_NATIVE_REPO) -ne $expectedRepo -or !(Test-Path -LiteralPath (Join-Path $expectedRepo '.git')) -or [IO.Path]::GetFullPath($env:GE_NATIVE_BIN) -ne $expectedBin) { throw 'Invalid isolated checkout/executable' }
 foreach($p in @($root,(Join-Path $root 'home'),$expectedRepo,(Join-Path $expectedRepo '.git'),$expectedBin)) {
-  if ((Get-Item -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected redirected fixture path' }
+  # Git for Windows creates a hidden .git directory. Read attributes including
+  # hidden items; keep the literal exact path and fail closed on reparse points.
+  if ((Get-Item -LiteralPath $p -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected redirected fixture path' }
 }
 $fixturePid = 0
 if (![int]::TryParse($env:GE_NATIVE_PID,[ref]$fixturePid) -or $fixturePid -le 0) { throw 'Missing exact fixture PID' }

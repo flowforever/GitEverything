@@ -21,6 +21,7 @@ import {
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
 import { TabPanel } from "@/features/repository/TabPanel";
+import { copyText } from "@/lib/clipboard";
 import {
   gitCheckoutCommit,
   gitFindCommitsByPrefix,
@@ -39,6 +40,10 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 
+vi.mock("@/lib/clipboard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/clipboard")>()),
+  copyText: vi.fn(async () => true),
+}));
 vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
   loadSettings: vi.fn(),
@@ -205,6 +210,7 @@ const cta = () => screen.getByRole("button", { name: /^Search all history/ });
 
 async function renderPanel(
   wrap: (panel: ReactNode) => ReactNode = (panel) => panel,
+  expectHeadInViewport = true,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -215,7 +221,8 @@ async function renderPanel(
       {wrap(<HistoryPanel repoPath={REPO} />)}
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(row(HASH_HEAD)).not.toBeNull());
+  if (expectHeadInViewport)
+    await waitFor(() => expect(row(HASH_HEAD)).not.toBeNull());
   return { ...utils, client };
 }
 
@@ -265,6 +272,64 @@ describe("Search all's SHA arm", () => {
         await screen.findByRole("menuitem", { name: item }),
       ).toBeInTheDocument();
     }
+  });
+
+  it("copies the exact full searched SHA rather than the abbreviated row label or another matching commit", async () => {
+    shaAnswer = async () => [hit(DEEP_OLDER, true), hit(DEEP, true)];
+    await renderPanel();
+    const user = await searchAll("62016e63");
+    await waitFor(() => expect(row(DEEP_OLDER)).not.toBeNull());
+    await waitFor(() => expect(row(DEEP)).not.toBeNull());
+    fireEvent.contextMenu(row(DEEP_OLDER) as Element);
+    await user.click(await screen.findByRole("menuitem", { name: "Copy SHA" }));
+    expect(copyText).toHaveBeenCalledExactlyOnceWith(DEEP_OLDER, "SHA copied");
+    expect(useUiStore.getState().selectedCommitHash).toBe(DEEP_OLDER);
+    expect(gitCheckoutCommit).not.toHaveBeenCalled();
+    expect(DEEP_OLDER).not.toBe(DEEP);
+  });
+
+  it("loads the next exact history page once, locally filters its unique commit and retains exact selection without a search-all read", async () => {
+    const first = [
+      summary(HASH_HEAD),
+      ...Array.from({ length: HISTORY_PAGE_SIZE - 1 }, (_, i) =>
+        summary(hash((i + 4096).toString(16)), "Loaded fixture " + i),
+      ),
+    ];
+    const extra = summary(DEEP, "Only in second history page");
+    vi.mocked(gitLog).mockImplementation(async (r, limit, skip, q) => {
+      expect(r).toBe(REPO);
+      expect(limit).toBe(HISTORY_PAGE_SIZE);
+      expect(q).toBeUndefined();
+      if (skip === 0) return first;
+      if (skip === HISTORY_PAGE_SIZE) return [extra];
+      throw Error("Unexpected history page " + skip);
+    });
+    // Large virtualized pages in jsdom don't provide real row measurements.
+    // The actual loaded count button (not arbitrary mounted range) proves the
+    // first page loaded. After filtering to one row the exact SHA must paint.
+    await renderPanel((panel) => panel, false);
+    expect(row(DEEP)).toBeNull();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Load more (" + HISTORY_PAGE_SIZE + " loaded)",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Load more/ })).toBeNull(),
+    );
+    await user.type(filterInput(), "Only in second history page");
+    await waitFor(() => expect(row(DEEP)).not.toBeNull());
+    expect(rowOrder()).toEqual([DEEP]);
+    await user.click(row(DEEP) as Element);
+    expect(useUiStore.getState().selectedCommitHash).toBe(DEEP);
+    expect(vi.mocked(gitLog).mock.calls.map((c) => c.slice(0, 3))).toEqual([
+      [REPO, HISTORY_PAGE_SIZE, 0],
+      [REPO, HISTORY_PAGE_SIZE, HISTORY_PAGE_SIZE],
+    ]);
+    expect(grepCalls()).toEqual([]);
+    expect(shaCalls()).toEqual([]);
+    expect(gitCheckoutCommit).not.toHaveBeenCalled();
   });
 
   it("accepts a full 64-char id", async () => {

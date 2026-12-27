@@ -199,6 +199,10 @@ test("Windows hosted native key helper only sends fixed VK_APPS to exact already
   );
   assert.match(source, /desktop-stash-complete/);
   assert.match(source, /Fixture process executable differs/);
+  assert.match(
+    source,
+    /Get-Item -LiteralPath \$p -Force -ErrorAction Stop\)\.Attributes -band \[IO\.FileAttributes\]::ReparsePoint/,
+  );
   assert.match(source, /GetForegroundWindow\(\)==hwnd/);
   assert.match(source, /if\(!ExactForeground\(hwnd,pid\)\)/);
   assert.match(

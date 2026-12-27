@@ -61,7 +61,9 @@ test("only reviewed whole layers are supportable, incomplete gaps remain closed"
   ]);
   assert.deepEqual(Object.keys(GIT_LAYER_CONTRACT_POLICIES), [
     "GE-REP-002",
+    "GE-GIT-005",
     "GE-WT-002",
+    "GE-WT-003",
   ]);
   for (const id of [
     "GE-REP-001",
@@ -75,8 +77,6 @@ test("only reviewed whole layers are supportable, incomplete gaps remain closed"
     assert.ok(!Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, id));
   }
   assert.ok(!Object.hasOwn(GIT_LAYER_RENDERER_POLICIES, "GE-WT-002"));
-  assert.ok(!Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, "GE-WT-003"));
-  assert.ok(!Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, "GE-GIT-005"));
 });
 
 test("renderer whole-layer evidence rejects missing, wrong, failed, duplicate and unrelated substitutions", () => {

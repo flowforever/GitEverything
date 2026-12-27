@@ -587,6 +587,67 @@ try {
     clean(s);
     assert.equal(sessionCalls(s).length, 0);
     await type("Continue saved session");
+    // A real Chromium lifecycle transition and real connectivity loss/recovery
+    // must not silently start/resume an idle saved conversation. The draft is
+    // local and the synthetic provider accepts only a later explicit Send.
+    const beforeWake = await state();
+    const beforeWakeOrigin = await evaluate("performance.timeOrigin");
+    assert.equal(beforeWake.composer, "Continue saved session");
+    assert.equal(records(beforeWake).length, 1);
+    assert.equal(records(beforeWake)[0].id, sessionId);
+    assert.equal(records(beforeWake)[0].nativeSessionId, nativeId);
+    await evaluate(
+      `(()=>{window.__fixtureChatLifecycle=[];for(const name of ["offline","online"])window.addEventListener(name,()=>window.__fixtureChatLifecycle.push([name,navigator.onLine]));for(const name of ["freeze","resume"])document.addEventListener(name,()=>window.__fixtureChatLifecycle.push([name,navigator.onLine]));})()`,
+    );
+    await send("Network.enable");
+    await send("Network.emulateNetworkConditions", {
+      offline: true,
+      latency: 0,
+      downloadThroughput: 0,
+      uploadThroughput: 0,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!navigator.onLine && JSON.stringify(window.__fixtureChatLifecycle)==='[["offline",false]]'`,
+        ),
+      "actual offline browser event",
+    );
+    await send("Page.setWebLifecycleState", { state: "frozen" });
+    await delay(300);
+    await send("Page.setWebLifecycleState", { state: "active" });
+    await until(
+      () =>
+        evaluate(
+          `JSON.stringify(window.__fixtureChatLifecycle)==='[["offline",false],["freeze",false],["resume",false]]'`,
+        ),
+      "actual Chromium freeze/resume events",
+    );
+    await send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+    await until(
+      () =>
+        evaluate(
+          `navigator.onLine && JSON.stringify(window.__fixtureChatLifecycle)==='[["offline",false],["freeze",false],["resume",false],["online",true]]'`,
+        ),
+      "actual reconnect browser event",
+    );
+    await delay(600);
+    const afterWake = await state();
+    clean(afterWake);
+    assert.equal(await evaluate("performance.timeOrigin"), beforeWakeOrigin);
+    assert.deepEqual(records(afterWake), records(beforeWake));
+    assert.equal(afterWake.composer, beforeWake.composer);
+    assert.equal(sessionCalls(afterWake).length, 0);
+    assert.equal(steerCalls(afterWake).length, 0);
+    assert.equal(
+      afterWake.trace.filter((r) => r.command === "agent_review_cancel").length,
+      0,
+    );
     await ariaClick("Send message");
     await until(
       async () => sessionCalls(await state()).length === 1,
@@ -617,6 +678,11 @@ try {
     evidence(
       "GE-AI-006",
       "reload-hydrates-and-resumes-exact-saved-native-session",
+      "light",
+    );
+    evidence(
+      "GE-NAT-003",
+      "actual-chat-freeze-offline-reconnect-keeps-draft-explicit-resume-one-session",
       "light",
     );
 
@@ -801,7 +867,12 @@ try {
   socket?.close();
   // Chromium may continue flushing the temporary profile after SIGTERM.
   // Wait for the actual child process rather than racing its profile cleanup.
-  if (chrome && chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
+  if (
+    chrome &&
+    chrome.exitCode === null &&
+    chrome.signalCode === null &&
+    chrome.pid
+  ) {
     const exited = new Promise((resolve) => chrome.once("close", resolve));
     chrome.kill();
     const watchdog = setTimeout(() => chrome.kill("SIGKILL"), 5000);
@@ -812,5 +883,10 @@ try {
     }
   }
   if (server) await new Promise((resolve) => server.close(resolve));
-  await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100,
+  });
 }

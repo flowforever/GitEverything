@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TagsPanel } from "@/features/tags/TagsPanel";
+import { gitCheckoutCommit, gitListTags } from "@/lib/git/api";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { useUiStore } from "@/lib/stores/ui";
 
@@ -28,6 +29,7 @@ const { tags } = vi.hoisted(() => ({
 vi.mock("@/lib/git/api", async (original) => ({
   ...(await original<typeof import("@/lib/git/api")>()),
   gitListTags: vi.fn(async () => tags),
+  gitCheckoutCommit: vi.fn(),
   forgeStatus: vi.fn(() => new Promise(() => undefined)),
   gitStatus: vi.fn(() => new Promise(() => undefined)),
   gitBranches: vi.fn(() => new Promise(() => undefined)),
@@ -80,6 +82,26 @@ describe("repository tag table", () => {
       "v1.8.2",
     );
     expect(screen.queryByRole("button", { name: /v1\.8\.1/ })).toBeNull();
+  });
+
+  it("filters by tag name, exposes the exact full target SHA and preserves selection on clearing without checkout", async () => {
+    const user = userEvent.setup();
+    show(true);
+    const input = await screen.findByRole("textbox", { name: "Filter tags" });
+    await user.type(input, "v1.8.2");
+    const row = await screen.findByRole("button", { name: /v1\.8\.2/ });
+    expect(within(row).getByTitle(tags[0].target)).toBeVisible();
+    expect(within(row).queryByTitle(tags[1].target)).toBeNull();
+    expect(screen.queryByRole("button", { name: /v1\.8\.1/ })).toBeNull();
+    await user.click(row);
+    expect(useUiStore.getState().selectedTag).toEqual({ tag: tags[0].name });
+    await user.clear(input);
+    expect(
+      await screen.findByRole("button", { name: /v1\.8\.1/ }),
+    ).toBeVisible();
+    expect(useUiStore.getState().selectedTag).toEqual({ tag: tags[0].name });
+    expect(gitListTags).toHaveBeenCalledWith(repo);
+    expect(gitCheckoutCommit).not.toHaveBeenCalled();
   });
 
   it("retains the condensed row when the detail pane is visible", async () => {

@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   fireEvent,
@@ -125,6 +129,40 @@ describe("AI finding private review submit contract", () => {
         throw Error("Unexpected native command " + command);
       },
     });
+  });
+  it("refuses offline review submit, preserves exact draft on reconnect and never replays until explicit submit", async () => {
+    onlineManager.setOnline(true);
+    await addDraft(repo, "upstream", 7, draft);
+    openDialog();
+    await waitDraft();
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await waitFor(() =>
+        expect(submit()).toHaveAttribute("aria-disabled", "true"),
+      );
+      expect(submit()).toHaveAccessibleDescription(/offline/i);
+      fireEvent.click(submit());
+      expect(calls).not.toHaveBeenCalled();
+      expect(await listDrafts(repo, "upstream", 7)).toEqual([draft]);
+      await act(async () => onlineManager.setOnline(true));
+      await waitFor(() =>
+        expect(submit()).not.toHaveAttribute("aria-disabled", "true"),
+      );
+      expect(calls).not.toHaveBeenCalled();
+      expect(await listDrafts(repo, "upstream", 7)).toEqual([draft]);
+      fireEvent.click(submit());
+      await waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
+      await waitFor(async () =>
+        expect(await listDrafts(repo, "upstream", 7)).toEqual([]),
+      );
+      expect(calls.mock.calls[0][0]).toMatchObject({
+        repoPath: repo,
+        number: 7,
+        lens: "upstream",
+      });
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
   it("persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement", async () => {
     await addDraft(repo, "upstream", 7, draft);

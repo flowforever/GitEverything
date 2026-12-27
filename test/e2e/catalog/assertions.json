@@ -1177,8 +1177,48 @@
           "title": "lists every on-branch match of an ambiguous prefix, in wire order"
         },
         {
+          "path": "src/test/history-search.test.tsx",
+          "title": "copies the exact full searched SHA rather than the abbreviated row label or another matching commit"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "loads the next exact history page once, locally filters its unique commit and retains exact selection without a search-all read"
+        },
+        {
           "path": "src/test/repo-tag-table.test.tsx",
           "title": "displays fetched commit information and keeps row selection and filtering"
+        },
+        {
+          "path": "src/test/repo-tag-table.test.tsx",
+          "title": "filters by tag name, exposes the exact full target SHA and preserves selection on clearing without checkout"
+        },
+        {
+          "path": "src/test/compare-remote-picker.test.tsx",
+          "title": "stores a local pick bare and never fetches"
+        },
+        {
+          "path": "src/test/compare-remote-picker.test.tsx",
+          "title": "selects the exact slashed local compare ref, reads exact repo and pair, and replaces old commits without fetching or adding a remote"
+        },
+        {
+          "path": "src/test/blame-dialog-rev.test.tsx",
+          "title": "reads the exact repository path and full historical revision, never substituting working-tree blame on revision failure"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Commit Detail with exact parent and commit path counts hunk rows"
         }
       ]
     },
@@ -1245,8 +1285,36 @@
           "title": "shows a shell-observed Git change without claiming confirmed authorship"
         },
         {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "loads worktree activity in automatic mode with no manual selections"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "can pause Follow latest and opens only diff-confirmed history rows"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll"
+        },
+        {
           "path": "src/test/agent-progress-work-tabs.test.tsx",
           "title": "counts distinct editing files only on their checkout and keeps compact tabs dot-only"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes follows each independently Git-confirmed file in order without moving user focus or following a foreign checkout"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Follow latest switch retains manual selection while off, does not replay old reports after re-enable and follows only a new Git-confirmed report"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes keeps selection on a stale failed Git read and follows the exact reported path only after a successful new Git status"
+        },
+        {
+          "path": "src/test/e2e-worktree-follow-contract.test.tsx",
+          "title": "actual Changes stops activity and automatic file selection when the checkout observation scope is disabled despite later confirmed Git changes"
         }
       ]
     },
@@ -1975,6 +2043,26 @@
         {
           "path": "src/test/pr-file-history.test.tsx",
           "title": "keeps unchanged opened files across a section remount and exposes them in the single collapsed-sidebar popover"
+        },
+        {
+          "path": "src/test/detail-rail-resize.test.tsx",
+          "title": "ignores secondary-button drags and ends a drag on capture loss or unmount"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "preserves directory collapse when the file sidebar closes and reopens"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "filters all-file paths without replacing the current file or losing folder state, and reveal clears the filter"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it"
+        },
+        {
+          "path": "src/test/pr-file-rail-retention.test.tsx",
+          "title": "retains the exact filtered rows selection and modeled scroll offset through hover Pin and shared rail resize"
         }
       ]
     },
@@ -2395,6 +2483,66 @@
         {
           "path": "src/test/persistent-review-search-highlights.test.tsx",
           "title": "repaints lazy source changes and paints registered virtual source without revealing matches"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "Quick Open uses exact MR snapshot and line, excludes undecodable files, scopes changed files, and never reads a blob before selecting"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "Quick Open exposes snapshot failure and retries the same identity instead of selecting an unverified target"
+        },
+        {
+          "path": "src/test/review-quick-open-toolbar-contract.test.tsx",
+          "title": "live syntax picker persists only the selected extension mapping, synchronizes another file, and restores automatic detection"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "matches punctuation literally and supports result navigation with the keyboard"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "retiring the exact head cancels old selection and clears minimized results"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "walks A → B → C backward and forward without adding history entries"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "drops the forward branch after a new file and coalesces repeated picks"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "restores import source scope and reveals only its parents across back and forward"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "keeps source selection, scope and history when the Files section remounts"
+        },
+        {
+          "path": "src/test/pr-file-history.test.tsx",
+          "title": "prepares only the restored source when its file-list cache is cold"
+        },
+        {
+          "path": "src/test/compact-diff-toolbar.test.tsx",
+          "title": "copies the complete relative path without activating the parent"
+        },
+        {
+          "path": "src/test/compact-diff-toolbar.test.tsx",
+          "title": "exposes named icon-only file modes and preserves disabled reasons"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "writes each flip at once and stays open; Escape returns to the gear"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "the layout radios follow the preference and write the pick"
+        },
+        {
+          "path": "src/test/hide-whitespace.test.tsx",
+          "title": "a narrow pane holds Split with its reason and writes nothing"
         }
       ]
     },
@@ -3015,6 +3163,50 @@
         {
           "path": "src/test/pr-diff-context.test.tsx",
           "title": "retains the partial patch when the paired versions cannot be read"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 401 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 403 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 429 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows HTTP 503 as failure not empty, retains exact error details and retries to known empty"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "distinguishes incomplete empty provider response from a known empty inbox"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "shows offline first read as waiting rather than known empty and reconnects to the actual result"
+        },
+        {
+          "path": "src/test/myworks-home.test.tsx",
+          "title": "clears the visible old account MR when a new authenticated account is confirmed and hides it on logout"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses offline review submit, preserves exact draft on reconnect and never replays until explicit submit"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "never paints a slow superseded MR response over the newer exact selected MR after its content is visible"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
         }
       ]
     },
@@ -3851,6 +4043,26 @@
         {
           "path": "src/test/agent-cost-contract.test.ts",
           "title": "estimates from the recorded session totals and excludes unknown or zero-only samples"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "independent runs retain channel terminal cost instead of duplicate return or late conflicting cost"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "return-only terminal is replayed once and late channel cost cannot replace it"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "errored terminal retains reported cost and ignores post-terminal duplicates"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "reported zero and unknown are distinct wire costs, and historical estimate excludes both zero-only and unknown-only"
+        },
+        {
+          "path": "src/test/agent-cost-contract.test.ts",
+          "title": "bare return with cancellation yields no reported terminal or fabricated billing"
         }
       ]
     },

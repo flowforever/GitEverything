@@ -18,8 +18,10 @@ import { TabPanel } from "@/features/repository/TabPanel";
 import { CloneRepoDialog } from "@/features/welcome/CloneRepoDialog";
 import { useInvalidateAfterReconnect } from "@/lib/git/queries/accounts";
 import { useGitLabWorkAccounts } from "@/lib/git/queries/gitlab-work";
+import type { MyWorkItem } from "@/lib/git/types/forge-repos";
 import type { WorkTodo } from "@/lib/git/types/gitlab-work";
 import { type AppSettings, DEFAULT_SETTINGS } from "@/lib/settings/api";
+import { useErrorDialog } from "@/lib/stores/error-dialog";
 import { useUiStore } from "@/lib/stores/ui";
 import { installTransport } from "@/lib/transport";
 
@@ -29,6 +31,11 @@ let todos: WorkTodo[];
 let failCompletion = false;
 let cloneWait: Promise<string> | null = null;
 let viewer = "first-user";
+let hosts = ["git.one.test", "git.two.test"];
+let workError: { kind: "glab"; message: string } | null = null;
+let workItems: MyWorkItem[] = [];
+let workTruncated = false;
+let workWait: Promise<MyWorkItem[]> | null = null;
 vi.mock("@/lib/settings/queries", async (original) => ({
   ...(await original<typeof import("@/lib/settings/queries")>()),
   useSettings: () => ({ data: settings, isPending: false }),
@@ -47,6 +54,12 @@ beforeEach(() => {
   failCompletion = false;
   cloneWait = null;
   viewer = "first-user";
+  hosts = ["git.one.test", "git.two.test"];
+  workError = null;
+  workItems = [];
+  workTruncated = false;
+  workWait = null;
+  useErrorDialog.getState().close();
   todos = ["git.one.test", "git.two.test"].map((host) => ({
     id: "9007199254740993",
     host,
@@ -66,16 +79,23 @@ beforeEach(() => {
     ): Promise<T> => {
       calls.push({ command, args });
       if (command === "github_work_accounts") return [] as T;
-      if (command === "gitlab_work_hosts")
-        return ["git.one.test", "git.two.test"] as T;
+      if (command === "gitlab_work_hosts") return [...hosts] as T;
       if (command === "gitlab_work_accounts")
-        return [{ host: "git.one.test", login: viewer }] as T;
+        return hosts.length
+          ? ([{ host: "git.one.test", login: viewer }] as T)
+          : ([] as T);
       if (command === "forge_clone")
         return (cloneWait ? await cloneWait : "/repos/repo") as T;
       if (command === "validate_repo")
         return { root: "/repos/repo", name: "repo" } as T;
-      if (command === "gitlab_work_items")
-        return { items: [], truncated: false } as T;
+      if (command === "gitlab_work_items") {
+        if (workError) throw workError;
+        return {
+          items: workWait ? await workWait : [...workItems],
+          truncated: workTruncated,
+        } as T;
+      }
+      if (command === "gitlab_work_mr_statuses") return [] as T;
       if (command === "gitlab_work_todos")
         return { items: [...todos], truncated: false } as T;
       if (command === "gitlab_work_todo_done") {
@@ -397,5 +417,124 @@ describe("GitLab work home", () => {
       ).toBe(true),
     );
     expect(screen.getByText("Review git.one.test")).toBeVisible();
+  });
+});
+
+describe("Real My Work account error boundary", () => {
+  const item = (title: string, login: string, number: number): MyWorkItem => ({
+    number,
+    title,
+    isPullRequest: true,
+    isDraft: false,
+    repoFullName: "team/repo",
+    repoOwner: "team",
+    repoName: "repo",
+    host: "git.one.test",
+    url: `https://git.one.test/team/repo/-/merge_requests/${number}`,
+    updatedAt: "2026-12-26T10:00:00Z",
+    authorLogin: login,
+    provider: "gitlab",
+  });
+  it.each([
+    ["401", "HTTP 401: Unauthorized"],
+    ["403", "HTTP 403: Forbidden"],
+    ["429", "HTTP 429: Too Many Requests"],
+    ["503", "HTTP 503: Service Unavailable"],
+  ])(
+    "shows HTTP %s as failure not empty, retains exact error details and retries to known empty",
+    async (_status, message) => {
+      workError = { kind: "glab", message };
+      show();
+      await screen.findByText("Couldn't load your work");
+      expect(screen.queryByText("No open items in this category.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      expect(useErrorDialog.getState().presentation?.fullText).toBe(message);
+      workError = null;
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await screen.findByText("No open items in this category.");
+      expect(screen.queryByText("Couldn't load your work")).toBeNull();
+    },
+  );
+
+  it("distinguishes incomplete empty provider response from a known empty inbox", async () => {
+    workTruncated = true;
+    show();
+    await screen.findByText(/didn't return everything/);
+    expect(screen.queryByText("No open items in this category.")).toBeNull();
+    workTruncated = false;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("No open items in this category.");
+    expect(screen.queryByText(/didn't return everything/)).toBeNull();
+  });
+
+  it("shows offline first read as waiting rather than known empty and reconnects to the actual result", async () => {
+    onlineManager.setOnline(false);
+    try {
+      show();
+      await screen.findByText(
+        "You're offline — your work will load once you're back online.",
+      );
+      expect(screen.queryByText("No open items in this category.")).toBeNull();
+      expect(
+        calls.filter((c) => c.command === "gitlab_work_items"),
+      ).toHaveLength(0);
+      await act(async () => onlineManager.setOnline(true));
+      await screen.findByText("No open items in this category.");
+      expect(calls.some((c) => c.command === "gitlab_work_items")).toBe(true);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("clears the visible old account MR when a new authenticated account is confirmed and hides it on logout", async () => {
+    const viewport = [
+      vi
+        .spyOn(HTMLElement.prototype, "clientWidth", "get")
+        .mockReturnValue(1000),
+      vi
+        .spyOn(HTMLElement.prototype, "clientHeight", "get")
+        .mockReturnValue(1000),
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 1000,
+        right: 1000,
+        width: 1000,
+        height: 1000,
+        toJSON: () => ({}),
+      }),
+    ];
+    try {
+      workItems = [item("First account only", "first-user", 17)];
+      show();
+      await screen.findByText("First account only");
+      let settle!: (items: MyWorkItem[]) => void;
+      workWait = new Promise((resolve) => {
+        settle = resolve;
+      });
+      viewer = "second-user";
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() =>
+        expect(screen.queryByText("First account only")).toBeNull(),
+      );
+      expect(screen.queryByText("No open items in this category.")).toBeNull();
+      workItems = [item("Second account only", "second-user", 18)];
+      workWait = null;
+      await act(async () => settle(workItems));
+      await screen.findByText("Second account only");
+      expect(screen.queryByText("First account only")).toBeNull();
+      hosts = [];
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await screen.findByText(
+        "Connect GitLab or GitHub in Settings → Accounts to see your work.",
+      );
+      expect(screen.queryByText("Second account only")).toBeNull();
+      expect(screen.queryByText("First account only")).toBeNull();
+    } finally {
+      for (const spy of viewport) spy.mockRestore();
+    }
   });
 });
