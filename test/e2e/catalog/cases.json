@@ -468,7 +468,8 @@
       "candidate_evidence": [
         "src/test/repository-checkout-tools.test.tsx",
         "src/test/repo-list-reopen-rows.test.tsx",
-        "src/test/repo-list-worktrees.test.tsx"
+        "src/test/repo-list-worktrees.test.tsx",
+        "test/desktop-layout-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1272,7 +1273,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/mywork-github-pagination.test.tsx",
-        "test/e2e/mywork-browser/check.mjs"
+        "test/e2e/mywork-browser/check.mjs",
+        "src/test/mywork-background.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1310,7 +1312,8 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/pr-list-state-tabs.test.tsx",
         "src/test/myworks-home.test.tsx",
-        "test/e2e/mywork-browser/check.mjs"
+        "test/e2e/mywork-browser/check.mjs",
+        "src/test/mywork-background.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1794,7 +1797,8 @@
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
         "src/test/detached-review-navigation.test.ts",
-        "src/test/review-workbench.test.ts"
+        "src/test/review-workbench.test.ts",
+        "test/apple-review-browser/mr-sections/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3317,7 +3321,8 @@
       "candidate_evidence": [
         "src/test/watch-pr-heads.test.tsx",
         "src/test/agent-session-resume.test.ts",
-        "src/test/preview-update.test.tsx"
+        "src/test/preview-update.test.tsx",
+        "test/e2e/updater-wake-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [

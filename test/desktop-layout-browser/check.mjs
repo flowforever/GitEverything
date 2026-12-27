@@ -15,6 +15,7 @@ import {
   verifyPopup,
 } from "../glass-motion-probe.mjs";
 import { neutralSurfaceProbe } from "../theme-surface-probe.mjs";
+import { verifyOpenCloneJourney } from "./open-clone-journey.mjs";
 import { verifyAutoScanJourney } from "./scan-journey.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
@@ -3269,6 +3270,7 @@ try {
     console.log("Workspace loading " + page + "/" + layout + " passed");
   }
   await verifyAutoScanJourney({ fixture, send, evaluate, until, evidence });
+  await verifyOpenCloneJourney({ fixture, send, evaluate, until, evidence });
   const docsDir = process.env.GE_DESKTOP_DOCS_SCREENSHOT_DIR;
   if (docsDir) {
     await mkdir(docsDir, { recursive: true });

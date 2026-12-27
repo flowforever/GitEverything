@@ -6,6 +6,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import {
+  clearNativeWorktreeSearch,
+  worktreeSearchSnapshot,
+} from "./e2e-native-worktree-search.mjs";
 
 const norm = (p) =>
   /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(p)
@@ -127,8 +131,14 @@ async function testOneNativeWorktree(
       (await dom(
         "return document.querySelector(" + JSON.stringify(selector) + ").value",
       )) !== ""
-    )
+    ) {
+      assert.notEqual(
+        selector,
+        '[aria-label="Search worktrees"]',
+        "Worktree search must be empty through real keys before typing",
+      );
       await api("POST", "/element/" + id + "/clear", {});
+    }
     const clicked = await click("css selector", selector);
     guard();
     await api("POST", "/element/" + clicked + "/value", {
@@ -289,83 +299,84 @@ async function testOneNativeWorktree(
   await shot("native-worktree-created.png");
   if (clean) {
     const search = '[aria-label="Search worktrees"]';
+    const unfiltered = await worktreeSearchSnapshot(dom, search);
+    assert.equal(unfiltered.value, "");
+    assert.equal(unfiltered.paths.length, 2);
+    assert.deepEqual(
+      unfiltered.paths.map(norm).sort(),
+      [expectedRepo, expectedLinked].sort(),
+    );
+    const unfilteredPaths = unfiltered.paths;
+    const snapshot = () => worktreeSearchSnapshot(dom, search);
     await type(search, branch);
-    await until(
-      () =>
-        dom(
-          `const rows = [...document.querySelectorAll("button[data-wt-page-path]")]; return rows.length === 1 && rows[0].getAttribute("data-wt-page-path") === ${JSON.stringify(rowPath)}`,
-        ),
-      "exact filtered clean Worktree row",
-    );
-    // A non-matching search must not retain stale rows.
-    await type(search, "no-matching-fixture-branch-20261227");
-    await until(
-      () =>
-        dom(
-          `return !document.querySelector("button[data-wt-page-path]") && document.querySelector(".ge-worktrees-page").innerText.includes("No matching worktrees.")`,
-        ),
-      "no phantom Worktree matches",
-    );
-    const searchId = await element("css selector", search);
-    guard();
-    await api("POST", "/element/" + searchId + "/clear", {});
-    // WebKit WebDriver clear can leave a React-controlled value unchanged.
-    // If the actual visible field still holds exactly the fixture search,
-    // use the ordinary physical keyboard select-all/backspace gesture once.
-    // Never inject a DOM value/onChange or alter the actual filter state.
-    const afterClear = await dom(
-      `const n=document.querySelector(${JSON.stringify(search)}); return {value:n?.value,focused:document.activeElement===n};`,
-    );
-    if (afterClear?.value !== "") {
-      assert.equal(afterClear?.value, "no-matching-fixture-branch-20261227");
-      const focused = await click("css selector", search);
-      guard();
-      assert.equal(
-        await dom(
-          `return document.hasFocus()&&document.activeElement===document.querySelector(${JSON.stringify(search)})`,
-        ),
-        true,
-        "Only the actual fixture Worktree search may receive keyboard input",
+    await until(async () => {
+      const state = await snapshot();
+      return (
+        state.value === branch &&
+        state.paths?.length === 1 &&
+        state.paths[0] === rowPath &&
+        !state.emptyMessage
       );
-      if (process.platform === "linux") {
-        // Use actual X11 key input in the isolated native runner rather than
-        // WebKit WebDriver's ineffective clear command.
-        const keys = spawnSync(
-          "xdotool",
-          ["key", "--clearmodifiers", "ctrl+a", "BackSpace"],
-          { encoding: "utf8", timeout: 10000 },
-        );
-        assert.equal(keys.status, 0, keys.stderr);
-      } else {
-        const chord =
-          (process.platform === "darwin" ? "\uE03D" : "\uE009") +
-          "a\uE000\uE003";
-        await api("POST", "/element/" + focused + "/value", {
-          text: chord,
-          value: [...chord],
-        });
-      }
-    }
-    writeFileSync(
-      path.join(out, "native-worktree-search-clear.json"),
-      JSON.stringify(
-        {
-          afterClear,
-          afterKeyboard: await dom(
-            `const n=document.querySelector(${JSON.stringify(search)});return {value:n?.value,focused:document.activeElement===n};`,
-          ),
+    }, "exact filtered visible clean Worktree row");
+    const noMatch = "no-matching-fixture-branch-20261227";
+    // Selecting all before replacing the filter avoids the WebKit /clear
+    // path entirely, including the previously successful text replacement.
+    const keyboard = (key) => {
+      const keys = spawnSync("xdotool", ["key", "--clearmodifiers", key], {
+        encoding: "utf8",
+        timeout: 10000,
+      });
+      assert.equal(keys.status, 0, keys.stderr);
+    };
+    const wdKeys = (id, text) =>
+      api("POST", "/element/" + id + "/value", {
+        text,
+        value: [...text],
+      });
+    const clearFilter = async (value, visiblePaths, evidenceFile) => {
+      const observations = {};
+      await clearNativeWorktreeSearch({
+        snapshot,
+        click: () => click("css selector", search),
+        guard,
+        isActive: () => isActive(tabId(repo)),
+        expectedValue: value,
+        currentPaths: visiblePaths,
+        expectedPaths: unfilteredPaths,
+        selectAll: (id) =>
+          process.platform === "linux"
+            ? keyboard("ctrl+a")
+            : wdKeys(
+                id,
+                (process.platform === "darwin" ? "\uE03D" : "\uE009") +
+                  "a\uE000",
+              ),
+        backspace: (id) =>
+          process.platform === "linux"
+            ? keyboard("BackSpace")
+            : wdKeys(id, "\uE003"),
+        until,
+        observe: (stage, state) => {
+          observations[stage] = state;
+          writeFileSync(
+            path.join(out, evidenceFile),
+            JSON.stringify(observations, null, 2) + "\n",
+          );
         },
-        null,
-        2,
-      ) + "\n",
-    );
-    await until(
-      () =>
-        dom(
-          `return document.querySelector(${JSON.stringify(search)}).value === "" && Array.from(document.querySelectorAll("button[data-wt-page-path]")).some(b => b.getAttribute("data-wt-page-path") === ${JSON.stringify(rowPath)})`,
-        ),
-      "cleared Worktree search restores exact row",
-    );
+      });
+    };
+    await clearFilter(branch, [rowPath], "native-worktree-search-replace.json");
+    // The input is now empty from actual key events; typing cannot call /clear.
+    await type(search, noMatch);
+    await until(async () => {
+      const state = await snapshot();
+      return (
+        state.value === noMatch &&
+        state.paths?.length === 0 &&
+        state.emptyMessage
+      );
+    }, "no phantom visible Worktree matches");
+    await clearFilter(noMatch, [], "native-worktree-search-clear.json");
   }
   await click(
     "css selector",

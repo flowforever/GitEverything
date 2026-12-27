@@ -315,12 +315,66 @@ try {
   await typeIn(oldComposer, "Unsaved inline opinion on old line three");
   await noWrites();
 
-  // Remote publishes a new commit, but its exact diff is delayed. Only the
-  // production Ctrl+R listener requests it; nothing mutates the React cache.
+  // Let the production 30-second MR queries become stale while Chromium
+  // itself is offline. No keyboard shortcut, direct query invalidation, cache
+  // mutation or fabricated online manager event. The fixture changes ONLY
+  // server revision; actual CDP network restoration must trigger refetch.
+  await evaluate(
+    `(()=>{window.__mrConnectionEvents=[];for(const name of ["offline","online"])window.addEventListener(name,()=>window.__mrConnectionEvents.push([name,navigator.onLine]));})()`,
+  );
+  await send("Network.enable");
+  await send("Network.emulateNetworkConditions", {
+    offline: true,
+    latency: 0,
+    downloadThroughput: 0,
+    uploadThroughput: 0,
+  });
+  await until(
+    () =>
+      evaluate(
+        `!navigator.onLine && JSON.stringify(window.__mrConnectionEvents)==='[["offline",false]]'`,
+      ),
+    "actual browser offline event",
+  );
   await evaluate(
     `window.dispatchEvent(new Event("fixture-publish-next-head"))`,
   );
-  await refresh();
+  const beforeOffline = (await getTrace()).filter(
+    (r) => r.command === "forge_pr_view",
+  ).length;
+  await delay(31_000);
+  assert.equal(
+    (await getTrace()).filter((r) => r.command === "forge_pr_view").length,
+    beforeOffline,
+    "no Forge detail refetch while offline",
+  );
+  assert.equal(
+    await evaluate(`document.documentElement.dataset.readHead`),
+    headA,
+  );
+  await waitDiff(headA, 3, oldLine);
+  assert.equal(
+    await value(oldComposer),
+    "Unsaved inline opinion on old line three",
+  );
+  assert.equal(
+    await evaluate(`document.documentElement.dataset.fixtureSession`),
+    session,
+  );
+  await noWrites();
+  await send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await until(
+    () =>
+      evaluate(
+        `navigator.onLine && JSON.stringify(window.__mrConnectionEvents)==='[["offline",false],["online",true]]'`,
+      ),
+    "actual browser online event",
+  );
   await until(
     () =>
       evaluate(
@@ -332,7 +386,7 @@ try {
   assert.equal(
     await evaluate(`document.documentElement.dataset.fixtureSession`),
     session,
-    "Ctrl+R must not reload Chromium document",
+    "automatic reconnect refresh must not reload Chromium document",
   );
   await waitDiff(null, 3, oldLine);
   assert.equal(
@@ -411,6 +465,11 @@ try {
   evidence(
     "GE-MR-005",
     "incoming-head-held-diff-and-scoped-old-draft-write-gated-until-explicit-load",
+    "split/light",
+  );
+  evidence(
+    "GE-MR-005",
+    "actual-browser-reconnect-auto-refresh-held-comparison-and-private-draft-without-manual-reload",
     "split/light",
   );
 

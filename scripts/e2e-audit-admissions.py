@@ -14,7 +14,7 @@ import zipfile
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -59,9 +59,103 @@ MR_LOCAL_CONTRACT = {
     ("src/test/mr-local-worktree.test.ts", 'rejects a local branch with a conflicting tracking route'),
 }
 
+# Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
+WORK_RENDERER_POLICY = {
+    "GE-MY-003": {
+        "mywork": (
+            {("GE-MY-002",c,v) for c in ("actual-200-unique-pagination-retry-provider-isolated-cursor","actual-late-page-discarded-on-status-change-and-return") for v in ("light","dark")} |
+            {("GE-MY-003",c,v) for c in ("actual-author-label-title-filter-intersection-and-clear","actual-saved-custom-label-queue-validation-dedup-and-reload","actual-saved-queue-transient-filters-retained-across-settings-tab") for v in ("light","dark")}
+        ),
+    },
+    "GE-MR-003": {
+        "mr-actions": {
+            ("GE-MR-003","private-inline-draft-reload-edit-discard-and-submit-cancel","split/light"),
+            ("GE-MR-003","submit-review-posts-one-exact-comment-then-clears-private-draft","split/light"),
+            ("GE-MR-003","returned-thread-local-reply-cancel-exact-reply-and-own-comment-edit","split/light"),
+        },
+    },
+    'GE-MY-002': {
+        'mywork': {
+            ('GE-MY-001', 'actual-provider-host-iid-independence-and-group-collapse', 'light'),
+            ('GE-MY-001', 'actual-provider-host-iid-independence-and-group-collapse', 'dark'),
+            ('GE-MY-001', 'actual-settings-opt-out-preserved-across-reload-no-github-requests', 'light'),
+            ('GE-MY-001', 'actual-settings-opt-out-preserved-across-reload-no-github-requests', 'dark'),
+            ('GE-MY-002', 'actual-200-unique-pagination-retry-provider-isolated-cursor', 'light'),
+            ('GE-MY-002', 'actual-200-unique-pagination-retry-provider-isolated-cursor', 'dark'),
+            ('GE-MY-002', 'actual-late-page-discarded-on-status-change-and-return', 'light'),
+            ('GE-MY-002', 'actual-late-page-discarded-on-status-change-and-return', 'dark'),
+        },
+    },
+    'GE-MY-006': {
+        'clipboard-mr': {
+            ('GE-MY-006', 'actual-role-unknown-invalid-account-host-closed-duplicate-suppression', 'light'),
+            ('GE-MY-006', 'actual-role-unknown-invalid-account-host-closed-duplicate-suppression', 'dark'),
+            ('GE-MY-006', 'actual-slow-qualification-clipboard-and-same-login-account-change-suppression', 'light'),
+            ('GE-MY-006', 'actual-slow-qualification-clipboard-and-same-login-account-change-suppression', 'dark'),
+            ('GE-MY-006', 'actual-watch-confirm-revalidates-role-account-and-closed-state', 'light'),
+            ('GE-MY-006', 'actual-watch-confirm-revalidates-role-account-and-closed-state', 'dark'),
+            ('GE-MY-006', 'actual-qualified-merged-explicit-confirm-watch-once-and-reload-no-duplicate', 'light'),
+            ('GE-MY-006', 'actual-qualified-merged-explicit-confirm-watch-once-and-reload-no-duplicate', 'dark'),
+        },
+        'desktop': {
+            ('GE-MY-006', 'clipboard-qualifying-decline-duplicate-participant', 'vertical/light'),
+            ('GE-MY-006', 'clipboard-qualifying-decline-duplicate-participant', 'compact/dark'),
+        },
+    },
+    'GE-MR-002': {
+        'mr-metadata': {
+            ('GE-MR-002', 'actual-known-author-distinct-roles-labels-pipeline-approval-exact-branch-mr-copy-wide-compact', 'light'),
+            ('GE-MR-002', 'actual-known-author-distinct-roles-labels-pipeline-approval-exact-branch-mr-copy-wide-compact', 'dark'),
+            ('GE-MR-002', 'actual-unknown-checks-reviewers-approval-never-as-success-empty-or-not-approved', 'light'),
+            ('GE-MR-002', 'actual-unknown-checks-reviewers-approval-never-as-success-empty-or-not-approved', 'dark'),
+            ('GE-MR-002', 'actual-failed-pipeline-distinct-from-known-empty-no-success', 'light'),
+            ('GE-MR-002', 'actual-failed-pipeline-distinct-from-known-empty-no-success', 'dark'),
+            ('GE-MR-007', 'actual-description-code-link-markdown-copy-collapse-focus-discussion', 'light'),
+            ('GE-MR-007', 'actual-description-code-link-markdown-copy-collapse-focus-discussion', 'dark'),
+        },
+    },
+}
+WORK_CONTRACT_POLICY = {
+    'GE-MY-002': {
+        ('src/test/mywork-github-pagination.test.tsx', 'uses independent cursors and appends 200 + 60 unique rows without consuming another repo'),
+        ('src/test/mywork-github-pagination.test.tsx', 'continues short native pages until one click appends 200 rows'),
+        ('src/test/mywork-github-pagination.test.tsx', 'does not restore a late page if the selection switches away and back'),
+        ('src/test/mywork-github-pagination.test.tsx', 'separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests'),
+        ('src/test/mywork-background.test.tsx', 'keeps work actions in the filter toolbar and discloses partial results there'),
+        ('src/test/mywork-background.test.tsx', 'keeps identical GitLab IID and project across different hosts as distinct rows'),
+    },
+    'GE-MY-003': {
+        ('src/test/pr-list-state-tabs.test.tsx', 'renders Open | Merged | Closed in a named group, Open pressed'),
+        ('src/test/pr-list-state-tabs.test.tsx', 'sends the wire value on click and moves aria-pressed with the tab'),
+        ('src/test/pr-list-state-tabs.test.tsx', "names the tab's label in the empty copy, never the wire value"),
+        ('src/test/myworks-home.test.tsx', 'creates, edits, and removes a custom queue without changing Team labels'),
+        ('src/test/myworks-home.test.tsx', 'keeps the work category and filter when the Repositories tab is opened'),
+        ('src/test/mywork-background.test.tsx', 'uses one personal tab and filters each MR category by status before the search box'),
+        ('src/test/mywork-background.test.tsx', 'combines Author and Label with text while retaining grouped navigation'),
+        ('src/test/mywork-background.test.tsx', 'shares the selected queue and filter across horizontal list and vertical picker'),
+    },
+    'GE-MY-006': {
+        ('src/test/mywork-watch-dialog.test.tsx', 'does not persist a prefilled clipboard proposal on Not now'),
+        ('src/test/mywork-watch-dialog.test.tsx', 'explicit clipboard Watch requires the same verified account and nonparticipation'),
+        ('src/test/mywork-watch-dialog.test.tsx', 'qualifies only exact open/merged verified nonparticipant GitLab identity'),
+        ('src/test/clipboard-mr-open.test.tsx', 'offers exactly once after a qualifying clipboard MR opens and decline does not reoffer'),
+        ('src/test/clipboard-mr-open.test.tsx', 'suppresses a slow proposal when another MR was copied without a focus event'),
+        ('src/test/clipboard-mr-open.test.tsx', "suppresses a slow proposal after the same host's authenticated account changes"),
+        ('src/test/clipboard-mr-open.test.tsx', 'does not propose for participant'),
+        ('src/test/clipboard-mr-open.test.tsx', 'does not propose for unknown'),
+        ('src/test/clipboard-mr-open.test.tsx', 'does not propose for already-watched'),
+        ('src/test/clipboard-mr-open.test.tsx', 'does not propose for closed'),
+        ('src/test/clipboard-mr-activation.test.ts', 'checks on startup and refocus without reopening unchanged clipboard text'),
+        ('src/test/clipboard-mr-activation.test.ts', 'ignores denied clipboard reads and invalidates slower work on blur'),
+        ('src/test/clipboard-mr-activation.test.ts', 'does not read while a modal is open or navigate over a newer interaction'),
+    },
+}
+
 def renderer_policy(env):
     if env["level"] != "renderer-e2e" or env["platform"] != "linux":
         return None
+    if env["caseId"] in WORK_RENDERER_POLICY:
+        return WORK_RENDERER_POLICY[env["caseId"]]
     if env["caseId"] == "GE-DIF-009":
         return ("preferences", {(c,v) for c in MARKDOWN_CHECKS for v in MARKDOWN_VARIANTS})
     if env["caseId"] == "GE-GIT-001":
@@ -87,6 +181,8 @@ def renderer_policy(env):
 def contract_policy(env):
     if env["level"] != "contract" or env["platform"] != "linux":
         return None
+    if env["caseId"] in WORK_CONTRACT_POLICY:
+        return WORK_CONTRACT_POLICY[env["caseId"]]
     if env["caseId"] == "GE-DIF-009":
         return MARKDOWN_CONTRACT
     if env["caseId"] == "GE-GIT-001":
@@ -208,6 +304,15 @@ WATCHED_MR_BACKEND = {
     'forge::gitlab_work::tests::watched_reads_use_bounded_concurrency',
 }
 
+CLIPBOARD_MR_BACKEND = {
+    "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link",
+    "forge::gitlab_work::tests::watch_suggestion_requires_exact_account_and_complete_roles",
+}
+
+def backend_tests(env):
+    assert env["caseId"] in ("GE-MY-005", "GE-MY-006")
+    return CLIPBOARD_MR_BACKEND if env["caseId"] == "GE-MY-006" else WATCHED_MR_BACKEND
+
 def records(catalog):
     return {(c["id"], r["level"], r["platform"]): r
             for c in catalog["cases"] for r in c["verified_results"]
@@ -267,25 +372,34 @@ def validate_archive(env, archive):
         report = z.read(name)
         if renderer:
             # Independently parse the raw actual CI log, not just the summary.
-            suite_name, expected = renderer
-            log_name = suite_name + ".log"
-            for name in (log_name, "browser-suite-result.json"):
-                assert z.namelist().count(name) == 1
-                assert z.getinfo(name).file_size <= 24 * 1024 * 1024
+            # Existing policies use a single suite and their own Case. New
+            # reviewed requirements can span suites and named prerequisite Cases.
+            if isinstance(renderer, dict):
+                required = renderer
+            else:
+                suite_name, expected = renderer
+                required = {suite_name: {(env["caseId"],c,v) for c,v in expected}}
+            assert z.namelist().count("browser-suite-result.json") == 1
+            assert z.getinfo("browser-suite-result.json").file_size <= 24 * 1024 * 1024
             suite = json.loads(z.read("browser-suite-result.json"))
             assert suite["sourceSha"] == env["testedSourceSha"] and suite["sourceTree"] == env["testedTree"]
             assert suite["conclusion"] == "passed" and suite["sourceRun"] == str(env["runId"])
-            steps = [s for s in suite["steps"] if s["name"] == suite_name]
-            assert len(steps) == 1 and steps[0]["conclusion"] == "passed"
-            markers = []
-            prefix = "GE_RENDERER_CHECK "
-            for line in z.read(log_name).decode("utf-8").splitlines():
-                if line.startswith(prefix):
-                    m = json.loads(line[len(prefix):])
-                    if m["id"] == env["caseId"]:
-                        assert set(m) == {"id", "check", "variant"}
-                        markers.append((m["check"], m["variant"]))
-            assert len(markers) == len(expected) and set(markers) == expected, "Missing/duplicated/incorrect raw Case marker"
+            for suite_name, expected in required.items():
+                log_name = suite_name + ".log"
+                assert z.namelist().count(log_name) == 1
+                assert z.getinfo(log_name).file_size <= 24 * 1024 * 1024
+                steps = [s for s in suite["steps"] if s["name"] == suite_name]
+                assert len(steps) == 1 and steps[0]["conclusion"] == "passed"
+                expected_cases = {x[0] for x in expected}
+                markers = []
+                prefix = "GE_RENDERER_CHECK "
+                for line in z.read(log_name).decode("utf-8").splitlines():
+                    if line.startswith(prefix):
+                        m = json.loads(line[len(prefix):])
+                        if m["id"] in expected_cases:
+                            assert set(m) == {"id", "check", "variant"}
+                            markers.append((m["id"], m["check"], m["variant"]))
+                assert len(markers) == len(expected) and set(markers) == expected, "Missing/duplicated/incorrect raw Case marker"
         if contract:
             assert z.namelist().count("vitest-report.json") == 1
             assert z.getinfo("vitest-report.json").file_size <= 32 * 1024 * 1024
@@ -330,6 +444,7 @@ def validate_watched_backend_api(env, run, job, artifact):
 
 def validate_watched_backend_archive(env, archive):
     b=env["backendProof"]
+    expected=backend_tests(env)
     assert hashlib.sha256(archive).hexdigest() == b["artifactSha256"]
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         for name, cap in [("backend-contract-evidence.json", 1024*1024), ("backend-contract.log",24*1024*1024)]:
@@ -354,15 +469,15 @@ def validate_watched_backend_archive(env, archive):
             assert m[1]=="ok" and int(m[3])==0 and int(m[6])==0
             results.append(dict(outcome=m[1],passed=int(m[2]),failed=int(m[3]),ignored=int(m[4]),measured=int(m[5]),filtered=int(m[6])))
         m=re.fullmatch(r"test ([A-Za-z0-9_:]+) \.\.\. (ok|FAILED|ignored(?:, .*)?)",line.strip())
-        if m and m[1] in WATCHED_MR_BACKEND:
+        if m and m[1] in expected:
             assert m[2]=="ok"
             observed.append(m[1])
-    assert results and sum(r["passed"] for r in results)>=len(WATCHED_MR_BACKEND)
+    assert results and sum(r["passed"] for r in results)>=len(expected)
     assert results==report["summaries"]
-    assert len(observed)==len(WATCHED_MR_BACKEND) and set(observed)==WATCHED_MR_BACKEND
-    cases=[c for c in report["cases"] if c["id"]=="GE-MY-005"]
-    assert len(cases)==1 and len(cases[0]["assertions"])==len(WATCHED_MR_BACKEND)
-    assert {a["name"] for a in cases[0]["assertions"]}==WATCHED_MR_BACKEND and all(a["result"]=="passed" for a in cases[0]["assertions"])
+    assert len(observed)==len(expected) and set(observed)==expected
+    cases=[c for c in report["cases"] if c["id"]==env["caseId"]]
+    assert len(cases)==1 and len(cases[0]["assertions"])==len(expected)
+    assert {a["name"] for a in cases[0]["assertions"]}==expected and all(a["result"]=="passed" for a in cases[0]["assertions"])
 
 def gh(path):
     # Fixed canonical repo only. Read-only GET, no user secret other than CI's
@@ -392,7 +507,7 @@ def main():
         commit = json.loads(gh(f"git/commits/{env['testedSourceSha']}"))
         validate_api(env, run, matches[0], artifact, commit)
         validate_archive(env, gh(f"actions/artifacts/{env['artifactId']}/zip"))
-        if env["caseId"]=="GE-MY-005" and env["level"]=="contract":
+        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006":
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
             backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]

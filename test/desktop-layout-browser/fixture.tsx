@@ -11,6 +11,7 @@ import "@/App.css";
 // Match the app entry point: vendor Diff CSS follows App.css.
 import "@git-diff-view/react/styles/diff-view.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import { HelpScreen } from "@/features/help/HelpScreen";
@@ -24,10 +25,13 @@ import {
 } from "@/features/mywork/WorkDocumentBar";
 import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { AllWorktreesPage } from "@/features/repository/AllWorktreesPage";
+import { usePickAndOpenRepo } from "@/features/repository/useOpenRepoByPath";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
+import { CloneRepoDialog } from "@/features/welcome/CloneRepoDialog";
 import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
+import { useHotkeyAction } from "@/lib/hotkeys/hotkeys";
 import { queryClient } from "@/lib/query-client";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
@@ -42,6 +46,7 @@ const docs = params.has("docs");
 const issueRoute = params.has("issue-route");
 const issueFallback = params.has("issue-fallback");
 const navDemo = params.has("repo-nav-demo");
+const openCloneDemo = params.has("open-clone-e2e");
 const reviewDemo = params.has("review-identity-demo");
 const settingsPanel =
   (
@@ -189,6 +194,21 @@ function WatchClipboardHarness() {
   ) : null;
 }
 
+// Reproduce App's action wiring, not the implementation: actual Welcome
+// buttons dispatch to the same production picker hook and clone dialog.
+function OpenCloneActions() {
+  const pickAndOpen = usePickAndOpenRepo();
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const blocked = useModalGateOpen();
+  useHotkeyAction("add-local-repository", pickAndOpen, !blocked && !cloneOpen);
+  useHotkeyAction("clone-repository", () => setCloneOpen(true), !blocked);
+  return (
+    <>
+      <CloneRepoDialog open={cloneOpen} onOpenChange={setCloneOpen} />
+      <Toaster position="bottom-right" closeButton />
+    </>
+  );
+}
 function Fixture() {
   const liveView = useUiStore((s) => s.view);
   const liveRepo = useUiStore((s) => s.repoPath);
@@ -223,6 +243,7 @@ function Fixture() {
       <TooltipProvider>
         <PanelPortalBoundary>
           {params.has("watch") && <WatchClipboardHarness />}
+          {openCloneDemo && <OpenCloneActions />}
           {/* About borrows the actual app-wide updater context. Only enable
               its native synthetic no-update fixture for documentation. */}
           <PreviewUpdateNotice
@@ -285,7 +306,9 @@ function Fixture() {
                     >
                       Review opened: {selectedDoc.title}
                     </div>
-                  ) : navDemo && liveView === "repo" && liveRepo ? (
+                  ) : (navDemo || openCloneDemo) &&
+                    liveView === "repo" &&
+                    liveRepo ? (
                     <div data-fixture-actual-repo-landing={liveRepo}>
                       Checkout opened: {liveRepo}
                     </div>

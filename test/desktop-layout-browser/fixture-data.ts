@@ -222,6 +222,25 @@ if (reviewDemo) {
   );
 }
 const aggregate = request.has("aggregate");
+const openCloneDemo = request.has("open-clone-e2e");
+const pickerInvalid = "/E2E/non-repo";
+const pickerValid = "/E2E/local-checkout";
+const cloneParent = "/E2E/clone-destination";
+const clonePath = cloneParent + "/example-repo";
+const cloneUrl = "https://git.example.test/demo/example-repo.git";
+let openPickerCount = 0;
+let cloneAttempts = 0;
+let cloneSucceeded = false;
+const openCloneCalls: Array<{
+  command: string;
+  args: unknown;
+  outcome: string;
+}> = [];
+function recordOpenClone(command: string, args: unknown, outcome: string) {
+  openCloneCalls.push({ command, args, outcome });
+  document.documentElement.dataset.fixtureOpenCloneCalls =
+    JSON.stringify(openCloneCalls);
+}
 const scanDemo = request.has("scan-e2e");
 const scanStoreKey =
   "fixture-scan-settings-v1-" +
@@ -450,7 +469,15 @@ const docs = new URLSearchParams(location.search).has("docs");
 // Documentation fixture only: the actual About and Automations components
 // use native-plugin reads, so provide an isolated, synthetic example rather
 // than access a real installed app, config file, updater or account.
-if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
+if (
+  docs ||
+  watchDemo ||
+  pinDemo ||
+  navDemo ||
+  scanDemo ||
+  openCloneDemo ||
+  issueFallback
+) {
   // mockIPC installs the native invoke bridge, but Tauri's isTauri() also
   // checks the runtime marker that is absent from Chromium. About needs the
   // actual stable updater provider to see the synthetic native environment.
@@ -459,6 +486,7 @@ if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
     pinDemo ||
     navDemo ||
     scanDemo ||
+    openCloneDemo ||
     new URLSearchParams(location.search).get("panel") === "about"
   ) {
     Object.defineProperty(globalThis, "isTauri", {
@@ -526,7 +554,7 @@ if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
       }
       if (
         command === "plugin:store|entries" &&
-        (watchDemo || pinDemo || navDemo || scanDemo)
+        (watchDemo || pinDemo || navDemo || scanDemo || openCloneDemo)
       )
         return [["settings", fixtureSettings]];
       if (command === "plugin:store|reload") {
@@ -539,6 +567,18 @@ if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
         return undefined;
       }
       if (command === "plugin:store|save") {
+        if (openCloneDemo) {
+          recordOpenClone(
+            command,
+            fixtureSettings.recentRepos.map(
+              (r: { path: string; name: string }) => ({
+                path: r.path,
+                name: r.name,
+              }),
+            ),
+            "saved",
+          );
+        }
         if (watchDemo || pinDemo || scanDemo)
           sessionStorage.setItem(
             scanDemo ? scanStoreKey : pinDemo ? pinStoreKey : watchStoreKey,
@@ -568,7 +608,7 @@ if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
       }
       if (
         command === "plugin:store|set" &&
-        (watchDemo || pinDemo || navDemo || scanDemo)
+        (watchDemo || pinDemo || navDemo || scanDemo || openCloneDemo)
       ) {
         const entry = args as { key: string; value: typeof fixtureSettings };
         if (entry.key === "settings") {
@@ -598,6 +638,27 @@ if (docs || watchDemo || pinDemo || navDemo || scanDemo || issueFallback) {
         return { width: innerWidth, height: innerHeight };
       if (command === "plugin:window|current_monitor") return null;
       if (command === "plugin:updater|check") return null;
+      if (command === "plugin:dialog|open" && openCloneDemo) {
+        const opts = (
+          args as {
+            options?: {
+              title?: string;
+              directory?: boolean;
+              multiple?: boolean;
+            };
+          }
+        )?.options;
+        if (
+          !opts?.directory ||
+          opts.multiple === true ||
+          opts.title !== "Open repository"
+        )
+          throw new Error("Unexpected Open repository picker options");
+        const picked = [null, pickerInvalid, pickerValid][openPickerCount++];
+        if (picked === undefined) throw new Error("Unexpected fourth picker");
+        recordOpenClone(command, args, picked ?? "cancelled");
+        return picked;
+      }
       if (command === "plugin:dialog|open" && scanDemo) {
         recordScanRead(command, args);
         const options = (
@@ -638,6 +699,58 @@ installTransport({
     const checkout = repos.find(
       (repo) => repo.path === args?.repoPath || repo.path === args?.path,
     );
+    if (openCloneDemo) {
+      if (cmd === "forge_list_repos") {
+        if (args?.provider !== "github")
+          throw new Error("Unexpected clone provider");
+        return { repos: [], ownedNamespaces: [] } as T;
+      }
+      if (cmd === "validate_repo") {
+        const path = String(args?.path);
+        if (path === pickerInvalid) {
+          recordOpenClone(cmd, args, "notARepo");
+          throw { kind: "notARepo", message: "Not a git repository" };
+        }
+        if (path === pickerValid || (path === clonePath && cloneSucceeded)) {
+          recordOpenClone(cmd, args, "validated");
+          return { root: path, name: path.split("/").at(-1) } as T;
+        }
+        throw new Error("Unexpected checkout validation: " + path);
+      }
+      if (cmd === "clone_repo") {
+        if (
+          args?.url !== cloneUrl ||
+          args.parentDir !== cloneParent ||
+          args.dirName !== null ||
+          args.recurseSubmodules !== false ||
+          cloneSucceeded
+        )
+          throw new Error("Unexpected exact clone arguments");
+        if (++cloneAttempts === 1) {
+          recordOpenClone(cmd, args, "refused");
+          throw {
+            kind: "git",
+            message: "E2E clone refused: destination exists",
+            stderr: "E2E clone refused: destination exists",
+          };
+        }
+        cloneSucceeded = true;
+        recordOpenClone(cmd, args, "cloned");
+        return clonePath as T;
+      }
+      if (cmd === "git_repo_identity")
+        return (String(args?.repoPath) + "/.git") as T;
+      if (
+        cmd === "forge_clone" ||
+        cmd === "git_clone" ||
+        cmd === "create_repo" ||
+        cmd.startsWith("git_checkout") ||
+        cmd.startsWith("git_worktree_add")
+      ) {
+        recordOpenClone(cmd, args, "unexpected");
+        throw new Error("Unexpected Git mutation " + cmd);
+      }
+    }
     if (scanDemo) {
       if (cmd === "scan_local_repositories") {
         recordScanRead(cmd, args);

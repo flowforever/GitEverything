@@ -69,9 +69,11 @@ const fixtures = [
   ["security-privacy", "test/e2e/security-privacy-browser/check.mjs"],
   ["navigation", "test/apple-review-browser/navigation/check.mjs"],
   ["stable-updater", "test/e2e/stable-updater-browser/check.mjs"],
+  ["updater-wake", "test/e2e/updater-wake-browser/check.mjs"],
   ["ai-review", "test/apple-review-browser/ai-journey-check.mjs"],
   ["mr-chat", "test/apple-review-browser/chat-journey-check.mjs"],
   ["mr-actions", "test/apple-review-browser/mr-actions/check.mjs"],
+  ["mr-sections", "test/apple-review-browser/mr-sections/check.mjs"],
   ["mywork", "test/e2e/mywork-browser/check.mjs"],
   ["global-workspace", "test/e2e/global-workspace-browser/check.mjs"],
   ["agent-activity", "test/apple-repo-browser/agent-activity-journey-check.mjs"],
@@ -91,7 +93,7 @@ const fixtures = [
 if (browserAvailable) {
   step("modal", process.execPath, [fixtures[0][1]], 180000);
   if (step("build-fixtures", process.execPath, ["test/desktop-layout-browser/build-all.mjs"], 300000)) {
-    for (const [name, script] of fixtures.slice(1)) step(name, process.execPath, [script], ["preferences", "profile-startup", "profile-relocate"].includes(name) ? 360000 : 240000);
+    for (const [name, script] of fixtures.slice(1)) step(name, process.execPath, [script], ["preferences", "profile-startup", "profile-relocate", "updater-wake"].includes(name) ? 360000 : 240000);
   } else for (const [name] of fixtures.slice(1)) run.steps.push({ name, conclusion: "blocked", reason: "fixture build failed" });
 } else {
   for (const [name] of fixtures) run.steps.push({ name, conclusion: "blocked", reason: "Chrome preflight failed" });
@@ -109,7 +111,7 @@ const evidence = evaluateRenderer(registry, catalog.cases, suites);
 writeFileSync(path.join(output, "renderer-case-evidence.json"), JSON.stringify({
   schemaVersion: 1, platform: "linux", layer: "renderer-e2e", sourceSha, sourceTree: run.sourceTree,
   sourceIdentity: run.sourceIdentity, githubRunId: run.sourceRun, completedAt: new Date().toISOString(),
-  scope: "Real Chromium with production app source and synthetic service boundaries; profile-startup/profile-relocate use Vite development compilation, other fixtures use production builds; partial subchecks only.",
+  scope: "Real Chromium with production app source and synthetic service boundaries; profile-startup/profile-relocate/updater-wake use Vite development compilation, other fixtures use production builds; partial subchecks only.",
   ...evidence,
 }, null, 2) + "\n");
 run.steps.push({ name: "renderer-case-evidence", conclusion: evidence.outcome === "subchecks-passed" ? "passed" : "failed" });

@@ -195,6 +195,34 @@
         {
           "path": "src/test/clipboard-mr-open.test.tsx",
           "title": "suppresses a slow proposal after the same host's authenticated account changes"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for participant"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for unknown"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for already-watched"
+        },
+        {
+          "path": "src/test/clipboard-mr-open.test.tsx",
+          "title": "does not propose for closed"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "checks on startup and refocus without reopening unchanged clipboard text"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "ignores denied clipboard reads and invalidates slower work on blur"
+        },
+        {
+          "path": "src/test/clipboard-mr-activation.test.ts",
+          "title": "does not read while a modal is open or navigate over a newer interaction"
         }
       ]
     },
@@ -891,6 +919,18 @@
         {
           "path": "src/test/mywork-github-pagination.test.tsx",
           "title": "does not restore a late page if the selection switches away and back"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps work actions in the filter toolbar and discloses partial results there"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps identical GitLab IID and project across different hosts as distinct rows"
         }
       ]
     },
@@ -919,6 +959,18 @@
         {
           "path": "src/test/myworks-home.test.tsx",
           "title": "keeps the work category and filter when the Repositories tab is opened"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "uses one personal tab and filters each MR category by status before the search box"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "combines Author and Label with text while retaining grouped navigation"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "shares the selected queue and filter across horizontal list and vertical picker"
         }
       ]
     },

@@ -561,6 +561,73 @@
     {"id": "GE-AG-004", "check": "unreported-cost-history-shows-separate-billing-not-invented-estimate", "suite": "session-cost", "variants": ["dark"]},
     {"id": "GE-NAT-006", "check": "real-profile-relocation-cancel-keeps-all-legacy-records", "suite": "profile-relocate", "variants": ["dark/1440"]},
     {"id": "GE-NAT-006", "check": "real-profile-relocation-merges-pr-draft-identities-watch-pref", "suite": "profile-relocate", "variants": ["dark/1440"]},
-    {"id": "GE-NAT-006", "check": "real-profile-relocation-corrupt-store-skip-save-rollback-retained-after-reload", "suite": "profile-relocate", "variants": ["dark/1440"]}
+    {"id": "GE-NAT-006", "check": "real-profile-relocation-corrupt-store-skip-save-rollback-retained-after-reload", "suite": "profile-relocate", "variants": ["dark/1440"]},
+    {
+      "id": "GE-MY-003",
+      "check": "actual-saved-queue-transient-filters-retained-across-settings-tab",
+      "suite": "mywork",
+      "variants": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "real-updater-wake-native-focus-dedup-saved-frequency",
+      "suite": "updater-wake",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "real-updater-offline-backoff-reconnect-replaces-passive-candidate",
+      "suite": "updater-wake",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-003",
+      "check": "real-updater-unmount-retires-wake-timer-listeners-resource",
+      "suite": "updater-wake",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-MR-008",
+      "check": "commit-exact-revision-review-changes-retains-selected-file-and-minimized-mr-search",
+      "suite": "mr-sections",
+      "variants": [
+        "split/light"
+      ]
+    },
+    {
+      "id": "GE-REP-001",
+      "check": "real-picker-cancel-invalid-no-row-then-exact-open",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-REP-001",
+      "check": "real-url-clone-cancel-refusal-and-exact-retry-opens",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light",
+        "compact/dark"
+      ]
+    },
+    {
+      "id": "GE-MR-005",
+      "check": "actual-browser-reconnect-auto-refresh-held-comparison-and-private-draft-without-manual-reload",
+      "suite": "mr-refresh",
+      "variants": [
+        "split/light"
+      ]
+    }
   ]
 }

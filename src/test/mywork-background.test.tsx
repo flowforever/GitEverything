@@ -575,6 +575,39 @@ describe("My works background lists", () => {
       screen.getByRole("button", { name: "team/repo on git.test, 2 items" }),
     ).toHaveAttribute("aria-expanded", "false");
   });
+  it("keeps identical GitLab IID and project across different hosts as distinct rows", async () => {
+    const first = item("mine");
+    const second = {
+      ...first,
+      host: "second.test",
+      url: first.url.replace("git.test", "second.test"),
+      title: "Same IID on second host",
+    };
+    hosts = ["git.test", "second.test"];
+    overrideItems = [first, second];
+    show({ background: false });
+    const inbox = await screen.findByRole("listbox", { name: "Your work" });
+    const a = within(inbox).getByRole("option", { name: /mine work item/ });
+    const b = within(inbox).getByRole("option", {
+      name: /Same IID on second host/,
+    });
+    expect(a.id).not.toBe(b.id);
+    expect(a).toHaveAttribute("data-my-work-url", first.url);
+    expect(b).toHaveAttribute("data-my-work-url", second.url);
+    expect(within(inbox).getAllByRole("option")).toHaveLength(2);
+    const group = screen.getByRole("button", {
+      name: "team/repo on git.test, 1 items",
+    });
+    fireEvent.click(group);
+    expect(
+      within(inbox).queryByRole("option", { name: /mine work item/ }),
+    ).toBeNull();
+    expect(
+      within(inbox).getByRole("option", { name: /Same IID on second host/ }),
+    ).toBeVisible();
+    fireEvent.click(group);
+    expect(within(inbox).getAllByRole("option")).toHaveLength(2);
+  });
   it("shows the author and labels on each loaded MR row", async () => {
     show({ background: false });
     const row = await screen.findByRole("option", { name: /mine work item/ });

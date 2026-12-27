@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createNativeClick } from "./e2e-native-click.mjs";
+
 function fixture({
   interceptions = 0,
   failure,
@@ -77,4 +78,137 @@ test("invisible controls and invalid fixture never click", async () => {
     await assert.rejects(f.run());
     assert.equal(f.counts().clicks, 0);
   }
+});
+
+import {
+  clearNativeWorktreeSearch,
+  worktreeSearchSnapshot,
+} from "./e2e-native-worktree-search.mjs";
+
+function clearFixture({
+  snapshots = [],
+  inactive = false,
+  badGuard = false,
+} = {}) {
+  const expectedValue = "no-matching-fixture-branch";
+  const expectedPaths = ["/fixture/main", "/fixture/linked"];
+  const before = {
+    visiblePages: 1,
+    visibleFields: 1,
+    firstMatch: true,
+    value: expectedValue,
+    focused: false,
+    paths: [],
+    emptyMessage: true,
+  };
+  const focused = { ...before, focused: true };
+  const selected = {
+    ...focused,
+    selectionStart: 0,
+    selectionEnd: expectedValue.length,
+  };
+  const restored = {
+    ...focused,
+    value: "",
+    paths: expectedPaths,
+    emptyMessage: false,
+  };
+  const states = snapshots.length
+    ? [...snapshots]
+    : [
+        before,
+        focused,
+        selected,
+        selected,
+        { ...focused, value: "" }, // old WebKit transient, no row/state change
+        restored,
+        focused,
+        restored,
+        restored,
+      ];
+  const calls = [];
+  const run = () =>
+    clearNativeWorktreeSearch({
+      snapshot: async () => {
+        calls.push("snapshot");
+        return states.shift() ?? before;
+      },
+      click: async () => {
+        calls.push("click");
+        return "visible-input";
+      },
+      guard: () => {
+        calls.push("guard");
+        if (badGuard) throw Error("bad fixture");
+      },
+      isActive: async () => !inactive,
+      selectAll: async (id) => {
+        assert.equal(id, "visible-input");
+        calls.push("real-select-all");
+      },
+      backspace: async (id) => {
+        assert.equal(id, "visible-input");
+        calls.push("real-backspace");
+      },
+      until: async (fn) => {
+        for (let i = 0; i < 10; i++) if (await fn()) return;
+        throw Error("timed out");
+      },
+      expectedValue,
+      currentPaths: [],
+      expectedPaths,
+      observe: (stage) => calls.push(stage),
+    });
+  return { run, calls, before, focused, selected, restored };
+}
+
+test("native clear uses exact focus, native selection and deletion, then two stable visible rows", async () => {
+  const f = clearFixture();
+  await f.run();
+  assert.equal(f.calls.filter((c) => c === "real-select-all").length, 1);
+  assert.equal(f.calls.filter((c) => c === "real-backspace").length, 1);
+  assert.equal(f.calls.filter((c) => c === "afterKeyboard").length, 5);
+  assert.equal(f.calls.at(-1), "restored");
+});
+
+test("transient empty DOM without restored visible rows is rejected", async () => {
+  const { before, focused, selected } = clearFixture();
+  const f = clearFixture({
+    snapshots: [before, focused, selected, selected, { ...focused, value: "" }],
+  });
+  await assert.rejects(f.run(), /timed out/);
+  assert.equal(f.calls.includes("restored"), false);
+});
+
+test("hidden input, unfocused field, inactive tab, or invalid fixture never receives native keys", async () => {
+  const { before } = clearFixture();
+  for (const f of [
+    clearFixture({ snapshots: [{ ...before, firstMatch: false }] }),
+    clearFixture({ snapshots: [before, before] }),
+    clearFixture({ inactive: true }),
+    clearFixture({ badGuard: true }),
+  ]) {
+    await assert.rejects(f.run());
+    assert.equal(f.calls.includes("real-select-all"), false);
+    assert.equal(f.calls.includes("real-backspace"), false);
+  }
+});
+
+test("delete never dispatches without full native selection", async () => {
+  const { before, focused } = clearFixture();
+  const f = clearFixture({ snapshots: [before, focused, focused] });
+  await assert.rejects(f.run(), /timed out/);
+  assert.equal(f.calls.includes("real-select-all"), true);
+  assert.equal(f.calls.includes("real-backspace"), false);
+});
+
+test("visible snapshot is read-only and filters Activity-hidden peers", async () => {
+  await worktreeSearchSnapshot(async (script) => {
+    assert.match(script, /getClientRects/);
+    assert.match(script, /document\.hasFocus/);
+    assert.match(script, /selectionStart/);
+    assert.match(script, /page\.querySelectorAll/);
+    assert.doesNotMatch(script, /\.click\(|\.dispatchEvent\(|\.value\s*=[^=]/);
+    return {};
+  }, '[aria-label="Search worktrees"]');
 });

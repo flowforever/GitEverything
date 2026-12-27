@@ -6,6 +6,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isTestOnlyDelta } from "./e2e-source-identity.mjs";
+import {
+  verifyWorkRendererCase,
+  WORK_CONTRACT_POLICIES,
+  WORK_RENDERER_POLICIES,
+} from "./e2e-work-layer-policy.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -630,6 +635,15 @@ export function verifyContractWatchedMrCase(report, platform) {
 // state/identity filtering. Require a separate actual Rust artifact run on
 // precisely the same source and workflow, never just a pass flag.
 export function verifyWatchedMrBackendProof(envelope) {
+  const caseId = envelope.caseId ?? "GE-MY-005";
+  assert.ok(["GE-MY-005", "GE-MY-006"].includes(caseId));
+  const backendNames =
+    caseId === "GE-MY-005"
+      ? watchedMrBackend
+      : [
+          "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link",
+          "forge::gitlab_work::tests::watch_suggestion_requires_exact_account_and_complete_roles",
+        ];
   const b = envelope.backendProof;
   assert.ok(
     b &&
@@ -680,13 +694,12 @@ export function verifyWatchedMrBackendProof(envelope) {
     ),
   );
   assert.ok(
-    report.summaries.reduce((n, s) => n + s.passed, 0) >=
-      watchedMrBackend.length,
+    report.summaries.reduce((n, s) => n + s.passed, 0) >= backendNames.length,
   );
-  const cases = report.cases.filter((c) => c.id === "GE-MY-005");
+  const cases = report.cases.filter((c) => c.id === caseId);
   assert.equal(cases.length, 1);
-  assert.equal(cases[0].assertions.length, watchedMrBackend.length);
-  for (const name of watchedMrBackend) {
+  assert.equal(cases[0].assertions.length, backendNames.length);
+  for (const name of backendNames) {
     const actual = cases[0].assertions.filter((a) => a.name === name);
     assert.equal(actual.length, 1);
     assert.equal(actual[0].result, "passed");
@@ -697,6 +710,13 @@ export function verifyContractMarkdownCase(report, platform) {
 }
 export function verifyContractGitCase(report, platform) {
   verifyContractCase(report, platform, "GE-GIT-001", gitContract);
+}
+export function verifyWorkContractCase(report, platform, id) {
+  assert.ok(
+    Object.hasOwn(WORK_CONTRACT_POLICIES, id),
+    "no complete contract policy",
+  );
+  verifyContractCase(report, platform, id, WORK_CONTRACT_POLICIES[id]);
 }
 function verifyContractCase(report, platform, id, expectedAssertions) {
   assert.equal(platform, "linux");
@@ -730,6 +750,15 @@ function verifyContractCase(report, platform, id, expectedAssertions) {
  * Validate raw report integrity and the landed, product-equivalent tree.
  */
 export function verifyCaseAdmission(c, result, baseline, root) {
+  const workRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(WORK_RENDERER_POLICIES, c.id);
+  const workContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(WORK_CONTRACT_POLICIES, c.id);
+
   const nativeGit =
     c.id === "GE-GIT-001" &&
     result.level === "native" &&
@@ -815,7 +844,9 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.level === "contract" &&
     result.platform === "linux";
   assert.ok(
-    nativeGit ||
+    workRenderer ||
+      workContract ||
+      nativeGit ||
       rendererMarkdown ||
       contractMarkdown ||
       rendererGit ||
@@ -848,7 +879,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.evidence_file,
     nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -929,7 +960,11 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     .split("\0")
     .filter(Boolean);
   assert.ok(isTestOnlyDelta(paths), "Landed evidence contains product changes");
-  if (nativeGit) verifyNativeGitCase(report, result.platform);
+  if (workRenderer || workContract) {
+    if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
+    else verifyWorkContractCase(report, result.platform, c.id);
+    if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
+  } else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)
     verifyRendererMarkdownCase(report, result.platform);
   else if (contractMarkdown)

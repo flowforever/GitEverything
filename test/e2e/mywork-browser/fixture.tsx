@@ -6,6 +6,7 @@ import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
 import { WorkDocumentBar } from "@/features/mywork/WorkDocumentBar";
+import { TabPanel } from "@/features/repository/TabPanel";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import type { WorkRepoPageRequest } from "@/lib/git/api/work-paging";
 import type { MyWorkItem } from "@/lib/git/types";
@@ -315,11 +316,19 @@ function Fixture() {
           <div className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
             <WorkDocumentBar titleBar />
             <div className="gd-desktop-content flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
-              {view === "settings" ? (
-                <SettingsScreen />
-              ) : (
-                <MyWorkScreen active />
-              )}
+              {view === "settings" && <SettingsScreen />}
+              {/* App.tsx keeps this real Activity/Portal boundary mounted. A
+                  test-only remount would incorrectly erase transient filters. */}
+              <TabPanel active={view === "mywork"}>
+                <div
+                  id="work-home-panel"
+                  role="tabpanel"
+                  aria-labelledby="work-tab-home"
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <MyWorkScreen active={view === "mywork"} />
+                </div>
+              </TabPanel>
             </div>
           </div>
         </PanelPortalBoundary>

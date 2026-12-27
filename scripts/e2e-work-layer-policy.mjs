@@ -1,0 +1,151 @@
+// Fixed reviewed whole-layer policies; do not derive admission from candidate
+// mappings. Additional Case IDs here may supply a named prerequisite rather than
+// earn credit themselves (e.g. the same-IID identity check for pagination).
+import assert from "node:assert/strict";
+
+const variants = ["light", "dark"];
+const rows = (id, suite, names, vs = variants) =>
+  names.flatMap((check) =>
+    vs.map((variant) => ({ id, suite, check, variant })),
+  );
+const myworkIdentity = rows("GE-MY-001", "mywork", [
+  "actual-provider-host-iid-independence-and-group-collapse",
+  "actual-settings-opt-out-preserved-across-reload-no-github-requests",
+]);
+const myworkPagination = rows("GE-MY-002", "mywork", [
+  "actual-200-unique-pagination-retry-provider-isolated-cursor",
+  "actual-late-page-discarded-on-status-change-and-return",
+]);
+export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MY-002": [...myworkIdentity, ...myworkPagination],
+  // Status transitions are already in the pagination journey. The additional
+  // production TabPanel journey proves filter/queue retention across Settings.
+  "GE-MY-003": [
+    ...myworkPagination,
+    ...rows("GE-MY-003", "mywork", [
+      "actual-author-label-title-filter-intersection-and-clear",
+      "actual-saved-custom-label-queue-validation-dedup-and-reload",
+      "actual-saved-queue-transient-filters-retained-across-settings-tab",
+    ]),
+  ],
+  // The real renderer checks also cover explicit confirmation and race handling,
+  // but the role wire-shape itself is synthetic: require actual Rust proof too.
+  "GE-MY-006": [
+    ...rows(
+      "GE-MY-006",
+      "desktop",
+      ["clipboard-qualifying-decline-duplicate-participant"],
+      ["vertical/light", "compact/dark"],
+    ),
+    ...rows("GE-MY-006", "clipboard-mr", [
+      "actual-role-unknown-invalid-account-host-closed-duplicate-suppression",
+      "actual-slow-qualification-clipboard-and-same-login-account-change-suppression",
+      "actual-watch-confirm-revalidates-role-account-and-closed-state",
+      "actual-qualified-merged-explicit-confirm-watch-once-and-reload-no-duplicate",
+    ]),
+  ],
+  // MR Detail metadata needs the separately named Description check too;
+  // successful author/branch/pipeline checks alone cannot establish full MR-002.
+  // Fake Forge is explicitly the MR-003 contract. These three real browser
+  // journeys together verify private draft/reload/cancel, exactly once submit,
+  // and exact returned thread reply/edit; the contract unit layer remains open.
+  "GE-MR-003": rows(
+    "GE-MR-003",
+    "mr-actions",
+    [
+      "private-inline-draft-reload-edit-discard-and-submit-cancel",
+      "submit-review-posts-one-exact-comment-then-clears-private-draft",
+      "returned-thread-local-reply-cancel-exact-reply-and-own-comment-edit",
+    ],
+    ["split/light"],
+  ),
+  "GE-MR-002": [
+    ...rows("GE-MR-002", "mr-metadata", [
+      "actual-known-author-distinct-roles-labels-pipeline-approval-exact-branch-mr-copy-wide-compact",
+      "actual-unknown-checks-reviewers-approval-never-as-success-empty-or-not-approved",
+      "actual-failed-pipeline-distinct-from-known-empty-no-success",
+    ]),
+    ...rows("GE-MR-007", "mr-metadata", [
+      "actual-description-code-link-markdown-copy-collapse-focus-discussion",
+    ]),
+  ],
+});
+const titles = (path, names) => names.map((title) => [path, title]);
+export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MY-002": [
+    ...titles("src/test/mywork-github-pagination.test.tsx", [
+      "uses independent cursors and appends 200 + 60 unique rows without consuming another repo",
+      "continues short native pages until one click appends 200 rows",
+      "does not restore a late page if the selection switches away and back",
+      "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests",
+    ]),
+    ...titles("src/test/mywork-background.test.tsx", [
+      "keeps work actions in the filter toolbar and discloses partial results there",
+      "keeps identical GitLab IID and project across different hosts as distinct rows",
+    ]),
+  ],
+  // Contract layer has all three statuses, actual My Work status routing,
+  // author/label/text intersection, CRUD and state retention across remount.
+  // The renderer policy above separately requires actual retention across navigation.
+  "GE-MY-003": [
+    ...titles("src/test/pr-list-state-tabs.test.tsx", [
+      "renders Open | Merged | Closed in a named group, Open pressed",
+      "sends the wire value on click and moves aria-pressed with the tab",
+      "names the tab's label in the empty copy, never the wire value",
+    ]),
+    ...titles("src/test/myworks-home.test.tsx", [
+      "creates, edits, and removes a custom queue without changing Team labels",
+      "keeps the work category and filter when the Repositories tab is opened",
+    ]),
+    ...titles("src/test/mywork-background.test.tsx", [
+      "uses one personal tab and filters each MR category by status before the search box",
+      "combines Author and Label with text while retaining grouped navigation",
+      "shares the selected queue and filter across horizontal list and vertical picker",
+    ]),
+  ],
+  "GE-MY-006": [
+    ...titles("src/test/mywork-watch-dialog.test.tsx", [
+      "does not persist a prefilled clipboard proposal on Not now",
+      "explicit clipboard Watch requires the same verified account and nonparticipation",
+      "qualifies only exact open/merged verified nonparticipant GitLab identity",
+    ]),
+    ...titles("src/test/clipboard-mr-open.test.tsx", [
+      "offers exactly once after a qualifying clipboard MR opens and decline does not reoffer",
+      "suppresses a slow proposal when another MR was copied without a focus event",
+      "suppresses a slow proposal after the same host's authenticated account changes",
+      "does not propose for participant",
+      "does not propose for unknown",
+      "does not propose for already-watched",
+      "does not propose for closed",
+    ]),
+    ...titles("src/test/clipboard-mr-activation.test.ts", [
+      "checks on startup and refocus without reopening unchanged clipboard text",
+      "ignores denied clipboard reads and invalidates slower work on blur",
+      "does not read while a modal is open or navigate over a newer interaction",
+    ]),
+  ],
+});
+export function verifyWorkRendererCase(report, platform, id) {
+  assert.equal(platform, "linux");
+  assert.equal(report.platform, platform);
+  assert.equal(report.layer, "renderer-e2e");
+  assert.equal(report.outcome, "subchecks-passed");
+  assert.deepEqual(report.errors, []);
+  const expected = WORK_RENDERER_POLICIES[id];
+  assert.ok(expected, "no complete renderer policy");
+  const prerequisite = (c) =>
+    expected.some((e) => e.id === c.id && e.suite === c.suite);
+  const matches = report.checks.filter((c) => c.id === id || prerequisite(c));
+  assert.equal(matches.length, expected.length, "missing/extra Case markers");
+  for (const row of expected) {
+    const m = matches.filter((c) =>
+      Object.entries(row).every(([k, v]) => c[k] === v),
+    );
+    assert.equal(
+      m.length,
+      1,
+      "missing/duplicate marker " + JSON.stringify(row),
+    );
+    assert.equal(m[0].result, "passed");
+  }
+}

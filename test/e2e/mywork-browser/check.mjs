@@ -491,6 +491,34 @@ try {
       await click(button("Closed"), "Closed");
       await waitRow(gh + 601);
       await waitMissing(gh + 501);
+      await click(button("Settings"), "leave Closed status selected");
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-work-tab="settings"][aria-selected="true"]') && !document.querySelector('[aria-label="Filter your work"]')?.getClientRects().length`,
+          ),
+        "settings while Closed status retained",
+      );
+      await click(sq('[data-work-tab="home"]'), "return to Closed status");
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-work-tab="home"][aria-selected="true"]') && document.querySelector('[aria-label="Filter your work"]')?.getClientRects().length`,
+          ),
+        "visible MyWork after Closed retention",
+      );
+      assert.equal(
+        await evaluate(`(${button("Closed")})?.getAttribute("aria-pressed")`),
+        "true",
+      );
+      assert.equal(
+        await evaluate(
+          `document.querySelector('select[aria-label="Work provider"]')?.value`,
+        ),
+        "github",
+      );
+      await waitRow(gh + 601);
+      await waitMissing(gh + 501);
       await click(button("Open"), "Open");
       await waitRow(gh + 1);
       await waitMissing(gh + 999);
@@ -629,6 +657,69 @@ try {
             c.args.status === "open",
         ),
       );
+      // Retain the actual scoped saved queue and transient author/label/text
+      // via production TabPanel while the genuine Settings tab is active.
+      await click(sq('[aria-label="Filter by author"]'), "custom queue author");
+      await click(option("@bob"), "custom queue bob");
+      await click(sq('[aria-label="Filter by label"]'), "custom queue label");
+      await click(option("feature"), "custom queue feature");
+      await input("Shadow");
+      await waitRow(sh + 1);
+      assert.deepEqual((await state()).rows, [sh + 1]);
+      await click(button("Settings"), "switch away from filtered queue");
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-work-tab="settings"][aria-selected="true"]') && !document.querySelector('[aria-label="Filter your work"]')?.getClientRects().length`,
+          ),
+        "Settings visible and retained MyWork hidden",
+      );
+      await click(
+        sq('[data-work-tab="home"]'),
+        "return to retained filtered queue",
+      );
+      await until(
+        () =>
+          evaluate(
+            `document.querySelector('[data-work-tab="home"][aria-selected="true"]') && document.querySelector('[aria-label="Filter your work"]')?.getClientRects().length`,
+          ),
+        "MyWork visible after return",
+      );
+      assert.equal(
+        await evaluate(
+          `document.querySelector('[aria-label="Filter your work"]').value`,
+        ),
+        "Shadow",
+      );
+      assert.ok(
+        await evaluate(
+          `document.querySelector('[aria-label="Filter by author"]')?.innerText.includes("bob")`,
+        ),
+      );
+      assert.ok(
+        await evaluate(
+          `document.querySelector('[aria-label="Filter by label"]')?.innerText.includes("feature")`,
+        ),
+      );
+      await until(
+        () => evaluate(`(${queue})?.getAttribute("aria-selected")==="true"`),
+        "same custom queue retained",
+      );
+      assert.deepEqual((await state()).rows, [sh + 1]);
+      assert.equal((await state()).violation, undefined);
+      evidence(
+        "GE-MY-003",
+        "actual-saved-queue-transient-filters-retained-across-settings-tab",
+        variant,
+      );
+      await input("");
+      await click(sq('[aria-label="Filter by label"]'), "clear retained label");
+      await click(option("All labels"), "clear retained label choice");
+      await click(
+        sq('[aria-label="Filter by author"]'),
+        "clear retained author",
+      );
+      await click(option("All authors"), "clear retained author choice");
       const beforeCustomReload = await evaluate("performance.timeOrigin");
       await send("Page.reload");
       await until(
