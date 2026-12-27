@@ -47,10 +47,33 @@ assert _mr_metadata_policy_spec and _mr_metadata_policy_spec.loader
 _mr_metadata_policy = importlib.util.module_from_spec(_mr_metadata_policy_spec)
 _mr_metadata_policy_spec.loader.exec_module(_mr_metadata_policy)
 
+_package_spec = importlib.util.spec_from_file_location("e2e_native_package_policy", pathlib.Path(__file__).with_name("e2e-native-package-policy.py"))
+assert _package_spec and _package_spec.loader
+_package_policy = importlib.util.module_from_spec(_package_spec)
+_package_spec.loader.exec_module(_package_policy)
+
+_git003_spec = importlib.util.spec_from_file_location("e2e_git003_contract_policy", pathlib.Path(__file__).with_name("e2e-git-003-contract-policy.py"))
+assert _git003_spec and _git003_spec.loader
+_git003_policy = importlib.util.module_from_spec(_git003_spec)
+_git003_spec.loader.exec_module(_git003_policy)
+_wt001_spec = importlib.util.spec_from_file_location("e2e_wt001_contract_policy", pathlib.Path(__file__).with_name("e2e-wt-001-contract-policy.py"))
+assert _wt001_spec and _wt001_spec.loader
+_wt001_policy = importlib.util.module_from_spec(_wt001_spec)
+_wt001_spec.loader.exec_module(_wt001_policy)
+
+def package_policy(env):
+    return _package_policy.classify(env["caseId"],env["level"],env["platform"])
+
+_wt_native_spec = importlib.util.spec_from_file_location("e2e_native_worktree_admission", pathlib.Path(__file__).with_name("e2e-native-worktree-admission.py"))
+assert _wt_native_spec and _wt_native_spec.loader
+_wt_native = importlib.util.module_from_spec(_wt_native_spec)
+_wt_native_spec.loader.exec_module(_wt_native)
+
+
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-007|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -97,6 +120,10 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MY-007": {
+        "repo": {("GE-MY-007","repo-single-global-activity-and-empty-popover",v) for v in ("vertical","compact")},
+        "mr-entry": {("GE-MY-007","actual-unread-hover-open-exact-mr-repo-route-and-mark-all",v) for v in ("light","dark")} | {("GE-MY-007","actual-automatic-reconnect-refresh-retains-row-filter-and-document","dark")},
+    },
     "GE-MY-001": {
         "mywork": (
             {("GE-MY-001",c,v) for c in ("actual-provider-host-iid-independence-and-group-collapse","actual-settings-opt-out-preserved-across-reload-no-github-requests","actual-team-mentioned-todo-host-scopes-counts-exact-completion") for v in ("light","dark")} |
@@ -161,6 +188,26 @@ WORK_RENDERER_POLICY = {
     },
 }
 WORK_CONTRACT_POLICY = {
+    "GE-MY-007": {
+        ("src/test/global-activity-dock.test.tsx", "keeps one available top-right anchor in every layout and on an empty inbox"),
+        ("src/test/global-activity-dock.test.tsx", "never reads on hover or opening, then keeps badge and keyboard actions in sync"),
+        ("src/test/focus-restore-notifications.test.tsx", "leaves focus where the user moved it during the clear"),
+        ("src/test/focus-restore-notifications.test.tsx", "focuses Customize when the last row is cleared"),
+        ("src/test/mr-notification-navigation.test.tsx", "opens a notification in a Review tab, closes the menu and reuses the tab"),
+        ("src/test/mr-notification-navigation.test.tsx", "opens an exact repository notification target and acknowledges only the applied row"),
+        ("src/test/mr-notification-navigation.test.tsx", "does not land an older notification after the user navigates away"),
+        ("src/test/mywork-background.test.tsx", "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"),
+        ("src/test/mywork-background.test.tsx", "keeps the visible personal rows while an added watch refreshes the list"),
+    },
+    "GE-MY-001": {
+        ("src/test/myworks-home.test.tsx", "loads connected GitLab queues without showing a connection footer"),
+        ("src/test/myworks-home.test.tsx", "loads only the selected category and leaves the team query disabled until labels are configured"),
+        ("src/test/myworks-home.test.tsx", "completes one host's Todo without removing another host's identically numbered Todo"),
+        ("src/test/myworks-home.test.tsx", "retains a Todo after completion fails"),
+        ("src/test/mywork-github-pagination.test.tsx", "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed"),
+        ("src/test/mywork-github-pagination.test.tsx", "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests"),
+        ("src/test/mywork-github-pagination.test.tsx", "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"),
+    },
     'GE-MY-002': {
         ('src/test/mywork-github-pagination.test.tsx', 'uses independent cursors and appends 200 + 60 unique rows without consuming another repo'),
         ('src/test/mywork-github-pagination.test.tsx', 'continues short native pages until one click appends 200 rows'),
@@ -239,6 +286,10 @@ def renderer_policy(env):
 def contract_policy(env):
     if env["level"] != "contract" or env["platform"] != "linux":
         return None
+    git003 = _git003_policy.git003_contract_policy(env)
+    if git003 is not None: return git003
+    wt001 = _wt001_policy.wt001_contract_policy(env)
+    if wt001 is not None: return wt001
     mr_metadata_policy = _mr_metadata_policy.mr_metadata_contract_policy(env)
     if mr_metadata_policy is not None:
         return mr_metadata_policy
@@ -397,6 +448,9 @@ def selected_records(old, new, changed):
 
 
 def validate_api(env, run, job, artifact, commit):
+    if _wt_native.native_worktree_policy(env):
+        _wt_native.validate_api(env,run,job,artifact,commit)
+        return
     assert run["id"] == env["runId"]
     assert run["repository"]["id"] == REPO_ID
     assert run["head_sha"] == env["headSha"]
@@ -407,16 +461,22 @@ def validate_api(env, run, job, artifact, commit):
     assert job["id"] == env["jobId"] and job["run_id"] == env["runId"]
     renderer = renderer_policy(env)
     contract = contract_policy(env)
-    assert renderer or contract or (env["level"] == "native" and env["caseId"] == "GE-GIT-001")
-    assert job["name"] == ("renderer" if renderer else "contract" if contract else "native-" + env["platform"])
+    packaged = package_policy(env)
+    assert renderer or contract or packaged or (env["level"] == "native" and env["caseId"] == "GE-GIT-001")
+    if packaged:
+        assert run["event"] == "pull_request" and run["workflow_id"] == 469074850
+        assert run["run_attempt"] == env["attempt"]
+        assert job["head_sha"] in (env["headSha"],env["testedSourceSha"])
+        assert artifact["size_in_bytes"] <= 8*1024*1024
+    assert job["name"] == ("renderer" if renderer else "contract" if contract else "packaged-windows" if packaged else "native-" + env["platform"])
     assert job["status"] == "completed" and job["conclusion"] == "success"
     assert job["run_attempt"] == env["attempt"]
     assert job.get("started_at") and job.get("completed_at")
     assert artifact["id"] == env["artifactId"] and not artifact["expired"]
-    artifact_base = ("e2e-renderer-" if renderer else "e2e-contract-" if contract else "e2e-native-" + env["platform"] + "-") + str(env["runId"])
+    artifact_base = ("e2e-renderer-" if renderer else "e2e-contract-" if contract else "e2e-packaged-windows-" if packaged else "e2e-native-" + env["platform"] + "-") + str(env["runId"])
     # Preserve the exact legacy #348 archives (created before attempt-specific
     # names), not a blanket exception for later retry artifacts.
-    expected_name = artifact_base if env["runId"] == 51994833981 else artifact_base + "-attempt-" + str(env["attempt"])
+    expected_name = artifact_base if env["runId"] == 51994833981 and not packaged else artifact_base + "-attempt-" + str(env["attempt"])
     assert artifact["name"] == expected_name
     assert artifact["digest"] == "sha256:" + env["artifactSha256"]
     assert artifact["workflow_run"]["id"] == env["runId"]
@@ -431,7 +491,52 @@ def validate_api(env, run, job, artifact, commit):
         assert commit["sha"] == env["headSha"]
 
 
+def validate_package_archive(env, archive, run, job, artifact, commit, *, job_steps, job_logs, pins, manifest):
+    """Exact standalone raw package evidence + independent live API/job logs.
+    Does not establish landed ancestry; the caller separately gates it."""
+    assert package_policy(env)
+    validate_api(env,run,job,artifact,commit)
+    meta=dict(repository=REPO,jobName=job["name"],jobConclusion=job["conclusion"],
+        runId=run["id"],attempt=job["run_attempt"],jobId=job["id"],artifactId=artifact["id"],
+        artifactBytes=artifact["size_in_bytes"],artifactName=artifact["name"],artifactDigest=artifact["digest"],
+        headSha=env["headSha"],testedSourceSha=env["testedSourceSha"],testedTree=env["testedTree"])
+    assert run["repository"]["id"]==REPO_ID
+    assert env["baselineSha"]==manifest["merged_sha"] and env["baselineTree"]==manifest["tree"]
+    proof=_package_policy.verify_raw_windows_shell(archive,meta=meta,job_steps=job_steps,
+        job_logs=job_logs,pins=pins,manifest=manifest)
+    assert proof["caseId"]==env["caseId"] and proof["level"]==env["level"] and proof["platform"]==env["platform"]
+    assert proof["archiveSha256"]==env["artifactSha256"] and proof["testedTree"]==env["testedTree"]
+    # Byte exact report + standalone raw identity and uninstall documents:
+    # don't accept reserialized lookalikes, fake scope or unbound values.
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        p=env["packageEvidence"]
+        assert set(p)=={"sourceIdentitySha256","sourceIdentityText","uninstallSha256","uninstallText"}
+        for name,rawtext,sha in (("packaged-windows-evidence.json",env["reportText"],env["reportSha256"]),
+             ("source-identity.json",p["sourceIdentityText"],p["sourceIdentitySha256"]),
+             ("uninstall-state.json",p["uninstallText"],p["uninstallSha256"])):
+            assert z.namelist().count(name)==1 and z.getinfo(name).file_size<1024*1024
+            raw=z.read(name)
+            assert hashlib.sha256(raw).hexdigest()==sha
+            assert raw==rawtext.encode("utf-8"),"Actual raw package document differs: "+name
+    return proof
+
+def audit_package_landed(env, root, admission_base):
+    # Use *landed* source pin/manifest bytes, not a potentially modified proof
+    # PR manifest. The tested tree must already be an ancestor of master base.
+    landed=env["landedSourceSha"]
+    assert re.fullmatch("[a-f0-9]{40}",landed) and re.fullmatch("[a-f0-9]{40}",admission_base)
+    subprocess.run(["git","merge-base","--is-ancestor",landed,admission_base],cwd=root,check=True)
+    def read(name):
+        return json.loads(subprocess.check_output(["git","show",landed+":"+name],cwd=root))
+    manifest=read("docs/quality/baseline/manifest.json")
+    pins=read("test/e2e/packaged/releases.json")
+    assert _package_policy.verify_landed_tree(root,meta=env,manifest=manifest,landed_sha=landed)
+    return pins,manifest
+
 def validate_archive(env, archive):
+    if _wt_native.native_worktree_policy(env):
+        _wt_native.validate_archive(env,archive)
+        return
     assert hashlib.sha256(archive).hexdigest() == env["artifactSha256"], "Actual artifact ZIP hash differs"
     renderer = renderer_policy(env)
     contract = contract_policy(env)
@@ -492,6 +597,10 @@ def validate_archive(env, archive):
                 # test passes (observed in the first local shared-cache run).
                 # These new policies require the raw Vitest suite conclusion.
                 assert actual["success"] is True and actual["numFailedTestSuites"] == 0
+            if _git003_policy.git003_contract_policy(env) is not None:
+                _git003_policy.verify_raw_assertions(actual)
+            if _wt001_policy.wt001_contract_policy(env) is not None:
+                _wt001_policy.verify_raw_assertions(actual)
             assert actual["numTotalTests"] > 0
             assert actual["numPassedTests"] == actual["numTotalTests"]
             assert actual["numFailedTests"] == 0 and actual["numPendingTests"] == 0
@@ -591,7 +700,26 @@ def main():
         artifact = json.loads(gh(f"actions/artifacts/{env['artifactId']}"))
         commit = json.loads(gh(f"git/commits/{env['testedSourceSha']}"))
         validate_api(env, run, matches[0], artifact, commit)
-        validate_archive(env, gh(f"actions/artifacts/{env['artifactId']}/zip"))
+        archive=gh(f"actions/artifacts/{env['artifactId']}/zip")
+        if package_policy(env):
+            pins,manifest=audit_package_landed(env,pathlib.Path.cwd(),base)
+            # Read individual actual job object, match exact attempted job;
+            # steps/log from the genuine API, never copied from envelope.
+            detail=json.loads(gh(f"actions/jobs/{env['jobId']}"))
+            for k in ("id","name","run_id","run_attempt","head_sha","status","conclusion","started_at","completed_at"):
+                assert detail[k]==matches[0][k],"Package job detail/list mismatch: "+k
+            logs=gh(f"actions/jobs/{env['jobId']}/logs")
+            assert 0<len(logs)<=32*1024*1024
+            validate_package_archive(env,archive,run,detail,artifact,commit,job_steps=detail["steps"],
+                job_logs=logs.decode("utf-8"),pins=pins,manifest=manifest)
+        else:
+            validate_archive(env,archive)
+        wt_policy = _wt_native.native_worktree_policy(env)
+        if wt_policy:
+            _,producer_path = wt_policy
+            producer = json.loads(gh(f"contents/{producer_path}?ref={env['testedSourceSha']}"))
+            subprocess.run(["git","merge-base","--is-ancestor",env["landedSourceSha"],base],check=True)
+            _wt_native.verify_landed_source(env,producer,pathlib.Path.cwd())
         if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006":
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))

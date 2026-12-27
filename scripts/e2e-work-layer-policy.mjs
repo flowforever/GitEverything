@@ -18,6 +18,23 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MY-007": [
+    ...rows(
+      "GE-MY-007",
+      "repo",
+      ["repo-single-global-activity-and-empty-popover"],
+      ["vertical", "compact"],
+    ),
+    ...rows("GE-MY-007", "mr-entry", [
+      "actual-unread-hover-open-exact-mr-repo-route-and-mark-all",
+    ]),
+    ...rows(
+      "GE-MY-007",
+      "mr-entry",
+      ["actual-automatic-reconnect-refresh-retains-row-filter-and-document"],
+      ["dark"],
+    ),
+  ],
   // Existing product provides GitHub in My only; other queues are GitLab
   // account-wide. Verify their actual scope/counts/status rather than invent
   // unsupported Github Team/Mentioned/Todo behavior. The desktop geometry
@@ -25,8 +42,19 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
   "GE-MY-001": [
     ...myworkIdentity,
     ...myworkPagination,
-    ...rows("GE-MY-001", "desktop", ["mentioned-mine-list-geometry-and-collapse"],
-      ["vertical/light", "compact/light", "horizontal/light", "vertical/dark", "compact/dark", "horizontal/dark"]),
+    ...rows(
+      "GE-MY-001",
+      "desktop",
+      ["mentioned-mine-list-geometry-and-collapse"],
+      [
+        "vertical/light",
+        "compact/light",
+        "horizontal/light",
+        "vertical/dark",
+        "compact/dark",
+        "horizontal/dark",
+      ],
+    ),
   ],
   "GE-MY-002": [...myworkIdentity, ...myworkPagination],
   // Status transitions are already in the pagination journey. The additional
@@ -83,6 +111,72 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
 });
 const titles = (path, names) => names.map((title) => [path, title]);
 export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MY-007": [
+    [
+      "src/test/global-activity-dock.test.tsx",
+      "keeps one available top-right anchor in every layout and on an empty inbox",
+    ],
+    [
+      "src/test/global-activity-dock.test.tsx",
+      "never reads on hover or opening, then keeps badge and keyboard actions in sync",
+    ],
+    [
+      "src/test/focus-restore-notifications.test.tsx",
+      "leaves focus where the user moved it during the clear",
+    ],
+    [
+      "src/test/focus-restore-notifications.test.tsx",
+      "focuses Customize when the last row is cleared",
+    ],
+    [
+      "src/test/mr-notification-navigation.test.tsx",
+      "opens a notification in a Review tab, closes the menu and reuses the tab",
+    ],
+    [
+      "src/test/mr-notification-navigation.test.tsx",
+      "opens an exact repository notification target and acknowledges only the applied row",
+    ],
+    [
+      "src/test/mr-notification-navigation.test.tsx",
+      "does not land an older notification after the user navigates away",
+    ],
+    [
+      "src/test/mywork-background.test.tsx",
+      "automatically refreshes stale visible My Work on focus without replacing the filter or old rows",
+    ],
+    [
+      "src/test/mywork-background.test.tsx",
+      "keeps the visible personal rows while an added watch refreshes the list",
+    ],
+  ],
+  // Fixed component contracts for existing-provider queue scope and counts.
+  "GE-MY-001": [
+    [
+      "src/test/myworks-home.test.tsx",
+      "loads connected GitLab queues without showing a connection footer",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "loads only the selected category and leaves the team query disabled until labels are configured",
+    ],
+    [
+      "src/test/myworks-home.test.tsx",
+      "completes one host's Todo without removing another host's identically numbered Todo",
+    ],
+    ["src/test/myworks-home.test.tsx", "retains a Todo after completion fails"],
+    [
+      "src/test/mywork-github-pagination.test.tsx",
+      "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed",
+    ],
+    [
+      "src/test/mywork-github-pagination.test.tsx",
+      "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests",
+    ],
+    [
+      "src/test/mywork-github-pagination.test.tsx",
+      "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact",
+    ],
+  ],
   "GE-MY-002": [
     ...titles("src/test/mywork-github-pagination.test.tsx", [
       "uses independent cursors and appends 200 + 60 unique rows without consuming another repo",

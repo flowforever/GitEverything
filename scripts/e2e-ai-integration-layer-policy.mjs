@@ -116,7 +116,7 @@ export const AI_INTEGRATION_RENDERER_POLICIES = Object.freeze({
   ),
 });
 
-// Complete named contracts: Quick Run, MR Chat lifecycle, and Jira isolated reads.
+// Complete named contracts: Quick Run, Review lifecycle/private submit, MR Chat, and Jira isolated reads.
 // Native/provider claims and the explicitly missing scopes below remain closed.
 // Missing scope: AI-003 original review-session opening; AI-005 general Repo
 // context; AG-001 real hooks/Claude integration; AG-002 lost/reordered/
@@ -292,6 +292,127 @@ export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
       [
         "src/test/linked-issue-extraction-prs.test.tsx",
         "adds a probed number that is an issue",
+      ],
+    ].map((row) => Object.freeze(row)),
+  ),
+  "GE-AI-002": Object.freeze(
+    [
+      [
+        "src/test/ai-review-store-refusal.test.ts",
+        "ends a refused review in error with no text and nothing saved",
+      ],
+      ["src/test/ai-review-store-refusal.test.ts", "saves a normal stop"],
+      [
+        "src/test/ai-review-store-refusal.test.ts",
+        "streams progress across observer unmount and persists one exact revision result on reattach",
+      ],
+      [
+        "src/test/ai-review-store-refusal.test.ts",
+        "keeps failed streamed evidence as private partial and never marks the newer revision reviewed",
+      ],
+      [
+        "src/test/ai-review-store-refusal.test.ts",
+        "cancels the exact pinned CLI run, releases it and rejects late events from overwriting a successor",
+      ],
+      [
+        "src/test/ai-review-refusal.test.ts",
+        "rejects a content-filter finish that streamed refusal text, and clears the text",
+      ],
+      [
+        "src/test/ai-review-refusal.test.ts",
+        "returns without throwing when aborted, even after a content-filter finish",
+      ],
+      [
+        "src/test/ai-review-refusal.test.ts",
+        "treats a cancel after the finish part as a cancel (no abort part)",
+      ],
+      [
+        "src/test/review-partial-null.test.ts",
+        "settles with null data for an empty store",
+      ],
+      [
+        "src/test/review-partial-null.test.ts",
+        "returns the newest kept partial of the ref, past a later completed review",
+      ],
+    ].map((row) => Object.freeze(row)),
+  ),
+  "GE-AI-004": Object.freeze(
+    [
+      [
+        "src/test/review-history-post.test.tsx",
+        "stamps the record and toasts only after a successful post",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "neither stamps nor toasts when the post is refused",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "hides Post when the panel has no post route",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "asks before posting a timed-out partial; cancel aborts",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "shows a stamped row as posted and asks before posting again",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "holds its own post in flight with focus kept and presses ignored",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "posts nothing when the selection moved while the PR stayed painted",
+      ],
+      [
+        "src/test/review-history-post.test.tsx",
+        "posts nothing when the rendered PR changed",
+      ],
+      [
+        "src/test/reviews-history-posted.test.ts",
+        "stamps the named record and only it",
+      ],
+      [
+        "src/test/reviews-history-posted.test.ts",
+        "keeps a successful stamp as a session receipt",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "posts, resets and toasts, then stamps the run's record",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "stamps nothing and keeps the text when the post is refused",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "calls onPost zero times while held for a post in flight",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "posts nothing when a hold lands while the confirm is open",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "posts nothing when the selection moved while the PR stayed painted",
+      ],
+      [
+        "src/test/pr-review-panel-post.test.tsx",
+        "posts nothing when the rendered PR changed",
+      ],
+      [
+        "src/test/ai-review-draft-submit.test.tsx",
+        "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement",
+      ],
+      [
+        "src/test/ai-review-draft-submit.test.tsx",
+        "refuses an older AI anchor before any Forge call and retains the private draft",
+      ],
+      [
+        "src/test/ai-review-draft-submit.test.tsx",
+        "a refused submit preserves exact draft and reports failure rather than success",
       ],
     ].map((row) => Object.freeze(row)),
   ),

@@ -28,7 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - env:
           GE_E2E_EXPECT_DEPS: "1"
-        run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs scripts/e2e-work-layer-policy.test.mjs scripts/e2e-git-layer-policy.test.mjs scripts/e2e-ai-integration-layer-policy.test.mjs scripts/e2e-diff-layer-policy.test.mjs scripts/e2e-diff-renderer-policy.test.mjs scripts/e2e-app-layer-policy.test.mjs scripts/e2e-mr-entry-layer-policy.test.mjs scripts/e2e-mr-metadata-contract-policy.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-forge-fixture.test.mjs scripts/e2e-native-forge-tls.test.mjs scripts/e2e-native-forge-preflight.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-desktop-diff.test.mjs test/desktop-layout-browser/owned-browser-cleanup.test.mjs scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-worktree-create-policy.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs
+        run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs scripts/e2e-work-layer-policy.test.mjs scripts/e2e-git-layer-policy.test.mjs scripts/e2e-ai-integration-layer-policy.test.mjs scripts/e2e-diff-layer-policy.test.mjs scripts/e2e-diff-renderer-policy.test.mjs scripts/e2e-app-layer-policy.test.mjs scripts/e2e-mr-entry-layer-policy.test.mjs scripts/e2e-mr-metadata-contract-policy.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-forge-fixture.test.mjs scripts/e2e-native-forge-tls.test.mjs scripts/e2e-native-forge-preflight.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-desktop-diff.test.mjs test/desktop-layout-browser/owned-browser-cleanup.test.mjs scripts/e2e-native-forge-gui.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-worktree-create-policy.test.mjs scripts/e2e-native-global-worktrees-policy.test.mjs scripts/e2e-native-worktree-admission.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-git-003-contract-policy.test.mjs scripts/e2e-wt-001-contract-policy.test.mjs
       - run: python3 scripts/e2e-prepare-embedded.test.py
       - run: python3 scripts/e2e-audit-admissions.test.py
       - run: python3 scripts/e2e-git-layer-policy.test.py
@@ -40,6 +40,10 @@ jobs:
       - run: python3 -B scripts/e2e-mr-metadata-contract-policy.test.py
       - run: python3 -B scripts/e2e-native-build-shadow.test.py
       - run: python3 -B scripts/e2e-native-worktree-create-policy.test.py
+      - run: python3 -B scripts/e2e-native-global-worktrees-policy.test.py
+      - run: python3 -B scripts/e2e-native-worktree-admission.test.py
+      - run: python3 -B scripts/e2e-git-003-contract-policy.test.py
+      - run: python3 -B scripts/e2e-wt-001-contract-policy.test.py
       - run: python3 scripts/e2e-native-package-policy.test.py
       - run: python3 -B scripts/e2e-native-diff-picker-linux.test.py
       - run: python3 -B scripts/e2e-native-forge-provision.test.py

@@ -154,6 +154,104 @@ describe("docking ownership", () => {
     }
   });
 
+  it("docks the exact selected MR revision and file with its draft and native session", async () => {
+    const original = useUiStore.getState();
+    const sibling = { ...doc, number: 43, selectedCommitOid: "b".repeat(40) };
+    const other = documentId(sibling);
+    try {
+      useUiStore.setState({
+        view: "repo",
+        repoPath: sibling.repoPath,
+        repoTab: "pulls",
+        selectedPr: { kind: "remote", id: String(sibling.number) },
+        workDocuments: { documents: [sibling], activeId: other },
+      });
+      rememberDetachedReview(id, label);
+      importMrDrafts(id, { [`${id}|comment`]: "exact detached note" });
+      importMrDrafts(other, { [`${other}|comment`]: "untouched sibling" });
+      useMrChatStore.setState({ sessions: [chat] });
+      rememberReviewChatSelection(id, chat.id);
+      saveReviewScroll(id, "diff", { top: 901, left: 15 });
+      const snapshot = JSON.parse(JSON.stringify(captureReview(doc)));
+      importMrDrafts(id, {});
+      useMrChatStore.setState({ sessions: [] });
+      await receiveReturnedReview({ label, snapshot, dock: true });
+      const result = useUiStore.getState();
+      expect(result.workDocuments.activeId).toBe(id);
+      expect(
+        result.workDocuments.documents.find(
+          (entry) => documentId(entry) === id,
+        ),
+      ).toMatchObject({
+        repoPath: doc.repoPath,
+        number: doc.number,
+        selectedCommitOid: doc.selectedCommitOid,
+        selectedPath: doc.selectedPath,
+        section: doc.section,
+      });
+      expect(
+        result.workDocuments.documents.find(
+          (entry) => documentId(entry) === other,
+        ),
+      ).toEqual(sibling);
+      expect(exportMrDrafts(id)).toEqual(snapshot.drafts);
+      expect(exportMrDrafts(other)).toEqual({
+        [`${other}|comment`]: "untouched sibling",
+      });
+      expect(getReviewScroll(id).diff).toEqual({ top: 901, left: 15 });
+      expect(getReviewChatSelection(id)).toBe(chat.id);
+      expect(useMrChatStore.getState().sessions).toEqual([chat]);
+      expect(focusDetachedReview(id)).toBe(false);
+      expect(native.invoke).toHaveBeenLastCalledWith("review_window_destroy", {
+        label,
+      });
+    } finally {
+      useUiStore.setState(original);
+      importMrDrafts(id, {});
+      importMrDrafts(other, {});
+    }
+  });
+
+  it("closing the detached MR returns its private draft and selected session without moving the active sibling", async () => {
+    const original = useUiStore.getState();
+    const sibling = { ...doc, number: 43 };
+    const other = documentId(sibling);
+    try {
+      useUiStore.setState({
+        view: "repo",
+        repoPath: sibling.repoPath,
+        repoTab: "pulls",
+        selectedPr: { kind: "remote", id: String(sibling.number) },
+        workDocuments: { documents: [sibling], activeId: other },
+      });
+      rememberDetachedReview(id, label);
+      importMrDrafts(id, { [`${id}|comment`]: "close draft" });
+      useMrChatStore.setState({ sessions: [chat] });
+      rememberReviewChatSelection(id, chat.id);
+      saveReviewScroll(id, "diff", { top: 121, left: 4 });
+      const snapshot = JSON.parse(JSON.stringify(captureReview(doc)));
+      importMrDrafts(id, {});
+      useMrChatStore.setState({ sessions: [] });
+      await receiveReturnedReview({ label, snapshot, dock: false });
+      expect(useUiStore.getState().workDocuments.activeId).toBe(other);
+      expect(useUiStore.getState().workDocuments.documents).toEqual([sibling]);
+      expect(exportMrDrafts(id)).toEqual(snapshot.drafts);
+      expect(useMrChatStore.getState().sessions).toEqual([chat]);
+      expect(getReviewChatSelection(id)).toBe(chat.id);
+      expect(getReviewScroll(id).diff).toEqual({ top: 121, left: 4 });
+      expect(native.invoke).toHaveBeenLastCalledWith("review_window_destroy", {
+        label,
+      });
+      // Native destruction receipt is a distinct event; contract only
+      // exercises that existing receipt path, not an actual OS window.
+      forgetDetachedWindow(label);
+      expect(focusDetachedReview(id)).toBe(false);
+    } finally {
+      useUiStore.setState(original);
+      importMrDrafts(id, {});
+    }
+  });
+
   it("keeps the detached owner during warm-up and restores it after a superseded move", async () => {
     const original = useUiStore.getState();
     vi.useFakeTimers();

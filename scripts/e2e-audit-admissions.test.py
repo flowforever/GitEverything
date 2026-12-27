@@ -33,7 +33,7 @@ class AdmissionAudit(unittest.TestCase):
             m.validate_archive(r,data+b"fake")
 
     def test_reviewed_ai_and_jira_contracts_require_raw_exact_titles_and_no_duplicate(self):
-        for cid, count in (("GE-AI-001",4),("GE-AI-006",23),("GE-INT-001",15)):
+        for cid, count in (("GE-AI-001",4),("GE-AI-006",23),("GE-INT-001",15),("GE-AI-002",10),("GE-AI-004",19)):
             env={"caseId":cid,"level":"contract","platform":"linux"}
             expected=m.contract_policy(env)
             self.assertEqual(len(expected),count)
@@ -712,7 +712,7 @@ class AdmissionAudit(unittest.TestCase):
                 with self.assertRaises(AssertionError):validate({k:v for k,v in logs.items() if k!=name},suite)
             with self.assertRaises(AssertionError):validate(logs,{**suite,"sourceTree":"c"*40})
             with self.assertRaises(AssertionError):validate(logs,{**suite,"steps":[{**step,"conclusion":"failure"} for step in suite["steps"]]})
-        self.assertIsNone(m.contract_policy({"caseId":"GE-MY-001","level":"contract","platform":"linux"}))
+        self.assertIsNotNone(m.contract_policy({"caseId":"GE-MY-001","level":"contract","platform":"linux"}))
         self.assertIsNone(m.renderer_policy({"caseId":"GE-MR-005","level":"renderer-e2e","platform":"linux"}))
         self.assertIsNone(m.contract_policy({"caseId":"GE-MR-003","level":"contract","platform":"linux"}))
 

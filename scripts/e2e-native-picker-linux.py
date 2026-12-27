@@ -193,7 +193,11 @@ def keyboard_picker(window):
     # Navigate to the real folder first and require the actual new breadcrumb
     # before accepting. The previous screenshot showed the row still white
     # and Open enabled for Home; merely dismissing did not prove selection.
-    click_text(window, "Home", "native-picker-home.png", (0, 0, .25, .30))
+    # Recent may contain a lowercase "home" row in the main file table
+    # after the first successful picker. Restrict to the actual left sidebar
+    # (the captured ninth run showed sidebar Home at x149 and row home x299).
+    # Keep each exact OCR match unique; never take the first ambiguous match.
+    click_text(window, "Home", "native-picker-home.png", (0, 0, .13, .30))
     click_text(window, os.path.basename(REPO), "native-picker-checkout.png", (.14, .045, .99, .85), clicks=2)
     wait(lambda: visible_text(window, os.path.basename(REPO), "native-picker-breadcrumb.png", (.14, 0, .99, .06)),
          "exact fixture checkout breadcrumb after navigating into folder")

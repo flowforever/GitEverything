@@ -717,6 +717,34 @@ installTransport({
       (repo) => repo.path === args?.repoPath || repo.path === args?.path,
     );
     if (openCloneDemo) {
+      if (
+        cmd === "git_worktree_list_user" &&
+        [pickerValid, clonePath].includes(String(args?.repoPath))
+      ) {
+        const path = String(args?.repoPath);
+        return [
+          {
+            ...sampleWorktrees[0],
+            path,
+            branch: path === pickerValid ? "local-main" : "remote-main",
+            isMain: true,
+            isDetached: false,
+          },
+        ] as T;
+      }
+      if (
+        cmd === "git_status" &&
+        [pickerValid, clonePath].includes(String(args?.repoPath))
+      ) {
+        return {
+          branch: {
+            name: args?.repoPath === pickerValid ? "local-main" : "remote-main",
+            oid: "a".repeat(40),
+            detached: false,
+          },
+          entries: [],
+        } as T;
+      }
       if (cmd === "forge_list_repos") {
         if (args?.provider !== "github")
           throw new Error("Unexpected clone provider");

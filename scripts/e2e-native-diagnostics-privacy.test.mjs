@@ -48,3 +48,28 @@ test('exact inside-range event and canary negative checks never pass a blank or 
   verifyReport(good,'private-canary');
   for(const invalid of ['',good+'private-canary',good+'browser.handoff_failed',good+'review_workbench.finding_draft_added','GitEverything diagnostic report\n'])assert.throws(()=>verifyReport(invalid,'private-canary'));
 });
+
+import { revealDiagnosticAbout, DIAGNOSTIC_RAIL_SNAPSHOT } from './e2e-native-diagnostics-privacy.mjs';
+test('diagnostic About waits for real visible rail target and only exact guarded wheel input may reveal clipped target',async()=>{
+  const calls=[];
+  const rows=[{ready:false,canScrollDown:true,x:130,y:450},{ready:false,canScrollDown:true,x:130,y:450},{ready:true,canScrollDown:false}];
+  await revealDiagnosticAbout({
+    dom:async(script)=>{assert.equal(script,DIAGNOSTIC_RAIL_SNAPSHOT);assert.ok(!script.includes('.scrollIntoView('));return rows.shift();},
+    until:async(fn)=>{const value=await fn();assert.ok(value);return value;},
+    guard:()=>calls.push('guard'),
+    wheel:(x,y)=>calls.push([x,y]),
+  });
+  assert.deepEqual(calls,['guard',[130,450],'guard',[130,450]]);
+});
+test('diagnostic About fails closed on hidden or blocked rail, bad point, or exhausted wheel budget',async()=>{
+  for(const entry of [null,{ready:false,canScrollDown:false},{ready:false,canScrollDown:true,x:-1,y:3},{ready:false,canScrollDown:true,x:130,y:450}]){
+    let calls=0;
+    await assert.rejects(revealDiagnosticAbout({
+      dom:async()=>entry,
+      until:async(fn)=>{const v=await fn();assert.ok(v);return v;},
+      guard:()=>{},
+      wheel:()=>calls++,
+    }));
+    assert.equal(calls,entry?.x===130?3:0);
+  }
+});

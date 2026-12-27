@@ -18,9 +18,11 @@ import {
   it,
   vi,
 } from "vitest";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
 import { TabPanel } from "@/features/repository/TabPanel";
 import {
+  gitCheckoutCommit,
   gitFindCommitsByPrefix,
   gitLog,
   gitOpState,
@@ -44,6 +46,7 @@ vi.mock("@/lib/settings/api", async (importOriginal) => ({
 vi.mock("@/lib/git/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/git/api")>()),
   gitLog: vi.fn(),
+  gitCheckoutCommit: vi.fn(),
   gitStatus: vi.fn(),
   gitOpState: vi.fn(),
   gitFindCommitsByPrefix: vi.fn(),
@@ -1075,5 +1078,42 @@ describe("partial failure", () => {
     expect(screen.getByText(SHA_FAILED)).toBeInTheDocument();
     expect(retry.isConnected).toBe(false);
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe("E2E exact detached History checkout contract", () => {
+  it("History checkout names exact commit, Cancel writes nothing and confirm dispatches only that SHA", async () => {
+    vi.mocked(gitCheckoutCommit).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    await renderPanel((panel) => (
+      <>
+        {panel}
+        <ConfirmDialogHost />
+      </>
+    ));
+    const choose = async () => {
+      fireEvent.contextMenu(row(HASH_PARENT) as Element);
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Checkout commit" }),
+      );
+      await screen.findByText(
+        "Check out commit " + HASH_PARENT.slice(0, 7) + "?",
+      );
+      expect(
+        screen.getByText(/HEAD detaches, so you won't be on a branch/),
+      ).toBeInTheDocument();
+    };
+    await choose();
+    expect(gitCheckoutCommit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(gitCheckoutCommit).not.toHaveBeenCalled();
+    await choose();
+    await user.click(screen.getByRole("button", { name: "Check out commit" }));
+    await waitFor(() =>
+      expect(gitCheckoutCommit).toHaveBeenCalledExactlyOnceWith(
+        REPO,
+        HASH_PARENT,
+      ),
+    );
   });
 });

@@ -36,6 +36,8 @@ test("policies name only demonstrably covered renderer and reviewed contract lay
     "GE-AI-001",
     "GE-AI-006",
     "GE-INT-001",
+    "GE-AI-002",
+    "GE-AI-004",
   ]);
   for (const id of [
     "GE-AI-003",

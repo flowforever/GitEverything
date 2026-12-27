@@ -10,6 +10,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -167,8 +168,25 @@ class Policy(unittest.TestCase):
             root=pathlib.Path(tmp);binary=root/"gitdesktop";out=root/"output";out.mkdir()
             shutil.copyfile("/bin/sleep",binary);binary.chmod(0o500)
             env={"HOME":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime")}
-            proc=subprocess.Popen([str(binary),"5"],env=env)
+            # Hosted Ubuntu 26.04 may ship /bin/sleep as a multicall
+            # coreutils executable: its argv[0] chooses the applet. Execute
+            # the exact copied fixture path while preserving the sleep name.
+            # This still proves /proc/exe is our private copied ELF, not the
+            # original system binary, and retains every observer assertion.
+            proc=subprocess.Popen(["sleep","30"],executable=str(binary),env=env)
             try:
+                self.assertIsNone(proc.poll())
+                # A transient empty cmdline may be observed immediately after
+                # spawn on a busy runner. Wait for this same live PID only;
+                # a dead/replaced process or wrong nonempty argv still fails.
+                cmdline=pathlib.Path("/proc")/str(proc.pid)/"cmdline"
+                argv0=b""
+                for _ in range(50):
+                    self.assertIsNone(proc.poll())
+                    argv0=cmdline.read_bytes().split(b"\0",1)[0]
+                    if argv0: break
+                    time.sleep(.02)
+                self.assertEqual(argv0,b"sleep")
                 st=l.start(proc.pid)[0]
                 l.actual(proc.pid,st,root,binary,l.hash_file(binary),out)
                 self.assertEqual(len(list(out.glob("shadow-exec-*.json"))),1)

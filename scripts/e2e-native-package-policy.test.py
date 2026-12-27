@@ -152,5 +152,70 @@ class PolicyTests(unittest.TestCase):
             policy.verify_landed_tree(ROOT,meta={"testedTree":"c"*40},manifest=MANIFEST,landed_sha=head)
 
 
+# Independent package dispatch is integrated with the existing live API gate.
+audit_spec=importlib.util.spec_from_file_location("audit",HERE/"e2e-audit-admissions.py")
+audit=importlib.util.module_from_spec(audit_spec);audit_spec.loader.exec_module(audit)
+
+def admission_fixture():
+    data,args=test_input(*fixture())
+    meta=args["meta"]
+    run=dict(id=meta["runId"],repository=dict(id=PINS["repositoryId"]),head_sha=meta["headSha"],path=".github/workflows/e2e-regression.yml",workflow_id=469074850,
+        status="completed",conclusion="success",run_attempt=1,event="pull_request")
+    job=dict(id=meta["jobId"],run_id=meta["runId"],name="packaged-windows",status="completed",conclusion="success",
+        run_attempt=1,head_sha=meta["headSha"],started_at="2026-12-27T00:00:00Z",completed_at="2026-12-27T00:01:00Z")
+    artifact=dict(id=meta["artifactId"],expired=False,name=meta["artifactName"],digest=meta["artifactDigest"],size_in_bytes=len(data),
+        workflow_run=dict(id=meta["runId"],head_sha=meta["headSha"],repository_id=PINS["repositoryId"]))
+    commit=dict(sha=meta["testedSourceSha"],tree=dict(sha=meta["testedTree"]),parents=[dict(sha=meta["headSha"])])
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        r=z.read("packaged-windows-evidence.json");i=z.read("source-identity.json");u=z.read("uninstall-state.json")
+    env=dict(caseId="GE-NAT-001",level="packaged",platform="windows",runId=meta["runId"],attempt=1,jobId=meta["jobId"],
+        artifactId=meta["artifactId"],artifactSha256=policy.sha256(data),headSha=meta["headSha"],testedSourceSha=meta["testedSourceSha"],
+        testedTree=meta["testedTree"],baselineSha=MANIFEST["merged_sha"],baselineTree=MANIFEST["tree"],reportText=r.decode(),reportSha256=policy.sha256(r),
+        packageEvidence=dict(sourceIdentityText=i.decode(),sourceIdentitySha256=policy.sha256(i),uninstallText=u.decode(),uninstallSha256=policy.sha256(u)))
+    return env,data,run,job,artifact,commit,dict(job_steps=args["job_steps"],job_logs=args["job_logs"],pins=PINS,manifest=MANIFEST)
+
+class AdmissionIntegration(unittest.TestCase):
+    def test_package_cannot_use_unlanded_tree_as_master_ancestor(self):
+        head=subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
+        # A newer candidate/source cannot be credited on the older signed base.
+        with self.assertRaises(subprocess.CalledProcessError):
+            audit.audit_package_landed({"landedSourceSha":head},ROOT,MANIFEST["merged_sha"])
+
+    def test_exact_package_live_dispatch_positive_shape_not_actual_admission(self):
+        env,data,run,job,artifact,commit,kwargs=admission_fixture()
+        self.assertTrue(audit.package_policy(env))
+        self.assertTrue(audit.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-NAT-001/packaged-windows-10.json"))
+        proof=audit.validate_package_archive(env,data,run,job,artifact,commit,**kwargs)
+        self.assertFalse(proof["landedTreeVerified"])
+        self.assertFalse(proof["physical"])
+        with self.assertRaises(AssertionError): audit.validate_archive(env,data)
+        for bad in (dict(env,caseId="GE-NAT-004"),dict(env,platform="macos"),dict(env,platform="linux"),dict(env,level="physical")):
+            self.assertFalse(audit.package_policy(bad))
+            with self.assertRaises(AssertionError):audit.validate_package_archive(bad,data,run,job,artifact,commit,**kwargs)
+
+    def test_full_green_job_api_and_verbatim_raw_document_binding_required(self):
+        for mutation in (
+          lambda e,r,j,a,c,k:r.update(conclusion="failure"),
+          lambda e,r,j,a,c,k:r.update(event="schedule"),
+          lambda e,r,j,a,c,k:r.update(workflow_id=1),
+          lambda e,r,j,a,c,k:r.update(run_attempt=2),
+          lambda e,r,j,a,c,k:j.update(head_sha="e"*40),
+          lambda e,r,j,a,c,k:j.update(name="native-windows"),
+          lambda e,r,j,a,c,k:a.update(name="e2e-packaged-macos-10-attempt-1"),
+          lambda e,r,j,a,c,k:a.update(expired=True),
+          lambda e,r,j,a,c,k:c["tree"].update(sha="e"*40),
+          lambda e,r,j,a,c,k:k.update(job_logs=""),
+          lambda e,r,j,a,c,k:k.update(job_logs=k["job_logs"]+"\nSHA256 digest of uploaded artifact is "+"a"*64),
+          lambda e,r,j,a,c,k:k.update(job_logs=k["job_logs"]+"\nArtifact e2e-packaged-windows-10-attempt-1 successfully finalized. Artifact ID 999"),
+          lambda e,r,j,a,c,k:k["job_steps"][0].update(conclusion="failure"),
+          lambda e,r,j,a,c,k:e["packageEvidence"].update(sourceIdentityText="{}"),
+          lambda e,r,j,a,c,k:e["packageEvidence"].update(uninstallSha256="0"*64),
+          lambda e,r,j,a,c,k:e.update(reportText=e["reportText"]+" "),
+          lambda e,r,j,a,c,k:e.update(baselineTree="e"*40),
+        ):
+            env,data,run,job,artifact,commit,kwargs=admission_fixture()
+            mutation(env,run,job,artifact,commit,kwargs)
+            with self.assertRaises((AssertionError,ValueError)):audit.validate_package_archive(env,data,run,job,artifact,commit,**kwargs)
+
 if __name__ == "__main__":
     unittest.main()

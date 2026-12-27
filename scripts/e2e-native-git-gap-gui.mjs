@@ -68,12 +68,64 @@ async function harness(args, seed, label) {
       JSON.stringify(proof, null, 2) + "\n",
     );
   };
-  return { f, click, active, exact, text, dialog, confirm, shot, tab };
+  // A clean clone starts with All files and keeps that scope as the Git
+  // status changes. Select real Changes-only before using mutation rows.
+  // Never manufacture a row or refresh after a dirty edit to force evidence.
+  const scopeSelector =
+    '[data-repo-tab="changes"] [role="switch"][aria-label="All files"]';
+  const scope = async () => {
+    const v = await dom(
+      `return [...document.querySelectorAll(${JSON.stringify(scopeSelector)})].filter(n=>n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible").map(n=>n.getAttribute("aria-checked"))`,
+    );
+    return v.length === 1 && ["true", "false"].includes(v[0]) ? v[0] : null;
+  };
+  const changesOnly = async () => {
+    const prior = await until(
+      scope,
+      "actual unique visible file scope control",
+      30000,
+    );
+    if (prior === "true")
+      await exact("css selector", scopeSelector + '[aria-checked="true"]');
+    await until(
+      async () => (await scope()) === "false",
+      "actual Changes-only scope",
+      30000,
+    );
+    assert.equal(await active(f.target), true);
+    f.guard();
+    console.log(
+      "Native " + label + " exact Changes-only scope",
+      JSON.stringify({ prior, after: await scope(), repo: f.target }),
+    );
+  };
+  return {
+    f,
+    click,
+    active,
+    exact,
+    text,
+    dialog,
+    confirm,
+    shot,
+    tab,
+    changesOnly,
+  };
 }
 export async function testNativeBranchGap(args) {
   const { api, dom, until, repo, record } = args;
-  const { f, click, active, exact, text, dialog, confirm, shot, tab } =
-    await harness(args, seedBranchGap, "branch-gap");
+  const {
+    f,
+    click,
+    active,
+    exact,
+    text,
+    dialog,
+    confirm,
+    shot,
+    tab,
+    changesOnly,
+  } = await harness(args, seedBranchGap, "branch-gap");
   const main = f.main,
     old = f.old;
   const invariant = (s) => {
@@ -139,19 +191,27 @@ export async function testNativeBranchGap(args) {
     60000,
   );
   const detachedState = detached();
-  await until(
-    () =>
-      dom(
-        "return [...document.querySelectorAll('button')].some(b=>b.textContent.trim()===" +
-          JSON.stringify("Detached HEAD @ " + old.head.slice(0, 7)) +
-          "&&b.getClientRects().length>0)",
-      ),
-    "actual detached branch label",
-  );
+  // Main workspace uses the exact technical label "detached @ <short SHA>"
+  // in its switchable trigger, plus an optional separate "detached" badge.
+  // The read-only linked-worktree header instead says "Detached HEAD @".
+  // Match the trigger's exact inner label, not its entire badge-inclusive text.
+  const detachedLabel = "detached @ " + old.head.slice(0, 7);
+  const detachedTrigger =
+    "//button[@aria-expanded and .//span[normalize-space(.)=" +
+    JSON.stringify(detachedLabel) +
+    "]]";
+  const detachedUi = await until(async () => {
+    const v = await dom(
+      `return [...document.querySelectorAll('button[aria-expanded]')].filter(b=>b.getClientRects().length>0&&getComputedStyle(b).visibility==="visible"&&!b.disabled&&b.getAttribute("aria-disabled")!=="true").flatMap(b=>[...b.querySelectorAll("span")].filter(n=>n.textContent.trim()===${JSON.stringify(detachedLabel)}).map(n=>({label:n.textContent.trim(),button:b.textContent.trim(),expanded:b.getAttribute("aria-expanded")})))`,
+    );
+    return v.length === 1 && v[0].expanded === "false" ? v[0] : false;
+  }, "actual exact detached main-workspace branch label");
+  assert.deepEqual(detached(), detachedState);
   await shot("native-history-detached", {
     before: main,
     after: detachedState,
     cancelPreserved: true,
+    ui: detachedUi,
   });
   record(
     "GE-GIT-003",
@@ -164,12 +224,7 @@ export async function testNativeBranchGap(args) {
       refsUnchanged: true,
     },
   );
-  await exact(
-    "xpath",
-    "//button[@aria-expanded and normalize-space(.)=" +
-      JSON.stringify("Detached HEAD @ " + old.head.slice(0, 7)) +
-      "]",
-  );
+  await exact("xpath", detachedTrigger);
   await exact("css selector", 'button[data-row="main"]');
   await until(
     () =>
@@ -180,6 +235,7 @@ export async function testNativeBranchGap(args) {
   );
   assert.deepEqual(f.snapshot(), main);
   await text("Changes");
+  await changesOnly();
   const dirtyBytes = "Protected overlapping dirty branch fixture\n";
   await until(
     () =>
@@ -188,6 +244,11 @@ export async function testNativeBranchGap(args) {
       ),
     "actual main toolbar",
   );
+  await until(
+    () => dom("return document.hasFocus()"),
+    "actual focused clean Changes before dirty edit",
+  );
+  assert.deepEqual(f.snapshot(), main);
   writeFileSync(f.file, dirtyBytes);
   const dirty = f.snapshot();
   assert.equal(dirty.status, " M " + fixtureFile);
@@ -246,11 +307,8 @@ export async function testNativeBranchGap(args) {
 
 export async function testNativeTwoStashPop(args) {
   const { api, dom, until, repo, record } = args;
-  const { f, click, active, exact, text, confirm, shot, tab } = await harness(
-    args,
-    seedTwoStashes,
-    "two-stash-pop",
-  );
+  const { f, click, active, exact, text, confirm, shot, tab, changesOnly } =
+    await harness(args, seedTwoStashes, "two-stash-pop");
   const [latest, sibling] = f.stashes;
   const before = f.before;
   await exact(
@@ -339,6 +397,16 @@ export async function testNativeTwoStashPop(args) {
   });
   assert.equal(refresh.status, 0, refresh.stderr);
   await text("Changes");
+  await changesOnly();
+  await until(
+    () =>
+      dom(
+        `return [...document.querySelectorAll('[data-repo-tab="changes"]')].some(n=>n.getClientRects().length>0&&n.innerText.includes("Merging")&&n.innerText.includes("1 conflict")&&[...n.querySelectorAll("button")].some(b=>b.textContent.trim()==="Finish merge"&&(b.disabled||b.getAttribute("aria-disabled")==="true")))`,
+      ),
+    "actual merge conflict and disabled Finish merge",
+    30000,
+  );
+  assert.deepEqual(f.snapshot(), conflict.snapshot);
   const conflictSelector = '[data-row="unstaged:' + fixtureFile + '"]';
   const id = await exact("css selector", conflictSelector);
   f.guard();

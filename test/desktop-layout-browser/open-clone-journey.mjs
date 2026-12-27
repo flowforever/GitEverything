@@ -90,7 +90,7 @@ export async function verifyOpenCloneJourney({
   const landing = async (path) => {
     const id = JSON.stringify(["repository", path]);
     await wait(
-      `document.querySelector("[data-fixture-actual-repo-landing]")?.dataset.fixtureActualRepoLanding===${JSON.stringify(path)} && [...document.querySelectorAll("[data-document-kind=repository]")].some(t=>t.dataset.workDocument===${JSON.stringify(id)}&&t.querySelector("[role=tab]")?.getAttribute("aria-selected")==="true")`,
+      `document.querySelector("[data-fixture-actual-repo-landing]")?.dataset.fixtureActualRepoLanding===${JSON.stringify(path)} && document.querySelector("[data-fixture-actual-repo-landing]")?.dataset.fixtureActualRepoTab==="changes" && [...document.querySelectorAll("[data-document-kind=repository]")].some(t=>t.dataset.workDocument===${JSON.stringify(id)}&&t.querySelector("[role=tab]")?.getAttribute("aria-selected")==="true")`,
       "selected exact repository " + path,
     );
   };
@@ -177,6 +177,10 @@ export async function verifyOpenCloneJourney({
       `!!document.querySelector('[data-repo-path="${local}"]')`,
       "local checkout listed",
     );
+    await wait(
+      `document.querySelector('[data-repo-path="${local}"] .repositories-branch')?.getAttribute("title")==="local-main"`,
+      "exact local checkout branch",
+    );
     evidence(
       "GE-REP-001",
       "real-picker-cancel-invalid-no-row-then-exact-open",
@@ -237,6 +241,10 @@ export async function verifyOpenCloneJourney({
     await wait(
       `!!document.querySelector('[data-repo-path="${clone}"]')&&!!document.querySelector('[data-repo-path="${local}"]')`,
       "both exact saved repositories listed",
+    );
+    await wait(
+      `document.querySelector('[data-repo-path="${clone}"] .repositories-branch')?.getAttribute("title")==="remote-main" && document.querySelector('[data-repo-path="${local}"] .repositories-branch')?.getAttribute("title")==="local-main"`,
+      "distinct exact checkout branches",
     );
     evidence(
       "GE-REP-001",

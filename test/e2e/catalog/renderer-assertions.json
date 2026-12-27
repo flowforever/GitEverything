@@ -384,6 +384,8 @@
         "compact"
       ]
     },
+    {"id": "GE-MY-007", "check": "actual-unread-hover-open-exact-mr-repo-route-and-mark-all", "suite": "mr-entry", "variants": ["light", "dark"]},
+    {"id": "GE-MY-007", "check": "actual-automatic-reconnect-refresh-retains-row-filter-and-document", "suite": "mr-entry", "variants": ["dark"]},
     {
       "id": "GE-APP-007",
       "check": "repo-neutral-surface-across-light-palettes",
@@ -881,6 +883,12 @@
         "grid/vertical/light",
         "list/compact/dark"
       ]
+    },
+    {
+      "id": "GE-APP-005",
+      "check": "review-file-tree-hover-escape-focus-pin-retained-panel",
+      "suite": "review",
+      "variants": ["vertical", "compact", "horizontal"]
     }
   ]
 }

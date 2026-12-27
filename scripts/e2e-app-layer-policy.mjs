@@ -53,6 +53,57 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
     ],
     "light/1440-to-900",
   ),
+  // Real queue hover, keyboard focus/escape/End+Enter and precise selection;
+  // real nested modal dismissal; actual MR tree hover, Escape focus restore,
+  // Pin, same filter node and content geometry. Not Command Palette focus.
+  "GE-APP-005": Object.freeze([
+    ...[
+      "vertical/light",
+      "compact/light",
+      "vertical/dark",
+      "compact/dark",
+    ].flatMap((variant) =>
+      rows(
+        "GE-APP-005",
+        "desktop",
+        ["queue-hover-pointer-keyboard-and-selection"],
+        variant,
+      ),
+    ),
+    ...["vertical/light", "compact/dark", "horizontal/dark"].flatMap(
+      (variant) =>
+        rows(
+          "GE-APP-005",
+          "repo",
+          ["nested-dialog-select-escape-pointer-release"],
+          variant,
+        ),
+    ),
+    ...["vertical", "compact", "horizontal"].flatMap((variant) =>
+      rows(
+        "GE-APP-005",
+        "review",
+        ["review-file-tree-hover-escape-focus-pin-retained-panel"],
+        variant,
+      ),
+    ),
+  ]),
+  // Real picker/clone UI and exact synthetic API requests, valid branch
+  // row and actual Changes tab identity; actual Git contents/OS picker
+  // are separate native layers.
+  "GE-REP-001": Object.freeze(
+    ["vertical/light", "compact/dark"].flatMap((variant) =>
+      rows(
+        "GE-REP-001",
+        "desktop",
+        [
+          "real-picker-cancel-invalid-no-row-then-exact-open",
+          "real-url-clone-cancel-refusal-and-exact-retry-opens",
+        ],
+        variant,
+      ),
+    ),
+  ),
 });
 export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
   // Contract layer owns layout preference roundtrip, width bounds/lifetime,
@@ -103,6 +154,56 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
       "drops a pending repository activation after a newer navigation",
     ]),
   ]),
+  // Workspace queues and retained rail popover contract. This is not
+  // Command Palette Escape restoration, actual compositor geometry, or OS focus.
+  "GE-APP-005": Object.freeze([
+    ...titles("src/test/work-document-tabs.test.tsx", [
+      "restores keyboard focus when the inactive Settings close button is removed",
+      "does not let navigation keys on a close button activate a fixed tab",
+      "does not open the compact queue menu from pointer focus or a click",
+      "keeps a hovered menu usable without letting icon focus pin it",
+      "keeps the portalled queue reachable during a slow diagonal move",
+      "still opens the compact queue menu with the keyboard",
+      "dismisses the compact queue menu on an active or different MR and outside press",
+      "separates work and document navigation and moves through tabs with up/down",
+    ]),
+    ...titles("src/test/repo-global-search.test.tsx", [
+      "keeps the actual repository file tree toolbar in a hover popover, with its retained commit form",
+      "restores focus on Escape and pins the real sidebar without remounting or changing the repository section",
+    ]),
+    ...titles("src/test/pr-files-tree.test.tsx", [
+      "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it",
+    ]),
+  ]),
+  // Actual detached ownership, snapshot and store contracts with synthetic
+  // native bridge. No actual OS window, drag, process migration or physical proof.
+  "GE-APP-006": Object.freeze([
+    ...titles("src/test/repo-window-lifecycle.test.tsx", [
+      "waits for native ready before relinquishing, then returns the newer draft once",
+      "restores the source draft if the native window cannot activate",
+      "waits for the Settings leave decision before focusing the owner on Changes",
+      "lands on Changes in the existing detached window and preserves the draft after a refused return",
+      "recovers an in-flight return while the main store remounts",
+    ]),
+    ...titles("src/test/repo-window-store-handoff.test.ts", [
+      "relinquishes only the chosen background checkout",
+      "does not remove a tab if the move is refused or the tab kind mismatches",
+      "restores the transferred view, but never applies that view to another checkout",
+      "imports draft changes only when the owning checkout accepts the landing",
+      "recovers a local snapshot only for the registered window and checkout",
+    ]),
+    ...titles("src/test/review-window-handoff.test.ts", [
+      "transfers only the chosen review's draft, file, scroll, and selected chat",
+      "protects a running agent channel during handoff",
+      "focuses the one detached owner regardless of URL case until it closes",
+      "restores the detached owner while Settings is dirty, then docks on retry",
+      "docks the exact selected MR revision and file with its draft and native session",
+      "closing the detached MR returns its private draft and selected session without moving the active sibling",
+      "keeps the detached owner during warm-up and restores it after a superseded move",
+      "waits for the deferred WebView transition before releasing the selected MR",
+      "does not switch pages when moving a background MR",
+    ]),
+  ]),
   // Theme contracts cover all three families, persistence and follow-system
   // preferences, GlassSelection's single semantic control layer, reduced
   // motion and cancellation. No evidence of real per-page visual fidelity.
@@ -136,6 +237,21 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
       "uses unique section IDs and current branding",
       "makes current workflows independently discoverable",
       "resolves shortcut and inline AI tokens in every section",
+    ]),
+  ]),
+  // Open and Clone component/route contract only. Real Git remote/branch
+  // contents and actual OS picker remain independent native proof.
+  "GE-REP-001": Object.freeze([
+    ...titles("src/test/repo-list-worktrees.test.tsx", [
+      "keeps row order and blocks competing opens while exact navigation is pending",
+    ]),
+    ...titles("src/test/repo-list-reopen-rows.test.tsx", [
+      "offers Open in main workspace first on a hinted row's menu, acting on the right-clicked row",
+      "asks about no path once the menu's row left recents",
+    ]),
+    ...titles("src/test/open-clone-contract.test.tsx", [
+      "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab",
+      "actual URL clone rejects failure and invalid result without registering; exact retry records and lands once",
     ]),
   ]),
 });

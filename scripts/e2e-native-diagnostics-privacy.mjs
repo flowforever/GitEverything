@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import {createNativeClick} from './e2e-native-click.mjs';
 
 const identifier='io.github.flowforever.giteverything.e2e';
 function statOrAbsent(file) {
@@ -91,6 +92,49 @@ export function fixtureStoreSession(env,resolvedAppLocalData){
   };
 }
 
+export const DIAGNOSTIC_ABOUT='nav[aria-label="Settings sections"] button[data-rail-item="about"]';
+export const DIAGNOSTIC_RAIL_SNAPSHOT=`const rail=document.querySelector('nav[aria-label="Settings sections"]');
+  const target=rail?.querySelector('button[data-rail-item="about"]');
+  if(!rail||!target||rail.closest('[inert],[hidden],[aria-hidden=true]'))return null;
+  const r=rail.getBoundingClientRect(),t=target.getBoundingClientRect();
+  const x=Math.floor((Math.max(0,r.left)+Math.min(innerWidth,r.right))/2);
+  const y=Math.floor((Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2);
+  const hit=document.elementFromPoint(x,y);
+  const tx=Math.floor(t.left+t.width/2),ty=Math.floor(t.top+t.height/2);
+  const targetHit=document.elementFromPoint(tx,ty);
+  return {ready:t.width>0&&t.height>0&&ty>=Math.max(0,r.top)&&ty<Math.min(r.bottom,innerHeight)&&!!targetHit&&target.contains(targetHit),
+    canScrollDown:!!hit&&rail.contains(hit)&&r.width>0&&r.height>0&&t.top+t.height/2>=Math.min(r.bottom,innerHeight)&&rail.scrollHeight-rail.clientHeight-rail.scrollTop>1,
+    x,y};`;
+
+// At smaller real window heights About can sit just below the settings rail.
+// Scroll via actual input only, with a verified visible rail hit and a bounded
+// number of wheel steps; a blocked/absent control never counts as revealed.
+export async function revealDiagnosticAbout({dom,until,guard,wheel}){
+  for(let step=0;step<4;step++){
+    const row=await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);return v&&(v.ready||v.canScrollDown)&&v;},'actual settings rail/About hit target');
+    if(row.ready)return;
+    assert.ok(step<3,'About did not become visible after bounded rail scroll');
+    assert.ok(Number.isInteger(row.x)&&row.x>=0&&Number.isInteger(row.y)&&row.y>=0);
+    guard();wheel(row.x,row.y);
+  }
+}
+function actualRailWheel(x,y){
+  const run=(...args)=>{
+    const r=spawnSync('xdotool',args,{encoding:'utf8',timeout:10000});
+    assert.equal(r.status,0,'Native rail wheel input failed');
+    return r.stdout.trim();
+  };
+  const win=run('getactivewindow');
+  assert.match(win,/^\d+$/);
+  const pid=run('getwindowpid',win);
+  assert.match(pid,/^\d+$/);
+  assert.equal(realpathSync('/proc/'+pid+'/exe'),realpathSync(process.env.GE_NATIVE_BIN),'Only exact isolated native App receives wheel input');
+  run('mousemove','--window',win,String(x),String(y));
+  assert.equal(run('getactivewindow'),win);
+  run('click','5');
+  assert.equal(run('getactivewindow'),win);
+}
+
 export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
   assert.equal(process.platform,'linux');
   // Read-only native path query; no mock IPC, production path override or writes.
@@ -102,14 +146,9 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
   const {store}=fixture;
   const canary='SYNTHETIC-PRIVATE-'+randomUUID();
   const sentinel='SYNTHETIC-CLIPBOARD-'+randomUUID();
-  const click=async (using,value)=>{
-    const node=await until(async()=>{
-      const e=await api('POST','/element',{using,value});
-      return e?.['element-6066-11e4-a52e-4f735466cecf'];
-    },'native diagnostic control');
-    fixture.guard();
-    await api('POST','/element/'+node+'/click',{});
-  };
+  // Wait for the actual hit target after the settings tab transition. Only
+  // explicit not-dispatched WebDriver interception can retry; no DOM click.
+  const click=createNativeClick({api,dom,until,guard:fixture.guard,label:'diagnostics'});
   const button=(label)=>click('xpath','//button[normalize-space(.)='+JSON.stringify(label)+']');
   const preview=()=>dom('return document.querySelector("textarea[aria-label=\\"Diagnostic report preview\\"]")?.value??null');
   const visibleError=()=>dom('return [...document.querySelectorAll("[role=status]")].some(e=>e.textContent.trim()==="Could not generate the local report."&&e.getClientRects().length>0)');
@@ -137,7 +176,9 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       }
       await until(settingsActive,'real Settings tab active');
     }
-    await click('css selector','nav[aria-label="Settings sections"] button[data-rail-item="about"]');
+    await revealDiagnosticAbout({dom,until,guard:fixture.guard,wheel:actualRailWheel});
+    await click('css selector',DIAGNOSTIC_ABOUT);
+    await until(()=>dom('return document.querySelector('+JSON.stringify(DIAGNOSTIC_ABOUT)+')?.getAttribute("aria-current")==="page"'),'actual About section selected');
     await until(()=>dom('return [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Generate log report"&&!b.disabled)'),'actual diagnostics section');
     fixture.replace(JSON.stringify(fixtureRecords(Date.now())));
     clipboard('write',sentinel);

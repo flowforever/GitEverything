@@ -32,17 +32,42 @@ test("fixed App renderer sets are the exact registered executable markers", () =
     );
   }
 });
+test("fixed App and Repo contract sets exactly equal registered executable assertions", () => {
+  const registry = JSON.parse(
+    readFileSync(
+      new URL("../test/e2e/catalog/assertions.json", import.meta.url),
+    ),
+  );
+  for (const [id, expected] of Object.entries(APP_LAYER_CONTRACT_POLICIES)) {
+    const rows = registry.cases.filter(
+      (c) => c.id === id && c.level === "contract" && c.platform === "linux",
+    );
+    assert.equal(rows.length, 1, id);
+    assert.deepEqual(
+      rows[0].assertions
+        .map(({ path, title }) => JSON.stringify([path, title]))
+        .sort(),
+      expected.map(JSON.stringify).sort(),
+      id,
+    );
+  }
+});
 test("renderer and contract admit only the explicitly reviewed App layers", () => {
   assert.deepEqual(Object.keys(APP_LAYER_RENDERER_POLICIES), [
     "GE-APP-001",
     "GE-APP-002",
     "GE-APP-003",
+    "GE-APP-005",
+    "GE-REP-001",
   ]);
   assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), [
     "GE-APP-003",
     "GE-APP-004",
+    "GE-APP-005",
+    "GE-APP-006",
     "GE-APP-007",
     "GE-APP-010",
+    "GE-REP-001",
   ]);
   for (const id of [
     "GE-APP-004",
@@ -56,10 +81,19 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-SEC-002",
     "GE-SEC-003",
   ]) {
-    assert.ok(!Object.hasOwn(APP_LAYER_RENDERER_POLICIES, id));
+    assert.equal(
+      Object.hasOwn(APP_LAYER_RENDERER_POLICIES, id),
+      id === "GE-APP-005",
+    );
     assert.equal(
       Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, id),
-      ["GE-APP-004", "GE-APP-007", "GE-APP-010"].includes(id),
+      [
+        "GE-APP-004",
+        "GE-APP-005",
+        "GE-APP-006",
+        "GE-APP-007",
+        "GE-APP-010",
+      ].includes(id),
     );
   }
 });

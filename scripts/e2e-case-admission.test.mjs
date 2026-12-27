@@ -1937,3 +1937,64 @@ test("MR001/MR002 full contract envelopes require every exact named test", () =>
       assert.throws(()=>verifyCaseAdmission({id},{...result,platform:"windows"},x.baseline,x.root),/not implemented/);
     }
   }));
+
+import { readFileSync } from "node:fs";
+test("exact Windows packaged shell envelope dispatch requires raw standalone identity, actual uninstall and reviewed Git producer bytes",()=>withRepo(x=>{
+  const files=["e2e-packaged-windows.ps1","e2e-packaged-profile.py","e2e-packaged-download.mjs","e2e-packaged-performance.py"];
+  mkdirSync(path.join(x.root,"scripts"));
+  for(const file of files) writeFileSync(path.join(x.root,"scripts",file),readFileSync(new URL(file,import.meta.url)));
+  for(const file of ["test/e2e/packaged/releases.json",".github/workflows/e2e-regression.yml"]){
+    const dest=path.join(x.root,file);mkdirSync(path.dirname(dest),{recursive:true});
+    writeFileSync(dest,readFileSync(new URL("../"+file,import.meta.url)));
+  }
+  x.commit();
+  const sha=(text)=>createHash("sha256").update(text).digest("hex");
+  const tree=x.git("rev-parse","HEAD^{tree}"), landed=x.git("rev-parse","HEAD");
+  const id="GE-NAT-001";
+  const result={...x.result,level:"packaged",platform:"windows",evidence_file:"docs/quality/baseline/evidence/GE-NAT-001/packaged-windows-123.json"};
+  const evidence=path.join(x.root,result.evidence_file);mkdirSync(path.dirname(evidence),{recursive:true});
+  const report={schemaVersion:1,platform:"windows",layer:"packaged",outcome:"subchecks-passed",githubRunId:"123",sourceSha:x.envelope.testedSourceSha,
+    scope:"Actual NSIS install/in-place upgrade/uninstall, copied old binary rollback launch and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof",checks:[
+      ...["0.15.110","0.15.111"].map(version=>({id:"GE-NAT-004",name:"actual NSIS installed "+version+" and visible WebView2 startup/exit",result:"passed",details:{version,binaryVersion:version,profileRetained:true}})),
+      {id:"GE-NAT-006",name:"actual copied old installed binary starts after upgrade; synthetic Watch Review Session preferences retained on disk",result:"passed"},
+      {id:"GE-NAT-006",name:"actual old version records exact synthetic shell checkout; in-place upgrade retains profile",result:"passed"},
+      {id,name:"actual NSIS native shell verb and exact open-folder target, removed on uninstall",result:"passed"},
+    ]};
+  const identity={...x.report.sourceIdentity,sourceTree:tree};
+  const uninstall={binaryRemains:false,remainingVerbs:[],checkedAt:"2026-12-27T04:18:30.8474398+00:00"};
+  const encode=v=>JSON.stringify(v,null,2).replaceAll("\n","\r\n")+"\r\n";
+  const envelope={...x.envelope,caseId:id,level:"packaged",platform:"windows",testedTree:tree,landedSourceSha:landed};
+  function persist(r=report,i=identity,u=uninstall,edit=()=>{}){
+    const reportText=encode(r),sourceIdentityText=encode(i),uninstallText=encode(u);
+    const e={...envelope,reportText,reportSha256:sha(reportText),packageEvidence:{sourceIdentityText,sourceIdentitySha256:sha(sourceIdentityText),uninstallText,uninstallSha256:sha(uninstallText)}};
+    edit(e);writeFileSync(evidence,JSON.stringify(e));
+  }
+  const verify=()=>verifyCaseAdmission({id},result,x.baseline,x.root);
+  persist(); assert.equal(verify(),true);
+  for(const mutate of [
+    r=>r.checks.pop(),r=>r.checks.push(r.checks[0]),r=>r.checks[4].result="failed",
+    r=>r.scope="physical Explorer click",r=>r.checks[0].details.profileRetained=false,
+  ]){const r=structuredClone(report);mutate(r);persist(r);assert.throws(verify);}
+  persist(report,{...identity,sourceTree:"a".repeat(40)});assert.throws(verify);
+  persist(report,identity,{...uninstall,remainingVerbs:["leftover"]});assert.throws(verify);
+  persist(report,identity,{...uninstall,binaryRemains:true});assert.throws(verify);
+  persist(report,identity,uninstall,e=>e.packageEvidence.sourceIdentitySha256="0".repeat(64));assert.throws(verify);
+  persist(report,identity,uninstall,e=>delete e.packageEvidence);assert.throws(verify);
+  persist();for(const bad of [{...result,platform:"macos"},{...result,platform:"linux"},{...result,level:"physical"},{...result,level:"native"}]){
+    assert.throws(()=>verifyCaseAdmission({id},bad,x.baseline,x.root),/not implemented/);
+  }
+  assert.throws(()=>verifyCaseAdmission({id:"GE-NAT-004"},result,x.baseline,x.root),/not implemented/);
+  // A changed producer requires fresh review even if the new tree is test-only
+  // and every supplied raw report field is otherwise consistent.
+  writeFileSync(path.join(x.root,"scripts",files[0]),"modified producer");x.commit();
+  const changedTree=x.git("rev-parse","HEAD^{tree}");
+  persist(report,{...identity,sourceTree:changedTree},uninstall,e=>{e.landedSourceSha=x.git("rev-parse","HEAD");e.testedTree=changedTree;});
+  assert.throws(verify,/Unreviewed package producer/);
+  writeFileSync(path.join(x.root,"scripts",files[0]),readFileSync(new URL(files[0],import.meta.url)));
+  const workflow=path.join(x.root,".github/workflows/e2e-regression.yml");
+  writeFileSync(workflow,readFileSync(workflow,"utf8").replace("  packaged-windows:\n","  packaged-windows:\n    # unreviewed Windows job change\n"));
+  x.commit();
+  const otherTree=x.git("rev-parse","HEAD^{tree}");
+  persist(report,{...identity,sourceTree:otherTree},uninstall,e=>{e.landedSourceSha=x.git("rev-parse","HEAD");e.testedTree=otherTree;});
+  assert.throws(verify,/Unreviewed Windows package job block/);
+}));

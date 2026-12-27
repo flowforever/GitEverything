@@ -309,7 +309,10 @@ function Fixture() {
                   ) : (navDemo || openCloneDemo) &&
                     liveView === "repo" &&
                     liveRepo ? (
-                    <div data-fixture-actual-repo-landing={liveRepo}>
+                    <div
+                      data-fixture-actual-repo-landing={liveRepo}
+                      data-fixture-actual-repo-tab={liveTab}
+                    >
                       Checkout opened: {liveRepo}
                     </div>
                   ) : issueOpened ? (

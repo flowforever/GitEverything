@@ -24,6 +24,18 @@ APP_LAYER_RENDERER_POLICY = MappingProxyType({
         "real-layout-picker-titlebar-pointer-keyboard-and-reload",
         "real-interface-zoom-persist-reload-native-boundary-reset",
     ), "light/1440-to-900")}),
+    "GE-APP-005": MappingProxyType({
+        "desktop": frozenset(("GE-APP-005", "queue-hover-pointer-keyboard-and-selection", variant) for variant in ("vertical/light", "compact/light", "vertical/dark", "compact/dark")),
+        "repo": frozenset(("GE-APP-005", "nested-dialog-select-escape-pointer-release", variant) for variant in ("vertical/light", "compact/dark", "horizontal/dark")),
+        "review": frozenset(("GE-APP-005", "review-file-tree-hover-escape-focus-pin-retained-panel", variant) for variant in ("vertical", "compact", "horizontal")),
+    }),
+    "GE-REP-001": MappingProxyType({
+        "desktop": frozenset(("GE-REP-001", check, variant) for check in (
+            "real-picker-cancel-invalid-no-row-then-exact-open",
+            "real-url-clone-cancel-refusal-and-exact-retry-opens",
+        ) for variant in ("vertical/light", "compact/dark")),
+    }),
+
 })
 APP_LAYER_CONTRACT_POLICY = MappingProxyType({
     "GE-APP-003": (
@@ -66,6 +78,53 @@ APP_LAYER_CONTRACT_POLICY = MappingProxyType({
             "drops a pending repository activation after a newer navigation",
         ))
     ),
+
+    "GE-APP-005": (
+        _titles("src/test/work-document-tabs.test.tsx", (
+            "restores keyboard focus when the inactive Settings close button is removed",
+            "does not let navigation keys on a close button activate a fixed tab",
+            "does not open the compact queue menu from pointer focus or a click",
+            "keeps a hovered menu usable without letting icon focus pin it",
+            "keeps the portalled queue reachable during a slow diagonal move",
+            "still opens the compact queue menu with the keyboard",
+            "dismisses the compact queue menu on an active or different MR and outside press",
+            "separates work and document navigation and moves through tabs with up/down",
+        )) |
+        _titles("src/test/repo-global-search.test.tsx", (
+            "keeps the actual repository file tree toolbar in a hover popover, with its retained commit form",
+            "restores focus on Escape and pins the real sidebar without remounting or changing the repository section",
+        )) |
+        _titles("src/test/pr-files-tree.test.tsx", (
+            "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it",
+        ))
+    ),
+    "GE-APP-006": (
+        _titles("src/test/repo-window-lifecycle.test.tsx", (
+            "waits for native ready before relinquishing, then returns the newer draft once",
+            "restores the source draft if the native window cannot activate",
+            "waits for the Settings leave decision before focusing the owner on Changes",
+            "lands on Changes in the existing detached window and preserves the draft after a refused return",
+            "recovers an in-flight return while the main store remounts",
+        )) |
+        _titles("src/test/repo-window-store-handoff.test.ts", (
+            "relinquishes only the chosen background checkout",
+            "does not remove a tab if the move is refused or the tab kind mismatches",
+            "restores the transferred view, but never applies that view to another checkout",
+            "imports draft changes only when the owning checkout accepts the landing",
+            "recovers a local snapshot only for the registered window and checkout",
+        )) |
+        _titles("src/test/review-window-handoff.test.ts", (
+            "transfers only the chosen review's draft, file, scroll, and selected chat",
+            "protects a running agent channel during handoff",
+            "focuses the one detached owner regardless of URL case until it closes",
+            "restores the detached owner while Settings is dirty, then docks on retry",
+            "docks the exact selected MR revision and file with its draft and native session",
+            "closing the detached MR returns its private draft and selected session without moving the active sibling",
+            "keeps the detached owner during warm-up and restores it after a superseded move",
+            "waits for the deferred WebView transition before releasing the selected MR",
+            "does not switch pages when moving a background MR",
+        ))
+    ),
     "GE-APP-007": (
         _titles("src/test/theme-preferences.test.ts", (
             "lists ten light, ten independent white workspace and ten dark presets",
@@ -94,6 +153,20 @@ APP_LAYER_CONTRACT_POLICY = MappingProxyType({
             "uses unique section IDs and current branding",
             "makes current workflows independently discoverable",
             "resolves shortcut and inline AI tokens in every section",
+        ))
+    ),
+
+    "GE-REP-001": (
+        _titles("src/test/repo-list-worktrees.test.tsx", (
+            "keeps row order and blocks competing opens while exact navigation is pending",
+        )) |
+        _titles("src/test/repo-list-reopen-rows.test.tsx", (
+            "offers Open in main workspace first on a hinted row's menu, acting on the right-clicked row",
+            "asks about no path once the menu's row left recents",
+        )) |
+        _titles("src/test/open-clone-contract.test.tsx", (
+            "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab",
+            "actual URL clone rejects failure and invalid result without registering; exact retry records and lands once",
         ))
     ),
 

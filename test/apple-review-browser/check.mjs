@@ -846,7 +846,51 @@ try {
       "close preview independently",
     );
     await hover("Expand file list");
-    await click("Pin file list");
+    await until(
+      () => evaluate(`!!(${label("Pin file list")})`),
+      "visible pin before Escape",
+    );
+    await evaluate(`(${label("Pin file list")}).focus()`);
+    await send("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[data-rail-flyout-visible]') && document.activeElement===${label("Expand file list")}`,
+        ),
+      "MR file tree Escape restores its exact trigger",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await hover("Expand file list");
+    const pinPoint = await until(
+      () =>
+        evaluate(
+          `(()=>{const b=${label("Pin file list")};if(!b)return null;const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return b.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "real Pin hit target",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...pinPoint,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...pinPoint,
+    });
     await until(
       () => evaluate('!!document.querySelector(".gd-resize-separator--quiet")'),
       "resizable pinned file panel",
@@ -889,6 +933,11 @@ try {
     evidence(
       "GE-DIF-005",
       "unchanged-file-open-preview-and-independent-close",
+      layout,
+    );
+    evidence(
+      "GE-APP-005",
+      "review-file-tree-hover-escape-focus-pin-retained-panel",
       layout,
     );
     evidence(

@@ -171,6 +171,161 @@ describe("My Works GitHub aggregation", () => {
     );
     expect(githubReads).toHaveLength(before);
   });
+  it("keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact", async () => {
+    settings = { ...settings, myWorkTeamLabels: ["fixture-team"] };
+    const gh = item(1);
+    const gl = item(1, "gitlab");
+    const shadow = {
+      ...gl,
+      host: "git.shadow.test",
+      title: "Shadow fixture",
+      url: "https://git.shadow.test/team/repo/-/merge_requests/1",
+    };
+    const mentioned = { ...gl, title: "Mentioned primary" };
+    const mentionedShadow = { ...shadow, title: "Mentioned shadow" };
+    const calls: { command: string; args?: Record<string, unknown> }[] = [];
+    let todos = [gl, shadow].map((row) => ({
+      id: "9007199254740993",
+      host: row.host,
+      title: "Todo " + row.host,
+      action: "mentioned",
+      targetType: "MergeRequest",
+      url: row.url,
+      updatedAt: row.updatedAt,
+      item: null,
+    }));
+    installTransport({
+      async invoke<T>(
+        command: string,
+        args?: Record<string, unknown>,
+      ): Promise<T> {
+        calls.push({ command, args });
+        switch (command) {
+          case "github_work_accounts":
+            return [{ host: gh.host, login: "gh-viewer" }] as T;
+          case "gitlab_work_hosts":
+            return [gl.host, shadow.host] as T;
+          case "gitlab_work_accounts":
+            return [
+              { host: gl.host, login: "first" },
+              { host: shadow.host, login: "second" },
+            ] as T;
+          case "github_work_items":
+            return { items: [gh], truncated: true } as T;
+          case "gitlab_work_items": {
+            if (args?.section === "team")
+              expect(args.labels).toEqual(["fixture-team"]);
+            return {
+              items:
+                args?.section === "mentioned"
+                  ? [mentioned, mentionedShadow]
+                  : [gl, shadow],
+              truncated: false,
+            } as T;
+          }
+          case "gitlab_work_mr_statuses":
+            return (args?.urls as string[]).map((url) => ({
+              url,
+              pipelineStatus: url === gl.url ? "failed" : null,
+              approved: url === gl.url ? false : null,
+              myReview: url === gl.url ? "lgtm" : null,
+            })) as T;
+          case "gitlab_work_todos":
+            return { items: [...todos], truncated: false } as T;
+          case "gitlab_work_todo_done":
+            expect(args).toEqual({ host: gl.host, id: "9007199254740993" });
+            todos = todos.filter(
+              (todo) => todo.host !== args?.host || todo.id !== args?.id,
+            );
+            return undefined as T;
+          case "record_diagnostic_event":
+            return undefined as T;
+          default:
+            throw Error("unexpected synthetic command " + command);
+        }
+      },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MyWorkScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText(gh.title);
+    await screen.findByText(gl.title);
+    await screen.findByText(shadow.title);
+    const queue = (name: RegExp) => screen.getByRole("tab", { name });
+    const row = (url: string) =>
+      screen
+        .getAllByRole("option")
+        .find((el) => el.getAttribute("data-my-work-url") === url)!;
+    await waitFor(() =>
+      expect(queue(/^My Merge Requests/)).toHaveTextContent("3+"),
+    );
+    expect(
+      new Set([row(gh.url).id, row(gl.url).id, row(shadow.url).id]).size,
+    ).toBe(3);
+    await waitFor(() =>
+      expect(
+        row(gl.url).querySelector('[title="Pipeline: Failed"]'),
+      ).not.toBeNull(),
+    );
+    expect(
+      row(shadow.url).querySelector('[title="Pipeline: Not available"]'),
+    ).not.toBeNull();
+    expect(row(gl.url)).toHaveTextContent("Reviewed by me");
+    expect(row(shadow.url)).not.toHaveTextContent("Reviewed by me");
+    expect(row(gh.url).querySelector('[title^="Pipeline:"]')).toBeNull();
+    expect(row(gh.url)).toHaveTextContent("github.com");
+    expect(row(shadow.url)).toHaveTextContent("git.shadow.test");
+    fireEvent.click(queue(/^Team Merge Requests/));
+    await waitFor(() =>
+      expect(queue(/^Team Merge Requests/)).toHaveTextContent("2"),
+    );
+    expect(row(gl.url)).toBeVisible();
+    expect(row(shadow.url)).toBeVisible();
+    expect(row(gh.url)).toBeUndefined();
+    expect(
+      screen.queryByRole("combobox", { name: "Work provider" }),
+    ).toBeNull();
+    fireEvent.click(queue(/^Mentioned Me/));
+    await screen.findByText(mentioned.title);
+    await screen.findByText(mentionedShadow.title);
+    await waitFor(() => expect(queue(/^Mentioned Me/)).toHaveTextContent("2"));
+    expect(row(gh.url)).toBeUndefined();
+    fireEvent.click(queue(/^Todos/));
+    await screen.findByText("Todo " + gl.host);
+    await screen.findByText("Todo " + shadow.host);
+    await waitFor(() => expect(queue(/^Todos/)).toHaveTextContent("2"));
+    expect(calls.filter((c) => c.command === "gitlab_work_todo_done")).toEqual(
+      [],
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark complete: Todo " + gl.host }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Todo " + gl.host)).toBeNull(),
+    );
+    expect(screen.getByText("Todo " + shadow.host)).toBeVisible();
+    await waitFor(() => expect(queue(/^Todos/)).toHaveTextContent("1"));
+    expect(
+      calls
+        .filter((c) => c.command === "gitlab_work_todo_done")
+        .map((c) => c.args),
+    ).toEqual([{ host: gl.host, id: "9007199254740993" }]);
+    expect(
+      calls
+        .filter((c) => c.command === "github_work_items")
+        .every((c) => c.args?.section === "mine"),
+    ).toBe(true);
+    fireEvent.click(queue(/^My Merge Requests/));
+    await screen.findByText(gh.title);
+    await screen.findByText(gl.title);
+    await screen.findByText(shadow.title);
+    expect(queue(/^My Merge Requests/)).toHaveTextContent("3+");
+  });
   it("keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed", async () => {
     settings = { ...settings, myWorkIncludeGitHub: false };
     const client = new QueryClient({

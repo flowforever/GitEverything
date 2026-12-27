@@ -683,3 +683,119 @@ describe("a start-point row whose own name the remote already has", () => {
     expect(pushSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("E2E branch checkout contract", () => {
+  const target = "fixture-older-branch";
+  const changed = [
+    {
+      path: "protected.txt",
+      staged: "modified" as const,
+      unstaged: "modified" as const,
+    },
+  ];
+  function prepare(dirty: boolean) {
+    reads.branches.push(trackingRow(target, "origin", target));
+    vi.mocked(gitStatus).mockResolvedValue({
+      branch: HEAD,
+      entries: dirty ? changed : [],
+    });
+    vi.mocked(listUserWorktrees).mockResolvedValue(
+      worktreeRows().filter((w) => w.isMain),
+    );
+    return renderSwitcher();
+  }
+  it("clean branch selection dispatches only exact checkout and ref even offline", async () => {
+    const { user } = prepare(false);
+    onlineManager.setOnline(false);
+    vi.mocked(gitCheckoutBranch).mockResolvedValue(undefined);
+    await openList(user);
+    await user.click(await rowButton(target));
+    await waitFor(() =>
+      expect(gitCheckoutBranch).toHaveBeenCalledExactlyOnceWith(REPO, target),
+    );
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    expect(gitCheckoutRemoteBranch).not.toHaveBeenCalled();
+    expect(screen.queryByText("You have changes in progress")).toBeNull();
+  });
+  it("dirty switch Cancel has no write and Bring refuses overlap without retry or implicit stash", async () => {
+    const { user } = prepare(true);
+    vi.mocked(gitCheckoutBranch).mockRejectedValue(
+      new Error(
+        "Your local changes to the following files would be overwritten by checkout: protected.txt",
+      ),
+    );
+    await openList(user);
+    await user.click(await rowButton(target));
+    await screen.findByText("You have changes in progress");
+    expect(
+      screen.getByText(
+        new RegExp("Bring your uncommitted changes along to " + target),
+      ),
+    ).toBeInTheDocument();
+    expect(gitCheckoutBranch).not.toHaveBeenCalled();
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(gitCheckoutBranch).not.toHaveBeenCalled();
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    await openList(user);
+    await user.click(await rowButton(target));
+    await user.click(
+      await screen.findByRole("button", { name: "Bring changes" }),
+    );
+    await screen.findByText(
+      /Bringing changes didn't work — git would overwrite them/,
+    );
+    expect(gitCheckoutBranch).toHaveBeenCalledExactlyOnceWith(REPO, target);
+    expect(
+      screen.getByRole("button", { name: "Bring changes" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(gitCheckoutBranch).toHaveBeenCalledTimes(1);
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("button", { name: /^main/ }),
+    ).toBeInTheDocument();
+  });
+  it("dirty Bring success sends exact branch checkout without staging or auto-stash", async () => {
+    const { user } = prepare(true);
+    vi.mocked(gitCheckoutBranch).mockResolvedValue(undefined);
+    await openList(user);
+    await user.click(await rowButton(target));
+    await screen.findByText("You have changes in progress");
+    expect(gitCheckoutBranch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Bring changes" }));
+    await waitFor(() =>
+      expect(gitCheckoutBranch).toHaveBeenCalledExactlyOnceWith(REPO, target),
+    );
+    expect(gitSwitchAutostash).not.toHaveBeenCalled();
+    expect(gitCheckoutRemoteBranch).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Bringing changes didn't work/)).toBeNull();
+  });
+  it("dirty switch explicitly stashes and reapply flag stays bound to exact target", async () => {
+    vi.mocked(loadSettings).mockResolvedValue({
+      ...structuredClone(DEFAULT_SETTINGS),
+      reapplyStashOnSwitch: true,
+    });
+    const { user } = prepare(true);
+    vi.mocked(gitSwitchAutostash).mockResolvedValue({ kind: "reapplied" });
+    await openList(user);
+    await user.click(await rowButton(target));
+    await screen.findByText("You have changes in progress");
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Reapply after switching",
+    });
+    expect(checkbox).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Stash and switch" }));
+    await waitFor(() =>
+      expect(gitSwitchAutostash).toHaveBeenCalledExactlyOnceWith(
+        REPO,
+        target,
+        null,
+        true,
+      ),
+    );
+    expect(gitCheckoutBranch).not.toHaveBeenCalled();
+    expect(gitCheckoutRemoteBranch).not.toHaveBeenCalled();
+  });
+});

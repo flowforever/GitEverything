@@ -212,7 +212,11 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/myworks-navigation.test.ts",
         "src/test/go-back-forward.test.tsx",
-        "src/test/work-document-tabs.test.tsx"
+        "src/test/work-document-tabs.test.tsx",
+        "src/test/repo-global-search.test.tsx",
+        "src/test/pr-files-tree.test.tsx",
+        "test/apple-review-browser/check.mjs",
+        "test/apple-repo-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -253,7 +257,8 @@
         "src/test/detached-review-navigation.test.ts",
         "src/test/repo-window-lifecycle.test.tsx",
         "src/test/review-window-handoff.test.ts",
-        "test/e2e/repo-window-browser/check.mjs"
+        "test/e2e/repo-window-browser/check.mjs",
+        "src/test/repo-window-store-handoff.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -480,7 +485,9 @@
         "src/test/repo-list-reopen-rows.test.tsx",
         "src/test/repo-list-worktrees.test.tsx",
         "test/desktop-layout-browser/check.mjs",
-        "scripts/e2e-native-clone.mjs"
+        "scripts/e2e-native-clone.mjs",
+        "src/test/open-clone-contract.test.tsx",
+        "test/desktop-layout-browser/open-clone-journey.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -989,7 +996,8 @@
       "candidate_evidence": [
         "src/test/branch-switcher-keep-local.test.tsx",
         "src/test/branch-switcher-start-point.test.tsx",
-        "test/apple-repo-browser/branch-stash-journey.mjs"
+        "test/apple-repo-browser/branch-stash-journey.mjs",
+        "src/test/history-search.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1132,7 +1140,9 @@
         "src/test/pr-worktree-checkout.test.tsx",
         "src/test/worktrees-dialog-browse.test.tsx",
         "src/test/mr-local-worktree.test.ts",
-        "test/apple-repo-browser/worktree-create-journey.mjs"
+        "test/apple-repo-browser/worktree-create-journey.mjs",
+        "src/test/recent-worktrees-panel.test.tsx",
+        "scripts/e2e-native-cross-repo-create.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1185,7 +1195,8 @@
         "src/test/list-user-worktrees-payload.test.ts",
         "src/test/delete-worktree-preview.test.tsx",
         "src/test/worktree-removal-cleanup.test.tsx",
-        "src/test/recent-worktrees-panel.test.tsx"
+        "src/test/recent-worktrees-panel.test.tsx",
+        "scripts/e2e-native-global-worktrees.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1566,7 +1577,10 @@
         "test/desktop-layout-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
         "src/test/global-activity-dock.test.tsx",
-        "src/test/focus-restore-notifications.test.tsx"
+        "src/test/focus-restore-notifications.test.tsx",
+        "src/test/mr-notification-navigation.test.tsx",
+        "src/test/mywork-background.test.tsx",
+        "test/e2e/mr-entry-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2278,7 +2292,7 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
-      "test/apple-review-browser/diff-caret/check.mjs",
+        "test/apple-review-browser/diff-caret/check.mjs",
         "src/test/diff-row-focus.test.tsx",
         "src/test/diff-show-full-focus.test.tsx",
         "src/test/rendered-text-caret.test.tsx",
@@ -2660,7 +2674,9 @@
         "src/test/review-quick-run.test.tsx",
         "src/test/ai-review-store-refusal.test.ts",
         "test/apple-review-browser/ai-journey-check.mjs",
-        "scripts/e2e-native-agent-bridge.mjs"
+        "scripts/e2e-native-agent-bridge.mjs",
+        "src/test/ai-review-refusal.test.ts",
+        "src/test/review-partial-null.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2738,7 +2754,8 @@
         "src/test/reviews-history-posted.test.ts",
         "src/test/pr-review-panel-post.test.tsx",
         "src/test/ai-review-refusal.test.ts",
-        "test/apple-review-browser/ai-post-journey-check.mjs"
+        "test/apple-review-browser/ai-post-journey-check.mjs",
+        "src/test/ai-review-draft-submit.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3309,7 +3326,8 @@
       "candidate_evidence": [
         "src-tauri/src/path_launcher.rs",
         "src/test/shell-open-folder.test.tsx",
-        "test/e2e/profile-startup-browser/check.mjs"
+        "test/e2e/profile-startup-browser/check.mjs",
+        "scripts/e2e-packaged-windows.ps1"
       ],
       "verified_results": [],
       "gaps": [

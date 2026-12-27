@@ -507,6 +507,42 @@
         {
           "path": "src/test/work-document-tabs.test.tsx",
           "title": "does not let navigation keys on a close button activate a fixed tab"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "does not open the compact queue menu from pointer focus or a click"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "keeps a hovered menu usable without letting icon focus pin it"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "keeps the portalled queue reachable during a slow diagonal move"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "still opens the compact queue menu with the keyboard"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "dismisses the compact queue menu on an active or different MR and outside press"
+        },
+        {
+          "path": "src/test/work-document-tabs.test.tsx",
+          "title": "separates work and document navigation and moves through tabs with up/down"
+        },
+        {
+          "path": "src/test/repo-global-search.test.tsx",
+          "title": "keeps the actual repository file tree toolbar in a hover popover, with its retained commit form"
+        },
+        {
+          "path": "src/test/repo-global-search.test.tsx",
+          "title": "restores focus on Escape and pins the real sidebar without remounting or changing the repository section"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "keeps the actual filter and rows attached when collapsed; the hover flyout exposes the real toolbar and Escape closes it"
         }
       ]
     },
@@ -539,6 +575,58 @@
         {
           "path": "src/test/review-window-handoff.test.ts",
           "title": "does not switch pages when moving a background MR"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "waits for the Settings leave decision before focusing the owner on Changes"
+        },
+        {
+          "path": "src/test/repo-window-lifecycle.test.tsx",
+          "title": "lands on Changes in the existing detached window and preserves the draft after a refused return"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "relinquishes only the chosen background checkout"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "does not remove a tab if the move is refused or the tab kind mismatches"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "restores the transferred view, but never applies that view to another checkout"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "imports draft changes only when the owning checkout accepts the landing"
+        },
+        {
+          "path": "src/test/repo-window-store-handoff.test.ts",
+          "title": "recovers a local snapshot only for the registered window and checkout"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "focuses the one detached owner regardless of URL case until it closes"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "restores the detached owner while Settings is dirty, then docks on retry"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "keeps the detached owner during warm-up and restores it after a superseded move"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "waits for the deferred WebView transition before releasing the selected MR"
         }
       ]
     },
@@ -815,6 +903,26 @@
         {
           "path": "src/test/branch-switcher-start-point.test.tsx",
           "title": "refuses checkout from alternate actions without calling Git"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "clean branch selection dispatches only exact checkout and ref even offline"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty switch Cancel has no write and Bring refuses overlap without retry or implicit stash"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty Bring success sends exact branch checkout without staging or auto-stash"
+        },
+        {
+          "path": "src/test/branch-switcher-start-point.test.tsx",
+          "title": "dirty switch explicitly stashes and reapply flag stays bound to exact target"
+        },
+        {
+          "path": "src/test/history-search.test.tsx",
+          "title": "History checkout names exact commit, Cancel writes nothing and confirm dispatches only that SHA"
         }
       ]
     },
@@ -895,6 +1003,18 @@
         {
           "path": "src/test/worktrees-dialog-browse.test.tsx",
           "title": "holds Create while the worktree list hasn't named the main checkout"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "Create Cancel and refusal retain the form without inventing a linked row; retry dispatches exact branch and path"
+        },
+        {
+          "path": "src/test/worktrees-dialog-browse.test.tsx",
+          "title": "same branch creation in two independent repositories keeps command owner and linked paths distinct"
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens same-name branch rows across repositories by their exact linked checkout rather than branch name"
         }
       ]
     },
@@ -971,6 +1091,14 @@
         {
           "path": "src/test/mywork-github-pagination.test.tsx",
           "title": "keeps the Mentioned Me MR table and pipeline columns when every repository is collapsed"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"
         }
       ]
     },
@@ -1099,6 +1227,26 @@
         {
           "path": "src/test/focus-restore-notifications.test.tsx",
           "title": "focuses Customize when the last row is cleared"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens a notification in a Review tab, closes the menu and reuses the tab"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "opens an exact repository notification target and acknowledges only the applied row"
+        },
+        {
+          "path": "src/test/mr-notification-navigation.test.tsx",
+          "title": "does not land an older notification after the user navigates away"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps the visible personal rows while an added watch refreshes the list"
         }
       ]
     },
@@ -1799,6 +1947,38 @@
         {
           "path": "src/test/ai-review-store-refusal.test.ts",
           "title": "saves a normal stop"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "streams progress across observer unmount and persists one exact revision result on reattach"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "keeps failed streamed evidence as private partial and never marks the newer revision reviewed"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "cancels the exact pinned CLI run, releases it and rejects late events from overwriting a successor"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "rejects a content-filter finish that streamed refusal text, and clears the text"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "returns without throwing when aborted, even after a content-filter finish"
+        },
+        {
+          "path": "src/test/ai-review-refusal.test.ts",
+          "title": "treats a cancel after the finish part as a cancel (no abort part)"
+        },
+        {
+          "path": "src/test/review-partial-null.test.ts",
+          "title": "settles with null data for an empty store"
+        },
+        {
+          "path": "src/test/review-partial-null.test.ts",
+          "title": "returns the newest kept partial of the ref, past a later completed review"
         }
       ]
     },
@@ -1845,12 +2025,68 @@
           "title": "hides Post when the panel has no post route"
         },
         {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "asks before posting a timed-out partial; cancel aborts"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "shows a stamped row as posted and asks before posting again"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "holds its own post in flight with focus kept and presses ignored"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "posts nothing when the selection moved while the PR stayed painted"
+        },
+        {
+          "path": "src/test/review-history-post.test.tsx",
+          "title": "posts nothing when the rendered PR changed"
+        },
+        {
           "path": "src/test/reviews-history-posted.test.ts",
           "title": "stamps the named record and only it"
         },
         {
           "path": "src/test/reviews-history-posted.test.ts",
           "title": "keeps a successful stamp as a session receipt"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts, resets and toasts, then stamps the run's record"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "stamps nothing and keeps the text when the post is refused"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "calls onPost zero times while held for a post in flight"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when a hold lands while the confirm is open"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when the selection moved while the PR stayed painted"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "posts nothing when the rendered PR changed"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses an older AI anchor before any Forge call and retains the private draft"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "a refused submit preserves exact draft and reports failure rather than success"
         }
       ]
     },
@@ -2039,6 +2275,14 @@
         {
           "path": "src/test/repo-list-reopen-rows.test.tsx",
           "title": "asks about no path once the menu's row left recents"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "actual URL clone rejects failure and invalid result without registering; exact retry records and lands once"
         }
       ]
     },

@@ -53,6 +53,16 @@ import {
   verifyMrMetadataContractCase,
 } from "./e2e-mr-metadata-contract-policy.mjs";
 
+import {git003ContractPolicy, verifyGit003ContractCase} from "./e2e-git-003-contract-policy.mjs";
+import {wt001ContractPolicy, verifyWt001ContractCase} from "./e2e-wt-001-contract-policy.mjs";
+
+import {isWindowsShellPackagedCase, verifyWindowsShellPackagedReport, verifyWindowsShellProducerBytes} from "./e2e-native-package-policy.mjs";
+
+import {
+  nativeWorktreePolicy,
+  verifyNativeWorktreeAdmission,
+} from "./e2e-native-worktree-admission.mjs";
+
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
@@ -840,6 +850,14 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.platform === "linux" &&
     result.level === "contract" &&
     Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, c.id);
+  const git003Contract = git003ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const wt001Contract = wt001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const windowsShellPackaged = isWindowsShellPackagedCase(c.id,result.level,result.platform);
+  const nativeWorktree = nativeWorktreePolicy({
+    caseId: c.id,
+    level: result.level,
+    platform: result.platform,
+  });
   const nativeGit =
     c.id === "GE-GIT-001" &&
     result.level === "native" &&
@@ -937,7 +955,11 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       aiIntegrationContract ||
       gitLayerRenderer ||
       gitLayerContract ||
+      git003Contract ||
+      wt001Contract ||
+      windowsShellPackaged ||
       nativeGit ||
+      nativeWorktree ||
       rendererMarkdown ||
       contractMarkdown ||
       rendererGit ||
@@ -968,9 +990,13 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   assert.equal(typeof result.evidence_file, "string");
   assert.match(
     result.evidence_file,
-    nativeGit
+    nativeWorktree
+      ? /^docs\/quality\/baseline\/evidence\/GE-WT-00[12]\/native-linux-\d+\.json$/
+      : windowsShellPackaged
+      ? /^docs\/quality\/baseline\/evidence\/GE-NAT-001\/packaged-windows-\d+\.json$/
+      : nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-007|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1009,22 +1035,27 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   const report = JSON.parse(envelope.reportText);
   assert.equal(report.githubRunId, String(envelope.runId));
   assert.equal(report.sourceSha, envelope.testedSourceSha);
-  assert.equal(report.sourceTree, envelope.testedTree);
+  // Actual PowerShell package report has a separate raw source-identity file;
+  // do not invent nested fields or reserialize the real report.
+  const sourceIdentity = windowsShellPackaged
+    ? verifyWindowsShellPackagedReport(envelope,report)
+    : report.sourceIdentity;
+  assert.equal(windowsShellPackaged ? sourceIdentity.sourceTree : report.sourceTree, envelope.testedTree);
   assert.match(envelope.headSha, SHA);
   assert.match(envelope.testedSourceSha, SHA);
   assert.match(envelope.testedTree, SHA);
   assert.match(envelope.landedSourceSha, SHA);
-  assert.equal(report.sourceIdentity?.sourceSha, report.sourceSha);
-  assert.equal(report.sourceIdentity?.sourceTree, report.sourceTree);
-  assert.equal(report.sourceIdentity?.baselineSha, baseline.merged_sha);
-  assert.equal(report.sourceIdentity?.baselineTree, baseline.tree);
-  assert.equal(report.sourceIdentity?.productEquivalent, true);
-  assert.equal(report.sourceIdentity?.checkedBase, baseline.merged_sha);
+  assert.equal(sourceIdentity?.sourceSha, report.sourceSha);
+  assert.equal(sourceIdentity?.sourceTree, envelope.testedTree);
+  assert.equal(sourceIdentity?.baselineSha, baseline.merged_sha);
+  assert.equal(sourceIdentity?.baselineTree, baseline.tree);
+  assert.equal(sourceIdentity?.productEquivalent, true);
+  assert.equal(sourceIdentity?.checkedBase, baseline.merged_sha);
   assert.equal(
-    report.sourceIdentity?.sourceRelation,
+    sourceIdentity?.sourceRelation,
     "exact-product-test-only-delta",
   );
-  assert.deepEqual(report.sourceIdentity?.nonTestChanges, []);
+  assert.deepEqual(sourceIdentity?.nonTestChanges, []);
   assert.equal(
     git(root, ["rev-parse", baseline.merged_sha + "^{tree}"]),
     baseline.tree,
@@ -1051,7 +1082,9 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     .split("\0")
     .filter(Boolean);
   assert.ok(isTestOnlyDelta(paths), "Landed evidence contains product changes");
-  if (workRenderer || workContract) {
+  if (windowsShellPackaged) {
+    verifyWindowsShellProducerBytes(root,envelope.landedSourceSha);
+  } else if (workRenderer || workContract) {
     if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
     else verifyWorkContractCase(report, result.platform, c.id);
     if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
@@ -1065,6 +1098,9 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   else if (aiIntegrationContract) verifyAiIntegrationContractCase(report, result.platform, c.id);
   else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
   else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
+  else if (git003Contract) verifyGit003ContractCase(report,result.platform,c.id);
+  else if (wt001Contract) verifyWt001ContractCase(report,result.platform,c.id);
+  else if (nativeWorktree) verifyNativeWorktreeAdmission(envelope, report, root);
   else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)
     verifyRendererMarkdownCase(report, result.platform);

@@ -104,6 +104,16 @@ window.addEventListener("fixture-browser", (e) => {
   );
   void emit("browser-integration-ready");
 });
+let holdWorkRefresh = false;
+let refreshWorkTitle = false;
+let releaseWorkRefresh: (() => void) | undefined;
+window.addEventListener("fixture-hold-work-refresh", () => {
+  holdWorkRefresh = true;
+});
+window.addEventListener("fixture-release-work-refresh", () => {
+  refreshWorkTitle = true;
+  releaseWorkRefresh?.();
+});
 let passedGate = false;
 window.addEventListener("fixture-release", () => {
   passedGate = true;
@@ -124,11 +134,29 @@ installTransport({
           { host, login: "viewer", accountId: "42" },
           { host: otherHost, login: "viewer", accountId: "57" },
         ] as T;
-      case "gitlab_work_items":
+      case "gitlab_work_items": {
+        if (
+          holdWorkRefresh &&
+          args?.section === "mine" &&
+          args?.status === "open"
+        ) {
+          holdWorkRefresh = false;
+          document.documentElement.dataset.fixtureWorkRefresh = "held";
+          await new Promise<void>((resolve) => {
+            releaseWorkRefresh = resolve;
+          });
+          document.documentElement.dataset.fixtureWorkRefresh = "released";
+        }
         return {
-          items: destinations.slice(0, 3).map((d) => item(d)),
+          items: destinations.slice(0, 3).map((d) => {
+            const row = item(d);
+            return refreshWorkTitle && d.title === "Alpha"
+              ? { ...row, title: row.title + " refreshed" }
+              : row;
+          }),
           truncated: false,
         } as T;
+      }
       case "gitlab_work_mr_statuses":
         return [] as T;
       case "gitlab_work_todos":
@@ -277,9 +305,19 @@ for (const d of destinations.slice(0, 3))
     repoName: "project",
     target: { type: "pr", kind: "remote", ref: "42" },
   });
+pushNotification({
+  kind: "checks-passed",
+  tone: "success",
+  title: "Notification Repo Alpha",
+  repoPath: destinations[0].path,
+  repoName: "project",
+  target: { type: "repo", tab: "history" },
+});
 function Fixture() {
   useBrowserMrHandoff(true, false, recents);
   const view = useUiStore((s) => s.view);
+  const repoPath = useUiStore((s) => s.repoPath);
+  const repoTab = useUiStore((s) => s.repoTab);
   const docs = useUiStore((s) => s.workDocuments);
   const active = docs.documents.find((d) => documentId(d) === docs.activeId);
   return (
@@ -299,6 +337,10 @@ function Fixture() {
                 <div
                   data-fixture-mr-landing={active?.url}
                   data-fixture-mr-checkout={active?.repoPath}
+                  data-fixture-repo-landing={
+                    view === "repo" ? repoPath : undefined
+                  }
+                  data-fixture-repo-tab={view === "repo" ? repoTab : undefined}
                 >
                   <h2>{active?.title}</h2>
                   <a data-fixture-link="beta" href={url(destinations[1])}>

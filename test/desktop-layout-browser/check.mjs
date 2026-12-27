@@ -2159,25 +2159,70 @@ try {
         ),
       "queue hover dismissed",
     );
-    await evaluate(
-      `document.querySelector('#work-tab-home').focus();document.querySelector('#work-tab-home').dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));`,
+    const queueKey = async (key, code) => {
+      await send("Input.dispatchKeyEvent", {
+        type: key === "Enter" ? "keyDown" : "rawKeyDown",
+        ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}),
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+      });
+    };
+    const priorQueue = await evaluate(
+      `document.querySelector('select[aria-label="Work queues"]').value`,
     );
+    await evaluate("document.querySelector('#work-tab-home').focus()");
+    await queueKey("ArrowRight", 39);
     await until(
       () =>
         evaluate(
-          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')`,
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')?.contains(document.activeElement)`,
         ),
-      "queue keyboard opened",
+      "actual keyboard menu focus",
     );
-    await evaluate(
-      `document.querySelector('[role="menu"][aria-label="Work queues"] [role="menuitemradio"]:last-child').click()`,
-    );
+    await queueKey("Escape", 27);
     await until(
       () =>
         evaluate(
-          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues"`,
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.activeElement?.id==="work-tab-home" && document.querySelector('#work-tab-home').getAttribute('aria-selected')==="true"`,
         ),
-      "queue selection applied",
+      "queue Escape restores exact anchor and does not switch tab",
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('select[aria-label="Work queues"]').value`,
+      ),
+      priorQueue,
+    );
+    await queueKey("ArrowRight", 39);
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="menu"][aria-label="Work queues"]')?.contains(document.activeElement)`,
+        ),
+      "keyboard re-opened queue",
+    );
+    await queueKey("End", 35);
+    await until(
+      () =>
+        evaluate(
+          `document.activeElement===document.querySelector('[role="menu"][aria-label="Work queues"] [role="menuitemradio"]:last-child')`,
+        ),
+      "keyboard last queue",
+    );
+    await queueKey("Enter", 13);
+    await until(
+      () =>
+        evaluate(
+          `!document.querySelector('[role="menu"][aria-label="Work queues"]') && document.querySelector('select[aria-label="Work queues"]').value==="issues" && document.querySelector('#work-tab-home').getAttribute('aria-selected')==="true"`,
+        ),
+      "queue selection applied without switching workspace tab",
     );
     evidence(
       "GE-APP-005",

@@ -103,6 +103,67 @@ describe("opening GitLab reviews from repository actions", () => {
     await waitFor(() => expect(focusedWorkDocument(store())).toBe(id));
   });
 
+  it("opens an exact repository notification target and acknowledges only the applied row", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    for (const [path, title] of [
+      ["/repos/demo", "Repository changes"],
+      ["/repos/other", "Another repository changes"],
+    ]) {
+      emitNotification({
+        source: "prChecks",
+        outcome: "success",
+        row: {
+          kind: "checks-passed",
+          tone: "success",
+          title,
+          repoPath: path,
+          repoName: "same-name",
+          target: { type: "repo", tab: "history" },
+        },
+      });
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <ActivityDock />
+      </QueryClientProvider>,
+    );
+    const bell = () =>
+      screen.getByRole("button", { name: /activity & notifications/i });
+    await waitFor(() => expect(bell()).toHaveAccessibleName(/2 unread/i));
+    fireEvent.click(bell());
+    await screen.findByRole("button", { name: /^Repository changes/i });
+    expect(bell()).toHaveAccessibleName(/2 unread/i);
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Repository changes/i }),
+    );
+    await waitFor(() =>
+      expect(store()).toMatchObject({
+        view: "repo",
+        repoPath: "/repos/demo",
+        repoName: "demo",
+        repoTab: "history",
+      }),
+    );
+    await waitFor(() => expect(bell()).toHaveAccessibleName(/1 unread/i));
+    expect(store().workDocuments.documents).toHaveLength(0);
+    fireEvent.click(bell());
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /^Another repository changes/i,
+      }),
+    );
+    await waitFor(() =>
+      expect(store()).toMatchObject({
+        view: "repo",
+        repoPath: "/repos/other",
+        repoName: "other",
+        repoTab: "history",
+      }),
+    );
+    await waitFor(() => expect(bell()).not.toHaveAccessibleName(/unread/i));
+  });
   it("keeps the notification's destination and cannot confuse equal numbers in different projects", async () => {
     const onApplied = vi.fn();
     await store().openRepoReview({

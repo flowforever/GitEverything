@@ -1,4 +1,4 @@
-"""Case-specific raw archive validator; deliberately not wired into admissions.
+"""Case-specific Windows packaged raw archive validator; live admission also requires the exact API, landed tree, and report-envelope gates.
 
 Only GE-NAT-001/packaged/windows has a complete *package-layer* scenario in
 the inspected producer. The actual Explorer desktop menu is a separate
@@ -33,7 +33,9 @@ PROFILES = ("settingsRetained", "exactRepoAliasPinRetained", "watchRetained",
 # Exact inspected test producer bytes: its registry label/command checks are
 # not independently printed to the archive, so changed producer bytes require
 # a fresh case review rather than trusting the marker.
+REVIEWED_WINDOWS_JOB_SHA256 = "0fb18dab29155e8c68c71cd31854f06d85f3a2dac72d7575d50dc1f508293166"
 REVIEWED_PRODUCERS = {
+    "test/e2e/packaged/releases.json": "7d92e035ca406d38587de02d375469ff1fd4447b26e3b37e6820a9cfa98058c7",
     "scripts/e2e-packaged-windows.ps1": "e77aa3caf307bb2875b67b85d6a39496c3c5413d80ea40d0d4a59d89b679d9ba",
     "scripts/e2e-packaged-profile.py": "99abc55b30aae3d9fc00a697f3e2ae62f1f46573cee112e8e0e582463048f6af",
     "scripts/e2e-packaged-download.mjs": "7ad67734c62da77ef27b0d79abfb72d297c458412af26c15022a50e5e4159951",
@@ -179,6 +181,12 @@ def verify_raw_windows_shell(archive_bytes, *, meta, job_steps, job_logs, pins, 
         f"Artifact {expected_name} successfully finalized. Artifact ID {meta['artifactId']}",
     ):
         require(needle in job_logs, "raw job log binding absent: "+needle)
+    # Exact unique real upload finalization and digest; no substring-only
+    # acceptance of a conflicting or duplicated actual upload.
+    ids=re.findall(r"Artifact "+re.escape(expected_name)+r" successfully finalized\. Artifact ID ([0-9]+)(?:\r?\n|$)",job_logs)
+    hashes=re.findall(r"SHA256 digest of uploaded artifact is ([0-9a-f]{64})(?:\r?\n|$)",job_logs)
+    equal(ids,[str(meta["artifactId"])],"wrong/duplicate raw upload artifact ID")
+    equal(hashes,[archive_hash],"wrong/duplicate raw upload artifact digest")
     # Source and archive identity are separate from release asset byte identity.
     equal(pins["repository"], REPOSITORY, "wrong release repository")
     equal(pins["repositoryId"], 1460836179, "wrong release repository id")
@@ -264,6 +272,9 @@ def verify_landed_tree(root, *, meta, manifest, landed_sha):
     for filename, expected_hash in REVIEWED_PRODUCERS.items():
         raw = subprocess.check_output(["git","-C",str(root),"show",landed_sha+":"+filename])
         equal(sha256(raw),expected_hash,"unreviewed package producer: "+filename)
+    workflow=subprocess.check_output(["git","-C",str(root),"show",landed_sha+":.github/workflows/e2e-regression.yml"])
+    matches=re.findall(rb"^  packaged-windows:\n.*?(?=^  [a-z][a-z-]+:\n|\Z)",workflow,re.M|re.S)
+    require(len(matches)==1 and sha256(matches[0])==REVIEWED_WINDOWS_JOB_SHA256,"unreviewed Windows package job block")
     # Use the shared test-only identity policy rather than a divergent regex.
     paths = subprocess.check_output(["git","-C",str(root),"diff","--name-only","--no-renames","-z",manifest["merged_sha"],landed_sha])
     code = 'import {isTestOnlyDelta} from "./scripts/e2e-source-identity.mjs";import fs from "node:fs";if(!isTestOnlyDelta(fs.readFileSync(0,"utf8").split("\\0").filter(Boolean))) process.exit(1);'

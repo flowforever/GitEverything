@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SAFE = [
   /^test\/e2e\//, /^src\/test\//, /^test\/(?:apple-review-browser|apple-repo-browser|desktop-layout-browser|modal-layout-browser)\//,
   /^docs\/quality\//, /^\.github\/workflows\/e2e-[a-z-]+\.yml$/,
+  /^scripts\/e2e-(?:git-003|wt-001)-contract-policy(?:\.test)?\.(?:mjs|py)$/,
   /^scripts\/(?:audit-e2e-schedule|check-e2e-catalog|check-e2e-pr-scope|e2e-[a-z-]+|run-e2e-[a-z-]+)(?:\.test)?\.(?:mjs|sh|py|ps1)$/
 ];
 export const isTestOnlyDelta = (paths) => paths.every((p) => SAFE.some((r) => r.test(p)));

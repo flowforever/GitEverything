@@ -447,3 +447,37 @@ it("keeps the actual repository file tree toolbar in a hover popover, with its r
   ).toBe(filter);
   expect(filter).toHaveValue("changed");
 });
+
+it("restores focus on Escape and pins the real sidebar without remounting or changing the repository section", async () => {
+  wrap(<RepositoryView />);
+  const user = userEvent.setup();
+  const group = await screen.findByRole("group", { name: "Working changes" });
+  await user.click(within(group).getByRole("switch", { name: "All files" }));
+  const filter = await screen.findByRole("textbox", {
+    name: "Filter repository files",
+  });
+  await user.type(filter, "changed");
+  const before = useUiStore.getState();
+  await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  const trigger = screen.getByRole("button", { name: "Expand sidebar" });
+  await user.hover(trigger);
+  const pin = screen.getByRole("button", { name: "Pin sidebar" });
+  pin.focus();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(trigger).toHaveFocus();
+  expect(filter.isConnected).toBe(true);
+  await user.unhover(trigger);
+  await user.hover(trigger);
+  await user.click(screen.getByRole("button", { name: "Pin sidebar" }));
+  await screen.findByRole("group", {
+    name: "Working changes",
+  });
+  expect(screen.getByRole("textbox", { name: "Filter repository files" })).toBe(
+    filter,
+  );
+  expect(filter).toHaveValue("changed");
+  expect(screen.queryByRole("button", { name: "Pin sidebar" })).toBeNull();
+  expect(useUiStore.getState().repoPath).toBe(before.repoPath);
+  expect(useUiStore.getState().repoTab).toBe(before.repoTab);
+});

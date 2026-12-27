@@ -212,7 +212,7 @@ try {
   }
   async function state() {
     return evaluate(`({calls:JSON.parse(document.documentElement.dataset.fixtureCalls||"[]"),violation:document.documentElement.dataset.fixtureViolation,
-      gate:document.documentElement.dataset.fixtureGate,landing:document.querySelector("[data-fixture-mr-landing]")?.getAttribute("data-fixture-mr-landing"),
+      gate:document.documentElement.dataset.fixtureGate,refreshGate:document.documentElement.dataset.fixtureWorkRefresh,landing:document.querySelector("[data-fixture-mr-landing]")?.getAttribute("data-fixture-mr-landing"),
       checkout:document.querySelector("[data-fixture-mr-checkout]")?.getAttribute("data-fixture-mr-checkout"),
       tabs:[...document.querySelectorAll("[data-work-document]")].map(x=>x.getAttribute("data-work-document")), activeTab:document.querySelector("[data-work-tab][aria-selected=true]")?.getAttribute("data-work-tab"),
       text:document.body.innerText, buttons:[...document.querySelectorAll("button")].filter(x=>x.getClientRects().length).map(x=>[x.getAttribute("aria-label"),x.innerText])})`);
@@ -268,6 +268,15 @@ try {
     evaluate(
       `window.dispatchEvent(new CustomEvent(${JSON.stringify(name)},{detail:${JSON.stringify(detail)}}))`,
     );
+  const bell = sq("[data-global-activity]");
+  const unread = async (count) =>
+    until(
+      () =>
+        evaluate(
+          `(() => {const el=${bell};return !!el && (Number(el.querySelector("[data-activity-unread]")?.innerText??0)===${count}) && (el.getAttribute("aria-label").includes(${JSON.stringify(count + " unread")})===${count > 0})})()`,
+        ),
+      "exact unread count " + count,
+    );
   const notification = async (name) => {
     await click(
       `[...document.querySelectorAll("button")].find(x=>x.getAttribute("aria-label")?.toLowerCase().startsWith("activity & notifications"))`,
@@ -287,6 +296,31 @@ try {
             `location.search===${JSON.stringify("?variant=" + variant)}&&document.querySelector("[data-my-work-url]")!==null`,
           ),
         "MyWork initial rows",
+      );
+      await unread(4);
+      // Actual Chromium hit-tested hover and click, never a read on open.
+      const bellPoint = await evaluate(
+        `(() => {const r=${bell}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+      );
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        ...bellPoint,
+      });
+      await unread(4);
+      assert.ok(
+        await evaluate(`!${button("Mark all read")}`),
+        "hover did not open or acknowledge the panel",
+      );
+      await click(bell, "open notification panel");
+      await until(
+        () => evaluate(`!!${button("Mark all read")}`),
+        "real panel open",
+      );
+      await unread(4);
+      await key("Escape");
+      await until(
+        () => evaluate(`!${button("Mark all read")}`),
+        "panel closed",
       );
       let s = await open(A, "/fixture/a");
       assert.ok(
@@ -372,13 +406,16 @@ try {
       tabs(s, [A, B, C43]);
       await notification("Gamma");
       s = await landing(C, "/fixture/c", false);
+      await unread(3);
       tabs(s, [A, B, C, C43]);
       await notification("Beta");
       s = await landing(B, "/fixture/b");
+      await unread(2);
       tabs(s, [A, B, C, C43]);
       await mywork();
       await notification("Beta");
       s = await landing(B, "/fixture/b");
+      await unread(2);
       tabs(s, [A, B, C, C43]);
       assert.equal(s.violation, undefined);
       evidence(
@@ -410,6 +447,137 @@ try {
       evidence(
         "GE-MR-001",
         "actual-browser-handoff-background-foreground-exact-dedup",
+        variant,
+      );
+      await notification("Repo Alpha");
+      await until(
+        () =>
+          evaluate(
+            'document.querySelector("[data-fixture-repo-landing]")?.getAttribute("data-fixture-repo-landing")==="/fixture/a" && document.querySelector("[data-fixture-repo-tab]")?.getAttribute("data-fixture-repo-tab")==="history"',
+          ),
+        "exact repository history destination",
+      );
+      await unread(1);
+      await click(bell, "open notification panel again");
+      await unread(1);
+      await click(button("Mark all read"), "explicit mark all read");
+      await unread(0);
+      await key("Escape");
+      assert.equal((await state()).violation, undefined);
+      evidence(
+        "GE-MY-007",
+        "actual-unread-hover-open-exact-mr-repo-route-and-mark-all",
+        variant,
+      );
+      // Refresh semantics are independent of theme; run once after both badge
+      // variants so virtual time cannot leak across subsequent navigation.
+      if (variant !== "dark") continue;
+      await mywork();
+      const filter = sq('[aria-label="Filter your work"]');
+      await click(filter, "work filter");
+      await send("Input.insertText", { text: "Alpha" });
+      await until(
+        () =>
+          evaluate(
+            `${filter}.value==="Alpha" && !!${row(A)} && !${row(B)} && !${row(C)}`,
+          ),
+        "real filter leaves Alpha only",
+      );
+      const identity = await evaluate(
+        `(() => {window.fixtureOldInput=${filter};window.fixtureOldRow=${row(A)};return {timeOrigin:performance.timeOrigin,now:Date.now()}})()`,
+      );
+      // No hidden cache edits: use Chromium's actual offline/online events and
+      // virtual clock to age the 60s query naturally while offline.
+      const beforeRefresh = (await state()).calls.filter(
+        (c) =>
+          c.command === "gitlab_work_items" &&
+          c.args.section === "mine" &&
+          c.args.status === "open",
+      ).length;
+      await event("fixture-hold-work-refresh", null);
+      await send("Network.enable");
+      await send("Network.emulateNetworkConditions", {
+        offline: true,
+        latency: 0,
+        downloadThroughput: 0,
+        uploadThroughput: 0,
+      });
+      await until(
+        () => evaluate("navigator.onLine===false"),
+        "browser offline",
+      );
+      await send("Emulation.setVirtualTimePolicy", {
+        policy: "advance",
+        budget: 61000,
+      });
+      await until(
+        () => evaluate("Date.now()>=" + (identity.now + 60000)),
+        "real Chromium virtual time stale threshold",
+        25000,
+      );
+      await send("Emulation.setVirtualTimePolicy", { policy: "pause" });
+      assert.equal(
+        (await state()).calls.filter(
+          (c) =>
+            c.command === "gitlab_work_items" &&
+            c.args.section === "mine" &&
+            c.args.status === "open",
+        ).length,
+        beforeRefresh,
+        "offline must not start the work request",
+      );
+      assert.ok(
+        await evaluate(
+          `${filter}===window.fixtureOldInput && ${row(A)}===window.fixtureOldRow`,
+        ),
+        "offline preserves current DOM",
+      );
+      await send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      });
+      await until(async () => {
+        await send("Emulation.setVirtualTimePolicy", {
+          policy: "advance",
+          budget: 250,
+        });
+        return evaluate(
+          "navigator.onLine===true && document.documentElement.dataset.fixtureWorkRefresh==='held'",
+        );
+      }, "automatic native-boundary refresh held after reconnect");
+      const bound = (await state()).calls.filter(
+        (c) =>
+          c.command === "gitlab_work_items" &&
+          c.args.section === "mine" &&
+          c.args.status === "open",
+      ).length;
+      assert.equal(bound, beforeRefresh + 1);
+      assert.ok(
+        await evaluate(
+          `performance.timeOrigin===${identity.timeOrigin} && ${filter}===window.fixtureOldInput && ${filter}.value==="Alpha" && ${row(A)}===window.fixtureOldRow && ${row(A)}.innerText.includes("Alpha review 42") && !${row(A)}.innerText.includes("refreshed")`,
+        ),
+      );
+      await event("fixture-release-work-refresh", null);
+      await until(async () => {
+        await send("Emulation.setVirtualTimePolicy", {
+          policy: "advance",
+          budget: 250,
+        });
+        return evaluate(
+          `${row(A)}?.innerText.includes("Alpha review 42 refreshed")`,
+        );
+      }, "new row shown after release");
+      assert.ok(
+        await evaluate(
+          `performance.timeOrigin===${identity.timeOrigin} && ${filter}===window.fixtureOldInput && ${filter}.value==="Alpha" && !${row(B)} && !${row(C)}`,
+        ),
+      );
+      assert.equal((await state()).violation, undefined);
+      evidence(
+        "GE-MY-007",
+        "actual-automatic-reconnect-refresh-retains-row-filter-and-document",
         variant,
       );
     }
