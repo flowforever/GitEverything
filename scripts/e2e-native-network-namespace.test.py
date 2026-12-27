@@ -72,6 +72,8 @@ class NetworkGuards(unittest.TestCase):
 
     def test_forge_command_only_and_exact_private_hosts_mount(self):
         self.assertEqual(m.approved_command("forge"),m.FORGE_COMMAND)
+        self.assertEqual(m.approved_command("forge-gui"),m.FORGE_GUI_COMMAND)
+        self.assertTrue(m.is_forge("forge-gui"));self.assertFalse(m.is_forge("diagnostics"))
         self.assertEqual(m.approved_command("diagnostics"),m.CHILD_COMMAND)
         inode=SimpleNamespace(st_mode=stat.S_IFREG|0o400,st_dev=10,st_ino=11)
         mount="12 2 0:2 /staged /etc/hosts ro - ext4 /dev/fixture rw"

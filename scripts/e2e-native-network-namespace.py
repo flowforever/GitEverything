@@ -28,6 +28,7 @@ FIXTURE_NAME = re.compile(r"^ge-native-[A-Za-z0-9._-]+$")
 SCENARIO = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 CHILD_COMMAND = ["/bin/bash","scripts/e2e-native-linux-display.sh"]
 FORGE_COMMAND = ["/bin/bash","scripts/e2e-native-forge-preflight-run.sh"]
+FORGE_GUI_COMMAND = ["/bin/bash","scripts/e2e-native-forge-gui-display.sh"]
 FORGE_HOSTS = b"127.0.0.1 localhost gitlab.e2e.test github.e2e.test\n::1 localhost\n"
 FORGE_PORT_PATH = pathlib.Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 FORGE_CHECKOUT_FILES = (
@@ -37,8 +38,12 @@ FORGE_CHECKOUT_FILES = (
 )
 
 
+def is_forge(scenario):
+    return scenario in ("forge","forge-gui")
+
+
 def approved_command(scenario):
-    return FORGE_COMMAND if scenario=="forge" else CHILD_COMMAND
+    return FORGE_COMMAND if scenario=="forge" else FORGE_GUI_COMMAND if scenario=="forge-gui" else CHILD_COMMAND
 
 
 def host_forge_state():
@@ -58,7 +63,7 @@ def configure_forge_namespace(plan):
     # This privileged helper is reachable only after actual independent
     # network + mount namespace and private propagation checks. Never alter
     # host trust store, DNS, route, or global privileged-port permissions.
-    require(plan["env"]["GE_NATIVE_SCENARIO"]=="forge" and plan["command"]==FORGE_COMMAND,"forge-only setup")
+    require(is_forge(plan["env"]["GE_NATIVE_SCENARIO"]) and plan["command"]==approved_command(plan["env"]["GE_NATIVE_SCENARIO"]),"forge-only setup")
     require(os.geteuid()==0,"forge setup requires temporary namespace root")
     require_namespace_separated(namespace(),plan["hostNetns"],namespace(os.getppid()))
     require_namespace_separated(namespace(kind="mnt"),plan["hostMountns"],namespace(os.getppid(),"mnt"),"mnt")
@@ -353,7 +358,7 @@ def run_inner(plan):
                        env=MIN_ENV,check=True,timeout=10)
         remounted=True
     before=checked_network(ip)
-    if plan["env"]["GE_NATIVE_SCENARIO"]=="forge":
+    if is_forge(plan["env"]["GE_NATIVE_SCENARIO"]):
         plan["forgeIsolation"]=configure_forge_namespace(plan)
         require(before==checked_network(ip),"forge setup changed network routes")
     plan.update(netns=current,mountns=current_mount,sysfsRemountedPrivate=remounted,networkBefore=before)
@@ -388,7 +393,7 @@ def run_unprivileged(plan):
            "freshGhConfig":True,"freshGlabConfig":True,"loopbackOnly":True,
            "noNonLoopbackRoutes":True,"defaultRoute":False,"networkBefore":before,
            "result":"running"}
-    if env["GE_NATIVE_SCENARIO"]=="forge":
+    if is_forge(env["GE_NATIVE_SCENARIO"]):
         verify_forge_host_mount(pathlib.Path("/proc/self/mountinfo").read_text(),(fixture/"forge-hosts").lstat(),pathlib.Path("/etc/hosts").lstat())
         require(pathlib.Path("/etc/hosts").read_bytes()==FORGE_HOSTS,"private hosts changed after privilege drop")
         require(int(FORGE_PORT_PATH.read_text().strip())==plan["forgeIsolation"]["unprivilegedPortStartAfter"],"namespace port threshold changed")
@@ -452,8 +457,10 @@ def outer(argv):
     source=subprocess.check_output([git,"-C",str(workspace),"rev-parse","HEAD"],env=safe_git_env,text=True).strip()
     require(source==os.environ["GITHUB_SHA"],"wrong actual source checkout")
     files=["scripts/e2e-native-network-namespace.py",expected_command[1]]
-    if os.environ.get("GE_NATIVE_SCENARIO")=="forge":
+    if is_forge(os.environ.get("GE_NATIVE_SCENARIO")):
         files=list(dict.fromkeys([*files,*FORGE_CHECKOUT_FILES]))
+        if os.environ.get("GE_NATIVE_SCENARIO")=="forge-gui":
+            files.extend(["scripts/e2e-native-forge-gui.mjs","scripts/e2e-native-forge-gui-display.sh"])
     subprocess.run([git,"-C",str(workspace),"ls-files","--error-unmatch","--",*files],
                    env=safe_git_env,check=True,stdout=subprocess.DEVNULL)
     subprocess.run([git,"-C",str(workspace),"diff","--quiet","HEAD","--",*files],
@@ -478,7 +485,7 @@ def outer(argv):
     for name in ("gh-config","glab-config","tmp"):
         (fixture/name).mkdir(mode=0o700)
     host_before=None
-    if env["GE_NATIVE_SCENARIO"]=="forge":
+    if is_forge(env["GE_NATIVE_SCENARIO"]):
         host_before=host_forge_state()
         staged=fixture/"forge-hosts"
         with staged.open("xb") as file:

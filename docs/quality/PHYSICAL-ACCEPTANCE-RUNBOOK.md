@@ -5,6 +5,8 @@
 不降低完整 E2E / Refactor 准入条件。没有真实设备、独立测试账户、
 实际操作人或可审核证据时，登记 blocked/partial，不得写 passed。
 
+> Mac ARM / Windows x64 操作人先阅读 [快速执行与证据校验](PHYSICAL-OPERATOR-QUICKSTART.md)。Helper 不产生 physical pass。
+
 ## 1. 固定版本、设备、隐私
 
 本轮只验收已发布的 GitEverything **0.15.111**：
@@ -185,7 +187,7 @@ from the verified installation and fixture manifest before running:
 
 ```bash
 # The operator substitutes the verified disposable paths, never a real home.
-APP="/Applications/GitEverything.app/Contents/MacOS/gitdesktop"
+APP="/Applications/GitEverything.app/Contents/MacOS/gitdesktop-flowforever"
 ROOT="/exact/giteverything-physical-..."
 # Create a real completed edit for Beta Recent.
 "$APP" agent-progress codex giteverything-agent-progress-v1 < "$ROOT/hook-input/recent-pre.json"

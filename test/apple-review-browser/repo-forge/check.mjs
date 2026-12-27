@@ -368,6 +368,41 @@ try {
   );
   // Return via real repository tab, then open Issues from its pinned toolbar.
   const repoTab = `[...document.querySelectorAll('[role="tab"]')].find(t=>t.innerText.includes("orbit-ui")&&!t.closest("#work-mr-panel"))`;
+  const repoMrId = JSON.stringify(["git.example.test", "team/orbit-ui", 300]);
+  const exactRepoMrTab = () =>
+    evaluate(
+      `({tabs:[...document.querySelectorAll('[data-work-document][data-document-kind="mr"]')].map(e=>e.getAttribute("data-work-document")),active:document.querySelector('[data-work-tab][aria-selected="true"]')?.getAttribute("data-work-tab")})`,
+    );
+  const assertExactRepoMr = async () => {
+    await until(async () => {
+      const s = await exactRepoMrTab();
+      return (
+        s.active === repoMrId && s.tabs.length === 1 && s.tabs[0] === repoMrId
+      );
+    }, "exact host, full repository and iid as one active MR Tab");
+    assert.ok(
+      (await readTrace()).some(
+        (r) =>
+          r.command === "forge_pr_view" &&
+          r.args.repoPath === "/synthetic/orbit-ui/.worktrees/nav" &&
+          r.args.number === 300 &&
+          r.args.lens === "origin",
+      ),
+      "exact original checkout and iid",
+    );
+    await noRejected();
+    assert.equal((await writes()).length, 0);
+  };
+  await assertExactRepoMr();
+  await mouse(await hitElement(repoTab, "repository tab"));
+  await rowReady(300, "Unique late-page merge request");
+  await clickRow(300);
+  await assertExactRepoMr();
+  evidence(
+    "GE-MR-001",
+    "actual-repo-mr-list-late-page-exact-host-repo-iid-checkout-and-tab-dedup",
+    "light",
+  );
   await mouse(await hitElement(repoTab, "repository tab"));
   await mouse(
     await hitElement(

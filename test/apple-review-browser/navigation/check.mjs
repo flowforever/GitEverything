@@ -957,6 +957,49 @@ try {
     "cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab",
     "split/light/cross-repo",
   );
+  // Separate class member journey: the old/new declaration line and value differ.
+  // The actual Ctrl-click must resolve the identifier to its class declaration.
+  await send("Page.navigate", {
+    url: fixture + "?theme=light&scenario=member",
+  });
+  await until(
+    () =>
+      evaluate(
+        'document.body?.innerText.includes("Counter") && !!document.querySelector("td.diff-line-new-content")',
+      ),
+    "class member comparison",
+    30000,
+  );
+  for (const [side, line, revision, content] of [
+    ["old", 2, "Old side · bbbbbbbb", "  private value = 17;"],
+    ["new", 3, "New side · aaaaaaaa", "  private value = 97;"],
+  ]) {
+    const point = await definitionPoint(side, "value", "return this.value");
+    await ctrl("keyDown");
+    await mouse(point, 2);
+    await ctrl("keyUp");
+    await waitPreview(preview, "src/main.ts", line, revision, content);
+    const trace = await getTrace();
+    assertScope(trace);
+    assert.ok(
+      snapshots(trace).some(
+        (r) =>
+          r.command === "git_pr_snapshot_file" &&
+          r.args.headSha === (side === "old" ? "b" : "a").repeat(40) &&
+          r.args.filePath === "src/main.ts",
+      ),
+    );
+    await closePreview();
+  }
+  assert.deepEqual(
+    (await getTrace()).filter((r) => !allowedReads.has(r.command)),
+    [],
+  );
+  evidence(
+    "GE-DIF-011",
+    "old-new-this-member-exact-class-declaration",
+    "split/light/member",
+  );
   console.log("Exact MR source navigation on the production renderer passed");
 } catch (error) {
   console.error(error);

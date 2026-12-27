@@ -144,9 +144,9 @@ export function runBoundedCli(binary,args,{cwd,env,timeout=15000,maxBytes=2*1024
  });
 }
 
-export async function prepareNativeForgePreflight({pins,env=process.env}={}){
+export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest}={}){
  assert.equal(process.platform,'linux');assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(env.RUNNER_OS,'Linux');assert.equal(env.GITHUB_REPOSITORY,'flowforever/GitEverything');
- assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.equal(env.GE_NATIVE_SCENARIO,'forge');
+ assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(['forge','forge-gui'].includes(env.GE_NATIVE_SCENARIO));
  const root=realpathSync(env.GE_NATIVE_DIR),rootStat=lstatSync(root);
  assert.equal(root,env.GE_NATIVE_DIR);assert.equal(path.dirname(root),realpathSync(env.RUNNER_TEMP));assert.match(path.basename(root),/^ge-native-/);
  assert.ok(rootStat.uid===process.getuid()&&rootStat.isDirectory()&&(rootStat.mode&0o077)===0);
@@ -170,7 +170,7 @@ export async function prepareNativeForgePreflight({pins,env=process.env}={}){
  let f,caCreated=false;
  try{
   writeFileSync(caPath,cert.ca,{mode:0o600,flag:'wx'});caCreated=true;
-  f=await startForgeFixture({port:443,tls:cert.tls});
+  f=await startForgeFixture({port:443,tls:cert.tls,observeRequest});
   await tlsProbe(cert.ca,GL,443);await tlsProbe(cert.ca,GH,443);
   const checks=[];
   for(const step of commandPlan()){

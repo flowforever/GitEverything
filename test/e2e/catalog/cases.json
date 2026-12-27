@@ -1530,7 +1530,8 @@
         "src/test/review-mr-link-tabs.test.tsx",
         "src/test/browser-mr-handoff.test.tsx",
         "src/test/repo-identity-unmemoized.test.ts",
-        "test/e2e/mr-entry-browser/check.mjs"
+        "test/e2e/mr-entry-browser/check.mjs",
+        "test/apple-review-browser/repo-forge/check.mjs"
       ],
       "verified_results": [],
       "gaps": [

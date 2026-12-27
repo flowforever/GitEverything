@@ -67,7 +67,7 @@ def extract_tool(tool,pin,archive,target):
 def hosted_guard(env):
     require(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted"
             and env.get("RUNNER_OS")=="Linux" and env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything"
-            and env.get("GE_NATIVE_SCENARIO")=="forge","not exact disposable hosted Forge job")
+            and env.get("GE_NATIVE_SCENARIO") in ("forge","forge-gui"),"not exact disposable hosted Forge job")
     require(platform.machine()=="x86_64" and os.getuid()>0,"only unprivileged amd64 hosted caller")
     require(pathlib.Path(env["GITHUB_WORKSPACE"]).resolve(strict=True)==ROOT,"wrong checkout")
     return pathlib.Path(env["RUNNER_TEMP"]).resolve(strict=True)

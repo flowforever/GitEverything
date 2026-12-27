@@ -32,6 +32,34 @@ class AdmissionAudit(unittest.TestCase):
         with self.assertRaises(AssertionError):
             m.validate_archive(r,data+b"fake")
 
+    def test_ai_quickrun_contract_requires_raw_exact_titles_and_no_duplicate(self):
+        env={"caseId":"GE-AI-001","level":"contract","platform":"linux"}
+        expected=m.contract_policy(env)
+        self.assertEqual(len(expected),4)
+        self.assertIsNone(m.contract_policy(dict(env,caseId="GE-AG-005")))
+        self.assertIsNone(m.contract_policy(dict(env,platform="windows")))
+        assertions=[{"title": title,"status":"passed","fullName":"review Quick Run "+title} for path,title in sorted(expected)]
+        file_path="/runner/work/repo/src/test/review-quick-run.test.tsx"
+        def validate(rows, filename=file_path):
+            raw=json.dumps({"numTotalTests":4,"numPassedTests":4,"numFailedTests":0,"numPendingTests":0,
+                "testResults":[{"name":filename,"assertionResults":rows}]}).encode()
+            report=json.dumps({"reportSha256":hashlib.sha256(raw).hexdigest()}).encode()
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("contract-case-evidence.json",report)
+                z.writestr("vitest-report.json",raw)
+            data=buf.getvalue()
+            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()}, data)
+        validate(assertions)
+        for bad in (assertions[:-1], assertions+[assertions[0]],
+                [dict(assertions[0],status="skipped")]+assertions[1:],
+                [dict(assertions[0],title="fake")]+assertions[1:]):
+            with self.assertRaises(AssertionError):
+                validate(bad)
+        with self.assertRaises(AssertionError):
+            validate(assertions,file_path+".wrong")
+
     def test_markdown_admission_requires_actual_unique_raw_log_and_exact_suite(self):
         suite = {"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed", "steps":[{"name":"preferences","conclusion":"passed"}]}
         report = b'{"actual":"renderer"}\n'
@@ -89,6 +117,48 @@ class AdmissionAudit(unittest.TestCase):
             validate({"preferences":logs["diff-caret"],"diff-caret":logs["preferences"]},suite)
         with self.assertRaises(AssertionError):
             validate(logs,{**suite,"steps":[{"name":"preferences","conclusion":"passed"},{"name":"diff-caret","conclusion":"failed"}]})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceRun":"124"})
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"sourceSha":"d"*40})
+
+    def test_diff_semantic_admission_needs_exact_canonical_raw_suite_with_every_marker(self):
+        env={"caseId":"GE-DIF-011","level":"renderer-e2e","platform":"linux","runId":123,
+             "testedSourceSha":"b"*40,"testedTree":"c"*40}
+        self.assertIsNotNone(m.contract_policy({**env,"level":"contract"}))
+        self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
+        self.assertIsNone(m.renderer_policy({**env,"level":"native"}))
+        self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-011/renderer-e2e-linux-123.json"))
+        policy=m.renderer_policy(env)
+        self.assertEqual({k:len(v) for k,v in policy.items()},{"navigation":6})
+        suite={"sourceSha":"b"*40,"sourceTree":"c"*40,"sourceRun":"123","conclusion":"passed",
+               "steps":[{"name":name,"conclusion":"passed"} for name in policy]}
+        report=b'{"synthetic":"unit fixture, no admission"}'
+        logs={name:["GE_RENDERER_CHECK "+json.dumps({"id":cid,"check":check,"variant":variant})
+                    for cid,check,variant in sorted(rows)] for name,rows in policy.items()}
+        def validate(actual_logs, actual_suite):
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("renderer-case-evidence.json",report)
+                z.writestr("browser-suite-result.json",json.dumps(actual_suite))
+                for name,lines in actual_logs.items():
+                    z.writestr(name+".log","\n".join(lines))
+            data=buf.getvalue()
+            m.validate_archive({**env,"artifactSha256":hashlib.sha256(data).hexdigest(),
+                "reportSha256":hashlib.sha256(report).hexdigest(),"reportText":report.decode()},data)
+        validate(logs,suite)
+        for name,rows in logs.items():
+            for index in range(len(rows)):
+                with self.assertRaises(AssertionError):
+                    validate({**logs,name:rows[:index]+rows[index+1:]},suite)
+            with self.assertRaises(AssertionError):
+                validate({**logs,name:rows+[rows[0]]},suite)
+            with self.assertRaises(AssertionError):
+                validate({k:v for k,v in logs.items() if k!=name},suite)
+        with self.assertRaises(AssertionError):
+            validate({"preferences":logs["navigation"]},suite)
+        with self.assertRaises(AssertionError):
+            validate(logs,{**suite,"steps":[{"name":"navigation","conclusion":"failed"}]})
         with self.assertRaises(AssertionError):
             validate(logs,{**suite,"sourceRun":"124"})
         with self.assertRaises(AssertionError):
@@ -493,7 +563,10 @@ class AdmissionAudit(unittest.TestCase):
 
 
     def test_work_renderer_admission_requires_all_cases_and_suites_in_actual_raw_archive(self):
-        for case, required in m.WORK_RENDERER_POLICY.items():
+        required_by_case = {**m.WORK_RENDERER_POLICY, "GE-MR-001": m.renderer_policy({"caseId":"GE-MR-001","level":"renderer-e2e","platform":"linux"})}
+        self.assertIsNotNone(required_by_case["GE-MR-001"])
+        self.assertIsNone(m.contract_policy({"caseId":"GE-MR-001","level":"contract","platform":"linux"}))
+        for case, required in required_by_case.items():
             logs={suite:["GE_RENDERER_CHECK "+json.dumps({"id":i,"check":c,"variant":v}) for i,c,v in sorted(rows)] for suite,rows in required.items()}
             suite={"sourceSha":"a"*40,"sourceTree":"b"*40,"sourceRun":"31","conclusion":"passed","steps":[{"name":n,"conclusion":"passed"} for n in logs]}
             def validate(ls,summary):

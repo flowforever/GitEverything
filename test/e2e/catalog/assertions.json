@@ -343,6 +343,18 @@
         {
           "path": "src/test/review-quick-run.test.tsx",
           "title": "runs only a deliberately selected discovered skill; suggestions are local/editable"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "shows exact discovered Skill source and restores source-qualified recent one-click order after remount"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "revalidates exact Skill name and source at pinned revision before one provider call and releases on refusal"
+        },
+        {
+          "path": "src/test/review-quick-run.test.tsx",
+          "title": "does not run an old recent Skill absent from discovery, or run before exact revision readiness"
         }
       ]
     },

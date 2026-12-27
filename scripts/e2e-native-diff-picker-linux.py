@@ -105,6 +105,18 @@ def breadcrumb_crop(bounds):
     return fraction_crop(bounds, (.14, 0, .88, .085))
 
 
+def breadcrumb_label_crops(bounds):
+    # GTK path buttons have different background shades and icon/arrow
+    # separators. In the seventh real #351 screenshot the broad crop
+    # merged the house icon into '@tome' and missed the selected child.
+    # These strips isolate only the SAME top location bar; frame and
+    # client-origin geometry differ by the native titlebar height.
+    return (
+        fraction_crop(bounds, (.174, .033, .334, .067)),
+        fraction_crop(bounds, (.174, .008, .334, .042)),
+    )
+
+
 def parse_words(tsv):
     words = []
     for row in csv.DictReader(io.StringIO(tsv), delimiter="\t"):
@@ -184,13 +196,15 @@ def diff_breadcrumb_confirmed(words, crop):
     return breadcrumb_confirmed(words, crop, "DiffFixture")
 
 
-def crop_ocr(screenshot, crop, derivative):
+def crop_ocr(screenshot, crop, derivative, contrast=False):
     # Avoid OCR across both the dialog and the underlying application. The
     # untouched root screenshot is saved as evidence; this crop is diagnostic
     # only, used to read the exact visible controls at small GTK font sizes.
     subprocess.run(["convert", screenshot,
                     "-crop", f"{crop.width}x{crop.height}+{crop.x}+{crop.y}",
-                    "+repage", "-resize", f"{crop.scale * 100}%", derivative],
+                    "+repage", "-resize", f"{crop.scale * 100}%",
+                    *(["-colorspace", "gray", "-contrast-stretch", "1%x1%"] if contrast else []),
+                    derivative],
                    check=True, timeout=10)
     result = subprocess.run(["tesseract", derivative, "stdout", "--psm", "11", "tsv"],
                             check=True, capture_output=True, text=True, timeout=15)
@@ -218,6 +232,33 @@ def read_cropped(window, out, name, crop_fn, probe, bounded_full_retry=False):
     if not answer and bounded_full_retry:
         words, same_bounds = full_ocr_in_crop(screenshot, crop)
         answer = probe(words, same_bounds)
+    return answer if geometry(window) == bounds else None
+
+
+def read_breadcrumb_screenshot(screenshot, bounds, out):
+    # Require the same exact words, confidence and geometry; never accept
+    # visual resemblance, fuzzy OCR, an isolated child or file-list text.
+    crop = breadcrumb_crop(bounds)
+    derivative = os.path.join(out, "native-diff-picker-breadcrumb-ocr-crop.png")
+    if diff_breadcrumb_confirmed(crop_ocr(screenshot, crop, derivative), crop):
+        return True
+    words, same_bounds = full_ocr_in_crop(screenshot, crop)
+    if diff_breadcrumb_confirmed(words, same_bounds):
+        return True
+    for index, strip in enumerate(breadcrumb_label_crops(bounds)):
+        derivative = os.path.join(out, f"native-diff-picker-breadcrumb-strip-{index}.png")
+        if diff_breadcrumb_confirmed(
+                crop_ocr(screenshot, strip, derivative, contrast=True), strip):
+            return True
+    return False
+
+
+def read_breadcrumb(window, out):
+    bounds = geometry(window)
+    screenshot = capture(out, "breadcrumb")
+    if geometry(window) != bounds:
+        return None
+    answer = read_breadcrumb_screenshot(screenshot, bounds, out)
     return answer if geometry(window) == bounds else None
 
 
@@ -267,7 +308,7 @@ def main():
         window = wait(picker_window, "unique GTK Open repository picker")
         home = lambda: read_cropped(window, out, "home", home_sidebar_crop, sidebar_home_point)
         rows = lambda: read_cropped(window, out, "checkout", home_rows_crop, diff_home_row_point, bounded_full_retry=True)
-        breadcrumb = lambda: read_cropped(window, out, "breadcrumb", breadcrumb_crop, diff_breadcrumb_confirmed, bounded_full_retry=True)
+        breadcrumb = lambda: read_breadcrumb(window, out)
         stable_click(window, "Home sidebar", home)
         stable_click(window, "DiffFixture sibling row", rows, clicks=2)
         wait(breadcrumb, "exact Home / DiffFixture native breadcrumb")

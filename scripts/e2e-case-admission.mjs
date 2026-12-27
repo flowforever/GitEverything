@@ -20,7 +20,9 @@ import {
 } from "./e2e-git-layer-policy.mjs";
 
 import {
+  AI_INTEGRATION_CONTRACT_POLICIES,
   AI_INTEGRATION_RENDERER_POLICIES,
+  verifyAiIntegrationContractCase,
   verifyAiIntegrationRendererCase,
 } from "./e2e-ai-integration-layer-policy.mjs";
 
@@ -40,6 +42,11 @@ import {
   verifyAppLayerContractCase,
   verifyAppLayerRendererCase,
 } from "./e2e-app-layer-policy.mjs";
+
+import {
+  MR_ENTRY_RENDERER_POLICIES,
+  verifyMrEntryRendererCase,
+} from "./e2e-mr-entry-layer-policy.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -788,6 +795,10 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.level === "contract" &&
     Object.hasOwn(WORK_CONTRACT_POLICIES, c.id);
 
+  const mrEntryRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(MR_ENTRY_RENDERER_POLICIES, c.id);
   const appLayerRenderer =
     result.platform === "linux" &&
     result.level === "renderer-e2e" &&
@@ -808,6 +819,10 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.platform === "linux" &&
     result.level === "renderer-e2e" &&
     Object.hasOwn(AI_INTEGRATION_RENDERER_POLICIES, c.id);
+  const aiIntegrationContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(AI_INTEGRATION_CONTRACT_POLICIES, c.id);
   const gitLayerRenderer =
     result.platform === "linux" &&
     result.level === "renderer-e2e" &&
@@ -903,11 +918,13 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   assert.ok(
     workRenderer ||
       workContract ||
+      mrEntryRenderer ||
       appLayerRenderer ||
       appLayerContract ||
       diffLayerContract ||
       diffLayerRenderer ||
       aiIntegrationRenderer ||
+      aiIntegrationContract ||
       gitLayerRenderer ||
       gitLayerContract ||
       nativeGit ||
@@ -943,7 +960,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.evidence_file,
     nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-002|GE-MY-003|GE-MY-006|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-002|GE-GIT-005|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-008|GE-DIF-011|GE-DIF-013|GE-APP-001|GE-APP-002|GE-APP-003)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1028,11 +1045,13 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
     else verifyWorkContractCase(report, result.platform, c.id);
     if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
-  } else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
+  } else if (mrEntryRenderer) verifyMrEntryRendererCase(report, result.platform, c.id);
+  else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
   else if (appLayerContract) verifyAppLayerContractCase(report, result.platform, c.id);
   else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);
   else if (diffLayerRenderer) verifyDiffRendererCase(report, result.platform, c.id);
   else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
+  else if (aiIntegrationContract) verifyAiIntegrationContractCase(report, result.platform, c.id);
   else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
   else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
   else if (nativeGit) verifyNativeGitCase(report, result.platform);

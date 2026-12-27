@@ -6,11 +6,46 @@
 import assert from "node:assert/strict";
 
 const id = "GE-DIF-008";
-const rows = (suite, checks, variants) =>
+const rows = (suite, checks, variants, caseId = id) =>
   checks.flatMap((check) =>
-    variants.map((variant) => ({ id, suite, check, variant })),
+    variants.map((variant) => ({ id: caseId, suite, check, variant })),
   );
+// Exact symbol and immutable location assertions, including class members,
+// tracked workspace alias/re-export, duplicate workspace refusal and Ctrl release.
+const semantic = "GE-DIF-011";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  [semantic]: Object.freeze([
+    ...rows(
+      "navigation",
+      [
+        "exact-token-ctrl-hover-no-snapshot-read-release",
+        "old-new-same-file-local-symbol-exact-immutable-line",
+      ],
+      ["split/light"],
+      semantic,
+    ),
+    ...rows(
+      "navigation",
+      [
+        "unbuilt-monorepo-workspace-export-base-peek-and-head-source",
+        "tracked-nested-tsconfig-alias-and-reexport-head-source",
+      ],
+      ["split/light/workspace"],
+      semantic,
+    ),
+    ...rows(
+      "navigation",
+      ["duplicate-workspace-package-refuses-arbitrary-or-external-source"],
+      ["split/light/duplicate-workspace"],
+      semantic,
+    ),
+    ...rows(
+      "navigation",
+      ["old-new-this-member-exact-class-declaration"],
+      ["split/light/member"],
+      semantic,
+    ),
+  ]),
   [id]: Object.freeze([
     ...rows(
       "preferences",

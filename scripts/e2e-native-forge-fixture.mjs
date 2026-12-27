@@ -68,7 +68,7 @@ function positive(value, max) {
   return Number.isSafeInteger(n)&&n>=1&&n<=max ? n:null;
 }
 
-export async function startForgeFixture({port=0, tls, viewer='fixture-user', fail=[]}={}) {
+export async function startForgeFixture({port=0, tls, viewer='fixture-user', fail=[], observeRequest}={}) {
   if (port !== 0 && port !== 443) throw new Error('Fixture port must be ephemeral or standard HTTPS');
   if (port === 443 && !tls) throw new Error('Standard port requires supplied trusted fixture TLS material');
   if (!['fixture-user','fixture-next'].includes(viewer)) throw new Error('Synthetic viewers only');
@@ -83,7 +83,11 @@ export async function startForgeFixture({port=0, tls, viewer='fixture-user', fai
     if(!req.url?.startsWith('/') || req.url.startsWith('//')) return error(res,400,'Origin-form path required');
     const url=new URL(req.url,'https://'+host);
     const path=url.pathname;
-    journal.push({host,method:req.method,path}); // never record headers, token or body
+    const row={host,method:req.method,path}; // never record headers, token or body
+    journal.push(row);
+    // Optional test-only synchronous process attribution while the genuine
+    // CLI is waiting for its response; do not change transport or payload.
+    if(observeRequest) observeRequest({...row});
     if(failures.has(host+path)) return error(res,503,'Synthetic provider outage');
     if(req.method==='GET' && path===(host===GL?'/api/v4/user':'/api/v3/user')) return json(res,200,person(viewer));
     if(host===GL && req.method==='GET') {

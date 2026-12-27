@@ -51,8 +51,10 @@ class AiIntegrationPolicy(unittest.TestCase):
         }
         self.assertEqual(set(js["renderer"]), expected_ids)
         self.assertEqual(set(AI_INTEGRATION_RENDERER_POLICIES), expected_ids)
-        self.assertEqual(dict(AI_INTEGRATION_CONTRACT_POLICIES), js["contract"])
-        self.assertEqual(js["contract"], {})
+        self.assertEqual(set(AI_INTEGRATION_CONTRACT_POLICIES), {"GE-AI-001"})
+        self.assertEqual(set(js["contract"]), {"GE-AI-001"})
+        for case, rows in js["contract"].items():
+            self.assertEqual(frozenset(tuple(row) for row in rows), AI_INTEGRATION_CONTRACT_POLICIES[case])
         for case, rows in js["renderer"].items():
             flattened = [(suite, *row) for suite, suite_rows in
                          AI_INTEGRATION_RENDERER_POLICIES[case].items()
@@ -62,6 +64,14 @@ class AiIntegrationPolicy(unittest.TestCase):
             ])
         self.assertEqual(sum(len(rows) for suites in AI_INTEGRATION_RENDERER_POLICIES.values()
                              for rows in suites.values()), 31)
+
+    def test_contract_scope_and_exact_names(self):
+        policy = module.ai_integration_contract_policy
+        env = {"caseId":"GE-AI-001","level":"contract","platform":"linux"}
+        self.assertEqual(policy(env), AI_INTEGRATION_CONTRACT_POLICIES["GE-AI-001"])
+        self.assertEqual(len(policy(env)),4)
+        for bad in (dict(env, platform="windows"),dict(env, level="native"),dict(env,caseId="GE-AG-005"),dict(env,caseId="GE-AI-003")):
+            self.assertIsNone(policy(bad))
 
     def test_exact_raw_log_markers_are_mandatory_for_every_policy(self):
         for case, suites in AI_INTEGRATION_RENDERER_POLICIES.items():

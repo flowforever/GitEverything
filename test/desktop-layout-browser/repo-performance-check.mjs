@@ -16,12 +16,15 @@ import {
   metricMap,
 } from "../../scripts/e2e-performance-metrics.mjs";
 
+import { stopOwnedBrowser } from "./owned-browser-cleanup.mjs";
+
 const scratch = await mkdtemp(path.join(os.tmpdir(), "ge-repo-performance-"));
 const savedDist = process.env.GE_REPO_PERF_FIXTURE_DIST;
 const dist = savedDist ? path.resolve(savedDist) : path.join(scratch, "dist");
 let server;
 let chrome;
 let socket;
+const completedVariants = [];
 
 async function until(fn, what, timeout = 20000) {
   const deadline = Date.now() + timeout;
@@ -86,6 +89,8 @@ try {
       "--headless",
       "--no-sandbox",
       "--no-zygote",
+      "--disable-breakpad",
+      "--disable-crash-reporter",
       "--disable-gpu",
       "--disable-dev-shm-usage",
       "--no-proxy-server",
@@ -93,7 +98,7 @@ try {
       `--user-data-dir=${path.join(scratch, "profile")}`,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { detached: true, stdio: ["ignore", "ignore", "pipe"] },
   );
   let browserError;
   let stderr = "";
@@ -438,26 +443,31 @@ try {
     ]) {
       assert.equal(result.statistics[name].count, 5);
     }
-    console.log(
-      "GE_RENDERER_CHECK " +
-        JSON.stringify({
-          id: "GE-PERF-001",
-          check:
-            "actual-renderer-120-repository-search-navigation-p50-p95-workload",
-          variant,
-        }),
-    );
+    completedVariants.push(variant);
   }
 } finally {
   socket?.close();
-  if (chrome && chrome.exitCode === null) {
-    chrome.kill();
-    await Promise.race([
-      new Promise((resolve) => chrome.once("exit", resolve)),
-      delay(1500),
-    ]);
+  try {
+    await stopOwnedBrowser(chrome);
+  } finally {
+    server?.closeAllConnections();
+    await new Promise((resolve) =>
+      server ? server.close(resolve) : resolve(),
+    );
   }
-  server?.closeAllConnections();
-  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+  // Only this invocation's mkdtemp path is removed. If shutdown or deletion
+  // fails, propagate the error and leave the fixture for diagnosis.
   await rm(scratch, { recursive: true, force: true });
+}
+// No successful marker until all assertions and owned-process cleanup pass.
+for (const variant of completedVariants) {
+  console.log(
+    "GE_RENDERER_CHECK " +
+      JSON.stringify({
+        id: "GE-PERF-001",
+        check:
+          "actual-renderer-120-repository-search-navigation-p50-p95-workload",
+        variant,
+      }),
+  );
 }

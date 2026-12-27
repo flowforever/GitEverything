@@ -85,6 +85,54 @@ class NativeDiffPickerTest(unittest.TestCase):
         self.assertIsNone(p.exact_word([word("Home",-1,20)],"Home",crop))
         self.assertIsNone(p.exact_word([word("Home",crop.width*crop.scale-1,20)],"Home",crop))
 
+    def test_breadcrumb_label_strips_do_not_include_name_rows_or_sidebar(self):
+        for bounds in BOUNDS:
+            broad = p.breadcrumb_crop(bounds)
+            for strip in p.breadcrumb_label_crops(bounds):
+                self.assertGreaterEqual(strip.x, broad.x)
+                self.assertGreaterEqual(strip.y, broad.y)
+                self.assertLessEqual(strip.x + strip.width, broad.x + broad.width)
+                self.assertLessEqual(strip.y + strip.height, broad.y + broad.height)
+                self.assertLess(strip.height, broad.height)
+                self.assertFalse(p.diff_breadcrumb_confirmed([
+                    word("home", 20, 10), word("DiffFixture", 100, strip.height * 2 + 1)
+                ], strip))
+
+    @unittest.skipUnless(os.environ.get("GE_NATIVE_DIFF_PICKER_SEVENTH_SCREENSHOT_DIR"),
+                         "optional exact seventh artifact screenshot regression")
+    def test_actual_seventh_breadcrumb_correct_and_wrong_directory_refused(self):
+        raw=Path(os.environ["GE_NATIVE_DIFF_PICKER_SEVENTH_SCREENSHOT_DIR"])
+        with tempfile.TemporaryDirectory() as temp:
+            derivative=str(Path(temp)/"ocr.png")
+            for bounds in BOUNDS:
+                accepted=str(raw/"native-diff-picker-breadcrumb.png")
+                # Prove the previous actual broad OCR paths stayed red.
+                crop=p.breadcrumb_crop(bounds)
+                # The client-origin geometry reproduces the failed hosted
+                # broad crop; frame geometry happens to be recognized.
+                prior=p.diff_breadcrumb_confirmed(
+                    p.crop_ocr(accepted,crop,derivative),crop)
+                if bounds == BOUNDS[1]:
+                    self.assertFalse(prior)
+                words,bounded=p.full_ocr_in_crop(accepted,crop)
+                self.assertFalse(p.diff_breadcrumb_confirmed(words,bounded))
+                # Exact genuine screenshot: home / DiffFixture, both words
+                # faithfully recognized in a bounded contrast-enhanced strip.
+                exact = [p.diff_breadcrumb_confirmed(
+                    p.crop_ocr(accepted, strip, derivative, contrast=True), strip)
+                    for strip in p.breadcrumb_label_crops(bounds)]
+                self.assertEqual(exact,[True,False] if bounds==BOUNDS[0] else [False,True])
+                self.assertTrue(p.read_breadcrumb_screenshot(accepted,bounds,temp))
+                self.assertTrue(p.read_breadcrumb_screenshot(
+                    str(raw/"native-diff-picker-failure.png"),bounds,temp))
+                # Same exact actual dialog before directory selection or in
+                # the other checkout cannot be accepted by the new path.
+                for name in ("native-diff-picker-home.png",
+                             "native-diff-picker-checkout.png",
+                             "native-picker-breadcrumb.png"):
+                    self.assertFalse(p.read_breadcrumb_screenshot(str(raw/name),bounds,temp),
+                                     f"wrong actual directory {name}, {bounds}")
+
     @unittest.skipUnless(os.environ.get("GE_NATIVE_DIFF_PICKER_SCREENSHOT_DIR"),
                          "optional exact artifact screenshot regression")
     def test_actual_failed_and_successful_sibling_screenshots(self):

@@ -88,8 +88,10 @@ else
   # Expanded jobs must execute the display/app only after the separate
   # namespace wrapper has verified loopback-only network and scrubbed auth.
   # The wrapper is intentionally not optional or replaced by an env flag.
+  command=scripts/e2e-native-linux-display.sh
+  if test "${GE_NATIVE_SCENARIO}" = forge-gui; then command=scripts/e2e-native-forge-gui-display.sh; fi
   python3 -B scripts/e2e-native-network-namespace.py \
     --path-entry "$(dirname "$(readlink -f "$(command -v node)")")" \
     --path-entry "$(dirname "$(readlink -f "$(command -v tauri-driver)")")" \
-    -- /bin/bash scripts/e2e-native-linux-display.sh
+    -- /bin/bash "$command"
 fi

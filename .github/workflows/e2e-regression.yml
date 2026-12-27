@@ -287,7 +287,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create]
+        scenario: [preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure]
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     runs-on: ubuntu-24.04
@@ -317,7 +317,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify supplemental native fixture guards
         run: |
-          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs
+          node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs
           python3 -B scripts/e2e-native-network-namespace.test.py
           python3 -B scripts/e2e-native-diff-picker-linux.test.py
       - name: Actual isolated Tauri supplemental scenario
@@ -369,6 +369,58 @@ jobs:
         if: always()
         with:
           name: e2e-forge-protocol-preflight-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          if-no-files-found: error
+          retention-days: 14
+  forge-gui-pilot:
+    # Genuine private hosted GUI/CLI read journey, no full Case admission.
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.repository == 'flowforever/GitEverything' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GE_NATIVE_SCENARIO: forge-gui
+    steps:
+      - name: Set isolated native Forge GUI evidence directory
+        run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-forge-gui-evidence" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Install exact native driver and fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux openssl dpkg curl git python3
+          cargo install tauri-driver --version 2.1.0 --locked
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact fixture and private namespace guards
+        run: |
+          python3 -B scripts/e2e-native-network-namespace.test.py
+          python3 -B scripts/e2e-native-forge-provision.test.py
+          node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui}.test.mjs
+      - name: Download and verify the exact official pinned tool packages
+        run: |
+          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
+          archive="$RUNNER_TEMP/ge-forge-cli-archives"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
+          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1%2E105%2E0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
+          python3 -B scripts/e2e-native-forge-provision.py
+      - name: Actual read-only My Work in isolated Tauri GUI after genuine CLI TLS preflight
+        run: bash scripts/e2e-native-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-forge-gui-pilot-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
@@ -573,7 +625,9 @@ jobs:
           python3 scripts/e2e-packaged-performance.test.py
           node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
+          # Last official CPython 3.12-compatible Intel Mac universal2 wheel.
+          # Newer releases removed Intel Mac wheels; no source-build fallback.
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1
           python -B scripts/e2e-packaged-signature-proof.test.py
           python -B scripts/e2e-packaged-signature-proof.py macos
       - name: Actual DMG copy, replacement and visible bundle window

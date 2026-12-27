@@ -70,6 +70,31 @@ def bounded_json(path):
     return offline.unique_json(raw), offline.sha(raw)
 
 
+def canonical_checkout_pin(root,relative,expected_sha,platform,limit):
+    """Read exact tracked Git blob; accept only literal or exact Windows CRLF checkout.
+    No strip, generic replacement of arbitrary CR, or trusting mutable checkout bytes.
+    """
+    require(relative in ("test/e2e/packaged/fork-updater-public-key.b64",
+                         "test/e2e/packaged/releases.json"),"unexpected pin path")
+    path=offline.regular(root/relative)
+    require(path.stat().st_size <= 2*limit,"oversized checkout pin")
+    canonical=subprocess.check_output(["git","cat-file","blob","HEAD:"+relative],cwd=root)
+    require(0<len(canonical)<=limit and offline.sha(canonical)==expected_sha,
+            "exact reviewed Git pin blob differs: "+relative)
+    require(b"\r" not in canonical and canonical.endswith(b"\n"),"noncanonical reviewed pin blob")
+    if relative.endswith(".b64"):
+        require(re.fullmatch(rb"[A-Za-z0-9+/]+={0,2}\n",canonical),"public key must be one canonical ASCII base64 line")
+        offline.parse_key(canonical,offline.FORK_KEY_SHA256)
+    raw=path.read_bytes()
+    if raw==canonical:
+        newline="exact-lf"
+    else:
+        require(platform=="windows" and raw==canonical.replace(b"\n",b"\r\n"),
+                "checkout pin differs beyond exact Windows CRLF conversion: "+relative)
+        newline="windows-crlf-exact"
+    return canonical,{"gitBlobSha256":expected_sha,"checkoutSha256":offline.sha(raw),"checkoutEncoding":newline}
+
+
 def check_download(report, platform, pins):
     require(report["platform"] == platform and len(report["releases"]) == 2, "wrong downloaded platform/release count")
     asset=offline.SLOTS[platform][0]
@@ -101,19 +126,19 @@ def check_source(identity, baseline, env, root):
 def verify_existing(platform, env, root=ROOT):
     assets,out=fixture_paths(platform,env)
     require(Path(env["GITHUB_WORKSPACE"]).resolve(strict=True) == root.resolve(strict=True),"wrong checkout")
-    pins_path=root/"test/e2e/packaged/releases.json"
     manifest_path=root/"docs/quality/baseline/manifest.json"
-    public=root/"test/e2e/packaged/fork-updater-public-key.b64"
-    key=offline.regular(public)
-    require(key.stat().st_size <= 8192 and offline.sha(key.read_bytes()) == PUBLIC_KEY_FILE_SHA256,
-            "exact observed fork public key file differs")
-    pins,pins_sha=bounded_json(pins_path)
+    public,key_proof=canonical_checkout_pin(root,"test/e2e/packaged/fork-updater-public-key.b64",
+                                               PUBLIC_KEY_FILE_SHA256,platform,8192)
+    raw_pins,pins_proof=canonical_checkout_pin(root,"test/e2e/packaged/releases.json",
+                                                offline.RELEASE_PINS_SHA256,platform,1024*1024)
+    pins=offline.unique_json(raw_pins)
+    pins_sha=offline.sha(raw_pins)
     baseline,_=bounded_json(manifest_path)
     download,download_sha=bounded_json(out/"download.json")
     identity,identity_sha=bounded_json(out/"source-identity.json")
     check_download(download,platform,pins)
     check_source(identity,baseline,env,root)
-    result=offline.verify_pair(assets,public,pins_path,manifest_path,[platform])
+    result=offline.verify_pair_bytes(assets,public,raw_pins,manifest_path,[platform])
     require(result["platformsVerified"] == [platform] and len(result["releases"]) == 2,"wrong actual signature result scope")
     for release in result["releases"]:
         require(len(release["assets"]) == 1 and release["assets"][0]["platform"] == platform
@@ -126,6 +151,7 @@ def verify_existing(platform, env, root=ROOT):
         "sourceSha":identity["sourceSha"],"sourceTree":identity["sourceTree"],"sourceIdentity":identity,
         "inputDownloadReportSha256":download_sha,"inputSourceIdentitySha256":identity_sha,
         "releasePinsSha256":pins_sha,"publicKeyFileSha256":PUBLIC_KEY_FILE_SHA256,
+        "canonicalCheckoutPins":{"releasePins":pins_proof,"publicKey":key_proof},
         "cryptographyVersion":cryptography.__version__,"opensslVersion":backend.openssl_version_text(),
         "installExecuted":False,"networkDownloaded":False}
 

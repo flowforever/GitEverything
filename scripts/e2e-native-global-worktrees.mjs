@@ -8,6 +8,7 @@ import {
   lstatSync,
   readFileSync,
   realpathSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -29,6 +30,14 @@ function exactNode(p, dir = true) {
   assert.ok(!st.isSymbolicLink());
   assert.equal(norm(realpathSync(p)), norm(path.resolve(p)));
 }
+// Product Last updated is the actual worktree index mtime, not HEAD commit
+// time. Read independent filesystem nanoseconds and truncate to epoch ms as
+// the native backend does. Both fixture index files must actually exist.
+export function fixtureActivityMs(gitDir) {
+  const indexPath = path.join(gitDir, "index");
+  exactNode(indexPath, false);
+  return Number(lstatSync(indexPath, { bigint: true }).mtimeNs / 1000000n);
+}
 function absent(p) {
   try {
     lstatSync(p);
@@ -39,7 +48,7 @@ function absent(p) {
   throw Error("Refusing existing fixture path " + p);
 }
 function gitAt(dir, args, env = process.env) {
-  const r = spawnSync("git", ["-C", dir, ...args], {
+  const r = spawnSync("git", ["--no-optional-locks", "-C", dir, ...args], {
     encoding: "utf8",
     timeout: 20000,
     env,
@@ -63,7 +72,7 @@ const git = (repo, ...args) => gitAt(repo, args);
 const gitSnapshot = (repo, proof) => ({
   head: git(repo, "rev-parse", "HEAD"),
   branch: git(repo, "branch", "--show-current"),
-  index: git(repo, "write-tree"),
+  headTree: git(repo, "rev-parse", "HEAD^{tree}"),
   entries: git(repo, "ls-files", "--stage"),
   statuses: git(repo, "status", "--porcelain"),
   refs: git(repo, "for-each-ref", "--format=%(refname) %(objectname)"),
@@ -84,12 +93,14 @@ export function seedNativeGlobalWorktrees({ root, repo }) {
       linked: path.join(root, "FixtureGlobalLinkedOriginal"),
       proof: "e2e-file.txt",
       date: "2020-01-01T12:00:00Z",
+      activityDate: "2023-01-01T12:00:00Z",
     },
     {
       repo: clone,
       linked: path.join(root, "FixtureGlobalLinkedClone"),
       proof: "native-clone-proof.txt",
       date: "2021-01-01T12:00:00Z",
+      activityDate: "2022-01-01T12:00:00Z",
     },
   ];
   const structure = () => {
@@ -182,7 +193,7 @@ export function seedNativeGlobalWorktrees({ root, repo }) {
     for (const key of [
       "head",
       "branch",
-      "index",
+      "headTree",
       "entries",
       "statuses",
       "config",
@@ -237,7 +248,25 @@ export function seedNativeGlobalWorktrees({ root, repo }) {
     validatePrimary(c);
     c.linkedBefore = gitSnapshot(c.linked, c.proof);
     c.gitDir = realpathSync(git(c.linked, "rev-parse", "--absolute-git-dir"));
+    assert.equal(
+      norm(path.dirname(c.gitDir)),
+      norm(path.join(c.repo, ".git", "worktrees")),
+    );
+    // Deliberately reverse activity vs HEAD ordering on these synthetic
+    // fixtures. This proves both UI sorts use committer time, not the Last
+    // updated timestamp. No tracked bytes, index entries or refs change.
+    const indexPath = path.join(c.gitDir, "index");
+    exactNode(indexPath, false);
+    const beforeIndex = readFileSync(indexPath);
+    const activity = new Date(c.activityDate);
+    utimesSync(indexPath, activity, activity);
+    c.activityMs = fixtureActivityMs(c.gitDir);
+    assert.equal(c.activityMs, activity.getTime());
+    assert.deepEqual(readFileSync(indexPath), beforeIndex);
   }
+  assert.ok(
+    cases[0].time < cases[1].time && cases[0].activityMs > cases[1].activityMs,
+  );
   const guard = () => {
     structure();
     assert.equal(
@@ -317,6 +346,42 @@ export function seedNativeGlobalWorktrees({ root, repo }) {
   return { cases, clone, guard, seedDirty, acceptRemoved };
 }
 
+// This validates the exact UI observation independently of the WebDriver
+// polling mechanics; root/order/HEAD and actual Last updated remain separate.
+export function matchesNativeGlobalRows(
+  state,
+  expected,
+  query,
+  sortValue,
+  expectedActivity,
+) {
+  return (
+    state?.visiblePages === 1 &&
+    state.visibleFields === 1 &&
+    state.value === query &&
+    state.sort === sortValue &&
+    JSON.stringify(state.paths?.map(norm)) ===
+      JSON.stringify(expected.map((c) => norm(c.linked))) &&
+    state.emptyMessage === (expected.length === 0) &&
+    typeof state.text === "string" &&
+    state.text.includes(
+      "Showing " +
+        expected.length +
+        " of " +
+        expected.length +
+        " linked worktrees",
+    ) &&
+    expected.every(
+      (c, i) =>
+        state.labels?.[i]?.includes(branch) &&
+        state.labels[i].includes(c.head.slice(0, 7)) &&
+        state.heads?.[i]?.includes(c.head) &&
+        Date.parse(state.dates?.[i]) === expectedActivity[i] &&
+        state.labels[i].includes(path.basename(c.repo)),
+    )
+  );
+}
+
 export async function testNativeGlobalWorktrees({
   api,
   dom,
@@ -374,31 +439,38 @@ export async function testNativeGlobalWorktrees({
       emptyMessage:page.innerText.includes("No matching worktrees."),text:page.innerText};`);
   const expectRows = async (expected, query, sortValue) => {
     let state;
+    const observations = [];
     await until(async () => {
       state = await globalSnapshot();
-      return (
-        state.visiblePages === 1 &&
-        state.visibleFields === 1 &&
-        state.value === query &&
-        state.sort === sortValue &&
-        JSON.stringify(state.paths?.map(norm)) ===
-          JSON.stringify(expected.map((c) => norm(c.linked))) &&
-        state.emptyMessage === (expected.length === 0) &&
-        state.text.includes(
-          "Showing " +
-            expected.length +
-            " of " +
-            expected.length +
-            " linked worktrees",
-        ) &&
-        expected.every(
-          (c, i) =>
-            state.labels[i].includes(branch) &&
-            state.labels[i].includes(c.head.slice(0, 7)) &&
-            state.heads[i].includes(c.head) &&
-            Date.parse(state.dates[i]) === c.time * 1000 &&
-            state.labels[i].includes(path.basename(c.repo)),
-        )
+      // Exact independent activity mtime for the rows that still exist.
+      const expectedActivity = expected.map((c) => fixtureActivityMs(c.gitDir));
+      const sample = {
+        state,
+        expected: expected.map((c, i) => ({
+          path: c.linked,
+          head: c.head,
+          headCommitMs: c.time * 1000,
+          activityMs: expectedActivity[i],
+        })),
+        query,
+        sortValue,
+      };
+      if (
+        !observations.length ||
+        JSON.stringify(observations.at(-1)) !== JSON.stringify(sample)
+      ) {
+        observations.push(sample);
+        writeFileSync(
+          path.join(out, "native-global-worktrees-latest-observations.json"),
+          JSON.stringify(observations, null, 2) + "\n",
+        );
+      }
+      return matchesNativeGlobalRows(
+        state,
+        expected,
+        query,
+        sortValue,
+        expectedActivity,
       );
     }, "exact global linked rows, owner, branch, HEAD, order and count");
     return state;
@@ -478,6 +550,10 @@ export async function testNativeGlobalWorktrees({
   await until(() => active(all), "global All Worktrees tab active");
   await click("css selector", 'button[aria-label="Refresh worktrees"]');
   const initial = await expectRows([newer, older], "", "newest");
+  assert.deepEqual(initial.dates.map(Date.parse), [
+    newer.activityMs,
+    older.activityMs,
+  ]);
   await shot("native-global-worktrees-newest.png");
   f.guard();
   // Real select keyboard, never change its DOM value or dispatch an event.
@@ -494,6 +570,10 @@ export async function testNativeGlobalWorktrees({
     kb("Return");
   } else await wd(sortId, "\uE015\uE007");
   const sorted = await expectRows([older, newer], "", "oldest");
+  assert.deepEqual(sorted.dates.map(Date.parse), [
+    older.activityMs,
+    newer.activityMs,
+  ]);
   await shot("native-global-worktrees-oldest.png");
   writeFileSync(
     path.join(out, "native-global-worktrees-orders.json"),
@@ -506,6 +586,7 @@ export async function testNativeGlobalWorktrees({
           linked: c.linked,
           head: c.head,
           time: c.time,
+          activityMs: c.activityMs,
         })),
       },
       null,

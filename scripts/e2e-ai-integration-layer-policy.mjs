@@ -116,15 +116,63 @@ export const AI_INTEGRATION_RENDERER_POLICIES = Object.freeze({
   ),
 });
 
-// The CURRENT contract registry lists narrower assertions, not complete
-// Case layers. No contract or native admission is allowed by this module.
+// Only complete Quick Run contract is admitted; other contract/native layers stay closed.
 // Missing scope: AI-003 original review-session opening; AI-005 general Repo
 // context; AG-001 real hooks/Claude integration; AG-002 lost/reordered/
 // disconnected events; AG-003 external original-session Review Comment;
 // AG-004 Main/SubAgent token accounting; AG-005 multiwindow/state convergence;
 // INT-003 scripts/research/automation; INT-004 artifact lifecycle breadth.
 // All of those retain their truthful partial-subcheck status.
-export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({});
+export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
+  "GE-AI-001": Object.freeze(
+    [
+      "runs only a deliberately selected discovered skill; suggestions are local/editable",
+      "shows exact discovered Skill source and restores source-qualified recent one-click order after remount",
+      "revalidates exact Skill name and source at pinned revision before one provider call and releases on refusal",
+      "does not run an old recent Skill absent from discovery, or run before exact revision readiness",
+    ].map((title) =>
+      Object.freeze(["src/test/review-quick-run.test.tsx", title]),
+    ),
+  ),
+});
+
+export function verifyAiIntegrationContractCase(report, platform, id) {
+  assert.equal(platform, "linux");
+  assert.equal(report.platform, platform);
+  assert.equal(report.profile, "all-contract");
+  assert.equal(report.outcome, "passed");
+  assert.equal(report.exitCode, 0);
+  assert.match(report.reportSha256, /^[a-f0-9]{64}$/);
+  assert.ok(
+    Object.hasOwn(AI_INTEGRATION_CONTRACT_POLICIES, id),
+    "No complete AI/integration contract policy",
+  );
+  const expected = AI_INTEGRATION_CONTRACT_POLICIES[id];
+  const tests = report.actualTests;
+  assert.ok(
+    Number.isSafeInteger(tests?.total) && tests.total >= expected.length,
+  );
+  assert.equal(tests.passed, tests.total);
+  assert.equal(tests.failed, 0);
+  assert.equal(tests.pending, 0);
+  const cases = report.cases.filter((c) => c.id === id);
+  assert.equal(cases.length, 1, "Missing/duplicate Case");
+  const c = cases[0];
+  assert.equal(c.level, "contract");
+  assert.equal(c.platform, platform);
+  assert.equal(c.result, "subchecks-passed");
+  assert.equal(c.coverage, "partial-subchecks");
+  assert.equal(c.assertions.length, expected.length);
+  for (const [path, title] of expected) {
+    const actual = c.assertions.filter(
+      (a) => a.path === path && a.title === title,
+    );
+    assert.equal(actual.length, 1, "Missing/duplicate contract " + title);
+    assert.equal(actual[0].status, "passed");
+    assert.ok(actual[0].fullName?.endsWith(title));
+  }
+  return true;
+}
 
 export function verifyAiIntegrationRendererCase(report, platform, id) {
   const expected = Object.hasOwn(AI_INTEGRATION_RENDERER_POLICIES, id)

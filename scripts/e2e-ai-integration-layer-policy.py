@@ -77,8 +77,20 @@ AI_INTEGRATION_RENDERER_POLICIES = MappingProxyType({
     ), ("chrome/light", "edge/dark"))}),
 })
 
-# No native or contract admissions; see the JS module's scope exclusions.
-AI_INTEGRATION_CONTRACT_POLICIES = MappingProxyType({})
+# Only complete Quick Run contract; no native admissions.
+AI_INTEGRATION_CONTRACT_POLICIES = MappingProxyType({
+    "GE-AI-001": frozenset(("src/test/review-quick-run.test.tsx", title) for title in (
+        "runs only a deliberately selected discovered skill; suggestions are local/editable",
+        "shows exact discovered Skill source and restores source-qualified recent one-click order after remount",
+        "revalidates exact Skill name and source at pinned revision before one provider call and releases on refusal",
+        "does not run an old recent Skill absent from discovery, or run before exact revision readiness",
+    )),
+})
+
+def ai_integration_contract_policy(env):
+    if env.get("level") != "contract" or env.get("platform") != "linux":
+        return None
+    return AI_INTEGRATION_CONTRACT_POLICIES.get(env.get("caseId"))
 
 
 def ai_integration_renderer_policy(env):

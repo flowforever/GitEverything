@@ -63,11 +63,15 @@ class Fixture:
         manifest=self.root/"docs/quality/baseline/manifest.json";manifest.parent.mkdir(parents=True)
         manifest.write_bytes(raw_json(dict(merged_sha=sha,tree=tree,release_sha=sha,release_tag="fork-v0.15.111",
                                             package_digests=self.pins["baseline"]["assets"])))
+        # Real LF Git blobs, independent of a synthetic checkout's line endings.
+        self.git("-c","core.autocrlf=false","add","test/e2e/packaged","docs/quality/baseline")
+        self.git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgsign=false","commit","-m","fixture pins")
+        tested_sha=self.git("rev-parse","HEAD");tested_tree=self.git("rev-parse","HEAD^{tree}")
         (self.out/"download.json").write_bytes(raw_json(dict(platform=platform,releases=downloaded)))
-        (self.out/"source-identity.json").write_bytes(raw_json(dict(sourceSha=sha,sourceTree=tree,baselineSha=sha,baselineTree=tree,
+        (self.out/"source-identity.json").write_bytes(raw_json(dict(sourceSha=tested_sha,sourceTree=tested_tree,baselineSha=sha,baselineTree=tree,
             checkedBase=sha,sourceRelation="exact-product-test-only-delta",productEquivalent=True,nonTestChanges=[])))
         self.env=dict(GITHUB_ACTIONS="true",RUNNER_ENVIRONMENT="github-hosted",RUNNER_OS=m.OS_NAMES[platform],
-            GITHUB_REPOSITORY=o.REPOSITORY,GITHUB_SHA=sha,GITHUB_RUN_ID="100",GITHUB_RUN_ATTEMPT="2",
+            GITHUB_REPOSITORY=o.REPOSITORY,GITHUB_SHA=tested_sha,GITHUB_RUN_ID="100",GITHUB_RUN_ATTEMPT="2",
             GITHUB_WORKSPACE=str(self.root),RUNNER_TEMP=str(self.runner),GE_PACKAGED_DIR=str(self.assets),GE_E2E_OUTPUT_DIR=str(self.out))
         self.patches=(patch.multiple(o,FORK_KEY_SHA256=o.sha(raw),FORK_KEY_ID=keyid[::-1].hex(),
             RELEASE_PINS_SHA256=o.sha(self.pins_path.read_bytes()),RELEASES=self.release_meta),
@@ -80,8 +84,10 @@ class Fixture:
 class WrapperTests(unittest.TestCase):
     def test_observed_real_public_key_exact_identity(self):
         key=m.ROOT/"test/e2e/packaged/fork-updater-public-key.b64"
-        self.assertEqual(o.sha(key.read_bytes()),m.PUBLIC_KEY_FILE_SHA256)
-        self.assertEqual(o.parse_key(key.read_bytes(),o.FORK_KEY_SHA256)[0][::-1].hex(),o.FORK_KEY_ID)
+        canonical=subprocess.check_output(["git","cat-file","blob","HEAD:test/e2e/packaged/fork-updater-public-key.b64"],cwd=m.ROOT)
+        self.assertEqual(o.sha(canonical),m.PUBLIC_KEY_FILE_SHA256)
+        self.assertIn(key.read_bytes(),(canonical,canonical.replace(b"\n",b"\r\n")))
+        self.assertEqual(o.parse_key(canonical,o.FORK_KEY_SHA256)[0][::-1].hex(),o.FORK_KEY_ID)
 
     def test_all_platform_pair_real_crypto_synthetic_bytes(self):
         for platform in m.OS_NAMES:
@@ -114,6 +120,44 @@ class WrapperTests(unittest.TestCase):
                     r=f.out/"source-identity.json";value=json.loads(r.read_text());value["sourceSha"]="b"*40;r.write_bytes(raw_json(value))
                 else:f.pins_path.write_bytes(f.pins_path.read_bytes()+b" ")
                 with self.subTest(mutation=mutation),self.assertRaises(ValueError):f.verify()
+                self.assertFalse((f.out/m.REPORT_NAME).exists())
+
+    def test_windows_exact_crlf_checkout_and_raw_git_blob_binding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f=Fixture(Path(tmp),"windows")
+            canonical_key=f.key_path.read_bytes()
+            canonical_pins=f.pins_path.read_bytes()
+            f.key_path.write_bytes(canonical_key.replace(b"\n",b"\r\n"))
+            f.pins_path.write_bytes(canonical_pins.replace(b"\n",b"\r\n"))
+            _,result=f.verify()
+            self.assertEqual(result["publicKeyFileSha256"],o.sha(canonical_key))
+            self.assertEqual(result["releasePinsSha256"],o.sha(canonical_pins))
+            for name,canonical,raw in (("publicKey",canonical_key,f.key_path.read_bytes()),
+                                       ("releasePins",canonical_pins,f.pins_path.read_bytes())):
+                proof=result["canonicalCheckoutPins"][name]
+                self.assertEqual(proof["gitBlobSha256"],o.sha(canonical))
+                self.assertEqual(proof["checkoutSha256"],o.sha(raw))
+                self.assertEqual(proof["checkoutEncoding"],"windows-crlf-exact")
+            self.assertTrue(all(r["assets"][0]["payloadSignatureVerified"] for r in result["releases"]))
+
+    def test_crlf_tamper_multiline_mixed_and_nonwindows_denied(self):
+        for mutation in ("extra-line","extra-cr","missing-final","embedded-newline","tampered","mixed-json","nonwindows","changed-blob"):
+            with self.subTest(mutation=mutation),tempfile.TemporaryDirectory() as tmp:
+                f=Fixture(Path(tmp),"linux" if mutation=="nonwindows" else "windows")
+                key=f.key_path.read_bytes()
+                if mutation=="extra-line":f.key_path.write_bytes(key+b"\r\n")
+                elif mutation=="extra-cr":f.key_path.write_bytes(key.replace(b"\n",b"\r\r\n"))
+                elif mutation=="missing-final":f.key_path.write_bytes(key.rstrip(b"\n"))
+                elif mutation=="embedded-newline":f.key_path.write_bytes(key[:10]+b"\r\n"+key[10:])
+                elif mutation=="tampered":f.key_path.write_bytes(b"A"+key[1:] if key[0]!=65 else b"B"+key[1:])
+                elif mutation=="mixed-json":f.pins_path.write_bytes(f.pins_path.read_bytes().replace(b"\n",b"\r\n",1))
+                elif mutation=="nonwindows":f.key_path.write_bytes(key.replace(b"\n",b"\r\n"))
+                else:
+                    f.key_path.write_bytes(key+b" ")
+                    f.git("-c","core.autocrlf=false","add","test/e2e/packaged/fork-updater-public-key.b64")
+                    f.git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgsign=false","commit","-m","tampered")
+                    f.key_path.write_bytes(key)
+                with self.assertRaises(ValueError):f.verify()
                 self.assertFalse((f.out/m.REPORT_NAME).exists())
 
     def test_valid_crypto_with_rollback_signed_version_rejected(self):

@@ -10,12 +10,12 @@ SPEC.loader.exec_module(P)
 
 
 class DiffRendererPolicyTest(unittest.TestCase):
-    def report(self):
+    def report(self, case=P.CASE):
         return {"platform": "linux", "layer": "renderer-e2e",
                 "outcome": "subchecks-passed", "errors": [],
                 "checks": [{"suite": suite, "id": cid, "check": check,
                             "variant": variant, "result": "passed"}
-                           for suite, rows in P.DIFF_RENDERER_POLICY[P.CASE].items()
+                           for suite, rows in P.DIFF_RENDERER_POLICY[case].items()
                            for cid, check, variant in rows]}
 
     def test_complete_and_fail_closed(self):
@@ -41,6 +41,25 @@ class DiffRendererPolicyTest(unittest.TestCase):
             changed[field] = bad
             with self.assertRaises(AssertionError):
                 P.verify_diff_renderer_case(changed, "linux", P.CASE)
+
+
+    def test_semantic_renderer_complete_and_fail_closed(self):
+        report=self.report(P.SEMANTIC)
+        self.assertEqual(len(report["checks"]),6)
+        P.verify_diff_renderer_case(report,"linux",P.SEMANTIC)
+        for row in report["checks"]:
+            missing=self.report(P.SEMANTIC)
+            missing["checks"].remove(row)
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.SEMANTIC)
+            missing["checks"].append(copy.deepcopy(missing["checks"][0]))
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(missing,"linux",P.SEMANTIC)
+        for key,value in [("suite","preferences"),("variant","split/dark"),("result","skipped")]:
+            bad=self.report(P.SEMANTIC)
+            bad["checks"][0][key]=value
+            with self.assertRaises(AssertionError):
+                P.verify_diff_renderer_case(bad,"linux",P.SEMANTIC)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -80,7 +80,7 @@ export async function runNativeSupplemental(scenario,args) {
   } else if (scenario==="clone") {
     const {testNativeClone}=await import("./e2e-native-clone.mjs");
     await testNativeClone(args);
-  } else if (scenario==="global-worktrees" || scenario==="stash-refusal" || scenario==="cross-repo-create") {
+  } else if (scenario==="global-worktrees" || scenario==="stash-refusal" || scenario==="cross-repo-create" || scenario==="sync-failure") {
     const {testNativeClone}=await import("./e2e-native-clone.mjs");
     await testNativeClone(args);
     if (scenario==="global-worktrees") {
@@ -89,6 +89,9 @@ export async function runNativeSupplemental(scenario,args) {
     } else if (scenario==="cross-repo-create") {
       const {testNativeCrossRepoCreate}=await import("./e2e-native-cross-repo-create.mjs");
       await testNativeCrossRepoCreate(args);
+    } else if (scenario==="sync-failure") {
+      const {testNativeSyncFailure}=await import("./e2e-native-sync-failure.mjs");
+      await testNativeSyncFailure(args);
     } else {
       const {testNativeStashRefusal}=await import("./e2e-native-stash-refusal.mjs");
       await testNativeStashRefusal(args);

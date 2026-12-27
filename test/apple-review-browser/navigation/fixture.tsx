@@ -42,6 +42,7 @@ const scenario = new URLSearchParams(location.search).get("scenario");
 const workspace =
   scenario === "workspace" || scenario === "duplicate-workspace";
 const external = scenario === "cross-repo";
+const member = scenario === "member";
 const main = workspace ? "apps/web/src/index.ts" : "src/main.ts";
 const math = "src/math.ts";
 const consumer = "src/consumer.ts";
@@ -150,13 +151,50 @@ const externalPatch = [
   "+" + externalNewLine,
   "",
 ].join("\n");
-const old = external ? externalOld : workspace ? workspaceOld : oldBasic;
-const newer = external ? externalNew : workspace ? workspaceNew : newerBasic;
-const patch = external
-  ? externalPatch
-  : workspace
-    ? workspacePatch
-    : basicPatch;
+const memberOld = {
+  [main]:
+    "class Counter {\n  private value = 17;\n  read() { return this.value; }\n}\n",
+};
+const memberNew = {
+  [main]:
+    "class Counter {\n  // retained exact new snapshot\n  private value = 97;\n  read() { return this.value + 1; }\n}\n",
+};
+const memberPatch = [
+  "diff --git a/" + main + " b/" + main,
+  "index 1111aaa..2222bbb 100644",
+  "--- a/" + main,
+  "+++ b/" + main,
+  "@@ -1,4 +1,5 @@",
+  " class Counter {",
+  "-  private value = 17;",
+  "-  read() { return this.value; }",
+  "+  // retained exact new snapshot",
+  "+  private value = 97;",
+  "+  read() { return this.value + 1; }",
+  " }",
+  "",
+].join("\n");
+const old = member
+  ? memberOld
+  : external
+    ? externalOld
+    : workspace
+      ? workspaceOld
+      : oldBasic;
+const newer = member
+  ? memberNew
+  : external
+    ? externalNew
+    : workspace
+      ? workspaceNew
+      : newerBasic;
+const patch = member
+  ? memberPatch
+  : external
+    ? externalPatch
+    : workspace
+      ? workspacePatch
+      : basicPatch;
 const files = [
   {
     path: main,

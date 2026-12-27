@@ -493,6 +493,12 @@
     {"id": "GE-AI-003", "check": "reloaded-current-finding-opens-exact-changes-head-line", "suite": "ai-review", "variants": ["light"]},
     {"id": "GE-AI-003", "check": "actual-inline-recheck-private-receipt-exact-comparison", "suite": "ai-review", "variants": ["light"]},
     {"id": "GE-GIT-005", "check": "real-historical-file-blame-exact-revision-and-return", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
+    {
+      "id": "GE-DIF-011",
+      "check": "old-new-this-member-exact-class-declaration",
+      "suite": "navigation",
+      "variants": ["split/light/member"]
+    },
     {"id": "GE-DIF-012", "check": "cross-repo-manual-tag-pins-selected-checkout-immutable-source-tab", "suite": "navigation", "variants": ["split/light/cross-repo"]},
     {"id": "GE-GIT-005", "check": "real-local-branch-compare-exact-refs-no-write", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
     {"id": "GE-AI-005", "check": "actual-mr-section-file-selection-slash-skill-exact-context", "suite": "mr-chat", "variants": ["light"]},
@@ -704,6 +710,14 @@
       "id": "GE-INT-003",
       "check": "pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result",
       "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-MR-001",
+      "check": "actual-repo-mr-list-late-page-exact-host-repo-iid-checkout-and-tab-dedup",
+      "suite": "repo-forge",
       "variants": [
         "light"
       ]

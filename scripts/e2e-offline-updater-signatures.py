@@ -219,10 +219,14 @@ def verify_release(directory, release, public_key, platforms, *, installed=None)
 
 
 def verify_pair(root,key_path,pins_path,manifest_path,platforms):
+    # General offline invocation remains exact-byte path based.
+    return verify_pair_bytes(root,regular(key_path).read_bytes(),regular(pins_path).read_bytes(),manifest_path,platforms)
+
+
+def verify_pair_bytes(root,public,raw_pins,manifest_path,platforms):
+    """Same cryptographic verification from canonical, independently pinned input bytes."""
     require(platforms and len(set(platforms))==len(platforms) and set(platforms)<=set(SLOTS),"invalid requested platforms")
-    public=regular(key_path).read_bytes()
     parse_key(public,FORK_KEY_SHA256)
-    raw_pins=regular(pins_path).read_bytes()
     require(sha(raw_pins)==RELEASE_PINS_SHA256,"release pin document differs from reviewed exact bytes")
     pins=unique_json(raw_pins)
     baseline=unique_json(regular(manifest_path).read_bytes())

@@ -1,3 +1,4 @@
+import { MR_ENTRY_RENDERER_POLICIES } from "./e2e-mr-entry-layer-policy.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -5,30 +6,31 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { AI_INTEGRATION_CONTRACT_POLICIES } from "./e2e-ai-integration-layer-policy.mjs";
 import {
   verifyCaseAdmission,
   verifyContractGitCase,
   verifyContractMarkdownCase,
-  verifyContractRepoGridCase,
-  verifyContractRepoPinsCase,
-  verifyContractRepoNavigationCase,
-  verifyContractRepoIdentityCase,
-  verifyContractRepoActionsCase,
+  verifyContractMrLocalCase,
   verifyContractMyWorkIssueCase,
+  verifyContractRepoActionsCase,
+  verifyContractRepoGridCase,
+  verifyContractRepoIdentityCase,
+  verifyContractRepoNavigationCase,
+  verifyContractRepoPinsCase,
   verifyContractWatchedMrCase,
-  verifyWatchedMrBackendProof,
   verifyNativeGitCase,
   verifyRendererGitCase,
   verifyRendererMarkdownCase,
-  verifyRendererRepoGridCase,
-  verifyRendererRepoPinsCase,
-  verifyRendererRepoNavigationCase,
-  verifyRendererRepoIdentityCase,
-  verifyRendererRepoActionsCase,
-  verifyRendererMyWorkIssueCase,
-  verifyRendererWatchedMrCase,
   verifyRendererMrLocalCase,
-  verifyContractMrLocalCase,
+  verifyRendererMyWorkIssueCase,
+  verifyRendererRepoActionsCase,
+  verifyRendererRepoGridCase,
+  verifyRendererRepoIdentityCase,
+  verifyRendererRepoNavigationCase,
+  verifyRendererRepoPinsCase,
+  verifyRendererWatchedMrCase,
+  verifyWatchedMrBackendProof,
 } from "./e2e-case-admission.mjs";
 import { DIFF_RENDERER_POLICIES } from "./e2e-diff-renderer-policy.mjs";
 
@@ -394,6 +396,73 @@ test("GE-DIF-008 complete renderer policy is wired through the released-source a
     report.checks = full;
     persist();
     for (const level of ["native", "contract"]) {
+      assert.throws(
+        () =>
+          verifyCaseAdmission(
+            { id: caseId },
+            { ...result, level },
+            x.baseline,
+            x.root,
+          ),
+        /not implemented/,
+      );
+    }
+    assert.throws(
+      () =>
+        verifyCaseAdmission(
+          { id: caseId },
+          { ...result, platform: "macos" },
+          x.baseline,
+          x.root,
+        ),
+      /not implemented/,
+    );
+  }));
+
+test("GE-DIF-011 complete renderer policy is wired through the released-source admission envelope, not native", () =>
+  withRepo((x) => {
+    const caseId = "GE-DIF-011";
+    const result = {
+      ...x.result,
+      level: "renderer-e2e",
+      evidence_file:
+        "docs/quality/baseline/evidence/GE-DIF-011/renderer-e2e-linux-123.json",
+    };
+    const envelope = { ...x.envelope, caseId, level: result.level };
+    const full = DIFF_RENDERER_POLICIES[caseId].map((row) => ({
+      ...row,
+      result: "passed",
+    }));
+    const report = {
+      ...x.report,
+      platform: "linux",
+      layer: "renderer-e2e",
+      outcome: "subchecks-passed",
+      errors: [],
+      checks: full,
+    };
+    const location = path.join(x.root, result.evidence_file);
+    mkdirSync(path.dirname(location), { recursive: true });
+    const persist = () => {
+      envelope.reportText = JSON.stringify(report);
+      envelope.reportSha256 = createHash("sha256")
+        .update(envelope.reportText)
+        .digest("hex");
+      writeFileSync(location, JSON.stringify(envelope));
+    };
+    const check = () =>
+      verifyCaseAdmission({ id: caseId }, result, x.baseline, x.root);
+    persist();
+    assert.equal(check(), true);
+    // Each original and new evidence row must survive the complete envelope.
+    for (const row of full) {
+      report.checks = full.filter((candidate) => candidate !== row);
+      persist();
+      assert.throws(check, /Missing\/extra renderer markers/);
+    }
+    report.checks = full;
+    persist();
+    for (const level of ["native"]) {
       assert.throws(
         () =>
           verifyCaseAdmission(
@@ -1598,6 +1667,84 @@ test("reviewed App renderer envelope reaches exact source and Case checks", () =
       ),
     );
     report.checks.pop();
+    persist();
+    assert.throws(() => verify());
+  }));
+
+// Whole-envelope integration for MR entry: raw cases remain independently verified by Python.
+test("GE-MR-001 entry renderer envelope requires the Repo route plus all My Work/URL/notification paths", () =>
+  withRepo((x) => {
+    const id = "GE-MR-001";
+    const result = {...x.result,level:"renderer-e2e",evidence_file:`docs/quality/baseline/evidence/${id}/renderer-e2e-linux-123.json`};
+    const envelope = {...x.envelope,caseId:id,level:result.level};
+    const full = MR_ENTRY_RENDERER_POLICIES[id].map(row=>({...row,result:"passed"}));
+    const report = {...x.report,platform:"linux",layer:"renderer-e2e",outcome:"subchecks-passed",errors:[],checks:full};
+    const location=path.join(x.root,result.evidence_file);
+    mkdirSync(path.dirname(location),{recursive:true});
+    const persist=()=>{envelope.reportText=JSON.stringify(report);envelope.reportSha256=createHash("sha256").update(envelope.reportText).digest("hex");writeFileSync(location,JSON.stringify(envelope));};
+    const verify=()=>verifyCaseAdmission({id},result,x.baseline,x.root);
+    persist();assert.equal(verify(),true);
+    for(const row of full){
+      report.checks=full.filter(candidate=>candidate!==row);
+      persist();assert.throws(verify,/Missing\/extra Case markers/);
+    }
+    report.checks=full;persist();
+    for(const invalid of [{...result,level:"contract"},{...result,platform:"windows"},{...result,level:"native"}])assert.throws(()=>verifyCaseAdmission({id},invalid,x.baseline,x.root),/not implemented/);
+  }));
+
+test("Quick Run contract admission verifies exact landed identity and all four named assertions", () =>
+  withRepo((x) => {
+    const id = "GE-AI-001";
+    const result = {
+      ...x.result,
+      level: "contract",
+      evidence_file: `docs/quality/baseline/evidence/${id}/contract-linux-123.json`,
+    };
+    const envelope = { ...x.envelope, caseId: id, level: result.level };
+    const report = {
+      ...x.report,
+      profile: "all-contract",
+      outcome: "passed",
+      exitCode: 0,
+      reportSha256: "a".repeat(64),
+      actualTests: { total: 4, passed: 4, failed: 0, pending: 0 },
+      cases: [
+        {
+          id,
+          level: "contract",
+          platform: "linux",
+          coverage: "partial-subchecks",
+          result: "subchecks-passed",
+          assertions: AI_INTEGRATION_CONTRACT_POLICIES[id].map(
+            ([path, title]) => ({
+              path,
+              title,
+              status: "passed",
+              fullName: "review Quick Run " + title,
+            }),
+          ),
+        },
+      ],
+    };
+    const location = path.join(x.root, result.evidence_file);
+    mkdirSync(path.dirname(location), { recursive: true });
+    const persist = () => {
+      envelope.reportText = JSON.stringify(report);
+      envelope.reportSha256 = createHash("sha256")
+        .update(envelope.reportText)
+        .digest("hex");
+      writeFileSync(location, JSON.stringify(envelope));
+    };
+    persist();
+    const verify = (c = { id }, r = result) =>
+      verifyCaseAdmission(c, r, x.baseline, x.root);
+    assert.equal(verify(), true);
+    assert.throws(() => verify({ id: "GE-AG-005" }), /not implemented/);
+    assert.throws(
+      () => verify({ id }, { ...result, platform: "windows" }),
+      /not implemented/,
+    );
+    report.cases[0].assertions.pop();
     persist();
     assert.throws(() => verify());
   }));

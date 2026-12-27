@@ -7,11 +7,29 @@ workflow, raw-suite log and artifact digests.
 CASE = "GE-DIF-008"
 
 
-def markers(checks, variants):
-    return {(CASE, check, variant) for check in checks for variant in variants}
+def markers(checks, variants, case=CASE):
+    return {(case, check, variant) for check in checks for variant in variants}
 
 
+SEMANTIC = "GE-DIF-011"
 DIFF_RENDERER_POLICY = {
+    SEMANTIC: {
+        "navigation": markers(
+            ("exact-token-ctrl-hover-no-snapshot-read-release",
+             "old-new-same-file-local-symbol-exact-immutable-line"),
+            ("split/light",), SEMANTIC,
+        ) | markers(
+            ("unbuilt-monorepo-workspace-export-base-peek-and-head-source",
+             "tracked-nested-tsconfig-alias-and-reexport-head-source"),
+            ("split/light/workspace",), SEMANTIC,
+        ) | markers(
+            ("duplicate-workspace-package-refuses-arbitrary-or-external-source",),
+            ("split/light/duplicate-workspace",), SEMANTIC,
+        ) | markers(
+            ("old-new-this-member-exact-class-declaration",),
+            ("split/light/member",), SEMANTIC,
+        ),
+    },
     CASE: {
         "preferences": markers(
             ("rendered-markdown-both-side-caret-and-selection",),

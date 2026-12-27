@@ -71,7 +71,8 @@ print(json.dumps(sorted([suite,cid,check,variant] for case in m.DIFF_RENDERER_PO
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } },
   );
   assert.equal(result.status, 0, result.stderr);
-  const js = DIFF_RENDERER_POLICIES[id]
+  const js = Object.values(DIFF_RENDERER_POLICIES)
+    .flat()
     .map((c) => [c.suite, c.id, c.check, c.variant])
     .sort();
   assert.deepEqual(JSON.parse(result.stdout), js);
@@ -133,4 +134,52 @@ test("canonical renderer registration contains exactly the fixed policy rows and
     ]),
     false,
   );
+});
+
+test("GE-DIF-011 immutable symbol renderer requires six fixed independent named assertions", () => {
+  const id = "GE-DIF-011";
+  const checks = DIFF_RENDERER_POLICIES[id].map((c) => ({
+    ...c,
+    result: "passed",
+  }));
+  const report = {
+    platform: "linux",
+    layer: "renderer-e2e",
+    outcome: "subchecks-passed",
+    errors: [],
+    checks,
+  };
+  assert.equal(checks.length, 6);
+  verifyDiffRendererCase(report, "linux", id);
+  for (let i = 0; i < checks.length; i++) {
+    const missing = structuredClone(report);
+    missing.checks.splice(i, 1);
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+    missing.checks.push({ ...missing.checks[0] });
+    assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+  }
+  for (const [key, value] of [
+    ["suite", "preferences"],
+    ["variant", "split/dark"],
+    ["result", "skipped"],
+  ]) {
+    const bad = structuredClone(report);
+    bad.checks[0][key] = value;
+    assert.throws(() => verifyDiffRendererCase(bad, "linux", id));
+  }
+  const registered = JSON.parse(
+    readFileSync("test/e2e/catalog/renderer-assertions.json", "utf8"),
+  )
+    .checks.filter((c) => c.id === id)
+    .flatMap((c) =>
+      c.variants.map((variant) => ({
+        id: c.id,
+        suite: c.suite,
+        check: c.check,
+        variant,
+      })),
+    );
+  const sort = (arr) =>
+    arr.map((c) => [c.suite, c.id, c.check, c.variant]).sort();
+  assert.deepEqual(sort(registered), sort(checks));
 });

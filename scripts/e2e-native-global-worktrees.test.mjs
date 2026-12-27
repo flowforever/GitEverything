@@ -14,7 +14,11 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { seedNativeGlobalWorktrees } from "./e2e-native-global-worktrees.mjs";
+import {
+  fixtureActivityMs,
+  matchesNativeGlobalRows,
+  seedNativeGlobalWorktrees,
+} from "./e2e-native-global-worktrees.mjs";
 
 function fixture(run) {
   const root = mkdtempSync(path.join(os.tmpdir(), "ge-global-worktrees-"));
@@ -207,3 +211,58 @@ test("unexpected sibling deletion or altered protected dirty bytes fails closed"
     assert.throws(f.guard);
   });
 });
+
+// The actual failed screenshot showed correct HEAD order but Last updated
+// reflected current Git activity. This test makes their ordering opposite
+// and rejects using either timestamp for the other field.
+test("exact global row validator separates HEAD sort from index mtime and rejects wrong rows", () =>
+  fixture((ctx) => {
+    const f = seedNativeGlobalWorktrees(ctx);
+    const [older, newer] = f.cases;
+    assert.ok(older.time < newer.time);
+    assert.ok(older.activityMs > newer.activityMs);
+    assert.equal(fixtureActivityMs(older.gitDir), older.activityMs);
+    assert.equal(fixtureActivityMs(newer.gitDir), newer.activityMs);
+    f.guard();
+    f.guard();
+    assert.equal(fixtureActivityMs(older.gitDir), older.activityMs);
+    assert.equal(fixtureActivityMs(newer.gitDir), newer.activityMs);
+    const expected = [newer, older];
+    const activity = expected.map((c) => c.activityMs);
+    const state = {
+      visiblePages: 1,
+      visibleFields: 1,
+      value: "",
+      sort: "newest",
+      paths: expected.map((c) => c.linked),
+      labels: expected.map(
+        (c) =>
+          path.basename(c.repo) +
+          " e2e-global-same-branch " +
+          c.head.slice(0, 7),
+      ),
+      heads: expected.map((c) => [c.head]),
+      dates: activity.map((ms) => new Date(ms).toISOString()),
+      emptyMessage: false,
+      text: "Showing 2 of 2 linked worktrees",
+    };
+    assert.equal(
+      matchesNativeGlobalRows(state, expected, "", "newest", activity),
+      true,
+    );
+    const bad = [
+      {
+        ...state,
+        dates: expected.map((c) => new Date(c.time * 1000).toISOString()),
+      },
+      { ...state, paths: [...state.paths].reverse() },
+      { ...state, heads: [[older.head], [newer.head]] },
+      { ...state, labels: [state.labels[1], state.labels[0]] },
+      { ...state, text: "Showing 1 of 2 linked worktrees" },
+    ];
+    for (const row of bad)
+      assert.equal(
+        matchesNativeGlobalRows(row, expected, "", "newest", activity),
+        false,
+      );
+  }));
