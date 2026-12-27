@@ -300,6 +300,16 @@
       ]
     },
     {
+      "id": "GE-DIF-003",
+      "check": "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
+      "suite": "review",
+      "variants": [
+        "vertical",
+        "compact",
+        "horizontal"
+      ]
+    },
+    {
       "id": "GE-DIF-005",
       "check": "unchanged-file-open-preview-and-independent-close",
       "suite": "review",
@@ -1181,6 +1191,33 @@
         "compact/changes/amber-dark",
         "compact/changes/rose-dark",
         "compact/changes/ink-gray-dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-005",
+      "check": "stable-success-no-repeat-install-or-auto-restart-new-version-on-fresh-renderer",
+      "suite": "stable-updater",
+      "variants": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-005",
+      "check": "mac-platform-signed-dmg-exact-version-consent-refusal-and-guarded-handoff",
+      "suite": "stable-updater",
+      "variants": [
+        "deferred/light",
+        "quitting/dark"
+      ]
+    },
+    {
+      "id": "GE-NAT-004",
+      "check": "actual-about-new-version-only-after-synthetic-install-and-fresh-renderer",
+      "suite": "stable-updater",
+      "variants": [
+        "light",
+        "dark"
       ]
     }
   ]

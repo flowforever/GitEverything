@@ -288,6 +288,7 @@ test("GE-DIF-001/002/004/005/006/010/013/015 exact renderer policies guard real 
     ["GE-DIF-001", 4],
     ["GE-DIF-004", 6],
     ["GE-DIF-002", 5],
+    ["GE-DIF-003", 9],
     ["GE-DIF-005", 4],
     ["GE-DIF-006", 4],
     ["GE-DIF-010", 7],

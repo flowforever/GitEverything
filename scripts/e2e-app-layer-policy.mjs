@@ -520,6 +520,92 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
   // Real picker/clone UI and exact synthetic API requests, valid branch
   // row and actual Changes tab identity; actual Git contents/OS picker
   // are separate native layers.
+  // Renderer only: exact running/new-version About and synthetic profile
+  // preservation, not actual package install, signature, upgrade or uninstall.
+  "GE-NAT-004": Object.freeze([
+    ...["dark/1440"].flatMap((variant) =>
+      rows(
+        "GE-NAT-004",
+        "profile-startup",
+        [
+          "actual-app-about-version-change-preserves-persisted-profile-and-worktree",
+        ],
+        variant,
+      ),
+    ),
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-004",
+        "stable-updater",
+        [
+          "actual-about-new-version-only-after-synthetic-install-and-fresh-renderer",
+        ],
+        variant,
+      ),
+    ),
+  ]),
+  "GE-NAT-005": Object.freeze([
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        ["stable-passive-later-about-no-update-disposes-resource"],
+        variant,
+      ),
+    ),
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        ["check-failure-generic-error-manual-recovery"],
+        variant,
+      ),
+    ),
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        ["release-history-bounds-credentials-omit-read-only-disclosure"],
+        variant,
+      ),
+    ),
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        ["explicit-download-duplicate-resource-bounded-failure-retry"],
+        variant,
+      ),
+    ),
+    ...["wrong-identifier"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        ["upstream-identifier-no-check-no-update-controls"],
+        variant,
+      ),
+    ),
+    ...["light", "dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        [
+          "stable-success-no-repeat-install-or-auto-restart-new-version-on-fresh-renderer",
+        ],
+        variant,
+      ),
+    ),
+    ...["deferred/light", "quitting/dark"].flatMap((variant) =>
+      rows(
+        "GE-NAT-005",
+        "stable-updater",
+        [
+          "mac-platform-signed-dmg-exact-version-consent-refusal-and-guarded-handoff",
+        ],
+        variant,
+      ),
+    ),
+  ]),
   "GE-REP-001": Object.freeze(
     ["vertical/light", "compact/dark"].flatMap((variant) =>
       rows(
@@ -803,6 +889,38 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
   // writes, Watch preferences and MR chat/draft/tab ownership. Native session
   // files, automatic orphan recovery, same-process races during relocation and
   // packaged on-disk migration remain outside this logical test boundary.
+  // Actual updater component contract: explicit consent, Later before
+  // download, non-dismissible live install, guarded native handoff and
+  // successful restart guidance. Invalid native signature is a synthetic
+  // rejection here; cryptographic proof belongs to package/native layers.
+  "GE-NAT-005": Object.freeze([
+    ...titles("src/test/preview-update.test.tsx", [
+      "checks on launch but waits for a click before downloading and installing",
+      "requests the verified macOS handoff and guarded quit only after consent",
+      "reports installation errors and lets the user explicitly retry",
+      "leaves the macOS app running on open failure, and dismisses into quit guidance if the guard defers exit",
+      "allows only the separate fork stable app in fork stable mode",
+      "dismisses with Later, suppresses the same version on remount, and allows an explicit recheck",
+      "coalesces repeated manual checks but reports their result",
+      "ignores an unavailable feed without showing an install option",
+      "loads the offered release range only when expanded without blocking download",
+      "reveals a passive reminder at four hours, handles offline checks, and clears its timer",
+      "keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads",
+      "keeps the reminder after Later and hands off the signed Mac installer only on Download",
+      "does not query or show a manual check when unsigned builds disable updates",
+      "never checks in a browser",
+      "never checks a stable app even when mounted",
+      "loads recent public notes through native HTTP when GitHub rate-limits the update popup",
+      "offers the same collapsed release notes from the passive title-bar reminder",
+    ]),
+    ...titles("src/test/app-update-removal.test.tsx", [
+      "checks at launch, on every About entry, and on manual retry",
+    ]),
+    ...titles("src/test/release-history.test.ts", [
+      "applies exact version bounds across pages regardless of publication order",
+      "rejects an invalid or non-increasing range before sending a request",
+    ]),
+  ]),
   "GE-NAT-006": Object.freeze([
     ...titles("src/test/repo-window-store-handoff.test.ts", [
       "restores the transferred view, but never applies that view to another checkout",

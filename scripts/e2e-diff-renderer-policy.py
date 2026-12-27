@@ -15,6 +15,10 @@ SEMANTIC = "GE-DIF-011"
 REFERENCE = "GE-DIF-012"
 TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    "GE-DIF-003": {
+        "review": markers(("all-files-folder-count-and-flat-tree-navigation","actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal"),("vertical","compact","horizontal"),"GE-DIF-003"),
+        "preferences": markers(("exact-tree-target-visible-after-distant-wheel",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-003"),
+    },
     "GE-DIF-004": {
         "review": markers(("retained-file-tree-hover-pin-opened-files-no-resting-line","actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin"),("vertical","compact","horizontal"),"GE-DIF-004"),
     },

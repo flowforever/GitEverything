@@ -3579,6 +3579,34 @@
         {
           "path": "src/test/release-history.test.ts",
           "title": "rejects an invalid or non-increasing range before sending a request"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "keeps the reminder after Later and hands off the signed Mac installer only on Download"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "does not query or show a manual check when unsigned builds disable updates"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "never checks in a browser"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "never checks a stable app even when mounted"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "loads recent public notes through native HTTP when GitHub rate-limits the update popup"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "offers the same collapsed release notes from the passive title-bar reminder"
         }
       ]
     },

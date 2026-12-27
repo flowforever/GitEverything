@@ -15,6 +15,15 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const params = new URLSearchParams(location.search);
+const macHandoff = params.get("mac-handoff");
+const theme = params.get("theme") === "dark" ? "dark" : "light";
+const installedKey = "fixture-updater-success:" + theme;
+const afterSuccess = params.has("after-success");
+if (afterSuccess && sessionStorage.getItem(installedKey) !== "0.15.113")
+  throw Error(
+    "Fresh version boot requires successful synthetic updater receipt",
+  );
+
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   uiLanguage: "en" as const,
@@ -52,6 +61,7 @@ function gate(name: string): Promise<void> {
 }
 let checkCount = 0;
 let installCount = 0;
+let handoffCount = 0;
 const candidate = (rid: number) => ({
   rid,
   currentVersion: "0.15.111",
@@ -73,7 +83,7 @@ mockIPC(
           ? "com.thebguy.gitdesktop"
           : "io.github.flowforever.gitdesktop";
       case "plugin:app|version":
-        return "0.15.111";
+        return afterSuccess ? "0.15.113" : "0.15.111";
       case "plugin:app|tauri_version":
         return "2.12.4";
       case "plugin:store|load":
@@ -93,6 +103,11 @@ mockIPC(
         return undefined;
       case "plugin:updater|check":
         checkCount++;
+        if (afterSuccess) return null;
+        if (macHandoff) {
+          if (checkCount <= 2) return candidate(200 + checkCount);
+          throw Error("Unexpected Mac fixture check");
+        }
         switch (checkCount) {
           case 1:
             return candidate(101);
@@ -120,7 +135,28 @@ mockIPC(
           await gate("download-failed");
           throw new Error("Synthetic native download failure");
         }
+        if (installCount === 3 && !macHandoff && !afterSuccess) {
+          await gate("install-success");
+          sessionStorage.setItem(installedKey, "0.15.113");
+          return;
+        }
         throw new Error("Unexpected additional install");
+      case "preview_open_signed_dmg":
+        if (
+          !macHandoff ||
+          (args as { expectedVersion?: string }).expectedVersion !== "0.15.113"
+        )
+          throw Error("Wrong native DMG handoff");
+        handoffCount++;
+        if (handoffCount === 1) {
+          await gate("mac-signature-refusal");
+          throw Error("Synthetic private native DMG signature refusal");
+        }
+        if (handoffCount === 2) {
+          await gate("mac-verified-handoff");
+          return macHandoff === "quitting";
+        }
+        throw Error("Unexpected repeated Mac handoff");
       // There is deliberately no real installer, disk write, shell or quit.
       default:
         throw new Error("Unsupported synthetic native command " + command);

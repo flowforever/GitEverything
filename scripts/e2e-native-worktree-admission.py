@@ -24,6 +24,8 @@ _SAFE=tuple(re.compile(r) for r in (
     r"^scripts/e2e-native-macos-input-preflight\.swift$",
     r"^scripts/e2e-native-macos-context-target\.swift$",
     r"^test/theme-surface-probe\.(?:mjs|d\.mts)$",
+    r"^scripts/e2e-packaged-macos-arm64-proof(?:\.test)?\.py$",
+    r"^scripts/e2e-packaged-macos-arm64-smoke\.sh$",
     r"^scripts/e2e-sec002-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/e2e-(?:git-003|wt-001)-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/(?:audit-e2e-schedule|check-e2e-catalog|check-e2e-pr-scope|e2e-[a-z-]+|run-e2e-[a-z-]+)(?:\.test)?\.(?:mjs|sh|py|ps1)$",

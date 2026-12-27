@@ -20,6 +20,7 @@ import {
   themeGeometryProbe,
 } from "../theme-surface-probe.mjs";
 import { verifyRailRetention } from "./rail-retention-journey.mjs";
+import { verifyInventoryReveal } from "./inventory-reveal-journey.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -1137,6 +1138,29 @@ try {
     evidence(
       "GE-DIF-004",
       "actual-filter-selection-scroll-and-pointer-width-retained-across-hover-pin",
+      layout,
+    );
+  }
+  // Exact recursive All Files counts, default closed folders, real filter
+  // and explicit reveal of only the immutable opened source's ancestors.
+  for (const [layout, width, height, theme] of [
+    ["vertical", 1440, 900, "light"],
+    ["compact", 1024, 768, "dark"],
+    ["horizontal", 1440, 900, "light"],
+  ]) {
+    await verifyInventoryReveal({
+      evaluate,
+      send,
+      until,
+      fixture,
+      layout,
+      width,
+      height,
+      theme,
+    });
+    evidence(
+      "GE-DIF-003",
+      "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
       layout,
     );
   }

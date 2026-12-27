@@ -16,6 +16,26 @@ const semantic = "GE-DIF-011";
 const reference = "GE-DIF-012";
 const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  // Exact recursive changed counts (source-only excluded), default collapsed
+  // inventory, actual filter and immutable source reveal to only ancestors,
+  // existing flat-list journey and distant tree selection in each layout.
+  "GE-DIF-003": Object.freeze([
+    ...rows(
+      "review",
+      [
+        "all-files-folder-count-and-flat-tree-navigation",
+        "actual-recursive-count-default-collapse-filter-and-exact-source-ancestor-reveal",
+      ],
+      ["vertical", "compact", "horizontal"],
+      "GE-DIF-003",
+    ),
+    ...rows(
+      "preferences",
+      ["exact-tree-target-visible-after-distant-wheel"],
+      ["vertical/light", "compact/dark", "horizontal/light"],
+      "GE-DIF-003",
+    ),
+  ]),
   // Actual browser file rail and Opened Files, then exact retained filter,
   // selected immutable file, real wheel and pointer resize/repin in each layout.
   "GE-DIF-004": Object.freeze(

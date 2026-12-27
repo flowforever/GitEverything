@@ -83,6 +83,19 @@ APP_LAYER_RENDERER_POLICY = MappingProxyType({
         "mr-entry": _markers("GE-NAT-003", ("actual-browser-offline-mywork-no-poll-single-reconnect-held-row",), "dark"),
         "mr-chat": _markers("GE-NAT-003", ("actual-chat-freeze-offline-reconnect-keeps-draft-explicit-resume-one-session",), "light"),
     }),
+    "GE-NAT-004": MappingProxyType({
+        "profile-startup": frozenset(("GE-NAT-004","actual-app-about-version-change-preserves-persisted-profile-and-worktree",variant) for variant in ["dark/1440"]),
+        "stable-updater": frozenset(("GE-NAT-004","actual-about-new-version-only-after-synthetic-install-and-fresh-renderer",variant) for variant in ["light", "dark"]),
+    }),
+    "GE-NAT-005": MappingProxyType({
+        "stable-updater": frozenset(("GE-NAT-005","stable-passive-later-about-no-update-disposes-resource",variant) for variant in ["light", "dark"]) |
+            frozenset(("GE-NAT-005","check-failure-generic-error-manual-recovery",variant) for variant in ["light", "dark"]) |
+            frozenset(("GE-NAT-005","release-history-bounds-credentials-omit-read-only-disclosure",variant) for variant in ["light", "dark"]) |
+            frozenset(("GE-NAT-005","explicit-download-duplicate-resource-bounded-failure-retry",variant) for variant in ["light", "dark"]) |
+            frozenset(("GE-NAT-005","upstream-identifier-no-check-no-update-controls",variant) for variant in ["wrong-identifier"]) |
+            frozenset(("GE-NAT-005","stable-success-no-repeat-install-or-auto-restart-new-version-on-fresh-renderer",variant) for variant in ["light", "dark"]) |
+            frozenset(("GE-NAT-005","mac-platform-signed-dmg-exact-version-consent-refusal-and-guarded-handoff",variant) for variant in ["deferred/light", "quitting/dark"]),
+    }),
     "GE-REP-001": MappingProxyType({
         "desktop": frozenset(("GE-REP-001", check, variant) for check in (
             "real-picker-cancel-invalid-no-row-then-exact-open",
@@ -324,6 +337,11 @@ APP_LAYER_CONTRACT_POLICY = MappingProxyType({
             "waits for the rejected channel to settle and ignores its late events during recovery",
             "rebuilds saved Codex messages without resuming an unrelated last thread when no ID was persisted",
         ))
+    ),
+    "GE-NAT-005": (
+        _titles("src/test/preview-update.test.tsx",("checks on launch but waits for a click before downloading and installing","requests the verified macOS handoff and guarded quit only after consent","reports installation errors and lets the user explicitly retry","leaves the macOS app running on open failure, and dismisses into quit guidance if the guard defers exit","allows only the separate fork stable app in fork stable mode","dismisses with Later, suppresses the same version on remount, and allows an explicit recheck","coalesces repeated manual checks but reports their result","ignores an unavailable feed without showing an install option","loads the offered release range only when expanded without blocking download","reveals a passive reminder at four hours, handles offline checks, and clears its timer","keeps a running stable installer non-dismissible and a successful handle restart-only without repeating checks or downloads","keeps the reminder after Later and hands off the signed Mac installer only on Download","does not query or show a manual check when unsigned builds disable updates","never checks in a browser","never checks a stable app even when mounted","loads recent public notes through native HTTP when GitHub rate-limits the update popup","offers the same collapsed release notes from the passive title-bar reminder",)) |
+        _titles("src/test/app-update-removal.test.tsx",("checks at launch, on every About entry, and on manual retry",)) |
+        _titles("src/test/release-history.test.ts",("applies exact version bounds across pages regardless of publication order","rejects an invalid or non-increasing range before sending a request",))
     ),
     "GE-NAT-006": (
         _titles("src/test/repo-window-store-handoff.test.ts", (

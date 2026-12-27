@@ -229,7 +229,6 @@ describe("Compare picker Remote group", () => {
         author: "Synthetic",
         authorEmail: "",
         date: day(1),
-        committerDate: day(1),
         tags: [],
         isMerge: false,
       }) satisfies CommitSummary;

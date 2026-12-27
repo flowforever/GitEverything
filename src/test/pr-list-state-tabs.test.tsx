@@ -614,6 +614,12 @@ describe("PullRequestsPanel (real panel)", () => {
 });
 
 describe("Repo Forge list navigation contracts", () => {
+  // Each actual panel mounts 100+ production rows and uses multiple real user
+  // events. On the busy CI shard the default 5s timed out mid-journey, allowing
+  // its late cleanup could remove the next test's DOM. Give these two integration
+  // journeys a bounded independent budget; never retry a dispatched action.
+  const journeyTimeout = 20_000;
+  const renderTimeout = { timeout: 4_000 };
   const repo = "C:/repo";
   const host = "git.test";
   const slug = "group/sub/repo";
@@ -654,147 +660,182 @@ describe("Repo Forge list navigation contracts", () => {
       selectedPr: null,
     });
   };
-  it("paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR", async () => {
-    const before = useUiStore.getState();
-    setup("pulls");
-    vi.mocked(forgePrListPage).mockClear();
-    vi.mocked(forgePrListPage).mockImplementation(
-      async (_repo, state, limit) => ({
-        capped: false,
-        rows:
+  it(
+    "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR",
+    async () => {
+      const before = useUiStore.getState();
+      const user = userEvent.setup();
+      setup("pulls");
+      vi.mocked(forgePrListPage).mockClear();
+      vi.mocked(forgePrListPage).mockImplementation(
+        async (_repo, state, limit) => ({
+          capped: false,
+          rows:
+            state === "open"
+              ? Array.from({ length: Math.min(limit ?? 100, 101) }, (_, i) =>
+                  mr(i + 1, "OPEN"),
+                )
+              : [mr(301, state === "merged" ? "MERGED" : "CLOSED")],
+        }),
+      );
+      try {
+        renderPanel(true);
+        await screen.findByText("OPEN Item 100", {}, renderTimeout);
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          100,
+          "origin",
+          null,
+        );
+        const loadMore = await screen.findByRole(
+          "button",
+          { name: /Load 100 more/ },
+          renderTimeout,
+        );
+        expect(loadMore).toBeEnabled();
+        await user.click(loadMore);
+        await screen.findByText("OPEN Item 101", {}, renderTimeout);
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          200,
+          "origin",
+          null,
+        );
+        expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
+        expect(
+          screen.queryByRole("button", { name: /Load 100 more/ }),
+        ).toBeNull();
+        const search = screen.getByPlaceholderText(
+          "Search by title, #, author, or label",
+        );
+        await user.type(search, "OPEN Item 101");
+        await waitFor(() => {
+          expect(search).toHaveValue("OPEN Item 101");
+          expect(screen.queryByText("OPEN Item 100")).toBeNull();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.clear(search);
+        await waitFor(() => {
+          expect(search).toHaveValue("");
+          expect(screen.getByText("OPEN Item 100")).toBeVisible();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.click(screen.getByRole("button", { name: "Merged" }));
+        await screen.findByText("MERGED Item 301", {}, renderTimeout);
+        expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
+          repo,
+          "merged",
+          100,
+          "origin",
+          null,
+        );
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        await user.click(screen.getByText("MERGED Item 301"));
+        expect(useUiStore.getState().workDocuments.documents[0]).toMatchObject({
+          host,
+          repoFullName: slug,
+          number: 301,
+          repoPath: repo,
+          url: mr(301, "MERGED").url,
+        });
+      } finally {
+        cleanup();
+        useUiStore.setState(before);
+      }
+    },
+    journeyTimeout,
+  );
+  it(
+    "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue",
+    async () => {
+      const before = useUiStore.getState();
+      const user = userEvent.setup();
+      setup("issues");
+      vi.mocked(forgeIssueList).mockClear();
+      vi.mocked(forgeIssueList).mockImplementation(
+        async (_repo, state, limit) =>
           state === "open"
             ? Array.from({ length: Math.min(limit ?? 100, 101) }, (_, i) =>
-                mr(i + 1, "OPEN"),
+                row(i + 1, "OPEN"),
               )
-            : [mr(301, state === "merged" ? "MERGED" : "CLOSED")],
-      }),
-    );
-    try {
-      renderPanel(true);
-      await screen.findByText("OPEN Item 100");
-      expect(screen.queryByText("OPEN Item 101")).toBeNull();
-      expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
-        repo,
-        "open",
-        100,
-        "origin",
-        null,
+            : [row(401, "CLOSED")],
       );
-      await userEvent.click(
-        screen.getByRole("button", { name: /Load 100 more/ }),
-      );
-      await screen.findByText("OPEN Item 101");
-      expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
-        repo,
-        "open",
-        200,
-        "origin",
-        null,
-      );
-      expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
-      expect(
-        screen.queryByRole("button", { name: /Load 100 more/ }),
-      ).toBeNull();
-      const search = screen.getByPlaceholderText(
-        "Search by title, #, author, or label",
-      );
-      await userEvent.type(search, "OPEN Item 101");
-      expect(screen.queryByText("OPEN Item 100")).toBeNull();
-      expect(screen.getByText("OPEN Item 101")).toBeVisible();
-      await userEvent.clear(search);
-      await userEvent.click(screen.getByRole("button", { name: "Merged" }));
-      await screen.findByText("MERGED Item 301");
-      expect(vi.mocked(forgePrListPage)).toHaveBeenCalledWith(
-        repo,
-        "merged",
-        100,
-        "origin",
-        null,
-      );
-      expect(screen.queryByText("OPEN Item 101")).toBeNull();
-      await userEvent.click(screen.getByText("MERGED Item 301"));
-      expect(useUiStore.getState().workDocuments.documents[0]).toMatchObject({
-        host,
-        repoFullName: slug,
-        number: 301,
-        repoPath: repo,
-        url: mr(301, "MERGED").url,
-      });
-    } finally {
-      cleanup();
-      useUiStore.setState(before);
-    }
-  });
-  it("paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue", async () => {
-    const before = useUiStore.getState();
-    setup("issues");
-    vi.mocked(forgeIssueList).mockClear();
-    vi.mocked(forgeIssueList).mockImplementation(async (_repo, state, limit) =>
-      state === "open"
-        ? Array.from({ length: Math.min(limit ?? 100, 101) }, (_, i) =>
-            row(i + 1, "OPEN"),
-          )
-        : [row(401, "CLOSED")],
-    );
-    try {
-      const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
-      render(
-        <QueryClientProvider client={client}>
-          <IssuesPanel repoPath={repo} />
-        </QueryClientProvider>,
-      );
-      await screen.findByText("OPEN Item 100");
-      expect(screen.queryByText("OPEN Item 101")).toBeNull();
-      expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
-        repo,
-        "open",
-        100,
-        "origin",
-        null,
-      );
-      await userEvent.click(
-        screen.getByRole("button", { name: /Load 100 more/ }),
-      );
-      await screen.findByText("OPEN Item 101");
-      expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
-        repo,
-        "open",
-        200,
-        "origin",
-        null,
-      );
-      expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
-      expect(
-        screen.queryByRole("button", { name: /Load 100 more/ }),
-      ).toBeNull();
-      const search = screen.getByPlaceholderText(
-        "Search by title, #, author, or label",
-      );
-      await userEvent.type(search, "OPEN Item 101");
-      expect(screen.queryByText("OPEN Item 100")).toBeNull();
-      expect(screen.getByText("OPEN Item 101")).toBeVisible();
-      await userEvent.clear(search);
-      await userEvent.click(screen.getByRole("button", { name: "Closed" }));
-      await screen.findByText("CLOSED Item 401");
-      expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
-        repo,
-        "closed",
-        100,
-        "origin",
-        null,
-      );
-      expect(screen.queryByText("OPEN Item 101")).toBeNull();
-      await userEvent.click(screen.getByText("CLOSED Item 401"));
-      expect(useUiStore.getState().selectedIssue).toEqual({
-        kind: "remote",
-        id: "401",
-      });
-      expect(useUiStore.getState().repoPath).toBe(repo);
-    } finally {
-      cleanup();
-      useUiStore.setState(before);
-    }
-  });
+      try {
+        const client = new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        });
+        render(
+          <QueryClientProvider client={client}>
+            <IssuesPanel repoPath={repo} />
+          </QueryClientProvider>,
+        );
+        await screen.findByText("OPEN Item 100", {}, renderTimeout);
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          100,
+          "origin",
+          null,
+        );
+        const loadMore = await screen.findByRole(
+          "button",
+          { name: /Load 100 more/ },
+          renderTimeout,
+        );
+        expect(loadMore).toBeEnabled();
+        await user.click(loadMore);
+        await screen.findByText("OPEN Item 101", {}, renderTimeout);
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "open",
+          200,
+          "origin",
+          null,
+        );
+        expect(screen.getAllByText("OPEN Item 1")).toHaveLength(1);
+        expect(
+          screen.queryByRole("button", { name: /Load 100 more/ }),
+        ).toBeNull();
+        const search = screen.getByPlaceholderText(
+          "Search by title, #, author, or label",
+        );
+        await user.type(search, "OPEN Item 101");
+        await waitFor(() => {
+          expect(search).toHaveValue("OPEN Item 101");
+          expect(screen.queryByText("OPEN Item 100")).toBeNull();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.clear(search);
+        await waitFor(() => {
+          expect(search).toHaveValue("");
+          expect(screen.getByText("OPEN Item 100")).toBeVisible();
+          expect(screen.getByText("OPEN Item 101")).toBeVisible();
+        }, renderTimeout);
+        await user.click(screen.getByRole("button", { name: "Closed" }));
+        await screen.findByText("CLOSED Item 401", {}, renderTimeout);
+        expect(vi.mocked(forgeIssueList)).toHaveBeenCalledWith(
+          repo,
+          "closed",
+          100,
+          "origin",
+          null,
+        );
+        expect(screen.queryByText("OPEN Item 101")).toBeNull();
+        await user.click(screen.getByText("CLOSED Item 401"));
+        expect(useUiStore.getState().selectedIssue).toEqual({
+          kind: "remote",
+          id: "401",
+        });
+        expect(useUiStore.getState().repoPath).toBe(repo);
+      } finally {
+        cleanup();
+        useUiStore.setState(before);
+      }
+    },
+    journeyTimeout,
+  );
 });

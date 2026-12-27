@@ -2142,6 +2142,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
+        "test/apple-review-browser/inventory-reveal-journey.mjs",
+        "test/apple-review-browser/check-preferences.mjs",
         "src/test/all-files-context-menus.test.tsx",
         "src/test/repository-workbench-redesign.test.tsx",
         "src/test/path-tree-changed-counts.test.ts",

@@ -279,6 +279,10 @@ try {
     evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   const content = (text) =>
     evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`);
+  const reportedVersion = () =>
+    evaluate(
+      `[...document.querySelectorAll("dt")].find(e=>e.textContent.trim()==="App version")?.nextElementSibling?.textContent.trim()??null`,
+    );
   const gate = async (name) => {
     await until(
       () =>
@@ -531,7 +535,188 @@ try {
       "explicit-download-duplicate-resource-bounded-failure-retry",
       theme,
     );
+    // Third explicit attempt succeeds at the synthetic native boundary.
+    // Actual stable UI keeps the old running version, shows restart guidance,
+    // and prevents further checks/downloads without auto-quitting.
+    await click("button", "Update available: 0.15.113");
+    await click("button", "Try again");
+    await gate("install-success");
+    assert.equal((await installs()).length, 3);
+    const third = (await installs())[2].args;
+    assert.equal(third.rid, 102);
+    assert.equal(third.restartAfterInstall, false);
+    assert.equal(third.timeout, 120000);
+    await releaseGate("install-success");
+    const restart = 'button[aria-label="Restart to update: 0.15.113"]';
+    await until(() => has(restart), "actual stable installed restart reminder");
+    await until(
+      () => content("Restart GitEverything to use this version."),
+      "installed restart guidance",
+    );
+    assert.equal(
+      await reportedVersion(),
+      "0.15.111",
+      "running app version stays old until separate boot",
+    );
+    assert.equal(await content("Download update"), false);
+    assert.equal(await content("Try again"), false);
+    await click("button", "Close");
+    await until(
+      async () =>
+        !(await content("Restart GitEverything to use this version.")),
+      "Close restart reminder",
+    );
+    await click("button", "Check for updates");
+    await delay(300);
+    assert.equal(
+      (await checks()).length,
+      5,
+      "installed handle cannot start a repeat check",
+    );
+    assert.equal((await installs()).length, 3);
+    assert.equal((await byCommand("plugin:process|restart")).length, 0);
+    assert.equal((await byCommand("plugin:process|exit")).length, 0);
+    assert.equal(await has(restart), true);
+    await screenshot("update-success-restart-guidance-" + theme);
+    // New document models only the native version returned after a successful
+    // synthetic update. No fake process exit or actual package install claim.
+    const nextUrl = fixture + "?theme=" + theme + "&after-success";
+    await send("Page.navigate", { url: nextUrl });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(nextUrl)}&&!!document.querySelector('[data-rail-item=about]')`,
+        ),
+      "fresh renderer after synthetic updated version",
+    );
+    await until(
+      async () => (await checks()).length === 1,
+      "fresh version startup check",
+    );
+    await click("button", "About");
+    await until(
+      () => content("No update is available."),
+      "fresh version no candidate",
+    );
+    await until(
+      async () => (await reportedVersion()) === "0.15.113",
+      "fresh About exact native version read",
+    );
+    assert.equal(await reportedVersion(), "0.15.113");
+    assert.equal(await has(reminder), false);
+    assert.equal(await has(restart), false);
+    await noInstall();
+    assert.equal((await byCommand("plugin:process|restart")).length, 0);
+    evidence(
+      "GE-NAT-005",
+      "stable-success-no-repeat-install-or-auto-restart-new-version-on-fresh-renderer",
+      theme,
+    );
+    evidence(
+      "GE-NAT-004",
+      "actual-about-new-version-only-after-synthetic-install-and-fresh-renderer",
+      theme,
+    );
   }
+  // Exercise production platform-specific Mac copy and signed DMG handoff
+  // against a synthetic native command; browser platform emulation is not
+  // macOS hardware or an actual installer.
+  const originalPlatform = await evaluate("navigator.platform");
+  const userAgent = await evaluate("navigator.userAgent");
+  await send("Emulation.setUserAgentOverride", {
+    userAgent,
+    platform: "MacIntel",
+  });
+  for (const [handoff, theme] of [
+    ["deferred", "light"],
+    ["quitting", "dark"],
+  ]) {
+    const macUrl = fixture + "?mac-handoff=" + handoff + "&theme=" + theme;
+    await send("Page.navigate", { url: macUrl });
+    await until(
+      () =>
+        evaluate(
+          `location.href===${JSON.stringify(macUrl)}&&navigator.platform==="MacIntel"&&!!document.querySelector(${JSON.stringify(reminder)})`,
+        ),
+      "real Mac platform renderer",
+    );
+    await click("button", "About");
+    await until(
+      async () => (await checks()).length === 2,
+      "Mac About rechecks same candidate",
+    );
+    await click("button", "Update available: 0.15.113");
+    await click("button", "Later");
+    await until(
+      async () => !(await content("A new version is ready to download.")),
+      "Mac preinstall Later",
+    );
+    await noInstall();
+    await click("button", "Update available: 0.15.113");
+    await click("button", "Download update");
+    await gate("mac-signature-refusal");
+    assert.deepEqual(
+      (await byCommand("preview_open_signed_dmg")).map((c) => c.args),
+      [{ expectedVersion: "0.15.113" }],
+    );
+    await until(
+      () => content("Downloading and verifying the disk image…"),
+      "Mac handoff in progress",
+    );
+    await escape();
+    assert.equal(
+      await content("Downloading and verifying the disk image…"),
+      true,
+    );
+    await releaseGate("mac-signature-refusal");
+    await until(
+      () =>
+        content(
+          "The disk image could not be verified or opened. You can try again.",
+        ),
+      "Mac signature rejection generic copy",
+    );
+    assert.equal(
+      await content("Synthetic private native DMG signature refusal"),
+      false,
+    );
+    assert.equal(await content("Quitting GitEverything"), false);
+    await until(
+      async () => (await reportedVersion()) === "0.15.111",
+      "Mac exact current installed About version",
+    );
+    assert.equal((await installs()).length, 0);
+    await click("button", "Try again");
+    await gate("mac-verified-handoff");
+    assert.deepEqual(
+      (await byCommand("preview_open_signed_dmg")).map((c) => c.args),
+      [{ expectedVersion: "0.15.113" }, { expectedVersion: "0.15.113" }],
+    );
+    await releaseGate("mac-verified-handoff");
+    const expected =
+      handoff === "deferred"
+        ? "Disk image opened. Quit GitEverything before replacing it in Applications."
+        : "Disk image opened. Quitting GitEverything…";
+    await until(
+      () => content(expected),
+      "actual native Mac guarded quit result",
+    );
+    assert.equal(await has(reminder), false);
+    assert.equal(await content("Update installed."), false);
+    assert.equal((await installs()).length, 0);
+    assert.equal((await byCommand("plugin:updater|download")).length, 0);
+    assert.equal((await byCommand("plugin:process|restart")).length, 0);
+    assert.equal((await byCommand("plugin:process|exit")).length, 0);
+    evidence(
+      "GE-NAT-005",
+      "mac-platform-signed-dmg-exact-version-consent-refusal-and-guarded-handoff",
+      handoff + "/" + theme,
+    );
+  }
+  await send("Emulation.setUserAgentOverride", {
+    userAgent,
+    platform: originalPlatform,
+  });
   // Real app identifier guard: this is an upstream build, not GitEverything,
   // though the exact same renderer is mounted with forkStable=true.
   const wrong = fixture + "?wrong-identifier";
@@ -577,7 +762,12 @@ try {
   } catch {}
   // Chromium may continue flushing the temporary profile after SIGTERM.
   // Wait for the actual child process rather than racing its profile cleanup.
-  if (chrome && chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
+  if (
+    chrome &&
+    chrome.exitCode === null &&
+    chrome.signalCode === null &&
+    chrome.pid
+  ) {
     const exited = new Promise((resolve) => chrome.once("close", resolve));
     chrome.kill();
     const watchdog = setTimeout(() => chrome.kill("SIGKILL"), 5000);
@@ -588,5 +778,10 @@ try {
     }
   }
   if (server) await new Promise((resolve) => server.close(resolve));
-  await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100,
+  });
 }
