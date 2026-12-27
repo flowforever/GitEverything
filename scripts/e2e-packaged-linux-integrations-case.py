@@ -54,7 +54,7 @@ def until(p,msg,timeout=25):
         time.sleep(.25)
     raise RuntimeError(msg)
 def open_tool(d,name):
-    d.open_repositories();d.expect_text("Local repositories");d.click_text("FixtureRepo");d.expect_text("Changes");d.click_text("Tools");d.click_text(name)
+    d.open_repositories();d.expect_repositories_surface();d.expect_text("1 visible");d.click_text("FixtureRepo");d.expect_text("Changes");d.click_text("Tools");d.click_text(name)
 def unchanged(d,repo,before):
     d.verify();require(snapshot(repo)==before,"actual Git fixture changed")
 def tasks(d,root,repo,profile,before):

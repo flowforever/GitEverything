@@ -136,6 +136,7 @@ observe 'Repositories' 'ready-nav'
 "$root/observe" press 'Repositories' >"$out/press-repositories.json"
 observe 'Open repository' 'repositories-entry'
 record GE-APP-001 'actual released visible Repositories opens from real accessibility control (seeded profile only)' repositories-entry
+"$root/observe" focus-noneditable >"$out/focus-before-help.json"
 "$root/observe" key help >"$out/key-help.json"
 observe 'Search help' 'help-search'
 record GE-APP-010 'actual targeted native F1 opens visible guide search' help-search
@@ -148,6 +149,7 @@ record GE-APP-007 'actual AX Dark selection persists in signed production profil
 "$root/observe" press 'Light' >"$out/press-light.json";wait_theme light
 observe 'Color scheme' 'settings-light'
 record GE-APP-007 'actual AX Light selection restores durable preference' settings-light
+"$root/observe" focus-noneditable >"$out/focus-before-repositories.json"
 "$root/observe" key repositories >"$out/key-repositories.json"
 observe 'Open repository' 'repositories-return'
 record GE-APP-004 'actual targeted native shortcut returns from Settings to visible Repositories' repositories-return

@@ -132,7 +132,13 @@ def scroll_to(d,phrase,anchor,count=12):
         d.verify();subprocess.run(["xdotool","mousemove","--window",str(d.window_id),str(x),str(y),"click","5"],check=True,timeout=10);time.sleep(.3)
     return d.expect_text(phrase,5)
 def configure_review(d,profile,exe):
-    d.keys("ctrl+comma");d.click_text("AI")
+    d.keys("ctrl+comma")
+    a=d.expect_text("AUTOMATION");s=d.expect_text("Slash commands");w,h=d.geometry()
+    need(0<a[0]<s[0]<w//3 and 0<a[3]+3<s[1]-4<h,"AI Settings nav anchors invalid")
+    nav=(s[0]-6,a[3]+3,s[0]+40,s[1]-4)
+    matches=[(p,d._observe(p,nav)) for p in ("AI","Al")]
+    need(sum(len(boxes) for _,boxes in matches)==1,"missing or ambiguous exact AI navigation OCR")
+    d.click_text(next(p for p,boxes in matches if boxes),region=nav)
     header=scroll_to(d,"Review model","AI provider")
     # General AI provider remains unconfigured. Scope only review controls
     # below real Review model heading.
@@ -151,7 +157,7 @@ def configure_review(d,profile,exe):
         return r if r.get("provider")=="codex-cli" and r.get("model")==MODEL and r.get("cliPath")==str(exe) else None
     wait(configured,"actual persisted user-selected Review CLI config")
 def create_pr(d,profile):
-    d.open_repositories();d.expect_text("Local repositories");d.click_text("FixtureRepo");d.expect_text("Changes")
+    d.open_repositories();d.expect_repositories_surface();d.click_text("FixtureRepo");d.expect_text("Changes")
     d.keys("ctrl+k");d.type_text("Create local pull request");d.click_text("Create local pull request")
     d.expect_text("New local pull request");d.expect_text("1 commit to merge.")
     d.click_text("Summarize the change");d.type_text(TITLE);d.click_text("Create local PR")

@@ -143,6 +143,21 @@ class Fixture(unittest.TestCase):
         self.assertEqual(case.status(beta),"")
         self.assertEqual(case.git(first,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip(),str(self.repo/".git"))
         self.assertEqual(case.git(second,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip(),str(beta/".git"))
+    def test_removal_path_crop_is_anchored_and_refuses_wrong_geometry(self):
+        self.assertEqual(case.path_crop_region(1280,800,(432,271,562,283),(432,394,541,406)),(425,330,850,390))
+        for title,warning in [((10,10,100,20),(432,394,541,406)),((432,271,562,283),(432,295,541,307)),((900,271,1100,283),(900,394,1200,406))]:
+            with self.assertRaises(RuntimeError):
+                case.path_crop_region(1280,800,title,warning)
+    def test_authenticated_raw_removal_crop_exact_without_expected_text_in_ocr(self):
+        archive=os.environ.get("GE_RAW_REMOVAL_R2")
+        if not archive:self.skipTest("optional independently authenticated hosted raw artifact")
+        import hashlib,zipfile
+        raw=Path(archive)
+        with raw.open("rb") as f:self.assertEqual(hashlib.file_digest(f,"sha256").hexdigest(),"b5e375cd5fc3a3eb9c28dd2176cdf0a0b2567dda0985ff76e1162362a5ee3f8b")
+        screenshot=self.root/"raw.png"
+        with zipfile.ZipFile(raw) as z:screenshot.write_bytes(z.read("0024-ocr.png"))
+        crop=case.path_crop_region(1280,800,(432,271,562,283),(432,394,541,406))
+        self.assertEqual(case.read_path_pixels(screenshot,crop,self.root/"raw-crop.png"),"/tmp/ge-packaged-ui.acSWyM/FixtureLinkedAlpha")
     def test_exact_fixture_scope_and_forbidden_env(self):
         self.assertEqual(case.paths(),(self.root,self.repo,self.profile))
         with patch.dict(os.environ,{"GIT_ALLOW_PROTOCOL":"https"}):

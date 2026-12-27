@@ -24,11 +24,27 @@ class Guard(unittest.TestCase):
                 with self.assertRaises(ValueError):native.validate_records(p,ctx,tree,proof,changed,manifest,manifest_sha)
             proof["releases"][1]["assets"][0]["payloadSignatureVerified"]=False
             with self.assertRaises(ValueError):native.validate_records(p,ctx,tree,proof,provenance,manifest,manifest_sha)
-    def test_job_and_artifact_names_independently_mandatory(self):
+    def test_reuse_prior_pinned_artifact_and_new_proof(self):
+        for p in ("windows","macos"):
+            proof,provenance,manifest=fixture(p)
+            pin=pkg.PRIOR_PINS[p]
+            artifact=pkg.artifact_name(p,pkg.PRIOR_CONTEXT)
+            current_digest="e"*64
+            provenance.update(reusePolicy=pkg.REUSE_POLICY,producerContext=pkg.PRIOR_CONTEXT,producerTree=pkg.PRIOR_TREE,caseResultsReused=False,consumerSignatureReverified=True,consumerSignatureProofSha256=current_digest,producerSourceIdentitySha256="1"*64,producerSignatureProofSha256="2"*64)
+            provenance["producer"]={**pin,"name":artifact,"artifactName":artifact,"jobName":pkg.job_name(p),"conclusion":"success"}
+            manifest.update(context=pkg.PRIOR_CONTEXT,tree=pkg.PRIOR_TREE,producerJobId=pin["jobId"],files={"source-identity.json":{"sha256":"1"*64},"updater-signature-verification.json":{"sha256":"2"*64}})
+            native.validate_records(p,ctx,tree,proof,provenance,manifest,manifest_sha,current_digest)
+            for altered in ({**provenance,"caseResultsReused":True},{**provenance,"consumerSignatureReverified":False},{**provenance,"consumerSignatureProofSha256":"f"*64},{**provenance,"producerContext":ctx},{**provenance,"producer":{**provenance["producer"],"artifactId":999}},{**provenance,"producer":{**provenance["producer"],"jobName":"other"}},{**provenance,"producer":{**provenance["producer"],"artifactName":"other"}}):
+                with self.assertRaises(ValueError):native.validate_records(p,ctx,tree,proof,altered,manifest,manifest_sha,current_digest)
+            with self.assertRaises(ValueError):native.validate_records(p,ctx,tree,proof,provenance,manifest,manifest_sha)
+            old=dict(provenance);old["producer"]=dict(provenance["producer"]);old["producer"].pop("jobName")
+            with self.assertRaises((ValueError,KeyError)):native.validate_records(p,ctx,tree,proof,old,manifest,manifest_sha,current_digest)
+    def test_distinct_same_run_job_and_artifact_names(self):
         proof,provenance,manifest=fixture("windows")
-        for k in ("jobName","artifactName","name"):
-            changed={**provenance,"producer":{**provenance["producer"],k:"wrong"}}
-            with self.assertRaises(ValueError):native.validate_records("windows",ctx,tree,proof,changed,manifest,manifest_sha)
+        native.validate_records("windows",ctx,tree,proof,provenance,manifest,manifest_sha)
+        for k,v in (("jobName","other job"),("artifactName","other artifact"),("name","wrong merged identity")):
+            bad={**provenance,"producer":{**provenance["producer"],k:v}}
+            with self.assertRaises(ValueError):native.validate_records("windows",ctx,tree,proof,bad,manifest,manifest_sha)
     def test_external_process_and_permission_scope_is_explicit(self):
         win=pathlib.Path("scripts/e2e-packaged-windows-ui.ps1").read_text()
         mac=pathlib.Path("test/e2e/packaged/signed-macos-external-ui.swift").read_text()
@@ -44,6 +60,19 @@ class Guard(unittest.TestCase):
         for file in (win,mac,launch):
             for text in ("tauri build","cargo build","WebDriver","__TAURI_INTERNALS__","tccutil","xattr -d"):
                 self.assertNotIn(text,file)
+    def test_observed_windows_frame_and_mac_editable_focus_corrections(self):
+        win=pathlib.Path("scripts/e2e-packaged-windows-ui.ps1").read_text()
+        mac=pathlib.Path("test/e2e/packaged/signed-macos-external-ui.swift").read_text()
+        launch=pathlib.Path("scripts/e2e-packaged-macos-ui.sh").read_text()
+        for marker in ("DwmGetWindowAttribute","SetThreadDpiAwarenessContext","ActualDesktop","VisibleFrame","SetWindowPos($app.MainWindowHandle","window-frame-before.json","window-frame-after.json","Frame-Contained"):
+            self.assertIn(marker,win)
+        self.assertIn("kAXFocusedUIElementAttribute",mac)
+        self.assertIn("noneditable.contains(role)",mac)
+        self.assertIn("AXUIElementGetPid(focused",mac)
+        self.assertIn("virtualKey:48",mac)
+        self.assertIn("down.postToPid(pid)",mac)
+        self.assertLess(launch.index('focus-noneditable >"$out/focus-before-help.json"'),launch.index('key help >"$out/key-help.json"'))
+        self.assertLess(launch.index('focus-noneditable >"$out/focus-before-repositories.json"'),launch.index('key repositories >"$out/key-repositories.json"'))
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
         for p,r in (("windows","windows-2025"),("macos","macos-26-intel")):

@@ -67,6 +67,27 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(m.count_color(png,(0,0,8,8),"D2141E"),64)
         self.assertEqual(m.count_color(png,(0,0,4,4),"D2141E"),16)
         self.assertEqual(m.count_color(png,(0,0,8,8),"1EC86E"),0)
+    def test_external_entry_requires_shared_surface_and_exact_fixture(self):
+        from unittest.mock import Mock
+        d=Mock()
+        d.geometry.return_value=(1280,800)
+        d.expect_repositories_surface.return_value=(25,110,133,123)
+        d.expect_text.side_effect=[(200,21,254,34),(26,140,51,152)]
+        d.click_text.return_value=(78,196,139,208)
+        d.last={"ocr":"actual-scoped-evidence.tsv"}
+        repo=pathlib.Path("DiffFixture")
+        tree,toolbar,entry=m.enter_repo(d,repo)
+        d.open_repositories.assert_called_once_with()
+        d.expect_repositories_surface.assert_called_once_with()
+        d.keys.assert_not_called()
+        d.click_text.assert_called_once_with("DiffFixture",timeout=25,region=(13,123,946,800))
+        self.assertEqual(entry[0]["bounds"],[25,110,133,123])
+        self.assertEqual(d.expect_text.call_args_list[0].args,("Changes",))
+        self.assertEqual(d.expect_text.call_args_list[1].args,("Filter",))
+        d.expect_repositories_surface.side_effect=ValueError("independent destination anchor missing")
+        d.click_text.reset_mock()
+        with self.assertRaises(ValueError):m.enter_repo(d,repo)
+        d.click_text.assert_not_called()
     def test_package_guard_refuses_nonisolated(self):
         from unittest.mock import patch
         with patch.dict(m.os.environ,{},clear=True):

@@ -85,6 +85,27 @@ class TestPilot(unittest.TestCase):
         self.assertLess(launcher.index("d.wait_ready()"),launcher.rindex("python3 /case.py"))
         self.assertIn('mkdir /evidence/startup',launcher)
 
+    def test_repository_surface_measured_exact_crop_no_fuzzy_merge(self):
+        d=object.__new__(ui.ExternalUIDriver);d.geometry=lambda:(1280,800)
+        calls=[]
+        def expect(phrase,timeout=20,region=None):
+            calls.append(("expect",phrase,timeout,region))
+            return {"Open repository":(44,58,130,70),"All worktrees":(991,106,1070,120),"Local repositories":(25,110,131,122)}[phrase]
+        def click(phrase,timeout=20,region=None):
+            calls.append(("click",phrase,timeout,region));return (25,110,131,122)
+        d.expect_text=expect;d.click_text=click
+        self.assertEqual(d.expect_repositories_surface(),(25,110,131,122))
+        self.assertEqual(calls,[("expect","Open repository",25,(0,0,1280,120)),("expect","All worktrees",25,None),("expect","Local repositories",25,(8,86,248,144))])
+        calls.clear()
+        self.assertEqual(d.focus_repositories_heading(),(25,110,131,122))
+        self.assertEqual(calls[-1],("click","Local repositories",25,(8,86,248,144)))
+        def refused(phrase,timeout=20,region=None):
+            if phrase=="All worktrees":raise ValueError("wrong surface")
+            return expect(phrase,timeout,region)
+        d.expect_text=refused;calls.clear()
+        with self.assertRaises(ValueError):d.focus_repositories_heading()
+        self.assertFalse(any(c[0]=="click" for c in calls))
+
     def test_no_canonical_topology_or_compile_route(self):
         text=Path(d.WORKFLOW).read_text()
         self.assertIn("name: NON-ADMISSION signed production package pilot",text)
@@ -92,9 +113,18 @@ class TestPilot(unittest.TestCase):
         self.assertNotIn("\n  baseline-readiness:",text)
         for marker in ("pnpm tauri build","cargo build","pnpm build","tauri-plugin-wdio-webdriver"):
             self.assertNotIn(marker,text)
+        # Explicit historical immutable package reuse: no new producer jobs
+        # or release download, but every consumer independently reauthenticates
+        # the fixed prior artifact and re-verifies current signatures.
         for platform in pkg.PLATFORMS:
-            self.assertIn("needs: [signed-pilot-scope, signed-package-producer-"+platform+"]",text)
+            self.assertIn("signed-package-consumer-"+platform+":",text)
+            self.assertNotIn("signed-package-producer-"+platform+":",text)
+        self.assertEqual(text.count("needs: [signed-pilot-scope]"),3)
+        self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),3)
+        self.assertNotIn("scripts/e2e-packaged-download.mjs",text)
+        self.assertNotIn("scenario: GE-WT-002,",text)
+        self.assertNotIn("scenario: nat-diagnostics,",text)
+        self.assertNotIn("scenario: upgrade-rollback}",text)
         self.assertIn("--network none",text)
-        self.assertIn("scripts/e2e-packaged-pilot-artifacts.py download",text)
 
 if __name__=="__main__":unittest.main()

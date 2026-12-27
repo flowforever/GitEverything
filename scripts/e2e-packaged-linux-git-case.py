@@ -221,7 +221,7 @@ def expect_primary(repo,original,dirty):
 
 def open_repo(ui,name):
     ui.open_repositories()
-    ui.expect_text("Local repositories")
+    ui.expect_repositories_surface()
     ui.click_text(name)
     ui.expect_text("Changes")
     ui.screenshot("selected-repo-"+name)
@@ -394,7 +394,7 @@ def create_linked(ui,root,primary,name):
     require(original["status"]=="" and original["branch"]=="main","Primary must be clean")
     linked=root/name
     require(not linked.exists() and not linked.is_symlink(),"Linked destination already exists")
-    ui.click_text("Worktrees")
+    ui.click_text("Worktrees",region=ui.navigation_region())
     ui.click_text("New worktree")
     ui.expect_text("Branch name")
     # Explicit label association selects the actual textbox without guessed offsets.
@@ -548,8 +548,8 @@ def repo_clone(ui,root,repo,profile):
         _,_,_,y=ui.expect_text("Clone submodules")
         w,h=ui.geometry()
         ui.click_text("Clone",region=(0,y+1,w,h))
-    ui.keys("ctrl+t")
-    ui.expect_text("Local repositories")
+    ui.open_repositories()
+    ui.expect_repositories_surface()
     ui.click_text("Clone")
     ui.expect_text("Clone a repository")
     # Disambiguate URL tab from the dialog description using its measured title.
@@ -645,11 +645,11 @@ def repo_picker(ui,root,repo,profile):
     before=state(repo); other=root/"FixturePickerRepo"; bad=root/"FixtureNotRepo"
     other_state=state(other); original=recent_paths(profile)
     for folder in (None,bad,other):
-        ui.expect_text("Local repositories")
+        ui.expect_repositories_surface()
         ui.click_text("Open repository")
         proof=native_dialog(ui,"Open repository",root,folder)
         if folder is None:
-            ui.expect_text("Local repositories")
+            ui.expect_repositories_surface()
             require(recent_paths(profile)==original,"Cancelled picker changed registration")
             ui.record("GE-REP-001","actual released native owned GTK picker Escape cancellation leaves exact registered checkouts unchanged",{"dialogScreenshot":proof,"partialCase":True})
         elif folder==bad:
@@ -667,7 +667,7 @@ def repo_auto_scan(ui,root,repo,profile):
     scan=root/"FixtureScanParent"; first=scan/"FixtureScanAlpha"; nested=first/"FixtureScanNested"; linked=scan/"FixtureScanLinked"; bare=scan/"FixtureScanBare.git"
     before=[state(repo),state(first),state(nested),state(linked)]
     original=recent_paths(profile)
-    ui.expect_text("Local repositories")
+    ui.expect_repositories_surface()
     ui.click_text("Auto Scan")
     proof=native_dialog(ui,"Choose a folder to scan for Git repositories",root,scan)
     ui.expect_text("Auto Scan results")
@@ -699,7 +699,7 @@ def repo_menu(ui,repo,profile):
         ui.screenshot("repo-copy-"+label.split()[-1])
         ui.record("GE-REP-006","actual released repository context menu "+label+" copies exact OS clipboard bytes",{"value":value,"partialCase":True})
     menu(repo.name)
-    ui.click_text("Create alias…")
+    ui.click_text("Create alias...")
     ui.expect_text("Create alias")
     ui.click_text("Alias")
     ui.type_text("FixtureAliasVisible")
@@ -728,7 +728,7 @@ def git_detached(ui,repo):
     parent=git(repo,"rev-parse","HEAD^").decode().strip()
     require(before["branch"]=="main" and before["status"]=="" and before["head"]!=parent and (repo/FILE).read_bytes()==CHANGED,"Unexpected clean two-revision fixture")
     require(git(repo,"show",parent+":"+FILE)==BASE,"Exact historical bytes missing")
-    ui.click_text("History")
+    ui.click_text("View history",region=ui.navigation_region())
     def action():
         # First actual list-row selection, then its real native context menu.
         ui.click_text("fixture tracked baseline")
@@ -757,6 +757,59 @@ def git_detached(ui,repo):
     ui.record("GE-GIT-003","actual released branch selection returns from detached historical SHA to exact original main state",{"head":head(repo),"partialCase":True})
 
 
+def path_crop_region(width,height,title,warning):
+    # Both anchors are independently OCR-observed actual text in the same modal.
+    # In the failed raw signed screenshot, the path is in the box immediately
+    # above "Removing the folder". Crop is observation-only, never a click.
+    tx,ty,tx1,ty1=title
+    wx,wy,wx1,wy1=warning
+    require(abs(tx-wx)<=8 and 50<wy-ty1<180 and tx<width//2 and wy<height,"Unexpected owned removal modal geometry")
+    region=(max(0,tx-7),max(ty1+1,wy-64),min(width,width-tx+2),wy-4)
+    x0,y0,x1,y1=region
+    require(0<=x0<x1<=width and 0<=y0<y1<=height,"Invalid removal path OCR crop")
+    return region
+
+
+def read_path_pixels(screenshot,region,out):
+    x0,y0,x1,y1=region
+    subprocess.run(["convert",str(screenshot),"-crop",f"{x1-x0}x{y1-y0}+{x0}+{y0}","+repage","-colorspace","Gray","-filter","Lanczos","-resize","300%","-threshold","82%",str(out)],check=True,timeout=20)
+    # This whitelist does not contain the expected path or any target data.
+    # 82% high-contrast OCR was verified against authenticated raw screenshot;
+    # no fuzzy match, substitution, inferred letters or hidden UI state.
+    return subprocess.check_output(["tesseract",str(out),"stdout","--psm","7","-c","tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789./_-"],text=True,stderr=subprocess.DEVNULL,timeout=20).strip()
+
+
+def exact_removal_dialog_path(ui,expected):
+    title=ui.expect_text("Delete this worktree?")
+    warning=ui.expect_text("Removing the folder")
+    width,height=ui.geometry()
+    region=path_crop_region(width,height,title,warning)
+    source=ui.screenshot("removal-exact-path")
+    processed=source.with_suffix(".path-ocr.png")
+    ocr=source.with_suffix(".path-ocr.txt")
+    observed=read_path_pixels(source,region,processed)
+    ocr.write_text(observed+"\n")
+    from hashlib import file_digest
+    def digest(path):
+        with path.open("rb") as f:return file_digest(f,"sha256").hexdigest()
+    ui.last.update({"pathOcr":ocr.name,"pathOcrSha256":digest(ocr),"pathCrop":processed.name,"pathCropSha256":digest(processed),"region":list(region),"literalObservedPath":observed})
+    require(observed==str(expected),"Actual removal dialog path OCR not exact: "+repr(observed))
+    return dict(ui.last)
+
+
+def removal_action_region(ui):
+    # Actual verified Cancel button locates the footer. Search right of this
+    # observed anchor, not the entire dimmed dashboard, before real input.
+    cancel=ui.expect_text("Cancel")
+    title=ui.expect_text("Delete this worktree?")
+    width,height=ui.geometry()
+    x0,y0,x1,y1=cancel
+    require(x0>width//2 and y0>title[3],"Unexpected removal footer position")
+    region=(x1+1,max(0,y0-15),min(width,width-title[0]+10),min(height,y1+15))
+    require(region[0]<region[2] and region[1]<region[3],"Invalid modal footer crop")
+    return region
+
+
 def worktree_remove(ui,root,repo):
     first=root/"FixtureLinkedAlpha"; second=root/"FixtureLinkedBeta"; beta=root/"FixtureBeta"
     before=[state(repo),state(beta),state(first),state(second)]
@@ -764,8 +817,8 @@ def worktree_remove(ui,root,repo):
     for linked,primary in ((first,repo),(second,beta)):
         require((linked/".git").is_file() and linked.resolve(strict=True)==linked and root in linked.parents,"Unsafe linked fixture path")
         require(Path(git(linked,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip()).resolve()==(primary/".git").resolve(),"Wrong common Git dir")
-    ui.keys("ctrl+t")
-    ui.expect_text("Local repositories")
+    ui.open_repositories()
+    ui.expect_repositories_surface()
     ui.click_text("Manage")
     ui.expect_text("Showing 2 of 2 linked worktrees")
     filter_phrase="Search repo, branch or path"
@@ -778,31 +831,30 @@ def worktree_remove(ui,root,repo):
         ui.expect_text(count)
         # Exact unique Remove button is the only linked row after filtering.
         ui.click_text("Remove")
-        ui.expect_text("Delete this worktree?")
-        ui.expect_text(str(root/name))
-    select(first.name,"Showing 1 of 1 linked worktrees")
+        return exact_removal_dialog_path(ui,root/name)
+    preview=select(first.name,"Showing 1 of 1 linked worktrees")
     ui.expect_text(FILE)
-    ui.expect_text("Force remove")
+    ui.expect_text("Force remove",region=removal_action_region(ui))
     require([state(repo),state(beta),state(first),state(second)]==before,"Removal mutated before consent")
     ui.click_text("Cancel")
     ui.expect_text("Showing 1 of 1 linked worktrees")
     require([state(repo),state(beta),state(first),state(second)]==before,"Cancel altered checkout data or refs")
-    ui.record("GE-WT-002","actual released global Worktree dirty Remove displays exact tracked file and force confirmation; Cancel keeps both linked checkout bytes, refs, and index",{"path":str(first),"partialCase":True})
-    select(first.name,"Showing 1 of 1 linked worktrees")
+    ui.record("GE-WT-002","actual released global Worktree dirty Remove displays exact tracked file and force confirmation; Cancel keeps both linked checkout bytes, refs, and index",{"path":str(first),"exactDialogPathEvidence":preview,"partialCase":True})
+    preview=select(first.name,"Showing 1 of 1 linked worktrees")
     ui.expect_text(FILE)
-    ui.expect_text("Force remove")
-    ui.click_text("Force remove")
+    ui.expect_text("Force remove",region=removal_action_region(ui))
+    ui.click_text("Force remove",region=removal_action_region(ui))
     wait_for(lambda:not first.exists() and str(first) not in git(repo,"worktree","list","--porcelain").decode(),"exact dirty worktree removal")
     require(state(repo)==before[0] and state(beta)==before[1] and state(second)==before[3],"Dirty removal damaged primary/sibling Git fixtures")
     ui.screenshot("global-dirty-remove-exact")
-    ui.record("GE-WT-002","actual released global manager explicit Force remove deletes exact dirty linked checkout only and keeps both primary trees, sibling and branch refs",{"removed":str(first),"partialCase":True})
-    select(second.name,"Showing 1 of 1 linked worktrees")
-    ui.expect_text("Remove worktree")
-    ui.click_text("Remove worktree")
+    ui.record("GE-WT-002","actual released global manager explicit Force remove deletes exact dirty linked checkout only and keeps both primary trees, sibling and branch refs",{"removed":str(first),"exactDialogPathEvidence":preview,"partialCase":True})
+    preview=select(second.name,"Showing 1 of 1 linked worktrees")
+    ui.expect_text("Remove worktree",region=removal_action_region(ui))
+    ui.click_text("Remove worktree",region=removal_action_region(ui))
     wait_for(lambda:not second.exists() and str(second) not in git(beta,"worktree","list","--porcelain").decode(),"exact clean worktree removal")
     require(state(repo)==before[0] and state(beta)==before[1],"Clean removal changed primary Git fixtures")
     ui.expect_text("Showing 0 of 0 linked worktrees")
-    ui.record("GE-WT-002","actual released global manager clean Remove deletes only linked checkout, both primary paths/HEAD/index/branch refs remain exact",{"removed":str(second),"partialCase":True,"remainingGap":"primary removal disabled user route separately"})
+    ui.record("GE-WT-002","actual released global manager clean Remove deletes only linked checkout, both primary paths/HEAD/index/branch refs remain exact",{"removed":str(second),"exactDialogPathEvidence":preview,"partialCase":True,"remainingGap":"primary removal disabled user route separately"})
 
 
 
@@ -820,7 +872,8 @@ def main():
     ui=driver.ExternalUIDriver.from_env()
     if case=="GE-REP-001-clone":repo_clone(ui,root,repo,profile);return
     if case in ("GE-REP-001-picker","GE-REP-002","GE-REP-006"):
-        ui.keys("ctrl+t")
+        ui.open_repositories()
+        ui.expect_repositories_surface()
         if case=="GE-REP-001-picker":repo_picker(ui,root,repo,profile)
         elif case=="GE-REP-002":repo_auto_scan(ui,root,repo,profile)
         else:repo_menu(ui,repo,profile)

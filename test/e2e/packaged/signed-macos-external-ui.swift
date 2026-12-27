@@ -104,6 +104,31 @@ func exact(_ label:String,press:Bool)->(AXUIElement,CGRect,String) {
     need(i<5000 && result.count==1,"exact visible accessibility match unavailable or ambiguous")
     return result[0]
 }
+if op=="focus-noneditable" {
+    // Repositories autofocuses its search field. Bare F1 is deliberately
+    // ignored by the production hotkey handler while editing. Move focus
+    // with real targeted Tab only from an actual owned AX focus element,
+    // and require positive noneditable role before returning success.
+    let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String,kAXLinkRole as String,kAXCheckBoxRole as String,kAXPopUpButtonRole as String]
+    let app=AXUIElementCreateApplication(pid)
+    var observed:[String]=[]
+    for step in 0...10 {
+        foreground();need(windowIdentity().0==wid && CGPreflightPostEventAccess() && AXIsProcessTrusted(),"owned focus/grant changed")
+        guard let raw=attr(app,kAXFocusedUIElementAttribute as String),CFGetTypeID(raw)==AXUIElementGetTypeID() else {need(false,"actual AX focused element unavailable");exit(1)}
+        let focused=raw as! AXUIElement
+        var owner:pid_t=0
+        need(AXUIElementGetPid(focused,&owner) == .success && owner==pid,"focused element not owned by exact fixture")
+        guard let role=attr(focused,kAXRoleAttribute as String) as? String,let box=bounds(focused),rect.contains(CGPoint(x:box.midX,y:box.midY)) else {need(false,"focused element outside owned window");exit(1)}
+        observed.append(role)
+        if noneditable.contains(role) {
+            emit(["pid":pid,"window":wid,"operation":"positive noneditable native focus","roles":observed,"tabCount":step,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"globalInputPosted":false]);exit(0)
+        }
+        if step==10 {break}
+        guard let down=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:false) else {need(false,"cannot create targeted Tab");exit(1)}
+        down.flags=[];up.flags=[];down.postToPid(pid);up.postToPid(pid);usleep(130000)
+    }
+    need(false,"no positive noneditable focus after bounded native Tab")
+}
 if op=="observe" || op=="press" {
     need(args.count==3,"exact label required")
     let label=args[2]

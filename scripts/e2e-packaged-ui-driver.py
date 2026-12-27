@@ -117,6 +117,30 @@ class ExternalUIDriver:
         self.wait_ready(timeout)
         return self.click_text("Repositories",timeout=timeout,region=self.navigation_region())
 
+    def repositories_heading_region(self,timeout=25):
+        # In exact released run52102189155 real Repositories screenshots,
+        # full-window OCR merges the visually correct heading into one word.
+        # Anchor the tight header crop to *current* two independent controls,
+        # not to a guessed coordinate or fuzzy heading match.
+        x0,y0,x1,y1=self.expect_text("Open repository",timeout=timeout,region=self.navigation_region())
+        self.expect_text("All worktrees",timeout=timeout)
+        w,h=self.geometry()
+        region=(max(0,x0-36),min(h,y1+16),min(w,x1+118),min(h,y1+74))
+        require(region[0]<region[2] and region[1]<region[3],"invalid measured repository heading region")
+        return region
+    def expect_repositories_surface(self,timeout=25):
+        # The actual targeted crop in both seeded/fresh hosted screenshots
+        # reads exactly "Local repositories" in existing PSM11 OCR. Retain
+        # the raw crop/TSV and actual heading bbox; never accept merged token.
+        region=self.repositories_heading_region(timeout)
+        return self.expect_text("Local repositories",timeout=timeout,region=region)
+    def focus_repositories_heading(self,timeout=25):
+        # Native pointer interaction with the exact visible noninteractive
+        # heading clears Repositories' auto-focused search before bare F1.
+        # Subsequent actual shortcut result still needs positive destination.
+        region=self.repositories_heading_region(timeout)
+        return self.click_text("Local repositories",timeout=timeout,region=region)
+
     def keys(self,*key_names):
         self.verify()
         require(key_names and all(re.fullmatch(r"[A-Za-z0-9_+.-]+",k) is not None for k in key_names),"invalid key sequence")

@@ -169,8 +169,12 @@ def partial(driver,repo,manifest,case,check,details):
 def enter_repo(driver,repo):
     w,h=driver.geometry()
     driver.open_repositories()
-    heading=observe(driver,"Local repositories",region=(0,0,w,max(100,h//3)))
-    x0,y0,x1,y1=heading["bounds"]
+    # Actual pilot reached Repositories, but full-window Tesseract fused
+    # the heading into Localrepositories on all four lanes. Use shared exact
+    # independent destination anchors and scoped literal heading instead.
+    x0,y0,x1,y1=driver.expect_repositories_surface()
+    heading={"phrase":"Local repositories","bounds":[x0,y0,x1,y1],
+             "observation":dict(driver.last)}
     # The measured actual list header gives the content-side region; excludes
     # the separate titlebar/nav. If OCR cannot disambiguate, fail closed.
     repos_region=(max(0,x0-12),y1,min(w,x0+max(400,int(w*.72))),h)

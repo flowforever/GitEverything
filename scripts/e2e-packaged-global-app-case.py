@@ -35,17 +35,23 @@ def main():
     profile=Path(os.environ["GE_UI_PROFILE"]); repo=Path(os.environ["GE_UI_REPO"])
     assert repo.name=="FixtureRepo"
     d.open_repositories()
-    d.expect_text("Open repository")
+    d.expect_repositories_surface()
     if case=="fresh-app":
         d.record("GE-APP-001","released package displays real Repositories entry from synthetic privacy-off empty-recent profile",{"freshFixture":True,"noNativePickerClaim":True})
     else:
         d.expect_text("FixtureRepo")
         d.record("GE-APP-001","released package opens real Repositories with exact seeded fixture visible",{"fixture":str(repo),"registrationWasSeeded":True})
+    # The actual release intentionally suppresses bare keys in editable
+    # fields; Repositories autofocused its search input on both hosted runs.
+    d.focus_repositories_heading()
     d.keys("F1")
     d.expect_text("Search help")
     d.record("GE-APP-010","actual F1 opens visible user guide search",{"language":"en","translationParityNotClaimed":True})
-    d.keys("ctrl+t")
-    d.expect_text("Open repository")
+    # Help/search may also be editable. Use pointer navigation for setup,
+    # then a real focused shortcut from a noneditable heading.
+    d.open_repositories()
+    d.expect_repositories_surface()
+    d.focus_repositories_heading()
     d.keys("ctrl+comma")
     # On a normal settings sidebar Appearance is an actual visible category.
     d.click_text("Appearance")
@@ -68,12 +74,13 @@ def main():
     assert restored-dark_mean>.12, (restored,dark_mean)
     d.record("GE-APP-007","actual released Settings returns to persisted light with pixel evidence",{"restoredMean":restored,"darkMean":dark_mean})
     d.keys("ctrl+t")
-    d.expect_text("Open repository")
+    d.expect_repositories_surface()
     if case=="global-app":
         d.expect_text("FixtureRepo")
     d.record("GE-APP-004","actual global Repositories Settings Help tab navigation returns to same fixture list",{"scope":"visible navigation only; no close/dedupe/restore claim"})
     # A visible shortcuts dialog is an actual positive result; no claim of
     # keyboard-only complete flow or Escape focus-restoration correctness.
+    d.focus_repositories_heading()
     d.keys("ctrl+slash")
     d.expect_text("Keyboard shortcuts")
     d.record("GE-APP-008","actual keyboard shortcuts dialog opens via assigned key",{"scope":"dialog open only; known focus gap not claimed"})

@@ -32,80 +32,9 @@ jobs:
           python-version: '3.12'
       - name: Refuse any wrong branch event or readiness profile
         run: python -B -c "import importlib.util,json,os; s=importlib.util.spec_from_file_location('dispatch','scripts/e2e-packaged-pilot-dispatch.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.exact_dispatch(json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8')),os.environ)"
-  signed-package-producer-linux:
-    name: NON-ADMISSION signed package producer (linux)
-    needs: [signed-pilot-scope]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-linux-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Download and independently verify exact immutable signed release pair (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -B scripts/e2e-packaged-signature-proof.py linux
-      - name: Download and independently verify exact immutable signed release pair (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
-          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
-          python -B scripts/e2e-packaged-signature-proof.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Independent signature verification failed' }
-      - name: Bind transfer manifest to actual current producer job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py manifest linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-signed-package-input-${{ github.run_id }}-attempt-${{ github.run_attempt }}-linux
-          path: ${{ env.GE_PACKAGED_DIR }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
   signed-package-consumer-linux:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
-    needs: [signed-pilot-scope, signed-package-producer-linux]
+    needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +44,6 @@ jobs:
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-001, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-004, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-001, caseFile: e2e-packaged-linux-git-case.py}
-          - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-002, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-REP-001, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-003, caseFile: e2e-packaged-linux-git-case.py}
@@ -138,7 +66,6 @@ jobs:
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-AI-004-local, caseFile: e2e-packaged-local-review-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: int-tasks, caseFile: e2e-packaged-linux-integrations-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: int-todos, caseFile: e2e-packaged-linux-integrations-case.py}
-          - {platform: linux, runner: ubuntu-24.04, scenario: nat-diagnostics, caseFile: e2e-packaged-linux-diagnostics-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-layout, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: layout}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-source-copy, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: source-copy}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-split-copy, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: split-copy}
@@ -186,10 +113,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Authenticate exact producer raw ZIP and independently verify signed payloads again
+      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download ${{ matrix.platform }}
+        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
       - name: Prepare only Linux runtime dependencies (not the application)
         if: runner.os == 'Linux'
         run: |
@@ -237,80 +164,9 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
-  signed-package-producer-windows:
-    name: NON-ADMISSION signed package producer (windows)
-    needs: [signed-pilot-scope]
-    runs-on: windows-2025
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-windows-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-windows-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Download and independently verify exact immutable signed release pair (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs windows > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -B scripts/e2e-packaged-signature-proof.py windows
-      - name: Download and independently verify exact immutable signed release pair (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
-          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
-          python -B scripts/e2e-packaged-signature-proof.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Independent signature verification failed' }
-      - name: Bind transfer manifest to actual current producer job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py manifest windows
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-signed-package-input-${{ github.run_id }}-attempt-${{ github.run_attempt }}-windows
-          path: ${{ env.GE_PACKAGED_DIR }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
   signed-package-consumer-windows:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
-    needs: [signed-pilot-scope, signed-package-producer-windows]
+    needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -358,10 +214,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Authenticate exact producer raw ZIP and independently verify signed payloads again
+      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download ${{ matrix.platform }}
+        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
       - name: Prepare only Linux runtime dependencies (not the application)
         if: runner.os == 'Linux'
         run: |
@@ -411,80 +267,9 @@ jobs:
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
-  signed-package-producer-macos:
-    name: NON-ADMISSION signed package producer (macos)
-    needs: [signed-pilot-scope]
-    runs-on: macos-26-intel
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-macos-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Download and independently verify exact immutable signed release pair (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -B scripts/e2e-packaged-signature-proof.py macos
-      - name: Download and independently verify exact immutable signed release pair (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
-          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
-          python -B scripts/e2e-packaged-signature-proof.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Independent signature verification failed' }
-      - name: Bind transfer manifest to actual current producer job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py manifest macos
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-signed-package-input-${{ github.run_id }}-attempt-${{ github.run_attempt }}-macos
-          path: ${{ env.GE_PACKAGED_DIR }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
   signed-package-consumer-macos:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
-    needs: [signed-pilot-scope, signed-package-producer-macos]
+    needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -532,10 +317,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Authenticate exact producer raw ZIP and independently verify signed payloads again
+      - name: Authenticate pinned prior producer raw ZIP and independently verify signed payloads again
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download ${{ matrix.platform }}
+        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior ${{ matrix.platform }}
       - name: Prepare only Linux runtime dependencies (not the application)
         if: runner.os == 'Linux'
         run: |

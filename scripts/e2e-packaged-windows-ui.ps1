@@ -36,10 +36,21 @@ public static class OwnedSignedWindow {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Rect r,int size);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n);
+  [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
+  [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll",EntryPoint="GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr h,ref MonitorInfo info);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+  public static bool VisibleFrame(IntPtr h,out Rect r){return DwmGetWindowAttribute(h,9,out r,Marshal.SizeOf(typeof(Rect)))==0;}
+  public static bool MonitorWork(IntPtr h,out Rect work){var i=new MonitorInfo();i.Size=Marshal.SizeOf(typeof(MonitorInfo));bool ok=GetMonitorInfo(MonitorFromWindow(h,2),ref i);work=i.Work;return ok;}
   [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
   public static uint Owner(IntPtr h){uint pid;GetWindowThreadProcessId(h,out pid);return pid;}
 }
 '@
+$previousDpi=[OwnedSignedWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
+if ($previousDpi -eq [IntPtr]::Zero) {throw 'Cannot establish actual physical-pixel DPI context for external harness'}
 function Run-Installer([string]$exe,[string[]]$arguments){
   $proc=Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
   if (!$proc.WaitForExit(180000)) { if (!$proc.HasExited -and $proc.Path -ieq $exe) { Stop-Process -Id $proc.Id -Force };throw 'Exact fixture installer timed out' }
@@ -50,13 +61,50 @@ function Verify-Window {
   if ($app.HasExited -or $app.Path -ine $binary -or $app.MainWindowHandle -eq 0 -or [OwnedSignedWindow]::Owner($app.MainWindowHandle) -ne $app.Id -or ![OwnedSignedWindow]::IsWindowVisible($app.MainWindowHandle)) { throw 'Exact installed application window lost' }
   if ([OwnedSignedWindow]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Input target is not exact foreground fixture window' }
   $rect=New-Object OwnedSignedWindow+Rect
-  if (![OwnedSignedWindow]::GetWindowRect($app.MainWindowHandle,[ref]$rect) -or $rect.Right-$rect.Left -lt 300 -or $rect.Bottom-$rect.Top -lt 200) { throw 'Invalid fixture window geometry' }
+  if (![OwnedSignedWindow]::VisibleFrame($app.MainWindowHandle,[ref]$rect) -or $rect.Right-$rect.Left -lt 300 -or $rect.Bottom-$rect.Top -lt 200) { throw 'Invalid fixture window geometry' }
   return $rect
+}
+function ActualDesktop {
+  $x=[OwnedSignedWindow]::GetSystemMetrics(76);$y=[OwnedSignedWindow]::GetSystemMetrics(77)
+  $w=[OwnedSignedWindow]::GetSystemMetrics(78);$h=[OwnedSignedWindow]::GetSystemMetrics(79)
+  if ($w -le 0 -or $h -le 0) {throw 'Actual physical desktop dimensions missing'}
+  return @{Left=$x;Top=$y;Right=$x+$w;Bottom=$y+$h}
+}
+function Frame-Contained($r,$bounds) {
+  return $r.Left -ge $bounds.Left -and $r.Top -ge $bounds.Top -and $r.Right -le $bounds.Right -and $r.Bottom -le $bounds.Bottom
+}
+function Frame-Record($r) { return @{left=$r.Left;top=$r.Top;right=$r.Right;bottom=$r.Bottom} }
+function Prepare-VisibleFrame {
+  # GetWindowRect may include invisible resize borders and may be DPI
+  # virtualized; DWM extended visible bounds + explicit per-monitor-v2 thread
+  # context capture actual physical pixels. If the real default window is
+  # larger than the hosted display, resize only this verified owned fixture
+  # through the OS, preserve before/after dimensions, and prove containment.
+  $before=Verify-Window;$desktop=ActualDesktop
+  $old=New-Object OwnedSignedWindow+Rect
+  if (![OwnedSignedWindow]::GetWindowRect($app.MainWindowHandle,[ref]$old)) {throw 'Actual initial native window rect unavailable'}
+  $proof=@{beforeVisible=(Frame-Record $before);beforeFull=(Frame-Record $old);desktop=$desktop;pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();resizedForHarness=$false}
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-before.json') -Encoding utf8NoBOM
+  if (!(Frame-Contained $before $desktop)) {
+    $work=New-Object OwnedSignedWindow+Rect
+    if (![OwnedSignedWindow]::MonitorWork($app.MainWindowHandle,[ref]$work)) {throw 'Owned window monitor work area missing'}
+    $w=[Math]::Min($old.Right-$old.Left,$work.Right-$work.Left-32)
+    $h=[Math]::Min($old.Bottom-$old.Top,$work.Bottom-$work.Top-32)
+    if ($w -lt 640 -or $h -lt 600) {throw 'Hosted visible desktop cannot fit the test window'}
+    $null=Verify-Window
+    if (![OwnedSignedWindow]::SetWindowPos($app.MainWindowHandle,[IntPtr]::Zero,$work.Left+16,$work.Top+16,$w,$h,0x14)) {throw 'Actual owned window resize refused'}
+    $proof.resizedForHarness=$true
+    Start-Sleep -Milliseconds 350
+  }
+  $after=Verify-Window
+  $proof.afterVisible=Frame-Record $after
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-after.json') -Encoding utf8NoBOM
+  if (!(Frame-Contained $after (ActualDesktop))) {throw 'Actual owned visible frame remains outside physical desktop'}
 }
 function Snapshot([string]$label){
   $r=Verify-Window
-  $bounds=[Windows.Forms.SystemInformation]::VirtualScreen
-  if ($r.Left -lt $bounds.Left -or $r.Top -lt $bounds.Top -or $r.Right -gt $bounds.Right -or $r.Bottom -gt $bounds.Bottom) { throw 'Owned window outside actual desktop' }
+  $bounds=ActualDesktop
+  if (!(Frame-Contained $r $bounds)) { throw 'Owned visible frame outside actual physical desktop' }
   $path=Join-Path $out ($label+'.png')
   if (Test-Path -LiteralPath $path) {throw 'Evidence overwrite refused'}
   $bitmap=New-Object Drawing.Bitmap ($r.Right-$r.Left),($r.Bottom-$r.Top)
@@ -152,6 +200,7 @@ try {
   if ($app.MainWindowHandle -eq 0 -or [OwnedSignedWindow]::Owner($app.MainWindowHandle) -ne $app.Id) {throw 'Actual window missing'}
   $null=[OwnedSignedWindow]::SetForegroundWindow($app.MainWindowHandle);Start-Sleep -Milliseconds 200
   $null=Verify-Window
+  Prepare-VisibleFrame
   $deadline=(Get-Date).AddSeconds(20);$owners=$null
   do {try {$owners=Own-ProcessIds;break} catch {Start-Sleep -Milliseconds 250}} while ((Get-Date)-lt$deadline)
   if (!$owners) {throw 'Actual WebView2 process not ready'}
@@ -188,6 +237,7 @@ try {
   if (Test-Path -LiteralPath $uninstaller) {Run-Installer $uninstaller @('/S')}
   if ($ownsProfile) {Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
   if (Test-Path -LiteralPath $root) {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}
+  $null=[OwnedSignedWindow]::SetThreadDpiAwarenessContext($previousDpi)
 }
 # A successful external report is emitted only once real UI, normal close,
 # actual uninstall and owned cleanup have all succeeded.
