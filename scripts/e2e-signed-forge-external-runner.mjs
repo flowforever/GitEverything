@@ -139,11 +139,26 @@ async function main(){
     const file=path.join(out,p.screenshot);assert.equal(realpathSync(file),file);
     assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),p.screenshotSha256);
    }
-   if(lane==='watch')assert.equal(controls.filter(p=>p.semanticTarget==='Verify link'&&Array.isArray(p.nativeClick)).length,4);
+   if(lane==='watch'){
+    assert.equal(controls.filter(p=>p.semanticTarget==='Verify link'&&Array.isArray(p.nativeClick)).length,4);
+    assert.equal(controls.filter(p=>p.semanticTarget==='Cancel'&&Array.isArray(p.nativeClick)).length,2);
+   }
    else{
     assert.equal(controls.filter(p=>p.semanticTarget==='Use vertical tabs'&&Array.isArray(p.nativeClick)).length,1);
     assert.equal(controls.filter(p=>p.semanticTarget==='My MRs'&&Array.isArray(p.nativeClick)).length,1);
-    assert.deepEqual(controls.filter(p=>p.semanticTarget.startsWith('Exact selected provider: ')).map(p=>p.semanticTarget),['Exact selected provider: All providers','Exact selected provider: GitHub','Exact selected provider: GitLab','Exact selected provider: All providers']);
+    const selected=controls.filter(p=>p.semanticTarget.startsWith('Exact selected provider: '));
+    assert.deepEqual(selected.map(p=>p.semanticTarget),['Exact selected provider: All providers','Exact selected provider: GitHub','Exact selected provider: GitLab','Exact selected provider: All providers']);
+    for(const p of selected){
+     const node=p.node,o=p.selectedValueObservation;assert.equal(node.name,'Work provider');assert.equal(node.attrs.tag,'select');
+     const [x,y,w,h]=node.rect;assert.deepEqual(o.region,[x+8,y+4,x+w-22,y+h-4]);assert.equal(o.matches.length,1);
+     assert.equal(o.scope,'exact visible native provider select content box');
+     assert.equal(o.exactPhrase,p.semanticTarget.slice('Exact selected provider: '.length));
+     const [l,t,r,b]=o.matches[0];assert.ok(l>=o.region[0]&&t>=o.region[1]&&r<=o.region[2]&&b<=o.region[3]&&r>l&&b>t);
+     for(const [name,digest,suffix] of [[o.screenshot,o.sha256,'png'],[o.ocr,o.ocrSha256,'tsv']]){
+      assert.match(name,new RegExp('^\\d{4}-[A-Za-z0-9_-]+\\.'+suffix+'$'));
+      const file=path.join(out,name);assert.equal(realpathSync(file),file);assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'),digest);
+     }
+    }
    }
   }
   outcome='subchecks-passed';

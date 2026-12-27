@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 HOST="gitlab.e2e.test"
 URL=f"https://{HOST}/team/project/-/merge_requests/4"
@@ -49,6 +50,35 @@ def snapshot(v):
         result.append(hashlib.sha256(b"\0".join([git(p,"rev-parse","HEAD"),git(p,"ls-files","--stage"),git(p,"status","--porcelain"),(Path(p)/"fixture.txt").read_bytes(),git(p,"remote","get-url","origin")])).hexdigest())
     return result
 
+def observe_exact_visible_text(ui,expected,*,ancestor=None,region=None,timeout=25):
+    """Passive exact AX text proof, never an input target. WebKit paragraph
+    names may be empty although the read-only Text interface has the value.
+    Keep actual same-surface text nodes, not substring/OCR matches."""
+    require(isinstance(expected,tuple) and expected and all(isinstance(x,str) and x for x in expected),"exact text values required")
+    deadline=time.monotonic()+timeout
+    while True:
+        names=ui.ax.scan(set(expected))
+        texts=ui.ax.scan(set(),text_needles=expected,text_only=True)
+        found=[]
+        for n in names+texts:
+            if n.name not in expected and n.text not in expected:continue
+            if not (n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True and n.states.get("EDITABLE") is False and n.states.get("DEFUNCT") is False and n.rect is not None):continue
+            if ancestor and not any(role in ancestor[0] and name in ancestor[1] for role,name in n.ancestry):continue
+            x,y,w,h=n.rect
+            if region and not (region[0]<=x and region[1]<=y and x+w<=region[2] and y+h<=region[3]):continue
+            if n not in found:found.append(n)
+        if found:
+            # Passive proof may have a parent/child duplicate; record exact
+            # nodes, without converting an observation into a click target.
+            for n in found[:8]:ui._record(n,"Exact visible text: "+expected[0])
+            return
+        if time.monotonic()>=deadline:raise ValueError("exact visible scoped AX text not exposed: "+expected[0])
+        time.sleep(.25)
+
+def exact_mr_row_id(url):
+    require(url==URL,"only exact synthetic MR4 URL is accepted")
+    return "my-work-"+re.sub(r"[^A-Za-z0-9_-]","_",url)
+
 def run(driver,core,adapter,read_watches,wait_watches):
     root=Path(os.environ["GE_UI_ROOT"])
     v=load_exact(root,root/"mr-core-comparison.json")
@@ -68,17 +98,20 @@ def run(driver,core,adapter,read_watches,wait_watches):
         driver.type_text(URL)
         ui.control("Merge request URL",core.ENTRY,ancestor=dialog,value=URL)
         ui.control("Verify link",core.BUTTON,ancestor=dialog,click=True)
-        ui.control(TITLE,core.TEXT,ancestor=dialog)
-        ui.control("team/project",core.TEXT,ancestor=dialog)
-        ui.control(HOST,core.TEXT,ancestor=dialog)
+        observe_exact_visible_text(ui,(TITLE,),ancestor=dialog)
+        observe_exact_visible_text(ui,("team/project","team/project !4 Open"),ancestor=dialog)
+        observe_exact_visible_text(ui,("!4","team/project !4 Open"),ancestor=dialog)
+        observe_exact_visible_text(ui,(HOST,"@fixture-other · "+HOST),ancestor=dialog)
         wait_watches(read_watches,[],initially_absent=True)
         ui.control("Watch MR",core.BUTTON,ancestor=dialog,click=True)
         preserved=wait_watches(read_watches,[URL])
-        listbox=ui.control("Your work",core.LIST)
-        ui.structural(TITLE,core.OPTION,(core.LIST,{"Your work"}),region=listbox,click=True)
+        # The virtualized listbox can have extents taller than the viewport.
+        # The row itself must be visible, exact source ID, and descendant of
+        # the real "Your work" listbox. Never use its clipped parent's bounds.
+        ui.control_by_id(exact_mr_row_id(URL),"option",click=True,ancestor=(core.LIST,{"Your work"}))
         ui.control_by_id(core.work_document_tab_id(IDENTITY),"tab",ui.navigation_region(),positive=("SELECTED",))
-        ui.control(BRANCH,core.TEXT)
-        ui.control("main",core.TEXT)
+        observe_exact_visible_text(ui,(BRANCH,),region=ui.navigation_region())
+        observe_exact_visible_text(ui,("main",),region=ui.navigation_region())
         unchanged()
         ui.record("GE-MR-001","actual signed exact MR tab and branches via explicit Watch",{"watch":preserved,"base":v["base"],"head":v["head"],"snapshot":before})
         # Known complete response has exactly one changed file. Missing counts
@@ -88,9 +121,13 @@ def run(driver,core,adapter,read_watches,wait_watches):
         ui.record("GE-DIF-001","actual signed immutable MR Diff exact before and after source",{"diff":result,"base":v["base"],"head":v["head"],"snapshot":before})
         ui.control("Review",core.BUTTON,ui.navigation_region(),click=True,ancestor=({"navigation","landmark","panel","section"},{"Review sections"}))
         ui.control_by_id(core.work_document_tab_id(IDENTITY),"tab",ui.navigation_region(),positive=("SELECTED",))
-        ui.control("Quick Run",core.TEXT)
+        ui.control("Review",core.BUTTON,ui.navigation_region(),positive=("PRESSED",),ancestor=({"navigation","landmark","panel","section"},{"Review sections"}))
+        observe_exact_visible_text(ui,("Quick Run",))
         unchanged()
         ui.record("GE-AI-001","actual signed MR Review Quick Run entry only",{"base":v["base"],"head":v["head"],"snapshot":before,"noAiRun":True})
+    except Exception:
+        driver.screenshot("mr-core-failure")
+        raise
     finally:
         with (driver.evidence/"signed-forge-mr-core-ax-controls.json").open("x") as output:
             json.dump(ui.events,output,indent=2)

@@ -37,17 +37,38 @@ class Guards(unittest.TestCase):
 
     def test_exact_provider_selection_refuses_wrong_choice_and_ambiguous_control(self):
         from types import SimpleNamespace as S
-        node=S(name="Work provider",states={"VISIBLE":True,"SHOWING":True})
-        selected=S(get_name=lambda:"GitHub",get_process_id=lambda:12)
-        iface=object()
-        api=S(Selection=S(get_n_selected_children=lambda x:1,get_selected_child=lambda x,i:selected))
-        ax=S(api=api,scan=lambda *a:[node],_identity=lambda n:"one",_objects={"one":[S(get_selection_iface=lambda:iface)]})
-        ui=S(ax=ax,adapter=S(guarded_pid=lambda pid,d:None),d=None,_record=lambda *args:None)
+        node=S(name="Work provider",attrs={"tag":"select"},states={"VISIBLE":True,"SHOWING":True},rect=(478,50,113,32))
+        ax=S(scan=lambda *a:[node])
+        ui=S(ax=ax,events=[],d=S())
+        def record(n,target):ui.events.append({"semanticTarget":target})
+        ui._record=record
+        def observe(label,region):
+            self.assertEqual(region,(486,54,569,78))
+            ui.d.last={"exactPhrase":label,"matches":[[490,57,558,70]]}
+            return [(490,57,558,70)] if label=="GitHub" else []
+        ui.d._observe=observe
         m.exact_provider_selection(ui,"GitHub",timeout=0)
+        self.assertEqual(ui.events[-1]["selectedValueObservation"]["scope"],"exact visible native provider select content box")
         with self.assertRaisesRegex(ValueError,"not exposed"):
             m.exact_provider_selection(ui,"GitLab",timeout=0)
         ax.scan=lambda *a:[node,node]
         with self.assertRaisesRegex(ValueError,"ambiguous"):
             m.exact_provider_selection(ui,"GitHub",timeout=0)
+
+    def test_scoped_mr_text_and_source_row_id(self):
+        from types import SimpleNamespace as S
+        spec=importlib.util.spec_from_file_location("mr_core",Path(__file__).with_name("e2e-packaged-forge-mr-core.py"))
+        mr=importlib.util.module_from_spec(spec);spec.loader.exec_module(mr)
+        self.assertEqual(mr.exact_mr_row_id(m.URL(4)),"my-work-https___gitlab_e2e_test_team_project_-_merge_requests_4")
+        with self.assertRaises(ValueError):mr.exact_mr_row_id(m.URL(8))
+        node=S(name="",text="Synthetic change 4",states={"VISIBLE":True,"SHOWING":True,"EDITABLE":False,"DEFUNCT":False},rect=(400,400,150,20),ancestry=[("dialog","Add Watch")])
+        events=[]
+        ui=S(ax=S(scan=lambda *a,**k:[node]),_record=lambda n,tag:events.append(tag))
+        mr.observe_exact_visible_text(ui,("Synthetic change 4",),ancestor=({"dialog"},{"Add Watch"}),timeout=0)
+        self.assertEqual(events,["Exact visible text: Synthetic change 4"])
+        with self.assertRaisesRegex(ValueError,"not exposed"):
+            mr.observe_exact_visible_text(ui,("Synthetic change 4",),ancestor=({"dialog"},{"Elsewhere"}),timeout=0)
+        with self.assertRaisesRegex(ValueError,"not exposed"):
+            mr.observe_exact_visible_text(ui,("Synthetic change",),ancestor=({"dialog"},{"Add Watch"}),timeout=0)
 
 if __name__=="__main__":unittest.main()

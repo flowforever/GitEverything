@@ -118,7 +118,7 @@ def watch_journey(driver, read,ui):
     before=wait_watches(read,[],initially_absent=True)
     preview_watch(driver,position,4,ui)
     preview=wait_watches(read,[],initially_absent=True)
-    driver.click_text("Cancel",region=position["modal"])
+    ui.control("Cancel",BUTTON_ROLES,ancestor=(DIALOG_ROLES,{"Add Watch"}),click=True)
     driver.expect_text(EMPTY_WATCH,region=position["list"])
     cancelled=wait_watches(read,[],initially_absent=True)
     driver.record("GE-MY-005","actual signed Watch manual preview and cancel preserve empty Watched queue",
@@ -146,7 +146,7 @@ def watch_journey(driver, read,ui):
     verify_link_ax(ui,272)
     driver.expect_text("This merge request is closed.",region=position["modal"])
     unchanged=wait_watches(read,[URL(4),URL(264)])
-    driver.click_text("Cancel",region=position["modal"])
+    ui.control("Cancel",BUTTON_ROLES,ancestor=(DIALOG_ROLES,{"Add Watch"}),click=True)
     driver.expect_text(EMPTY_WATCH,region=position["list"])
     driver.record("GE-MY-005","actual signed closed input refuses Watch, saved open and merged URLs unchanged",unchanged)
     driver.click_text("Open",region=position["top"])
@@ -159,28 +159,41 @@ def watch_journey(driver, read,ui):
     driver.record("GE-MY-005","actual signed stop watching removes only selected exact open URL",removed)
     # Restart persistence and full clipboard qualification are separate.
 
+PROVIDER_ROLES={"combo box","combo","button","menu button"}
+def provider_nodes(ui,click=False):
+    rows=ui.ax.scan({"Work provider"},PROVIDER_ROLES)
+    return [n for n in rows if n.name=="Work provider" and n.attrs.get("tag")=="select" and n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True and n.rect is not None and (not click or n.states.get("ENABLED") is True and n.states.get("SENSITIVE") is True)]
+
+def click_provider(ui):
+    ui._act(lambda:provider_nodes(ui,click=True),"Exact native provider select",click=True)
+
 def exact_provider_selection(ui,expected,timeout=20):
+    """User-visible label of a uniquely identified actual select. The hosted
+    WebKit exposes the rendered value but not a selected-child interface.
+    Only the select's content box is OCR'd; no whole-window label fallback."""
+    require(expected in ("All providers","GitHub","GitLab"),"unsupported exact provider")
+    # Source is a native select with aria-label 'Work provider'. Match that
+    # owned widget, not its label elsewhere. This observation does not click.
     deadline=time.monotonic()+timeout
     while True:
-        # Read exact actual combo owner and its selected child via the
-        # read-only Selection interface, never infer from row count or OCR.
-        rows=ui.ax.scan({"Work provider"},{"combo box","combo"})
-        choices=[n for n in rows if n.name=="Work provider" and n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True]
-        require(len(choices)<=1,"ambiguous provider combo")
+        choices=provider_nodes(ui)
+        require(len(choices)<=1,"ambiguous provider select")
         if len(choices)==1:
-            n=choices[0];objects=ui.ax._objects.get(ui.ax._identity(n),[])
-            require(len(objects)==1,"ambiguous provider combo object")
-            iface=objects[0].get_selection_iface()
-            if iface is not None:
-                api=ui.ax.api
-                if api.Selection.get_n_selected_children(iface)==1:
-                    child=api.Selection.get_selected_child(iface,0)
-                    if child is not None and child.get_name()==expected:
-                        ui.adapter.guarded_pid(child.get_process_id(),ui.d)
-                        ui._record(n,"Exact selected provider: "+expected)
-                        return
+            n=choices[0];x,y,w,h=n.rect
+            # Verified on the exact failed run screenshot: leave the native
+            # caret and border out; actual AX rectangle, no screen guess.
+            require(w>=76 and h>=22,"provider select too small for exact label crop")
+            region=(x+8,y+4,x+w-22,y+h-4)
+            ui._record(n,"Exact selected provider: "+expected)
+            matches=ui.d._observe(expected,region)
+            if len(matches)==1:
+                ui.events[-1]["selectedValueObservation"]={**ui.d.last,"scope":"exact visible native provider select content box"}
+                return
+            # Keep unsuccessful observation as diagnostic, not selected value.
+            ui.events[-1]["semanticTarget"]="Provider value not yet observed"
         if time.monotonic()>=deadline:raise ValueError("actual exact selected provider not exposed: "+expected)
         time.sleep(.25)
+
 
 def mywork_journey(driver,ui):
     position=regions(driver)
@@ -210,21 +223,21 @@ def mywork_journey(driver,ui):
                    "fixtureJournalRequired":True})
     # Provider dropdown is an actual native select. The fixed option order is
     # reviewed from published source: All providers, GitHub, GitLab.
-    ui.control("Work provider",{"combo box","combo"},click=True)
+    click_provider(ui)
     driver.keys("Home","Down","Return")
     exact_provider_selection(ui,"GitHub")
     boxes=wait_exact_count(driver,"Synthetic change 257",2,position["list"])
     driver.record("GE-MY-001","actual signed GitHub provider filter reduces visible matching rows to two",
                   {"actualDistinctVisibleTitleBoxes":[list(x) for x in boxes],
                    "fixtureJournalRequired":True})
-    ui.control("Work provider",{"combo box","combo"},click=True)
+    click_provider(ui)
     driver.keys("Home","Down","Down","Return")
     exact_provider_selection(ui,"GitLab")
     boxes=wait_exact_count(driver,"Synthetic change 257",2,position["list"])
     driver.record("GE-MY-001","actual signed GitLab provider filter reduces visible matching rows to two",
                   {"actualDistinctVisibleTitleBoxes":[list(x) for x in boxes],
                    "fixtureJournalRequired":True})
-    ui.control("Work provider",{"combo box","combo"},click=True)
+    click_provider(ui)
     driver.keys("Home","Return")
     exact_provider_selection(ui,"All providers")
     boxes=wait_exact_count(driver,"Synthetic change 257",4,position["list"])
@@ -276,6 +289,9 @@ def main():
             root=os.environ["GE_PACKAGED_ROOT"];settings=os.environ["GD_SETTINGS_DIR"]
             watch_journey(driver,lambda:exact_private_settings(root,settings),ui)
         else: mywork_journey(driver,ui)
+    except Exception:
+        driver.screenshot("forge-ax-failure")
+        raise
     finally:
         with (driver.evidence/"signed-forge-ax-actions.json").open("x") as output:json.dump(ui.events,output,indent=2)
 
