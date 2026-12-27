@@ -54,14 +54,19 @@ function Registry-Record([string]$prefix,[string]$name,[string]$version){
  foreach($path in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){
   foreach($entry in @(Get-ItemProperty $path -ErrorAction SilentlyContinue)){
    $location=[string]$entry.InstallLocation;$uninstall=[string]$entry.UninstallString
-   $pointsToFixture=($location.TrimEnd('\') -ieq $prefix.TrimEnd('\')) -or ($uninstall.Trim('"') -ieq $expected)
+   # Authenticated #80 artifact shows Tauri NSIS quotes the WHOLE location.
+   # Accept exactly one matched pair only. Embedded or unmatched quotes and
+   # any contradictory path remain rejected; retain original bytes in evidence.
+   $normalizedLocation=$location
+   if($normalizedLocation.Length -ge 2 -and $normalizedLocation.StartsWith('"') -and $normalizedLocation.EndsWith('"')){$normalizedLocation=$normalizedLocation.Substring(1,$normalizedLocation.Length-2)}
+   $pointsToFixture=($normalizedLocation.TrimEnd('\') -ieq $prefix.TrimEnd('\')) -or ($uninstall.Trim('"') -ieq $expected)
    if(!$pointsToFixture -and $entry.DisplayName -cne $name){continue}
    $row=@{key=$entry.PSPath;name=$entry.DisplayName;version=$entry.DisplayVersion;location=$location;uninstall=$uninstall}
    $candidates+= $row
    # NSIS may omit optional InstallLocation. Exact uninstall executable +
    # version + name still proves independent registration. Never accept a
    # present contradictory location, alternate command/arguments or other path.
-   if($entry.DisplayName -ceq $name -and [string]$entry.DisplayVersion -ceq $version -and $uninstall.Trim('"') -ieq $expected -and (!$location -or $location.TrimEnd('\') -ieq $prefix.TrimEnd('\'))){$rows+=$row}
+   if($entry.DisplayName -ceq $name -and [string]$entry.DisplayVersion -ceq $version -and $uninstall.Trim('"') -ieq $expected -and (!$location -or $normalizedLocation.TrimEnd('\') -ieq $prefix.TrimEnd('\'))){$rows+=$row}
   }
  }
  $label="registry-candidates-"+(Split-Path $prefix -Leaf)+"-"+[Guid]::NewGuid().ToString("n")+".json"
