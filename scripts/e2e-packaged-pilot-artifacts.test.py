@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -71,7 +72,14 @@ class TestPilot(unittest.TestCase):
         for marker in ("pnpm tauri build","cargo build","pnpm build","tauri-plugin-wdio-webdriver"):
             self.assertNotIn(marker,text)
         self.assertIn("needs: [signed-pilot-scope]",text)
-        self.assertIn("lane: [watch, mywork]",text)
+        # This branch is a deliberately targeted retry after independently
+        # observed Watch/MyWork lanes. Keep the exact sole MR core roster;
+        # never broaden scope or weaken stable canonical topology.
+        self.assertEqual(re.findall(r"^\s*lane:\s*(\[[^\n]+\])\s*$",text,re.M),["[mr-core]"])
+        self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]+):\s*$",text.split("\njobs:\n",1)[1],re.M),
+                         ["signed-pilot-scope","signed-forge-consumer-linux"])
+        self.assertIn("python -B scripts/e2e-packaged-pilot-artifacts.test.py",text)
+        self.assertIn("python -B scripts/e2e-packaged-prior-reuse.test.py",text)
         self.assertNotIn("upgrade-rollback",text)
         self.assertNotIn("signed-package-producer-linux:",text)
         self.assertNotIn("scripts/e2e-packaged-download.mjs",text)

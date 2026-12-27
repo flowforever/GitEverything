@@ -214,6 +214,43 @@ class CoreTests(unittest.TestCase):
             self.assertTrue(any(e["path"]==route and e["status"]==200 and e["account"]=="fixture-user"
                 for e in report["journal"] if e["stage"]=="released"))
 
+    @unittest.skipUnless(os.environ.get("GE_AX_MR93_RAW"),"authenticated signed #93 raw artifact not supplied")
+    def test_replay_actual_signed_mr93_generic_native_tree_mapping(self):
+        p=Path(os.environ["GE_AX_MR93_RAW"])
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),
+            "93dea8d17ae331a607ffc687b92da5ad889f2178f5fcea5d7cb5d2d0fdbd7b6c")
+        with zipfile.ZipFile(p) as z:
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"0fa07da9f017452a830db19a56f2c5da6d8aea8e")
+            self.assertEqual(identity["sourceTree"],"09a6b0aa0901c8183aacc9fc9436c3de724dd446")
+            rows=json.loads(z.read("signed-forge-mr-core-identity-diagnostics.json"))["mr-changed-file"]["candidates"]
+            self.assertEqual(len(rows),1)
+            raw=rows[0]
+            self.assertEqual((raw["name"],raw["role"],raw["attrs"]["computed-role"],raw["attrs"]["xml-roles"]),
+                ("Changed files","section","generic","tree"))
+            observed=node(raw["name"],raw["role"],tuple(tuple(x) for x in raw["ancestor"]),
+                tuple(raw["rect"]),attrs=raw["attrs"],states=raw["states"])
+            self.assertTrue(core.declared_role(observed,"tree","div"))
+            self.assertFalse(core.declared_role(replace(observed,attrs={**observed.attrs,"xml-roles":"generic"}),"tree","div"))
+            # The raw report has no observed treeitem or full Diff assertion.
+            self.assertFalse(any(row["attrs"]["xml-roles"]=="treeitem" for row in rows))
+            self.assertEqual(core.mr_changed_file_matches([observed],"fixture.txt"),[])
+            report=json.loads(z.read("signed-forge-external-report.json"))
+            self.assertEqual(report["outcome"],"failed");self.assertFalse(report["baselineAdmission"])
+            self.assertEqual([json.loads(l)["caseId"] for l in z.read("external-checks.jsonl").splitlines()],["GE-MR-001"])
+
+    def test_xml_roles_exact_even_with_observed_generic_projection(self):
+        anc=(("landmark","File list"),)
+        tree=node("Changed files","section",anc,rect=(8,210,250,480),
+            attrs={"computed-role":"generic","xml-roles":"tree","tag":"div","toolkit":"WebKitGTK"})
+        row=node("fixture.txt","section",anc+(("section","Changed files"),),rect=(8,240,250,30),
+            attrs={"computed-role":"generic","xml-roles":"treeitem","tag":"button","toolkit":"WebKitGTK"})
+        self.assertEqual(core.mr_changed_file_matches([tree,row],"fixture.txt"),[row])
+        for bad in [replace(row,attrs={**row.attrs,"xml-roles":"generic"}),
+                    replace(row,attrs={**row.attrs,"computed-role":"button"}),
+                    replace(row,ancestry=anc+(("section","Local Changes"),))]:
+            self.assertEqual(core.mr_changed_file_matches([tree,bad],"fixture.txt"),[])
+
     def test_mr_helper_exact_loaded_count_and_pressed_section(self):
         ui=Mock();ui.navigation_region.return_value=(0,0,1280,120)
         ui.control.return_value=(0,0,900,600);ui.ax.text_observation.return_value={"native":"guard only"}

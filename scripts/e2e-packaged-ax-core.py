@@ -136,8 +136,12 @@ def declared_role(n,role,tag):
     # Source declares role=tree/treeitem (DetailRail/PrFilesTree). WebKitGTK
     # native role names may differ; require exact exposed ARIA semantics rather
     # than allowing a generic role based on geometry or a nearby label.
-    return (n.attrs.get("computed-role"),n.attrs.get("xml-roles"),
-            n.attrs.get("tag"),n.attrs.get("toolkit"))==(role,role,tag,"WebKitGTK")
+    # Authenticated #93 projects div[role=tree] as native section with
+    # computed-role generic, but exact xml-roles tree. Preserve exact declared
+    # role, source tag and owned toolkit. Only this scoped MR tree helper uses
+    # the observed generic mapping; no arbitrary label or coordinate fallback.
+    return (n.attrs.get("xml-roles"),n.attrs.get("tag"),n.attrs.get("toolkit"))==(role,tag,"WebKitGTK") and (
+        n.attrs.get("computed-role") in {role,"generic"})
 
 def mr_changed_file_matches(nodes,filename,positive=()):
     require(filename=="fixture.txt","exact one-file synthetic MR fixture required")
@@ -186,7 +190,8 @@ def mr_tree_diagnostics(nodes,filename):
     # exact basename candidates. No raw application text dump.
     rows=[]
     for n in nodes:
-        if not (n.name=="Changed files" or declared_role(n,"treeitem","button")
+        if not (n.name=="Changed files" or n.attrs.get("xml-roles")=="treeitem"
+                or ancestry_has(n,{r for r,_ in n.ancestry},{"Changed files"})
                 or n.name==filename or n.text==filename):continue
         rows.append({"role":n.role,"name":n.name,"rect":n.rect,
             "states":{k:n.states.get(k) for k in ("VISIBLE","SHOWING","ENABLED","SENSITIVE","DEFUNCT","SELECTED")},
