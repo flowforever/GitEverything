@@ -2,7 +2,10 @@
 """Exact private GTK folder chooser for the native Auto Scan supplemental case.
 No external window focus forcing; real AT-SPI selection and native keys only.
 """
+import csv
+import io
 import os
+import re
 import pathlib
 import subprocess
 import time
@@ -46,16 +49,28 @@ def wait(fn,what,timeout=15):
 def dialog():
     found=[n for n in walk(pyatspi.Registry.getDesktop(0)) if active(n) and n.name==TITLE and n.getRole() in (pyatspi.ROLE_DIALOG,pyatspi.ROLE_FRAME,pyatspi.ROLE_WINDOW)]
     return found[0] if len(found)==1 else None
-def verify():
+def native_window():
+    r=subprocess.run(["xdotool","search","--onlyvisible","--name","^"+TITLE+"$"],capture_output=True,text=True,timeout=5)
+    assert r.returncode in (0,1),"Native chooser discovery failed"
+    if r.returncode==1:
+        assert not r.stdout.strip() and not r.stderr.strip(),"Native chooser discovery error"
+        return None
+    wins=r.stdout.split()
+    assert len(wins)<=1,"Ambiguous visible scan choosers"
+    return wins[0] if wins else None
+def owned_window():
     wins=cmd("xdotool","search","--onlyvisible","--name","^"+TITLE+"$").split()
     assert len(wins)==1 and cmd("xdotool","getactivewindow")==wins[0],"Exact active scan chooser required"
     pid=int(cmd("xdotool","getwindowpid",wins[0]))
     assert pathlib.Path(f"/proc/{pid}/exe").resolve(strict=True)==BIN,"Wrong chooser executable"
     data=dict(x.split(b"=",1) for x in pathlib.Path(f"/proc/{pid}/environ").read_bytes().split(b"\0") if b"=" in x)
     assert data.get(b"HOME")==str(ROOT/"home").encode() and data.get(b"XDG_DATA_HOME")==str(ROOT/"data").encode()
+    return pid,wins[0]
+def verify():
+    pid,w=owned_window()
     d=dialog()
     assert d is not None and int(d.getApplication().get_process_id())==pid,"Wrong AT-SPI owner"
-    return d,wins[0]
+    return d,w
 def key(*names):
     verify();subprocess.run(["xdotool","key","--clearmodifiers",*names],check=True,timeout=10)
 def screenshot(label):
@@ -72,7 +87,76 @@ def button(labels):
     matches=[n for n in walk(d) if active(n) and n.getRole()==pyatspi.ROLE_PUSH_BUTTON and n.name in labels]
     assert len(matches)==1,"Exact unique native chooser action required"
     return matches[0]
-wait(dialog,"visible named chooser")
+def bounds(w):
+    info=cmd("xwininfo","-id",w)
+    vals=[re.search(r"^\s*"+re.escape(k)+r":\s*(-?\d+)",info,re.M) for k in
+          ("Absolute upper-left X","Absolute upper-left Y","Width","Height")]
+    assert all(vals),"Missing exact chooser geometry"
+    return tuple(int(m.group(1)) for m in vals)
+def visible_target(w,label,region):
+    assert owned_window()[1]==w
+    outfile=OUT/f"native-auto-scan-{MODE}-visible-{label}.png"
+    # Capture the owned active client itself, not arbitrary desktop pixels.
+    subprocess.run(["import","-window",w,str(outfile)],check=True,timeout=10)
+    x,y,width,height=bounds(w)
+    assert width>0 and height>0
+    result=subprocess.run(["tesseract",str(outfile),"stdout","--psm","11","tsv"],
+                          capture_output=True,text=True,check=True,timeout=12)
+    matches=[]
+    for row in csv.DictReader(io.StringIO(result.stdout),delimiter="\t"):
+        if row.get("text","").casefold()!=label.casefold() or float(row["conf"])<50:continue
+        cx=int(row["left"])+int(row["width"])//2
+        cy=int(row["top"])+int(row["height"])//2
+        if region[0]<=cx/width<=region[2] and region[1]<=cy/height<=region[3]:
+            matches.append((x+cx,y+cy))
+    return (matches[0],(x,y,width,height)) if len(matches)==1 else None
+def stable_target(w,label,region):
+    last=None
+    since=0
+    def match():
+        nonlocal last,since
+        value=visible_target(w,label,region)
+        now=time.monotonic()
+        if value is None or value!=last:
+            last,since=value,now
+            return None
+        return value if now-since>=.45 else None
+    return wait(match,"stable exact visible chooser "+label,timeout=15)
+def click_visible(w,label,region,clicks=1):
+    target,geom=stable_target(w,label,region)
+    assert owned_window()[1]==w and bounds(w)==geom,"Chooser ownership or geometry changed"
+    print("Stable exact scan chooser target",label,target,flush=True)
+    subprocess.run(["xdotool","mousemove","--sync",str(target[0]),str(target[1]),
+                    "click","--repeat",str(clicks),"--delay","100","1"],check=True,timeout=10)
+def visible_picker():
+    _,w=owned_window()
+    if MODE=="cancel":
+        click_visible(w,"Cancel",(.50,.8,1,1))
+    else:
+        # Same real GTK Home -> unique fixture folder -> breadcrumb -> Open
+        # sequence as the existing verified initial checkout picker. HOME is
+        # proven above to be the private fixture path of this exact owner.
+        click_visible(w,"Home",(0,0,.25,.30))
+        click_visible(w,TARGET.name,(.14,.045,.99,.85),clicks=2)
+        stable_target(w,TARGET.name,(.14,0,.99,.06))
+        # Confirm folder from the actual visible breadcrumb again immediately
+        # before the real accept gesture, never use a guessed location.
+        accept,geom=stable_target(w,"Open",(.60,.8,1,1))
+        breadcrumb=visible_target(w,TARGET.name,(.14,0,.99,.06))
+        assert breadcrumb is not None and breadcrumb[1]==geom
+        assert owned_window()[1]==w and bounds(w)==geom
+        subprocess.run(["xdotool","mousemove","--sync",str(accept[0]),str(accept[1]),"click","1"],check=True,timeout=10)
+    wait(lambda:native_window() is None,"actual owned scan chooser closed")
+    print("Exact isolated native visible scan chooser "+MODE,flush=True)
+
+wait(native_window,"unique visible native X11 scan chooser")
+owned_window()
+try:
+    wait(dialog,"visible named chooser",timeout=5)
+except RuntimeError:
+    print("GTK accessibility chooser unavailable; using exact owned visible native selection",flush=True)
+    visible_picker()
+    raise SystemExit(0)
 verify();screenshot("open")
 if MODE=="cancel":
     button(("Cancel",)).queryAction().doAction(0)
@@ -91,5 +175,5 @@ else:
         assert (e and e.queryText().getText(0,-1)==str(TARGET)) or {"home",TARGET.name}<=names or {"Home",TARGET.name}<=names,"Exact entered folder cannot be verified"
         screenshot("confirm")
         button(("Open","Select","Choose")).queryAction().doAction(0)
-wait(lambda:dialog() is None,"actual native chooser closed")
+wait(lambda:native_window() is None,"actual native chooser closed")
 print("Exact isolated native scan chooser "+MODE)

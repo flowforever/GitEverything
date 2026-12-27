@@ -7,7 +7,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-const HOST="gitlab.e2e.test", URL="https://"+HOST+"/team/project/-/merge_requests/4";
+const HOST="gitlab.e2e.test", MR_URL="https://"+HOST+"/team/project/-/merge_requests/4";
 const TAB=JSON.stringify([HOST,"team/project",4]), MODEL="fixture-model", THREAD="fixture-native-mr-chat-thread";
 const FILE="fixture.txt", ROOT_RE=/^ge-native-e2e\.[A-Za-z0-9]+$/, OID=/^[0-9a-f]{40}$/;
 const messages={first:"FIXTURE_CHAT_FIRST", followup:"FIXTURE_CHAT_FOLLOWUP", cancel:"FIXTURE_CHAT_CANCEL", resume:"FIXTURE_CHAT_RESUME"};
@@ -23,18 +23,19 @@ const canonical=p=>{assert.equal(path.resolve(p),p);assert.equal(realpathSync(p)
 function privateRoot(root){canonical(root);assert.match(path.basename(root),ROOT_RE);const s=lstatSync(root);assert.ok(s.isDirectory()&&!s.isSymbolicLink()&&s.uid===process.getuid()&&!(s.mode&0o077));return root;}
 function isolated(root){assert.equal(process.platform,"linux");assert.equal(process.env.GITHUB_ACTIONS,"true");assert.equal(process.env.RUNNER_OS,"Linux");assert.equal(process.env.GE_NATIVE_DIR,root);assert.equal(process.env.HOME,path.join(root,"home"));assert.equal(path.dirname(root),canonical(process.env.RUNNER_TEMP));privateRoot(root);assert.deepEqual(readdirSync("/sys/class/net").sort(),["lo"]);assert.ok(readFileSync("/proc/net/route","utf8").split("\n").slice(1).filter(Boolean).every(line=>line.trim().split(/\s+/)[0]==="lo"&&line.trim().split(/\s+/)[1]!=="00000000"));}
 function checkedComparison(root,c){assert.equal(c.file,FILE);assert.equal(c.sourceBranch,"fixture/change-4");assert.match(c.base,OID);assert.match(c.head,OID);assert.notEqual(c.base,c.head);for(const p of [c.repo,c.linked]){canonical(p);assert.ok(p.startsWith(root+path.sep));}assert.notEqual(c.repo,c.linked);}
+export function nativeMrChatFixtureSource(){return fileURLToPath(new URL("./e2e-native-mr-chat-fixture.py",import.meta.url));}
 export function prepareNativeMrChatFixture(root,comparison){
  isolated(root);checkedComparison(root,comparison);
  const dir=path.join(root,"agent-fixture"), binDir=path.join(dir,"bin"), journal=path.join(dir,"journal"), binary=path.join(binDir,"codex");
  for(const p of [dir,binDir,journal])mkdirSync(p,{mode:0o700});
- copyFileSync(fileURLToPath(new URL("./e2e-native-mr-chat-fixture.py",import.meta.url)),binary);chmodSync(binary,0o700);
+ copyFileSync(nativeMrChatFixtureSource(),binary);chmodSync(binary,0o700);
  return {root,dir,binDir,journal,binary,binarySha256:hash(readFileSync(binary))};
 }
 export function chatPlan(root,c,cwd,step){
  assert.ok(["first","cancel","resume"].includes(step));assert.ok([c.repo,c.linked].includes(cwd));assert.ok(cwd.startsWith(root+path.sep));assert.match(c.base,OID);assert.match(c.head,OID);assert.notEqual(c.base,c.head);assert.equal(c.file,FILE);
  return {tag:"native-chat-"+step,mode:step==="first"?"chat-steer":step==="cancel"?"chat-cancel-resume":"chat-resume",
   model:MODEL,thread:THREAD,turn:"fixture-turn-"+step,approval:"on-request",reviewer:"auto_review",cwd,base:c.base,head:c.head,
-  required:[messages[step]],forbidden:["local-staged","local-unstaged"],followup:messages.followup,mrUrl:URL,expectedFirst:step==="first",
+  required:[messages[step]],forbidden:["local-staged","local-unstaged"],followup:messages.followup,mrUrl:MR_URL,expectedFirst:step==="first",
   result:step==="first"?"Fixture first complete":step==="resume"?"Fixture resumed complete":"Fixture forbidden cancelled completion"};
 }
 function writePlan(f,p){assert.equal(hash(readFileSync(f.binary)),f.binarySha256);assert.ok(!existsSync(path.join(f.journal,p.tag+".native-start.json")));const t=path.join(f.dir,p.tag+".tmp");writeFileSync(t,JSON.stringify(p),{flag:"wx",mode:0o600});renameSync(t,path.join(f.dir,"plan.json"));}

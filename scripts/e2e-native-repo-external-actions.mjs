@@ -76,7 +76,11 @@ export async function testNativeRepoExternalActions({
   const option = (x) =>
     native(
       "xpath",
-      "//*[@role=option and normalize-space(.)=" + JSON.stringify(x) + "]",
+      "//*[@data-slot='select-item' and (normalize-space(.)=" +
+        JSON.stringify(x) +
+        " or normalize-space(.)=" +
+        JSON.stringify(x.replaceAll("…", "...")) +
+        ")]",
     );
   const text = (x) =>
     native("xpath", "//button[normalize-space(.)=" + JSON.stringify(x) + "]");

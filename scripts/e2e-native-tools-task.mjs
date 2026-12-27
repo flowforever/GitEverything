@@ -209,7 +209,7 @@ export async function testNativeToolsTask({
         dom(
           "return [...document.querySelectorAll('[role=dialog]')].some(n=>n.getClientRects().length&&n.innerText.includes(" +
             JSON.stringify("Run “" + name + "”?") +
-            ")&&n.innerText.includes(" +
+            ")&&[...n.querySelectorAll('span')].some(p=>p.getClientRects().length>0&&getComputedStyle(p).visibility==='visible'&&p.textContent===" +
             JSON.stringify(f.file) +
             "))",
         ),

@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-functional-${{ github.ref }}
+  group: nonadmission-frozen-functional-targeted-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   scope:
@@ -51,6 +51,30 @@ jobs:
       max-parallel: 41
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
+        # Targeted retry after run 52113413746; keep each prior verified raw success.
+        # APP008 is a genuine product focus defect, NOT admitted or retried unchanged.
+        exclude:
+          - scenario: preferences
+          - scenario: agent
+          - scenario: core
+          - scenario: clone
+          - scenario: global-worktrees
+          - scenario: app-lifecycle
+          - scenario: profile-restart
+          - scenario: cross-repo-create
+          - scenario: stash-pop-gap
+          - scenario: branch-gap
+          - scenario: stash-refusal
+          - scenario: picker-refusal
+          - scenario: diff
+          - scenario: app-legacy-profile
+          - scenario: diagnostics
+          - scenario: sync-failure
+          - scenario: worktree-follow
+          - scenario: security-preview
+          - scenario: repo-layout-restart
+          - scenario: repo-library
+          - scenario: app-keyboard-focus
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -225,7 +249,8 @@ jobs:
   desktop-build-macos:
     name: NON-ADMISSION frozen desktop producer (macos)
     needs: [scope]
-    if: needs.scope.outputs.macos_build == 'true'
+    # Run 52113413746 is already building macOS once; never rebuild here.
+    if: ${{ false && needs.scope.outputs.macos_build == 'true' }}
     runs-on: macos-26-intel
     timeout-minutes: 75
     permissions:
@@ -273,7 +298,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.macos_build == 'true' && needs.desktop-build-macos.result == 'success') || (needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped')) }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.macos_build == 'true' && needs.desktop-build-macos.result == 'success') || (needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped')) }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:

@@ -185,7 +185,16 @@ export async function testNativeHistoryMetadata(args) {
   );
   const prefix = f.deep.slice(0, 9);
   await input(filter, prefix);
-  await text('Search all history for "' + prefix + '"');
+  // XPath string literals cannot use JSON's backslash-escaped embedded quotes.
+  assert.match(prefix, /^[0-9a-f]+$/);
+  await click(
+    "xpath",
+    "//button[normalize-space(.)='Search all history for \"" +
+      prefix +
+      "\"'" +
+      enabled +
+      "]",
+  );
   await until(
     () =>
       dom(

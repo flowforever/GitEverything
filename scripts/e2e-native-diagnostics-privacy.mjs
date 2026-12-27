@@ -17,6 +17,7 @@ function statOrAbsent(file) {
 export function diagnosticStore(env, resolvedAppLocalData) {
   assert.equal(env.GITHUB_ACTIONS,'true');
   assert.equal(env.RUNNER_OS,'Linux');
+  assert.equal(process.platform,'linux','Linux diagnostics require the actual POSIX/Linux owner guard');
   assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1','Requires independently enforced egress isolation');
   assert.ok(env.DISPLAY && env.GE_NATIVE_DIR && env.RUNNER_TEMP);
   const root=realpathSync(env.GE_NATIVE_DIR);
@@ -46,12 +47,55 @@ export function diagnosticStore(env, resolvedAppLocalData) {
   }
   return store;
 }
+// Windows has no POSIX uid/mode. Read the actual NT security descriptor
+// and compare immutable SIDs rather than the account display name. No ACL
+// modifications, inherited broad-user grants or synthetic ownership evidence.
+export function validateWindowsDiagnosticAcl(proof, paths){
+  assert.match(proof?.sid??'',/^S-1-5-[0-9-]+$/);
+  assert.equal(proof.entries?.length,paths.length);
+  const allowed=new Set([proof.sid,'S-1-5-18','S-1-5-32-544']);
+  for(let i=0;i<paths.length;i++){
+    const e=proof.entries[i];
+    assert.equal(e.path,paths[i]);
+    assert.equal(e.owner,proof.sid,'Current Windows user must own private fixture');
+    assert.ok(Array.isArray(e.rules)&&e.rules.length>0,'Actual Windows DACL required');
+    for(const r of e.rules){
+      assert.ok(r.type==='Allow'||r.type==='Deny');
+      if(r.type==='Allow'){
+        // CREATOR OWNER is a placeholder for descendants, never a current
+        // principal. Only allow its explicitly inherit-only template.
+        assert.ok(allowed.has(r.sid)||(r.sid==='S-1-3-0'&&r.inheritOnly===true),
+          'Foreign Windows allow ACL on private fixture');
+      }
+    }
+  }
+}
+function windowsDiagnosticOwnership(paths){
+  const script=`
+    $ErrorActionPreference='Stop'
+    $identity=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $entries=@(foreach($p in (ConvertFrom-Json $env:GE_DIAGNOSTIC_ACL_PATHS)){
+      $acl=Get-Acl -LiteralPath $p
+      $rules=@(foreach($r in $acl.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){
+        @{sid=$r.IdentityReference.Value;type=$r.AccessControlType.ToString();inheritOnly=[bool]($r.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly)}
+      })
+      @{path=$p;owner=$acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value;rules=$rules}
+    })
+    @{sid=$identity;entries=$entries}|ConvertTo-Json -Depth 6 -Compress
+  `;
+  const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{
+    encoding:'utf8',timeout:15000,env:{...process.env,GE_DIAGNOSTIC_ACL_PATHS:JSON.stringify(paths)}
+  });
+  assert.equal(result.status,0,'Read-only Windows owner/ACL verification failed');
+  validateWindowsDiagnosticAcl(JSON.parse(result.stdout),paths);
+}
 export function desktopDiagnosticStore(env,resolved){
   assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');
   assert.ok(['win32','darwin'].includes(process.platform));
   assert.equal(env.RUNNER_OS,process.platform==='win32'?'Windows':'macOS');
   const fold=p=>process.platform==='win32'?p.replaceAll('\\','/').toLowerCase():p;
-  const root=realpathSync(env.GE_NATIVE_DIR);
+  const root=realpathSync.native(env.GE_NATIVE_DIR);
+  assert.equal(fold(path.resolve(env.GE_NATIVE_DIR)),fold(root),'No redirected fixture root');
   assert.equal(fold(path.dirname(root)),fold(realpathSync(env.RUNNER_TEMP)));
   assert.match(path.basename(root),/^ge-native-(?:e2e-|mac\.)/);
   for(const k of ['GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_TOKEN','GLAB_TOKEN'])assert.equal(env[k],undefined);
@@ -62,6 +106,13 @@ export function desktopDiagnosticStore(env,resolved){
   assertExactIsolatedProfile(root,expected,resolved);
   const store=path.join(expected,'support-diagnostics.json'),st=statOrAbsent(store);
   if(st){assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1);assert.equal(fold(realpathSync(store)),fold(store));}
+  const guarded=[root,expected,...(st?[store]:[])];
+  if(process.platform==='win32')windowsDiagnosticOwnership(guarded);
+  else for(const p of guarded){
+    const stat=lstatSync(p);
+    assert.equal(stat.uid,process.getuid(),'Current POSIX user must own private fixture');
+    assert.equal(stat.mode&0o077,0,'Private owner-only fixture required');
+  }
   return store;
 }
 export function verifyStrictDiagnosticReport(text,{version,os,arch,startMin,startMax,endMin,endMax,expected,canary}){

@@ -1,8 +1,9 @@
 // Synthetic validator fixtures only; these are never native results.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CANDIDATE_MARKERS,verifyCandidate } from "./e2e-native-agent-progress-candidate.mjs";
-import { readFileSync } from "node:fs";
+import { CANDIDATE_MARKERS,verifyCandidate,expectedHookEvidencePath } from "./e2e-native-agent-progress-candidate.mjs";
+import { readFileSync,realpathSync } from "node:fs";
+import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { isTestOnlyDelta } from "./e2e-source-identity.mjs";
@@ -117,3 +118,5 @@ test("expected native session refusal stays outside the WebDriver transport erro
   await assert.rejects(()=>loadReject(exactDom(async()=>{throw refusal;},500),assert)("/fixture","session"),/WebDriver POST/);
   await assert.rejects(()=>makeCall({error:"webdriver failure"})("POST","/session/fixture/execute/sync",{}),/webdriver failure/);
 });
+
+test("exact workflow refs and events map to independent directories",()=>{const t=realpathSync("/tmp");assert.equal(expectedHookEvidencePath(t,"refs/heads/test/e2e-native-functional-frozen","workflow_dispatch"),path.join(t,"ge-native-frozen-agent-hook-candidate-evidence"));assert.equal(expectedHookEvidencePath(t,"refs/heads/test/e2e-parallel-full-product-coverage","workflow_dispatch"),path.join(t,"ge-native-agent-hook-candidate-evidence"));assert.equal(expectedHookEvidencePath(t,"refs/pull/351/merge","pull_request"),path.join(t,"ge-native-agent-hook-candidate-evidence"));for(const [r,e] of [["refs/heads/master","workflow_dispatch"],["refs/heads/test/e2e-native-functional-frozen","pull_request"],["refs/pull/352/merge","pull_request"],["refs/pull/351/merge","workflow_dispatch"]])assert.throws(()=>expectedHookEvidencePath(t,r,e));});

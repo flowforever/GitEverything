@@ -139,13 +139,19 @@ export function verifyCandidate(report,net,obs,expected) {
   assert.ok(!JSON.stringify(obs).includes("synthetic-hook-payload-must-not-persist"));
   return {result:"candidate-subchecks-passed",scope:"native-hook-candidate-only-not-admission",candidateMarkers:5,nativeCellAdmitted:false,sourceSha:report.sourceSha,sourceTree:report.sourceTree,githubRunId:report.githubRunId};
 }
+export function expectedHookEvidencePath(runnerTemp,ref,event){
+  const frozen=ref==="refs/heads/test/e2e-native-functional-frozen"&&event==="workflow_dispatch";
+  const legacy=(ref==="refs/heads/test/e2e-parallel-full-product-coverage"&&event==="workflow_dispatch")||(ref==="refs/pull/351/merge"&&event==="pull_request");
+  assert.ok(frozen||legacy,"unexpected native Hook candidate workflow identity");
+  return path.join(realpathSync(runnerTemp),frozen?"ge-native-frozen-agent-hook-candidate-evidence":"ge-native-agent-hook-candidate-evidence");
+}
 function main(){
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.RUNNER_OS,"Linux");
   assert.equal(process.env.GE_NATIVE_SCENARIO,scenario);
   assert.equal(process.env.GITHUB_REPOSITORY,"flowforever/GitEverything");
   const out=process.env.GE_E2E_OUTPUT_DIR;
-  assert.equal(out,path.join(realpathSync(process.env.RUNNER_TEMP),"ge-native-agent-hook-candidate-evidence"));
+  assert.equal(out,expectedHookEvidencePath(process.env.RUNNER_TEMP,process.env.GITHUB_REF,process.env.GITHUB_EVENT_NAME));
   assert.equal(realpathSync(out),out);
   const inputs=["native-case-evidence.json","network-isolation.json","native-agent-hook-observations.json"];
   const raw=inputs.map(name=>{

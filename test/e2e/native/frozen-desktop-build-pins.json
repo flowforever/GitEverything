@@ -1,1 +1,19 @@
-{"schemaVersion":1,"windows":{"mode":"produce-once"},"macos":{"mode":"produce-once"}}
+{
+  "macos": {
+    "mode": "produce-once"
+  },
+  "schemaVersion": 1,
+  "windows": {
+    "artifactId": 17978790862,
+    "attempt": 1,
+    "binarySha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+    "jobId": 161141641911,
+    "manifestSha256": "3d3ec8165feb5b5262e88021cb7a57db834a63724ddf5ba5c18d74e1de50f1af",
+    "mode": "reuse",
+    "run": 52113413746,
+    "sha256": "1871653bbc9e05e03fc8a0ece8bb063d632bbb9f9b5e71e0e58d70b79fcca7c0",
+    "size": 30897227,
+    "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+    "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+  }
+}

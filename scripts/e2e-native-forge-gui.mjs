@@ -149,7 +149,24 @@ async function main(){
   // environment explicitly: synthetic credentials only, same private CA and
   // exact root-owned Forge binary directory first on PATH. Display/DBus
   // variables are created by the private Xvfb/dbus-run-session above.
+  // The frozen launch wrapper executes the attested checkout's Python
+  // launcher and validates its private root/evidence paths and isolation.
+  // Keep the child allowlist: never spread process.env into app/CLI.
+  const workspace=realpathSync(process.env.GITHUB_WORKSPACE);
+  assert.equal(workspace,process.env.GITHUB_WORKSPACE);
+  assert.equal(workspace,realpathSync(process.cwd()));
+  const shadowLauncher=path.join(workspace,'scripts','e2e-native-build-shadow-launch.py');
+  assert.equal(realpathSync(shadowLauncher),shadowLauncher);
+  assert.ok(lstatSync(shadowLauncher).isFile());
+  const runnerTemp=realpathSync(process.env.RUNNER_TEMP);
+  assert.equal(path.dirname(root),runnerTemp);
+  assert.equal(path.dirname(out),runnerTemp);
+  assert.equal(process.env.GITHUB_ACTIONS,'true');
+  assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
   const env={...fixture.childEnvironment,PATH:(chatFixture?chatFixture.binDir+':':reviewFixture?reviewFixture.binDir+':':'')+'/opt/ge-e2e-forge-bin:'+process.env.PATH,
+    GITHUB_WORKSPACE:workspace,RUNNER_TEMP:runnerTemp,GE_E2E_OUTPUT_DIR:out,
+    GITHUB_ACTIONS:'true',GE_NATIVE_NETWORK_ISOLATED:'1',
+    GE_NATIVE_SCENARIO:process.env.GE_NATIVE_SCENARIO,
     GE_NATIVE_DIR:root,GE_NATIVE_BIN:app,XDG_RUNTIME_DIR:path.join(root,'runtime'),
     DISPLAY:process.env.DISPLAY,XAUTHORITY:process.env.XAUTHORITY,DBUS_SESSION_BUS_ADDRESS:process.env.DBUS_SESSION_BUS_ADDRESS,
     NO_AT_BRIDGE:'0',GH_NO_UPDATE_NOTIFIER:'1',GLAB_CHECK_UPDATE:'false'};

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {diagnosticStore,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
-test('only private hosted fixture path, no symlink redirection or local computer',()=>{
+import {diagnosticStore,desktopDiagnosticStore,validateWindowsDiagnosticAcl,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
+test('only private hosted fixture path, no symlink redirection or local computer', {skip:process.platform!=='linux'},()=>{
   const temp=mkdtempSync(path.join(os.tmpdir(),'native-diagnostics-test-'));
   try {
     const root=path.join(temp,'ge-native-e2e.fixture');
@@ -39,6 +39,51 @@ test('only private hosted fixture path, no symlink redirection or local computer
     assert.throws(()=>diagnosticStore(env,dir),/Private directory/);
     assert.equal(readFileSync(external,'utf8'),'[]');
   }finally{rmSync(temp,{recursive:true,force:true});}
+});
+test('actual desktop diagnostic fixture has exact user ownership, restores bytes and rejects wrong paths, aliases and links',
+  {skip:!['win32','darwin'].includes(process.platform)},()=>{
+  const temp=mkdtempSync(path.join(realpathSync.native(os.tmpdir()),'native-desktop-diagnostics-test-'));
+  try{
+    const root=path.join(temp,process.platform==='win32'?'ge-native-e2e-fixture':'ge-native-mac.fixture');
+    const profile=path.join(root,'profile'), store=path.join(profile,'support-diagnostics.json');
+    mkdirSync(root,{mode:0o700});mkdirSync(profile,{mode:0o700});
+    const env={GITHUB_ACTIONS:'true',RUNNER_ENVIRONMENT:'github-hosted',RUNNER_OS:process.platform==='win32'?'Windows':'macOS',RUNNER_TEMP:temp,GE_NATIVE_DIR:root,GE_NATIVE_PROFILE:profile};
+    writeFileSync(store,'[]',{mode:0o600});
+    assert.equal(desktopDiagnosticStore(env,profile),store);
+    assert.throws(()=>diagnosticStore({...env,RUNNER_OS:'Linux',GE_NATIVE_NETWORK_ISOLATED:'1'},profile),/actual POSIX\/Linux owner guard/);
+    assert.throws(()=>desktopDiagnosticStore({...env,GITHUB_ACTIONS:'false'},profile));
+    assert.throws(()=>desktopDiagnosticStore({...env,GE_NATIVE_PROFILE:temp},profile));
+    assert.throws(()=>desktopDiagnosticStore(env,temp));
+    assert.throws(()=>desktopDiagnosticStore({...env,GH_TOKEN:'synthetic-test-token'},profile));
+    const session=fixtureStoreSession(env,profile,desktopDiagnosticStore);
+    session.replace('[1]');assert.equal(readFileSync(store,'utf8'),'[1]');
+    session.restore();assert.equal(readFileSync(store,'utf8'),'[]');
+    rmSync(store);
+    const absent=fixtureStoreSession(env,profile,desktopDiagnosticStore);
+    absent.replace('[2]');assert.equal(readFileSync(store,'utf8'),'[2]');
+    absent.restore();assert.equal(existsSync(store),false);
+    const other=path.join(temp,'foreign.json');writeFileSync(other,'untouched',{mode:0o600});
+    linkSync(other,store);
+    assert.throws(()=>desktopDiagnosticStore(env,profile));
+    rmSync(store);assert.equal(readFileSync(other,'utf8'),'untouched');
+    // An actual Windows directory junction (or POSIX symlink) must not be
+    // accepted as the private fixture profile. No symlink privilege needed
+    // for junctions, and never create a link outside this owned temp root.
+    rmSync(profile,{recursive:true});symlinkSync(temp,profile,process.platform==='win32'?'junction':'dir');
+    assert.throws(()=>desktopDiagnosticStore(env,profile));
+  }finally{rmSync(temp,{recursive:true,force:true});}
+});
+test('Windows owner ACL proof rejects wrong owner, wrong path, broad user grant or non-template CREATOR OWNER',()=>{
+  const sid='S-1-5-21-1-2-3-1001',paths=['C:/private/profile'];
+  const proof={sid,entries:[{path:paths[0],owner:sid,rules:[{sid,type:'Allow'},{sid:'S-1-5-18',type:'Allow'},{sid:'S-1-3-0',type:'Allow',inheritOnly:true}]}]};
+  validateWindowsDiagnosticAcl(proof,paths);
+  for(const mutate of [
+    p=>p.entries[0].owner='S-1-5-32-544',
+    p=>p.entries[0].path='C:/wrong',
+    p=>p.entries[0].rules.push({sid:'S-1-5-32-545',type:'Allow'}),
+    p=>p.entries[0].rules[2].inheritOnly=false,
+    p=>p.entries[0].rules=[],
+  ]){const invalid=structuredClone(proof);mutate(invalid);assert.throws(()=>validateWindowsDiagnosticAcl(invalid,paths));}
 });
 test('exact inside-range event and canary negative checks never pass a blank or leaked report',()=>{
   const now=1800000000000;

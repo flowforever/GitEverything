@@ -58,6 +58,12 @@ export function exactRepoSurface(s,repo,withDock){
  return s?.rows===1&&s.diffs===1&&s.repoName===true&&s.draft===draft&&s.docks===(withDock?1:0)&&(!withDock?exact(s.active,[tabId(repo)]):s.active.length===0);
 }
 export function sameProcess(before,after){return before.length===1&&after.length===1&&before[0].pid===after[0].pid&&before[0].start===after[0].start;}
+// A native window handle can appear before the new WebView receives focus.
+// Observe exact foreground/handle/process readback until the product finishes
+// activating the window. Never activate it ourselves or weaken ownership.
+export function handoffForegroundReady(s,{handle,pid,mainWindow,detached,title}){
+ return s?.handle===handle&&s.sameProcess===true&&s.owner===String(pid)&&s.documentFocused===true&&typeof s.window==='string'&&s.window.length>0&&(detached?s.window!==mainWindow&&s.title===title:s.window===mainWindow);
+}
 export function focusRestored(s,before){return s?.palette===0&&s.documentFocused===true&&s.active===before.active&&s.row===before.row&&s.row===`unstaged:${file}`;}
 function visibleWindows(pid){const r=spawnSync('xdotool',['search','--onlyvisible','--pid',String(pid)],{encoding:'utf8',timeout:10000});assert.ok(r.status===0||r.status===1,r.stderr);return r.status===0?r.stdout.trim().split(/\s+/).filter(Boolean):[];}
 function xd(...args){const r=spawnSync('xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
@@ -67,6 +73,16 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  const before=shaGit(git),data=readFileSync(path.join(repo,file));const guard=()=>{assertOwnedRoot(root,repo);assert.deepEqual(shaGit(git),before);assert.deepEqual(readFileSync(path.join(repo,file)),data);};
  const processes=()=>fixtureProcesses({root,bin});const processBefore=processes();assert.equal(processBefore.length,1);const pid=processBefore[0].pid;
  const ownedForeground=async()=>{guard();assert.ok(sameProcess(processBefore,processes()));const w=xd('getactivewindow');assert.equal(xd('getwindowpid',w),String(pid));assert.equal(await dom('return document.hasFocus()'),true);return w;};
+ const waitHandoffForeground=async(expected,label)=>{
+   const samples=[];
+   try {
+     const window=await until(async()=>{
+       guard();const w=xd('getactivewindow');const sample={handle:await api('GET','/window'),sameProcess:sameProcess(processBefore,processes()),owner:xd('getwindowpid',w),window:w,title:xd('getwindowname',w),documentFocused:await dom('return document.hasFocus()')};
+       samples.push(sample);return handoffForegroundReady(sample,expected)?w:false;
+     },'actual product activates exact '+label+' native window and focused WebView',35000);
+     assert.equal(await ownedForeground(),window);return window;
+   } finally {writeFileSync(path.join(out,'native-handoff-'+label+'-focus.json'),JSON.stringify(samples,null,2),{flag:'wx'});}
+ };
  const click=createNativeClick({api,dom,until,guard,label:scenario});const css=x=>click('css selector',x);
  const shot=async name=>writeFileSync(path.join(out,name+'.png'),decodeNativeScreenshot(await api('GET','/screenshot')),{flag:'wx'});
  const key=async chord=>{await ownedForeground();xd('key','--clearmodifiers',chord);};
@@ -114,9 +130,9 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  await api('POST','/actions',{actions:[{type:'pointer',id:'native-app-handoff',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',duration:100,origin:{'element-6066-11e4-a52e-4f735466cecf':element},x:0,y:0},{type:'pointerDown',button:2},{type:'pointerUp',button:2}]}]});await api('DELETE','/actions');
  await click('xpath','//*[@role="menuitem" and normalize-space(.)="Open in New Window"]');
  const detached=await until(async()=>uniqueNewHandle(beforeHandles,await api('GET','/window/handles')),'exact second native WebDriver window handle',35000);
- await api('POST','/window',{handle:detached});const detachedWindow=await ownedForeground();assert.notEqual(detachedWindow,mainWindow);assert.equal(xd('getwindowname',detachedWindow),'FixtureCheckout');
+ await api('POST','/window',{handle:detached});const detachedWindow=await waitHandoffForeground({handle:detached,pid,mainWindow,detached:true,title:'FixtureCheckout'},'detached');
  await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,true),'detached actual repo selected diff and unsent draft',35000);await shot('native-app-detached-repo');
- await css('button[aria-label="Move to Main Window"]');await until(async()=>exact(await api('GET','/window/handles'),beforeHandles),'detached native handle closes');await api('POST','/window',{handle:main});assert.equal(await ownedForeground(),mainWindow);
+ await css('button[aria-label="Move to Main Window"]');await until(async()=>exact(await api('GET','/window/handles'),beforeHandles),'detached native handle closes');await api('POST','/window',{handle:main});assert.equal(await waitHandoffForeground({handle:main,pid,mainWindow,detached:false},'restored'),mainWindow);
  await openDraft();await until(async()=>exactRepoSurface(await surface(),repo,false)&&await visible(selector)===1,'one exact restored main repo tab, diff and draft');guard();await shot('native-app-docked-repo');
  record('GE-APP-006','actual detached repo native window Move to Main preserves exact checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,notMrSession:true,gitUnchanged:true});
 }

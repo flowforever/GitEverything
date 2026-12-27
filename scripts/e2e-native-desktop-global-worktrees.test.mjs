@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -21,7 +22,9 @@ const g = (repo, ...args) => {
   return r.stdout.trimEnd();
 };
 function fixture(fn) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ge-cross-desktop-unit-")),
+  const root = mkdtempSync(
+      path.join(realpathSync.native(os.tmpdir()), "ge-cross-desktop-unit-"),
+    ),
     repo = path.join(root, "home", "FixtureCheckout");
   const vars = {
     GIT_ALLOW_PROTOCOL: "file",

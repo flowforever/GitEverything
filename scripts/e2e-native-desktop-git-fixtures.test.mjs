@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -24,7 +25,9 @@ import {
 } from "./e2e-native-desktop-git-fixtures.mjs";
 
 function fixture(fn) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ge-desktop-git-unit-")),
+  const root = mkdtempSync(
+      path.join(realpathSync.native(os.tmpdir()), "ge-desktop-git-unit-"),
+    ),
     repo = path.join(root, "home", "FixtureCheckout");
   const vars = {
     GIT_ALLOW_PROTOCOL: "file",
@@ -156,7 +159,13 @@ test("real WebDriver context gesture uses exact element origin and right mouse d
 
 test("Windows native key proof requires trusted exact keydown and resulting exact context menu", () => {
   const selector = '[data-row="unstaged:e2e-file.txt"]';
-  const event = { trusted: true, onExactRow: true, selector, type: "contextmenu", button: 0 },
+  const event = {
+      trusted: true,
+      onExactRow: true,
+      selector,
+      type: "contextmenu",
+      button: 0,
+    },
     key = {
       trusted: true,
       onExactRow: true,
@@ -176,10 +185,27 @@ test("Windows native key proof requires trusted exact keydown and resulting exac
     { ...key, type: "keyup", code: "" },
     keyboardMenu,
   ];
-  assert.equal(validWindowsContextKeyProof(keyboardMenu, keyboardInputs, selector), true);
+  assert.equal(
+    validWindowsContextKeyProof(keyboardMenu, keyboardInputs, selector),
+    true,
+  );
   assert.equal(validWindowsContextKeyProof(keyboardMenu, [], selector), false);
-  assert.equal(validWindowsContextKeyProof(keyboardMenu, [{ ...key, trusted: false }], selector), false);
-  assert.equal(validWindowsContextKeyProof({ ...keyboardMenu, trusted: false }, keyboardInputs, selector), false);
+  assert.equal(
+    validWindowsContextKeyProof(
+      keyboardMenu,
+      [{ ...key, trusted: false }],
+      selector,
+    ),
+    false,
+  );
+  assert.equal(
+    validWindowsContextKeyProof(
+      { ...keyboardMenu, trusted: false },
+      keyboardInputs,
+      selector,
+    ),
+    false,
+  );
   for (const bad of [
     { trusted: false },
     { onExactRow: false },
