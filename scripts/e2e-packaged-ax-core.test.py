@@ -6,6 +6,7 @@ import os
 import zipfile
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import Mock
 import sys
@@ -250,6 +251,85 @@ class CoreTests(unittest.TestCase):
                     replace(row,attrs={**row.attrs,"computed-role":"button"}),
                     replace(row,ancestry=anc+(("section","Local Changes"),))]:
             self.assertEqual(core.mr_changed_file_matches([tree,bad],"fixture.txt"),[])
+
+    @unittest.skipUnless(os.environ.get("GE_AX_MR105_RAW"),"authenticated signed #105 raw artifact not supplied")
+    def test_replay_actual_signed_mr105_selected_aggregate_with_exact_git_fixture(self):
+        p=Path(os.environ["GE_AX_MR105_RAW"])
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),
+            "5ab259b722930565e345786a2f063a1832f529e023fa55c05e407be0e5508eda")
+        with zipfile.ZipFile(p) as z:
+            self.assertIsNone(z.testzip())
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"4ab68803379771c32732f3260b037af67b63c918")
+            self.assertEqual(identity["sourceTree"],"f7f73f4b3f2a277fd9af2c0e8e656f3dac88bd19")
+            self.assertTrue(identity["productEquivalent"]);self.assertEqual(identity["nonTestChanges"],[])
+            rows=json.loads(z.read("signed-forge-mr-core-identity-diagnostics.json"))["mr-changed-file"]["candidates"]
+            self.assertEqual(len(rows),3)
+            # Raw failure diagnostic omits process fields; only the same live
+            # observer's semantic geometry/state/lineage is being replayed.
+            # The actual match requires equal PID/executable in the live scan.
+            def read(raw):
+                return node(raw["name"],raw["role"],tuple(tuple(x) for x in raw["ancestor"]),
+                    tuple(raw["rect"]),attrs=raw["attrs"],states=raw["states"])
+            nodes=list(map(read,rows))
+            tree=nodes[0];row=nodes[2]
+            self.assertEqual((row.role,row.name,row.attrs["computed-role"],row.attrs["xml-roles"],
+                 row.attrs["tag"],row.attrs["toolkit"]),("button","fixture.txt\n\n1 line added, 1 line deleted","button","treeitem","button","WebKitGTK"))
+            self.assertTrue(row.states["SELECTED"])
+            self.assertEqual(core.mr_changed_file_matches(nodes,"fixture.txt",("ENABLED","SENSITIVE","SELECTED")),[row])
+            self.assertEqual(core.mr_changed_file_matches([*nodes,row],"fixture.txt",("SELECTED",)),[row,row])
+            # Existing actual driver rejects multiple candidates before input.
+            d=Mock();a=Mock();ax=Mock();ax.scan.return_value=[*nodes,row]
+            with self.assertRaises(core.CoreUnavailable):
+                core.CoreAX(d,a,ax).mr_changed_file("fixture.txt",click=True)
+            a.command.assert_not_called();d.verify.assert_not_called()
+            self.assertEqual(core.mr_changed_file_matches([nodes[1],row],"fixture.txt"),[])
+            for bad in [
+                replace(row,name="other.txt\n\n1 line added, 1 line deleted"),
+                replace(row,name="fixture.txt.bak\n\n1 line added, 1 line deleted"),
+                replace(row,name="x\nfixture.txt\n\n1 line added, 1 line deleted"),
+                replace(row,name="fixture.txt\n\n2 lines added, 1 line deleted"),
+                replace(row,name=row.name+"\nextra"),
+                replace(row,attrs={**row.attrs,"xml-roles":"button"}),
+                replace(row,attrs={**row.attrs,"computed-role":"generic"}),
+                replace(row,attrs={**row.attrs,"tag":"div"}),
+                replace(row,attrs={**row.attrs,"toolkit":"other"}),
+                replace(row,role="section"),
+                replace(row,ancestry=tree.ancestry+(("section","Local Changes"),)),
+                replace(row,ancestry=tree.ancestry+((tree.role,tree.name),("section","Other"))),
+                replace(row,pid=row.pid+1),
+                replace(row,executable="/foreign/app"),
+                replace(row,rect=(900,247,256,28)),
+                replace(row,states={**row.states,"SELECTED":False}),
+            ]:
+                self.assertEqual(core.mr_changed_file_matches([tree,nodes[1],bad],"fixture.txt",("SELECTED",)),[])
+            report=json.loads(z.read("signed-forge-external-report.json"))
+            self.assertEqual(report["outcome"],"failed");self.assertFalse(report["baselineAdmission"])
+            self.assertEqual(report["beforeGit"],report["afterGit"])
+            self.assertEqual(report["beforeGit"][0]["file"],"before\n")
+            self.assertEqual(report["beforeGit"][1]["file"],"local-unstaged\n")
+            check=[json.loads(l) for l in z.read("external-checks.jsonl").splitlines()]
+            self.assertEqual([e["caseId"] for e in check],["GE-MR-001"])
+            raw=json.loads(z.read("signed-forge-mr-core-ax-controls.json"))
+            self.assertEqual(len(raw),16)
+            for e in raw:
+                self.assertFalse(e["ocrFallback"])
+                self.assertEqual(hashlib.sha256(z.read(e["screenshot"])).hexdigest(),e["screenshotSha256"])
+            self.assertFalse(any(e["semanticTarget"]=="MR Changed files: fixture.txt" for e in raw))
+            route="/api/v4/projects/team%2Fproject/merge_requests/4/changes"
+            self.assertTrue(any(e["path"]==route and e["method"]=="GET" and e["processes"] for e in report["appTraces"]))
+            self.assertTrue(any(e["path"]==route and e["status"]==200 and e["account"]=="fixture-user"
+                for e in report["journal"] if e["stage"]=="released"))
+        # Independently exercise Git's real numstat with the fixture source
+        # contract, not a fabricated count inferred from the accessible name.
+        with tempfile.TemporaryDirectory(prefix="ge-mr-count-replay-") as tmp:
+            a=Path(tmp)/"before";b=Path(tmp)/"after"
+            a.write_bytes(b"before\n");b.write_bytes(b"after\n")
+            r=subprocess.run(["git","diff","--no-index","--numstat",str(a),str(b)],capture_output=True,check=False)
+            self.assertEqual(r.returncode,1)
+            self.assertEqual(r.stdout.split(b"\t")[:2],[b"1",b"1"])
+        # Replay proves exact selected native candidate and fixture counts,
+        # not the missing new click, Diff text or Review postcondition.
 
     def test_mr_helper_exact_loaded_count_and_pressed_section(self):
         ui=Mock();ui.navigation_region.return_value=(0,0,1280,120)

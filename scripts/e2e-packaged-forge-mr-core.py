@@ -41,6 +41,11 @@ def snapshot(v):
     repo,linked=v["repo"],v["linked"]
     require(git(repo,"rev-parse","HEAD").strip().decode()==v["base"] and git(linked,"rev-parse","HEAD").strip().decode()==v["head"],"actual comparison commits changed")
     require(git(linked,"show",v["base"]+":fixture.txt")==b"before\n" and git(linked,"show",v["head"]+":fixture.txt")==b"after\n","actual remote immutable bytes differ")
+    # Match the exact accessible aggregate summary only after independently
+    # verifying the whole immutable comparison: one file, one addition and
+    # one deletion. No path filter can hide other changed files.
+    require(git(linked,"diff","--numstat","--no-renames",v["base"],v["head"])==b"1\t1\tfixture.txt\n",
+            "actual immutable comparison line counts or path differ")
     require(git(linked,"show",":fixture.txt")==b"local-staged\n" and (Path(linked)/"fixture.txt").read_bytes()==b"local-unstaged\n","actual staged and working fixture not independent")
     require(git(linked,"status","--porcelain")==b"MM fixture.txt\n" and git(repo,"status","--porcelain")==b"","wrong dirty comparison fixture")
     require(git(linked,"branch","--show-current").strip().decode()==BRANCH and git(repo,"branch","--show-current").strip()==b"main","wrong actual branches")

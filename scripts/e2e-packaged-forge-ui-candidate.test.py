@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 
 spec=importlib.util.spec_from_file_location("candidate",Path(__file__).with_name("e2e-packaged-forge-ui-candidate.py"))
@@ -54,6 +55,35 @@ class Guards(unittest.TestCase):
         ax.scan=lambda *a:[node,node]
         with self.assertRaisesRegex(ValueError,"ambiguous"):
             m.exact_provider_selection(ui,"GitHub",timeout=0)
+
+    def test_real_immutable_git_comparison_requires_one_exact_path_and_line_counts(self):
+        spec=importlib.util.spec_from_file_location("mr_core",Path(__file__).with_name("e2e-packaged-forge-mr-core.py"))
+        mr=importlib.util.module_from_spec(spec);spec.loader.exec_module(mr)
+        with tempfile.TemporaryDirectory(prefix="ge-mr-numstat-") as directory:
+            root=Path(directory);repo=root/"FixtureCheckout";linked=root/"FixtureLinked";repo.mkdir()
+            def cmd(p,*args):
+                return subprocess.check_output(["git","-C",str(p),*args],stderr=subprocess.DEVNULL,timeout=10).strip().decode()
+            cmd(repo,"init","-b","main");cmd(repo,"config","user.name","Synthetic Fixture")
+            cmd(repo,"config","user.email","fixture@example.invalid")
+            cmd(repo,"remote","add","origin",mr.ORIGIN)
+            (repo/"fixture.txt").write_bytes(b"before\n")
+            cmd(repo,"add","fixture.txt");cmd(repo,"commit","-m","base")
+            base=cmd(repo,"rev-parse","HEAD");cmd(repo,"worktree","add","-b",mr.BRANCH,str(linked))
+            (linked/"fixture.txt").write_bytes(b"after\n")
+            cmd(linked,"add","fixture.txt");cmd(linked,"commit","-m","head")
+            head=cmd(linked,"rev-parse","HEAD")
+            (linked/"fixture.txt").write_bytes(b"local-staged\n");cmd(linked,"add","fixture.txt")
+            (linked/"fixture.txt").write_bytes(b"local-unstaged\n")
+            v={"repo":str(repo),"linked":str(linked),"base":base,"head":head}
+            observed=mr.snapshot(v)
+            self.assertEqual(len(observed),2)
+            self.assertEqual(mr.snapshot(v),observed)
+            # A second changed path would be hidden by a path-scoped numstat;
+            # actual whole-comparison oracle must reject it.
+            (linked/"extra.txt").write_bytes(b"unexpected\n")
+            cmd(linked,"add","extra.txt");cmd(linked,"commit","--only","-m","extra","extra.txt")
+            with self.assertRaisesRegex(ValueError,"line counts or path differ"):
+                mr.snapshot({**v,"head":cmd(linked,"rev-parse","HEAD")})
 
     def test_scoped_mr_text_and_source_row_id(self):
         from types import SimpleNamespace as S

@@ -143,6 +143,31 @@ def declared_role(n,role,tag):
     return (n.attrs.get("xml-roles"),n.attrs.get("tag"),n.attrs.get("toolkit"))==(role,tag,"WebKitGTK") and (
         n.attrs.get("computed-role") in {role,"generic"})
 
+def exact_mr_aggregate_treeitem(n,tree,filename):
+    # #105 raw: actual selected native button, computed-role button but exact
+    # xml-roles treeitem; WebKitGTK exposes the full filename and exact
+    # line-count summary as a single accessible name. Native role and both
+    # attributes must match; do not broaden the generic role matcher.
+    # The caller's actual immutable Git snapshot independently requires
+    # exactly one file, one addition and one deletion before this helper.
+    if tree is None or filename!="fixture.txt":return False
+    if (n.role,n.attrs.get("computed-role"),n.attrs.get("xml-roles"),
+        n.attrs.get("tag"),n.attrs.get("toolkit"))!=(
+            "button","button","treeitem","button","WebKitGTK"):return False
+    if (tree.role,tree.name,tree.attrs.get("computed-role"),tree.attrs.get("xml-roles"),
+        tree.attrs.get("tag"),tree.attrs.get("toolkit"))!=(
+            "section","Changed files","generic","tree","div","WebKitGTK"):return False
+    if not ancestry_has(tree,{"landmark"},{"File list"}) or not ancestry_has(tree,{"scroll pane"},{"!4 Synthetic change 4"}):return False
+    if n.ancestry!=tree.ancestry+((tree.role,tree.name),("section","")):return False
+    if n.pid!=tree.pid or n.executable!=tree.executable:return False
+    if not (bbox(tree)[0]<=bbox(n)[0] and bbox(tree)[1]<=bbox(n)[1] and
+            bbox(n)[2]<=bbox(tree)[2] and bbox(n)[3]<=bbox(tree)[3]):return False
+    # Exact complete first line, separator and independently pinned summary,
+    # not a substring, prefix, or arbitrary accessible text. No other paths,
+    # hidden local entries, alternative count, or additional label accepted.
+    return n.name==filename+"\n\n1 line added, 1 line deleted"
+
+
 def mr_changed_file_matches(nodes,filename,positive=()):
     require(filename=="fixture.txt","exact one-file synthetic MR fixture required")
     trees=[n for n in nodes if n.name=="Changed files" and
@@ -161,8 +186,10 @@ def mr_changed_file_matches(nodes,filename,positive=()):
         return any(name in {"Local Changes","Local changed files"} for _,name in n.ancestry)
     matches=[]
     for n in nodes:
-        if not (eligible(n,{n.role},positive=positive) and declared_role(n,"treeitem","button")
-                and in_tree(n) and not in_local(n)):continue
+        if not (eligible(n,{n.role},positive=positive) and in_tree(n) and not in_local(n)):continue
+        if exact_mr_aggregate_treeitem(n,trees[0] if trees else None,filename):
+            matches.append(n);continue
+        if not declared_role(n,"treeitem","button"):continue
         prefix=n.ancestry+((n.role,n.name),)
         leaves=[k for k in nodes if k.ancestry[:len(prefix)]==prefix and
             eligible(k,TEXT) and (k.name==filename or k.text==filename) and
