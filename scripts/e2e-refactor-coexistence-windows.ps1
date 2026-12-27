@@ -39,7 +39,31 @@ function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false){
  throw 'Exact visible owned application window unavailable'
 }
 function Activate($p,[string]$exe,[string]$title){$h=Actual-Window $p $exe $title;[void][PreviewCoexistWindow]::SetForegroundWindow($h);return (Actual-Window $p $exe $title $true)}
-function Owners($p){$all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name);$ids=@([uint32]$p.Id);for($i=0;$i -lt 10;$i++){$new=@($all|Where-Object {$_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids}|ForEach-Object{[uint32]$_.ProcessId});if(!$new.Count){break};$ids+=$new};if(@($all|Where-Object {$_.ProcessId -in $ids -and $_.Name -ieq 'msedgewebview2.exe'}).Count -eq 0){throw 'Missing actual owned WebView2'};return $ids}
+function Owners($p){
+ # A real native HWND may appear before the WebView2 process is started.
+ # (#83 reached stable owned foreground HWND, then sampled too early).
+ # Preserve independent process tree snapshots and require an actual exact
+ # descendant, never accept a generic runner WebView2 process.
+ $exe=$p.Path;if($exe -ine $sbin -and $exe -ine $pbin){throw 'Unexpected owned app executable'}
+ $deadline=(Get-Date).AddSeconds(40);$observations=@()
+ do {
+  $p.Refresh();if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app process exited or changed before WebView2 startup'}
+  $all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath)
+  $ids=@([uint32]$p.Id)
+  for($i=0;$i -lt 10;$i++){
+   $new=@($all|Where-Object {$_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids}|ForEach-Object{[uint32]$_.ProcessId})
+   if(!$new.Count){break};$ids+=$new
+  }
+  $owned=@($all|Where-Object {$_.ProcessId -in $ids}|ForEach-Object {@{pid=$_.ProcessId;parent=$_.ParentProcessId;name=$_.Name;executable=$_.ExecutablePath}})
+  $web=@($owned|Where-Object {$_.name -ieq 'msedgewebview2.exe' -and $_.executable -and [IO.Path]::GetFileName($_.executable) -ieq 'msedgewebview2.exe'})
+  $observations+=@{timestamp=(Get-Date).ToString('o');appPid=$p.Id;appPath=$exe;owned=$owned;webViewCount=$web.Count}
+  if($web.Count -gt 0){break};Start-Sleep -Milliseconds 500
+ }while((Get-Date)-lt$deadline)
+ $role=if($exe -ieq $sbin){'stable'}else{'preview'}
+ ConvertTo-Json -InputObject @($observations) -Depth 8 | Set-Content -LiteralPath (Join-Path $out ("owned-webview-"+$role+"-"+[Guid]::NewGuid().ToString("n")+".json")) -Encoding utf8NoBOM
+ if($web.Count -eq 0){throw 'Missing actual owned WebView2 after bounded startup wait'}
+ return $ids
+}
 function Click-Exact($p,[string]$label){
  $end=(Get-Date).AddSeconds(25)
  do {$h=Actual-Window $p $pbin 'GitEverything Refactor Preview' $true;$ids=Owners $p;$top=[Windows.Automation.AutomationElement]::FromHandle($h);$condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$label
@@ -88,14 +112,14 @@ try {
  $stableRegistry=@(Registry-Record $stable "GitDesktop Flowforever" "0.15.111");if($stableRegistry.Count -ne 1){throw 'Exact stable uninstall registration missing/ambiguous'}
  $registryBefore=Shared-Registry;$registryBefore|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'stable-registry-before.json') -Encoding utf8NoBOM
  $stableRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'stable-uninstall-before.json') -Encoding utf8NoBOM
- $sp=Start-Process -FilePath $sbin -PassThru;$sw=Activate $sp $sbin 'GitEverything';$null=Owners $sp;Start-Sleep -Seconds 3;Capture stable-initial
+ $sp=Start-Process -FilePath $sbin -PassThru;$sw=Activate $sp $sbin 'GitEverything';Capture stable-first-window;$null=Owners $sp;$null=Actual-Window $sp $sbin 'GitEverything';Start-Sleep -Seconds 3;Capture stable-initial
  Fixture-Profile 'snapshot' @('stable-running','light');Fixture-Profile 'registrations' @('before')
  # Stable stays running throughout preview installation, restart and uninstall.
  Run-Installer $pa @('/S',('/D='+$preview))
  if(!(Test-Path -LiteralPath $pbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $preview 'uninstall.exe'))){throw 'Preview actual install missing'}
  $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1");if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
- $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp
+ $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true
  if($sp.Id -eq $pp.Id -or $sw -eq $pw){throw 'Application instances/windows collapsed'}
  Fixture-Profile 'snapshot' @('both-running','light');Capture preview-initial
  $null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;[Windows.Forms.SendKeys]::SendWait('^,')
