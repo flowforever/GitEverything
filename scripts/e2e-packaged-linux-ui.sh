@@ -111,7 +111,16 @@ PY
 # control BEFORE case input. Keep startup screenshots in separate directory
 # so case-specific evidence filenames cannot collide.
 mkdir /evidence/startup
-if test "$GE_UI_CASE" = ax-navigation-probe; then
+if [[ "${GE_UI_AX_SCENARIO:-}" = core-* ]]; then
+  case "$GE_UI_AX_SCENARIO" in
+    core-git) test "$GE_UI_CASE" = GE-GIT-001 ;;
+    core-repo) test "$GE_UI_CASE" = GE-REP-001 ;;
+    core-worktree) test "$GE_UI_CASE" = GE-WT-001 ;;
+    core-local-diff) test "$GE_UI_CASE" = diff-core ;;
+    *) exit 1 ;;
+  esac
+  python3 /case.py --ready
+elif test "$GE_UI_CASE" = ax-navigation-probe; then
   test "${GE_UI_AX_SCENARIO:-}" = navigation-probe
   python3 /case.py --ready
 else

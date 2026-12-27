@@ -165,6 +165,49 @@ function Keys([string]$sequence){
   if ($sequence -cnotin @('^t','{F1}','^,','^/')) {throw 'Nonapproved input sequence'}
   [Windows.Forms.SendKeys]::SendWait($sequence)
 }
+function Focus-Noneditable([string]$evidenceName){
+  # Repositories autofocuses the actual search edit; bare F1 is suppressed
+  # there by production. Use real Tab only with a verified owned UIA focus.
+  $roles=@()
+  $positive=@('ControlType.Button','ControlType.RadioButton','ControlType.Hyperlink','ControlType.CheckBox','ControlType.TabItem')
+  for ($step=0;$step -le 10;$step++) {
+    $r=Verify-Window;$owners=Own-ProcessIds
+    $focused=[Windows.Automation.AutomationElement]::FocusedElement
+    if ($null -eq $focused) {throw 'Actual UIA focus unavailable'}
+    $c=$focused.Current;$b=$c.BoundingRectangle;$role=$c.ControlType.ProgrammaticName
+    if ($c.ProcessId -notin $owners -or $c.IsOffscreen -or !$c.HasKeyboardFocus -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Actual keyboard focus outside exact owned visible window'}
+    $roles+=,$role
+    if ($role -cin $positive) {
+      @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();focusPid=$c.ProcessId;roles=$roles;tabCount=$step;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
+      return
+    }
+    if ($step -eq 10) {break}
+    $null=Verify-Window
+    [Windows.Forms.SendKeys]::SendWait('{TAB}')
+    Start-Sleep -Milliseconds 150
+  }
+  throw 'No positive noneditable owned keyboard focus after bounded Tab'
+}
+function Wait-OwnWebViewExit {
+  # Wait for the exact private WebView2 profile to stop being used; never
+  # kill global browser processes. Inspect only process count, not command
+  # lines in evidence. The explicit private data-folder argument is unique.
+  $folder=$env:WEBVIEW2_USER_DATA_FOLDER
+  if ($folder -cne (Join-Path $root 'webview2')) {throw 'Foreign WebView2 profile refused'}
+  $lock=Join-Path $folder 'EBWebView/lockfile'
+  $deadline=(Get-Date).AddSeconds(40)
+  do {
+    $running=@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -Property ProcessId,CommandLine | Where-Object {$_.CommandLine -and $_.CommandLine.IndexOf($folder,[StringComparison]::OrdinalIgnoreCase) -ge 0})
+    $locked=$false
+    if (Test-Path -LiteralPath $lock) {
+      try {$handle=[IO.File]::Open($lock,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None);$handle.Dispose()}
+      catch [IO.IOException] {$locked=$true}
+    }
+    if (!$running.Count -and !$locked) {return}
+    Start-Sleep -Milliseconds 300
+  } while ((Get-Date)-lt$deadline)
+  throw 'Exact fixture WebView2 did not release its private data folder'
+}
 function Wait-Theme([string]$expected){
   $deadline=(Get-Date).AddSeconds(20)
   do {
@@ -211,6 +254,7 @@ try {
   $s=(Get-Content -Raw -LiteralPath (Join-Path $profile 'settings.json')|ConvertFrom-Json).settings
   if (@($s.recentRepos|Where-Object {$_.path -ieq $repo -and $_.name -ceq 'FixtureRepo'}).Count -ne 1) {throw 'Actual CLI-opened fixture checkout missing from persisted profile'}
   $checks+=@{caseId='GE-APP-001';check='actual released CLI opens fixture and external visible tab opens Repositories';result='observed-passed-subcheck';evidence=$o;fixture=$repo}
+  Focus-Noneditable 'focus-before-help'
   Keys '{F1}'
   $o=Observe 'Search help' 'help-search' 'ControlType.Edit'
   $checks+=@{caseId='GE-APP-010';check='actual F1 opens visible guide search';result='observed-passed-subcheck';evidence=$o}
@@ -221,10 +265,12 @@ try {
   $checks+=@{caseId='GE-APP-007';check='actual external UIA selects durable dark theme';result='observed-passed-subcheck';evidence=$dark}
   Invoke-Exact 'Light';Wait-Theme 'light';$light=Observe 'Color scheme' 'settings-light'
   $checks+=@{caseId='GE-APP-007';check='actual external UIA returns to durable light theme';result='observed-passed-subcheck';evidence=$light}
+  Focus-Noneditable 'focus-before-repositories'
   Keys '^t';$o=Observe 'Open repository' 'repositories-return' 'ControlType.Button'
   $checks+=@{caseId='GE-APP-004';check='actual global shortcut returns from Settings to visible Repositories';result='observed-passed-subcheck';evidence=$o}
   if (!$app.CloseMainWindow() -or !$app.WaitForExit(20000)) {throw 'Exact installed fixture app failed normal close'}
   $app=$null
+  Wait-OwnWebViewExit
   Run-Installer $uninstaller @('/S')
   $deadline=(Get-Date).AddSeconds(60)
   do {if (!(Test-Path -LiteralPath $binary) -and @($verbs|Where-Object {Test-Path -LiteralPath $_}).Count -eq 0) {break};Start-Sleep -Milliseconds 250} while ((Get-Date)-lt$deadline)
@@ -234,6 +280,7 @@ try {
   throw
 } finally {
   if ($null -ne $app -and !$app.HasExited) {if ((Get-Process -Id $app.Id).Path -ieq $binary) {Stop-Process -Id $app.Id -Force;$app.WaitForExit(10000)|Out-Null} else {throw 'Refuse stopping foreign PID'}}
+  if ($ownsProfile) {Wait-OwnWebViewExit}
   if (Test-Path -LiteralPath $uninstaller) {Run-Installer $uninstaller @('/S')}
   if ($ownsProfile) {Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction Stop}
   if (Test-Path -LiteralPath $root) {Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction Stop}

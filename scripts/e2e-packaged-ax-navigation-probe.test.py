@@ -22,14 +22,17 @@ class Guard(unittest.TestCase):
                 else:
                     probe.probe(ax,d);d.record.assert_called_once();self.assertIn('capability-observed',(d.evidence/'ax-navigation-capability.json').read_text())
                 ax.click.assert_called_once_with('Repositories',probe.NAV_ROLES,region=(0,0,1280,120))
-    def test_exact_single_lane_no_producer_no_ocr_fallback(self):
+    def test_exact_core_roster_no_producer_no_ocr_fallback(self):
         text=Path('.github/workflows/e2e-regression.yml').read_text();launch=Path('scripts/e2e-packaged-linux-ui.sh').read_text()
         self.assertEqual(text.count('scenario: ax-navigation-probe'),1)
-        self.assertEqual(text.count('caseFile:'),1)
+        self.assertEqual(text.count('caseFile:'),5)
+        for case,ax in [('GE-GIT-001','core-git'),('GE-REP-001','core-repo'),('GE-WT-001','core-worktree'),('diff-core','core-local-diff')]:
+            self.assertEqual(text.count('scenario: '+case+', caseFile: e2e-packaged-ax-core.py, axScenario: '+ax),1)
         self.assertIn('download-prior ${{ matrix.platform }}',text)
         self.assertIn('axScenario: navigation-probe',text)
         self.assertIn('docker run --rm --network none',text)
-        self.assertNotIn('signed-package-consumer-windows:',text);self.assertNotIn('signed-package-consumer-macos:',text)
+        self.assertEqual(text.count('signed-package-consumer-windows:'),1);self.assertEqual(text.count('signed-package-consumer-macos:'),1)
+        self.assertEqual(text.count('scenario: global-app-external'),2)
         self.assertIn('python3 /case.py --ready\nelse\npython3 -',launch)
         self.assertNotIn('expect_text(',Path(probe.__file__).read_text())
 if __name__=='__main__':unittest.main()

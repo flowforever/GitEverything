@@ -109,7 +109,10 @@ if op=="focus-noneditable" {
     // ignored by the production hotkey handler while editing. Move focus
     // with real targeted Tab only from an actual owned AX focus element,
     // and require positive noneditable role before returning success.
-    let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String,kAXLinkRole as String,kAXCheckBoxRole as String,kAXPopUpButtonRole as String]
+    // AXLink is the actual accessibility role emitted by WebKit. Some macOS
+    // SDKs do not expose a Swift kAXLinkRole constant; retain the exact role
+    // value without depending on that unavailable symbol.
+    let noneditable:Set<String>=[kAXButtonRole as String,kAXRadioButtonRole as String,"AXLink",kAXCheckBoxRole as String,kAXPopUpButtonRole as String]
     let app=AXUIElementCreateApplication(pid)
     var observed:[String]=[]
     for step in 0...10 {
