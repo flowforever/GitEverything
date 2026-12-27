@@ -164,7 +164,11 @@ if op=="focus-noneditable" {
 if op=="observe" || op=="press" {
     need(args.count==3,"exact label required")
     let label=args[2]
-    let (node,box,role)=exact(label,press:op=="press")
+    // Dark and Light are real aria-pressed HTML buttons, not the duplicate
+    // section title / group. Restrict observation to the same actionable roles.
+    let themeControl = ["Dark","Light"].contains(label)
+    let (node,box,role)=exact(label,press:op=="press" || themeControl)
+    if themeControl { need(rect.contains(box),"theme control not fully visible in exact owned window") }
     if op=="press" {
         foreground();need(windowIdentity().0==wid,"owning window changed")
         var actions:CFArray?

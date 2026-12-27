@@ -150,12 +150,14 @@ observe 'Welcome to GitEverything' 'help-article'
 record GE-APP-010 'actual targeted native F1 opens visible guide article (search control not verified)' help-article
 "$root/observe" key settings >"$out/key-settings.json"
 "$root/observe" press 'Appearance' >"$out/press-appearance.json"
-observe 'Color scheme' 'settings-color'
+# The release has both a title and named group with this label. Require the
+# unique native actionable button instead; do not click pixels or a generic group.
+observe 'Dark' 'settings-color'
 "$root/observe" press 'Dark' >"$out/press-dark.json";wait_theme dark
-observe 'Color scheme' 'settings-dark'
+observe 'Dark' 'settings-dark'
 record GE-APP-007 'actual AX Dark selection persists in signed production profile' settings-dark
 "$root/observe" press 'Light' >"$out/press-light.json";wait_theme light
-observe 'Color scheme' 'settings-light'
+observe 'Light' 'settings-light'
 record GE-APP-007 'actual AX Light selection restores durable preference' settings-light
 "$root/observe" focus-noneditable 'Light' >"$out/focus-before-repositories.json"
 "$root/observe" key repositories >"$out/key-repositories.json"

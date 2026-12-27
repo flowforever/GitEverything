@@ -287,10 +287,12 @@ try {
   $checks+=@{caseId='GE-APP-010';check='actual F1 opens visible guide search';result='observed-passed-subcheck';evidence=$o}
   Keys '^,'
   Invoke-Exact 'Appearance'
-  $o=Observe 'Color scheme' 'settings-color-scheme'
-  Invoke-Exact 'Dark';Wait-Theme 'dark';$dark=Observe 'Color scheme' 'settings-dark'
+  # The signed release renders two identical accessible names for Color scheme
+  # (the section heading and named group). Use the actual unique controls.
+  try {$null=Observe 'Dark' 'settings-color-scheme' 'ControlType.Button'} catch {try {$null=Snapshot 'settings-color-failure'} catch {};throw}
+  Invoke-Exact 'Dark';Wait-Theme 'dark';$dark=Observe 'Dark' 'settings-dark' 'ControlType.Button'
   $checks+=@{caseId='GE-APP-007';check='actual external UIA selects durable dark theme';result='observed-passed-subcheck';evidence=$dark}
-  Invoke-Exact 'Light';Wait-Theme 'light';$light=Observe 'Color scheme' 'settings-light'
+  Invoke-Exact 'Light';Wait-Theme 'light';$light=Observe 'Light' 'settings-light' 'ControlType.Button'
   $checks+=@{caseId='GE-APP-007';check='actual external UIA returns to durable light theme';result='observed-passed-subcheck';evidence=$light}
   Focus-Noneditable 'Light' 'focus-before-repositories'
   Keys '^t';$o=Observe 'Open repository' 'repositories-return' 'ControlType.Button'

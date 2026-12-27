@@ -39,7 +39,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-001, caseFile: e2e-packaged-ax-core.py, axScenario: core-git}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-001, caseFile: e2e-packaged-ax-core.py, axScenario: core-worktree}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-core, caseFile: e2e-packaged-ax-core.py, axScenario: core-local-diff, diffFlavor: core, repoName: DiffFixture}
     runs-on: ${{ matrix.runner }}

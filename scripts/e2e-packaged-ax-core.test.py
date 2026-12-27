@@ -196,6 +196,51 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(core.changed_option_matches([parent,replace(child,name="Stage Beta.txt")],"Alpha.txt",2,2,region),[])
         self.assertEqual(core.changed_option_matches([parent,replace(child,rect=(175,20,25,30))],"Alpha.txt",2,2,region),[])
         self.assertEqual(core.changed_option_matches([parent,replace(child,ancestry=a)],"Alpha.txt",2,2,region),[])
+    def test_registered_settings_transient_empty_then_exact_valid_and_invalid_fail_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);profile=root/"profile";profile.mkdir()
+            repo=root/"FixtureRepo";repo.mkdir()
+            path=profile/"settings.json";path.write_text("")
+            exact={"settings":{"recentRepos":[{"name":"FixtureRepo","path":str(repo)}]}}
+            c=core.CoreAX(Mock(),Mock(),Mock(),root,profile)
+            from unittest.mock import patch
+            with patch.object(core.time,"sleep",side_effect=lambda _:path.write_text(json.dumps(exact))):
+                self.assertEqual(c._registered("FixtureRepo"),repo)
+            path.write_text(json.dumps({"settings":{"recentRepos":[{"name":"FixtureRepo","path":str(root/"Other")}]}}))
+            with patch.object(core.time,"sleep") as wait:
+                with self.assertRaises(core.CoreUnavailable):c._registered("FixtureRepo")
+                wait.assert_not_called()
+            path.write_text("")
+            with self.assertRaises(core.CoreUnavailable):core.read_registered_settings(path,timeout=0)
+    @unittest.skipUnless(os.environ.get("GE_AX_R7_RAW_DIR"),"authenticated R7 raw artifact not supplied")
+    def test_replay_r7_signed_actual_overlapping_rows_native_click(self):
+        p=Path(os.environ["GE_AX_R7_RAW_DIR"])/"diff.zip"
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),
+            "bb91aae6562a4ca7df535c0d1d8dba158214c44af19fe437a430356641973b19")
+        with zipfile.ZipFile(p) as z:
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"8a01b3cc47e1ea9939a5ce00bca1386716981f93")
+            self.assertEqual(identity["sourceTree"],"2c8973c5471bb6357319dffaa8c854462fe22e6a")
+            self.assertTrue(identity["productEquivalent"])
+            raw=json.loads(z.read("core-ax-raw-controls.json"))
+            click=next(x for x in raw if x["semanticTarget"]=="exact changed file Alpha.txt")
+            self.assertEqual(click["nativeClick"],[200,283])
+            diag=json.loads(z.read("core-ax-semantic-diagnostics.json"))["changed-option:Alpha.txt"]
+            rows=[adapter.Node(**{**x["node"],"rect":tuple(x["node"]["rect"]),
+                "ancestry":tuple(tuple(y) for y in x["node"]["ancestry"])}) for x in diag]
+            pane=(8,192,392,759)
+            alpha,=core.changed_option_matches(rows,"Alpha.txt",2,2,pane)
+            beta,=core.changed_option_matches(rows,"Beta.txt",1,1,pane,selected=True)
+            self.assertEqual(alpha.rect,(8,244,384,78))
+            self.assertEqual(beta.rect,(8,272,384,102))
+            self.assertEqual(core.changed_option_click_point(alpha,rows,pane),(200,258))
+            self.assertEqual(core.changed_option_click_point(beta,rows,pane),(200,286))
+            self.assertEqual(core.changed_option_matches(rows,"Alpha.txt",2,2,pane,selected=True),[])
+            # Duplicate ambiguous origin / nested button in proposed strip:
+            self.assertIsNone(core.changed_option_click_point(alpha,rows+[replace(beta,rect=alpha.rect)],pane))
+            action=node("Stage Alpha.txt","button",alpha.ancestry+((alpha.role,alpha.name),),
+                rect=(180,250,40,20),attrs={"computed-role":"button"})
+            self.assertIsNone(core.changed_option_click_point(alpha,rows+[action],pane))
     def test_worktree_exact_native_text_path_and_branch_same_row(self):
         scope=(("scroll pane","FixtureRepo"),)
         row=node("","list item",scope,rect=(0,0,400,100),attrs={"tag":"li","computed-role":"listitem"})

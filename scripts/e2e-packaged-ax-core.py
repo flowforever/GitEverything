@@ -187,20 +187,61 @@ def changed_option_names(path,add,delete):
     stage="Stage "+path
     return {prefix,prefix+" "+stat,prefix+" "+stage,prefix+" "+stat+" "+stage}
 
+def declared_changed_row(n,region):
+    return eligible(n,{n.role},region,("ENABLED","SENSITIVE")) and (
+        n.attrs.get("computed-role"),n.attrs.get("xml-roles"),n.attrs.get("tag"),n.attrs.get("toolkit")
+    )==("option","option","div","WebKitGTK") and ancestry_has(n,{"list box"},{"Changed files"})
+
+def changed_option_click_point(row,nodes,region):
+    # Actual signed WebKitGTK 0.15.111 AX reports growing union rectangles
+    # for FileRow's sr-only content: Alpha [8,244,384,78], next Beta starts
+    # y272; old midpoint y283 physically clicked Beta. Use ONLY the visible
+    # ordered same-parent and same-column row origins to bound the target
+    # top strip. Never click overlapping nested actionable controls.
+    x,y,w,h=row.rect
+    siblings=[n for n in nodes if declared_changed_row(n,region) and
+        n.ancestry==row.ancestry and n.rect[0]==x and n.rect[2]==w]
+    if len([n for n in siblings if n.rect[1]==y])!=1:return None
+    later=sorted({n.rect[1] for n in siblings if n.rect[1]>y})
+    if later:
+        height=min(h,later[0]-y)
+    else:
+        earlier=sorted({n.rect[1] for n in siblings if n.rect[1]<y})
+        # Last row's union extent may likewise be inflated. Require a
+        # measured previous-row pitch, or a bounded standalone row.
+        height=min(h,y-earlier[-1]) if earlier else h
+    if not 16<=height<=48:return None
+    px,py=x+w//2,y+height//2
+    if not (region[0]<=px<region[2] and region[1]<=py<region[3]):return None
+    if any(n.attrs.get("computed-role")=="button" and eligible(n,BUTTON,region) and
+        ancestry_has(n,{"list box"},{"Changed files"}) and
+        bbox(n)[0]<=px<bbox(n)[2] and bbox(n)[1]<=py<bbox(n)[3] for n in nodes):return None
+    return (px,py)
+
+def read_registered_settings(path,timeout=5):
+    # Tauri plugin-store saves the JSON file in place; observed actual R7
+    # read during that save returned empty JSON. Only retry interrupted
+    # JSON reads, never accept valid-but-wrong identity or traverse a link.
+    deadline=time.monotonic()+timeout
+    while True:
+        require(path.is_file() and not path.is_symlink(),"exact private settings file required")
+        try:return json.loads(path.read_text())
+        except json.JSONDecodeError:
+            if time.monotonic()>=deadline:raise CoreUnavailable("private settings JSON did not settle")
+            time.sleep(.05)
+
 def changed_option_matches(nodes,path,add,delete,region,selected=False):
     names=changed_option_names(path,add,delete)
     stage="Stage "+path
     result=[]
     for row in nodes:
         required=("ENABLED","SENSITIVE",*(("SELECTED",) if selected else ()))
-        if not eligible(row,{row.role},region,required):continue
-        if row.attrs.get("computed-role")!="option" or row.attrs.get("xml-roles")!="option" or row.attrs.get("tag")!="div" or row.attrs.get("toolkit")!="WebKitGTK":continue
-        if not ancestry_has(row,{"list box"},{"Changed files"}):continue
+        if not declared_changed_row(row,region) or not eligible(row,{row.role},region,required):continue
         buttons=[n for n in nodes if eligible(n,BUTTON,region) and n.attrs.get("computed-role")=="button" and same_descendant(row,n)]
         exact_child=any(n.name==stage for n in buttons)
-        # Parent native click must never hit Stage or another nested action.
-        x,y,w,h=row.rect;px=x+w//2;py=y+h//2
-        safe=not any(bbox(n)[0]<=px<bbox(n)[2] and bbox(n)[1]<=py<bbox(n)[3] for n in buttons)
+        # Selected-state observation needs no pointer; for a click only use
+        # the current measured row strip and reject unsafe nested actions.
+        safe=selected or changed_option_click_point(row,nodes,region) is not None
         if safe and (row.name in names or exact_child):result.append(row)
     return result
 
@@ -233,18 +274,25 @@ class CoreAX:
         require(len(self.events)<=384,"too many core AX observations")
         self.d.last.update({"axObservation":proof,"ocrFallback":False})
         return proof
-    def _act(self,search,context,click=False,timeout=25):
+    def _act(self,search,context,click=False,timeout=25,point=None):
         first=self._wait(search,context,timeout)
         if not click:
             self._record(first,context);return bbox(first)
         # Reverify exact semantic identity AND current geometry before native
         # input. Never click an arbitrary ancestor inferred from text alone.
         self.d.verify()
+        first_point=point(first) if point else None
+        if point:require(first_point is not None,"AX target has no safe native click point: "+context)
         proof=self._record(first,context)
         second=self._wait(search,context,timeout)
         require(first==second,"AX target changed before native click: "+context)
         self.d.verify()
-        x,y,w,h=second.rect;px=x+w//2;py=y+h//2
+        if point:
+            next_point=point(second)
+            require(first_point==next_point,"AX row geometry changed before native click: "+context)
+            px,py=next_point
+        else:
+            x,y,w,h=second.rect;px=x+w//2;py=y+h//2
         ww,hh=self.d.geometry()
         require(0<=px<ww and 0<=py<hh,"native pointer outside verified window")
         self.adapter.command("xdotool","mousemove","--window",str(self.d.window_id),
@@ -303,7 +351,7 @@ class CoreAX:
         repo=self.root/name; path=self.profile/"settings.json"
         require(repo.resolve(strict=True)==repo and repo.is_dir() and
                 path.is_file() and not path.is_symlink(),"exact private fixture path required")
-        rows=json.loads(path.read_text())["settings"]["recentRepos"]
+        rows=read_registered_settings(path)["settings"]["recentRepos"]
         matching=[r for r in rows if r.get("name")==name]
         require(len(matching)==1 and matching[0]["path"]==str(repo),"ambiguous configured checkout")
         return repo
@@ -374,13 +422,15 @@ class CoreAX:
                 ancestry_has(n,{"scroll pane"},{self.current_repo})]
         return self._act(search,"Diff of "+path+": "+token)
     def changed_file(self,path,add,delete,region,click=False,selected=False):
+        observed=[]
         def search():
             nodes=self.ax.scan(None,None)
+            observed[:]=nodes
             self.semantic_notes["changed-option:"+path]=[{"node":asdict(n)} for n in nodes if
                 ancestry_has(n,{"list box"},{"Changed files"}) and
                 (n.attrs.get("computed-role") in {"option","button"} or n.role in OPTION)][:64]
             return changed_option_matches(nodes,path,add,delete,region,selected)
-        return self._act(search,"exact changed file "+path,click)
+        return self._act(search,"exact changed file "+path,click,point=lambda row:changed_option_click_point(row,observed,region))
     def _linked_row(self,name):
         path=str(self.root/name)
         self._active_repo()
