@@ -25,13 +25,26 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;using System.Runtime.InteropServices;
 public static class PreviewCoexistWindow {
- [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
- [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
- public static uint Owner(IntPtr h){uint pid;GetWindowThreadProcessId(h,out pid);return pid;}
+  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Rect r,int size);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n);
+  [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
+  [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll",EntryPoint="GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr h,ref MonitorInfo info);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+  public static bool VisibleFrame(IntPtr h,out Rect r){return DwmGetWindowAttribute(h,9,out r,Marshal.SizeOf(typeof(Rect)))==0;}
+  public static bool MonitorWork(IntPtr h,out Rect work){var i=new MonitorInfo();i.Size=Marshal.SizeOf(typeof(MonitorInfo));bool ok=GetMonitorInfo(MonitorFromWindow(h,2),ref i);work=i.Work;return ok;}
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+  public static uint Owner(IntPtr h){uint pid;GetWindowThreadProcessId(h,out pid);return pid;}
 }
 '@
+$previousDpi=[PreviewCoexistWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
+if ($previousDpi -eq [IntPtr]::Zero) {throw 'Cannot establish actual physical-pixel DPI context for external harness'}
 function Run-Installer([string]$exe,[string[]]$arguments){$p=Start-Process -FilePath $exe -ArgumentList $arguments -PassThru;if(!$p.WaitForExit(180000)){if(!$p.HasExited -and $p.Path -ieq $exe){Stop-Process -InputObject $p -Force};throw 'Exact installer timed out'};if($p.ExitCode -ne 0){throw "Installer failed: $($p.ExitCode)"}}
 function Actual-Window($p,[string]$exe,[string]$title,[bool]$foreground=$false){
  $end=(Get-Date).AddSeconds(45)
@@ -89,13 +102,151 @@ function Wait-Rendered($p,[string]$exe,[string]$title,[string]$role){
  }while((Get-Date)-lt$deadline)
  Capture ("not-rendered-"+$role);throw "Exact rendered Repositories unavailable: $role"
 }
+function Verify-Window {
+  $app.Refresh()
+  if ($app.HasExited -or $app.Path -ine $binary -or $app.MainWindowHandle -eq 0 -or [PreviewCoexistWindow]::Owner($app.MainWindowHandle) -ne $app.Id -or ![PreviewCoexistWindow]::IsWindowVisible($app.MainWindowHandle)) { throw 'Exact installed application window lost' }
+  if ([PreviewCoexistWindow]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'Input target is not exact foreground fixture window' }
+  $rect=New-Object PreviewCoexistWindow+Rect
+  if (![PreviewCoexistWindow]::VisibleFrame($app.MainWindowHandle,[ref]$rect) -or $rect.Right-$rect.Left -lt 300 -or $rect.Bottom-$rect.Top -lt 200) { throw 'Invalid fixture window geometry' }
+  return $rect
+}
+function ActualDesktop {
+  $x=[PreviewCoexistWindow]::GetSystemMetrics(76);$y=[PreviewCoexistWindow]::GetSystemMetrics(77)
+  $w=[PreviewCoexistWindow]::GetSystemMetrics(78);$h=[PreviewCoexistWindow]::GetSystemMetrics(79)
+  if ($w -le 0 -or $h -le 0) {throw 'Actual physical desktop dimensions missing'}
+  return @{Left=$x;Top=$y;Right=$x+$w;Bottom=$y+$h}
+}
+function Frame-Contained($r,$bounds) {
+  return $r.Left -ge $bounds.Left -and $r.Top -ge $bounds.Top -and $r.Right -le $bounds.Right -and $r.Bottom -le $bounds.Bottom
+}
+function Frame-Record($r) { return @{left=$r.Left;top=$r.Top;right=$r.Right;bottom=$r.Bottom} }
+function Prepare-VisibleFrame {
+  # GetWindowRect may include invisible resize borders and may be DPI
+  # virtualized; DWM extended visible bounds + explicit per-monitor-v2 thread
+  # context capture actual physical pixels. If the real default window is
+  # larger than the hosted display, resize only this verified owned fixture
+  # through the OS, preserve before/after dimensions, and prove containment.
+  $before=Verify-Window;$desktop=ActualDesktop
+  $old=New-Object PreviewCoexistWindow+Rect
+  if (![PreviewCoexistWindow]::GetWindowRect($app.MainWindowHandle,[ref]$old)) {throw 'Actual initial native window rect unavailable'}
+  $proof=@{beforeVisible=(Frame-Record $before);beforeFull=(Frame-Record $old);desktop=$desktop;pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();resizedForHarness=$false}
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-before.json') -Encoding utf8NoBOM
+  if (!(Frame-Contained $before $desktop)) {
+    $work=New-Object PreviewCoexistWindow+Rect
+    if (![PreviewCoexistWindow]::MonitorWork($app.MainWindowHandle,[ref]$work)) {throw 'Owned window monitor work area missing'}
+    $w=[Math]::Min($old.Right-$old.Left,$work.Right-$work.Left-32)
+    $h=[Math]::Min($old.Bottom-$old.Top,$work.Bottom-$work.Top-32)
+    if ($w -lt 640 -or $h -lt 600) {throw 'Hosted visible desktop cannot fit the test window'}
+    $null=Verify-Window
+    if (![PreviewCoexistWindow]::SetWindowPos($app.MainWindowHandle,[IntPtr]::Zero,$work.Left+16,$work.Top+16,$w,$h,0x14)) {throw 'Actual owned window resize refused'}
+    $proof.resizedForHarness=$true
+    Start-Sleep -Milliseconds 350
+  }
+  $after=Verify-Window
+  $proof.afterVisible=Frame-Record $after
+  $proof|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'window-frame-after.json') -Encoding utf8NoBOM
+  if (!(Frame-Contained $after (ActualDesktop))) {throw 'Actual owned visible frame remains outside physical desktop'}
+}
+function Own-ProcessIds { return (Owners $app) }
+function Find-VisibleExact([string]$label,[string[]]$roles=@()){
+  $deadline=(Get-Date).AddSeconds(25)
+  do {
+    $rect=Verify-Window
+    $owners=Own-ProcessIds
+    $top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+    $condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$label
+    $list=$top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)
+    $matches=@()
+    foreach ($e in $list) {
+      try {
+        $c=$e.Current;$b=$c.BoundingRectangle
+        if ($c.Name -ceq $label -and !$c.IsOffscreen -and $c.ProcessId -in $owners -and $b.Width -gt 0 -and $b.Height -gt 0 -and $b.Left -ge $rect.Left -and $b.Top -ge $rect.Top -and $b.Right -le $rect.Right -and $b.Bottom -le $rect.Bottom -and (!$roles.Count -or $c.ControlType.ProgrammaticName -cin $roles)) {$matches+=,$e}
+      } catch [Windows.Automation.ElementNotAvailableException] {continue}
+    }
+    if ($matches.Count -eq 1) {return $matches[0]}
+    Start-Sleep -Milliseconds 250
+  } while ((Get-Date) -lt $deadline)
+  throw "Exact visible UIA target missing/ambiguous: $label"
+}
+function Focus-Noneditable([string]$label,[string]$evidenceName){
+  # Actual earlier Tab probe never reached a positive native focus role.
+  # Use accessibility SetFocus on exactly one named, visible, enabled
+  # non-editable control; independently verify the focused runtime ID and
+  # owned window before the real shortcut. No Invoke/activation or DOM input.
+  if ($label -cnotin @('Dark')) {throw 'Nonapproved native focus target'}
+  $positive=@('ControlType.Button','ControlType.RadioButton')
+  $target=Find-VisibleExact $label $positive
+  $tc=$target.Current;$tb=$tc.BoundingRectangle;$targetRuntime=@($target.GetRuntimeId())
+  if (!$tc.IsEnabled -or !$tc.IsKeyboardFocusable -or !$targetRuntime.Count) {throw 'Exact visible native focus target not keyboard focusable'}
+  $null=Verify-Window
+  $steps=@();$method='UIA SetFocus';$success=$false
+  $expectedHwnd=$app.MainWindowHandle;$focusWindowProof=@{before=$expectedHwnd.ToInt64();afterSetFocus=$null;afterOwnerPid=$null;reactivationAttempted=$false;reactivationAccepted=$false;afterReactivation=$null}
+  try {
+    try {$target.SetFocus()} catch [Windows.Automation.ElementNotEnabledException] {throw 'Exact focus control disabled'} catch {$method='bounded native Tab after UIA focus unavailable'}
+    # The actual hosted SetFocus returned but foreground ownership changed
+    # before the first focused-element observation. One explicit OS
+    # reactivation of the *same* verified installed fixture is allowed;
+    # never send keyboard input while a foreign HWND is foreground.
+    $foreground=[PreviewCoexistWindow]::GetForegroundWindow()
+    $focusWindowProof.afterSetFocus=$foreground.ToInt64()
+    $focusWindowProof.afterOwnerPid=[PreviewCoexistWindow]::Owner($foreground)
+    if ($foreground -ne $expectedHwnd) {
+      $focusWindowProof.reactivationAttempted=$true
+      $app.Refresh()
+      if ($app.HasExited -or $app.Path -ine $binary -or $app.MainWindowHandle -ne $expectedHwnd -or [PreviewCoexistWindow]::Owner($expectedHwnd) -ne $app.Id -or ![PreviewCoexistWindow]::IsWindowVisible($expectedHwnd)) {throw 'Owned fixture identity changed during UIA focus'}
+      $focusWindowProof.reactivationAccepted=[PreviewCoexistWindow]::SetForegroundWindow($expectedHwnd)
+      Start-Sleep -Milliseconds 200
+      $focusWindowProof.afterReactivation=[PreviewCoexistWindow]::GetForegroundWindow().ToInt64()
+      $null=Verify-Window
+      if ($app.MainWindowHandle -ne $expectedHwnd) {throw 'Owned focus reactivation changed exact fixture HWND'}
+    }
+    for ($step=0;$step -le 20;$step++) {
+      $r=Verify-Window;$owners=Own-ProcessIds
+      $focused=[Windows.Automation.AutomationElement]::FocusedElement
+      if ($null -eq $focused) {throw 'Actual UIA focus unavailable'}
+      $c=$focused.Current;$b=$c.BoundingRectangle;$role=$c.ControlType.ProgrammaticName
+      if ($c.ProcessId -notin $owners -or $c.IsOffscreen -or !$c.HasKeyboardFocus -or $b.Width -le 0 -or $b.Height -le 0 -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Actual keyboard focus outside exact owned visible window'}
+      $runtime=@($focused.GetRuntimeId());$steps+=@{role=$role;label=$c.Name;pid=$c.ProcessId;runtimeId=$runtime;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}
+      if ($role -cin $positive -and $c.Name -ceq $label -and $c.ProcessId -eq $tc.ProcessId -and ($runtime -join ',') -ceq ($targetRuntime -join ',') -and $b.Equals($tb)) {$success=$true;return}
+      if ($focusWindowProof.reactivationAttempted -or $step -eq 20) {break}
+      $null=Verify-Window
+      [Windows.Forms.SendKeys]::SendWait('{TAB}')
+      Start-Sleep -Milliseconds 150
+    }
+    throw 'No exact named owned noneditable UIA focus after SetFocus and bounded Tab'
+  } finally {
+    @{pid=$app.Id;hwnd=$app.MainWindowHandle.ToInt64();targetLabel=$label;targetRole=$tc.ControlType.ProgrammaticName;targetRuntimeId=$targetRuntime;method=$method;observations=$steps;focusSucceeded=$success;foregroundTransitions=$focusWindowProof}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $out ($evidenceName+'.json')) -Encoding utf8NoBOM
+  }
+}
+function Invoke-ThemeKeyboard([string]$label,$original) {
+  if ($label -cnotin @('Dark')) {throw 'Nonapproved theme activation target'}
+  $before=$original.Current;$rid=@($original.GetRuntimeId());$hwnd=$app.MainWindowHandle
+  if (!$rid.Count -or !$before.IsEnabled -or !$before.IsKeyboardFocusable -or $before.ControlType.ProgrammaticName -cne 'ControlType.Button') {throw 'Original theme control not enabled focusable button'}
+  $name='focus-theme-'+$label.ToLowerInvariant()
+  Focus-Noneditable $label $name
+  # Revalidate the SAME previously discovered UIA node, exact runtime ID,
+  # exact visible bounds, owned WebView2 and original HWND immediately before
+  # one explicit native Space. Never use an unverified broad/different focus.
+  $exact=Find-VisibleExact $label 'ControlType.Button'
+  $focused=[Windows.Automation.AutomationElement]::FocusedElement
+  if ($null -eq $focused) {throw 'Actual theme focus unavailable'}
+  $c=$focused.Current;$b=$c.BoundingRectangle;$r=Verify-Window;$owners=Own-ProcessIds
+  if ($app.MainWindowHandle -ne $hwnd -or $c.Name -cne $label -or $c.ControlType.ProgrammaticName -cne 'ControlType.Button' -or $c.ProcessId -ne $before.ProcessId -or $c.ProcessId -notin $owners -or !$c.IsEnabled -or !$c.HasKeyboardFocus -or $c.IsOffscreen -or (@($focused.GetRuntimeId()) -join ',') -cne ($rid -join ',') -or (@($exact.GetRuntimeId()) -join ',') -cne ($rid -join ',') -or !$b.Equals($before.BoundingRectangle) -or !$b.Equals($exact.Current.BoundingRectangle) -or $b.Left -lt $r.Left -or $b.Top -lt $r.Top -or $b.Right -gt $r.Right -or $b.Bottom -gt $r.Bottom) {throw 'Exact theme focus changed before keyboard activation'}
+  $null=Verify-Window
+  [Windows.Forms.SendKeys]::SendWait(' ')
+  @{pid=$app.Id;hwnd=$hwnd.ToInt64();targetLabel=$label;targetRole=$c.ControlType.ProgrammaticName;runtimeId=$rid;uiaPid=$c.ProcessId;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom);method='exact focused UIA button native Space'}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ('activate-theme-'+$label.ToLowerInvariant()+'.json')) -Encoding utf8NoBOM
+}
 function Click-Exact($p,[string]$label){
- $end=(Get-Date).AddSeconds(25)
- do {$h=Actual-Window $p $pbin 'GitEverything Refactor Preview' $true;$ids=Owners $p;$top=[Windows.Automation.AutomationElement]::FromHandle($h);$condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$label
-  $matches=@();foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){try{$c=$e.Current;if($c.Name -ceq $label -and !$c.IsOffscreen -and $c.IsEnabled -and $c.ProcessId -in $ids -and $c.BoundingRectangle.Width -gt 0 -and $c.BoundingRectangle.Height -gt 0 -and $c.ControlType.ProgrammaticName -cin @('ControlType.Button','ControlType.TabItem','ControlType.RadioButton')){$matches+=,$e}}catch [Windows.Automation.ElementNotAvailableException]{continue}}
-  if($matches.Count -eq 1){$e=$matches[0];$pattern=$null;$null=Actual-Window $p $pbin 'GitEverything Refactor Preview' $true;if($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){([Windows.Automation.InvokePattern]$pattern).Invoke()}elseif($e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){([Windows.Automation.SelectionItemPattern]$pattern).Select()}else{throw 'No actual UIA action'};return @{label=$label;role=$e.Current.ControlType.ProgrammaticName;pid=$e.Current.ProcessId}}
-  Start-Sleep -Milliseconds 250
- }while((Get-Date)-lt$end);throw "Actual exact UIA control unavailable: $label"
+ if($p.Id -ne $app.Id -or $p.Path -ine $pbin -or $binary -ine $pbin -or $label -cnotin @('Appearance','Dark')){throw 'Nonapproved exact preview theme action'}
+ $e=Find-VisibleExact $label @('ControlType.Button','ControlType.TabItem','ControlType.RadioButton')
+ $c=$e.Current;$rid=@($e.GetRuntimeId());$b=$c.BoundingRectangle;$pattern=$null;$method='UIA pattern'
+ @{label=$c.Name;role=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;runtimeId=$rid;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ("theme-target-"+$label+".json")) -Encoding utf8NoBOM
+ $null=Verify-Window
+ if($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){([Windows.Automation.InvokePattern]$pattern).Invoke()}
+ elseif($e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){([Windows.Automation.SelectionItemPattern]$pattern).Select()}
+ elseif($label -ceq 'Dark' -and $c.ControlType.ProgrammaticName -ceq 'ControlType.Button') {Invoke-ThemeKeyboard $label $e;$method='exact focused UIA button native Space'}
+ else{throw "No actual UIA action for exact target: $label"}
+ return @{label=$label;role=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;method=$method}
 }
 function Capture([string]$name){$bounds=[Windows.Forms.SystemInformation]::VirtualScreen;$bitmap=New-Object Drawing.Bitmap $bounds.Width,$bounds.Height;$graphics=[Drawing.Graphics]::FromImage($bitmap);try{$graphics.CopyFromScreen($bounds.X,$bounds.Y,0,0,$bitmap.Size);$bitmap.Save((Join-Path $out "$name.png"),[Drawing.Imaging.ImageFormat]::Png)}finally{$graphics.Dispose();$bitmap.Dispose()}}
 function Registry-Record([string]$prefix,[string]$name,[string]$version){
@@ -146,13 +297,14 @@ try {
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
  $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';Capture preview-first-window;$null=Owners $pp;$null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview
  if($sp.Id -eq $pp.Id -or $sw -eq $pw){throw 'Application instances/windows collapsed'}
+ $app=$pp;$binary=$pbin;Prepare-VisibleFrame
  Fixture-Profile 'snapshot' @('both-running','light');Capture preview-initial
  $null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;[Windows.Forms.SendKeys]::SendWait('^,')
- $appearance=Click-Exact $pp Appearance;$dark=Click-Exact $pp Dark
+ $appearance=Click-Exact $pp Appearance;$null=Find-VisibleExact 'Color scheme';Capture preview-appearance;$dark=Click-Exact $pp Dark
  Fixture-Profile 'wait-theme';Fixture-Profile 'snapshot' @('preview-theme','dark');Capture preview-dark
  @{appearance=$appearance;dark=$dark;stablePid=$sp.Id;previewPid=$pp.Id;stableHwnd=$sw.ToInt64();previewHwnd=$pw.ToInt64()}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'actual-window-theme.json') -Encoding utf8NoBOM
  Close-Exact $pp $pbin;$pp=$null
- $pp=Start-Process -FilePath $pbin -PassThru;$null=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
+ $pp=Start-Process -FilePath $pbin -PassThru;$null=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview-restart;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
  Close-Exact $pp $pbin;$pp=$null
  Run-Installer (Join-Path $preview 'uninstall.exe') @('/S')
  $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and !(Test-Path -LiteralPath $previewRegistry[0].key) -and @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
