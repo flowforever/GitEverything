@@ -2,6 +2,7 @@ import {
   ArrowCounterClockwiseIcon,
   GearIcon,
   PencilSimpleIcon,
+  PuzzlePieceIcon,
   SparkleIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
@@ -11,6 +12,12 @@ import { toast } from "sonner";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  activeReviewProfile,
+  contributionKey,
+  type RegisteredReviewProfile,
+  useExtensionContributions,
+} from "@/features/extensions/registry";
 import { cancelAgentReview } from "@/lib/ai/agent";
 import { streamAi } from "@/lib/ai/stream";
 import type { AiSettings } from "@/lib/ai/types";
@@ -84,6 +91,28 @@ export function ReviewQuickRun({
   promptAi?: AiSettings;
 }) {
   const t = useT();
+  const extensions = useExtensionContributions();
+  const [extensionDraft, setExtensionDraft] =
+    useState<RegisteredReviewProfile | null>(null);
+  const [checkingProfile, setCheckingProfile] = useState(false);
+  const profileCheck = useRef<symbol | null>(null);
+  const [profileError, setProfileError] = useState(false);
+  function cancelProfileCheck() {
+    profileCheck.current = null;
+    setCheckingProfile(false);
+  }
+  function clearExtensionDraft() {
+    cancelProfileCheck();
+    setExtensionDraft(null);
+    setProfileError(false);
+  }
+  // A late registry read may not start a review on a different MR/revision.
+  useEffect(
+    () => () => {
+      profileCheck.current = null;
+    },
+    [],
+  );
   const [saved, setSaved] = useState(loadPrompts);
   const [generatingPrompt, setGeneratingPrompt] = useState(false);
   const [promptError, setPromptError] = useState(false);
@@ -110,6 +139,7 @@ export function ReviewQuickRun({
       !ready ||
       busy ||
       generatingPrompt ||
+      checkingProfile ||
       !context.headSha ||
       !context.comparisonKey
     )
@@ -170,6 +200,7 @@ export function ReviewQuickRun({
       });
       if (active.cancelled) return;
       if (!result.trim()) throw new Error("Empty generated prompt");
+      clearExtensionDraft();
       setSuggestion(result.trim().slice(0, 4000));
       setName(t("MR review"));
       setEditId(null);
@@ -193,6 +224,118 @@ export function ReviewQuickRun({
   const [editId, setEditId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(true);
   const [editingPrompt, setEditingPrompt] = useState(false);
+  const extensionAvailable =
+    extensionDraft !== null &&
+    extensions.reviews.some(
+      (entry) =>
+        contributionKey(entry.identity) ===
+        contributionKey(extensionDraft.identity),
+    );
+  const latestProfileInput = useRef({
+    extensionDraft,
+    suggestion,
+    name,
+    ready,
+    busy,
+    generatingPrompt,
+    onRun,
+  });
+  latestProfileInput.current = {
+    extensionDraft,
+    suggestion,
+    name,
+    ready,
+    busy,
+    generatingPrompt,
+    onRun,
+  };
+
+  function loadExtensionProfile(entry: RegisteredReviewProfile) {
+    if (
+      profileCheck.current ||
+      generatingPrompt ||
+      entry.profile.prompt.length > 4000
+    )
+      return;
+    if (
+      !extensions.reviews.some(
+        (profile) =>
+          contributionKey(profile.identity) === contributionKey(entry.identity),
+      )
+    )
+      return;
+    clearExtensionDraft();
+    setExtensionDraft(entry);
+    setEditId(null);
+    setName(entry.profile.title);
+    setSuggestion(entry.profile.prompt);
+    setEditingPrompt(true);
+    setShowEditor(true);
+  }
+
+  async function runExtensionPrompt() {
+    if (
+      !extensionDraft ||
+      !extensionAvailable ||
+      profileCheck.current ||
+      !ready ||
+      busy ||
+      generatingPrompt ||
+      !suggestion.trim()
+    )
+      return;
+    const entry = extensionDraft;
+    const draft = { name, text: suggestion };
+    const token = Symbol();
+    profileCheck.current = token;
+    setCheckingProfile(true);
+    setProfileError(false);
+    try {
+      // Do not run a cached or revoked manifest. Re-read the exact installed
+      // digest/version immediately before the user's explicit host AI action.
+      const result = await extensions.registry.refetch({
+        throwOnError: true,
+        cancelRefetch: true,
+      });
+      const fresh =
+        result.isSuccess && !result.isFetching
+          ? activeReviewProfile(result.data, entry.identity)
+          : undefined;
+      if (profileCheck.current !== token) return;
+      const latest = latestProfileInput.current;
+      if (
+        !fresh ||
+        !latest.extensionDraft ||
+        contributionKey(latest.extensionDraft.identity) !==
+          contributionKey(entry.identity) ||
+        latest.suggestion !== draft.text ||
+        latest.name !== draft.name ||
+        !latest.ready ||
+        latest.busy ||
+        latest.generatingPrompt
+      ) {
+        setProfileError(true);
+        return;
+      }
+      recordDiagnostic("review_quick_run_requested");
+      latest.onRun({
+        kind: "prompt",
+        name: draft.name.trim() || fresh.profile.title,
+        text: draft.text,
+        extension: {
+          ...fresh.identity,
+          edited: draft.text !== fresh.profile.prompt,
+        },
+      });
+    } catch {
+      if (profileCheck.current === token) setProfileError(true);
+    } finally {
+      if (profileCheck.current === token) {
+        profileCheck.current = null;
+        setCheckingProfile(false);
+      }
+    }
+  }
   const [showHabits, setShowHabits] = useState(false);
   const [feedback, setFeedback] = useState(readReviewFeedback);
   const [useHabits, setUseHabits] = useState(() => {
@@ -275,6 +418,7 @@ export function ReviewQuickRun({
     }
   }
   function chooseSuggestion(source: "mr" | "habits") {
+    clearExtensionDraft();
     recordDiagnostic("review_prompt_suggested");
     setEditId(null);
     setName(source === "mr" ? t("MR review") : t("My review checklist"));
@@ -293,7 +437,14 @@ export function ReviewQuickRun({
     setShowEditor(true);
   }
   const run = (focus: ReviewFocus) => {
-    if (!ready || busy || generatingPrompt || !focus.text.trim()) return;
+    if (
+      !ready ||
+      busy ||
+      generatingPrompt ||
+      profileCheck.current ||
+      !focus.text.trim()
+    )
+      return;
     if (focus.kind === "skill") {
       if (
         !context.headSha ||
@@ -321,7 +472,7 @@ export function ReviewQuickRun({
     onRun(focus);
   };
   const save = () => {
-    if (!name.trim() || !suggestion.trim()) return;
+    if (extensionDraft || !name.trim() || !suggestion.trim()) return;
     const row: SavedReviewPrompt = {
       id: editId ?? crypto.randomUUID(),
       name: name.trim().slice(0, 80),
@@ -435,12 +586,64 @@ export function ReviewQuickRun({
           </div>
         ))
       )}
+      {extensions.reviews.length > 0 && (
+        <>
+          <div className="review-center-subheading">
+            {t("Extension review profiles")}
+          </div>
+          {extensions.reviews.map((entry) => (
+            <div
+              className="review-center-row"
+              key={contributionKey(entry.identity)}
+            >
+              <span className="review-center-icon">
+                <PuzzlePieceIcon />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{entry.profile.title}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {entry.owner.displayName} · {entry.owner.version}
+                </p>
+                {entry.profile.description && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {entry.profile.description}
+                  </p>
+                )}
+              </div>
+              <DisabledReasonButton
+                size="sm"
+                variant="outline"
+                disabled={
+                  busy ||
+                  generatingPrompt ||
+                  checkingProfile ||
+                  entry.profile.prompt.length > 4000
+                }
+                reason={
+                  entry.profile.prompt.length > 4000
+                    ? t("This profile exceeds the review prompt limit.")
+                    : t("Wait for the current review operation to finish.")
+                }
+                onClick={() => loadExtensionProfile(entry)}
+              >
+                {t("Use profile")}
+              </DisabledReasonButton>
+            </div>
+          ))}
+          <p className="review-center-note">
+            {t(
+              "Loads an editable review prompt. Nothing is sent or run until you explicitly run it.",
+            )}
+          </p>
+        </>
+      )}
       <div className="review-center-subheading">
         <span>{t("Saved prompts")}</span>
         <Button
           size="xs"
           variant="ghost"
           onClick={() => {
+            clearExtensionDraft();
             setName("");
             setSuggestion("");
             setEditId(null);
@@ -472,6 +675,7 @@ export function ReviewQuickRun({
               variant="ghost"
               aria-label={t("Edit saved prompt")}
               onClick={() => {
+                clearExtensionDraft();
                 setEditId(row.id);
                 setName(row.name);
                 setSuggestion(row.text);
@@ -598,7 +802,7 @@ export function ReviewQuickRun({
           <DisabledReasonButton
             size="sm"
             variant="outline"
-            disabled={!ready || busy || generatingPrompt}
+            disabled={!ready || busy || generatingPrompt || checkingProfile}
             reason={t("Wait for the review and provider to be ready.")}
             onClick={() => void generatePrompt()}
           >
@@ -631,6 +835,21 @@ export function ReviewQuickRun({
       )}
       {showEditor && (
         <div className="review-center-editor">
+          {extensionDraft && (
+            <p className="text-xs text-muted-foreground">
+              {extensionDraft.owner.displayName} ·{" "}
+              {extensionDraft.owner.version} · {extensionDraft.profile.title}
+            </p>
+          )}
+          {extensionDraft && (!extensionAvailable || profileError) && (
+            <p role="status" className="text-xs text-warning">
+              {checkingProfile || extensions.registry.isFetching
+                ? t("Checking extension registry…")
+                : t(
+                    "The exact extension profile is no longer available. Choose another prompt.",
+                  )}
+            </p>
+          )}
           {editingPrompt ? (
             <>
               <label className="text-xs text-muted-foreground">
@@ -639,14 +858,20 @@ export function ReviewQuickRun({
                   className="w-full rounded-md bg-background px-2 py-1 text-sm text-foreground"
                   value={name}
                   maxLength={80}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    cancelProfileCheck();
+                    setName(e.target.value);
+                  }}
                 />
               </label>
               <Textarea
                 aria-label={t("Review focus")}
                 value={suggestion}
                 maxLength={4000}
-                onChange={(e) => setSuggestion(e.target.value)}
+                onChange={(e) => {
+                  cancelProfileCheck();
+                  setSuggestion(e.target.value);
+                }}
                 className="min-h-20 resize-y"
               />
             </>
@@ -669,14 +894,19 @@ export function ReviewQuickRun({
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => setShowEditor(false)}
+              onClick={() => {
+                cancelProfileCheck();
+                setShowEditor(false);
+              }}
             >
               {t("Dismiss")}
             </Button>
             <Button
               size="sm"
               variant="outline"
-              disabled={!name.trim() || !suggestion.trim()}
+              disabled={
+                Boolean(extensionDraft) || !name.trim() || !suggestion.trim()
+              }
               onClick={save}
             >
               {t("Save")}
@@ -684,18 +914,25 @@ export function ReviewQuickRun({
             <DisabledReasonButton
               size="sm"
               disabled={
-                !ready || busy || generatingPrompt || !suggestion.trim()
+                !ready ||
+                busy ||
+                generatingPrompt ||
+                checkingProfile ||
+                !suggestion.trim() ||
+                (Boolean(extensionDraft) && !extensionAvailable)
               }
               reason={t(
                 "Enter a prompt and wait for the provider to be ready.",
               )}
-              onClick={() =>
-                run({
-                  kind: "prompt",
-                  name: name.trim() || t("Custom review"),
-                  text: suggestion,
-                })
-              }
+              onClick={() => {
+                if (extensionDraft) void runExtensionPrompt();
+                else
+                  run({
+                    kind: "prompt",
+                    name: name.trim() || t("Custom review"),
+                    text: suggestion,
+                  });
+              }}
             >
               {t("Run prompt")}
             </DisabledReasonButton>

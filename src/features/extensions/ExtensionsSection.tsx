@@ -6,7 +6,6 @@ import {
 import {
   useIsMutating,
   useMutation,
-  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -27,15 +26,67 @@ import { recordDiagnostic } from "@/lib/diagnostics";
 import { useT } from "@/lib/i18n/runtime";
 import { errorMessage } from "@/lib/tauri/invoke";
 import {
+  cancelExtensionSource,
   changeExtensions,
   type ExtensionAction,
   type ExtensionSummary,
   extensionKey,
-  listExtensions,
   previewExtensionDirectory,
+  previewExtensionSource,
+  validExtensionSource,
+  validSourcePreview,
 } from "./api";
+import { useExtensionRegistry } from "./registry";
 
-type PickedExtension = { path: string; manifest: ExtensionSummary };
+type PickedExtension =
+  | { kind: "directory"; path: string; manifest: ExtensionSummary }
+  | {
+      kind: "remote";
+      token: string;
+      expiresAt: number;
+      manifest: ExtensionSummary;
+    };
+
+function SourceDetails({ plugin }: { plugin: ExtensionSummary }) {
+  const t = useT();
+  const lock = plugin.sourceLock;
+  if (!lock || !validExtensionSource(plugin)) return null;
+  const rows = [
+    [t("Canonical source"), lock.canonicalURL],
+    [t("Publisher (manifest-declared)"), lock.publisher],
+    [t("Resolved commit"), lock.resolvedCommit ?? lock.observedTagCommit],
+    [t("Release ID"), lock.releaseId],
+    [t("Asset ID"), lock.assetId],
+    [t("Package name"), lock.packageName],
+    [t("Resolved version"), lock.resolvedVersion],
+    [t("Content integrity"), lock.integrity],
+    [t("Archive SHA-256"), lock.archiveSha256],
+    [t("Package SHA-256"), lock.packageDigest],
+    [t("Source lock SHA-256"), plugin.lockDigest],
+  ];
+  return (
+    <section
+      className="space-y-2 border-t pt-3 text-xs"
+      aria-label={t("Source identity")}
+    >
+      <h4 className="font-semibold">{t("Source identity")}</h4>
+      <p className="rounded-md border bg-muted/40 p-2">
+        {t("Content integrity verified. Publisher signature is unverified.")}
+      </p>
+      <dl className="space-y-2">
+        {rows.map(
+          ([label, value]) =>
+            value !== undefined && (
+              <div key={label} className="min-w-0">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="break-all font-mono">{value}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </section>
+  );
+}
 const mutationKey = ["extensions", "mutation"] as const;
 
 function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
@@ -57,7 +108,11 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
       </div>
       <div className="flex flex-wrap gap-1.5 text-xs">
         <span className="rounded-md border bg-muted/40 px-2 py-1">
-          {t("Local directory")}
+          {plugin.source === "local-directory"
+            ? t("Local directory")
+            : plugin.source === "npm"
+              ? t("npm")
+              : t("GitHub")}
         </span>
         <span className="rounded-md border bg-muted/40 px-2 py-1">
           {t("Declarative")}
@@ -179,6 +234,7 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
           </ul>
         )}
       </section>
+      <SourceDetails plugin={plugin} />
       <details className="border-t pt-3 text-xs text-muted-foreground">
         <summary className="cursor-pointer">
           {t("Verified manifest digest")}
@@ -192,11 +248,7 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
 export function ExtensionsSection() {
   const t = useT();
   const queryClient = useQueryClient();
-  const registry = useQuery({
-    queryKey: extensionKey,
-    queryFn: listExtensions,
-    retry: false,
-  });
+  const registry = useExtensionRegistry();
   const writes = useIsMutating({ mutationKey, exact: true });
   const mutation = useMutation({
     mutationKey,
@@ -215,12 +267,25 @@ export function ExtensionsSection() {
   const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [picked, setPicked] = useState<PickedExtension | null>(null);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [source, setSource] = useState("");
+  // A remote preview is an expiring, single-use native capability; never
+  // store it in React Query, persisted Settings, or diagnostic messages.
+  const pendingToken = useRef<string | null>(null);
+  const generation = useRef(0);
   const [uninstall, setUninstall] = useState<ExtensionSummary | null>(null);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      generation.current += 1;
+      const token = pendingToken.current;
+      pendingToken.current = null;
+      if (token)
+        void cancelExtensionSource(token).catch(() => {
+          /* Native token expires even if cancellation fails. */
+        });
     };
   }, []);
 
@@ -266,7 +331,7 @@ export function ExtensionsSection() {
       ) {
         throw new Error(t("Extension preview is no longer valid."));
       }
-      setPicked({ path, manifest });
+      setPicked({ kind: "directory", path, manifest });
     } catch (cause) {
       if (!pickerFinished) recordDiagnostic("extension_manager_failed");
       if (mounted.current) setError(errorMessage(cause));
@@ -276,26 +341,124 @@ export function ExtensionsSection() {
     }
   }
 
+  function dismissPreview() {
+    generation.current += 1;
+    const token = pendingToken.current;
+    pendingToken.current = null;
+    setPicked(null);
+    if (token)
+      void cancelExtensionSource(token).catch(() => {
+        /* Native token expires even if cancellation fails. */
+      });
+  }
+
+  // The native expiration clock is authoritative; close the local receipt
+  // no later than its stated TTL, including a backgrounded window.
+  useEffect(() => {
+    if (picked?.kind !== "remote") return;
+    const remaining = Math.max(0, picked.expiresAt - Date.now());
+    const timer = window.setTimeout(() => {
+      if (pendingToken.current !== picked.token) return;
+      pendingToken.current = null;
+      setPicked(null);
+      setError(t("Extension source preview expired. Preview again."));
+      void cancelExtensionSource(picked.token).catch(() => {
+        /* Native token expires even if cancellation fails. */
+      });
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [picked, t]);
+
+  async function chooseSource() {
+    if (
+      actionLock.current ||
+      busy ||
+      !state?.developerMode ||
+      !source ||
+      pendingToken.current
+    )
+      return;
+    actionLock.current = true;
+    const requestGeneration = ++generation.current;
+    setReading(true);
+    setError(null);
+    try {
+      // This is reached only from the explicit network-approved button.
+      // The host validates origins, hashes, package contents and consent.
+      const preview = await previewExtensionSource(source);
+      if (
+        !mounted.current ||
+        generation.current !== requestGeneration ||
+        !validSourcePreview(preview)
+      ) {
+        if (typeof preview?.token === "string")
+          await cancelExtensionSource(preview.token).catch(() => {
+            /* Native token expires even if cancellation fails. */
+          });
+        if (mounted.current && generation.current === requestGeneration)
+          throw new Error(t("Extension preview is no longer valid."));
+        return;
+      }
+      pendingToken.current = preview.token;
+      setSourceOpen(false);
+      setPicked({
+        kind: "remote",
+        token: preview.token,
+        expiresAt: Date.now() + preview.expiresInSeconds * 1000,
+        manifest: preview.summary,
+      });
+    } catch (cause) {
+      if (mounted.current && generation.current === requestGeneration)
+        setError(errorMessage(cause));
+    } finally {
+      actionLock.current = false;
+      if (mounted.current) setReading(false);
+    }
+  }
+
   async function apply(action: ExtensionAction) {
     if (actionLock.current || busy) return;
+    if (action.kind === "installSource") {
+      if (
+        !state?.developerMode ||
+        picked?.kind !== "remote" ||
+        pendingToken.current !== action.token ||
+        Date.now() >= picked.expiresAt
+      ) {
+        dismissPreview();
+        setError(t("Extension source preview expired. Preview again."));
+        return;
+      }
+      // The host consumes this token even if approval/identity fails.
+      pendingToken.current = null;
+    }
     actionLock.current = true;
     setError(null);
     try {
       const next = await mutation.mutateAsync(action);
       if (!mounted.current) return;
-      if (action.kind === "install") {
+      if (action.kind === "install" || action.kind === "installSource") {
         const added = next.plugins.find(
           (plugin) => plugin.digest === action.expectedDigest,
         );
         if (added) setSelectedId(added.id);
         setFilter("");
         setPicked(null);
+        setSource("");
       } else if (action.kind === "uninstall") {
         setSelectedId(null);
         setUninstall(null);
       }
     } catch (cause) {
-      if (mounted.current) setError(errorMessage(cause));
+      if (mounted.current) {
+        if (action.kind === "installSource") {
+          setPicked(null);
+          void cancelExtensionSource(action.token).catch(() => {
+            /* Native token expires even if cancellation fails. */
+          });
+        }
+        setError(errorMessage(cause));
+      }
     } finally {
       actionLock.current = false;
     }
@@ -316,28 +479,41 @@ export function ExtensionsSection() {
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {t(
-                "Install a validated local declarative extension. Existing Git and AI features stay available.",
+                "Install validated declarative extensions from a folder, GitHub or npm. Existing Git and AI features stay available.",
               )}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {t(
-                "GitHub, npm, executable runtimes and permission grants are not available in this preview.",
+                "Executable runtimes and permission grants are not available in this preview.",
               )}
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!state?.developerMode || busy}
-            onClick={() => void chooseDirectory()}
-          >
-            {reading ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <FolderSimpleIcon data-icon="inline-start" />
-            )}
-            {t("Install from folder")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!state?.developerMode || busy}
+              onClick={() => {
+                setSourceOpen(true);
+                setError(null);
+              }}
+            >
+              {t("Install from GitHub or npm")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!state?.developerMode || busy}
+              onClick={() => void chooseDirectory()}
+            >
+              {reading ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <FolderSimpleIcon data-icon="inline-start" />
+              )}
+              {t("Install from folder")}
+            </Button>
+          </div>
         </div>
         <div className="mt-4 flex items-start justify-between gap-4 border-t pt-3">
           <div className="min-w-0 flex-1">
@@ -352,7 +528,7 @@ export function ExtensionsSection() {
               className="mt-1 text-xs text-muted-foreground"
             >
               {t(
-                "Off by default. Turning this off disables installed local extensions without deleting them.",
+                "Off by default. Turning this off disables installed extensions without deleting them.",
               )}
             </p>
           </div>
@@ -494,7 +670,8 @@ export function ExtensionsSection() {
                         selected.builtIn ||
                         (!selected.enabled &&
                           (!state.developerMode ||
-                            selected.permissions.length > 0))
+                            selected.permissions.length > 0 ||
+                            !validExtensionSource(selected)))
                       }
                       variant={selected.enabled ? "outline" : "default"}
                       onClick={() =>
@@ -518,7 +695,7 @@ export function ExtensionsSection() {
                   </div>
                   {!selected.enabled && !state.developerMode && (
                     <p className="text-xs text-muted-foreground">
-                      {t("Enable Developer mode to activate local extensions.")}
+                      {t("Enable Developer mode to activate extensions.")}
                     </p>
                   )}
                 </article>
@@ -529,9 +706,78 @@ export function ExtensionsSection() {
       )}
 
       <Dialog
+        open={sourceOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            generation.current += 1;
+            setSourceOpen(false);
+          }
+        }}
+      >
+        {sourceOpen && (
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{t("Install from GitHub or npm")}</DialogTitle>
+              <DialogDescription>
+                {t(
+                  "Enter a public GitHub URL or npm package. Only explicit preview approval contacts the public source. No code or install scripts run.",
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="extension-source">
+                {t("GitHub URL or npm package")}
+              </label>
+              <Input
+                id="extension-source"
+                value={source}
+                maxLength={1024}
+                placeholder="https://github.com/owner/repo · npm:@scope/package@1.0.0"
+                disabled={reading}
+                onChange={(event) => setSource(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "The exact resolved source and content hashes are shown before installation. No account credentials are used.",
+                )}
+              </p>
+            </div>
+            {error && (
+              <p role="alert" className="break-words text-xs text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  generation.current += 1;
+                  setSourceOpen(false);
+                }}
+              >
+                {t("Cancel")}
+              </Button>
+              <Button
+                disabled={
+                  busy ||
+                  !state?.developerMode ||
+                  !source.trim() ||
+                  source !== source.trim()
+                }
+                onClick={() => void chooseSource()}
+              >
+                {reading && <Spinner data-icon="inline-start" aria-hidden />}
+                {t("Allow network and preview")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      <Dialog
         open={picked !== null}
         onOpenChange={(open) => {
-          if (!open && !mutation.isPending) setPicked(null);
+          if (!open && !mutation.isPending) dismissPreview();
         }}
       >
         {picked && (
@@ -561,18 +807,27 @@ export function ExtensionsSection() {
               <Button
                 variant="outline"
                 disabled={mutation.isPending}
-                onClick={() => setPicked(null)}
+                onClick={dismissPreview}
               >
                 {t("Cancel")}
               </Button>
               <Button
                 disabled={busy || !state?.developerMode}
                 onClick={() =>
-                  void apply({
-                    kind: "install",
-                    path: picked.path,
-                    expectedDigest: picked.manifest.digest,
-                  })
+                  void apply(
+                    picked.kind === "directory"
+                      ? {
+                          kind: "install",
+                          path: picked.path,
+                          expectedDigest: picked.manifest.digest,
+                        }
+                      : {
+                          kind: "installSource",
+                          token: picked.token,
+                          expectedDigest: picked.manifest.digest,
+                          expectedLockDigest: picked.manifest.lockDigest ?? "",
+                        },
+                  )
                 }
               >
                 {mutation.isPending && <Spinner data-icon="inline-start" />}
@@ -596,7 +851,7 @@ export function ExtensionsSection() {
             </DialogHeader>
             <p className="text-sm text-muted-foreground">
               {t(
-                "Only the installed snapshot is removed. The original folder and existing GitEverything settings remain unchanged.",
+                "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.",
               )}
             </p>
             {error && (

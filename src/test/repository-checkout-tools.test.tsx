@@ -51,9 +51,11 @@ const checkout = "/demo/worktrees/review";
 function renderTabs(
   onSelect = vi.fn(),
   tools: React.ComponentProps<typeof RepoWorkbenchTabs>["tools"] = [],
-  extra?: Pick<
-    React.ComponentProps<typeof RepoWorkbenchTabs>,
-    "renderHeader" | "repositoryActions"
+  extra?: Partial<
+    Pick<
+      React.ComponentProps<typeof RepoWorkbenchTabs>,
+      "renderHeader" | "repositoryActions" | "showExtensions"
+    >
   >,
 ) {
   render(
@@ -77,6 +79,17 @@ function renderTabs(
 }
 
 describe("checkout actions in repository Tools", () => {
+  it("keeps the host extension tab absent by default and mounts it only for an enabled registry", async () => {
+    const onSelect = renderTabs();
+    expect(screen.queryByRole("tab", { name: "Extensions" })).toBeNull();
+    cleanup();
+    renderTabs(onSelect, [], { showExtensions: true });
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Extensions" }));
+    expect(onSelect).toHaveBeenCalledWith("extensions");
+  });
+
   it("runs the configured editor and terminal against the active worktree", async () => {
     renderTabs();
     const user = userEvent.setup();

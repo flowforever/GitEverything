@@ -16,7 +16,7 @@ import {
   refKey,
   sameHarnessScope,
   validateHarnessFrame,
-} from "./agent-harness-contract";
+} from "./agent-harness-contract.ts";
 
 type Operation = HarnessReceipt["operation"];
 type Outcome = "accepted" | "duplicate" | "stale" | "gap" | "rejected";

@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{invalid, manifest, package, Result};
+use super::{acquisition, invalid, manifest, package, Result};
 
 const STORE_DIR: &str = "extensions-v1";
 const STORE_FILE: &str = "registry.json";
@@ -29,6 +29,10 @@ pub struct ExtensionSummary {
     built_in: bool,
     source: String,
     digest: String,
+    #[serde(skip_serializing_if="Option::is_none")]
+    source_lock: Option<acquisition::SourceLock>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    lock_digest: Option<String>,
     permissions: Vec<manifest::Permission>,
     contributes: manifest::Contributions,
 }
@@ -50,9 +54,26 @@ struct Registry {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Installed {
     snapshot: package::Snapshot,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    remote_origin:Option<RemoteOrigin>,
     // Explicit enable applies to the exact app version. App update or
     // downgrade never silently re-enables an old plugin consent.
     enabled_for_app_version: Option<String>,
+}
+#[derive(Debug,Clone,Serialize,Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct RemoteOrigin{
+    source_lock:acquisition::SourceLock,
+    lock_digest:String,
+}
+impl RemoteOrigin{
+    fn validate(&self,snapshot:&package::Snapshot)->Result<()>{
+        self.source_lock.validate_snapshot(snapshot)?;
+        if self.source_lock.digest()?!=self.lock_digest{
+            return Err(invalid("Saved extension source lock digest mismatch."));
+        }
+        Ok(())
+    }
 }
 impl Default for Registry {
     fn default() -> Self {
@@ -62,11 +83,15 @@ impl Default for Registry {
 impl Installed {
     fn summary(&self, dev:bool, current:&str, compatibility:&str)->Result<ExtensionSummary> {
         let m=self.snapshot.validate()?;
+        if let Some(remote)=&self.remote_origin{remote.validate(&self.snapshot)?;}
         let enabled=dev && self.enabled_for_app_version.as_deref()==Some(current)
             && m.permissions.is_empty() && manifest::compatible(&m,compatibility).is_ok();
         Ok(ExtensionSummary{
             id:m.id,display_name:m.display_name,version:m.version,publisher:m.publisher,
-            runtime_kind:m.runtime.kind,enabled,built_in:false,source:"local-directory".into(),
+            runtime_kind:m.runtime.kind,enabled,built_in:false,
+            source:self.remote_origin.as_ref().map_or("local-directory",|r|r.source_lock.kind()).into(),
+            source_lock:self.remote_origin.as_ref().map(|r|r.source_lock.clone()),
+            lock_digest:self.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
             digest:self.snapshot.digest.clone(),permissions:m.permissions,contributes:m.contributes,
         })
     }
@@ -79,6 +104,7 @@ impl Registry {
         let mut ids=HashSet::new();
         for installed in &self.packages {
             let m=installed.snapshot.validate()?;
+            if let Some(remote)=&installed.remote_origin{remote.validate(&installed.snapshot)?;}
             if !ids.insert(m.id) || (installed.enabled_for_app_version.is_some() &&
                 (!self.developer_mode || !m.permissions.is_empty())) {
                 return Err(invalid("Invalid or duplicate extension registry entry."));
@@ -223,10 +249,15 @@ impl Store {
             Ok(())
         })
     }
+    pub(super) fn require_developer_mode(&self)->Result<()> { self.read()?.require_dev() }
+    pub(super) fn acquired_summary(snapshot:package::Snapshot, source_lock:acquisition::SourceLock)->Result<ExtensionSummary>{
+        let lock_digest=source_lock.digest()?;
+        Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock,lock_digest}),enabled_for_app_version:None}.summary(false,"",env!("CARGO_PKG_VERSION"))
+    }
     pub fn preview(&self,path:&Path)->Result<ExtensionSummary> {
         self.read()?.require_dev()?;
         let snapshot=package::Snapshot::from_directory(path,&self.compatibility_version)?;
-        Installed{snapshot,enabled_for_app_version:None}.summary(false,&self.app_version,&self.compatibility_version)
+        Installed{snapshot,remote_origin:None,enabled_for_app_version:None}.summary(false,&self.app_version,&self.compatibility_version)
     }
     pub fn install(&self,path:&Path,expected_digest:Option<&str>)->Result<RegistryState> {
         self.read()?.require_dev()?;
@@ -246,7 +277,31 @@ impl Store {
                 }
             }
             if registry.packages.len()>=MAX_INSTALLED{return Err(invalid("Extension registry is full."));}
-            registry.packages.push(Installed{snapshot,enabled_for_app_version:None});
+            registry.packages.push(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+            Ok(())
+        })
+    }
+    /// Host-only entry for a network-fetched candidate. Approved cannot be
+    /// constructed through serde or IPC: the host must consume the exact
+    /// in-memory acquisition preview after both digest approvals. Persist the
+    /// unverified source lock alongside the snapshot; install disabled.
+    #[allow(dead_code)]
+    pub(super) fn install_acquired(&self,approved:acquisition::Approved)->Result<RegistryState>{
+        let (lock,snapshot)=approved.into_parts();
+        let manifest=snapshot.validate()?;
+        manifest::compatible(&manifest,&self.compatibility_version)?;
+        lock.validate_snapshot(&snapshot)?;
+        let lock_digest=lock.digest()?;
+        self.mutate(move |registry|{
+            registry.require_dev()?;
+            for existing in &registry.packages{
+                if existing.snapshot.validate()?.id==manifest.id{
+                    return Err(invalid("An extension with this ID is already installed. Uninstall it explicitly before reinstalling."));
+                }
+            }
+            if registry.packages.len()>=MAX_INSTALLED{return Err(invalid("Extension registry is full."));}
+            registry.packages.push(Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),
+                enabled_for_app_version:None});
             Ok(())
         })
     }

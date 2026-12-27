@@ -9,7 +9,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExtensionSummary } from "@/features/extensions/api";
+import {
+  type ExtensionSummary,
+  validExtensionSource,
+  validSourcePreview,
+} from "@/features/extensions/api";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 
 const { invoke, open, recordDiagnostic } = vi.hoisted(() => ({
@@ -221,5 +225,265 @@ describe("Extensions Settings native transport contract", () => {
     expect(invoke).toHaveBeenCalledWith("extension_uninstall", {
       id: fixture.id,
     });
+  });
+});
+
+const remoteFixture: ExtensionSummary = {
+  ...fixture,
+  source: "github-directory",
+  lockDigest: "b".repeat(64),
+  sourceLock: {
+    schemaVersion: 1,
+    kind: "github-directory",
+    canonicalURL: `https://github.com/fixture/review/tree/${"c".repeat(40)}`,
+    signatureState: "unverified",
+    pluginId: fixture.id,
+    publisher: fixture.publisher,
+    pluginVersion: fixture.version,
+    pluginApiVersion: "1.0.0",
+    packageDigest: fixture.digest,
+    integrity: fixture.digest,
+    integrityAlgorithm: "sha256-package",
+    resolvedCommit: "c".repeat(40),
+  },
+};
+const remotePreview = {
+  token: "dddddddd-dddd-4ddd-addd-dddddddddddd",
+  expiresInSeconds: 120,
+  summary: remoteFixture,
+};
+const npmFixture: ExtensionSummary = {
+  ...remoteFixture,
+  source: "npm",
+  sourceLock: {
+    ...remoteFixture.sourceLock!,
+    kind: "npm",
+    canonicalURL:
+      "https://registry.npmjs.org/@fixture/review/-/review-1.0.0.tgz",
+    packageName: "@fixture/review",
+    resolvedVersion: "1.0.0",
+    archiveSha256: "e".repeat(64),
+    integrityAlgorithm: "sha512-tarball",
+    integrity: "sha512-" + "A".repeat(86) + "==",
+    resolvedCommit: undefined,
+  },
+};
+const assetFixture: ExtensionSummary = {
+  ...remoteFixture,
+  source: "github-asset",
+  sourceLock: {
+    ...remoteFixture.sourceLock!,
+    kind: "github-asset",
+    canonicalURL:
+      "https://api.github.com/repos/fixture/review/releases/assets/32",
+    assetId: 32,
+    releaseId: 12,
+    observedTagCommit: "c".repeat(40),
+    archiveSha256: "e".repeat(64),
+    integrityAlgorithm: "sha256-asset",
+    integrity: "sha256:" + "e".repeat(64),
+    resolvedCommit: undefined,
+  },
+};
+
+describe("Remote extension source consent", () => {
+  it("validates exact remote lock bindings and refuses invalid previews", () => {
+    expect(
+      [remoteFixture, npmFixture, assetFixture].every(validExtensionSource),
+    ).toBe(true);
+    expect(validSourcePreview(remotePreview)).toBe(true);
+    for (const token of [
+      "d".repeat(64),
+      "DDDDDDDD-dddd-4ddd-addd-dddddddddddd",
+      "dddddddd-dddd-1ddd-addd-dddddddddddd",
+      "dddddddd-dddd-4ddd-7ddd-dddddddddddd",
+    ])
+      expect(validSourcePreview({ ...remotePreview, token })).toBe(false);
+    for (const bad of [
+      { ...remoteFixture, lockDigest: undefined },
+      {
+        ...remoteFixture,
+        sourceLock: {
+          ...remoteFixture.sourceLock!,
+          signatureState: "verified",
+        },
+      },
+      {
+        ...remoteFixture,
+        sourceLock: { ...remoteFixture.sourceLock!, publisher: "Other" },
+      },
+      {
+        ...remoteFixture,
+        sourceLock: {
+          ...remoteFixture.sourceLock!,
+          canonicalURL: "https://example.invalid/review",
+        },
+      },
+      {
+        ...npmFixture,
+        sourceLock: {
+          ...npmFixture.sourceLock!,
+          canonicalURL: "https://registry.npmjs.org/other/-/other-1.0.0.tgz",
+        },
+      },
+      {
+        ...assetFixture,
+        sourceLock: { ...assetFixture.sourceLock!, assetId: 16 },
+      },
+      { ...remoteFixture, digest: "e".repeat(64) },
+    ])
+      expect(validExtensionSource(bad as ExtensionSummary)).toBe(false);
+    expect(
+      validSourcePreview({ ...remotePreview, expiresInSeconds: 121 }),
+    ).toBe(false);
+    expect(
+      validSourcePreview({
+        ...remotePreview,
+        summary: { ...remoteFixture, enabled: true },
+      }),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["https://github.com/fixture/review", remoteFixture],
+    ["npm:@fixture/review@1.0.0", npmFixture],
+  ])(
+    "requires explicit network preview and exact second consent for %s",
+    async (source, plugin) => {
+      invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+      const user = setup();
+      await screen.findByText("No extensions installed");
+      await user.click(
+        screen.getByRole("button", { name: "Install from GitHub or npm" }),
+      );
+      const form = screen.getByRole("dialog", {
+        name: "Install from GitHub or npm",
+      });
+      await user.type(
+        within(form).getByRole("textbox", {
+          name: "GitHub URL or npm package",
+        }),
+        source,
+      );
+      expect(invoke).toHaveBeenCalledTimes(1);
+      invoke.mockResolvedValueOnce({ ...remotePreview, summary: plugin });
+      await user.click(
+        within(form).getByRole("button", { name: "Allow network and preview" }),
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "Review extension before installing",
+      });
+      expect(
+        within(dialog).getByText(
+          "Content integrity verified. Publisher signature is unverified.",
+        ),
+      ).toBeVisible();
+      expect(
+        within(dialog).getByText(plugin.sourceLock!.canonicalURL),
+      ).toBeVisible();
+      expect(within(dialog).getByText(plugin.lockDigest!)).toBeVisible();
+      expect(invoke).toHaveBeenCalledWith("extension_preview_source", {
+        source,
+        networkApproved: true,
+      });
+      expect(
+        invoke.mock.calls.some(([name]) => name === "extension_install_source"),
+      ).toBe(false);
+      invoke.mockResolvedValueOnce({ developerMode: true, plugins: [plugin] });
+      await user.click(
+        within(dialog).getByRole("button", { name: "Install disabled" }),
+      );
+      await screen.findByRole("article", { name: "Extension details" });
+      expect(invoke).toHaveBeenCalledWith("extension_install_source", {
+        token: remotePreview.token,
+        expectedDigest: plugin.digest,
+        expectedLockDigest: plugin.lockDigest,
+      });
+      expect(
+        invoke.mock.calls.some(([name]) => name === "extension_set_enabled"),
+      ).toBe(false);
+      expect(screen.getByText("Disabled")).toBeVisible();
+      expect(recordDiagnostic.mock.calls.flat()).not.toContain(source);
+      expect(recordDiagnostic.mock.calls.flat()).not.toContain(
+        remotePreview.token,
+      );
+    },
+  );
+
+  it("discards canceled late native receipt without installing or reopening", async () => {
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+    const user = setup();
+    await screen.findByText("No extensions installed");
+    await user.click(
+      screen.getByRole("button", { name: "Install from GitHub or npm" }),
+    );
+    const form = screen.getByRole("dialog", {
+      name: "Install from GitHub or npm",
+    });
+    await user.type(
+      within(form).getByRole("textbox"),
+      "https://github.com/fixture/review",
+    );
+    let resolve!: (value: typeof remotePreview) => void;
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+    await user.click(
+      within(form).getByRole("button", { name: "Allow network and preview" }),
+    );
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    resolve(remotePreview);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("extension_cancel_source", {
+        token: remotePreview.token,
+      }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      invoke.mock.calls.some(([name]) => name === "extension_install_source"),
+    ).toBe(false);
+  });
+
+  it("requires a new explicit preview after a rejected installation", async () => {
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+    const user = setup();
+    await screen.findByText("No extensions installed");
+    await user.click(
+      screen.getByRole("button", { name: "Install from GitHub or npm" }),
+    );
+    const form = screen.getByRole("dialog", {
+      name: "Install from GitHub or npm",
+    });
+    await user.type(
+      within(form).getByRole("textbox"),
+      "https://github.com/fixture/review",
+    );
+    invoke.mockResolvedValueOnce(remotePreview);
+    await user.click(
+      within(form).getByRole("button", { name: "Allow network and preview" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    invoke.mockImplementation((name) =>
+      name === "extension_install_source"
+        ? Promise.reject(new Error("Source preview expired"))
+        : Promise.resolve({ developerMode: true, plugins: [] }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Install disabled" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Source preview expired",
+    );
+    expect(
+      invoke.mock.calls.filter(([name]) => name === "extension_install_source"),
+    ).toHaveLength(1);
   });
 });

@@ -1,12 +1,21 @@
 //! Isolated preview extension entry points. Existing app features do not
 //! become plugins implicitly; this registry never starts a runtime or grants
 //! ambient permissions, and the preview cannot execute arbitrary code.
+// Next-generation host-only broker foundation. No preview IPC/runtime adapter
+// is wired to it yet; keep the opt-in boundary explicit until integration.
+#[allow(dead_code)]
+pub(crate) mod broker;
+// Native acquisition remains host-only. The source IPC wrapper binds trusted
+// main Settings actions to a one-time immutable candidate.
+#[allow(dead_code)]
+pub(crate) mod acquisition;
 mod manifest;
 mod package;
 mod registry;
+pub(crate) mod source_ipc;
 
 use std::path::Path;
-use tauri::{AppHandle,Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use registry::{ExtensionSummary,RegistryState,Store};
 
 pub(crate) type Result<T> = std::result::Result<T,String>;
@@ -26,13 +35,26 @@ async fn operation<T:Send+'static>(
         .map_err(|_|invalid("Extension operation did not complete."))?
 }
 
+// Only actual persisted host mutations notify other app windows. A failed
+// notification cannot undo the already-committed state; focus revalidation
+// and the authoritative list remain the recovery path.
+async fn mutation(
+    app: AppHandle,
+    action: impl FnOnce(Store) -> Result<RegistryState> + Send + 'static,
+) -> Result<RegistryState> {
+    let state = operation(app.clone(), action).await?;
+    let _ = app.emit("extensions-registry-changed", ());
+    Ok(state)
+}
+
 #[tauri::command]
 pub async fn extension_list(app:AppHandle)->Result<RegistryState>{
     operation(app,|store|store.list()).await
 }
 #[tauri::command]
 pub async fn extension_set_dev_mode(app:AppHandle,enabled:bool)->Result<RegistryState>{
-    operation(app,move |store|store.set_dev_mode(enabled)).await
+    app.state::<source_ipc::SourcePreviews>().clear();
+    mutation(app,move |store|store.set_dev_mode(enabled)).await
 }
 #[tauri::command]
 pub async fn extension_preview_directory(app:AppHandle,path:String)->Result<ExtensionSummary>{
@@ -40,13 +62,13 @@ pub async fn extension_preview_directory(app:AppHandle,path:String)->Result<Exte
 }
 #[tauri::command]
 pub async fn extension_install_directory(app:AppHandle,path:String,expected_digest:Option<String>)->Result<RegistryState>{
-    operation(app,move |store|store.install(Path::new(&path),expected_digest.as_deref())).await
+    mutation(app,move |store|store.install(Path::new(&path),expected_digest.as_deref())).await
 }
 #[tauri::command]
 pub async fn extension_set_enabled(app:AppHandle,id:String,enabled:bool)->Result<RegistryState>{
-    operation(app,move |store|store.set_enabled(&id,enabled)).await
+    mutation(app,move |store|store.set_enabled(&id,enabled)).await
 }
 #[tauri::command]
 pub async fn extension_uninstall(app:AppHandle,id:String)->Result<RegistryState>{
-    operation(app,move |store|store.uninstall(&id)).await
+    mutation(app,move |store|store.uninstall(&id)).await
 }

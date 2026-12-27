@@ -1,1 +1,17 @@
-{"name":"@giteverything/plugin-sdk","version":"1.0.0-preview.1","private":true,"type":"module","license":"Apache-2.0","exports":{".":{"types":"./index.d.mts","default":"./index.mjs"}}}
+{
+  "name": "@giteverything/plugin-sdk",
+  "version": "1.0.0-preview.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./source-resolver": {
+      "types": "./source-resolver.d.mts",
+      "default": "./source-resolver.mjs"
+    }
+  }
+}

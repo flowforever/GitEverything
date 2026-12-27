@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type {
+  ExtensionState,
+  ExtensionSummary,
+} from "@/features/extensions/api";
+import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import {
+  activeReviewProfile,
+  contributionKey,
+  deriveContributions,
+} from "@/features/extensions/registry";
+import { ReviewQuickRun } from "@/features/pulls/ReviewQuickRun";
+
+const { listExtensions, listen, isTauri } = vi.hoisted(() => ({
+  listExtensions: vi.fn(),
+  listen: vi.fn(),
+  isTauri: vi.fn(() => false),
+}));
+vi.mock("@tauri-apps/api/core", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/core")>()),
+  isTauri,
+}));
+vi.mock("@tauri-apps/api/event", async (original) => ({
+  ...(await original<typeof import("@tauri-apps/api/event")>()),
+  listen,
+}));
+vi.mock("@/features/extensions/api", async (original) => ({
+  ...(await original<typeof import("@/features/extensions/api")>()),
+  listExtensions,
+}));
+vi.mock("@/lib/git/api", async (original) => ({
+  ...(await original<typeof import("@/lib/git/api")>()),
+  readAgentCommands: vi.fn(async () => []),
+}));
+
+const plugin: ExtensionSummary = {
+  id: "fixture.tools",
+  displayName: "Fixture tools",
+  version: "1.0.0",
+  publisher: "Fixture",
+  source: "local-directory",
+  runtimeKind: "declarative",
+  digest: "a".repeat(64),
+  builtIn: false,
+  enabled: true,
+  permissions: [],
+  contributes: {
+    reviewProfiles: [
+      {
+        id: "focus",
+        title: "Fixture focus",
+        prompt: "Review synthetic evidence only.",
+      },
+    ],
+    views: [
+      {
+        id: "board",
+        title: "Fixture dashboard",
+        kind: "dashboard",
+        location: "repo.tab",
+        sections: [
+          {
+            title: "Static metadata",
+            items: [{ label: "Mode", value: "<img src=x onerror=alert(1)>" }],
+          },
+        ],
+      },
+    ],
+  },
+};
+const registry = (
+  plugins: ExtensionSummary[],
+  developerMode = true,
+): ExtensionState => ({ developerMode, plugins });
+const ctx = {
+  title: "Fixture MR",
+  body: "",
+  commitSubjects: [],
+  repoPath: "/fixture",
+  lens: "origin" as const,
+  headSha: "a".repeat(40),
+  comparisonKey: "fixture-comparison",
+  loadDiff: async () => ({ text: "", truncated: false, files: [] }),
+};
+
+beforeEach(() => {
+  listExtensions.mockReset();
+  isTauri.mockReturnValue(false);
+  listen.mockReset();
+  localStorage.clear();
+});
+afterEach(cleanup);
+
+function showReview(client: QueryClient, onRun = vi.fn()) {
+  render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <ReviewQuickRun
+          context={ctx}
+          agent="codex"
+          ready
+          busy={false}
+          onRun={onRun}
+          prRef="4"
+          advanced={false}
+          onAdvanced={() => undefined}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return onRun;
+}
+
+describe("declarative extension host", () => {
+  it("mounts only enabled valid declarative zero-permission contributions, keyed by immutable identity", () => {
+    const original = deriveContributions(registry([plugin]));
+    expect(original.reviews).toHaveLength(1);
+    expect(original.dashboards).toHaveLength(1);
+    const identity = original.reviews[0]!.identity;
+    expect(
+      activeReviewProfile(registry([plugin]), identity)?.profile.prompt,
+    ).toBe("Review synthetic evidence only.");
+    const revised = { ...plugin, version: "1.1.0", digest: "b".repeat(64) };
+    expect(
+      contributionKey(
+        deriveContributions(registry([revised])).reviews[0]!.identity,
+      ),
+    ).not.toBe(contributionKey(identity));
+    expect(activeReviewProfile(registry([revised]), identity)).toBeUndefined();
+    for (const state of [
+      registry([], true),
+      registry([plugin], false),
+      registry([{ ...plugin, enabled: false }]),
+      registry([
+        {
+          ...plugin,
+          permissions: [{ capability: "git.read", scope: "repository" }],
+        },
+      ]),
+      registry([plugin, revised]),
+    ])
+      expect(deriveContributions(state)).toEqual({
+        reviews: [],
+        dashboards: [],
+      });
+  });
+
+  it("mounts an enabled remote contribution only with matching immutable source lock and no permissions", () => {
+    const remote: ExtensionSummary = {
+      ...plugin,
+      source: "github-directory",
+      lockDigest: "b".repeat(64),
+      sourceLock: {
+        schemaVersion: 1,
+        kind: "github-directory",
+        canonicalURL: `https://github.com/fixture/tools/tree/${"c".repeat(40)}`,
+        signatureState: "unverified",
+        pluginId: plugin.id,
+        publisher: plugin.publisher,
+        pluginVersion: plugin.version,
+        pluginApiVersion: "1.0.0",
+        packageDigest: plugin.digest,
+        integrity: plugin.digest,
+        integrityAlgorithm: "sha256-package",
+        resolvedCommit: "c".repeat(40),
+      },
+    };
+    expect(deriveContributions(registry([remote])).reviews).toHaveLength(1);
+    expect(deriveContributions(registry([remote])).dashboards).toHaveLength(1);
+    for (const bad of [
+      { ...remote, enabled: false },
+      { ...remote, lockDigest: undefined },
+      {
+        ...remote,
+        permissions: [{ capability: "git.read", scope: "repository" }],
+      },
+      {
+        ...remote,
+        sourceLock: { ...remote.sourceLock!, packageDigest: "e".repeat(64) },
+      },
+    ])
+      expect(deriveContributions(registry([bad]))).toEqual({
+        reviews: [],
+        dashboards: [],
+      });
+  });
+
+  it("renders dashboard data as text only and removes revoked or verifying content", () => {
+    const second = {
+      ...plugin,
+      id: "fixture.other",
+      displayName: "Another fixture",
+      contributes: {
+        views: [
+          { ...plugin.contributes.views![0]!, title: "Another dashboard" },
+        ],
+      },
+    };
+    const both = deriveContributions(registry([plugin, second])).dashboards;
+    const { rerender, container } = render(
+      <ExtensionDashboardPanel dashboards={both} verifying={false} />,
+    );
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
+    expect(container.querySelector("img")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Another dashboard/ }));
+    expect(
+      screen.getByRole("article", { name: "Another dashboard" }),
+    ).toBeVisible();
+    rerender(
+      <ExtensionDashboardPanel
+        dashboards={deriveContributions(registry([plugin])).dashboards}
+        verifying={false}
+      />,
+    );
+    expect(
+      screen.queryByRole("article", { name: "Another dashboard" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("article", { name: "Fixture dashboard" }),
+    ).toBeVisible();
+    rerender(<ExtensionDashboardPanel dashboards={both} verifying />);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Checking extension registry",
+    );
+    rerender(<ExtensionDashboardPanel dashboards={[]} verifying={false} />);
+    expect(screen.getByText("No enabled repository dashboards.")).toBeVisible();
+  });
+
+  it("loads an editable profile without running, then revalidates exact digest before an explicit user run", async () => {
+    listExtensions.mockResolvedValue(registry([plugin]));
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const onRun = showReview(client);
+    await screen.findByText("Fixture focus");
+    fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+    expect(onRun).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Review focus" })).toHaveValue(
+      plugin.contributes.reviewProfiles![0]!.prompt,
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Review focus" }), {
+      target: { value: "Explicit edited fixture focus" },
+    });
+    const before = listExtensions.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+    await waitFor(() =>
+      expect(onRun).toHaveBeenCalledExactlyOnceWith({
+        kind: "prompt",
+        name: "Fixture focus",
+        text: "Explicit edited fixture focus",
+        extension: {
+          pluginId: plugin.id,
+          version: plugin.version,
+          digest: plugin.digest,
+          contributionId: "focus",
+          edited: true,
+        },
+      }),
+    );
+    expect(listExtensions.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("invalidates the host registry on a Core change event and removes contributions", async () => {
+    isTauri.mockReturnValue(true);
+    let changed: (() => void) | undefined;
+    const unlisten = vi.fn();
+    listen.mockImplementation(async (_event, handler) => {
+      changed = handler;
+      return unlisten;
+    });
+    listExtensions.mockResolvedValueOnce(registry([plugin]));
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const onRun = showReview(client);
+    await screen.findByText("Fixture focus");
+    fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+    expect(listen).toHaveBeenCalledWith(
+      "extensions-registry-changed",
+      expect.any(Function),
+    );
+    listExtensions.mockResolvedValue(registry([{ ...plugin, enabled: false }]));
+    changed?.();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Use profile" })).toBeNull(),
+    );
+    await screen.findByText(
+      "The exact extension profile is no longer available. Choose another prompt.",
+    );
+    expect(onRun).not.toHaveBeenCalled();
+    cleanup();
+    await waitFor(() => expect(unlisten).toHaveBeenCalled());
+  });
+
+  it("refuses stale selected profiles when the fresh registry disables or replaces them", async () => {
+    listExtensions.mockResolvedValueOnce(registry([plugin]));
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const onRun = showReview(client);
+    await screen.findByText("Fixture focus");
+    fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+    listExtensions.mockResolvedValue(
+      registry([{ ...plugin, digest: "b".repeat(64), version: "1.1.0" }]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+    await screen.findByText(
+      "The exact extension profile is no longer available. Choose another prompt.",
+    );
+    expect(onRun).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Run prompt" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "From this MR" }));
+    expect(
+      screen.getByRole("button", { name: "Run prompt" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+});

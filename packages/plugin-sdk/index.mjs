@@ -34,7 +34,7 @@ function validateSchema(value, rule, path, issues) {
 
 // The JSON source validator is deliberately stricter than JSON.parse: duplicate
 // keys are invalid rather than silently replacing a manifest field.
-function assertUniqueKeys(source) {
+export function assertUniqueKeys(source) {
   let i=0;
   const whitespace=()=>{while (/\s/.test(source[i]??"")) i++;};
   function string() {

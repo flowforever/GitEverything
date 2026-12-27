@@ -67,6 +67,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # RustCrypto sha1 — hashing only, no extra default features needed.
 sha1 = "0.11"
 ring = "0.17.14"
+# Native inert plugin archive validation uses the already locked pure-Rust
+# DEFLATE/gzip implementation; no shell or extractor process.
+flate2 = "1.1.9"
 zeroize = "1"
 # The AI-ignore gitignore engine evaluates patterns in a throwaway EMPTY repo, so
 # only the user's patterns apply (git::ai_ignore). TempDir gives it an

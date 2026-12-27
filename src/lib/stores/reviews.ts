@@ -826,6 +826,7 @@ export async function startReview(
             kind: focus.kind,
             name: focus.name,
             scope: focus.scope,
+            ...(focus.extension ? { extension: focus.extension } : {}),
           },
           suppliedFiles: diff.files.length,
           eligiblePaths: diff.files.map((file) => file.path).slice(0, 5000),
