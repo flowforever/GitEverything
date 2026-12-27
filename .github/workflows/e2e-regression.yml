@@ -416,21 +416,24 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #132 parent and pinned frontend-only adapter paths
+        name: Attest exact #139 parent and pinned Harness selection paths
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-frontend-adapter-scope.mjs
+          node scripts/plugin-harness-selection-scope.mjs
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-harness-selection-scope.test.mjs
+          node scripts/check-rust-invariants.mjs
+          node scripts/check-banned-patterns.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact #132 native source and dependency objects unchanged; current scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=native-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact #139 frontend and dependency objects unchanged; current scope is native only, no application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # #132 is the previously tested native source. These exact frontend-only
-  # changes do not trigger another native compile or product packaging.
+  # Frontend sources exactly match #139. No frontend repeat or product bundle.
   plugin-platform-forward-frontend:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -512,9 +515,6 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
-    # Historical native roster retained intact. This exact reviewed increment
-    # is frontend-only; the final gate requires this job to be skipped.
-    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -522,13 +522,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 74
+            expected: 79
           - os: windows-2025
             platform: windows
-            expected: 69
+            expected: 73
           - os: macos-26-intel
             platform: macos-intel
-            expected: 74
+            expected: 79
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -569,7 +569,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, closed receipt and synthetic Harness + exact cold/LocalPR tests
+      - name: Cargo locked native broker, Harness selection and exact cold/LocalPR tests
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -639,11 +639,15 @@ jobs:
           if [ "$EXPECTED_PLATFORM" != windows ]; then
             grep -Fx 'test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           fi
-          # Exact prior #123 authenticated native roster (63 Linux/58 Win/63 Mac)
-          # plus five detached receipt tests and six Harness markers. The
+          # Exact #132 authenticated roster (74 Linux/69 Win/74 Mac) plus
+          # four selection readiness tests, and five on Unix. The
           # fixture_child_entry marker is only a dispatcher, not substantive.
           # Roster only, not transferred proof. Every name must actually pass.
           cat > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::harness_selection::tests::harness_selection_exact_scope_consent_only_proves_readiness_never_launch ... ok
+          test extensions::broker::harness_selection::tests::harness_selection_missing_expired_or_mismatched_review_consent_denies ... ok
+          test extensions::broker::harness_selection::tests::harness_selection_same_bytes_replacement_and_hardlink_alias_deny ... ok
+          test extensions::broker::harness_selection::tests::harness_selection_content_and_checkout_replacement_expiry_latch_closed ... ok
           test extensions::broker::harness_process::tests::fixture_child_entry ... ok
           test extensions::broker::harness_process::tests::real_synthetic_harness_process_cancel_receipt_then_terminal_same_session_followup ... ok
           test extensions::broker::harness_process::tests::real_synthetic_harness_two_processes_foreign_events_and_unsupported_capabilities ... ok
@@ -719,6 +723,7 @@ jobs:
           ROSTER
           else
             cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
+          test extensions::broker::harness_selection::tests::harness_selection_symlink_and_redirected_parent_deny ... ok
           test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok
           test extensions::broker::git_identity::tests::redirected_ancestor_is_refused_even_if_final_dir_and_original_id_match ... ok
           test extensions::broker::storage::tests::private_storage_refuses_linked_store_without_touching_target ... ok
@@ -762,7 +767,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current frontend proof and intentional native skip
+      - name: Require current native proof and intentional frontend skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -772,9 +777,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = frontend-only
-          test "$FRONTEND" = success
-          test "$NATIVE" = skipped
-          echo 'Current source: Browser Integration and Repo Tasks host contribution parity + existing Review/Chat tests. 227 frontend tests, 196 existing Node checks, 8 scope guards, both TypeScript and static quality.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native source is exactly #132 03947a1d/tree8fc24600, whose previous native evidence remains separate. No native compilation or native test execution was performed for this increment.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped frontend-only gate passed. No app bundle, worker build, runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SCOPE" = native-only
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = success
+          echo 'Current source: native Harness selected executable read-only readiness, previous native contracts, exact cold resolver and LocalPR Git on three platforms. 79 Linux/73 Win/79 Mac native plus 6 separate checks.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Frontend source is exactly #139 1b013d9e/tree143a9253; its frontend evidence remains separate. No frontend repeat was performed for this native-only increment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped native-only gate passed; third-party launch remains unavailable. No app bundle, worker build, runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

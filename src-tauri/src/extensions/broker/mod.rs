@@ -15,6 +15,8 @@ pub(crate) mod native_run;
 pub(crate) mod passive_session;
 // Bounded external Harness protocol; actual child fixture is test-only.
 pub(crate) mod harness_process;
+// Read-only selected external Harness executable identity; no launch authority.
+pub(crate) mod harness_selection;
 
 use serde::Serialize;
 use serde_json::Value;
