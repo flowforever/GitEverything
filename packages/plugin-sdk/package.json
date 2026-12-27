@@ -12,6 +12,10 @@
     "./source-resolver": {
       "types": "./source-resolver.d.mts",
       "default": "./source-resolver.mjs"
+    },
+    "./harness-reference": {
+      "types": "./harness-reference.d.mts",
+      "default": "./harness-reference.mjs"
     }
   }
 }

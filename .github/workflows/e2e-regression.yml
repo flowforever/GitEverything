@@ -33,7 +33,7 @@ env:
 # Keep normal scheduled/manual runs serial on their ref; never cancel an
 # older actual run merely to hide failure or claim a current source passed.
 concurrency:
-  group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'scheduled-manual' }}
+  group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile' && github.sha) || 'scheduled-manual' }}
   cancel-in-progress: false
 
 jobs:
@@ -416,21 +416,20 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #147 parent and pinned native Harness peer + Linux synthetic confinement paths"
+        name: "Attest exact peer native parent and pinned offline Harness SDK frontend/test paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-harness-peer-scope.mjs
+          node scripts/plugin-harness-sdk-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=native-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact #147 parent and #146 frontend/dependency objects unchanged; native peer and Linux synthetic confinement fixtures only, no frontend repeat or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact direct peer parent native source and dependency objects unchanged; current Harness SDK scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Native authenticated peer fixtures only; historical frontend job intentionally skipped.
+  # Offline Harness SDK is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
-    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -454,7 +453,7 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-forward-frontend-proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-forward-frontend-proof/source.txt"
-          node scripts/plugin-code-navigation-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
+          node scripts/plugin-harness-sdk-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -464,30 +463,37 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-code-navigation-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-harness-sdk-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
       - run: pnpm install --frozen-lockfile
-      - name: Actual Code Navigation, Markdown and existing keyboard/import/source/diff parity
+      - name: Actual offline JS/Python SDK, Core Harness and existing SDK CLI/source parity
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/code-navigation-contract.test.ts src/test/review-definition-navigation.test.tsx src/test/review-definition.test.ts src/test/review-reference-engine.test.ts src/test/pr-change-keyboard-navigation.test.tsx src/test/pr-import-navigation.test.tsx src/test/pr-import-choice-navigation.test.tsx src/test/review-external-sources.test.ts src/test/prioritize-reference-sources.test.ts src/test/markdown-diff-adapter.test.tsx src/test/markdown-comparison.test.tsx src/test/markdown-change-nav.test.tsx src/test/markdown-viewer-shown-candidate.test.tsx src/test/view-preferences.test.tsx src/test/rendered-text-caret.test.tsx src/test/compact-diff-toolbar.test.tsx src/test/diff-pane-fallback.test.tsx src/test/diff-viewer-typechange.test.tsx src/test/markdown-hosted-images.test.tsx --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +19 passed \(19\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +230 passed \(230\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/palette-highlight.test.mjs scripts/palette-dialog.test.mjs scripts/diff-text-search.test.mjs scripts/app-nav-history-wiring.test.mjs scripts/changes-focus-pins.test.mjs scripts/changes-tree-chord-bail.test.mjs scripts/hide-whitespace.test.mjs scripts/diff-content-shell.test.mjs scripts/detail-pane-retry.test.mjs scripts/detail-pane-retention.test.mjs scripts/markdown-hosted-images-roster.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ tests 364' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ pass 364' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/harness-reference-python-sdk.test.ts src/test/harness-reference-sdk.test.ts src/test/agent-harness-preview.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/agent-harness-native-route.test.ts src/test/default-harness-settings.test.tsx --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +6 passed \(6\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +34 passed \(34\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec packages/plugin-sdk/harness-reference.test.mjs packages/plugin-sdk/harness-reference-cross-language.test.mjs packages/plugin-sdk/source-resolver.test.mjs packages/plugin-cli/cli.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ tests 28' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ pass 28' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          python3 --version
+          PYTHONDONTWRITEBYTECODE=1 python3 -B packages/plugin-sdk/harness-reference-python.test.py 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/python-sdk.log"
+          grep -E '^Ran 5 tests in ' "$RUNNER_TEMP/plugin-forward-frontend-proof/python-sdk.log"
+          grep -Fx 'OK' "$RUNNER_TEMP/plugin-forward-frontend-proof/python-sdk.log"
+          python3 -B packages/plugin-sdk/harness-reference.py --emit-fixture | python3 -B packages/plugin-sdk/harness-reference.py --verify-fixture | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/python-reverse.log"
+          grep -Fx 'synthetic-fixture-verified' "$RUNNER_TEMP/plugin-forward-frontend-proof/python-reverse.log"
       - name: Application and test TypeScript checks, lint and existing static source guards
         shell: bash
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
+          { pnpm exec tsc --ignoreConfig --noEmit --incremental false --strict --target es2023 --module nodenext --moduleResolution nodenext --skipLibCheck packages/plugin-sdk/harness-reference.typecheck.mts packages/plugin-sdk/source-resolver.typecheck.mts packages/plugin-sdk/typecheck.mts && echo 'SDK TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-sdk.log"
           { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
           { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
-          pnpm exec biome check src/features/pulls/definition/ReviewDefinitionNavigation.tsx src/features/pulls/definition/host-code-navigation-provider.ts src/features/pulls/definition/review-definition-worker.ts src/features/pulls/definition/use-review-definition.ts src/lib/extensions/code-navigation-contract.ts src/test/code-navigation-contract.test.ts src/test/review-definition-navigation.test.tsx src/test/pr-import-navigation.test.tsx src/features/diff/DiffSurface.tsx src/features/diff/DiffViewer.tsx src/features/diff/MarkdownPreview.tsx src/features/diff/view-preferences.ts src/lib/extensions/markdown-diff-adapter.ts src/test/markdown-diff-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
+          pnpm exec biome check src/test/harness-reference-sdk.test.ts src/test/harness-reference-python-sdk.test.ts 2>&1 | tee "$proof/biome.log"
           node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
           node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
       - name: Recheck tracked source and produce exact frontend success receipt
@@ -497,11 +503,12 @@ jobs:
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
-          node scripts/plugin-code-navigation-scope.mjs > "$proof/source-scope-after.json"
+          node scripts/plugin-harness-sdk-scope.mjs > "$proof/source-scope-after.json"
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          grep -Fx 'SDK TypeScript: PASS' "$proof/tsc-sdk.log"
           grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
           grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
-          printf 'frontend-only; 19 Vitest files/230 tests; 364 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
+          printf 'frontend-only; 6 Vitest files/34 tests; 28 SDK Node; 5 Python tests; exact bidirectional JSONL; 8 scope guards; SDK and both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
           (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -512,7 +519,9 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
-    # Preserve exact #147 roster; add five private peer and two Linux synthetic confinement fixtures.
+    # Historical native roster retained intact. This exact reviewed SDK increment
+    # is frontend-only; the final gate requires this job to be skipped.
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -807,7 +816,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact native diagnostic proof and intentional frontend skip
+      - name: Require current frontend proof and intentional native skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -817,9 +826,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = native-only
-          test "$FRONTEND" = skipped
-          test "$NATIVE" = success
-          echo 'Current source: exact prior native roster plus five closed authenticated peer and two Linux synthetic confinement fixtures (90 Linux / 80 Windows / 86 Mac Intel, separate cold/local review). Independent confinement diagnostic denial and exact Linux synthetic TSYNC positive receipt are mandatory.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Frontend source and dependency objects are exactly #146 f505cf16/treeb8284229; prior frontend evidence remains separate, no frontend repeat.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped native-only fixture gate passed; Linux proof is trusted synthetic confinement only, no real provider, production external connection or production OS confinement verified. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SCOPE" = frontend-only
+          test "$FRONTEND" = success
+          test "$NATIVE" = skipped
+          echo 'Current source: exact offline JS/Python Harness reference and Core compatibility tests; no live provider or production execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native/Core and dependency identities unchanged from direct parent; #146 frontend evidence remains separate. Native job intentionally skipped, no native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped SDK frontend-only gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
