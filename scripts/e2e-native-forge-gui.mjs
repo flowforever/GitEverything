@@ -17,6 +17,7 @@ import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
 import {runNativeSecurityClipboard} from './e2e-native-forge-security-clipboard.mjs';
 import {runNativeClipboardJourney,CLIPBOARD_DOM,exactNextAuthoredAccount} from './e2e-native-forge-clipboard-journey.mjs';
+import {runNativeAccountBracket,BRACKET_PATH} from './e2e-native-forge-account-bracket.mjs';
 import {runNativeMrEdge,nativeEdgeTraceLabel,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
 import {prepareNativeMrChatFixture,runNativeMrChatJourney} from './e2e-native-mr-chat-journey.mjs';
 import {runNativeMrDetach} from './e2e-native-forge-mr-detach.mjs';
@@ -319,6 +320,22 @@ async function main(){
   }
   if(journey==='clipboard'){
     const compareBefore=comparison.snapshot();
+    if(process.env.GE_NATIVE_CLIPBOARD_BRACKET_ONLY!==undefined){
+      assert.equal(process.env.GE_NATIVE_CLIPBOARD_BRACKET_ONLY,'1');
+      report.scope='Actual native isolated in-flight account-bracketing clipboard qualification only; no previous Case or signed/package claim';
+      report.accountBracketOnly=true;
+      report.comparisonBefore=compareBefore;report.beforeGit=beforeGit;
+      try {
+        report.checks=await runNativeAccountBracket({app,root,dom,until,screenshot,comparison,
+          journal:()=>fixture.journal().slice(start),journalOffset:start,controls:fixture.accountBracketControls});
+      }finally{report.comparisonAfter=comparison.snapshot();report.afterGit=localSnapshot();}
+      report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
+      for(const sequence of [1,2])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path===BRACKET_PATH&&r.account==='fixture-user'&&r.watchDetailSequence===sequence),'missing exact app-owned native Watch detail '+sequence);
+      for(const account of ['fixture-user','fixture-next'])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/user'&&r.account===account),'missing genuine app-owned authenticated account '+account);
+      assert.deepEqual(report.comparisonBefore,report.comparisonAfter);assert.deepEqual(report.beforeGit,report.afterGit);
+      assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
+      report.localGitUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
+    }
     const verifyAccountUI=async()=>{
       // Only after the original proposal has actually retired with MR !12
       // still selected: verify the new account through the authored queue.

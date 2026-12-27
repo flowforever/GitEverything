@@ -17,6 +17,10 @@ if test "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY+x}" = x; then
   test "$GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY" = 1
 fi
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
+if test "${GE_NATIVE_CLIPBOARD_BRACKET_ONLY+x}" = x; then
+  test "$GE_NATIVE_SCENARIO" = forge-gui-clipboard
+  test "$GE_NATIVE_CLIPBOARD_BRACKET_ONLY" = 1
+fi
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-e2e.XXXXXX")

@@ -91,7 +91,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
     assert.ok(!readFileSync('/proc/net/route','utf8').split('\n').some(line=>/^\S+\s+00000000/.test(line)),'default route forbidden');
   }
   const delegate=new Map(),journal=[],outcomes=new Map(),holds=new Map();
-  let viewer='fixture-user',server,closed=false;
+  let viewer='fixture-user',server,closed=false,accountBracket=null;
   assert.ok([allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].every(v=>typeof v==='boolean')&&[allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].filter(Boolean).length<=1);
   const completedTodos=new Map(),notes=[],approvals=new Set();
   let mrState='opened',createdIssue=null;
@@ -153,6 +153,14 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
         const n=detail?Number(detail[1]):0,suffix=detail?.[2]??'';
         const outcome=detail?outcomes.get(n)??'normal':'normal';
         const entry={host,method:req.method,path:url.pathname,account,stage:'received',outcome};
+        // The actual watch resolver endpoint has this exact query. Ordinary
+        // MR details, changes, list reads and foreign identities cannot
+        // consume the bracket. Only the isolated !16 fixture can arm it.
+        const exactBracketDetail=!!accountBracket&&host===GL&&req.method==='GET'&&n===16&&suffix===''&&
+          url.pathname===PROJECT+'/merge_requests/16'&&url.search==='?with_labels_details=true';
+        if(exactBracketDetail){entry.watchDetailSequence=++accountBracket.sequence;
+          if(entry.watchDetailSequence===1)accountBracket.first=entry;
+        }
         // Record only bounded synthetic queue state/role/page, not raw query
         // text or headers. This binds UI paging to actual provider requests.
         if(host===GL&&url.pathname==='/api/v4/merge_requests'){
@@ -329,6 +337,19 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
           }
         }
         entry.stage='captured';entry.status=result.status;
+        if(exactBracketDetail&&entry.watchDetailSequence===2){
+          const bracket=accountBracket;
+          assert.ok(bracket.first?.stage==='released'&&bracket.first.status===200&&bracket.first.account==='fixture-user');
+          assert.equal(account,'fixture-user');assert.equal(result.status,200);
+          const firstIndex=journal.indexOf(bracket.first),detailIndex=journal.indexOf(entry);
+          const beforeIndex=journal.findIndex((r,i)=>i>firstIndex&&i<detailIndex&&r.host===GL&&r.method==='GET'&&r.path==='/api/v4/user'&&r.account==='fixture-user'&&r.stage==='released'&&r.status===200);
+          assert.ok(beforeIndex>firstIndex,'old authenticated identity must precede held second watch detail');
+          bracket.entry=entry;bracket.observation={firstIndex,beforeIndex,detailIndex,
+            first:{...bracket.first},before:{...journal[beforeIndex]},detail:{...entry}};
+          bracket.observe();await bracket.wait;
+          if(bracket.aborted){entry.stage='released';safeReply(res,503,{message:'Synthetic bracket aborted'});return;}
+          assert.equal(viewer,'fixture-next','exact account must switch before held detail release');
+        }
         const hold=detail&&suffix===''?holds.get(n):null;
         if(hold&&!hold.captured){hold.captured=true;hold.observe();await hold.wait;if(holds.get(n)===hold)holds.delete(n);}
         entry.stage='released';
@@ -345,9 +366,19 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
       holdMr(n){assert.ok([4,8,12].includes(n)&&!holds.has(n));let release,observe;
         const wait=new Promise(r=>{release=r;});const captured=new Promise(r=>{observe=r;});
         holds.set(n,{captured:false,wait,release,observe});return {captured,release};},
+      holdAccountBracket(){
+        assert.equal(accountBracket,null);assert.equal(viewer,'fixture-user');
+        let release,observe;const wait=new Promise(r=>{release=r;});const captured=new Promise(r=>{observe=r;});
+        const bracket={sequence:0,wait,release,observe,first:null,entry:null,observation:null,aborted:false,released:false};
+        accountBracket=bracket;
+        return Object.freeze({captured,observation(){assert.ok(bracket.observation&&bracket.entry?.stage==='captured');return structuredClone(bracket.observation);},
+          release(){assert.ok(!bracket.released&&bracket.observation&&bracket.entry?.stage==='captured'&&viewer==='fixture-next');bracket.released=true;bracket.release();},
+          abort(){if(!bracket.released){bracket.aborted=true;bracket.released=true;bracket.release();}}
+        });
+      },
       journal:()=>journal.map(row=>({...row})),
       syntheticState:()=>({mrState,notes:notes.map(row=>({id:row.id,authorId:row.author.id,bodyKind:row.body==='Synthetic signed review note'?'original-fixture-body':'edited-fixture-body'})),approvalAccountIds:[...approvals].map(name=>ID[name]),completedTodos:[...completedTodos].map(([name,ids])=>({accountId:ID[name],ids:[...ids]}))}),
-      async close(){if(closed)return;closed=true;for(const p of holds.values())p.release();holds.clear();await new Promise(r=>server.close(r));for(const d of delegate.values())await d.close();}
+      async close(){if(closed)return;closed=true;if(accountBracket&&!accountBracket.released){accountBracket.aborted=true;accountBracket.released=true;accountBracket.release();}for(const p of holds.values())p.release();holds.clear();await new Promise(r=>server.close(r));for(const d of delegate.values())await d.close();}
     };
-  }catch(e){for(const p of holds.values())p.release();if(server?.listening)await new Promise(r=>server.close(r));for(const d of delegate.values())await d.close();throw e;}
+  }catch(e){if(accountBracket&&!accountBracket.released){accountBracket.aborted=true;accountBracket.released=true;accountBracket.release();}for(const p of holds.values())p.release();if(server?.listening)await new Promise(r=>server.close(r));for(const d of delegate.values())await d.close();throw e;}
 }

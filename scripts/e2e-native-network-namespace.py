@@ -231,6 +231,11 @@ def child_env(env,fixture,uid,name,extra_paths):
     if diagnostic is not None:
         require(env["GE_NATIVE_SCENARIO"]=="forge-gui-issues" and diagnostic=="1","invalid Issue diagnostic flag")
         output["GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY"]="1"
+    bracket=env.get("GE_NATIVE_CLIPBOARD_BRACKET_ONLY")
+    if bracket is not None:
+        require(env["GE_NATIVE_SCENARIO"]=="forge-gui-clipboard" and bracket=="1","invalid clipboard account-bracket flag")
+        output["GE_NATIVE_CLIPBOARD_BRACKET_ONLY"]="1"
+
     # This helper deliberately needs no tokens, secret or proxy even if present
     # in the runner environment. Do not log the incoming environment.
     return output

@@ -173,6 +173,19 @@ class FixtureGuards(unittest.TestCase):
             self.assertIn(key,(HERE/name).read_text())
         self.assertIn("writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly",(HERE/"e2e-native-forge-gui.mjs").read_text())
 
+    def test_exact_clipboard_account_bracket_flag_only(self):
+        env={**self.env,"GE_NATIVE_SCENARIO":"forge-gui-clipboard"}
+        key="GE_NATIVE_CLIPBOARD_BRACKET_ONLY"
+        self.assertNotIn(key,m.child_env(env,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
+        for bad in ("0","true","", "1;anything"):
+            with self.assertRaises(ValueError):m.child_env({**env,key:bad},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        plan=m.child_env({**env,key:"1","GH_TOKEN":"fake-secret"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        self.assertEqual(plan[key],"1");self.assertNotIn("GH_TOKEN",plan)
+        self.assertEqual(plan,m.child_env(plan,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
+        with self.assertRaises(ValueError):m.child_env({**self.env,key:"1"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        for name in ("e2e-native-linux-frozen.sh","e2e-native-forge-gui-display.sh","e2e-native-forge-gui.mjs"):
+            self.assertIn(key,(HERE/name).read_text())
+
     def test_no_arbitrary_path_and_no_non_hosted_run(self):
         with self.assertRaises(ValueError):m.path_entries([str(self.fixture)],None,self.fixture)
         result=subprocess.run([sys.executable,"-B",str(HERE/"e2e-native-network-namespace.py"),

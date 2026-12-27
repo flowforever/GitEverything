@@ -227,7 +227,8 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
   // Only the actual private clipboard lane receives in-process synthetic controls.
   // No network endpoint, app IPC or real credentials can call these.
   const clipboardControls=clipboardControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
-  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
+  const accountBracketControls=accountBracketControlsFor(env.GE_NATIVE_SCENARIO,env.GE_NATIVE_CLIPBOARD_BRACKET_ONLY,comparison,f);
+  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,accountBracketControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
  }catch(e){if(f)await f.close();cert.close();if(caCreated)unlinkSync(caPath);throw e;}
 }
 
@@ -241,4 +242,12 @@ export function clipboardControlsFor(scenario,comparison,f){
   hold(id){assert.equal(id,12);return f.holdMr(id);},
   setViewer(viewer){assert.ok(['fixture-user','fixture-next'].includes(viewer));f.setViewer(viewer);}
  });
+}
+
+// Distinct account-bracket lane is opt-in only within the exact reviewed namespace.
+export function accountBracketControlsFor(scenario,flag,comparison,f){
+ if(flag===undefined)return undefined;
+ assert.equal(scenario,'forge-gui-clipboard');assert.equal(flag,'1');assert.ok(comparison);
+ assert.ok(f&&typeof f.holdAccountBracket==='function'&&typeof f.setViewer==='function');
+ return Object.freeze({hold:()=>f.holdAccountBracket(),setViewer(viewer){assert.ok(['fixture-user','fixture-next'].includes(viewer));f.setViewer(viewer);}});
 }
