@@ -554,17 +554,32 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-keyword-search.test.ts",
         "src/test/repo-list-worktrees.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-003/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-003/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -592,16 +607,31 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-list-worktrees.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-004/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-004/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -629,17 +659,32 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repo-list-worktrees.test.tsx",
         "src/test/repository-folder-grid.test.ts",
         "src/test/repo-list-reopen-rows.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-005/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-005/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -717,7 +762,7 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "src/test/repo-identity-unmemoized.test.ts",
         "src/test/review-checkouts.test.ts",
@@ -727,10 +772,25 @@
         "src/test/review-mr-link-tabs.test.tsx",
         "src/test/mywork-existing-checkout.test.tsx"
       ],
-      "verified_results": [],
-      "gaps": [
-        "Verify exact assertion(s) and register executable evidence per level; run exact baseline."
+      "verified_results": [
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-007/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-REP-007/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
+        }
       ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
@@ -759,7 +819,7 @@
         "macos"
       ],
       "scope": "existing-product",
-      "status": "candidate-mapped",
+      "status": "verified",
       "candidate_evidence": [
         "src/test/commit-form-disclosure.test.tsx",
         "src/test/changes-context-menu.test.tsx",
@@ -790,11 +850,25 @@
           "run_url": "https://github.com/flowforever/GitEverything/actions/runs/51994833981",
           "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/native-macos-51994833981.json",
           "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "contract",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/contract-linux-52045565425.json",
+          "conclusion": "passed"
+        },
+        {
+          "source_sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "level": "renderer-e2e",
+          "platform": "linux",
+          "run_url": "https://github.com/flowforever/GitEverything/actions/runs/52045565425",
+          "evidence_file": "docs/quality/baseline/evidence/GE-GIT-001/renderer-e2e-linux-52045565425.json",
+          "conclusion": "passed"
         }
       ],
-      "gaps": [
-        "Native Linux, Windows, macOS Intel admitted; contract and renderer E2E remain required."
-      ],
+      "gaps": [],
       "required_matrix": [
         {
           "level": "contract",
