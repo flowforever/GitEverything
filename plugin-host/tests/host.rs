@@ -36,15 +36,32 @@ fn all_wasi_and_arbitrary_broker_imports_are_denied(){
         assert!(response.output.is_empty());
     }
 }
+// Git's Windows checkout may use CRLF for WAT. Test mutations must never
+// silently run the original valid guest because a multiline match failed.
+fn replace_fixture_once(source:&str,from:&str,to:&str)->String{
+    let normalized=source.replace("\r\n","\n");
+    assert_eq!(normalized.matches(from).count(),1,"expected exactly one synthetic WAT mutation: {from}");
+    normalized.replacen(from,to,1)
+}
+fn growing_fixture(source:&str)->String{
+    let expanded=replace_fixture_once(source,"2 2)","2)");
+    let growing=replace_fixture_once(&expanded,"i32.const 0\n      local.get $ptr",
+        "i32.const 300\n      memory.grow\n      drop\n      i32.const 0\n      local.get $ptr");
+    assert_eq!(growing.matches("memory.grow").count(),1);
+    growing
+}
 #[test]
 fn real_guest_memory_limit_and_oversized_response_fail_closed(){
-    let too_much_memory=ECHO.replace("2 2)","257 257)");
+    let too_much_memory=replace_fixture_once(ECHO,"2 2)","257 257)");
     let response=execute_component(&request(&too_much_memory,vec![]));
     assert_eq!(response.status,Status::GuestTrap);
-    let growing=ECHO.replace("2 2)","2)").replace("i32.const 0\n      local.get $ptr",
-        "i32.const 300\n      memory.grow\n      drop\n      i32.const 0\n      local.get $ptr");
+    let lf=ECHO.replace("\r\n","\n");
+    let crlf=lf.replace("\n","\r\n");
+    let growing=growing_fixture(ECHO);
+    assert_eq!(growing,growing_fixture(&lf));
+    assert_eq!(growing,growing_fixture(&crlf));
     assert_eq!(execute_component(&request(&growing,vec![])).status,Status::GuestTrap);
-    let oversize=ECHO.replace("local.get $len","i32.const 65537");
+    let oversize=replace_fixture_once(ECHO,"local.get $len","i32.const 65537");
     let response=execute_component(&request(&oversize,vec![]));
     assert_eq!(response.status,Status::ResponseTooLarge);
     assert!(response.output.is_empty());

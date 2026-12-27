@@ -415,17 +415,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact prior candidate and only the two compiler-diagnosed corrections
+        name: Attest exact prior candidate and only Windows synthetic WAT test correction
         shell: bash
         run: |
           set -euo pipefail
-          parent=92d75e3d8af64990115e6a1ff8faadbfabcabbbb
-          tree=1fd2928175aff05b15a7c138b514cf0a7068a52d
+          parent=3e06441ab7dcab5b2ad0cfdd36177bb717c1b659
+          tree=25b825385d56fd6f7be8818bfb8693e06bdd57af
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml plugin-host/tests/host.rs src-tauri/src/lib.rs)"
-          test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 312cfd48d67c2ae176d6f331dce62be2daefe087
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml plugin-host/tests/host.rs)"
+          test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
+          test "$(git rev-parse HEAD:plugin-host/tests/fixtures/echo.wat)" = 0dd8fadcccb417cc90318fe5b0bdd1d1638ceab9
           test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = 8d717bf9781c595a2422fd64d78c055e0b03f798
           test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
           test "$(git rev-parse HEAD:src-tauri/Cargo.toml)" = dd14ebd768a3e592ed45209dc4b5c0d9db0a544e
@@ -433,87 +434,16 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped native/Wasmtime compile correction retry: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped Windows Wasmtime synthetic fixture retry: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
   # #88 frontend source and tests were green (job 161186864299). The exact
   # verified delta above touches only Rust and this workflow. Do not rerun
   # frontend. The hosted fixed Harness preflight failed on uid_map permission
   # (job 161186864317); omit that lane, retain its unavailable/non-pass status.
   # This is a scoped compile retry, not complete plugin or E2E admission.
-  plugin-platform-native-contracts:
-    needs: plugin-platform-compile-gate
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux
-          - os: windows-2025
-            platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 55
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
-      - name: Verify exact native source and pinned toolchain (fail closed)
-        shell: bash
-        env:
-          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
-          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
-          mkdir -p "$RUNNER_TEMP/plugin-native-proof"
-          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-native-proof/source.txt"
-          rustup toolchain install 1.98.0 --profile minimal || { echo '::error::build-preflight: Rust 1.98.0 unavailable'; exit 1; }
-          rustc +1.98.0 -vV | tee "$RUNNER_TEMP/plugin-native-proof/rust-version.txt"
-          cargo +1.98.0 --version
-      - name: Private retry native Rust dependencies/target cache
-        uses: Swatinem/rust-cache@v2
-        env:
-          RUSTUP_TOOLCHAIN: '1.98.0'
-        with:
-          workspaces: './src-tauri -> target'
-          shared-key: plugin-platform-compile-retry-native-v1
-          key: ${{ matrix.platform }}
-          cache-targets: true
-          cache-bin: false
-      - name: Linux WebKit native library dependencies (no app bundle)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked registry, broker, acquisition and source preview IPC tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
-          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
-          tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/native-tests.log" > "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::broker::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          git diff --exit-code -- src-tauri/Cargo.lock
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: plugin-platform-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/plugin-native-proof/
-          if-no-files-found: error
-          retention-days: 14
-
+  # #96 prior native/host evidence is retained at its exact source. This
+  # candidate repairs only a Windows synthetic WAT fixture, not the runtime.
+  # Do not rebuild any previously passing native app test or other host lane.
   plugin-platform-reuse-host-lock:
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
@@ -571,12 +501,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
           - os: windows-2025
             platform: windows
-          - os: macos-26-intel
-            platform: macos-intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -633,10 +559,13 @@ jobs:
           tr -d '\r' < "$RUNNER_TEMP/plugin-host-proof/host-tests.log" > "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
           grep -E '^test real_component_echo_executes_exact_input_and_abi \.\.\. ok$' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
           grep -E '^test cancelled_and_timed_out_workers_never_accept_late_result \.\.\. ok$' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
-          grep -E '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
+          grep -E '^test real_guest_memory_limit_and_oversized_response_fail_closed \.\.\. ok$' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
+          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
+          grep -E '^test result: ok\. 7 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-host-proof/host-tests.log.normalized"
           cargo +1.98.0 tree --locked --manifest-path plugin-host/Cargo.toml --edges normal > "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"
-          grep -E 'wasmtime v52\.0\.1 ' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt" || grep -E 'wasmtime v52\.0\.1$' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"
-          if grep -E 'wasmtime-wasi([ -]|$)' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt"; then exit 1; fi
+          tr -d '\r' < "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt" > "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt.normalized"
+          grep -E 'wasmtime v52\.0\.1 ' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt.normalized" || grep -E 'wasmtime v52\.0\.1$' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt.normalized"
+          if grep -E 'wasmtime-wasi([ -]|$)' "$RUNNER_TEMP/plugin-host-proof/runtime-tree.txt.normalized"; then exit 1; fi
           python -c 'import hashlib,os,pathlib; assert hashlib.sha256(pathlib.Path("plugin-host/Cargo.lock").read_bytes()).hexdigest()==os.environ["EXPECTED_LOCK"]'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -646,25 +575,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  plugin-platform-native-host-retry-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-native-contracts, plugin-platform-reuse-host-lock, plugin-platform-host]
+  plugin-platform-windows-host-retry-result:
+    needs: [plugin-platform-compile-gate, plugin-platform-reuse-host-lock, plugin-platform-host]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require actual retry-only native and host compile/test results
+      - name: Require actual Windows Wasmtime test-only retry result
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
-          NATIVE: ${{ needs.plugin-platform-native-contracts.result }}
           LOCK: ${{ needs.plugin-platform-reuse-host-lock.result }}
           HOST: ${{ needs.plugin-platform-host.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: only native Rust and standalone Wasmtime compile/test repair retry; no app build, native UI, real provider compatibility or release admission.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: Windows standalone Wasmtime host compile/test retry only; no native app build, native UI, real provider compatibility or release admission.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Previous exact #96 source: native Linux 21/21 ([job 161195587780](https://github.com/flowforever/GitEverything/actions/runs/52130323813/job/161195587780)), Windows 18/18 ([job 161195587696](https://github.com/flowforever/GitEverything/actions/runs/52130323813/job/161195587696)); Wasmtime Linux 8/8 ([job 161195731311](https://github.com/flowforever/GitEverything/actions/runs/52130323813/job/161195731311)), macOS Intel 8/8 ([job 161195731323](https://github.com/flowforever/GitEverything/actions/runs/52130323813/job/161195731323)); runtime/product source unchanged, not rerun.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Previous exact #96 native macOS Intel Cargo test step 21/21 ([job 161195587744](https://github.com/flowforever/GitEverything/actions/runs/52130323813/job/161195587744), authenticated artifact 17985490888); product source unchanged, not rerun.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Frontend: prior exact #88 source succeeded ([job 161186864299](https://github.com/flowforever/GitEverything/actions/runs/52127610868/job/161186864299)); frontend source unchanged, not rerun.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Hosted fixed Harness: UNAVAILABLE/NON-PASS, prior uid_map preflight failure ([job 161186864317](https://github.com/flowforever/GitEverything/actions/runs/52127610868/job/161186864317)); intentionally not retried, no security-policy change. Full plugin admission remains blocked.' >> "$GITHUB_STEP_SUMMARY"
-          for state in "$GATE" "$NATIVE" "$LOCK" "$HOST"; do
+          for state in "$GATE" "$LOCK" "$HOST"; do
             test "$state" = success
           done
-          echo 'Only the scoped native/Wasmtime retry lanes passed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Only the scoped Windows Wasmtime retry lane passed.' >> "$GITHUB_STEP_SUMMARY"
