@@ -22,13 +22,55 @@ const exact=(p,dir=true)=>{
  const s=lstatSync(p);assert.ok(!s.isSymbolicLink()&&(dir?s.isDirectory():s.isFile()));
  assert.equal(norm(realpathSync(p)),norm(path.resolve(p)));
 };
-export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,platform=process.platform}){
+// The #136 actual native receipt used RUNNER~1 for argv/executable but
+// runneradmin for .NET CurrentDirectory. Never infer an 8.3 alias from text:
+// both paths must resolve to one actual non-reparse filesystem object.
+export function nativeWindowsPathProof(actual,expected,{directory}){
+ const trace={matches:false,stage:"platform",directory,actual:{},expected:{}};
+ if(process.platform!=="win32"||typeof directory!=="boolean")return trace;
+ function identity(value,side){
+  const proof=trace[side];proof.stage="local-drive";
+  if(!canonicalLocalWindowsPath(value))throw Error("Not exact local drive path");
+  proof.input=value;
+  let p=value.replaceAll("/","\\");if(p.startsWith("\\\\?\\"))p=p.slice(4);
+  p=path.win32.normalize(p);
+  const components=[];for(let current=p;;){components.push(current);const parent=path.win32.dirname(current);if(parent===current)break;current=parent}
+  for(let i=0;i<components.length;i++){
+   proof.stage="ancestor-lstat";proof.ancestorIndex=i;
+   const stat=lstatSync(components[i],{bigint:true});proof.stage="ancestor-type";
+   if(stat.isSymbolicLink()||((i>0||directory)?!stat.isDirectory():!stat.isFile()))throw Error("Unexpected fixture path shape");
+  }
+  // Node's symbolic-link flag is narrower than the Windows ReparsePoint
+  // attribute. Inspect every exact ancestor, including hidden entries,
+  // using a fixed literal-path script and an environment data value only.
+  proof.stage="reparse-attributes";
+  const powershell=path.win32.join(process.env.WINDIR??"","System32","WindowsPowerShell","v1.0","powershell.exe");
+  if(!canonicalLocalWindowsPath(powershell))throw Error("Unknown Windows PowerShell path");
+  const inspection=spawnSync(powershell,["-NoProfile","-NonInteractive","-Command",
+   "$ErrorActionPreference='Stop';$items=@(ConvertFrom-Json $env:GE_PRIVATE_DISPATCH_IDENTITY_PATHS);if($items.Count -lt 2){throw 'Missing exact ancestors'};foreach($p in $items){$i=Get-Item -Force -LiteralPath $p;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Reparse point refused'}};[Console]::Write('exact-non-reparse')"],
+   {env:{...process.env,GE_PRIVATE_DISPATCH_IDENTITY_PATHS:JSON.stringify(components)},encoding:"utf8",timeout:10000,windowsHide:true});
+  proof.reparseInspection={status:inspection.status,signal:inspection.signal,exact:inspection.stdout==="exact-non-reparse",errorCode:inspection.error?.code??null};
+  if(inspection.status!==0||inspection.stdout!=="exact-non-reparse")throw Error("Unknown or reparse fixture identity");
+  proof.stage="native-realpath";
+  const resolved=realpathSync.native(p),canonical=canonicalLocalWindowsPath(resolved);
+  if(!canonical)throw Error("Resolved path not local DOS drive");
+  proof.resolved=resolved;proof.stage="native-identity-stat";
+  const a=lstatSync(p,{bigint:true}),b=lstatSync(resolved,{bigint:true});
+  proof.inode=a.ino.toString();proof.device=a.dev.toString();proof.resolvedInode=b.ino.toString();proof.resolvedDevice=b.dev.toString();
+  if(a.ino<=0n||a.dev<0n||a.ino!==b.ino||a.dev!==b.dev||b.isSymbolicLink()||(directory?!b.isDirectory():!b.isFile()))throw Error("Unknown fixture filesystem identity");
+  proof.stage="verified-native-identity";return {canonical,ino:a.ino,dev:a.dev};
+ }
+ try{trace.stage="actual";const a=identity(actual,"actual");trace.stage="expected";const b=identity(expected,"expected");trace.stage="same-native-object";trace.matches=a.canonical===b.canonical&&a.ino===b.ino&&a.dev===b.dev;return trace}catch(e){trace.errorCode=typeof e?.code==="string"?e.code:null;return trace}
+}
+export function sameNativeWindowsPath(actual,expected,options){return nativeWindowsPathProof(actual,expected,options).matches}
+
+export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,platform=process.platform,nativeWindowsIdentity=false}){
  const obj=value&&typeof value==="object"&&!Array.isArray(value)?value:{};
  // Windows Rust canonicalization can expose a local drive verbatim spelling
  // (actual #129). Accept only strict equivalent local DOS-drive paths; reject
  // UNC, device namespaces, traversal, and any different resolved target.
  const shape=p=>typeof p==="string"?(platform==="win32"?canonicalLocalWindowsPath(p):path.posix.isAbsolute(p)?norm(p,platform):null):null;
- const equal=(x,y)=>shape(x)!==null&&shape(x)===shape(y);
+ const equal=(x,y,directory)=>shape(x)!==null&&shape(y)!==null&&(nativeWindowsIdentity?platform==="win32"&&sameNativeWindowsPath(x,y,{directory}):shape(x)===shape(y));
  const argv=Array.isArray(obj.argv)&&obj.argv.every(x=>typeof x==="string")?obj.argv:[];
  return {
   mode:["Editor","Terminal"].includes(mode),
@@ -36,9 +78,9 @@ export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,p
   nonce:obj.nonce===nonce,
   parent:Number.isSafeInteger(parentPid)&&parentPid>0&&obj.parentPid===parentPid,
   child:Number.isSafeInteger(obj.pid)&&obj.pid>0&&obj.pid!==parentPid,
-  executable:equal(obj.executable,program),
-  cwd:shape(obj.cwd)!==null&&(mode==="Editor"||equal(obj.cwd,repo)),
-  argv:mode==="Editor"?argv.length===1&&equal(argv[0],repo):argv.length===2&&argv[0]==="--fixture-target"&&equal(argv[1],repo)
+  executable:equal(obj.executable,program,false),
+  cwd:shape(obj.cwd)!==null&&(mode==="Editor"||equal(obj.cwd,repo,true)),
+  argv:mode==="Editor"?argv.length===1&&equal(argv[0],repo,true):argv.length===2&&argv[0]==="--fixture-target"&&equal(argv[1],repo,true)
  };
 }
 export function validateDispatchReceipt(value,expected){return Object.values(dispatchReceiptChecks(value,expected)).every(Boolean)}
@@ -165,13 +207,14 @@ export async function runDesktopExternal({api,dom,until,repo,out,record,runtime}
   assert.ok(!existsSync(h[mode].receipt));guard();
   await css(action);await menu(label);
   const v=await until(()=>{if(!existsSync(h[mode].receipt))return false;exact(h[mode].receipt,false);try{return JSON.parse(readFileSync(h[mode].receipt,"utf8"))}catch(e){if(e instanceof SyntaxError)return false;throw e}},"actual child receipt "+mode);
-  const expected={mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid};
+  const expected={mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid,nativeWindowsIdentity:process.platform==="win32"};
   const checks=dispatchReceiptChecks(v,expected);
   assert.equal(Object.values(checks).every(Boolean),true,"exact child receipt mismatch: "+JSON.stringify({checks,actual:v,expected}));
-  const actualProgram=realpathSync(v.executable),actualRepo=realpathSync(v.argv[mode==="Editor"?0:1]);
-  assert.equal(norm(actualProgram),norm(realpathSync(h[mode].program)));
-  assert.equal(norm(actualRepo),norm(realpathSync(repo)));
-  if(mode==="Terminal")assert.equal(norm(realpathSync(v.cwd)),norm(realpathSync(repo)));
+  const resolvePath=process.platform==="win32"?realpathSync.native:realpathSync;
+  const actualProgram=resolvePath(v.executable),actualRepo=resolvePath(v.argv[mode==="Editor"?0:1]);
+  assert.equal(norm(actualProgram),norm(resolvePath(h[mode].program)));
+  assert.equal(norm(actualRepo),norm(resolvePath(repo)));
+  if(mode==="Terminal")assert.equal(norm(resolvePath(v.cwd)),norm(resolvePath(repo)));
   receipts[mode]=v;guard();await shot("desktop-external-"+mode.toLowerCase());
   record("GE-REP-006","actual native repository menu launches configured private synthetic "+mode.toLowerCase()+" with exact checkout argument"+(mode==="Terminal"?" and cwd":""),{receipt:v,programSha256:h[mode].sha256,fixtureSeededRegistrationOnly:s.seededRegistrationOnly,registrationMode:s.registrationMode,gitUnchanged:true,syntheticExternalHandlers:true,noRealIdeOrTerminalClaim:true,explorerNotClaimed:true});
  }
