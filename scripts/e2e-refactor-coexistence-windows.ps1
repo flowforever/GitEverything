@@ -173,7 +173,7 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
   # Use accessibility SetFocus on exactly one named, visible, enabled
   # non-editable control; independently verify the focused runtime ID and
   # owned window before the real shortcut. No Invoke/activation or DOM input.
-  if ($label -cnotin @('Dark')) {throw 'Nonapproved native focus target'}
+  if ($label -cnotin @('Appearance','Dark')) {throw 'Nonapproved native focus target'}
   $positive=@('ControlType.Button','ControlType.RadioButton')
   $target=Find-VisibleExact $label $positive
   $tc=$target.Current;$tb=$tc.BoundingRectangle;$targetRuntime=@($target.GetRuntimeId())
@@ -219,7 +219,7 @@ function Focus-Noneditable([string]$label,[string]$evidenceName){
   }
 }
 function Invoke-ThemeKeyboard([string]$label,$original) {
-  if ($label -cnotin @('Dark')) {throw 'Nonapproved theme activation target'}
+  if ($label -cnotin @('Appearance','Dark')) {throw 'Nonapproved theme activation target'}
   $before=$original.Current;$rid=@($original.GetRuntimeId());$hwnd=$app.MainWindowHandle
   if (!$rid.Count -or !$before.IsEnabled -or !$before.IsKeyboardFocusable -or $before.ControlType.ProgrammaticName -cne 'ControlType.Button') {throw 'Original theme control not enabled focusable button'}
   $name='focus-theme-'+$label.ToLowerInvariant()
@@ -242,11 +242,24 @@ function Click-Exact($p,[string]$label){
  $c=$e.Current;$rid=@($e.GetRuntimeId());$b=$c.BoundingRectangle;$pattern=$null;$method='UIA pattern'
  @{label=$c.Name;role=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;runtimeId=$rid;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out ("theme-target-"+$label+".json")) -Encoding utf8NoBOM
  $null=Verify-Window
- if($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){([Windows.Automation.InvokePattern]$pattern).Invoke()}
- elseif($e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){([Windows.Automation.SelectionItemPattern]$pattern).Select()}
- elseif($label -ceq 'Dark' -and $c.ControlType.ProgrammaticName -ceq 'ControlType.Button') {Invoke-ThemeKeyboard $label $e;$method='exact focused UIA button native Space'}
- else{throw "No actual UIA action for exact target: $label"}
+ # #95 actual Appearance was a unique Button with exact visible bounds,
+ # but Invoke returned without verified destination. Use the already proven
+ # focus/runtime-ID/native Space mechanism on this one named button.
+ if($c.ControlType.ProgrammaticName -ceq 'ControlType.Button') {Invoke-ThemeKeyboard $label $e;$method='exact focused UIA button native Space'}
+ else{throw "Non-button actual theme target: $label"}
  return @{label=$label;role=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;method=$method}
+}
+function Observe-ThemeDestination {
+ $null=Verify-Window;$owners=Own-ProcessIds;$top=[Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+ $rows=@()
+ foreach($label in @('Color scheme','Dark','Light','System')){
+  $condition=New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$label
+  foreach($e in $top.FindAll([Windows.Automation.TreeScope]::Descendants,$condition)){
+   try{$c=$e.Current;$b=$c.BoundingRectangle;if($c.Name -ceq $label -and $c.ProcessId -in $owners){$rows+=@{label=$label;role=$c.ControlType.ProgrammaticName;uiaPid=$c.ProcessId;runtimeId=@($e.GetRuntimeId());offscreen=$c.IsOffscreen;enabled=$c.IsEnabled;bounds=@($b.Left,$b.Top,$b.Right,$b.Bottom)}}}catch [Windows.Automation.ElementNotAvailableException]{continue}
+  }
+ }
+ ConvertTo-Json -InputObject @($rows) -Depth 6|Set-Content -LiteralPath (Join-Path $out 'theme-destination-candidates.json') -Encoding utf8NoBOM
+ Capture preview-appearance
 }
 function Capture([string]$name){$bounds=[Windows.Forms.SystemInformation]::VirtualScreen;$bitmap=New-Object Drawing.Bitmap $bounds.Width,$bounds.Height;$graphics=[Drawing.Graphics]::FromImage($bitmap);try{$graphics.CopyFromScreen($bounds.X,$bounds.Y,0,0,$bitmap.Size);$bitmap.Save((Join-Path $out "$name.png"),[Drawing.Imaging.ImageFormat]::Png)}finally{$graphics.Dispose();$bitmap.Dispose()}}
 function Registry-Record([string]$prefix,[string]$name,[string]$version){
@@ -300,7 +313,12 @@ try {
  $app=$pp;$binary=$pbin;Prepare-VisibleFrame
  Fixture-Profile 'snapshot' @('both-running','light');Capture preview-initial
  $null=Actual-Window $pp $pbin 'GitEverything Refactor Preview' $true;[Windows.Forms.SendKeys]::SendWait('^,')
- $appearance=Click-Exact $pp Appearance;$null=Find-VisibleExact 'Color scheme';Capture preview-appearance;$dark=Click-Exact $pp Dark
+ $appearance=Click-Exact $pp Appearance
+ # Positive destination is the exact actual visible Dark button (the
+ # action under test), not an ambiguous noninteractive heading. Retain
+ # independent actual Color scheme candidate evidence even on failure.
+ try{$null=Find-VisibleExact 'Dark' @('ControlType.Button')}finally{Observe-ThemeDestination}
+ $dark=Click-Exact $pp Dark
  Fixture-Profile 'wait-theme';Fixture-Profile 'snapshot' @('preview-theme','dark');Capture preview-dark
  @{appearance=$appearance;dark=$dark;stablePid=$sp.Id;previewPid=$pp.Id;stableHwnd=$sw.ToInt64();previewHwnd=$pw.ToInt64()}|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'actual-window-theme.json') -Encoding utf8NoBOM
  Close-Exact $pp $pbin;$pp=$null
