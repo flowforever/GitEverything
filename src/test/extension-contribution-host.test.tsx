@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -20,6 +21,14 @@ import {
   deriveContributions,
 } from "@/features/extensions/registry";
 import { ReviewQuickRun } from "@/features/pulls/ReviewQuickRun";
+import { streamAi } from "@/lib/ai/stream";
+import {
+  REVIEW_HABITS_OPT_IN_KEY,
+  type ReviewFocus,
+  SAVED_REVIEW_PROMPTS_KEY,
+} from "@/lib/pulls/review-workbench";
+
+vi.mock("@/lib/ai/stream", () => ({ streamAi: vi.fn() }));
 
 const { listExtensions, listen, isTauri } = vi.hoisted(() => ({
   listExtensions: vi.fn(),
@@ -329,4 +338,153 @@ describe("declarative extension host", () => {
       screen.getByRole("button", { name: "Run prompt" }),
     ).not.toHaveAttribute("aria-disabled", "true");
   });
+});
+
+describe("host declarative review profile parity", () => {
+  function view(
+    client: QueryClient,
+    onRun: (focus: ReviewFocus) => void,
+    context = ctx,
+    agent = "codex",
+  ) {
+    return (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <ReviewQuickRun
+            context={context}
+            agent={agent}
+            ready
+            busy={false}
+            onRun={onRun}
+            prRef="4"
+            advanced={false}
+            onAdvanced={() => undefined}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
+  function newClient() {
+    return new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+  }
+  it("legacy built-in MR suggestion remains byte-identical and explicit even when extension loading fails", async () => {
+    listExtensions.mockRejectedValue(new Error("registry unavailable"));
+    const onRun = vi.fn();
+    render(
+      view(newClient(), onRun, { ...ctx, title: "permission test cache" }),
+    );
+    const expected =
+      "Review this MR for correctness, edge cases, regressions and missing tests. Check changed behavior against the stated intent. Report concrete findings with evidence and exact file and line. Pay extra attention to authentication and authorization boundaries.";
+    expect(screen.getByText(expected)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "From this MR" }));
+    expect(onRun).not.toHaveBeenCalled();
+    expect(streamAi).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Use profile" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+    expect(onRun).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      name: "MR review",
+      text: expected,
+    });
+    expect(localStorage.getItem(SAVED_REVIEW_PROMPTS_KEY)).toBeNull();
+  });
+
+  it("legacy saved profile requires explicit opt-in, preserves recency and feedback, and never runs when selected", async () => {
+    listExtensions.mockResolvedValue(registry([plugin], false));
+    const stored = JSON.stringify([
+      { id: "old", name: "Old", text: "Old checklist", usedAt: 1 },
+      { id: "recent", name: "Recent", text: "Recent checklist", usedAt: 5 },
+    ]);
+    localStorage.setItem(SAVED_REVIEW_PROMPTS_KEY, stored);
+    localStorage.setItem(
+      "giteverything.review-feedback",
+      JSON.stringify({
+        acceptedDraft: 1,
+        dismissedFinding: 2,
+        editedPrompt: 0,
+      }),
+    );
+    const onRun = vi.fn();
+    render(view(newClient(), onRun));
+    const habits = screen.getByRole("button", {
+      name: "From my saved prompts",
+    });
+    expect(habits).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(habits);
+    expect(screen.queryByText(/Recent checklist\nPrioritize/)).toBeNull();
+    expect(localStorage.getItem(REVIEW_HABITS_OPT_IN_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review habits" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enable personal suggestions" }),
+    );
+    expect(localStorage.getItem(REVIEW_HABITS_OPT_IN_KEY)).toBe("true");
+    fireEvent.click(habits);
+    const expected =
+      "Recent checklist\nPrioritize concrete evidence and reduce false positives; state uncertainty when verification is incomplete.";
+    expect(
+      screen.getByText(
+        (text) => text.replace(/\s+/g, " ") === expected.replace(/\s+/g, " "),
+      ),
+    ).toBeVisible();
+    expect(onRun).not.toHaveBeenCalled();
+    expect(streamAi).not.toHaveBeenCalled();
+    expect(localStorage.getItem(SAVED_REVIEW_PROMPTS_KEY)).toBe(stored);
+    fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+    expect(onRun).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      name: "My review checklist",
+      text: expected,
+    });
+  });
+
+  it.each(["comparison", "provider"] as const)(
+    "refuses delayed external profile validation after exact %s changes in a retained component",
+    async (change) => {
+      listExtensions.mockResolvedValueOnce(registry([plugin]));
+      const onRun = vi.fn();
+      const client = newClient();
+      const { rerender } = render(view(client, onRun));
+      await screen.findByText("Fixture focus");
+      fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+      let complete!: (state: ExtensionState) => void;
+      listExtensions.mockImplementationOnce(
+        () =>
+          new Promise<ExtensionState>((resolve) => {
+            complete = resolve;
+          }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+      await waitFor(() =>
+        expect(listExtensions.mock.calls.length).toBeGreaterThan(1),
+      );
+      rerender(
+        view(
+          client,
+          onRun,
+          change === "comparison"
+            ? {
+                ...ctx,
+                headSha: "b".repeat(40),
+                comparisonKey: "other-comparison",
+              }
+            : ctx,
+          change === "provider" ? "another-provider" : "codex",
+        ),
+      );
+      await act(async () => complete(registry([plugin])));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Run prompt" }),
+        ).toHaveAttribute("aria-disabled", "true"),
+      );
+      expect(onRun).not.toHaveBeenCalled();
+      expect(streamAi).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "From this MR" }));
+      fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+      expect(onRun).toHaveBeenCalledTimes(1);
+      expect(onRun.mock.calls[0]?.[0]).not.toHaveProperty("extension");
+    },
+  );
 });

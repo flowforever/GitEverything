@@ -415,17 +415,21 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #117 parent and closed native passive session, worker provenance, Windows fixture correction
+        name: Attest exact #118 parent, fixture-only repair, locked worker staging and built-in Review adapter
         shell: bash
         run: |
           set -euo pipefail
-          parent=98571fd87677a6036e1f446bba06f27fb2e265a4
-          tree=30943411ddcd47170a025f2ca2f48fc3073e85bd
+          parent=64daafcea869fa9ecc754959e976917400450a52
+          tree=72ccc34568a3176ead1e380a85d08270f74049b4
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/git_identity.rs src-tauri/src/extensions/broker/git_read.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/native_run.rs src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/broker/worker-provenance.md src-tauri/src/extensions/broker/worker_provenance.rs src-tauri/src/extensions/registry.rs)"
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml plugin-host/Cargo.lock plugin-host/ci/preview-worker-package.md plugin-host/ci/preview_worker_package.py plugin-host/ci/preview_worker_package.test.py src-tauri/src/extensions/broker/passive_session.rs src/features/extensions/review-profile-adapter.md src/features/extensions/review-profile-adapter.ts src/features/pulls/ReviewQuickRun.tsx src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts)"
+          test "$(git rev-parse HEAD:plugin-host/Cargo.lock)" = 06c2438ee7bcc93113f748c35fe85d0688d48724
           test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
+          test "$(git rev-parse HEAD:plugin-host/ci/preview-worker-package.md)" = 26b71a4b6655fcbf752b5bf71abe1cf7dd651e55
+          test "$(git rev-parse HEAD:plugin-host/ci/preview_worker_package.py)" = 5fe8ff8070c9c618d6aeca07744a9c97b071347a
+          test "$(git rev-parse HEAD:plugin-host/ci/preview_worker_package.test.py)" = ef3437cff6c4b16476db076312e29b7adecb4dcb
           test "$(git rev-parse HEAD:plugin-host/tests/fixtures/echo.wat)" = 0dd8fadcccb417cc90318fe5b0bdd1d1638ceab9
           test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
           test "$(git rev-parse HEAD:src-tauri/Cargo.lock)" = 430fdd83159ea46a392586d8dc3e7900ea2e3b9e
@@ -437,7 +441,7 @@ jobs:
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e25079da98495ad803c3a22857c356b9301886f6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 564a5b7a66df14a0d9c0948c19600cffd745bb1e
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 34022506fba72c26dd14d1a8eb74939864688904
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = 2ab0ee82c7390b636722c16aa07c698a3f783f05
           test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
@@ -448,6 +452,9 @@ jobs:
           test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
           test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = 8d717bf9781c595a2422fd64d78c055e0b03f798
           test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
+          test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.md)" = cf2ce4dc4368775b15cabaf5f504cc768e9eca7d
+          test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.ts)" = 6956000d5064f37b96fc2469203a9af4cc6c0619
+          test "$(git rev-parse HEAD:src/features/pulls/ReviewQuickRun.tsx)" = 9586c26b0f218b1cc40ff5bd2c49671b8261c4fe
           test "$(git rev-parse HEAD:src/lib/ai/agent.ts)" = dc7e4f75f60503f5e4dffeb6d79a0b85978e1fb9
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-native-route.ts)" = 941f14ec5b42a134ba76a17d590b300b8dab10f6
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.md)" = f17b1780cdc4c319703984fc35d107b232dc188f
@@ -456,17 +463,19 @@ jobs:
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-provider-mapping.ts)" = 7516571a4041f2e1038c4aeea9deabeedcf0e189
           test "$(git rev-parse HEAD:src/test/agent-harness-native-route.test.ts)" = 9938ef46048cbeb3a4cbf0474202aad639472e99
           test "$(git rev-parse HEAD:src/test/agent-harness-passive-adapter.test.ts)" = c7a0ca3a37ec67097d75d7e44279112badc1c814
+          test "$(git rev-parse HEAD:src/test/extension-contribution-host.test.tsx)" = 1ae26963285d5e7a59826fa9ba40c45fa801922b
           test "$(git rev-parse HEAD:src/test/extensions-settings.test.tsx)" = 0a07cda9f76a430cb81608440711e730016fe4bc
+          test "$(git rev-parse HEAD:src/test/review-profile-adapter.test.ts)" = 47c04bec2ab146e38a32689dfb8638df77e0bfd3
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Closed native passive session and worker provenance compile candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped plugin test candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-  # Exact #117 frontend64/64 independently verified. No frontend source,
-  # lock or test changed in this child. Preserve its proof without rerunning
-  # an unchanged synthetic UI/TS job. Recompile only the modified native lib.
+  # Retain independent prior frontend64 and worker cross-platform compiler
+  # evidence. This child changes only the passive fixture (native), the
+  # reviewed worker lock and staging helpers (not invoked), and Review UI
+  # adapter. Test these targeted changes in parallel; no app or worker build.
   plugin-platform-forward-frontend:
-    if: ${{ false }} # exact unchanged frontend proof retained from #117
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -492,20 +501,28 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Actual passive provider projection, immutable Harness/control denial and UI/Session regressions (synthetic native boundary)
+      - name: Actual built-in and external Review adapter, explicit run and original Review regressions
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-harness-native-route.test.ts src/test/agent-harness-preview.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/agent-session-resume.test.ts src/test/agent-session-permissions.test.ts src/test/agent-session-mcp.test.ts src/test/extensions-settings.test.tsx 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +7 passed \(7\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +64 passed \(64\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/review-profile-adapter.test.ts src/test/extension-contribution-host.test.tsx src/test/review-quick-run.test.tsx src/test/review-workbench.test.ts src/test/ai-review-refusal.test.ts src/test/ai-review-store-refusal.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +6 passed \(6\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +36 passed \(36\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+      - name: Trusted lock identity and preview worker metadata helper tests (no build or launch)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(sha256sum plugin-host/Cargo.lock | cut -d' ' -f1)" = 00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e
+          python3 -B plugin-host/ci/preview_worker_package.test.py 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
+          grep -E '^Ran 5 tests in ' "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
+          grep -Fx 'OK' "$RUNNER_TEMP/plugin-forward-frontend-proof/worker-metadata.log"
       - name: Application and test TypeScript checks, lint and existing source guards
         shell: bash
         run: |
           set -euo pipefail
           pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false
           pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-          pnpm exec biome check src/lib/ai/agent.ts src/lib/extensions/agent-harness-native-route.ts src/test/agent-harness-native-route.test.ts src/features/extensions/ExtensionsSection.tsx src/test/extensions-settings.test.tsx src/lib/extensions/agent-harness-passive-adapter.ts src/lib/extensions/agent-harness-provider-mapping.ts src/test/agent-harness-passive-adapter.test.ts
+          pnpm exec biome check src/features/extensions/review-profile-adapter.ts src/features/pulls/ReviewQuickRun.tsx src/test/review-profile-adapter.test.ts src/test/extension-contribution-host.test.tsx
           node scripts/check-rust-invariants.mjs
           node scripts/check-banned-patterns.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -653,10 +670,10 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: native held registry/session fixture lease and passive event sequence, synthetic worker file identity/hash/format (never launch), exact clone replacement, no app bundle, GUI or provider execution.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior exact #117 public98571fd/tree30943411 frontend64/64 independently raw verified (artifact17990728365 SHA5443a4b17f24d6911005b2599db45342a4d400507304f5abbc0220660249b4fb), unchanged frontend source/test pins; no redundant run. Linux #117 36+1 success; Windows 32/33 fixture rename OS5 non-pass; require fresh actual native results for modified source.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Standalone Wasmtime runtime and lock are unchanged, prior exact compiler fixture successes #96/#101; no repeated host compile. No authenticated signed worker deployment, OS sandbox, real third-party provider, controls or activation.' >> "$GITHUB_STEP_SUMMARY"
-          test "$GATE" = success
-          test "$FRONTEND" = skipped
-          test "$NATIVE" = success
-          echo 'Only native closed provenance/session/fixture tests passed; no product release or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: exact native passive lifecycle fixture repair, worker provenance, actual Review adapter and locked worker metadata helper tests; no app bundle, GUI, runtime or worker launch.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior exact #118 public64daafce/tree72ccc345: native Linux45/49 and Windows42/46; all 8 worker provenance on each and Windows real same-path replacement passed, four passive fixture setup failures only. Require fresh native tests for the corrected test fixture. #117 frontend64/64 unchanged earlier scope kept separate.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Standalone Wasmtime earlier exact native compiler fixture successes #96/#101 reused, checked-in lock exactly prior authenticated resolver digest, no repeated standalone host compile. No authenticated worker deployment, sandbox, third-party provider, controls or activation.' >> "$GITHUB_STEP_SUMMARY"
+          for state in "$GATE" "$FRONTEND" "$NATIVE"; do
+            test "$state" = success
+          done
+          echo 'Only scoped native and Review/metadata tests passed; no product release or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

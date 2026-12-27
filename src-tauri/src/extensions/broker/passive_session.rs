@@ -195,7 +195,7 @@ mod tests{
         fs::write(source.join("manifest.json"),serde_json::json!({
             "schemaVersion":1,"id":ID,"displayName":"Synthetic passive","publisher":"example","version":"1.0.0",
             "engines":{"gitEverything":">=0.14.0 <1.0.0","pluginApi":"^1.0.0"},
-            "runtime":{"kind":"declarative"},"activationEvents":[],"permissions":[],"contributes":{}
+            "runtime":{"kind":"declarative"},"activationEvents":[],"permissions":[],"contributes":{"reviewProfiles":[{"id":"review","title":"Review","prompt":"Read only."}]}
         }).to_string()).unwrap();
         let store=Store::new(root.join("app-data"),"0.14.0".into(),APP.into());
         store.set_dev_mode(true).unwrap();

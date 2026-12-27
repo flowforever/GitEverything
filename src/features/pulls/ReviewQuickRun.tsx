@@ -18,6 +18,11 @@ import {
   type RegisteredReviewProfile,
   useExtensionContributions,
 } from "@/features/extensions/registry";
+import {
+  BUILTIN_REVIEW_PROFILE_IDS,
+  resolveReviewProfileDraft,
+  reviewProfileScope,
+} from "@/features/extensions/review-profile-adapter";
 import { cancelAgentReview } from "@/lib/ai/agent";
 import { streamAi } from "@/lib/ai/stream";
 import type { AiSettings } from "@/lib/ai/types";
@@ -26,7 +31,6 @@ import { readAgentCommands } from "@/lib/git/api";
 import { useT } from "@/lib/i18n/runtime";
 import {
   clearReviewFeedback,
-  feedbackPromptHint,
   REVIEW_HABITS_OPT_IN_KEY,
   type ReviewFocus,
   readReviewFeedback,
@@ -47,23 +51,7 @@ function loadPrompts(): SavedReviewPrompt[] {
   }
 }
 
-export function localReviewSuggestion(
-  title: string,
-  t: (text: string) => string,
-) {
-  const emphasis = /auth|permission|security/i.test(title)
-    ? t(" Pay extra attention to authentication and authorization boundaries.")
-    : /test|coverage/i.test(title)
-      ? t(" Pay extra attention to assertions and missing regression cases.")
-      : /perf|cache|latency/i.test(title)
-        ? t(" Pay extra attention to performance regressions and stale state.")
-        : "";
-  return (
-    t(
-      "Review this MR for correctness, edge cases, regressions and missing tests. Check changed behavior against the stated intent. Report concrete findings with evidence and exact file and line.",
-    ) + emphasis
-  );
-}
+export { localReviewSuggestion } from "@/features/extensions/review-profile-adapter";
 
 export function ReviewQuickRun({
   context,
@@ -94,6 +82,14 @@ export function ReviewQuickRun({
   const extensions = useExtensionContributions();
   const [extensionDraft, setExtensionDraft] =
     useState<RegisteredReviewProfile | null>(null);
+  const extensionDraftScope = useRef<string | null>(null);
+  const profileScope = reviewProfileScope({
+    context,
+    prRef,
+    agent,
+    providerName,
+    promptAi,
+  });
   const [checkingProfile, setCheckingProfile] = useState(false);
   const profileCheck = useRef<symbol | null>(null);
   const [profileError, setProfileError] = useState(false);
@@ -104,9 +100,19 @@ export function ReviewQuickRun({
   function clearExtensionDraft() {
     cancelProfileCheck();
     setExtensionDraft(null);
+    extensionDraftScope.current = null;
     setProfileError(false);
   }
-  // A late registry read may not start a review on a different MR/revision.
+  // The parent normally keys by comparison. Defense in depth: even a
+  // retained component cannot finish an old check after a scope switch.
+  const previousProfileScope = useRef(profileScope);
+  useEffect(() => {
+    if (previousProfileScope.current !== profileScope) {
+      previousProfileScope.current = profileScope;
+      profileCheck.current = null;
+      setCheckingProfile(false);
+    }
+  }, [profileScope]);
   useEffect(
     () => () => {
       profileCheck.current = null;
@@ -217,15 +223,26 @@ export function ReviewQuickRun({
   }
 
   const [skillList, setSkillList] = useState(false);
-  const [suggestion, setSuggestion] = useState(() =>
-    localReviewSuggestion(context.title, t),
+  const [initialProfile] = useState(
+    () =>
+      resolveReviewProfileDraft(
+        {
+          source: "builtin",
+          id: BUILTIN_REVIEW_PROFILE_IDS.mr,
+          title: context.title,
+        },
+        t,
+      )!,
   );
-  const [name, setName] = useState(() => t("MR review"));
+  const [suggestion, setSuggestion] = useState(initialProfile.text);
+  const [name, setName] = useState(initialProfile.name);
   const [editId, setEditId] = useState<string | null>(null);
   const [showEditor, setShowEditor] = useState(true);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const extensionAvailable =
     extensionDraft !== null &&
+    profileScope !== null &&
+    extensionDraftScope.current === profileScope &&
     extensions.reviews.some(
       (entry) =>
         contributionKey(entry.identity) ===
@@ -233,6 +250,7 @@ export function ReviewQuickRun({
     );
   const latestProfileInput = useRef({
     extensionDraft,
+    profileScope,
     suggestion,
     name,
     ready,
@@ -242,6 +260,7 @@ export function ReviewQuickRun({
   });
   latestProfileInput.current = {
     extensionDraft,
+    profileScope,
     suggestion,
     name,
     ready,
@@ -251,12 +270,7 @@ export function ReviewQuickRun({
   };
 
   function loadExtensionProfile(entry: RegisteredReviewProfile) {
-    if (
-      profileCheck.current ||
-      generatingPrompt ||
-      entry.profile.prompt.length > 4000
-    )
-      return;
+    if (profileCheck.current || generatingPrompt || !profileScope) return;
     if (
       !extensions.reviews.some(
         (profile) =>
@@ -264,11 +278,17 @@ export function ReviewQuickRun({
       )
     )
       return;
+    const draft = resolveReviewProfileDraft(
+      { source: "extension", profile: entry },
+      t,
+    );
+    if (!draft || draft.source !== "extension") return;
     clearExtensionDraft();
-    setExtensionDraft(entry);
+    extensionDraftScope.current = profileScope;
+    setExtensionDraft(draft.profile);
     setEditId(null);
-    setName(entry.profile.title);
-    setSuggestion(entry.profile.prompt);
+    setName(draft.name);
+    setSuggestion(draft.text);
     setEditingPrompt(true);
     setShowEditor(true);
   }
@@ -285,6 +305,7 @@ export function ReviewQuickRun({
     )
       return;
     const entry = extensionDraft;
+    const scope = profileScope;
     const draft = { name, text: suggestion };
     const token = Symbol();
     profileCheck.current = token;
@@ -305,6 +326,9 @@ export function ReviewQuickRun({
       const latest = latestProfileInput.current;
       if (
         !fresh ||
+        !scope ||
+        latest.profileScope !== scope ||
+        extensionDraftScope.current !== scope ||
         !latest.extensionDraft ||
         contributionKey(latest.extensionDraft.identity) !==
           contributionKey(entry.identity) ||
@@ -418,21 +442,31 @@ export function ReviewQuickRun({
     }
   }
   function chooseSuggestion(source: "mr" | "habits") {
+    // Resolve only the actively requested local profile. The habit profile is
+    // still opt-in and does not load feedback when the user has not opted in.
+    if (source === "habits" && (!useHabits || !saved.length)) return;
+    const draft = resolveReviewProfileDraft(
+      source === "mr"
+        ? {
+            source: "builtin",
+            id: BUILTIN_REVIEW_PROFILE_IDS.mr,
+            title: context.title,
+          }
+        : {
+            source: "builtin",
+            id: BUILTIN_REVIEW_PROFILE_IDS.habits,
+            optedIn: useHabits,
+            saved,
+            feedback: readReviewFeedback(),
+          },
+      t,
+    );
+    if (!draft || draft.source !== "builtin") return;
     clearExtensionDraft();
     recordDiagnostic("review_prompt_suggested");
     setEditId(null);
-    setName(source === "mr" ? t("MR review") : t("My review checklist"));
-    // Local, deterministic suggestions. No author prose is elevated into instructions,
-    // and no review history is uploaded to generate a suggestion.
-    setSuggestion(
-      source === "mr"
-        ? localReviewSuggestion(context.title, t)
-        : ([...saved].sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0))[0]
-            ?.text ?? "") +
-            (useHabits && feedbackPromptHint(readReviewFeedback())
-              ? "\n" + t(feedbackPromptHint(readReviewFeedback()))
-              : ""),
-    );
+    setName(draft.name);
+    setSuggestion(draft.text);
     setEditingPrompt(false);
     setShowEditor(true);
   }
@@ -617,6 +651,7 @@ export function ReviewQuickRun({
                   busy ||
                   generatingPrompt ||
                   checkingProfile ||
+                  !profileScope ||
                   entry.profile.prompt.length > 4000
                 }
                 reason={
