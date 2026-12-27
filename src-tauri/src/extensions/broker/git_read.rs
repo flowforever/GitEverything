@@ -398,6 +398,68 @@ mod tests{
         assert_eq!(fs::read(linked.join("src/a.txt")).unwrap(),b"dirty local unstaged\n");
         assert_eq!(git(&linked,&["rev-parse","HEAD"]).await,base);
     }
+    // Windows may deny a directory rename while its nested directory handle
+    // is open even with FILE_SHARE_DELETE. Do not change production holding.
+    // Only the observed access/sharing denial qualifies and the caller proves
+    // unchanged live identity and successful rename after releasing it.
+    #[cfg(windows)]
+    fn rename_while_held(source:&Path,destination:&Path)->bool{
+        assert!(source.is_dir()&&!destination.exists());
+        match fs::rename(source,destination){
+            Ok(())=>true,
+            Err(e) if matches!(e.raw_os_error(),Some(5|32))&&source.is_dir()&&!destination.exists()=>{
+                eprintln!("fixture Windows live rename denied: {:?}",e.raw_os_error());false
+            },
+            Err(e)=>panic!("unexpected fixture rename failure: {e:?}")
+        }
+    }
+    #[cfg(not(windows))]
+    fn rename_while_held(source:&Path,destination:&Path)->bool{fs::rename(source,destination).unwrap();true}
+    async fn assert_original_checkout_objects(repo:&Path,head:&str){
+        assert_eq!(git(repo,&["rev-parse","HEAD"]).await,head);
+        assert_eq!(git(repo,&["show","HEAD:approved.txt"]).await,"identical approved bytes");
+    }
+    #[cfg(windows)]
+    fn copy_fixture_directory(source:&Path,destination:&Path){
+        assert!(source.is_dir()&&!destination.exists());fs::create_dir(destination).unwrap();
+        for child in fs::read_dir(source).unwrap(){
+            let child=child.unwrap();let kind=child.file_type().unwrap();let target=destination.join(child.file_name());
+            if kind.is_dir(){copy_fixture_directory(&child.path(),&target);}
+            else{assert!(kind.is_file(),"synthetic Git metadata contains nonregular entry");fs::copy(child.path(),target).unwrap();}
+        }
+    }
+    // A real full broker StaleContext rejection MUST still run on Windows.
+    // These two held directories are disjoint, with no held nested directory.
+    #[cfg(windows)]
+    async fn assert_linked_checkout_and_common_replacements(broker:&Broker,instance:InstanceId,
+        root:&Path,repo:&Path,head:&str,paths:&[String]){
+        let linked=root.join("linked-broker-fixture");let substitute=root.join("linked-substitute");let common=repo.join(".git");
+        git(repo,&["worktree","add","--detach","../linked-broker-fixture",head]).await;
+        assert_original_checkout_objects(&linked,head).await;
+        fs::create_dir(&substitute).unwrap();
+        fs::copy(linked.join(".git"),substitute.join(".git")).unwrap();
+        fs::copy(linked.join("approved.txt"),substitute.join("approved.txt")).unwrap();
+        let lease=HostGitReadContext::open(broker,&linked,&common,head,head,3,paths,true).await.unwrap();
+        let good=ticket(broker,instance,lease.id(),Capability::SnapshotRead,"linked-initial");
+        lease.snapshot(instance,&good,"approved.txt",Side::Head,|p|{let v:Value=serde_json::from_slice(&p.value).unwrap();assert_eq!(v["revision"],head);Ok(())}).await.unwrap();
+        fs::rename(&linked,root.join("linked-moved")).unwrap();fs::rename(&substitute,&linked).unwrap();
+        assert_original_checkout_objects(&linked,head).await;
+        assert_eq!(path_reply(git(&linked,&["rev-parse","--show-toplevel"]).await.into_bytes()).unwrap(),linked);
+        assert_eq!(path_reply(git(&linked,&["rev-parse","--path-format=absolute","--git-common-dir"]).await.into_bytes()).unwrap(),common);
+        let stale_ticket=ticket(broker,instance,lease.id(),Capability::SnapshotRead,"linked-replacement");
+        assert_eq!(lease.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced linked checkout published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        drop(lease);
+        // Exact copied gitdir/commondir records and objects, different actual
+        // common-dir identity at the original path. A replacement is mandatory.
+        let common_substitute=root.join("linked-common-substitute");
+        copy_fixture_directory(&common,&common_substitute);
+        let lease=HostGitReadContext::open(broker,&linked,&common,head,head,4,paths,true).await.unwrap();
+        fs::rename(&common,root.join("linked-common-moved")).unwrap();fs::rename(&common_substitute,&common).unwrap();
+        assert_original_checkout_objects(&linked,head).await;
+        assert_eq!(path_reply(git(&linked,&["rev-parse","--path-format=absolute","--git-common-dir"]).await.into_bytes()).unwrap(),common);
+        let stale_ticket=ticket(broker,instance,lease.id(),Capability::SnapshotRead,"linked-common-replacement");
+        assert_eq!(lease.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced linked common dir published")).await.unwrap_err().code,ErrorCode::StaleContext);
+    }
     #[tokio::test]
     async fn same_objects_same_path_replacement_of_checkout_or_common_dir_is_refused(){
         let tmp=tempfile::tempdir().unwrap();let root=fs::canonicalize(tmp.path()).unwrap();
@@ -426,8 +488,13 @@ mod tests{
         first.snapshot(instance,&good,"approved.txt",Side::Head,|p|{
             let v:Value=serde_json::from_slice(&p.value).unwrap();assert_eq!(v["revision"],head);Ok(())
         }).await.unwrap();
-        fs::rename(&repo,root.join("moved-original")).unwrap();
-        fs::rename(root.join("replacement"),&repo).unwrap();
+        let moved=root.join("moved-original");let checkout_replaced=rename_while_held(&repo,&moved);
+        if checkout_replaced{fs::rename(root.join("replacement"),&repo).unwrap();}else{
+            first.dirs.verify().unwrap();assert_original_checkout_objects(&repo,&head).await;
+            assert_original_checkout_objects(&root.join("replacement"),&head).await;
+            let still=ticket(&broker,instance,first.id(),Capability::SnapshotRead,"checkout-os-denial");
+            first.snapshot(instance,&still,"approved.txt",Side::Head,|p|{let v:Value=serde_json::from_slice(&p.value).unwrap();assert_eq!(v["revision"],head);Ok(())}).await.unwrap();
+        }
         // The old path, top-level, common-dir and Git object IDs really are
         // indistinguishable by the previous path+hash-only checks.
         assert_eq!(git(&repo,&["rev-parse","HEAD"]).await,head);
@@ -435,16 +502,36 @@ mod tests{
         let top=path_reply(git(&repo,&["rev-parse","--show-toplevel"]).await.into_bytes()).unwrap();
         let common=path_reply(git(&repo,&["rev-parse","--path-format=absolute","--git-common-dir"]).await.into_bytes()).unwrap();
         assert_eq!(top,repo);assert_eq!(common,repo.join(".git"));
-        let stale_ticket=ticket(&broker,instance,first.id(),Capability::SnapshotRead,"checkout-replacement");
-        assert_eq!(first.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced checkout published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        if checkout_replaced{
+            let stale_ticket=ticket(&broker,instance,first.id(),Capability::SnapshotRead,"checkout-replacement");
+            assert_eq!(first.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced checkout published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        }
         drop(first);
+        if !checkout_replaced{
+            fs::rename(&repo,&moved).unwrap();fs::rename(root.join("replacement"),&repo).unwrap();
+            assert_original_checkout_objects(&repo,&head).await;
+        }
         let second=HostGitReadContext::open(&broker,&repo,&repo.join(".git"),&head,&head,2,&paths,true).await.unwrap();
-        fs::rename(repo.join(".git"),root.join("moved-common")).unwrap();
-        fs::rename(root.join("metadata-only").join(".git"),repo.join(".git")).unwrap();
+        let common=repo.join(".git");let moved_common=root.join("moved-common");let common_replaced=rename_while_held(&common,&moved_common);
+        if common_replaced{fs::rename(root.join("metadata-only").join(".git"),&common).unwrap();}else{
+            second.dirs.verify().unwrap();assert_original_checkout_objects(&repo,&head).await;
+            assert_original_checkout_objects(&root.join("metadata-only"),&head).await;
+            let still=ticket(&broker,instance,second.id(),Capability::SnapshotRead,"common-os-denial");
+            second.snapshot(instance,&still,"approved.txt",Side::Head,|p|{let v:Value=serde_json::from_slice(&p.value).unwrap();assert_eq!(v["revision"],head);Ok(())}).await.unwrap();
+        }
         assert_eq!(git(&repo,&["rev-parse","HEAD"]).await,head);
         assert_eq!(git(&repo,&["show","HEAD:approved.txt"]).await,"identical approved bytes");
-        let stale_ticket=ticket(&broker,instance,second.id(),Capability::SnapshotRead,"common-replacement");
-        assert_eq!(second.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced common dir published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        if common_replaced{
+            let stale_ticket=ticket(&broker,instance,second.id(),Capability::SnapshotRead,"common-replacement");
+            assert_eq!(second.snapshot(instance,&stale_ticket,"approved.txt",Side::Head,|_|panic!("replaced common dir published")).await.unwrap_err().code,ErrorCode::StaleContext);
+        }
+        drop(second);
+        if !common_replaced{
+            fs::rename(&common,&moved_common).unwrap();fs::rename(root.join("metadata-only").join(".git"),&common).unwrap();
+            assert_original_checkout_objects(&repo,&head).await;
+        }
+        #[cfg(windows)]
+        assert_linked_checkout_and_common_replacements(&broker,instance,&root,&repo,&head,&paths).await;
     }
 
     #[tokio::test]

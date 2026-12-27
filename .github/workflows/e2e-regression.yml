@@ -415,55 +415,58 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #115 parent and reviewed passive identity foundations
+        name: Attest exact #117 parent and closed native passive session, worker provenance, Windows fixture correction
         shell: bash
         run: |
           set -euo pipefail
-          parent=19cf733c210f7834f775642bad4c4e3c337332f2
-          tree=c12b0a016a566d44db27e84a2fe591602cff0188
+          parent=98571fd87677a6036e1f446bba06f27fb2e265a4
+          tree=30943411ddcd47170a025f2ca2f48fc3073e85bd
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/Cargo.toml src-tauri/src/extensions/broker/git-read.md src-tauri/src/extensions/broker/git_identity.rs src-tauri/src/extensions/broker/git_read.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/package.rs src-tauri/src/git/runner.rs src/lib/extensions/agent-harness-passive-adapter.md src/lib/extensions/agent-harness-passive-adapter.ts src/lib/extensions/agent-harness-provider-mapping.ts src/test/agent-harness-passive-adapter.test.ts)"
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/git_identity.rs src-tauri/src/extensions/broker/git_read.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/native_run.rs src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/broker/worker-provenance.md src-tauri/src/extensions/broker/worker_provenance.rs src-tauri/src/extensions/registry.rs)"
+          test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
+          test "$(git rev-parse HEAD:plugin-host/tests/fixtures/echo.wat)" = 0dd8fadcccb417cc90318fe5b0bdd1d1638ceab9
+          test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
+          test "$(git rev-parse HEAD:src-tauri/Cargo.lock)" = 430fdd83159ea46a392586d8dc3e7900ea2e3b9e
           test "$(git rev-parse HEAD:src-tauri/Cargo.toml)" = 6a57eca0f6b29f14631c60c7a6aa1fd1ba677fa6
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git-read.md)" = 33f45fcdca809d465c3357ea07a95daebca9ba55
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_identity.rs)" = 84c3e39d601e50997cc5004910beaf4cfda2c515
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 1722231837ffa821e629a068162e1d0e9df06d24
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = c6d89460ce95a2cc1b290a9b577bdadf5c926167
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
-          test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.md)" = f17b1780cdc4c319703984fc35d107b232dc188f
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.ts)" = 371c9d8a0c72dc7077857b6e99ff301723323c32
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-provider-mapping.ts)" = 7516571a4041f2e1038c4aeea9deabeedcf0e189
-          test "$(git rev-parse HEAD:src/test/agent-harness-passive-adapter.test.ts)" = c7a0ca3a37ec67097d75d7e44279112badc1c814
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_identity.rs)" = 3978f0b6ae2b32dde9fa6eba11de91406f213c1d
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 55687a60227b91f37e7d712896d46662629fc5d5
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = 7739fdff75711f95a9e4e4063840f1a00b7f1753
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 71cf66c3f065fbd36f4942de3c2abed0e415df33
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e25079da98495ad803c3a22857c356b9301886f6
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 564a5b7a66df14a0d9c0948c19600cffd745bb1e
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = 2ab0ee82c7390b636722c16aa07c698a3f783f05
           test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = e16ca441ceeb58d1f9d3b272dc07ddfa7e84d935
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = c70591ba3861f3cbb0dfea636738e08372c56edc
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker-readiness.md)" = 49ae2ca028ddb2285e047f39d53a6ab538445f1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker_readiness.rs)" = 3c44bf01ce6535e452ef34d6966da8a7dc076330
+          test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
+          test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = 8d717bf9781c595a2422fd64d78c055e0b03f798
+          test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
           test "$(git rev-parse HEAD:src/lib/ai/agent.ts)" = dc7e4f75f60503f5e4dffeb6d79a0b85978e1fb9
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-native-route.ts)" = 941f14ec5b42a134ba76a17d590b300b8dab10f6
+          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.md)" = f17b1780cdc4c319703984fc35d107b232dc188f
+          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.ts)" = 371c9d8a0c72dc7077857b6e99ff301723323c32
           test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-preview.md)" = ac04b5ed5cb6f0f87dda85d5237f18f0e0d62cda
+          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-provider-mapping.ts)" = 7516571a4041f2e1038c4aeea9deabeedcf0e189
           test "$(git rev-parse HEAD:src/test/agent-harness-native-route.test.ts)" = 9938ef46048cbeb3a4cbf0474202aad639472e99
-          test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
+          test "$(git rev-parse HEAD:src/test/agent-harness-passive-adapter.test.ts)" = c7a0ca3a37ec67097d75d7e44279112badc1c814
           test "$(git rev-parse HEAD:src/test/extensions-settings.test.tsx)" = 0a07cda9f76a430cb81608440711e730016fe4bc
-          test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
-          test "$(git rev-parse HEAD:plugin-host/tests/fixtures/echo.wat)" = 0dd8fadcccb417cc90318fe5b0bdd1d1638ceab9
-          test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = 8d717bf9781c595a2422fd64d78c055e0b03f798
-          test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
-          test "$(git rev-parse HEAD:src-tauri/Cargo.lock)" = 430fdd83159ea46a392586d8dc3e7900ea2e3b9e
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped private Git identity and passive provider projection compile candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Closed native passive session and worker provenance compile candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-  # Exact #115 closed runtime foundations passed all 3 native platforms
-  # and scoped frontend. This candidate changes only the private Git broker
-  # stable directory handle checks and offline provider projection, with
-  # no executable activation, provider operations, new IPC or app package.
-  # Standalone Wasmtime runtime/tests/lock are unchanged, no rerun.
+  # Exact #117 frontend64/64 independently verified. No frontend source,
+  # lock or test changed in this child. Preserve its proof without rerunning
+  # an unchanged synthetic UI/TS job. Recompile only the modified native lib.
   plugin-platform-forward-frontend:
+    if: ${{ false }} # exact unchanged frontend proof retained from #117
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -521,13 +524,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 36
+            expected: 49
           - os: windows-2025
             platform: windows
-            expected: 33
+            expected: 46
           - os: macos-26-intel
             platform: macos-intel
-            expected: 36
+            expected: 49
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -568,7 +571,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker Git identity, readiness and generation contracts + separate cold resolver
+      - name: Cargo locked native broker, passive lifecycle and worker provenance + separate cold resolver
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -602,6 +605,23 @@ jobs:
           else
             grep -Fx 'test extensions::broker::git_identity::tests::redirected_ancestor_is_refused_even_if_final_dir_and_original_id_match ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           fi
+          grep -Fx 'test extensions::broker::native_run::tests::passive_generation_grants_no_native_control_and_never_crosses_provider ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::passive_session::tests::passive_fixture_exact_install_consent_scope_sequence_and_terminal ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::passive_session::tests::passive_registry_replacement_revokes_even_identical_digest_and_reenable ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::passive_session::tests::passive_fixture_expiry_aggregate_budget_and_app_update_are_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::passive_session::tests::passive_foreign_identity_bounds_and_concurrent_terminal_isolation ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::production_provenance_always_denied_without_authenticated_platform_deployment ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::synthetic_exact_metadata_header_digest_path_and_retained_file_verify_without_execution ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::manifest_digest_and_all_version_identity_protocol_target_bindings_fail_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::metadata_cannot_select_traversal_absolute_paths_or_another_worker_or_wrong_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::actual_header_arch_and_platform_cannot_be_overridden_by_matching_synthetic_hash ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::retained_file_identity_rejects_same_path_same_bytes_replacement ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::worker_provenance::tests::retained_file_recheck_rejects_in_place_mutation_and_hardlinks ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          if [ "$EXPECTED_PLATFORM" = windows ]; then
+            grep -Fx 'test extensions::broker::worker_provenance::tests::reparse_attribute_policy_refuses_even_regular_looking_file ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          else
+            grep -Fx 'test extensions::broker::worker_provenance::tests::final_symlink_and_redirected_worker_parent_are_denied_even_for_exact_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          fi
           grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
@@ -625,7 +645,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require private Git identity and passive provider compile/test only
+      - name: Require native passive lifecycle and worker provenance compile/test only
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -633,11 +653,10 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: held native directory identity and synthetic clone replacement/cancellation tests, exact separate cold resolver, closed readiness/generation and passive provider fixture projections. No signed application or real provider. No app bundle, native GUI or real provider execution.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior exact #115 public19cf733/tree c12b0a0: Linux32/Windows29/Mac32, all nine readiness/generation markers, frontend59/59; raw source proof separately authenticated. New private broker source requires all three native compiles and fixture checks, no app/provider execution.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Standalone Wasmtime runtime, manifests and tests unchanged: earlier exact sources Linux/Mac #96 8/8 each; Windows #101 8/8. Same previously resolved lock SHA256 00de777ee0837b254962f2c78199648a8751b467a4a98c9dd774e3d992281d2e, no resolution or execution in this run.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Hosted fixed Harness sandbox remains UNAVAILABLE/NON-PASS (prior #88 uid_map preflight), no security-policy change. External agent sessions, arbitrary installed WASM/native execution, user-facing controls and release admission remain separate.' >> "$GITHUB_STEP_SUMMARY"
-          for state in "$GATE" "$FRONTEND" "$NATIVE"; do
-            test "$state" = success
-          done
-          echo 'Only this scoped stable identity broker and passive frontend compile/test execution passed. No pinned process cwd, executable plugin, real provider, native control IPC or release activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: native held registry/session fixture lease and passive event sequence, synthetic worker file identity/hash/format (never launch), exact clone replacement, no app bundle, GUI or provider execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior exact #117 public98571fd/tree30943411 frontend64/64 independently raw verified (artifact17990728365 SHA5443a4b17f24d6911005b2599db45342a4d400507304f5abbc0220660249b4fb), unchanged frontend source/test pins; no redundant run. Linux #117 36+1 success; Windows 32/33 fixture rename OS5 non-pass; require fresh actual native results for modified source.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Standalone Wasmtime runtime and lock are unchanged, prior exact compiler fixture successes #96/#101; no repeated host compile. No authenticated signed worker deployment, OS sandbox, real third-party provider, controls or activation.' >> "$GITHUB_STEP_SUMMARY"
+          test "$GATE" = success
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = success
+          echo 'Only native closed provenance/session/fixture tests passed; no product release or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

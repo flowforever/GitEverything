@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -133,6 +133,47 @@ impl Registry {
     }
 }
 
+#[derive(Debug,PartialEq,Eq)]
+struct RegistryFileId {
+    volume:u64,
+    file:[u8;16],
+}
+fn registry_file_id(file:&File)->Result<RegistryFileId>{
+    let meta=file.metadata().map_err(|_|invalid("Passive registry identity unavailable."))?;
+    if !package::plain_file(&meta){return Err(invalid("Passive registry identity unavailable."));}
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.ino()==0{return Err(invalid("Passive registry identity unavailable."));}
+        let mut id=[0;16];id[..8].copy_from_slice(&meta.ino().to_be_bytes());
+        Ok(RegistryFileId{volume:meta.dev(),file:id})
+    }
+    #[cfg(windows)]
+    {
+        use std::{ffi::c_void,mem::{size_of,MaybeUninit},os::windows::io::AsRawHandle};
+        use windows_sys::Win32::Storage::FileSystem::{FILE_ID_INFO,FileIdInfo,GetFileInformationByHandleEx};
+        let mut info=MaybeUninit::<FILE_ID_INFO>::uninit();
+        // SAFETY: borrowed live regular file handle and exact writable buffer.
+        if unsafe{GetFileInformationByHandleEx(file.as_raw_handle(),FileIdInfo,info.as_mut_ptr().cast::<c_void>(),size_of::<FILE_ID_INFO>() as u32)}==0{
+            return Err(invalid("Passive registry identity unavailable."));
+        }
+        let info=unsafe{info.assume_init()};
+        if info.VolumeSerialNumber==0||info.FileId.Identifier==[0;16]{return Err(invalid("Passive registry identity unavailable."));}
+        Ok(RegistryFileId{volume:info.VolumeSerialNumber,file:info.FileId.Identifier})
+    }
+}
+/// Held old file prevents inode reuse; any atomic registry replacement or
+/// in-place byte change conservatively invalidates passive authority.
+pub(super) struct RegistryStamp{file:File,id:RegistryFileId,digest:[u8;32]}
+impl RegistryStamp{
+    fn new(file:File,digest:[u8;32])->Result<Self>{
+        let id=registry_file_id(&file)?;
+        Ok(Self{file,id,digest})
+    }
+    pub(super) fn matches(&self,fresh:&Self)->bool{
+        self.id==fresh.id&&self.digest==fresh.digest&&registry_file_id(&self.file).is_ok_and(|id|id==self.id)
+    }
+}
 pub struct Store {
     app_data: PathBuf,
     app_version: String,
@@ -169,12 +210,17 @@ impl Store {
             Err(_)=>Err(invalid("Cannot inspect extension storage.")),
         }
     }
-    fn read(&self)->Result<Registry> {
-        if !self.directory(false)? {return Ok(Registry::default());}
+    fn read(&self)->Result<Registry>{
+        Ok(self.read_owned(false)?.map_or_else(Registry::default,|(registry,_,_)|registry))
+    }
+    // Retain the opened verified immutable registry file for a passive
+    // session lease. Normal registry reads immediately drop that handle.
+    fn read_owned(&self,with_identity:bool)->Result<Option<(Registry,File,Option<[u8;32]>)>> {
+        if !self.directory(false)? {return Ok(None);}
         let path=self.path();
         let meta=match fs::symlink_metadata(&path) {
             Ok(m)=>m,
-            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Registry::default()),
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(None),
             Err(_)=>return Err(invalid("Cannot inspect extension registry.")),
         };
         if !package::plain_file(&meta)||meta.len()>MAX_REGISTRY as u64 {
@@ -196,12 +242,36 @@ impl Store {
         // progress; the securely opened, no-follow regular file handle retains
         // whichever complete snapshot it actually acquired.
         let mut bytes=Vec::new();
-        file.take(MAX_REGISTRY as u64+1).read_to_end(&mut bytes)
+        (&file).take(MAX_REGISTRY as u64+1).read_to_end(&mut bytes)
             .map_err(|_|invalid("Cannot read extension registry."))?;
         if bytes.len()>MAX_REGISTRY {return Err(invalid("Extension registry exceeds storage limit."));}
         let registry:Registry=serde_json::from_slice(&bytes).map_err(|_|invalid("Invalid extension registry file."))?;
         registry.validate()?;
-        Ok(registry)
+        // Ordinary preview reads do not compute another whole-file digest.
+        let digest=if with_identity{
+            Some(ring::digest::digest(&ring::digest::SHA256,&bytes).as_ref().try_into()
+                .map_err(|_|invalid("Cannot establish registry identity."))?)
+        }else{None};
+        Ok(Some((registry,file,digest)))
+    }
+    /// Hold the real cross-process store lock across exact snapshot admission
+    /// and bounded synchronous host state update. No callbacks to renderer,
+    /// providers, or untrusted code; caller must not reenter this Store.
+    pub(super) fn with_enabled_passive_snapshot<T>(&self,id:&str,expected_digest:&str,app_version:&str,
+        apply:impl FnOnce(super::broker::PackageIdentity,RegistryStamp,&[manifest::Permission])->Result<T>)->Result<T>{
+        if app_version!=self.app_version||!self.directory(false)?{return Err(invalid("Passive package unavailable."));}
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(invalid("Passive registry is unavailable."));}
+        let (registry,file,digest)=self.read_owned(true)?.ok_or_else(||invalid("Passive package unavailable."))?;
+        let installed=&registry.packages[registry.find(id)?];
+        let m=installed.snapshot.validate()?;
+        manifest::compatible(&m,&self.compatibility_version)?;
+        if !registry.developer_mode||installed.enabled_for_app_version.as_deref()!=Some(self.app_version.as_str())||
+            installed.snapshot.digest!=expected_digest{return Err(invalid("Passive package unavailable."));}
+        let package=super::broker::PackageIdentity::verified(m.id,m.publisher,m.version,installed.snapshot.digest.clone())
+            .map_err(|_|invalid("Passive package unavailable."))?;
+        let stamp=RegistryStamp::new(file,digest.ok_or_else(||invalid("Passive registry identity unavailable."))?)?;
+        apply(package,stamp,&m.permissions)
     }
     fn persist(&self,registry:&Registry)->Result<()> {
         registry.validate()?;
