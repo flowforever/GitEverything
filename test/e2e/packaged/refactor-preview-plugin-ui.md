@@ -9,7 +9,9 @@ local Git repository, real X11 input and screenshot evidence. A failed native AX
 locator is never treated as success; for Developer mode the visible HTML label
 is an actual fallback click and the exact persisted registry is the oracle.
 Other buttons use exact visible OCR. The owned GTK chooser checks exact
-active XID/PID/executable/title and visible controls, then reads actual native
+active XID/PID/executable/title and exact individual visible footer controls
+from a proportional crop of the current dialog (not case-folded or fuzzy),
+then reads actual native
 Ctrl+A/Ctrl+C selection clipboard bytes (a distinct sentinel must be replaced),
 not fuzzy full-path OCR; no paste, no blind confirmation. Synthetic output
 subdirectories are readable by hosted uploader on failure; private profile

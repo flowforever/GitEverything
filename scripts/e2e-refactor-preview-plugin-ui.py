@@ -119,6 +119,34 @@ def click_developer(d):
     return {'modality':'actual AX exact control + X11', 'target':a.click('Developer mode',roles)}
 def exact_chooser_clipboard(actual,folder,sentinel):
     need(isinstance(actual,bytes) and actual!=sentinel and actual==str(folder).encode('utf8'),'native chooser selection does not equal exact private fixture path')
+def exact_footer_tokens(left,right):
+    # Tesseract may include border glyphs, which are not control labels.
+    # Match exactly one individual visible label in each crop, no fuzzy,
+    # case-folding, or arbitrary alternate button.
+    need(left.split().count('Cancel')==1 and not any(x in left.split() for x in ('Open','Select','Choose')),'Exact left GTK Cancel control not observed')
+    valid=[x for x in right.split() if x in ('Open','Select','Choose')]
+    need(len(valid)==1 and 'Cancel' not in right.split(),'Exact right GTK folder action not observed')
+    return {'cancel':'Cancel','confirm':valid[0]}
+def footer_control_crops(screenshot):
+    """OCR only the actual owned GTK chooser's footer buttons.
+    Normalized geometry from authenticated #128 screenshot 1096x822
+    (left 90x40+910+780, right 90x40+1000+780). No coordinate clicks.
+    """
+    size=subprocess.check_output(['identify','-format','%w %h',str(screenshot)],text=True,timeout=15)
+    w,h=map(int,size.split())
+    need(w>=400 and h>=200,'invalid actual chooser dimensions')
+    width=round(w*90/1096);x=w-round(w*186/1096);y=h-round(h*42/822);height=round(h*40/822)
+    crops=[]
+    for name,x0 in [('cancel',x),('confirm',x+width)]:
+        need(0<=x0<x0+width<=w and 0<=y<y+height<=h,'footer crop outside actual screenshot')
+        geometry=f'{width}x{height}+{x0}+{y}'
+        path=screenshot.with_name(screenshot.stem+'-footer-'+name+'.png')
+        need(not path.exists(),'duplicate footer evidence')
+        subprocess.run(['convert',str(screenshot),'-crop',geometry,'+repage','-resize','400%',str(path)],check=True,timeout=15)
+        ocr=subprocess.check_output(['tesseract',str(path),'stdout','--psm','7'],text=True,stderr=subprocess.DEVNULL,timeout=15)
+        path.with_suffix('.txt').write_text(ocr)
+        crops.append({'file':path.name,'sha256':filehash(path),'geometry':geometry,'ocr':ocr})
+    return {'actualDimensions':[w,h],'crops':crops}
 def native_extension_picker(d,root,folder):
     """Exact active owned GTK dialog; actual native selection clipboard readback.
     No injected UI state/DOM, clipboard paste or fuzzy OCR.
@@ -142,7 +170,12 @@ def native_extension_picker(d,root,folder):
         p.with_suffix('.txt').write_text(ocr)
         return {'name':p.name,'sha256':filehash(p),'ocr':p.with_suffix('.txt').name},ocr
     initial,text=capture('initial')
-    need('Cancel' in text.split() and any(x in text.split() for x in ('Open','Select','Choose')),'Exact owned GTK native chooser controls not observed')
+    verify()
+    footer=footer_control_crops(d.evidence/initial['name'])
+    verify()
+    # Preserve both exact crop/raw text even on failure, then require controls.
+    write(d.evidence/f'{d.index:04d}-native-dialog-{dialog}-footer.json',footer)
+    labels=exact_footer_tokens(*(x['ocr'] for x in footer['crops']))
     need(folder.resolve(strict=True)==folder and root in folder.parents and folder.is_dir(),'private folder outside fixture')
     # Prime clipboard with a DIFFERENT inert sentinel, never with the desired
     # path. Ctrl+C must replace it via the actual native focused entry.
@@ -170,7 +203,7 @@ def native_extension_picker(d,root,folder):
         if int(cmd('xdotool','getactivewindow'))==d.window_id:break
         time.sleep(.2)
     d.verify()
-    return {'screenshots':receipts,'exactReadbackSha256':hashbytes(actual),'exactReadbackBytes':len(actual),'ownerPid':d.pid,'dialog':dialog}
+    return {'screenshots':receipts,'exactFooterLabels':labels,'footer':footer,'exactReadbackSha256':hashbytes(actual),'exactReadbackBytes':len(actual),'ownerPid':d.pid,'dialog':dialog}
 def install(d,id,root,profile,out,current):
     name=FIXTURES[id][0]
     d.click_text('Install from folder')

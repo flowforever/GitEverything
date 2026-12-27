@@ -41,6 +41,15 @@ class Guards(unittest.TestCase):
         self.assertIn("key('ctrl+a','ctrl+c')",picker)
         self.assertLess(picker.index('exact_chooser_clipboard(actual,folder,sentinel)'),picker.index("key('Return')"))
         self.assertNotIn("ctrl+v",picker)
+    def test_footer_controls_exact_individual_labels_no_casefold_or_wrong_modal(self):
+        self.assertEqual(m.exact_footer_tokens("Cancel\n","Open |\n"),{"cancel":"Cancel","confirm":"Open"})
+        for left,right in [("cancel","Open"),("Cancel","Save"),("Open","Cancel"),("","Open"),("Cancel","Open Select"),("Cancel Cancel","Open"),("Cancel Open","Open")]:
+            with self.assertRaises(ValueError):m.exact_footer_tokens(left,right)
+        source=(HERE/'e2e-refactor-preview-plugin-ui.py').read_text()
+        function=source.split("def native_extension_picker(",1)[1].split("def install(",1)[0]
+        self.assertIn("footer_control_crops",function)
+        self.assertLess(function.index("exact_footer_tokens"),function.index("key('ctrl+l')"))
+        self.assertLess(function.index("exact_chooser_clipboard(actual,folder,sentinel)"),function.index("key('Return')"))
     def test_workflow_only_exact_single_ui_job_no_build_or_stable_install(self):
         s=(ROOT/'.github/workflows/e2e-regression.yml').read_text()
         self.assertIn("refs/heads/test/e2e-refactor-preview-v2-plugin-ui",s)
