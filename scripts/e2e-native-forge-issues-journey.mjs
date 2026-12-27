@@ -6,9 +6,10 @@ import {replaceExactNativeText} from './e2e-native-forge-mr-journey.mjs';
 const ISSUE='https://'+GL+'/team/project/-/issues/2';
 // Source ConversationListPanel renders an actual DropdownMenuTrigger Button
 // with exact text New or its compact aria-label. #85 observed the visible
-// button after exact repo/issue route; aria-haspopup="menu" was not reliable.
+// button after exact repo/issue route; ARIA and data-slot wrapper implementation
+// both differed in #85/#94, so use only the exact source-visible label.
 // Click still requires one foreground hit target and the exact GitLab menu item.
-export const ISSUE_NEW_TRIGGER='//button[(normalize-space(.)="New" or @aria-label="New") and @data-slot="dropdown-menu-trigger"]';
+export const ISSUE_NEW_TRIGGER='//button[(normalize-space(.)="New" or @aria-label="New")]';
 export const ISSUE_MARKERS=[
  'actual My Work exact Issue routes to matching native Repo tab and remote detail',
  'actual Repo issue create dialog Cancel creates nothing',

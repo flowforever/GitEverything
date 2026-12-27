@@ -15,6 +15,6 @@ test('native issue proof exact matching read, one explicit synthetic create and 
  assert.throws(()=>verifyIssueEvidence(checks,journal,git,{head:'changed'}));
 });
 
-test('native exact New menu uses source-owned dropdown trigger with full or compact label',()=>{
- assert.equal(ISSUE_NEW_TRIGGER,'//button[(normalize-space(.)="New" or @aria-label="New") and @data-slot="dropdown-menu-trigger"]');
+test('native exact New menu uses exact source-visible full or compact label, not wrapper attributes',()=>{
+ assert.equal(ISSUE_NEW_TRIGGER,'//button[(normalize-space(.)="New" or @aria-label="New")]');
 });

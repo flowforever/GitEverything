@@ -14,7 +14,7 @@ export function exactDetachedSurface(s,detached){
 }
 function xd(...args){const r=spawnSync('/usr/bin/xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0);return r.stdout.trim();}
 export function exactNewForeground(main,current,title){
- return current?.pid===main.pid&&typeof current.win==='string'&&/^\d+$/.test(current.win)&&current.win!==main.win&&title==='Synthetic change 4';
+ return current?.pid===main.pid&&typeof current.win==='string'&&/^\d+$/.test(current.win)&&current.win!==main.win&&title==='open · Synthetic change 4 #4 — GitEverything';
 }
 export function exactDetachedCandidate(main,candidates){
  const matching=candidates.filter(c=>exactNewForeground(main,c,c.title)&&c.owned===true);

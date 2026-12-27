@@ -83,15 +83,22 @@ export async function replaceExactNativeText({dom,click,typeText,until},selector
  await until(()=>dom('const ns=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));return ns.length===1&&document.activeElement===ns[0]&&ns[0].value===arguments[1];',[selector,value]),'exact focused native draft bytes before action');
 }
 export const EXACT_OWN_NOTE_ACTION='//div[contains(concat(" ",normalize-space(@class)," ")," group ") and contains(concat(" ",normalize-space(@class)," ")," space-y-1 ") and .//*[normalize-space(.)="Synthetic signed review note"]]//button[@aria-label="Comment actions"]';
-export async function revealNativeOwnNoteAction({dom,click}){
- // Actual #85 post response was 201, but conversation remained scrolled to
- // top with the exact new discussion note beneath the fixed editor.
- // Use the real visible source-defined jump control, never synthetic scroll
- // or a DOM click. The next guarded hit target still requires the exact note.
- const jump='button[aria-label="Jump to bottom"]';
+export async function jumpNativeConversation({dom,click},direction){
+ assert.ok(direction==='top'||direction==='bottom');
+ // #94 actual draft input grows the edit row below the fixed composer;
+ // the real Jump to bottom control is exposed again. For header controls
+ // after subsequent discussion actions, use the source-defined Jump to top.
+ const jump='button[aria-label="Jump to '+direction+'"]';
  if(await dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).length===1;',[jump]))
    await click('css selector',jump);
+}
+export async function revealNativeOwnNoteAction({dom,click}){
+ await jumpNativeConversation({dom,click},'bottom');
  await click('xpath',EXACT_OWN_NOTE_ACTION);
+}
+export function exactEditAction(action){
+ assert.ok(action==='Cancel'||action==='Save');
+ return '//div[contains(concat(" ",normalize-space(@class)," ")," group ") and contains(concat(" ",normalize-space(@class)," ")," space-y-1 ") and .//textarea[@aria-label="Edit comment"]]//button[normalize-space(.)='+JSON.stringify(action)+']';
 }
 export async function runNativeMrJourney({dom,click,typeText,until,screenshot,root,comparison,journal}){
  const checks=[],before=comparison.snapshot();
@@ -128,10 +135,12 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
    await until(()=>visible('[aria-label="Edit comment"]'),'actual own editable comment');
  };
  await editNote();await replaceExactNativeText({dom,click,typeText,until},'[aria-label="Edit comment"]','Synthetic cancelled edit');
- await click('xpath',button('Cancel'));assert.equal(writes().length,1);
+ await jumpNativeConversation({dom,click},'bottom');
+ await click('xpath',exactEditAction('Cancel'));assert.equal(writes().length,1);
  await until(()=>text('Synthetic signed review note'),'original own note preserved');
  await editNote();await replaceExactNativeText({dom,click,typeText,until},'[aria-label="Edit comment"]','Synthetic signed review note edited');
- await click('xpath',button('Save'));
+ await jumpNativeConversation({dom,click},'bottom');
+ await click('xpath',exactEditAction('Save'));
  await until(()=>writes().some(r=>r.mutation==='note-edit'&&r.status===200&&r.target===9001),'actual exact own note edit acknowledgement');
  await until(()=>text('Synthetic signed review note edited'),'actual edited own note visible');
  assert.equal(writes().length,2);await record(5,{noteId:9001});
@@ -145,6 +154,7 @@ export async function runNativeMrJourney({dom,click,typeText,until,screenshot,ro
  await click('xpath',button('Approved'));await until(()=>approvalState('Approve'),'actual withdrawal');
  await until(()=>writes().some(r=>r.mutation==='unapprove'&&r.status===200&&r.target===4),'exact native withdrawal request');
  assert.equal(writes().length,5);await record(6);
+ await jumpNativeConversation({dom,click},'top');
  await until(()=>btnVisible('Close'),'actual Close available');await click('xpath',button('Close'));
  await until(()=>visible('[role="dialog"]'),'actual Close confirmation');
  assert.equal(writes().length,5);await click('xpath',dialogButton('Cancel'));

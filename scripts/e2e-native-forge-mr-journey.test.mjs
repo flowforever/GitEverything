@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText,revealNativeOwnNoteAction,EXACT_OWN_NOTE_ACTION} from './e2e-native-forge-mr-journey.mjs';
+import {seedComparisonRepo,exactMrMutationProof,MR_MARKERS,MR_ID,replaceExactNativeText,revealNativeOwnNoteAction,EXACT_OWN_NOTE_ACTION,jumpNativeConversation,exactEditAction} from './e2e-native-forge-mr-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {GL} from './e2e-native-forge-fixture.mjs';
 test('real fixture Git base/head and private seed point only to exact matching checkout, never seed outcome',()=>{
@@ -67,4 +67,16 @@ test('posted own note reveal uses only actual visible jump and exact guarded act
   assert.deepEqual(seen,[...(present?[['css selector','button[aria-label="Jump to bottom"]']]:[]),['xpath',EXACT_OWN_NOTE_ACTION]]);
   assert.ok(EXACT_OWN_NOTE_ACTION.includes('Synthetic signed review note')&&EXACT_OWN_NOTE_ACTION.includes('Comment actions'));
  }
+});
+
+test('each edit action and header operation use genuine source jump if visible, then exact private editor action',async()=>{
+ const seen=[];
+ await jumpNativeConversation({dom:async(script,args)=>{assert.deepEqual(args,['button[aria-label="Jump to bottom"]']);return true;},click:async(...args)=>seen.push(args)},'bottom');
+ await jumpNativeConversation({dom:async(script,args)=>{assert.deepEqual(args,['button[aria-label="Jump to top"]']);return true;},click:async(...args)=>seen.push(args)},'top');
+ assert.deepEqual(seen,[['css selector','button[aria-label="Jump to bottom"]'],['css selector','button[aria-label="Jump to top"]']]);
+ for(const action of ['Cancel','Save']){
+  assert.ok(exactEditAction(action).includes('textarea[@aria-label="Edit comment"]'));
+  assert.ok(exactEditAction(action).endsWith('normalize-space(.)='+JSON.stringify(action)+']'));
+ }
+ assert.throws(()=>exactEditAction('Comment'));
 });

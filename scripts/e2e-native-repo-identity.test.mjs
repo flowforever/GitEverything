@@ -6,6 +6,7 @@ import test from "node:test";
 import { fixtureGit } from "./e2e-native-git-gap-fixtures.mjs";
 import {
   exactDefaultSelection,
+  exactRememberedCheckout,
   otherOrigin,
   repositoryIdentityMenuSelector,
   sameOrigin,
@@ -79,4 +80,11 @@ test("exact scoped Review default predicate rejects duplicate/missing/wrong-orig
 test("native repository menu XPath wire shape quotes role and matches exact action text", () => {
   assert.equal(repositoryIdentityMenuSelector("Use as default Review clone"), '//*[@role="menuitem" and normalize-space(.)="Use as default Review clone"]');
   assert.equal(repositoryIdentityMenuSelector("Reset Review clone to automatic"), '//*[@role="menuitem" and normalize-space(.)="Reset Review clone to automatic"]');
+});
+
+test("remembered checkout precondition requires exact unique owner and linked landing", () => {
+  const valid={ one:{mainPath:"/a",path:"/linked",at:1}, other:{mainPath:"/b",path:"/b",at:2} };
+  assert.equal(exactRememberedCheckout(valid,"/a","/linked"),true);
+  for (const bad of [{}, {one:{...valid.one,path:"/a"}}, {one:{...valid.one,at:0}}, {...valid,duplicate:valid.one}, {one:{...valid.one,mainPath:"/b"}}])
+    assert.equal(exactRememberedCheckout(bad,"/a","/linked"),false);
 });

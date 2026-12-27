@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  lstatSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -126,6 +127,15 @@ export function exactDefaultSelection(rows, repoPaths, expected) {
 // the exact visible menu label, but the unquoted role could never match it.
 export const repositoryIdentityMenuSelector = (label) =>
   '//*[@role="menuitem" and normalize-space(.)=' + JSON.stringify(label) + "]";
+
+// Only an actual persisted landing, unique for this exact owner path,
+// qualifies as the remembered checkout precondition.
+export function exactRememberedCheckout(records, main, linked) {
+  if (!records || typeof records !== "object" || Array.isArray(records)) return false;
+  const matches = Object.values(records).filter((record) => record?.mainPath === main);
+  return matches.length === 1 && matches[0].path === linked &&
+    Number.isSafeInteger(matches[0].at) && matches[0].at > 0;
+}
 
 export async function testNativeRepoIdentity({
   api,
@@ -327,6 +337,22 @@ export async function testNativeRepoIdentity({
     assert.equal(r.status, 0, r.stderr);
   };
   async function selectMainRow() {
+    // Product intentionally opens MAIN when the current repo belongs to the
+    // same Git identity (resolveReopenTarget). That was #94's observed main
+    // tab, not a failed remembered-checkout implementation. First genuinely
+    // land on the independent initial fixture tab, without forgetting A.
+    await click('[data-work-tab=' + JSON.stringify(tab(repo)) + ']');
+    await until(async () => JSON.stringify(await active()) === JSON.stringify([tab(repo)]),
+      "actual independent fixture checkout active before remembered reopen");
+    const memoryFile = path.join(profile, "last-checkout.json");
+    await until(() => {
+      if (!existsSync(memoryFile)) return false;
+      const st = lstatSync(memoryFile);
+      assert.ok(st.isFile() && !st.isSymbolicLink() && st.uid === process.getuid() && st.size < 1024 * 1024);
+      assert.equal(realpathSync(memoryFile), memoryFile);
+      try { return exactRememberedCheckout(JSON.parse(readFileSync(memoryFile, "utf8")), a, f.linked); }
+      catch (error) { if (error instanceof SyntaxError) return false; throw error; }
+    }, "actual persisted exact linked landing for independent owner");
     await openList();
     const id = await click(filter);
     await api("POST", "/element/" + id + "/value", { text: a, value: [...a] });
@@ -336,13 +362,16 @@ export async function testNativeRepoIdentity({
         (await dom(
           "const n=document.querySelector(" +
             JSON.stringify(filter) +
-            "),id=n.getAttribute('aria-activedescendant');return !!id&&document.getElementById(id)?.closest('[data-repo-path]')?.getAttribute('data-repo-path')===" +
+            "),id=n.getAttribute('aria-activedescendant');return document.activeElement===n&&!!id&&document.getElementById(id)?.closest('[data-repo-path]')?.getAttribute('data-repo-path')===" +
             JSON.stringify(a),
         )),
       "exact filter focus for main owner row",
     );
+    await until(() => dom("const nodes=[...document.querySelectorAll(arguments[0]+' [title]')].filter(n=>n.getClientRects().length>0);return nodes.some(n=>n.getAttribute('title')?.startsWith('Opens in worktree '+arguments[1]+'. ')&&n.getAttribute('title')?.endsWith('opens the main workspace.'))", [row(a),path.basename(f.linked)]),
+      "actual visible owner row remembers exact linked checkout");
   }
   await selectMainRow();
+  await shot("remembered-before-enter");
   await key("Return");
   await until(
     async () =>
@@ -350,6 +379,7 @@ export async function testNativeRepoIdentity({
     "actual Enter opens remembered exact linked checkout",
   );
   await selectMainRow();
+  await shot("remembered-before-shift-enter");
   await key("Shift+Return");
   await until(
     async () => JSON.stringify(await active()) === JSON.stringify([tab(a)]),
