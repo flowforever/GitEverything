@@ -416,19 +416,19 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact #154 parent and pinned Media Diff and Agent Provider frontend paths"
+        name: "Attest exact #157 parent and pinned Automation Rules frontend paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-media-agent-scope.mjs
+          node scripts/plugin-automation-rules-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact direct #154 parent native source and dependency objects unchanged; current Media Diff and Agent Provider scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact direct #157 parent native source and dependency objects unchanged; current Automation Rules scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Media Diff and Agent Provider are frontend-only. Historical native roster retained below.
+  # Automation Rules are frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
@@ -453,7 +453,7 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-forward-frontend-proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-forward-frontend-proof/source.txt"
-          node scripts/plugin-media-agent-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
+          node scripts/plugin-automation-rules-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -463,7 +463,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-media-agent-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-automation-rules-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
@@ -472,12 +472,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/media-diff-adapter.test.tsx src/test/image-diff-captions.test.tsx src/test/worktree-file-preview.test.tsx src/test/pr-source-file.test.tsx src/test/diff-pane-fallback.test.tsx src/test/diff-viewer-typechange.test.tsx src/test/pr-full-file-loading.test.tsx src/test/markdown-diff-adapter.test.tsx src/test/compact-diff-toolbar.test.tsx src/test/agent-provider-adapter.test.tsx src/test/agent-defaults.test.ts src/test/default-harness-settings.test.tsx src/test/session-defaults.test.tsx src/test/agent-harness-native-route.test.ts src/test/agent-session-mcp.test.ts src/test/agent-session-permissions.test.ts src/test/agent-session-resume.test.ts src/test/mr-chat.test.tsx src/test/mr-chat-pane.test.tsx src/test/mr-chat-permissions-context.test.ts src/test/mr-chat-payload.test.ts src/test/review-quick-run.test.tsx src/test/pr-review-panel-post.test.tsx --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +23 passed \(23\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +277 passed \(277\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/diff-content-shell.test.mjs scripts/detail-pane-retry.test.mjs scripts/detail-pane-retention.test.mjs scripts/markdown-hosted-images-roster.test.mjs scripts/hide-whitespace.test.mjs scripts/settings-heal.test.mjs scripts/provider-label-sites.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ tests 205' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ pass 205' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/automation-rules-adapter.test.tsx src/test/ai-automation-refusal.test.ts src/test/automation-delivery-outcome.test.ts src/test/automation-run-now-local-head.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +4 passed \(4\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +12 passed \(12\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/automations-pure.test.mjs scripts/automation-run-reads.test.mjs scripts/rules-save-optimistic.test.mjs scripts/settings-discard-confirm.test.mjs scripts/settings-leave-guard.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ tests 89' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ pass 89' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
       - name: Application and test TypeScript checks, lint and existing static source guards
         shell: bash
@@ -486,7 +486,7 @@ jobs:
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
           { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
           { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
-          pnpm exec biome check src/features/diff/DiffSurface.tsx src/features/diff/DiffViewer.tsx src/features/diff/ImageDiff.tsx src/features/pulls/PrSourceFile.tsx src/features/repository/WorktreeFilePreview.tsx src/features/research/ResearchView.tsx src/features/sessions/AgentPickers.tsx src/features/settings/AiProviderSection.tsx src/lib/ai/agent.ts src/lib/extensions/agent-provider-adapter.ts src/lib/extensions/media-diff-adapter.ts src/lib/settings/heal.ts src/test/agent-provider-adapter.test.tsx src/test/media-diff-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
+          pnpm exec biome check src/features/automations/AutomationsSection.tsx src/features/automations/LifecycleEditor.tsx src/features/automations/RepoAutomationsDialog.tsx src/lib/automations/types.ts src/lib/extensions/automation-rules-adapter.ts src/test/automation-rules-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
           node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
           node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
       - name: Recheck tracked source and produce exact frontend success receipt
@@ -496,11 +496,11 @@ jobs:
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
-          node scripts/plugin-media-agent-scope.mjs > "$proof/source-scope-after.json"
+          node scripts/plugin-automation-rules-scope.mjs > "$proof/source-scope-after.json"
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
           grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
           grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
-          printf 'frontend-only; 23 Vitest files/277 tests; 205 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
+          printf 'frontend-only; 4 Vitest files/12 tests; 89 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
           (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -636,6 +636,6 @@ jobs:
           test "$SCOPE" = frontend-only
           test "$FRONTEND" = success
           test "$NATIVE" = skipped
-          echo 'Current source: exact host-owned Media Diff and Agent Provider selection; no arbitrary renderer, provider registration, credential access or execution introduced.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native/SDK and dependency identities unchanged from direct #154 parent; prior #152 native and #154 frontend evidence remain separate. Native intentionally skipped, no new native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Current source: exact host-owned Automation Rules catalog and resolution; no arbitrary guest execution, automatic authorization or scheduling introduced.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native/SDK and dependency identities unchanged from direct #157 parent; prior #152 native and #157 frontend evidence remain separate. Native intentionally skipped, no new native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Scoped frontend-only gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

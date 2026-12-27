@@ -18,30 +18,26 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  ACTION_LABELS,
   type ActionId,
   type BranchConditions,
   branchConditionsPass,
-  LIFECYCLE_LABELS,
   type LifecycleEvent,
 } from "@/lib/automations/types";
 import { matchesGlob } from "@/lib/branch-rules/match";
+import {
+  AUTOMATION_RULES_ID,
+  hostAutomationRules,
+} from "@/lib/extensions/automation-rules-adapter";
 
-const ACTION_IDS = Object.keys(ACTION_LABELS) as ActionId[];
-const LIFECYCLE_ORDER: LifecycleEvent[] = ["commit", "pr-open", "pr-sync"];
-
-const LIFECYCLE_HELP: Record<LifecycleEvent, string> = {
-  commit: "Runs after you commit on a branch that meets the conditions.",
-  "pr-open": "Runs once when a pull request is opened.",
-  "pr-sync":
-    "Re-reviews a pull request when new commits arrive — only PRs already reviewed in that mode.",
-};
-
-const MATCH_LABELS: Record<BranchConditions["match"], string> = {
-  head: "Source branch",
-  base: "Target branch",
-  either: "Either branch",
-};
+const rules = hostAutomationRules.resolve(AUTOMATION_RULES_ID);
+const ACTION_IDS = rules.actions;
+const LIFECYCLE_ORDER = rules.lifecycleEvents;
+const {
+  lifecycleHelp: LIFECYCLE_HELP,
+  matchLabels: MATCH_LABELS,
+  lifecycleLabels: LIFECYCLE_LABELS,
+  actionLabels: ACTION_LABELS,
+} = rules;
 
 /**
  * The resolved state of one action within one lifecycle, as shown in the grid.
@@ -243,9 +239,7 @@ function ConditionsEditor({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(
-                    Object.keys(MATCH_LABELS) as BranchConditions["match"][]
-                  ).map((m) => (
+                  {rules.branchMatchModes.map((m) => (
                     <SelectItem key={m} value={m}>
                       {MATCH_LABELS[m]}
                     </SelectItem>
@@ -370,7 +364,10 @@ export function LifecycleEditor({
                 lifecycle={lifecycle}
                 action={action}
                 cell={cellState(lifecycle, action)}
-                onPatch={(patch) => onCellPatch(lifecycle, action, patch)}
+                onPatch={(patch) => {
+                  if (rules.allowsPatch(lifecycle, action, patch))
+                    onCellPatch(lifecycle, action, patch);
+                }}
               />
             ))}
           </div>
