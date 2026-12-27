@@ -36,23 +36,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-26
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin
-            bundle: dmg
-            path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - platform: windows-2025
-            bundle: nsis
-            path: src-tauri/target/release/bundle/nsis/*.exe
-          - platform: ubuntu-24.04
-            bundle: appimage
-            path: src-tauri/target/release/bundle/appimage/*.AppImage
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && '[{"platform":"macos-26-intel","targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin","bundle":"dmg","path":"src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg"}]' || '[{"platform":"macos-26","targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin","bundle":"dmg","path":"src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg"},{"platform":"windows-2025","bundle":"nsis","path":"src-tauri/target/release/bundle/nsis/*.exe"},{"platform":"ubuntu-24.04","bundle":"appimage","path":"src-tauri/target/release/bundle/appimage/*.AppImage"}]') }}
 
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact Mac retry source (workflow only changed)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
+        shell: bash
+        run: |
+          base=9897fa824f0afb02d04f68c771cbe2fdaab40495
+          test "$(git rev-parse "$base^{tree}")" = 990ffc29eb2594bcbea3e626192eef27d605132e
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git diff --name-only "$base" HEAD)" = .github/workflows/push-preview.yml
+          test "${{ matrix.platform }}" = macos-26-intel
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -134,7 +133,7 @@ jobs:
           retention-days: 7
 
   refactor-samples:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true
     name: Refactor preview declarative example plugins (no app build)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -156,7 +155,7 @@ jobs:
           retention-days: 14
 
   refactor-guards:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only != true
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only != true && github.sha == '9897fa824f0afb02d04f68c771cbe2fdaab40495'
     name: Refactor preview SDK, Extensions and Harness guards (no app package)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
