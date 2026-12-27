@@ -149,7 +149,8 @@ only when AI features are enabled{{/ai}}.
 
 > Tip: press {{kbd:command-palette}} anytime for the command palette — the fastest way
 > to find a feature when you don't know where it lives — or {{kbd:show-help}} to reopen
-> this guide.`,
+> this guide. Press {{key:escape}} to dismiss the command palette and return focus
+> to the previous control if it is still available.`,
   },
   {
     id: "repositories",

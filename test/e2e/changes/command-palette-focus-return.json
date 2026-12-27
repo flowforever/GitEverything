@@ -1,0 +1,13 @@
+{
+  "kind": "fix",
+  "rationale": "Capture keyboard focus immediately before opening the command palette and restore the exact previous available control on dismissal, without stealing focus from a newly opened command or an inactive native window. This registers the focused executable regression; native platform evidence remains separate.",
+  "fragments": [
+    "changelog.d/fixed-command-palette-focus-return.md"
+  ],
+  "cases": [
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/command-palette-focus.test.tsx"
+  ]
+}
