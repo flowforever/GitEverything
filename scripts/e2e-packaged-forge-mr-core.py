@@ -50,29 +50,42 @@ def snapshot(v):
         result.append(hashlib.sha256(b"\0".join([git(p,"rev-parse","HEAD"),git(p,"ls-files","--stage"),git(p,"status","--porcelain"),(Path(p)/"fixture.txt").read_bytes(),git(p,"remote","get-url","origin")])).hexdigest())
     return result
 
-def observe_exact_visible_text(ui,expected,*,ancestor=None,region=None,timeout=25):
+PREVIEW_REPO_LINE=re.compile(r"\s*team/project\s*!4\s*Open\s*")
+
+def observe_exact_visible_text(ui,expected,*,ancestor=None,region=None,timeout=25,repo_line=False):
     """Passive exact AX text proof, never an input target. WebKit paragraph
     names may be empty although the read-only Text interface has the value.
     Keep actual same-surface text nodes, not substring/OCR matches."""
     require(isinstance(expected,tuple) and expected and all(isinstance(x,str) and x for x in expected),"exact text values required")
     deadline=time.monotonic()+timeout
     while True:
-        names=ui.ax.scan(set(expected))
-        texts=ui.ax.scan(set(),text_needles=expected,text_only=True)
+        # A WebKit container may expose the source's adjacent spans as one
+        # accessible text run with absent or variable whitespace. Only for
+        # this exact synthetic preview line, match the full ordered
+        # repo/IID/status string, not a substring or an arbitrary name.
+        names=ui.ax.scan(None,None) if repo_line else ui.ax.scan(set(expected))
+        needles=("team/project","!4","Open") if repo_line else expected
+        texts=ui.ax.scan(set(),text_needles=needles,text_only=True)
         found=[]
+        relevant=[]
+        if repo_line:require(ancestor is not None and ancestor[1]=={"Add Watch"},"preview line must be scoped to exact Add Watch dialog")
         for n in names+texts:
-            if n.name not in expected and n.text not in expected:continue
             if not (n.states.get("VISIBLE") is True and n.states.get("SHOWING") is True and n.states.get("EDITABLE") is False and n.states.get("DEFUNCT") is False and n.rect is not None):continue
             if ancestor and not any(role in ancestor[0] and name in ancestor[1] for role,name in n.ancestry):continue
             x,y,w,h=n.rect
             if region and not (region[0]<=x and region[1]<=y and x+w<=region[2] and y+h<=region[3]):continue
+            values=tuple(v for v in (n.name,n.text) if isinstance(v,str))
+            if repo_line and any(any(token in value for token in needles) for value in values) and n not in relevant:relevant.append(n)
+            if not any(value in expected or (repo_line and PREVIEW_REPO_LINE.fullmatch(value)) for value in values):continue
             if n not in found:found.append(n)
         if found:
             # Passive proof may have a parent/child duplicate; record exact
             # nodes, without converting an observation into a click target.
             for n in found[:8]:ui._record(n,"Exact visible text: "+expected[0])
             return
-        if time.monotonic()>=deadline:raise ValueError("exact visible scoped AX text not exposed: "+expected[0])
+        if time.monotonic()>=deadline:
+            for n in relevant[:8]:ui._record(n,"Unmatched preview repository AX candidate (failure only)")
+            raise ValueError("exact visible scoped AX text not exposed: "+expected[0])
         time.sleep(.25)
 
 def exact_mr_row_id(url):
@@ -99,8 +112,8 @@ def run(driver,core,adapter,read_watches,wait_watches):
         ui.control("Merge request URL",core.ENTRY,ancestor=dialog,value=URL)
         ui.control("Verify link",core.BUTTON,ancestor=dialog,click=True)
         observe_exact_visible_text(ui,(TITLE,),ancestor=dialog)
-        observe_exact_visible_text(ui,("team/project","team/project !4 Open"),ancestor=dialog)
-        observe_exact_visible_text(ui,("!4","team/project !4 Open"),ancestor=dialog)
+        observe_exact_visible_text(ui,("team/project","team/project !4 Open"),ancestor=dialog,repo_line=True)
+        observe_exact_visible_text(ui,("!4","team/project !4 Open"),ancestor=dialog,repo_line=True)
         observe_exact_visible_text(ui,(HOST,"@fixture-other · "+HOST),ancestor=dialog)
         wait_watches(read_watches,[],initially_absent=True)
         ui.control("Watch MR",core.BUTTON,ancestor=dialog,click=True)

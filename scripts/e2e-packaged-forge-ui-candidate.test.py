@@ -70,5 +70,14 @@ class Guards(unittest.TestCase):
             mr.observe_exact_visible_text(ui,("Synthetic change 4",),ancestor=({"dialog"},{"Elsewhere"}),timeout=0)
         with self.assertRaisesRegex(ValueError,"not exposed"):
             mr.observe_exact_visible_text(ui,("Synthetic change",),ancestor=({"dialog"},{"Add Watch"}),timeout=0)
+        # Exact source-adjacent spans may be one AX Text run, with no
+        # whitespace. A different repository, IID or status never passes.
+        node.text="team/project!4Open"
+        mr.observe_exact_visible_text(ui,("team/project","team/project !4 Open"),ancestor=({"dialog"},{"Add Watch"}),repo_line=True,timeout=0)
+        for bad in ("team/project-other!4Open","team/project!14Open","team/project!4Closed","https://gitlab.e2e.test/team/project!4Open"):
+            node.text=bad
+            with self.assertRaisesRegex(ValueError,"not exposed"):
+                mr.observe_exact_visible_text(ui,("team/project",),ancestor=({"dialog"},{"Add Watch"}),repo_line=True,timeout=0)
+
 
 if __name__=="__main__":unittest.main()
