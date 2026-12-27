@@ -32,7 +32,7 @@ fn all_wasi_and_arbitrary_broker_imports_are_denied(){
         "giteverything:plugin/forged-host@1.0.0"]{
         let wat=FORBIDDEN.replace("wasi:filesystem/types@0.2.0",name);
         let response=execute_component(&request(&wat,vec![]));
-        assert_eq!(response.status,Status::ImportDenied,name);
+        assert_eq!(response.status,Status::ImportDenied,"{}",name);
         assert!(response.output.is_empty());
     }
 }

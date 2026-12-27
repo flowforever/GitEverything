@@ -226,7 +226,7 @@ pub fn run() {
         })
         .on_window_event(|window,event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                tauri::Manager::state::<extensions::source_ipc::SourcePreviews>(window.app_handle()).clear();
+                tauri::Manager::state::<extensions::source_ipc::SourcePreviews>(tauri::Manager::app_handle(window)).clear();
             }
             tray::handle_window_event(window,event);
         })
