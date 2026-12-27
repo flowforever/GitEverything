@@ -12,6 +12,30 @@ import {
   WORK_RENDERER_POLICIES,
 } from "./e2e-work-layer-policy.mjs";
 
+import {
+  GIT_LAYER_CONTRACT_POLICIES,
+  GIT_LAYER_RENDERER_POLICIES,
+  verifyGitLayerContractCase,
+  verifyGitLayerRendererCase,
+} from "./e2e-git-layer-policy.mjs";
+
+import {
+  AI_INTEGRATION_RENDERER_POLICIES,
+  verifyAiIntegrationRendererCase,
+} from "./e2e-ai-integration-layer-policy.mjs";
+
+import {
+  DIFF_LAYER_CONTRACT_POLICIES,
+  verifyDiffLayerContractCase,
+} from "./e2e-diff-layer-policy.mjs";
+
+import {
+  APP_LAYER_CONTRACT_POLICIES,
+  APP_LAYER_RENDERER_POLICIES,
+  verifyAppLayerContractCase,
+  verifyAppLayerRendererCase,
+} from "./e2e-app-layer-policy.mjs";
+
 const SHA = /^[a-f0-9]{40}$/;
 const digest = /^[a-f0-9]{64}$/;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
@@ -759,6 +783,30 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.level === "contract" &&
     Object.hasOwn(WORK_CONTRACT_POLICIES, c.id);
 
+  const appLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(APP_LAYER_RENDERER_POLICIES, c.id);
+  const appLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, c.id);
+  const diffLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(DIFF_LAYER_CONTRACT_POLICIES, c.id);
+  const aiIntegrationRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(AI_INTEGRATION_RENDERER_POLICIES, c.id);
+  const gitLayerRenderer =
+    result.platform === "linux" &&
+    result.level === "renderer-e2e" &&
+    Object.hasOwn(GIT_LAYER_RENDERER_POLICIES, c.id);
+  const gitLayerContract =
+    result.platform === "linux" &&
+    result.level === "contract" &&
+    Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, c.id);
   const nativeGit =
     c.id === "GE-GIT-001" &&
     result.level === "native" &&
@@ -846,6 +894,12 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   assert.ok(
     workRenderer ||
       workContract ||
+      appLayerRenderer ||
+      appLayerContract ||
+      diffLayerContract ||
+      aiIntegrationRenderer ||
+      gitLayerRenderer ||
+      gitLayerContract ||
       nativeGit ||
       rendererMarkdown ||
       contractMarkdown ||
@@ -964,7 +1018,13 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     if (workRenderer) verifyWorkRendererCase(report, result.platform, c.id);
     else verifyWorkContractCase(report, result.platform, c.id);
     if (c.id === "GE-MY-006") verifyWatchedMrBackendProof(envelope);
-  } else if (nativeGit) verifyNativeGitCase(report, result.platform);
+  } else if (appLayerRenderer) verifyAppLayerRendererCase(report, result.platform, c.id);
+  else if (appLayerContract) verifyAppLayerContractCase(report, result.platform, c.id);
+  else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);
+  else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
+  else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
+  else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
+  else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)
     verifyRendererMarkdownCase(report, result.platform);
   else if (contractMarkdown)

@@ -671,6 +671,25 @@ function renderSyncInTools() {
 }
 
 describe("Push inside Repository Tools", () => {
+  it("exposes exact one-ahead origin/main Push as a Tools menuitem, not a toolbar button", async () => {
+    reads.head = headOn("main");
+    reads.branches = [branchRow("main")];
+    const { user, tools } = renderSyncInTools();
+    await screen.findByRole("button", { name: "Fetch" });
+    expect(screen.queryByRole("button", { name: /^Push/ })).toBeNull();
+    await user.click(tools);
+    const menu = await screen.findByRole("menu", { name: "Repository tools" });
+    const push = within(menu).getByRole("menuitem", { name: /^Push/ });
+    const exact = menu.querySelectorAll(
+      '[role="menuitem"][aria-description="Push — 1 commit to push to origin/main"]:not([aria-disabled="true"]):not([aria-busy="true"])',
+    );
+    expect(exact).toHaveLength(1);
+    expect(exact[0]).toBe(push);
+    expect(pushSpy).not.toHaveBeenCalled();
+    await user.click(push);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledTimes(1));
+  });
+
   it("only exposes Push in the searchable Tools menu and reports real progress on its trigger", async () => {
     const { user, tools } = renderSyncInTools();
     const fetch = await screen.findByRole("button", { name: "Fetch" });

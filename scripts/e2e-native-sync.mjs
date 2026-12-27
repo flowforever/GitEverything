@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createNativeClick } from "./e2e-native-click.mjs";
 import { pathToFileURL } from "node:url";
+import { createNativeClick } from "./e2e-native-click.mjs";
 
 const gitAt = (dir, ...args) => {
   const r = spawnSync("git", ["-C", dir, ...args], {
@@ -100,6 +100,15 @@ export function seedLocalSyncFixture({ root, repo }) {
   return { g, p, b, guard, publishFixture, mainHead, url };
 }
 
+// The production RepoHeader passes renderTools to SyncControls. In that
+// route Push is intentionally a menuitem, not a Sync actions toolbar button.
+// Require the actual enabled destination/count description before sending.
+export const NATIVE_SYNC_TOOLS_BUTTON = 'button[aria-label="Repository tools"]';
+export const nativeSyncPushMenuItem = (description) =>
+  '[role="menu"][aria-label="Repository tools"] [role="menuitem"][aria-description=' +
+  JSON.stringify(description) +
+  ']:not([aria-disabled="true"]):not([aria-busy="true"])';
+
 export async function testNativeSync({ api, dom, until, repo, out, record }) {
   const root = path.join(process.env.GE_NATIVE_DIR, "home");
   const { g, p, b, guard, publishFixture, mainHead } = seedLocalSyncFixture({
@@ -113,8 +122,11 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
   const click = createNativeClick({ api, dom, until, guard, label: "sync" });
   const clickSelector = (selector) => click("css selector", selector);
   // Origin was added by fixture setup after the prior remote-free tests.
-  // Reopen through real workspace controls so the stale remotes query reads
-  // the new fixture; no direct renderer state or query-cache mutation.
+  // Restore the intended workspace, then refresh local repository data via
+  // the actual user shortcut if the remote cache still shows Publish. Reopen
+  // alone can reuse the fresh 1s cached no-origin answer: successful remotes
+  // reads do not poll. Never invoke Fetch or mutate the renderer cache to seed
+  // this precondition.
   const norm = (v) =>
     process.platform === "win32" ? v.replace(/\\/g, "/").toLowerCase() : v;
   const repoTab =
@@ -137,6 +149,97 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
       ),
     "exact fixture checkout restored",
   );
+  const setupState = async () => {
+    const view = await dom(
+      `const bar=document.querySelector('[aria-label="Sync actions"]');const fetch=bar?.querySelector('button[aria-label="Fetch"]');const publish=[...document.querySelectorAll('button')].some(b=>b.innerText.trim()==="Publish repository…"&&b.getClientRects().length);return {selected:document.querySelector(${JSON.stringify(repoTab)})?.getAttribute("aria-selected")==="true",focused:document.hasFocus(),modal:!!document.querySelector('[role="dialog"][data-open]'),fetchVisible:!!fetch&&fetch.getClientRects().length>0,publishVisible:publish}`,
+    );
+    return {
+      view,
+      head: g("rev-parse", "HEAD"),
+      tracking: g("rev-parse", "refs/remotes/origin/main"),
+      remote: b("rev-parse", "refs/heads/main"),
+      index: g("write-tree"),
+      status: g("status", "--porcelain"),
+    };
+  };
+  const observeSetup = {};
+  const saveSetup = (stage, state) => {
+    observeSetup[stage] = state;
+    writeFileSync(
+      path.join(out, "native-sync-remote-setup.json"),
+      JSON.stringify(observeSetup, null, 2) + "\n",
+    );
+  };
+  const beforeRefresh = await until(async () => {
+    const state = await setupState();
+    return (
+      state.view.selected &&
+      !state.view.modal &&
+      (state.view.fetchVisible || state.view.publishVisible) &&
+      state
+    );
+  }, "actual repository remote setup UI");
+  saveSetup("before", beforeRefresh);
+  assert.equal(beforeRefresh.head, mainHead);
+  assert.equal(beforeRefresh.tracking, mainHead);
+  assert.equal(beforeRefresh.remote, mainHead);
+  assert.equal(beforeRefresh.index, startIndex);
+  assert.equal(beforeRefresh.status, "");
+  if (beforeRefresh.view.publishVisible && !beforeRefresh.view.fetchVisible) {
+    // Real Ctrl/Cmd+R calls RepositoryView's refresh-current-page action,
+    // invalidating all repository reads (including remotes); it's not F5
+    // Fetch. In Linux WebKit use the same native keyboard path already used
+    // by Worktree. Other platforms use the WebDriver key chord.
+    const focusedTab = await clickSelector(repoTab);
+    await until(
+      () => dom("return document.hasFocus()"),
+      "focused actual repository before refresh",
+    );
+    guard();
+    if (process.platform === "linux") {
+      const keys = spawnSync("xdotool", ["key", "--clearmodifiers", "ctrl+r"], {
+        encoding: "utf8",
+        timeout: 10000,
+      });
+      assert.equal(keys.status, 0, keys.stderr);
+    } else {
+      const text =
+        (process.platform === "darwin" ? "\uE03D" : "\uE009") + "r\uE000";
+      await api("POST", "/element/" + focusedTab + "/value", {
+        text,
+        value: [...text],
+      });
+    }
+    saveSetup("shortcutSent", {
+      kind: "refresh-current-page",
+      platform: process.platform,
+    });
+  }
+  const afterRefresh = await until(
+    async () => {
+      const state = await setupState();
+      return (
+        state.view.selected &&
+        state.view.fetchVisible &&
+        !state.view.publishVisible &&
+        state
+      );
+    },
+    "actual sync toolbar after external origin setup",
+    30000,
+  );
+  saveSetup("after", afterRefresh);
+  for (const key of ["head", "tracking", "remote", "index", "status"])
+    assert.equal(
+      afterRefresh[key],
+      beforeRefresh[key],
+      "read-only setup refresh changed " + key,
+    );
+  assert.equal(
+    readFileSync(path.join(repo, "e2e-file.txt"), "utf8"),
+    initialFile,
+  );
+  assert.ok(!existsSync(target));
   const syncButton = async (label) => {
     const selector =
       '[aria-label="Sync actions"] button[aria-label=' +
@@ -357,7 +460,50 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
   assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
   assert.notEqual(newHead, remoteHead);
   await shot("native-sync-local-commit.png");
-  await syncButton("Push — 1 commit to push to origin/main");
+  // Exact Git proof before pressing the actual Tools-hosted Push, which is
+  // intentionally absent from the Sync actions button cluster. Merely opening
+  // Tools must not change the fixture remote, local HEAD, or working contents.
+  const pushDescription = "Push — 1 commit to push to origin/main";
+  const pushItem = nativeSyncPushMenuItem(pushDescription);
+  assert.equal(
+    g("rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"),
+    "1\t0",
+  );
+  await clickSelector(NATIVE_SYNC_TOOLS_BUTTON);
+  const pushObservations = [];
+  await until(
+    async () => {
+      const sample = await dom(
+        `const menu=document.querySelector('[role="menu"][aria-label="Repository tools"]'); const rows=[...(menu?.querySelectorAll('[role="menuitem"]')??[])]; const exact=[...document.querySelectorAll(${JSON.stringify(pushItem)})]; return {ready:exact.length===1&&exact[0].getClientRects().length>0,menu:!!menu,items:rows.map(x=>({text:x.innerText,description:x.getAttribute("aria-description"),disabled:x.getAttribute("aria-disabled")==="true",busy:x.getAttribute("aria-busy")==="true"}))}`,
+      );
+      const state = {
+        ...sample,
+        head: g("rev-parse", "HEAD"),
+        tracking: g("rev-parse", "refs/remotes/origin/main"),
+        remote: b("rev-parse", "refs/heads/main"),
+        status: g("status", "--porcelain"),
+      };
+      if (
+        !pushObservations.length ||
+        JSON.stringify(pushObservations.at(-1).state) !== JSON.stringify(state)
+      ) {
+        pushObservations.push({ at: new Date().toISOString(), state });
+        writeFileSync(
+          path.join(out, "native-sync-push-observations.json"),
+          JSON.stringify(pushObservations, null, 2) + "\n",
+        );
+      }
+      return sample.ready;
+    },
+    "enabled actual Tools Push — 1 commit to push to origin/main",
+    60000,
+  );
+  assert.equal(g("rev-parse", "HEAD"), newHead);
+  assert.equal(g("rev-parse", "refs/remotes/origin/main"), remoteHead);
+  assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
+  assert.equal(g("status", "--porcelain"), "");
+  await shot("native-sync-push-menu.png");
+  await clickSelector(pushItem);
   await until(
     () => b("rev-parse", "refs/heads/main") === newHead,
     "GUI Push exact fixture remote branch",

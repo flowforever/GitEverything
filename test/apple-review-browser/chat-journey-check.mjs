@@ -799,7 +799,18 @@ try {
   }
 } finally {
   socket?.close();
-  chrome?.kill();
+  // Chromium may continue flushing the temporary profile after SIGTERM.
+  // Wait for the actual child process rather than racing its profile cleanup.
+  if (chrome && chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
+    const exited = new Promise((resolve) => chrome.once("close", resolve));
+    chrome.kill();
+    const watchdog = setTimeout(() => chrome.kill("SIGKILL"), 5000);
+    try {
+      await exited;
+    } finally {
+      clearTimeout(watchdog);
+    }
+  }
   if (server) await new Promise((resolve) => server.close(resolve));
-  await rm(scratch, { recursive: true, force: true });
+  await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

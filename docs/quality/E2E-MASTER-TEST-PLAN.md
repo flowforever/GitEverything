@@ -523,3 +523,44 @@ GE-MY-005 建立严格 paired contract 准入：固定实际 Vitest 七项及三
 - #351 263-marker hosted run 52038423491 Linux job160901232583 failed after actual native Copy repo name/path operations and original repository tab restoration, before recording their complete journey, due waiting for `No local changes` while original had All Files inventory. Raw artifact17947512103 SHA256 `d31d231df2591f391c50c2bc77e1bdecbeab011ddf07aee72d3a6492d5f20393`, exact source `3a5395552edb9d1fffc90e19d9fd3f63431cf301` tree `5a1fc67e2befab1dfdf93984afcf524f103fb5e1`, actual failure screenshot shows unchanged file inventory and "No changes to review". After exact clipboard tests restore actual repo, explicitly choose visible All files switch off on independently clean checkout; require real Changes-only scope and original clean controls before subsequent Stash/Branch tests. This corrects test readiness; no Git write or state injection, and failed hosted run remains failed. Actual Rust backend full `cargo test --locked` passed 4,761/4,761 on that same hosted run, ten named candidate assertions, artifact17947312281 SHA256 `766c494c824a7950c53b45e335582f3d0b42827511ce8049fe04888fabcf511a` independently downloaded and verified. Do not grant matrix credit from incomplete run.
 
 - Actual Repo → Tools → Agent Session verifies reported costs vs omitted unknown and explicit zero, Best-of-N estimate/cancel without execution, duplicate terminal/return/retry ledger, actual app-owned original Codex follow-up/retry exact native session/checkout and missing session-ID refusal. Six real production renderer markers, 17 targeted contracts passed. Main/SubAgent token split and external Codex review continuation are not claimed supported or tested. Actual App source stale Repo → Locate → cancel and confirm relocation (Vite dev source compiler), production migration dedup of old raw/.git PR IDs with new precedence, exact origin/upstream review drafts/foreign records, Watch/alias/pin/layout retained, corrupted review notes excluded without erasing original and save-error rollback persists after reload: three actual Chromium variants, 87 focused contracts. Native installation, cross-process locks and actual session migration remain separate.
+
+### Additional parallel renderer candidates and shortcomings
+
+The added tests drive real production Chromium components against synthetic,
+isolated IPC/Forge/session data. Coverage remains partial by layer. The register
+must not be read as a list of complete E2E Cases. Native/packaged/physical and
+paired performance requirements remain independently gated.
+
+- Repo open/clone: actual pick/cancel, invalid folder and denied clone, explicit
+  retry/precise target and persisted recents. MR subviews retain exact commit,
+  file and minimized search; Repo MR/Issue list filters/pagination/open late item
+  and cancel/confirm Issue creation (synthetic Forge, no real write).
+- Updater scheduled wake, offline backoff, deduplicated native-focus events and
+  resource disposal are real renderer assertions with synthetic clock/IPC;
+  actual OS resume and signed installation remain unproven by these assertions.
+- Tools integrations exercise terminal intent, GitLab artifacts/security
+  findings, TODO and CI exact IDs/pagination/confirmation; no external command
+  or pipeline was actually invoked. Actual MR network reconnect refresh retains
+  old private draft and comparison until explicit adoption; nonzero scroll
+  retention is **not** claimed.
+- Actual 104-file renderer performance collected 5 samples per three layouts,
+  including P50/P95, idle CPU task time, aggregate Chrome tree RSS and bounded
+  mount/read counts. This is not a native cold-start or same-host paired
+  refactor comparison.
+- Actual Tray renderer proves active Worktrees first, independent remembered
+  Worktree/MR time ranges, stale generation refusal, exact reordered index and
+  main receiver navigation. Native popup positioning and hardware integration
+  remain independent.
+- Chromium AX verifies accessible zoom labels, keyboard focus, focus trap,
+  actual MR search dialog Escape restores toolbar focus. **Known existing
+  Command Palette gap:** starting with Zoom in focused, Ctrl/Cmd+K opens the
+  named modal and correctly traps focus; Escape dismisses it but focuses
+  document body, not the invoker. The palette marker covers initial focus,
+  containment, and dismissal only. Do not count focus return, native screen
+  reader, or the whole GE-NAT-008 Case. Proposed follow-up should independently
+  prove cancellation focus restoration while preserving the destination focus
+  for executed navigating commands.
+- Fixed layer policies require independently audited raw artifacts, exact
+  source, exact required marker sets, and actual full successful jobs. The
+  Windows packaged shell policy is isolated pending fully qualified exact
+  artifact/landed evidence; no new matrix cell is automatically admitted.

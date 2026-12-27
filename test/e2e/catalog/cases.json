@@ -128,7 +128,10 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/workspace-layout-picker.test.tsx",
         "src/test/appearance-zoom.test.tsx",
-        "test/e2e/global-workspace-browser/check.mjs"
+        "test/e2e/global-workspace-browser/check.mjs",
+        "src/test/work-document-tabs.test.tsx",
+        "src/test/zoom-controller.test.ts",
+        "src/test/zoom-settings-draft.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1877,7 +1880,8 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/create-local-issue-drafts.test.tsx",
         "src/test/issue-picker-status.test.tsx",
-        "src/test/pr-list-state-tabs.test.tsx"
+        "src/test/pr-list-state-tabs.test.tsx",
+        "test/apple-review-browser/repo-forge/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2387,7 +2391,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
-        "src/test/pr-file-edge-gesture.test.ts"
+        "src/test/pr-file-edge-gesture.test.ts",
+        "src/test/pr-continuous-files.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3106,7 +3111,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/automation-delivery-outcome.test.ts",
-        "src/test/automation-run-now-local-head.test.ts"
+        "src/test/automation-run-now-local-head.test.ts",
+        "test/apple-repo-browser/tools-integrations-journey-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3154,7 +3160,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/actions-panel-workflows.test.tsx",
-        "src/test/actions-panel-filters.test.tsx"
+        "src/test/actions-panel-filters.test.tsx",
+        "test/apple-repo-browser/tools-integrations-journey-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3193,7 +3200,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src-tauri/src/path_launcher.rs",
-        "src/test/shell-open-folder.test.tsx"
+        "src/test/shell-open-folder.test.tsx",
+        "test/e2e/profile-startup-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3263,7 +3271,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/tray-worktree-navigation.test.tsx",
-        "src/test/agent-file-progress.test.tsx"
+        "src/test/agent-file-progress.test.tsx",
+        "test/e2e/tray-popover-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3373,7 +3382,8 @@
       "candidate_evidence": [
         ".github/workflows/fork-stable-release.yml",
         ".github/workflows/appimage-check.yml",
-        "src/test/preview-update.test.tsx"
+        "src/test/preview-update.test.tsx",
+        "test/e2e/profile-startup-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3616,7 +3626,9 @@
       "candidate_evidence": [
         "test/modal-layout-browser/check.mjs",
         "src/test/insights-a11y-names.test.tsx",
-        "src/test/appearance-zoom.test.tsx"
+        "src/test/appearance-zoom.test.tsx",
+        "test/e2e/accessibility-browser/check.mjs",
+        "test/e2e/accessibility-browser/check-mr-search.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3874,7 +3886,8 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/agent-file-progress.test.tsx",
         "src/test/pr-diff-context.test.tsx",
-        "src/test/pr-diff-context-warmup.test.tsx"
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "test/apple-review-browser/diff-concurrency/check.mjs"
       ],
       "verified_results": [],
       "gaps": [

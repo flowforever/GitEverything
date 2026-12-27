@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "vite";
+import { verifyShellOpenJourney } from "./shell-open-journey.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -208,7 +209,7 @@ try {
     });
   }
 
-  const body = () => evaluate("document.body.innerText");
+  const body = () => evaluate("document.body?.innerText??''");
   const has = (selector) =>
     evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   const read = (profile) =>
@@ -256,6 +257,14 @@ try {
       clickCount: 1,
     });
   };
+  await verifyShellOpenJourney({
+    fixture,
+    send,
+    evaluate,
+    until,
+    click,
+    evidence,
+  });
   await send("Page.navigate", {
     url: fixture + "?profile=fresh&mode=changes",
   });
@@ -395,6 +404,135 @@ try {
     "real-app-legacy-alias-pin-worktree-malformed-record-preserved",
     "dark/1440",
   );
+  // Actual current renderer through main/App on both sides of a synthetic
+  // native installed-version change. This is not an installer or binary test.
+  const installedVersion = async (expected) => {
+    await click("button", "About");
+    await until(
+      () =>
+        evaluate(
+          `[...document.querySelectorAll('dt')].some(el=>el.textContent.trim()==='App version'&&el.nextElementSibling?.textContent.trim()===${JSON.stringify(expected)})`,
+        ),
+      "actual About installed version " + expected,
+    );
+    assert.ok((await calls()).some((c) => c.command === "plugin:app|version"));
+  };
+  const toggle = (label) =>
+    evaluate(
+      `(()=>{const el=[...document.querySelectorAll('label')].find(el=>el.textContent.trim()===${JSON.stringify(label)});return el?.parentElement?.parentElement?.querySelector('[role="switch"]')?.getAttribute('aria-checked')})()`,
+    );
+  const trayLabel = "Keep running in the tray when the window is closed";
+  const savedPreferences = () =>
+    read("legacy").then((d) => d["settings.json"].settings);
+  const verifyVisiblePreferences = async (tray) => {
+    await click("button", "General");
+    await until(
+      () => toggle(trayLabel).then((v) => v === "true" || v === "false"),
+      "visible old/new profile tray toggle",
+    );
+    assert.equal(await toggle(trayLabel), tray, "saved tray preference UI");
+    assert.equal(
+      await toggle("Include GitHub pull requests in My Works"),
+      "false",
+    );
+    assert.equal(
+      await toggle("Open GitLab MR links from the clipboard"),
+      "false",
+    );
+    assert.equal(await toggle("Hide AI features"), "true");
+    assert.equal(
+      await toggle("Automatically fetch from your remotes"),
+      "false",
+    );
+  };
+  await click("button", "Settings");
+  await installedVersion("0.15.111");
+  await verifyVisiblePreferences("true");
+  const traySwitch = await until(
+    () =>
+      evaluate(
+        `(()=>{const label=[...document.querySelectorAll('label')].find(el=>el.textContent.trim()===${JSON.stringify(trayLabel)});const el=label?.parentElement?.parentElement?.querySelector('[role="switch"]');if(!el)return null;el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+      ),
+    "visible native tray switch",
+  );
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", {
+      type,
+      ...traySwitch,
+      button: "left",
+      clickCount: 1,
+    });
+  }
+  await until(
+    () => toggle(trayLabel).then((v) => v === "false"),
+    "changed tray preference",
+  );
+  await click("button", "Save changes");
+  await until(
+    async () => (await savedPreferences()).closeToTray === false,
+    "saved old-version preference",
+  );
+  await until(
+    async () => !(await body()).includes("You have unsaved changes"),
+    "saved Settings settled",
+  );
+  const beforeUpgrade = await savedPreferences();
+  assert.equal(beforeUpgrade.lastSeenVersion, "0.15.111");
+  await safe();
+
+  await send("Page.navigate", {
+    url: fixture + "?profile=legacy&mode=changes&installed-version=0.15.112",
+  });
+  await repos();
+  await until(
+    async () => (await body()).includes("Legacy orbit"),
+    "alias on next version",
+  );
+  await until(
+    async () => (await savedPreferences()).lastSeenVersion === "0.15.112",
+    "persisted next-version receipt",
+  );
+  const afterUpgrade = await savedPreferences();
+  for (const key of [
+    "theme",
+    "uiLanguage",
+    "hideAi",
+    "myWorkIncludeGitHub",
+    "openClipboardMergeRequests",
+    "autoFetch",
+    "autoCheckUpdates",
+    "closeToTray",
+    "analyticsEnabled",
+    "recentRepos",
+  ]) {
+    assert.deepEqual(
+      afterUpgrade[key],
+      beforeUpgrade[key],
+      "preserved exact preference " + key,
+    );
+  }
+  await open();
+  await until(
+    async () =>
+      (await has("#work-repository-panel")) &&
+      (await body()).includes("feat/nav"),
+    "exact remembered worktree on next version",
+  );
+  assert.equal(await tabCount(worktree), 1);
+  assert.equal(
+    await evaluate("document.documentElement.classList.contains('dark')"),
+    true,
+  );
+  await click("button", "Settings");
+  await installedVersion("0.15.112");
+  await verifyVisiblePreferences("false");
+  await safe();
+  evidence(
+    "GE-NAT-004",
+    "actual-app-about-version-change-preserves-persisted-profile-and-worktree",
+    "dark/1440",
+  );
+
   await repos();
   const beforeCorrupt = (await read("legacy"))["settings.json"];
   await evaluate("sessionStorage.setItem('fixture-profile-corrupt','yes')");

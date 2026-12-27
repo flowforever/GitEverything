@@ -1,3 +1,4 @@
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { getTransport } from "@/lib/transport";
 import { repo } from "../../apple-repo-browser/fixture-data";
@@ -5,7 +6,18 @@ import { repo } from "../../apple-repo-browser/fixture-data";
 const backing = getTransport();
 const params = new URLSearchParams(location.search);
 const profile = params.get("profile") || "fresh";
+// Only the native version response changes across the synthetic boundary;
+// the same persistent store and real main/App entry are used on both launches.
+const installedVersion =
+  params.get("installed-version") === "0.15.112" ? "0.15.112" : "0.15.111";
 const main = "/synthetic/orbit-ui";
+const shellDemo = profile === "shell-open";
+const shellCold = repo + "/src";
+const shellMain = main + "/src";
+const shellInvalid = "/synthetic/not-a-repository";
+const shellError = "private synthetic bridge error";
+let shellRequest: string | null = shellDemo ? shellCold : null;
+let shellFail = false;
 const storeKey = "fixture-profile-" + profile;
 const previous = sessionStorage.getItem(storeKey);
 const oldSettings = {
@@ -46,7 +58,13 @@ const disk: Record<string, Record<string, unknown>> = previous
           malformed: { path: "keep recovery bytes", at: "bad timestamp" },
         },
       }
-    : {};
+    : shellDemo
+      ? {
+          "settings.json": {
+            settings: { ...oldSettings, theme: "light", recentRepos: [] },
+          },
+        }
+      : {};
 const staged = new Map<string, Record<string, unknown>>();
 const names = new Map<number, string>();
 const calls: unknown[] = [];
@@ -59,6 +77,18 @@ function persist() {
 }
 persist();
 let gitProbes = 0;
+// The fixture supplies only the native slot and Tauri event. App owns
+// startup gating, subscription, validation, recents and navigation.
+if (shellDemo)
+  window.addEventListener("fixture-shell-open-request", (event) => {
+    const detail = (
+      event as CustomEvent<{ path: string | null; fail?: boolean }>
+    ).detail;
+    shellRequest = detail.path;
+    shellFail = Boolean(detail.fail);
+    void emit("shell-open-folder");
+  });
+
 mockWindows("main");
 mockIPC(
   async (command, args) => {
@@ -121,12 +151,35 @@ mockIPC(
     switch (command) {
       case "check_git_installed":
         gitProbes++;
-        if (profile === "fresh" && !previous && gitProbes === 1)
+        if ((profile === "fresh" || shellDemo) && !previous && gitProbes === 1)
           throw new Error("Synthetic missing Git");
         return { version: "git version 2.47.1" };
+      case "take_shell_open_folder": {
+        if (!shellDemo) return null;
+        if (shellFail) {
+          shellFail = false;
+          trace(command, null, "synthetic-bridge-failure");
+          throw new Error(shellError);
+        }
+        const result = shellRequest;
+        shellRequest = null;
+        trace(command, result, "synthetic-shell-slot-consumed");
+        return result;
+      }
       case "plugin:dialog|open":
+        if (shellDemo)
+          throw new Error("Shell event must not launch a folder picker");
         return main;
       case "validate_repo":
+        if (shellDemo) {
+          if (a.path === shellInvalid)
+            throw { kind: "notARepo", message: "Not a Git repository" };
+          if (a.path === shellCold || a.path === repo)
+            return { root: repo, name: "nav" };
+          if (a.path === shellMain || a.path === main)
+            return { root: main, name: "orbit-ui" };
+          throw new Error("Unexpected shell validation path");
+        }
         if (a.path !== main && a.path !== repo)
           throw new Error("Unexpected validation path");
         return { root: a.path, name: a.path === main ? "orbit-ui" : "nav" };
@@ -155,7 +208,7 @@ mockIPC(
       case "plugin:app|identifier":
         return "io.github.flowforever.gitdesktop";
       case "plugin:app|version":
-        return "0.15.111";
+        return installedVersion;
       case "plugin:app|tauri_version":
         return "2.12.4";
       case "plugin:window|set_title":
@@ -208,6 +261,8 @@ mockIPC(
         return null;
     }
     if (
+      (shellDemo &&
+        ["clone_repo", "forge_clone", "create_repo"].includes(command)) ||
       /^(git_(checkout|switch|reset|restore|stage|unstage|commit$|fetch|pull|push|create|delete|worktree_(add|remove|move)|merge(?!_base)|rebase|cherry_pick|revert|stash_(all|paths|pop|apply|drop)|discard))/.test(
         command,
       )

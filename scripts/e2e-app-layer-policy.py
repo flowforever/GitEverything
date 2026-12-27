@@ -1,0 +1,79 @@
+"""Immutable App raw-log requirements, independent of mutable Case registry.
+The live artifact auditor must retain exact archive, source, job, suite and log
+provenance. These maps cover Linux renderer/contract ONLY.
+"""
+import json
+from types import MappingProxyType
+
+def _markers(case, names, variant):
+    return frozenset((case, name, variant) for name in names)
+
+def _titles(path, names):
+    return frozenset((path, name) for name in names)
+
+APP_LAYER_RENDERER_POLICY = MappingProxyType({
+    "GE-APP-001": MappingProxyType({"profile-startup": _markers("GE-APP-001", (
+        "real-app-fresh-profile-git-retry-empty-welcome",
+        "real-app-repository-picker-reload-reopen-no-duplicate-recents",
+    ), "light/1440")}),
+    "GE-APP-002": MappingProxyType({"profile-startup": _markers("GE-APP-002", (
+        "real-app-legacy-alias-pin-worktree-malformed-record-preserved",
+        "real-app-corrupt-settings-refuses-alias-overwrite-visible-error",
+    ), "dark/1440")}),
+    "GE-APP-003": MappingProxyType({"global-workspace": _markers("GE-APP-003", (
+        "real-layout-picker-titlebar-pointer-keyboard-and-reload",
+        "real-interface-zoom-persist-reload-native-boundary-reset",
+    ), "light/1440-to-900")}),
+})
+APP_LAYER_CONTRACT_POLICY = MappingProxyType({
+    "GE-APP-003": (
+        _titles("src/test/workspace-layout-picker.test.tsx", (
+            "selects the existing layout and synchronizes the titlebar cycle with persisted choices",
+            "keeps the selected mode in this window and logs a bounded storage failure",
+        )) |
+        _titles("src/test/work-document-tabs.test.tsx", (
+            "remembers a keyboard-adjusted width without losing it when collapsed",
+        )) |
+        _titles("src/test/appearance-zoom.test.tsx", (
+            "drives the controller with the settings source",
+            "blocks zoom in at the display's maximum with its own reason",
+            "keeps Reset live for a clamped saved level, as Ctrl+0 does",
+        )) |
+        _titles("src/test/zoom-controller.test.ts", (
+            "counter-scales only window chrome after native zoom is applied",
+            "applies the mirror before the store answers, then reconciles",
+            "persists the saved level when a monitor hop clamps after keyboard zoom",
+            "rolls the cache and saved level back when a write rejects",
+        )) |
+        _titles("src/test/zoom-settings-draft.test.tsx", (
+            "a form Save carries the live zoom, not the seed-time one",
+        ))
+    ),
+})
+
+def app_layer_renderer_policy(env):
+    if env.get("level") != "renderer-e2e" or env.get("platform") != "linux":
+        return None
+    p = APP_LAYER_RENDERER_POLICY.get(env.get("caseId"))
+    return dict(p) if p else None
+
+def app_layer_contract_policy(env):
+    if env.get("level") != "contract" or env.get("platform") != "linux":
+        return None
+    return APP_LAYER_CONTRACT_POLICY.get(env.get("caseId"))
+
+def verify_app_layer_raw_renderer_log(env, suite_name, log_text):
+    policy = app_layer_renderer_policy(env)
+    assert policy is not None and suite_name in policy
+    expected = policy[suite_name]
+    found = []
+    prefix = "GE_RENDERER_CHECK "
+    for line in log_text.splitlines():
+        if not line.startswith(prefix):
+            continue
+        row = json.loads(line[len(prefix):])
+        if row["id"] != env["caseId"]:
+            continue
+        assert set(row) == {"id", "check", "variant"}
+        found.append((row["id"], row["check"], row["variant"]))
+    assert len(found) == len(expected) and set(found) == expected, "Missing/duplicated/incorrect raw App Case marker"

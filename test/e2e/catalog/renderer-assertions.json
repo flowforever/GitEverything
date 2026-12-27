@@ -628,6 +628,192 @@
       "variants": [
         "split/light"
       ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "tools-terminal-explicit-click-exact-checkout-no-shell-command-no-implicit-launch",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "gitlab-artifact-findings-fallback-failed-source-partial-forbidden-expired-exact-blob",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "findings-pagination-grows-single-pipeline-limit-and-refresh-failure-keeps-loaded-rows",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "code-todo-marker-scopes-native-read-exact-blame-and-degraded-rescan",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "ci-pipeline-pagination-dedup-running-job-no-log-read-exact-archived-job-id-retry",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-MR-010",
+      "check": "repo-mr-state-tabs-pagination-filter-and-open-exact-late-page-document",
+      "suite": "repo-forge",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-MR-010",
+      "check": "repo-issue-state-tabs-pagination-filter-and-open-exact-late-page-detail",
+      "suite": "repo-forge",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-MR-010",
+      "check": "repo-issue-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
+      "suite": "repo-forge",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-PERF-002",
+      "check": "real-mr-selected-file-warmup-and-diff-share-one-pending-snapshot",
+      "suite": "diff-concurrency",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-PERF-002",
+      "check": "real-mr-late-old-file-snapshot-never-paints-current-file",
+      "suite": "diff-concurrency",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-PERF-002",
+      "check": "real-mr-return-file-and-tab-reuses-isolated-snapshot-cache",
+      "suite": "diff-concurrency",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-PERF-001",
+      "check": "actual-renderer-104-file-p50-p95-idle-cpu-tree-rss-samples",
+      "suite": "preferences",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "chromium-ax-appearance-names-keyboard-focus-visible-live-zoom-and-action-boundary",
+      "suite": "accessibility",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "chromium-ax-command-palette-modal-initial-focus-tab-trap-escape-dismissal",
+      "suite": "accessibility",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "chromium-ax-mr-search-dialog-keyboard-initial-focus-trap-escape-toolbar-return",
+      "suite": "accessibility-mr-search",
+      "variants": [
+        "split/light"
+      ]
+    },
+    {
+      "id": "GE-NAT-002",
+      "check": "real-tray-active-first-independent-worktree-mr-ranges-persist",
+      "suite": "tray-popover",
+      "variants": [
+        "light/455x730"
+      ]
+    },
+    {
+      "id": "GE-NAT-002",
+      "check": "real-tray-stale-generation-refusal-reordered-original-index-mr-action",
+      "suite": "tray-popover",
+      "variants": [
+        "light/455x730"
+      ]
+    },
+    {
+      "id": "GE-NAT-002",
+      "check": "real-tray-worktree-payload-main-listener-opens-exact-changes",
+      "suite": "tray-popover",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-001",
+      "check": "real-shell-cold-request-waits-for-git-and-opens-exact-linked-root",
+      "suite": "profile-startup",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-001",
+      "check": "real-shell-warm-switch-exact-root-and-repeat-deduplicates-tabs",
+      "suite": "profile-startup",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-001",
+      "check": "real-shell-invalid-failed-empty-requests-no-navigation-or-write-private-diagnostics",
+      "suite": "profile-startup",
+      "variants": [
+        "light/1440"
+      ]
+    },
+    {
+      "id": "GE-NAT-004",
+      "check": "actual-app-about-version-change-preserves-persisted-profile-and-worktree",
+      "suite": "profile-startup",
+      "variants": [
+        "dark/1440"
+      ]
     }
   ]
 }
