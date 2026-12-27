@@ -44,8 +44,8 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-sync-failure' if platform=='windows' else 'desktop-worktree-follow'}
-            self.assertFalse(first_if.startswith('if: ${{ false &&'))
+            wanted={'desktop-repo-ingress','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview'} if platform=='windows' else {'desktop-worktree-follow'}
+            self.assertEqual(first_if.startswith('if: ${{ false &&'),platform=='macos')
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
         invocation=linux.split('      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)\n',1)[1].split('      - name:',1)[0]

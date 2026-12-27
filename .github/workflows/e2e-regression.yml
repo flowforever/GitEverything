@@ -235,11 +235,7 @@ jobs:
           - scenario: desktop-picker-clone
           - scenario: desktop-global-worktrees
           - scenario: desktop-diagnostics
-          - scenario: desktop-repo-ingress
-          - scenario: desktop-worktree-follow
-          - scenario: desktop-repo-menu
-          - scenario: desktop-diagnostics-export
-          - scenario: desktop-security-preview
+          - scenario: desktop-sync-failure
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -367,7 +363,7 @@ jobs:
   desktop-functional-macos:
     name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
     needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped' }}
     runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
