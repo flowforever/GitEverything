@@ -37,11 +37,29 @@
       ]
     },
     {
+      "id": "GE-REP-004",
+      "check": "actual-pin-unpin-settings-reload-grid-list",
+      "suite": "desktop",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
       "id": "GE-REP-005",
       "check": "spatial-focus-hover-menu",
       "suite": "desktop",
       "variants": [
         "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-REP-005",
+      "check": "real-repo-grid-checkout-navigation",
+      "suite": "desktop",
+      "variants": [
+        "enter-linked",
+        "shift-enter-main",
+        "context-menu-main"
       ]
     },
     {
@@ -113,7 +131,8 @@
         "mywork/vertical",
         "repositories/compact",
         "repositories/vertical",
-        "all-worktrees/horizontal"
+        "all-worktrees/horizontal",
+        "repositories/horizontal"
       ]
     },
     {
@@ -122,7 +141,8 @@
       "suite": "desktop",
       "variants": [
         "compact",
-        "vertical"
+        "vertical",
+        "horizontal"
       ]
     },
     {
@@ -356,6 +376,28 @@
         "mac/1440",
         "mac/640",
         "native/1024"
+      ]
+    },
+    {
+      "id": "GE-GIT-001",
+      "check": "real-renderer-stage-unstage-commit-exact-wire-unrelated-file",
+      "suite": "repo",
+      "variants": [
+        "1440/light",
+        "1024/dark"
+      ]
+    },
+    {
+      "id": "GE-REP-007",
+      "check": "actual-mywork-review-clone-identity",
+      "suite": "desktop",
+      "variants": [
+        "automatic",
+        "explicit",
+        "stale",
+        "host",
+        "namespace",
+        "port"
       ]
     }
   ]

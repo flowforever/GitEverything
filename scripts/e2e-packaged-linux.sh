@@ -12,7 +12,7 @@ root=$(mktemp -d /tmp/ge-packaged-fixture.XXXXXX)
 export HOME="$root/home"
 export XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache" XDG_RUNTIME_DIR="$root/runtime"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ALLOW_PROTOCOL=file
 export GD_SETTINGS_DIR="$XDG_DATA_HOME/io.github.flowforever.gitdesktop"
 mkdir -m 700 -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$GD_SETTINGS_DIR"
 repo="$root/FixtureRepo"
@@ -26,6 +26,7 @@ import json,os,pathlib
 p=pathlib.Path(os.environ["GD_SETTINGS_DIR"])/"settings.json"
 p.write_text(json.dumps({"settings":{"recentRepos":[{"path":os.environ["GE_PACKAGED_FIXTURE_REPO"],"name":"FixtureRepo","lastOpenedAt":"2026-12-25T00:00:00Z"}],"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}))
 PY
+python3 /profile-fixture.py seed "$root" "$GD_SETTINGS_DIR" "$repo" /evidence
 # Extraction under an exact synthetic root; signed payload is not modified.
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
 for ver in 0.15.110 0.15.111; do
@@ -49,9 +50,12 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     kill "$wm" 2>/dev/null || true
   }
   trap cleanup EXIT
-  for ver in 0.15.110 0.15.111; do
+  for phase in old upgrade rollback; do
+    case "$phase" in old|rollback) ver=0.15.110;; upgrade) ver=0.15.111;; esac
+    label="$ver"; test "$phase" != rollback || label="rollback-$ver"
     dir="$GE_PACKAGED_ROOT/$ver/squashfs-root"
-    setsid "$dir/AppRun" >"/evidence/app-$ver.log" 2>&1 & app=$!
+    launch_stamp=$(python3 /performance.py stamp)
+    setsid "$dir/AppRun" >"/evidence/app-$label.log" 2>&1 & app=$!
     found=""
     for _ in $(seq 1 80); do
       kill -0 "$app" 2>/dev/null || { echo "App exited early"; exit 1; }
@@ -64,24 +68,27 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
       sleep .5
     done
     test -n "$found" || { echo "No visible GitEverything window for exact artifact"; exit 1; }
+    visible_stamp="/evidence/window-identity-$label.json"
+    python3 /performance.py visible "$pid" "$visible_stamp"
     sleep 20
     kill -0 "$app"
-    pgrep -g "$app" -f WebKitWebProcess >"/evidence/web-process-$ver.txt"
-    test -s "/evidence/web-process-$ver.txt"
-    if grep -Eqi "Could not create default EGL display|EGL_BAD_PARAMETER|Failed to create EGL display" "/evidence/app-$ver.log"; then echo "EGL failure"; exit 1; fi
-    import -window root "/evidence/window-$ver.png"
+    pgrep -g "$app" -f WebKitWebProcess >"/evidence/web-process-$label.txt"
+    test -s "/evidence/web-process-$label.txt"
+    python3 /performance.py measure "$pid" "$launch_stamp" "$visible_stamp" "$phase" "$ver" "/evidence/package-performance-$label.json"
+    if grep -Eqi "Could not create default EGL display|EGL_BAD_PARAMETER|Failed to create EGL display" "/evidence/app-$label.log"; then echo "EGL failure"; exit 1; fi
+    import -window root "/evidence/window-$label.png"
     # Actual native key input to the verified app opens Repositories. OCR
     # verifies that the seeded old repo is actually visible in both binaries.
     xdotool windowactivate --sync "$found" key --clearmodifiers ctrl+t
     visible=false
     for _ in $(seq 1 20); do
-      import -window root "/evidence/repositories-$ver.png"
+      import -window root "/evidence/repositories-$label.png"
       # Real first-run screenshot showed the exact repo, but whole-window
       # OCR read FixtureRepo as FirtureRepo at native font size. Upscale the
       # actual captured pixels only; do not alter content or fuzzy-match it.
-      convert "/evidence/repositories-$ver.png" -resize 300% "/evidence/repositories-ocr-$ver.png"
-      tesseract "/evidence/repositories-ocr-$ver.png" stdout --psm 11 >"/evidence/repositories-$ver.txt" 2>/dev/null
-      if grep -qi "FixtureRepo" "/evidence/repositories-$ver.txt"; then visible=true; break; fi
+      convert "/evidence/repositories-$label.png" -resize 300% "/evidence/repositories-ocr-$label.png"
+      tesseract "/evidence/repositories-ocr-$label.png" stdout --psm 11 >"/evidence/repositories-$label.txt" 2>/dev/null
+      if grep -qi "FixtureRepo" "/evidence/repositories-$label.txt"; then visible=true; break; fi
       sleep .5
     done
     test "$visible" = true || { echo "FixtureRepo not visible in real package"; exit 1; }
@@ -90,7 +97,8 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
     kill -KILL -- "-$app" 2>/dev/null || true
     wait "$app" 2>/dev/null || true
     app=""
-    python3 - "$ver" <<PY
+    python3 /profile-fixture.py verify "$GE_PACKAGED_ROOT" "$GD_SETTINGS_DIR" "$GE_PACKAGED_FIXTURE_REPO" /evidence "$phase"
+    python3 - "$label" <<PY
 import json,os,pathlib,sys
 p=pathlib.Path(os.environ["GD_SETTINGS_DIR"])/"settings.json"
 s=json.loads(p.read_text())["settings"]
@@ -103,6 +111,6 @@ PY
 python3 - <<'PY'
 import json,os,pathlib
 p=pathlib.Path("/evidence/packaged-linux-evidence.json")
-p.write_text(json.dumps({"schemaVersion":1,"platform":"linux","layer":"packaged","githubRunId":os.environ["GITHUB_RUN_ID"],"sourceSha":os.environ["GITHUB_SHA"],"scope":"Actual signed-release AppImage extracted AppRun, offline; two versions, seeded profile retained. No FUSE or physical proof; not updater installation.","checks":[{"id":"GE-NAT-004","name":"0.15.110 and 0.15.111 portable package launch with visible native window/WebKit","result":"passed"},{"id":"GE-NAT-006","name":"synthetic old profile remains visible in both actual packages","result":"passed"}]},indent=2))
+p.write_text(json.dumps({"schemaVersion":1,"platform":"linux","layer":"packaged","githubRunId":os.environ["GITHUB_RUN_ID"],"sourceSha":os.environ["GITHUB_SHA"],"scope":"Actual signed-release AppImage extracted AppRun, offline; two versions and actual old AppImage rollback launch, seeded profile retained. No FUSE or physical proof; not updater installation.","checks":[{"id":"GE-NAT-004","name":"0.15.110 and 0.15.111 portable package launch with visible native window/WebKit","result":"passed"},{"id":"GE-NAT-006","name":"synthetic old profile remains visible in both actual packages","result":"passed"},{"id":"GE-NAT-006","name":"actual old AppImage runs after upgrade, repo visible and synthetic Watch Review Session preferences retained on disk","result":"passed"}]},indent=2))
 PY
 rm -rf "$root"

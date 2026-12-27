@@ -28,8 +28,12 @@ env:
   VITE_POSTHOG_KEY: ""
   VITE_POSTHOG_HOST: ""
 
+# Exact PR revisions run independently. A known-failing older macOS build
+# must not leave a corrected revision's entire matrix waiting in its queue.
+# Keep normal scheduled/manual runs serial on their ref; never cancel an
+# older actual run merely to hide failure or claim a current source passed.
 concurrency:
-  group: e2e-regression-${{ github.ref }}
+  group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'scheduled-manual' }}
   cancel-in-progress: false
 
 jobs:
@@ -134,6 +138,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr
           cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
+      - name: Verify native synthetic Git operation fixture guards
+        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs
       - name: Actual Tauri GUI + native folder picker and isolated Git index
         run: bash scripts/e2e-native-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -200,6 +206,14 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
+      # Reuse downloaded crates only; the isolated instrumented app and its
+      # dependency tree still build from the exact checkout on every run.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: e2e-native-macos-registry-v1
+          cache-targets: false
+          cache-bin: false
       - name: Actual WKWebView GUI with isolated fixture and Git index
         run: bash scripts/e2e-native-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -228,6 +242,8 @@ jobs:
         run: |
           mkdir "$GE_E2E_OUTPUT_DIR"
           node --test scripts/e2e-packaged-download.test.mjs
+          python3 scripts/e2e-packaged-profile.test.py
+          python3 scripts/e2e-packaged-performance.test.py
           node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
           node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
       - name: Build runtime dependency container
@@ -242,6 +258,8 @@ jobs:
             -v "$GE_PACKAGED_DIR:/packages:ro" \
             -v "$GE_E2E_OUTPUT_DIR:/evidence" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
             ge-e2e-package-linux bash /test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -261,6 +279,9 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Prepare isolated package evidence paths
         shell: pwsh
         run: |
@@ -272,6 +293,10 @@ jobs:
           New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
           node --test scripts/e2e-packaged-download.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Package input guard failed' }
+          python scripts/e2e-packaged-profile.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Profile fixture guard failed' }
+          python scripts/e2e-packaged-performance.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Package performance guard failed' }
           node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
           if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
@@ -306,6 +331,8 @@ jobs:
         run: |
           mkdir "$GE_E2E_OUTPUT_DIR"
           node --test scripts/e2e-packaged-download.test.mjs
+          python3 scripts/e2e-packaged-profile.test.py
+          python3 scripts/e2e-packaged-performance.test.py
           node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
       - name: Actual DMG copy, replacement and visible bundle window

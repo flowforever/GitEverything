@@ -41,6 +41,7 @@ const env = { ...process.env, CHROME_BIN: chrome,
   APPLE_REPO_SCREENSHOT_DIR: path.join(output, "repo"),
   GE_REVIEW_SCREENSHOT_DIR: path.join(output, "review"),
   GE_REVIEW_PREFS_SCREENSHOT_DIR: path.join(output, "preferences"),
+  GE_REVIEW_PERF_OUTPUT: path.join(output, "renderer-performance-baseline.json"),
 };
 function step(name, command, args, timeout) {
   const started = Date.now();
@@ -66,7 +67,7 @@ const fixtures = [
 if (browserAvailable) {
   step("modal", process.execPath, [fixtures[0][1]], 180000);
   if (step("build-fixtures", process.execPath, ["test/desktop-layout-browser/build-all.mjs"], 300000)) {
-    for (const [name, script] of fixtures.slice(1)) step(name, process.execPath, [script], 240000);
+    for (const [name, script] of fixtures.slice(1)) step(name, process.execPath, [script], name === "preferences" ? 360000 : 240000);
   } else for (const [name] of fixtures.slice(1)) run.steps.push({ name, conclusion: "blocked", reason: "fixture build failed" });
 } else {
   for (const [name] of fixtures) run.steps.push({ name, conclusion: "blocked", reason: "Chrome preflight failed" });

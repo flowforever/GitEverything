@@ -633,7 +633,8 @@
       "candidate_evidence": [
         "test/desktop-layout-browser/check.mjs",
         "src/test/repo-list-worktrees.test.tsx",
-        "src/test/repository-folder-grid.test.ts"
+        "src/test/repository-folder-grid.test.ts",
+        "src/test/repo-list-reopen-rows.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -722,7 +723,9 @@
         "src/test/review-checkouts.test.ts",
         "src/test/mr-local-worktree.test.ts",
         "src/test/repository-folder-grid.test.ts",
-        "src/test/repository-document-tabs.test.tsx"
+        "src/test/repository-document-tabs.test.tsx",
+        "src/test/review-mr-link-tabs.test.tsx",
+        "src/test/mywork-existing-checkout.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -759,7 +762,9 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/commit-form-disclosure.test.tsx",
-        "src/test/changes-context-menu.test.tsx"
+        "src/test/changes-context-menu.test.tsx",
+        "src/test/e2e-git-mutation-contract.test.tsx",
+        "test/apple-repo-browser/check.mjs"
       ],
       "verified_results": [
         {

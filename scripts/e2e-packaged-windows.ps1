@@ -12,6 +12,9 @@ $install=Join-Path $root 'installed'
 $binary=Join-Path $install 'gitdesktop-flowforever.exe'
 $uninstaller=Join-Path $install 'uninstall.exe'
 $repo=Join-Path $root 'FixtureRepo'
+$rollback=Join-Path $root 'rollback-old'
+$profileHelper=Join-Path $PSScriptRoot 'e2e-packaged-profile.py'
+$perfHelper=Join-Path $PSScriptRoot 'e2e-packaged-performance.py'
 $profile=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'io.github.flowforever.gitdesktop'
 $verbs=@('Registry::HKEY_CURRENT_USER\Software\Classes\Directory\shell\GitEverything.OpenFolder','Registry::HKEY_LOCAL_MACHINE\Software\Classes\Directory\shell\GitEverything.OpenFolder')
 # Do not overwrite an existing profile, registry registration or installed app.
@@ -19,6 +22,7 @@ if ((Test-Path -LiteralPath $profile) -or (Test-Path -LiteralPath $install) -or 
 $env:GD_SETTINGS_DIR=$profile
 $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $root 'webview2'
 $env:GIT_CONFIG_NOSYSTEM='1'
+$env:GIT_ALLOW_PROTOCOL='file'
 $env:GIT_CONFIG_GLOBAL=Join-Path $root 'gitconfig'
 $asset='GitDesktop-Flowforever-windows-x86_64.exe'
 $checks=@()
@@ -67,16 +71,28 @@ try {
   # Old app must actually accept and persist its real native shell Open Folder
   # path. Do not prepopulate recentRepos in the Windows fixture.
   @{settings=@{recentRepos=@();analyticsEnabled=$false;recordReplay=$false;seenAnalyticsNotice=$true;autoCheckUpdates=$false;autoFetch=$false;closeToTray=$false;theme='light';uiLanguage='en'}} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Encoding utf8NoBOM
-  foreach ($version in @('0.15.110','0.15.111')) {
+  python $profileHelper seed $root $profile $repo $out
+  if ($LASTEXITCODE -ne 0) { throw 'Synthetic profile seed failed' }
+  foreach ($phase in @('old','upgrade','rollback')) {
+    $version=if ($phase -eq 'upgrade') { '0.15.111' } else { '0.15.110' }
+    $label=if ($phase -eq 'rollback') { 'rollback-0.15.110' } else { $version }
+    $appBinary=$binary
+    if ($phase -eq 'rollback') {
+      $appBinary=Join-Path $rollback 'gitdesktop-flowforever.exe'
+      if (!(Test-Path -LiteralPath $appBinary)) { throw 'Verified old rollback binary absent' }
+    } else {
     $installer=Join-Path (Join-Path $inputDir $version) $asset
     if (!(Test-Path -LiteralPath $installer)) { throw 'Verified package missing' }
     Run-Installer $installer @('/S',('/D='+$install))
     if (!(Test-Path -LiteralPath $binary) -or !(Test-Path -LiteralPath $uninstaller)) { throw 'Real installed binary/uninstaller absent' }
-    $vi=(Get-Item -LiteralPath $binary).VersionInfo
+    }
+    $vi=(Get-Item -LiteralPath $appBinary).VersionInfo
     if ($vi.ProductVersion -notmatch ('^'+[regex]::Escape($version)+'(?:\.0)?$') -and $vi.FileVersion -notmatch ('^'+[regex]::Escape($version)+'(?:\.0)?$')) { throw "Installed binary version differs: $($vi.ProductVersion) / $($vi.FileVersion)" }
     Verify-Verb
-    if ($version -eq '0.15.110') { $app=Start-Process -FilePath $binary -ArgumentList @('--open-folder',$repo) -PassThru }
-    else { $app=Start-Process -FilePath $binary -PassThru }
+    $launchStamp=python $perfHelper stamp
+    if ($LASTEXITCODE -ne 0 -or $launchStamp -notmatch '^\d+$') { throw 'Launch timestamp failed' }
+    if ($phase -eq 'old') { $app=Start-Process -FilePath $appBinary -ArgumentList @('--open-folder',$repo) -PassThru }
+    else { $app=Start-Process -FilePath $appBinary -PassThru }
     $deadline=(Get-Date).AddSeconds(45)
     do {
       $app.Refresh()
@@ -85,6 +101,9 @@ try {
       Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
     if ($app.MainWindowHandle -eq 0 -or $app.MainWindowTitle -notmatch '(^GitEverything$|^FixtureRepo.*GitEverything$)') { throw 'No actual installed app window' }
+    $visibleStamp=Join-Path $out "window-identity-$label.json"
+    python $perfHelper visible $app.Id $visibleStamp
+    if ($LASTEXITCODE -ne 0) { throw 'Visible process identity failed' }
     Start-Sleep -Seconds 15
     $app.Refresh()
     if ($app.HasExited -or $app.MainWindowHandle -eq 0) { throw 'Installed app not alive' }
@@ -94,12 +113,26 @@ try {
     $owners=@([uint32]$app.Id)
     for ($i=0;$i -lt 10;$i++) { $new=@($all | Where-Object { $_.ParentProcessId -in $owners -and $_.ProcessId -notin $owners } | ForEach-Object { [uint32]$_.ProcessId }); if (!$new.Count) { break }; $owners += $new }
     if (@($all | Where-Object { $_.ProcessId -in $owners -and $_.Name -ieq 'msedgewebview2.exe' }).Count -eq 0) { throw 'No installed app WebView2 child' }
+    python $perfHelper measure $app.Id $launchStamp $visibleStamp $phase $version (Join-Path $out "package-performance-$label.json")
+    if ($LASTEXITCODE -ne 0) { throw 'Package native performance observation failed' }
     Verify-Profile
-    Capture "installed-$version.png"
+    Capture "installed-$label.png"
     if (!$app.CloseMainWindow() -or !$app.WaitForExit(20000)) { throw 'Installed app did not close normally' }
     $app=$null
     Verify-Profile
-    $checks += @{id='GE-NAT-004';name="actual NSIS installed $version and visible WebView2 startup/exit";result='passed';details=@{version=$version;binaryVersion=$vi.ProductVersion;profileRetained=$true}}
+    if ($phase -eq 'old') {
+      python $profileHelper mark-old $root $profile $repo $out
+      if ($LASTEXITCODE -ne 0) { throw 'Synthetic old profile decoration failed' }
+      Copy-Item -LiteralPath $install -Destination $rollback -Recurse
+      if ((Get-FileHash -LiteralPath (Join-Path $rollback 'gitdesktop-flowforever.exe') -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) { throw 'Copied old binary differs' }
+    }
+    python $profileHelper verify $root $profile $repo $out $phase
+    if ($LASTEXITCODE -ne 0) { throw 'Synthetic profile preservation failed' }
+    if ($phase -eq 'rollback') {
+      $checks += @{id='GE-NAT-006';name='actual copied old installed binary starts after upgrade; synthetic Watch Review Session preferences retained on disk';result='passed'}
+    } else {
+      $checks += @{id='GE-NAT-004';name="actual NSIS installed $version and visible WebView2 startup/exit";result='passed';details=@{version=$version;binaryVersion=$vi.ProductVersion;profileRetained=$true}}
+    }
   }
   $checks += @{id='GE-NAT-006';name='actual old version records exact synthetic shell checkout; in-place upgrade retains profile';result='passed'}
   Run-Installer $uninstaller @('/S')
@@ -118,7 +151,7 @@ try {
   if (Test-Path -LiteralPath $binary) { throw 'Fixture executable remains after bounded uninstall wait' }
   if (@($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0) { throw 'Fixture native shell verb remains after bounded uninstall wait' }
   $checks += @{id='GE-NAT-001';name='actual NSIS native shell verb and exact open-folder target, removed on uninstall';result='passed'}
-  $report=@{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
+  $report=@{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall, copied old binary rollback launch and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
   $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
 } catch {
   @{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;outcome='failed';error=$_.Exception.Message;checks=$checks} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')

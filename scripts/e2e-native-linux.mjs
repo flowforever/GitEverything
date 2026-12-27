@@ -6,7 +6,10 @@ import { writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
+import { testNativeBranch } from "./e2e-native-branch.mjs";
+import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Linux");
@@ -120,7 +123,10 @@ try {
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
+  await testNativeStash({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
+  await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });
+  await testNativeSync({ api, dom: evalDom, until, repo, out, record });
   report.outcome="subchecks-passed";
 } catch(e) {
   report.outcome="failed"; report.error=String(e.message);

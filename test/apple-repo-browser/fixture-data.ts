@@ -15,6 +15,7 @@ import { installTransport } from "@/lib/transport";
 
 export const params = new URLSearchParams(location.search);
 const loadingDemo = params.has("loading");
+const mutationDemo = params.has("git-mutation");
 const loadingGate = loadingDemo
   ? new Promise<void>((resolve) =>
       window.addEventListener("fixture-release-loading", () => resolve(), {
@@ -179,8 +180,22 @@ const status = {
     pushRemote: "origin",
     pushBranch: "feat/nav",
   },
-  entries: params.has("docs") && initialTab === "changes" ? entries : [],
+  entries:
+    (mutationDemo || params.has("docs")) && initialTab === "changes"
+      ? entries
+      : [],
 };
+// A separate, explicitly opted-in synthetic backend for mutation journeys.
+// It accepts only the exact fixture checkout and one exact path, and models
+// only the wire boundary; native E2E independently proves real Git behavior.
+const mutationTrace: Array<{ command: string; payload: unknown }> = [];
+const fixtureCommitHash = "bead123".padEnd(40, "1");
+function observeMutation(command: string, payload: unknown) {
+  mutationTrace.push({ command, payload });
+  document.documentElement.dataset.fixtureGitMutations =
+    JSON.stringify(mutationTrace);
+}
+if (mutationDemo) document.documentElement.dataset.fixtureGitMutations = "[]";
 // These records simulate backend observations, not the frontend's follow
 // behavior. The real useFollowLatest hook must select and highlight each file.
 const codex = {
@@ -192,8 +207,9 @@ const codex = {
   status: "pending" as const,
   timestamp: now,
 };
-let events: AgentFileEvent[] =
-  params.has("docs") && initialTab === "changes"
+let events: AgentFileEvent[] = mutationDemo
+  ? []
+  : params.has("docs") && initialTab === "changes"
     ? [codex]
     : [
         { ...codex, paths: [demoPaths[0]] },
@@ -307,6 +323,13 @@ installTransport({
       filePath?: string;
       hash?: string;
       rev?: string | null;
+      repoPath?: string;
+      paths?: string[];
+      title?: string;
+      body?: string | null;
+      amend?: boolean;
+      expectedHead?: string | null;
+      expectedBranch?: string | null;
     };
     if (
       loadingDemo &&
@@ -334,11 +357,78 @@ installTransport({
       case "git_worktree_list_user":
         return trees as T;
       case "git_status":
-        return status as T;
+        return structuredClone(status) as T;
+      case "read_repo_branch_rules":
+        if (!mutationDemo)
+          throw new Error(
+            "Unsupported synthetic repository command: " + command,
+          );
+        return null as T;
+      case "git_stage":
+      case "git_unstage": {
+        if (
+          !mutationDemo ||
+          args.repoPath !== repo ||
+          args.paths?.length !== 1 ||
+          args.paths[0] !== ":(literal)" + demoPaths[0]
+        )
+          throw new Error("Unexpected fixture mutation path");
+        const target = status.entries.find((e) => e.path === demoPaths[0]);
+        if (
+          !target ||
+          (command === "git_stage"
+            ? target.staged !== null
+            : target.staged !== "modified")
+        )
+          throw new Error("Unexpected fixture index state");
+        status.entries = status.entries.map((e) =>
+          e.path !== demoPaths[0]
+            ? e
+            : {
+                ...e,
+                staged: command === "git_stage" ? "modified" : null,
+                unstaged: command === "git_stage" ? null : "modified",
+              },
+        );
+        observeMutation(command, payload);
+        return undefined as T;
+      }
+      case "git_commit": {
+        if (
+          !mutationDemo ||
+          args.repoPath !== repo ||
+          args.title !== "E2E fixture commit" ||
+          args.body !== null ||
+          args.amend !== false ||
+          args.expectedHead !== null ||
+          args.expectedBranch !== null ||
+          status.branch.oid !== hashes[0] ||
+          status.entries
+            .filter((e) => e.staged !== null)
+            .map((e) => e.path)
+            .join(",") !== demoPaths[0]
+        )
+          throw new Error("Unexpected fixture Commit arguments/index");
+        status.entries = status.entries.filter((e) => e.staged === null);
+        status.branch = { ...status.branch, oid: fixtureCommitHash };
+        observeMutation(command, payload);
+        return { hash: fixtureCommitHash, raced: null } as T;
+      }
       case "git_log":
         return commits as T;
       case "git_working_line_stats":
-        return { staged: [], unstaged: files } as T;
+        return (
+          mutationDemo
+            ? {
+                staged: files.filter((f) =>
+                  status.entries.some((e) => e.path === f.path && e.staged),
+                ),
+                unstaged: files.filter((f) =>
+                  status.entries.some((e) => e.path === f.path && e.unstaged),
+                ),
+              }
+            : { staged: [], unstaged: files }
+        ) as T;
       case "git_diff_file":
       case "git_commit_file_diff":
         return fileDiff(args.filePath ?? demoPaths[0]) as T;

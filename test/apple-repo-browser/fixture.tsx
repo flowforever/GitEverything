@@ -19,6 +19,7 @@ import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
+import { CommitBox } from "@/features/commit/CommitBox";
 import { DiffViewer } from "@/features/diff/DiffViewer";
 import { HistoryPanel } from "@/features/history/HistoryPanel";
 import {
@@ -155,6 +156,7 @@ function Fixture({ titlebarHost }: { titlebarHost?: HTMLElement | null } = {}) {
                 active
                 onFollowHighlight={setHighlight}
               />
+              {params.has("git-mutation") && <CommitBox repoPath={repo} />}
             </aside>
             <div className="ge-repo-detail-pane min-h-0 min-w-0 flex-1">
               <DiffViewer

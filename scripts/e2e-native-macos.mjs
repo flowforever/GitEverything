@@ -6,7 +6,10 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { testNativeCommit } from "./e2e-native-commit.mjs";
+import { testNativeStash } from "./e2e-native-stash.mjs";
 import { testNativeWorktree } from "./e2e-native-worktree.mjs";
+import { testNativeBranch } from "./e2e-native-branch.mjs";
+import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
@@ -296,7 +299,10 @@ try {
       out,
       record,
     });
+    await testNativeStash({ api, dom, until, git, repo, out, record });
     await testNativeWorktree({ api, dom, until, git, repo, out, record });
+    await testNativeBranch({ api, dom, until, git, repo, out, record });
+    await testNativeSync({ api, dom, until, repo, out, record });
   }
   report.outcome = "subchecks-passed";
 } catch (e) {

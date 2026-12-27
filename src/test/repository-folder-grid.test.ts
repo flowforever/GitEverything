@@ -79,6 +79,8 @@ describe("folder grid", () => {
     expect(gridArrowTarget(rects, 4, "ArrowDown")).toBe(6);
     expect(gridArrowTarget(rects, 6, "ArrowUp")).toBe(4);
     expect(gridArrowTarget(rects, 4, "ArrowRight")).toBe(5);
+    expect(gridArrowTarget(rects, 5, "ArrowLeft")).toBe(4);
+    expect(gridArrowTarget(rects, 1, "ArrowLeft")).toBe(0);
     expect(gridArrowTarget(rects, 0, "ArrowUp")).toBe(0);
     expect(gridArrowTarget([], 0, "ArrowDown")).toBe(-1);
   });
