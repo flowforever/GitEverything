@@ -15,6 +15,11 @@ import { diffLang } from "@/features/diff/diff-lang";
 import { HighlightedLine } from "@/features/diff/HighlightedLine";
 import { usePagedSourceFind } from "@/features/diff/use-paged-source-find";
 import { recordNavigationDiagnostic } from "@/lib/diagnostics";
+import {
+  readSymbolResponse,
+  supportsCodeNavigation,
+  symbolRequest,
+} from "@/lib/extensions/code-navigation-contract";
 import { hasChordModifier, isModClick } from "@/lib/hotkeys/binding";
 import { cn } from "@/lib/utils";
 import { ReviewQuickOpen } from "./ReviewQuickOpen";
@@ -22,7 +27,6 @@ import {
   type ReviewDefinitionPosition,
   readReviewDefinitionPosition,
 } from "./review-definition-position";
-import { DEFINITION_FILE_RE } from "./review-definition-types";
 import { SourceRevisionPicker } from "./SourceRevisionPicker";
 import {
   usePeekDefinitionHover,
@@ -127,7 +131,7 @@ function DefinitionPreview({
     if (
       !seekingSymbols ||
       scannedPath === target.path ||
-      !DEFINITION_FILE_RE.test(target.path)
+      !supportsCodeNavigation(target.path)
     )
       return;
     const start = Date.now();
@@ -153,8 +157,12 @@ function DefinitionPreview({
       });
       return;
     }
+    const request = symbolRequest(target.path, target.text);
+    let alive = true;
     worker.onmessage = ({ data }) => {
-      if (data.error) {
+      if (!alive) return;
+      const result = readSymbolResponse(request, data);
+      if (!result) {
         setSymbolError(true);
         recordNavigationDiagnostic({
           mode: "peek",
@@ -164,18 +172,19 @@ function DefinitionPreview({
           elapsedMs: Date.now() - start,
         });
       } else {
-        setSymbols(data.symbols);
+        setSymbols(result);
         setScannedPath(target.path);
         recordNavigationDiagnostic({
           mode: "peek",
           stage: "worker",
           outcome: "success",
           elapsedMs: Date.now() - start,
-          targets: data.symbols.length,
+          targets: result.length,
         });
       }
     };
     worker.onerror = () => {
+      if (!alive) return;
       setSymbolError(true);
       recordNavigationDiagnostic({
         mode: "peek",
@@ -185,12 +194,13 @@ function DefinitionPreview({
         elapsedMs: Date.now() - start,
       });
     };
-    worker.postMessage({
-      kind: "symbols",
-      path: target.path,
-      text: target.text,
-    });
-    return () => worker.terminate();
+    worker.postMessage(request);
+    return () => {
+      alive = false;
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+    };
   }, [scannedPath, seekingSymbols, target.path, target.text]);
   const matchingSymbols =
     scannedPath === target.path
@@ -421,7 +431,7 @@ function DefinitionPreview({
           Partial results · Some files or dependencies were not analyzed.
         </p>
       )}
-      {DEFINITION_FILE_RE.test(target.path) && (
+      {supportsCodeNavigation(target.path) && (
         <div className="shrink-0 border-b px-3 py-1.5">
           <Input
             aria-label="Find symbol in this file"
@@ -481,7 +491,7 @@ function DefinitionPreview({
           if (
             !isModClick(event.nativeEvent) ||
             !(event.target instanceof Element) ||
-            !DEFINITION_FILE_RE.test(target.path)
+            !supportsCodeNavigation(target.path)
           )
             return;
           const wrapper = event.target.closest<HTMLElement>(
@@ -606,7 +616,7 @@ export function ReviewDefinitionNavigation({
       !position ||
       position.shownPath !== scope.path ||
       position.paintedHead !== scope.headSha ||
-      !DEFINITION_FILE_RE.test(position.path)
+      !supportsCodeNavigation(position.path)
     ) {
       // Only an explicit modifier-click is a navigation attempt; ordinary
       // context menus and pointer activity should not generate diagnostics.

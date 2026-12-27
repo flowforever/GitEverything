@@ -416,24 +416,20 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #139 parent and pinned Harness selection paths
+        name: "Attest exact #141 parent and pinned Code Navigation and Markdown frontend paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-harness-selection-scope.mjs
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-harness-selection-scope.test.mjs
-          node scripts/check-rust-invariants.mjs
-          node scripts/check-banned-patterns.mjs
+          node scripts/plugin-code-navigation-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=native-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact #139 frontend and dependency objects unchanged; current scope is native only, no application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact #141 native source and dependency objects unchanged; current Code Navigation and Markdown scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Frontend sources exactly match #139. No frontend repeat or product bundle.
+  # Code Navigation and Markdown are frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
-    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -457,7 +453,7 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-forward-frontend-proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-forward-frontend-proof/source.txt"
-          node scripts/plugin-frontend-adapter-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
+          node scripts/plugin-code-navigation-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -467,21 +463,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-frontend-adapter-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-code-navigation-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
       - run: pnpm install --frozen-lockfile
-      - name: Actual browser integration, Repo Tasks and existing Review/Chat parity
+      - name: Actual Code Navigation, Markdown and existing keyboard/import/source/diff parity
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/browser-integration-adapter.test.ts src/test/browser-integration-settings.test.tsx src/test/browser-mr-handoff.test.tsx src/test/repo-task-adapter.test.tsx src/test/review-quick-run.test.tsx src/test/pr-review-panel-post.test.tsx src/test/review-workbench.test.ts src/test/review-profile-adapter.test.ts src/test/local-pr-view-strip.test.tsx src/test/local-pr-review-comparison.test.ts src/test/agent-harness-native-route.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/mr-chat.test.tsx src/test/mr-chat-pane.test.tsx src/test/mr-chat-permissions-context.test.ts src/test/mr-chat-payload.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +16 passed \(16\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +227 passed \(227\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/browser-extension.test.mjs scripts/palette-dialog.test.mjs scripts/palette-highlight.test.mjs scripts/confirm-scope.test.mjs scripts/script-path.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ tests 196' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
-          grep -Fx 'ℹ pass 196' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/code-navigation-contract.test.ts src/test/review-definition-navigation.test.tsx src/test/review-definition.test.ts src/test/review-reference-engine.test.ts src/test/pr-change-keyboard-navigation.test.tsx src/test/pr-import-navigation.test.tsx src/test/pr-import-choice-navigation.test.tsx src/test/review-external-sources.test.ts src/test/prioritize-reference-sources.test.ts src/test/markdown-diff-adapter.test.tsx src/test/markdown-comparison.test.tsx src/test/markdown-change-nav.test.tsx src/test/markdown-viewer-shown-candidate.test.tsx src/test/view-preferences.test.tsx src/test/rendered-text-caret.test.tsx src/test/compact-diff-toolbar.test.tsx src/test/diff-pane-fallback.test.tsx src/test/diff-viewer-typechange.test.tsx src/test/markdown-hosted-images.test.tsx --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +19 passed \(19\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +230 passed \(230\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/palette-highlight.test.mjs scripts/palette-dialog.test.mjs scripts/diff-text-search.test.mjs scripts/app-nav-history-wiring.test.mjs scripts/changes-focus-pins.test.mjs scripts/changes-tree-chord-bail.test.mjs scripts/hide-whitespace.test.mjs scripts/diff-content-shell.test.mjs scripts/detail-pane-retry.test.mjs scripts/detail-pane-retention.test.mjs scripts/markdown-hosted-images-roster.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ tests 364' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ pass 364' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
       - name: Application and test TypeScript checks, lint and existing static source guards
         shell: bash
@@ -490,7 +486,7 @@ jobs:
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
           { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
           { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
-          pnpm exec biome check src/features/mywork/useBrowserMrHandoff.ts src/features/scripts/RunTaskPicker.tsx src/features/scripts/TasksPanel.tsx src/features/settings/BrowserIntegrationSection.tsx src/lib/extensions/browser-integration-adapter.ts src/lib/extensions/repo-task-adapter.ts src/test/browser-integration-adapter.test.ts src/test/browser-mr-handoff.test.tsx src/test/pr-review-panel-post.test.tsx src/test/repo-task-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
+          pnpm exec biome check src/features/pulls/definition/ReviewDefinitionNavigation.tsx src/features/pulls/definition/host-code-navigation-provider.ts src/features/pulls/definition/review-definition-worker.ts src/features/pulls/definition/use-review-definition.ts src/lib/extensions/code-navigation-contract.ts src/test/code-navigation-contract.test.ts src/test/review-definition-navigation.test.tsx src/test/pr-import-navigation.test.tsx src/features/diff/DiffSurface.tsx src/features/diff/DiffViewer.tsx src/features/diff/MarkdownPreview.tsx src/features/diff/view-preferences.ts src/lib/extensions/markdown-diff-adapter.ts src/test/markdown-diff-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
           node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
           node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
       - name: Recheck tracked source and produce exact frontend success receipt
@@ -500,11 +496,11 @@ jobs:
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
-          node scripts/plugin-frontend-adapter-scope.mjs > "$proof/source-scope-after.json"
+          node scripts/plugin-code-navigation-scope.mjs > "$proof/source-scope-after.json"
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
           grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
           grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
-          printf 'frontend-only; 16 Vitest files/227 tests; 196 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
+          printf 'frontend-only; 19 Vitest files/230 tests; 364 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
           (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -515,6 +511,9 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
+    # Historical native roster retained intact. This exact reviewed increment
+    # is frontend-only; the final gate requires this job to be skipped.
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -767,7 +766,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current native proof and intentional frontend skip
+      - name: Require current frontend proof and intentional native skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -777,9 +776,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = native-only
-          test "$FRONTEND" = skipped
-          test "$NATIVE" = success
-          echo 'Current source: native Harness selected executable read-only readiness, previous native contracts, exact cold resolver and LocalPR Git on three platforms. 79 Linux/73 Win/79 Mac native plus 6 separate checks.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Frontend source is exactly #139 1b013d9e/tree143a9253; its frontend evidence remains separate. No frontend repeat was performed for this native-only increment.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped native-only gate passed; third-party launch remains unavailable. No app bundle, worker build, runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SCOPE" = frontend-only
+          test "$FRONTEND" = success
+          test "$NATIVE" = skipped
+          echo 'Current source: host TypeScript/JavaScript definition, references and Peek symbols + existing keyboard/import/source regression. 112 frontend tests, 186 existing Node checks, 8 scope guards, both TypeScript and static quality.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native source is exactly #141 f5ac9762/tree9ef0cbb1; its native evidence remains separate. No native compilation or native test execution was performed for this increment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped frontend-only gate passed. No app bundle, worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

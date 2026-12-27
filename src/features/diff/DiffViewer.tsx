@@ -951,10 +951,6 @@ function WorkingTreeDiff({
       : mdSide === "deleted"
         ? { oldRev: workingRevs.oldRev }
         : workingRevs;
-  const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
-    JSON.stringify([repoPath, file.path, file.staged]),
-    markdownRevs,
-  );
   const [svgImage, setSvgImage] = useState(false);
   // Show full diff past the staging cap. Per file and side: this component is
   // keyed per slot, so it survives the status poll and this file's own stages
@@ -1458,6 +1454,11 @@ function WorkingTreeDiff({
   // read-only surface, so the two hosts can't drift on what's previewable.
   const canPreview =
     shownView !== null && canPreviewMarkdown(file.path, repoPath, markdownRevs);
+  const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
+    JSON.stringify([repoPath, file.path, file.staged]),
+    markdownRevs,
+    canPreview,
+  );
   const svgMode = shownView !== null && isSvgDiffPath(file.path);
   const svgImageOn = svgMode && svgImage;
   const previewOn = (canPreview && mdView !== "raw") || svgImageOn;

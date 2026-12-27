@@ -2597,6 +2597,10 @@ export function DiffContent({
   const fullAvailable =
     fullAvailability?.identity === fullChoiceIdentity &&
     fullAvailability.available;
+  const canPreview =
+    showsToolbar &&
+    !dataIsPlaceholder &&
+    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const [mdView, setMdView, requestMarkdownRaw] = useMarkdownFileView(
     JSON.stringify([
       repoPath,
@@ -2606,11 +2610,8 @@ export function DiffContent({
       previewRevs?.newRev,
     ]),
     previewRevs,
+    canPreview,
   );
-  const canPreview =
-    showsToolbar &&
-    !dataIsPlaceholder &&
-    canPreviewMarkdown(filePath, repoPath, previewRevs);
   const canSwitchSvg =
     isSvgDiffPath(filePath) &&
     !isPending &&
