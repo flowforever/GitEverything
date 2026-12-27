@@ -69,17 +69,31 @@ export function verifyNamespace({root,parentNet,parentMount}){
  assert.ok(staged.isFile()&&!staged.isSymbolicLink()&&staged.dev===actual.dev&&staged.ino===actual.ino,'hosts bind not exact fixture');
  return {net,mount,onlyLoopback:true,privateReadOnlyHosts:true};
 }
+// Categorize only; never persist arbitrary CLI output, tokens or URLs.
+export function classifyCliFailure(stderr,{killed=false,code=null,signal=null}={}){
+ if(killed)return 'bounded-time-or-output-limit';
+ if(/x509:|certificate (?:signed by unknown authority|verify failed)|tls handshake/i.test(stderr))return 'tls-trust-or-handshake';
+ if(/no such host|lookup .*?:|name resolution/i.test(stderr))return 'dns-resolution';
+ if(/connection refused|network is unreachable|i\/o timeout/i.test(stderr))return 'connection';
+ if(/HTTP 401|401 Unauthorized/i.test(stderr))return 'http-401';
+ if(/HTTP 403|403 Forbidden/i.test(stderr))return 'http-403';
+ if(/HTTP 404|404 Not Found/i.test(stderr))return 'http-404';
+ if(/missing required scopes?/i.test(stderr))return 'missing-token-scopes';
+ if(/error retrieving current user/i.test(stderr))return 'current-user';
+ if(/error validating token/i.test(stderr))return 'token-validation';
+ return signal?'signal':Number.isInteger(code)?'cli-nonzero':'unknown';
+}
 function runCli(binary,args,{cwd,env,input,timeout=15000}){
  return new Promise((resolve,reject)=>{
   const child=spawn(binary,args,{cwd,env,stdio:['pipe','pipe','pipe'],shell:false});
-  let size=0,failed=false,out=[];
+  let size=0,failed=false,out=[],err=[];
   const stop=()=>{failed=true;child.kill('SIGKILL');};
   const timer=setTimeout(stop,timeout);
   child.stdout.on('data',chunk=>{size+=chunk.length;if(size>1024*1024)stop();else out.push(chunk);});
-  child.stderr.on('data',chunk=>{size+=chunk.length;if(size>1024*1024)stop();});
+  child.stderr.on('data',chunk=>{size+=chunk.length;if(size>1024*1024)stop();else err.push(chunk);});
   child.stdin.on('error',()=>{});child.stdin.end(input??'');
   child.on('error',()=>{clearTimeout(timer);reject(Error('Genuine CLI could not start'));});
-  child.on('close',(code,signal)=>{clearTimeout(timer);if(failed||code!==0||signal)reject(Error('Genuine CLI auth/read failed without exposing credentials'));else resolve(Buffer.concat(out).toString('utf8'));});
+  child.on('close',(code,signal)=>{clearTimeout(timer);if(failed||code!==0||signal)reject(Object.assign(Error('Genuine CLI auth/read failed without exposing credentials'),{category:classifyCliFailure(Buffer.concat(err).toString('utf8'),{killed:failed,code,signal}),exitCode:code}));else resolve(Buffer.concat(out).toString('utf8'));});
  });
 }
 export async function startSignedForgeAuthenticated({root,parentNet,parentMount,binDir,pins,observeRequest,observeAuthFailure}={}){
@@ -115,6 +129,10 @@ export async function startSignedForgeAuthenticated({root,parentNet,parentMount,
      const loginRequests=fixture.journal().slice(start);
      assert.ok(loginRequests.some(x=>x.host===host&&x.status===200),'normal saved CLI login did not reach fixture');
      assert.ok(loginRequests.every(x=>x.host===host),'CLI login crossed provider');
+     if(row.tool==='gh'){
+       assert.ok(loginRequests.some(x=>x.path==='/api/v3/'&&x.method==='GET'&&x.status===200),'missing actual gh scope discovery');
+       assert.ok(loginRequests.some(x=>x.path==='/api/graphql'&&x.method==='POST'&&x.status===200),'missing actual gh viewer discovery');
+     }
      phase=row.tool+'-saved-identity';
      const startRead=fixture.journal().length;
      // Same actual config and unchanged process-local CA, NO token provided
@@ -131,5 +149,5 @@ export async function startSignedForgeAuthenticated({root,parentNet,parentMount,
        savedLogin:true,identityWithoutTokenEnv:true,loginRequests,requests});
    }
    return {isolation,fixture,git,environment:env,checks,async close(){await fixture.close();git.close();cert.close();unlinkSync(ca);}};
- }catch(e){if(observeAuthFailure)observeAuthFailure({phase,journal:fixture?.journal()??[],outcome:"failed",baselineAdmission:false});if(fixture)await fixture.close();if(git)git.close();cert.close();try{unlinkSync(ca);}catch{}throw e;}
+ }catch(e){if(observeAuthFailure)observeAuthFailure({phase,category:e.category??"fixture-assertion",exitCode:e.exitCode??null,journal:fixture?.journal()??[],outcome:"failed",baselineAdmission:false});if(fixture)await fixture.close();if(git)git.close();cert.close();try{unlinkSync(ca);}catch{}throw e;}
 }

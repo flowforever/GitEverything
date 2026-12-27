@@ -89,7 +89,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
     return row;
   }
   const authorize=(host,headers)=>host===GL?(headers['private-token']===TOKEN||headers.authorization==='Bearer '+TOKEN):(headers.authorization==='token '+TOKEN||headers.authorization==='Bearer '+TOKEN);
-  const allowedGet=(host,url)=>host===GL?(url.pathname==='/api/v4/user'||url.pathname==='/api/v4/version'||url.pathname==='/api/v4/merge_requests'||url.pathname==='/api/v4/issues'||url.pathname==='/api/v4/todos'||/^\/api\/v4\/projects\/(?:team%2F(?:project|other)|[12])(?:\/.*)?$/.test(url.pathname)):url.pathname==='/api/v3/user';
+  const allowedGet=(host,url)=>host===GL?(url.pathname==='/api/v4/user'||url.pathname==='/api/v4/version'||url.pathname==='/api/v4/merge_requests'||url.pathname==='/api/v4/issues'||url.pathname==='/api/v4/todos'||/^\/api\/v4\/projects\/(?:team%2F(?:project|other)|[12])(?:\/.*)?$/.test(url.pathname)):(url.pathname==='/api/v3/user'||url.pathname==='/api/v3/'&&!url.search);
   async function delegateRead(inner,host,req,body){
     return await new Promise((resolve,reject)=>{
       const r=http.request({host:'127.0.0.1',port:inner.port,path:req.url,method:req.method,
@@ -199,7 +199,8 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
           const input=JSON.parse(body);
           return typeof input.query==='string'&&/^query(?: [A-Za-z0-9_]+)? ?\{ ?viewer ?\{ ?(?:login|id|databaseId)(?:[ ,]+(?:login|id|databaseId))* ?\} ?\}$/.test(input.query.replace(/\s+/g,' ').trim());
         }catch{return false;}})();
-        if(viewerQuery)result={status:200,body:{data:{viewer:{login:account,id:'fixture-account-'+ID[account],databaseId:ID[account]}}},headers:{}};
+        if(host===GH&&url.pathname==='/api/v3/'&&!url.search)result={status:200,body:{current_user_url:'https://'+GH+'/api/v3/user'},headers:{}};
+        else if(viewerQuery)result={status:200,body:{data:{viewer:{login:account,id:'fixture-account-'+ID[account],databaseId:ID[account]}}},headers:{}};
         else if(host===GL&&url.pathname==='/api/v4/version'&&!url.search)result={status:200,body:{version:'18.0.0',revision:'synthetic'},headers:{}};
         else result=await delegateRead(delegate.get(account),host,req,body);
         if(result.status===200&&detail&&suffix===''&&outcome==='unavailable')result={status:503,body:{message:'Synthetic MR unavailable'},headers:{}};

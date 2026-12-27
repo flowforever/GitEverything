@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import http from 'node:http';
+import https from 'node:https';
+import {createFixtureTls} from './e2e-native-forge-tls.mjs';
 import {mkdtempSync,rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -69,9 +71,18 @@ test('authority, credentials, arbitrary mutation, arbitrary read and private sta
   assert.doesNotMatch(JSON.stringify(f.journal()),/synthetic-e2e-token/);
 }));
 test('normal synthetic auth negotiation routes and scopes are read-only',async()=>withFixture(async(f)=>{
+ // gh v2.94.0 auth login: GetScopes GETs RESTPrefix, then
+ // GetCurrentLogin posts the exact named GraphQL viewer operation.
+ const scopes=await req(f,'/api/v3/',{host:GH,token:'token synthetic-e2e-token'});
+ assert.equal(scopes.status,200);assert.equal(scopes.headers['x-oauth-scopes'],'repo, read:org, gist');
+ assert.equal(scopes.body.current_user_url,'https://'+GH+'/api/v3/user');
+ assert.notEqual((await req(f,'/api/v3/?unexpected=1',{host:GH})).status,200);
+ assert.notEqual((await req(f,'/api/v3/',{host:GL})).status,200);
+ assert.equal((await req(f,'/api/v3/',{host:GH,token:'token incorrect'})).status,401);
+ assert.equal((await req(f,'/api/v3/',{host:GH,method:'POST',body:{}})).status,404);
  const user=await req(f,'/api/v3/user',{host:GH});
  assert.equal(user.body.login,'fixture-user');assert.equal(user.headers['x-oauth-scopes'],'repo, read:org, gist');
- const viewer=await req(f,'/api/graphql',{host:GH,method:'POST',body:{query:'query { viewer { login } }'}});
+ const viewer=await req(f,'/api/graphql',{host:GH,method:'POST',body:{query:'query UserCurrent{viewer{login}}'}});
  assert.equal(viewer.body.data.viewer.login,'fixture-user');
  assert.equal((await req(f,'/api/v4/version')).body.revision,'synthetic');
  const denied=await req(f,'/api/graphql',{host:GH,method:'POST',body:{query:'mutation { viewer { login } }'}});
@@ -111,4 +122,28 @@ test('opt-in actual stateful synthetic Todo, notes, approvals, exact revision an
   assert.deepEqual(f.journal().filter(x=>x.mutation).map(x=>x.mutation),['todo-done','note-post','note-edit','approve','unapprove','merge-refused-stale','close','merge-refused-state','reopen','merge']);
   assert.deepEqual(g.snapshot(),before);
  }finally{if(f)await f.close();g.close();rmSync(parent,{recursive:true,force:true});}
+});
+
+test('exact gh scope and viewer endpoints over actual TLS with scoped CA, no disabled verification',async()=>{
+ const parent=mkdtempSync(path.join(os.tmpdir(),'signed-forge-tls-test-')),git=createSignedForgeGitFixture(parent),cert=createFixtureTls();
+ let f;
+ const probe=(method,pathname,body,ca,servername=GH)=>new Promise((resolve,reject)=>{
+   const r=https.request({host:'127.0.0.1',port:f.port,servername,path:pathname,method,ca,rejectUnauthorized:true,
+     headers:{Host:GH,Authorization:'token synthetic-e2e-token','Content-Type':'application/json'}},res=>{
+       let data='';res.on('data',c=>data+=c);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:JSON.parse(data)}));
+     });
+   r.on('error',reject);r.end(body?JSON.stringify(body):undefined);
+ });
+ try {
+   f=await startSignedForgeFixture({git,tls:cert.tls});
+   const scopes=await probe('GET','/api/v3/',null,cert.ca);
+   assert.equal(scopes.status,200);assert.equal(scopes.headers['x-oauth-scopes'],'repo, read:org, gist');
+   const user=await probe('POST','/api/graphql',{query:'query UserCurrent{viewer{login}}'},cert.ca);
+   assert.equal(user.body.data.viewer.login,'fixture-user');
+   await assert.rejects(probe('GET','/api/v3/',null,undefined),/unable to verify|self-signed|unable to get local issuer/i);
+   await assert.rejects(probe('GET','/api/v3/',null,cert.ca,'wrong.e2e.test'),/does not match|not in the cert/i);
+   assert.deepEqual(f.journal().map(({method,path,status})=>({method,path,status})),[
+     {method:'GET',path:'/api/v3/',status:200},{method:'POST',path:'/api/graphql',status:200}
+   ]);
+ } finally {if(f)await f.close();cert.close();git.close();rmSync(parent,{recursive:true,force:true});}
 });

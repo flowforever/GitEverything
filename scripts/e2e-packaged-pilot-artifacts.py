@@ -23,6 +23,12 @@ VERSIONS=("0.15.110","0.15.111")
 METADATA={"download.json","source-identity.json","updater-signature-verification.json"}
 PREFIX="nonadmission-signed-package-input"
 SCOPE="exact published release payload transfer; non-admission"
+REUSE_POLICY="immutable-published-release-prior-producer-v1"
+PRIOR_CONTEXT={"run":52103288003,"attempt":1,"head":"8bc3582899e660a31bd6b5e06f78f1c85492fde8","source":"8bc3582899e660a31bd6b5e06f78f1c85492fde8","dispatchScope":dispatch.SCOPE,"profile":"daily","ref":dispatch.REF}
+PRIOR_TREE="acf7d15abf0553689c37cf8c1c061aa0427abfa1"
+# Exact independently successful signed Forge Linux producer. No latest
+# selection or reuse of failed prior GUI observations.
+PRIOR_PINS={"linux":{"jobId":161109159807,"artifactId":17974006261,"sha256":"15590dabe8568900f6dff6b1e9025464bd6e665402c7a867fb24c76009418e88","metadataSize":212510134}}
 
 def job_name(platform):
     return f"NON-ADMISSION signed package producer ({platform})"
@@ -115,8 +121,75 @@ def download(platform):
     signature.write_proof(target,result)
     validate_proof(platform,result,ctx,tree)
 
+def verify_prior_pin(platform,job,info):
+    require(platform=="linux","prior Forge producer reuse is Linux only")
+    pins=PRIOR_PINS[platform]
+    require(job["jobId"]==pins["jobId"] and job["name"]==job_name(platform) and job["conclusion"]=="success","wrong independently successful prior producer job")
+    require(info=={"artifactId":pins["artifactId"],"name":artifact_name(platform,PRIOR_CONTEXT),"sha256":pins["sha256"],"metadataSize":pins["metadataSize"]},"wrong immutable prior artifact identity")
+
+
+def verify_prior_manifest(files,platform,job,info,current_identity):
+    verify_prior_pin(platform,job,info)
+    m=verify_manifest(files,platform,PRIOR_CONTEXT,PRIOR_TREE,job)
+    old_identity=json.loads(files["source-identity.json"])
+    old_proof=json.loads(files["updater-signature-verification.json"])
+    require(old_identity["sourceSha"]==PRIOR_CONTEXT["source"] and old_identity["sourceTree"]==PRIOR_TREE and old_identity["productEquivalent"] is True and old_proof["sourceIdentity"]==old_identity,"wrong prior source identity")
+    require(current_identity["productEquivalent"] is True and current_identity["baselineSha"]==old_identity["baselineSha"] and current_identity["baselineTree"]==old_identity["baselineTree"],"current product baseline differs from immutable prior release")
+    require(old_proof["releasePinsSha256"]==signature.offline.RELEASE_PINS_SHA256 and old_proof["publicKeyFileSha256"]==signature.PUBLIC_KEY_FILE_SHA256,"prior release pin or key differs")
+    return m
+
+
+def download_prior(platform):
+    # Explicit operator-selected route only, never fallback if same-run
+    # producer is missing. The historical run failed some GUI cases; that is
+    # irrelevant for immutable package bytes, but the exact Linux producer
+    # must be independently successful. Never reuse historical Case results.
+    require(platform=="linux","prior Forge producer reuse is Linux only")
+    ctx,tree=context(platform)
+    require(ctx["run"]!=PRIOR_CONTEXT["run"],"prior reuse requires a distinct current test run")
+    root,out=safe_paths(platform)
+    require(not root.exists() and out.is_dir() and not list(out.iterdir()),"consumer fixture must be fresh")
+    current_identity=json.loads(shared.command("node","scripts/e2e-source-identity.mjs"))
+    require(current_identity["sourceSha"]==ctx["source"] and current_identity["sourceTree"]==tree and current_identity["productEquivalent"] is True,"current source is not the exact released product baseline")
+    dispatch.validate_dispatch_run(json.loads(api.github_get(f"actions/runs/{PRIOR_CONTEXT['run']}")),json.loads(api.github_get(f"git/commits/{PRIOR_CONTEXT['source']}")),PRIOR_CONTEXT,PRIOR_TREE)
+    job=api.validate_job(api.exact_one(shared.job_list(PRIOR_CONTEXT),job_name(platform),"pinned prior producer"),job_name(platform),PRIOR_CONTEXT)
+    artifacts=api.listed(api.github_get,f"actions/runs/{PRIOR_CONTEXT['run']}/artifacts","artifacts")
+    name=artifact_name(platform,PRIOR_CONTEXT)
+    listed=api.validate_artifact(api.exact_one(artifacts,name,"pinned prior package artifact"),name,PRIOR_CONTEXT)
+    verify_prior_pin(platform,job,listed)
+    # Existing shared fetch independently compares detail API, verifies actual
+    # producer upload log ID/digest, and hashes exact raw ZIP before parsing.
+    info,files=shared.fetch(name,PRIOR_CONTEXT,artifacts,limit=shared.MAX_BUILD,job=job)
+    m=verify_prior_manifest(files,platform,job,info,current_identity)
+    root.mkdir()
+    for n in expected_names(platform)-METADATA:
+        p=root/n;p.parent.mkdir(exist_ok=True);p.write_bytes(files[n])
+        require(shared.filehash(p)==m["files"][n]["sha256"],"staged released payload differs")
+    # Download report is neutral release-byte metadata, not a Case proof.
+    # Keep prior source and signature artifacts intact in separately named
+    # files. Current source identity is freshly measured, never rewritten.
+    (out/"download.json").write_bytes(files["download.json"])
+    shared.jsonwrite(out/"source-identity.json",current_identity)
+    (out/"producer-source-identity.json").write_bytes(files["source-identity.json"])
+    (out/"producer-signature-verification.json").write_bytes(files["updater-signature-verification.json"])
+    (out/"transfer-manifest.json").write_bytes(files["transfer-manifest.json"])
+    target,result=signature.verify_existing(platform,os.environ)
+    signature.write_proof(target,result)
+    validate_proof(platform,result,ctx,tree)
+    shared.jsonwrite(out/"producer-artifact-provenance.json",{
+        "scope":SCOPE,"reusePolicy":REUSE_POLICY,"context":ctx,"tree":tree,"platform":platform,
+        "producerContext":PRIOR_CONTEXT,"producerTree":PRIOR_TREE,"producer":{**job,**info,"jobName":job["name"],"artifactName":info["name"]},
+        "manifestSha256":shared.digest(files["transfer-manifest.json"]),
+        "producerSourceIdentitySha256":shared.digest(files["source-identity.json"]),
+        "producerSignatureProofSha256":shared.digest(files["updater-signature-verification.json"]),
+        "consumerSignatureProofSha256":shared.filehash(out/"updater-signature-verification.json"),
+        "caseResultsReused":False,"consumerSignatureReverified":True,
+    })
+
+
 if __name__=="__main__":
     op,platform=sys.argv[1:]
     if op=="manifest":make_manifest(platform)
     elif op=="download":download(platform)
+    elif op=="download-prior":download_prior(platform)
     else:raise ValueError("unsupported operation")

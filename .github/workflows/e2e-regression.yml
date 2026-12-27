@@ -32,80 +32,9 @@ jobs:
           python-version: '3.12'
       - name: Refuse any wrong branch event or readiness profile
         run: python -B -c "import importlib.util,json,os; s=importlib.util.spec_from_file_location('dispatch','scripts/e2e-packaged-pilot-dispatch.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.exact_dispatch(json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8')),os.environ)"
-  signed-package-producer-linux:
-    name: NON-ADMISSION signed package producer (linux)
-    needs: [signed-pilot-scope]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Prepare exact isolated package evidence paths (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-linux-evidence" >> "$GITHUB_ENV"
-      - name: Prepare exact isolated package evidence paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-linux-evidence" >> $env:GITHUB_ENV
-      - name: Install offline signature verifier dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Install offline signature verifier dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1"
-      - name: Fresh output directory (Unix)
-        if: runner.os != 'Windows'
-        run: mkdir "$GE_E2E_OUTPUT_DIR"
-      - name: Fresh output directory (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: New-Item -ItemType Directory -Path $env:GE_E2E_OUTPUT_DIR | Out-Null
-      - name: Download and independently verify exact immutable signed release pair (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
-          node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
-          python -B scripts/e2e-packaged-signature-proof.py linux
-      - name: Download and independently verify exact immutable signed release pair (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
-          node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
-          python -B scripts/e2e-packaged-signature-proof.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Independent signature verification failed' }
-      - name: Bind transfer manifest to actual current producer job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py manifest linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-signed-package-input-${{ github.run_id }}-attempt-${{ github.run_attempt }}-linux
-          path: ${{ env.GE_PACKAGED_DIR }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
   signed-forge-consumer-linux:
     name: NON-ADMISSION signed Forge external (${{ matrix.lane }})
-    needs: [signed-pilot-scope, signed-package-producer-linux]
+    needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -135,10 +64,10 @@ jobs:
           mkdir "$RUNNER_TEMP/ge-packaged-linux-evidence"
       - name: Install offline signature verifier dependency
         run: "python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0"
-      - name: Authenticate exact producer transfer and independently verify signed release
+      - name: Authenticate exact immutable prior Forge producer bytes and independently verify current signed release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-packaged-pilot-artifacts.py download linux
+        run: python -B scripts/e2e-packaged-pilot-artifacts.py download-prior linux
       - name: Fetch exact genuine pinned CLI packages, verify, extract only
         run: python -B scripts/e2e-packaged-forge-input.py
       - name: Prepare isolated runtime only, not application source
