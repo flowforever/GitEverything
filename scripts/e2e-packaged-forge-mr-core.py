@@ -112,9 +112,13 @@ def run(driver,core,adapter,read_watches,wait_watches):
         ui.control("Merge request URL",core.ENTRY,ancestor=dialog,value=URL)
         ui.control("Verify link",core.BUTTON,ancestor=dialog,click=True)
         observe_exact_visible_text(ui,(TITLE,),ancestor=dialog)
-        observe_exact_visible_text(ui,("team/project","team/project !4 Open"),ancestor=dialog,repo_line=True)
-        observe_exact_visible_text(ui,("!4","team/project !4 Open"),ancestor=dialog,repo_line=True)
-        observe_exact_visible_text(ui,(HOST,"@fixture-other · "+HOST),ancestor=dialog)
+        # Hosted WebKit AX exposes the canonical URL input and title, but
+        # not the inline preview repository/IID/status spans (raw #75). Do
+        # not count those labels as an observed visual assertion in this
+        # representative core lane. The independent Watch lane owns visual
+        # preview labels. Identity here is proved by the native canonical
+        # request, exact persisted Watch URL and exact source-derived row/tab
+        # IDs, with the actual Git comparison oracle below.
         wait_watches(read_watches,[],initially_absent=True)
         ui.control("Watch MR",core.BUTTON,ancestor=dialog,click=True)
         preserved=wait_watches(read_watches,[URL])
@@ -126,7 +130,7 @@ def run(driver,core,adapter,read_watches,wait_watches):
         observe_exact_visible_text(ui,(BRANCH,),region=ui.navigation_region())
         observe_exact_visible_text(ui,("main",),region=ui.navigation_region())
         unchanged()
-        ui.record("GE-MR-001","actual signed exact MR tab and branches via explicit Watch",{"watch":preserved,"base":v["base"],"head":v["head"],"snapshot":before})
+        ui.record("GE-MR-001","actual signed exact MR tab and branches via explicit Watch",{"watch":preserved,"base":v["base"],"head":v["head"],"snapshot":before,"previewIdentityScope":"exact URL, app-attributed canonical provider response, observed title, explicit persisted Watch and exact row/tab IDs; inline preview repository/IID/status not visually asserted"})
         # Known complete response has exactly one changed file. Missing counts
         # or any alternative label are not treated as proof.
         result=core.mr_diff_path(ui,mr_identity=IDENTITY,filename="fixture.txt",old_token="before",new_token="after",assert_fixture_identity=unchanged,changes_label="Changes (1)")

@@ -80,7 +80,32 @@ export function verifyForgeExternalObservations(lane,traces,journal,before,after
   const base=before[0]?.head,head=before[1]?.head;
   assert.match(base??'',/^[0-9a-f]{40}$/);assert.match(head??'',/^[0-9a-f]{40}$/);assert.notEqual(base,head);
   assert.ok(ui.every(r=>r.details.base===base&&r.details.head===head&&r.details.interaction==='AX-targeted native X11; no OCR'&&r.observation?.ocrFallback===false&&r.details.AXObservations?.length>0&&r.details.AXObservations.every(a=>a.ocrFallback===false)));
-  assert.deepEqual(ui[0].details.watch.actualPersistedWatches,['https://'+GL+'/team/project/-/merge_requests/4']);
+  const url='https://'+GL+'/team/project/-/merge_requests/4';
+  assert.deepEqual(ui[0].details.watch.actualPersistedWatches,[url]);
+  assert.equal(ui[0].details.previewIdentityScope,'exact URL, app-attributed canonical provider response, observed title, explicit persisted Watch and exact row/tab IDs; inline preview repository/IID/status not visually asserted');
+  // Require affirmative app-owned preview/revalidation reads, not a queue
+  // response for any same-IID repository or an isolated preflight request.
+  assert.ok(actual(GL,mr).filter(r=>r.path===mr&&r.method==='GET').length>=2,'missing genuine MR preview/revalidation');
+  assert.ok(journal.filter(r=>r.host===GL&&r.path===mr&&r.account==='fixture-user'&&r.method==='GET'&&r.status===200&&r.stage==='released').length>=2);
+  const events=ui[0].details.AXObservations;
+  const dialog=n=>n.ancestry?.some(([role,name])=>role==='dialog'&&name==='Add Watch');
+  const click=e=>Array.isArray(e.nativeClick)&&e.nativeClick.length===2&&e.nativeClick.every(Number.isFinite);
+  const rowId='my-work-'+url.replace(/[^\w-]/g,'_');
+  const tabId='work-tab-'+encodeURIComponent(JSON.stringify([GL,'team/project',4]));
+  const ordered=[
+   e=>e.node?.name==='Merge request URL'&&e.node.text===url&&dialog(e.node),
+   e=>e.node?.name==='Verify link'&&dialog(e.node)&&click(e),
+   e=>(e.node?.name==='Synthetic change 4'||e.node?.text==='Synthetic change 4')&&dialog(e.node),
+   e=>e.node?.name==='Watch MR'&&dialog(e.node)&&click(e),
+   e=>e.node?.attrs?.id===rowId&&e.node.attrs['computed-role']==='option'&&click(e),
+   e=>e.node?.attrs?.id===tabId&&e.node.attrs['computed-role']==='tab'&&e.node.states?.SELECTED===true,
+  ];
+  let cursor=0;
+  for(const match of ordered){
+   const i=events.findIndex((e,j)=>j>=cursor&&match(e));
+   assert.ok(i>=cursor,'missing exact ordered native MR identity observation');
+   cursor=i+1;
+  }
   const d=ui[1].details.diff;assert.equal(d.exactPath,'fixture.txt');assert.equal(d.ocrFallback,false);
   assert.equal(d.observations.length,2);
   for(const [i,token] of ['before','after'].entries()){const t=d.observations[i].node.text;assert.ok(typeof t==='string'&&t.includes(token)&&!t.includes('local-staged')&&!t.includes('local-unstaged'));}
