@@ -41,6 +41,7 @@ pub struct ExtensionSummary {
 pub struct RegistryState {
     developer_mode: bool,
     plugins: Vec<ExtensionSummary>,
+    curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 1],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,7 +120,7 @@ impl Registry {
         let mut plugins=self.packages.iter().map(|p|p.summary(self.developer_mode,current,compatibility))
             .collect::<Result<Vec<_>>>()?;
         plugins.sort_by(|a,b|a.id.cmp(&b.id));
-        Ok(RegistryState{developer_mode:self.developer_mode,plugins})
+        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: [super::curated_harness::opencode_status()]})
     }
     fn find(&self,id:&str)->Result<usize> {
         if !manifest::valid_id(id) { return Err(invalid("Invalid extension ID.")); }
@@ -622,6 +623,35 @@ mod tests {
         let store=Store::new(canonical.join("app-data"),"0.14.0".into(),"1.0.0-preview.1".into());
         (temp,source,store)
     }
+    #[test]
+    fn curated_harness_state_is_host_owned_and_never_enabled_by_declarative_registry() {
+        let (_temp,source,store)=fixture();
+        let before=serde_json::to_value(store.list().unwrap()).unwrap();
+        let curated=before["curatedHarnesses"].clone();
+        assert_eq!(curated[0]["id"],"giteverything.opencode");
+        assert_eq!(curated[0]["grant"],"unavailable");
+        assert_eq!(curated[0]["executionAuthorized"],false);
+        assert!(before["plugins"].as_array().unwrap().is_empty());
+        store.set_dev_mode(true).unwrap();
+        let mut fake=manifest();
+        fake["id"]=json!("giteverything.opencode");
+        fake["publisher"]=json!("giteverything");
+        fs::write(source.join("manifest.json"),fake.to_string()).unwrap();
+        assert!(store.preview(&source).is_err());
+        assert!(store.install(&source,None).is_err());
+        assert!(store.set_enabled("giteverything.opencode",true).is_err());
+        fs::write(source.join("manifest.json"),manifest().to_string()).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        let enabled=serde_json::to_value(store.set_enabled("example.preview",true).unwrap()).unwrap();
+        assert_eq!(enabled["plugins"][0]["enabled"],true);
+        assert_eq!(enabled["curatedHarnesses"],curated);
+        let persisted:Value=serde_json::from_slice(&fs::read(store.dir().join(STORE_FILE)).unwrap()).unwrap();
+        assert!(persisted.get("curatedHarnesses").is_none());
+        assert_eq!(serde_json::to_value(store.set_dev_mode(false).unwrap()).unwrap()["curatedHarnesses"],curated);
+        assert_eq!(serde_json::to_value(store.uninstall("example.preview").unwrap()).unwrap()["curatedHarnesses"],curated);
+    }
+
     #[test]
     fn dev_directory_snapshot_enable_revoke_uninstall() {
         let (_temp,source,store)=fixture();

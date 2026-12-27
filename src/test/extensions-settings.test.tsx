@@ -68,13 +68,13 @@ const fixture: ExtensionSummary = {
   },
 };
 
-function setup() {
+function setup(onOpenAiSettings?: () => void) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   render(
     <QueryClientProvider client={client}>
-      <ExtensionsSection />
+      <ExtensionsSection onOpenAiSettings={onOpenAiSettings} />
     </QueryClientProvider>,
   );
   return userEvent.setup();
@@ -86,6 +86,109 @@ beforeEach(() => {
   recordDiagnostic.mockReset();
 });
 afterEach(cleanup);
+
+const curatedHost = {
+  id: "giteverything.opencode",
+  provider: "opencode",
+  source: "host-catalog",
+  existingIntegration: "unchanged",
+  readiness: "native-selection-unavailable",
+  grant: "unavailable",
+  executionAuthorized: false,
+};
+describe("Curated native Harness catalog in actual Extensions Settings", () => {
+  const region = () =>
+    screen.getByRole("region", { name: "Host-managed Harness integrations" });
+
+  it("presents the native closed status, explicitly navigates to legacy settings without execution", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: false,
+      plugins: [],
+      curatedHarnesses: [curatedHost],
+    });
+    const openAi = vi.fn();
+    const user = setup(openAi);
+    await screen.findByText("Host catalog");
+    expect(
+      within(region()).getByText("Plugin activation unavailable"),
+    ).toBeVisible();
+    expect(
+      within(region()).getByText(
+        "The signed, version-pinned adapter and native selection authority are not available.",
+      ),
+    ).toBeVisible();
+    expect(within(region()).queryByRole("switch")).not.toBeInTheDocument();
+    expect(within(region()).getAllByRole("button")).toHaveLength(1);
+    expect(openAi).not.toHaveBeenCalled();
+    await user.click(
+      within(region()).getByRole("button", { name: "Open AI settings" }),
+    );
+    expect(openAi).toHaveBeenCalledExactlyOnceWith();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("extension_list");
+  });
+
+  it.each([
+    ["no host status", undefined],
+    ["duplicate host", [curatedHost, curatedHost]],
+    ["foreign identity", [{ ...curatedHost, id: "example.opencode" }]],
+    ["unknown runtime", [{ ...curatedHost, readiness: "verified" }]],
+    [
+      "fake grant",
+      [{ ...curatedHost, grant: "approved", executionAuthorized: true }],
+    ],
+    ["unexpected path", [{ ...curatedHost, binPath: "/untrusted" }]],
+    ["inexact provider", [{ ...curatedHost, provider: "pi" }]],
+  ])(
+    "refuses %s without consulting installed declarative metadata",
+    async (_name, raw) => {
+      invoke.mockResolvedValueOnce({
+        developerMode: true,
+        plugins: [
+          { ...fixture, displayName: "OpenCode lookalike", enabled: true },
+        ],
+        curatedHarnesses: raw,
+      });
+      setup();
+      await screen.findByRole("heading", { name: "OpenCode lookalike" });
+      expect(
+        within(region()).getByText("Activation status unavailable."),
+      ).toBeVisible();
+      expect(
+        within(region()).getByText("Plugin activation unavailable"),
+      ).toBeVisible();
+      expect(
+        within(region()).queryByText("Host catalog"),
+      ).not.toBeInTheDocument();
+      expect(within(region()).queryByRole("button")).not.toBeInTheDocument();
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("extension_list");
+    },
+  );
+
+  it("never turns Developer Mode or an enabled declarative extension into a grant", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: false,
+      plugins: [],
+      curatedHarnesses: [curatedHost],
+    });
+    const user = setup();
+    await screen.findByText("Host catalog");
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [{ ...fixture, enabled: true }],
+      curatedHarnesses: [curatedHost],
+    });
+    await user.click(screen.getByRole("switch", { name: "Developer mode" }));
+    await screen.findByRole("heading", { name: "Fixture review tools" });
+    expect(
+      within(region()).getByText("Plugin activation unavailable"),
+    ).toBeVisible();
+    expect(within(region()).queryByRole("switch")).not.toBeInTheDocument();
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_set_dev_mode",
+    ]);
+  });
+});
 
 describe("Extensions Settings native transport contract", () => {
   it("is off by default, requires explicit folder selection and confirms digest-bound disabled install", async () => {

@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact Agent Lifecycle parent and pinned Core activation transaction paths"
+        name: "Attest exact worker activation parent and curated OpenCode source paths"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-worker-activation-scope.mjs
+          node scripts/plugin-curated-opencode-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=worker-activation-native-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact Agent Lifecycle parent frontend and dependency objects unchanged; only seven Core activation transaction tests per native platform, no prior proof relabel, frontend/app/worker build or activation.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=curated-opencode-mixed" >> "$GITHUB_OUTPUT"
+          echo 'Exact worker activation parent and reviewed curated OpenCode source; scoped registry/source tests and frontend only; no prior proof relabel or app/worker build, no external launch.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -615,6 +615,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-worker-activation:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -706,26 +707,198 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-curated-frontend:
+    needs: plugin-platform-compile-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact source and curated OpenCode scope independently
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE" = curated-opencode-mixed
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/source.txt"
+          node scripts/plugin-curated-opencode-scope.mjs > "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/source-scope.json"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Exact source and reserved workflow negative guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-curated-opencode-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ tests 10' "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ pass 10' "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/scope-guard.log"
+      - run: pnpm install --frozen-lockfile
+      - name: Actual curated Settings, existing provider and host lifecycle regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/default-harness-settings.test.tsx src/test/extension-contribution-host.test.tsx src/test/agent-provider-adapter.test.tsx src/test/agent-turn-lifecycle-adapter.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/vitest.log"
+          grep -E 'Test Files +5 passed \(5\)' "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/vitest.log"
+          grep -E 'Tests +47 passed \(47\)' "$RUNNER_TEMP/plugin-curated-opencode-frontend-proof/vitest.log"
+      - name: Application and test TypeScript checks, lint and existing static source guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-curated-opencode-frontend-proof"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/CuratedHarnessPanel.tsx src/features/extensions/ExtensionsSection.tsx src/features/extensions/api.ts src/features/settings/SettingsScreen.tsx src/lib/i18n/zh-CN.ts src/test/extensions-settings.test.tsx src/test/default-harness-settings.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+      - name: Recheck tracked source and produce exact frontend success receipt
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-curated-opencode-frontend-proof"
+          node scripts/plugin-curated-opencode-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
+          grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
+          printf 'curated-opencode frontend; 5 Vitest files/47 tests; 10 scope guards; both TypeScript; quality; no packaging or external execution\n' > "$proof/result.txt"
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-forward-curated-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-curated-opencode-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-curated-native:
+    needs: plugin-platform-compile-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact curated OpenCode source and scope
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE" = curated-opencode-mixed
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-curated-opencode-native-proof"
+          proof="$RUNNER_TEMP/plugin-curated-opencode-native-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          PROFILE=refactor-baseline node scripts/plugin-curated-opencode-scope.mjs > "$proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-curated-opencode-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 10' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 10' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Private retry native Rust dependencies/target cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Exact curated authorization, registry and source IPC/acquisition regressions
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          mkdir -p dist
+          printf '<!doctype html><title>Curated host native test only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-curated-opencode-native-proof"
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions::registry::tests:: --jobs 2 2>&1 | tee "$proof/registry.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNativeLog} from "./scripts/plugin-curated-opencode-scope.mjs"; console.log(JSON.stringify(validateNativeLog(process.argv[1],"registry",readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/registry.log" > "$proof/receipts.jsonl"
+          for group in curated sourceInstall sourceToken sourceCancel; do
+            name="$(node --input-type=module -e 'import {EXACT_NATIVE_GROUPS} from "./scripts/plugin-curated-opencode-scope.mjs"; console.log(EXACT_NATIVE_GROUPS[process.argv[1]])' "$group")"
+            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$name" --jobs 2 -- --exact 2>&1 | tee "$proof/$group.log"
+            node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNativeLog} from "./scripts/plugin-curated-opencode-scope.mjs"; console.log(JSON.stringify(validateNativeLog(process.argv[1],process.argv[2],readFileSync(process.argv[3],"utf8"))));' "$PLATFORM" "$group" "$proof/$group.log" >> "$proof/receipts.jsonl"
+          done
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {nativeRoster} from "./scripts/plugin-curated-opencode-scope.mjs"; const rows=readFileSync(process.argv[2],"utf8").trim().split("\n").map(JSON.parse); const groups=["registry","curated","sourceInstall","sourceToken","sourceCancel"]; if(rows.length!==groups.length || rows.some((r,i)=>r.platform!==process.argv[1] || r.group!==groups[i] || JSON.stringify(r.names)!==JSON.stringify(nativeRoster(process.argv[1],groups[i])) || r.passed!==r.names.length)) process.exit(1); const n=rows.reduce((n,r)=>n+r.passed,0); if(n!==(process.argv[1]==="windows"?12:14)) process.exit(1); console.log("Actual exact curated registry/authorization/source tests: "+n+" passed; external execution=false");' "$PLATFORM" "$proof/receipts.jsonl" | tee "$proof/result.txt"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          node scripts/plugin-curated-opencode-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipts.jsonl result.txt rust-version.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-curated-opencode-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-curated-opencode-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require only current exact native Core activation transaction tests
+      - name: Require only current exact curated frontend and native registry/source tests
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
           FRONTEND: ${{ needs.plugin-platform-forward-frontend.result }}
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
           ACTIVATION: ${{ needs.plugin-platform-forward-worker-activation.result }}
+          CURATED_FRONTEND: ${{ needs.plugin-platform-forward-curated-frontend.result }}
+          CURATED_NATIVE: ${{ needs.plugin-platform-forward-curated-native.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = worker-activation-native-only
+          test "$SCOPE" = curated-opencode-mixed
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
-          test "$ACTIVATION" = success
-          echo 'Exact current seven closed Core activation transaction unit tests per native platform only. No repeat or reuse of prior native/SDK/frontend proof.' >> "$GITHUB_STEP_SUMMARY"
+          test "$ACTIVATION" = skipped
+          test "$CURATED_FRONTEND" = success
+          test "$CURATED_NATIVE" = success
+          echo 'Exact current 47 frontend tests and 14 Linux/macOS, 12 Windows curated registry/source tests only. No repeat or reuse of prior worker activation/native/SDK/frontend proof.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

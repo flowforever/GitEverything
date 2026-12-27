@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
+import { listExtensions } from "@/features/extensions/api";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { listAgentModels } from "@/lib/ai/agent";
 import {
@@ -14,6 +15,24 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { useConfirm } from "@/lib/stores/confirm";
 import { useUiStore } from "@/lib/stores/ui";
 
+vi.mock("@/features/extensions/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/extensions/api")>()),
+  listExtensions: vi.fn(async () => ({
+    developerMode: false,
+    plugins: [],
+    curatedHarnesses: [
+      {
+        id: "giteverything.opencode",
+        provider: "opencode",
+        source: "host-catalog",
+        existingIntegration: "unchanged",
+        readiness: "native-selection-unavailable",
+        grant: "unavailable",
+        executionAuthorized: false,
+      },
+    ],
+  })),
+}));
 vi.mock("@/lib/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/settings/api")>()),
   loadSettings: vi.fn(),
@@ -119,6 +138,21 @@ async function chooseEffort(
 }
 
 describe("default harness settings", () => {
+  it("opens legacy AI Settings from the closed curated OpenCode entry without changing the saved harness", async () => {
+    const user = await openSettings();
+    expect(harness()).toHaveTextContent("Codex");
+    await user.click(screen.getByRole("button", { name: "Extensions" }));
+    await screen.findByText("Host catalog");
+    await user.click(screen.getByRole("button", { name: "Open AI settings" }));
+    await screen.findByRole("combobox", { name: "Default harness" });
+    expect(harness()).toHaveTextContent("Codex");
+    await chooseHarness(user, "opencode");
+    expect(model()).toHaveValue("provider/unchanged");
+    expect(stored.defaultAgent).toBe("codex");
+    expect(saveSettingsMerged).not.toHaveBeenCalled();
+    expect(listExtensions).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps per-harness edits in the existing Save form and probes the model catalog only on intent", async () => {
     const user = await openSettings();
     expect(harness()).toHaveTextContent("Codex");

@@ -877,7 +877,13 @@ export function SettingsScreen({
                   <BrowserIntegrationSection />
                 )}
                 {activePanel === "accounts" && <AccountsSection />}
-                {activePanel === "extensions" && <ExtensionsSection />}
+                {activePanel === "extensions" && (
+                  <ExtensionsSection
+                    onOpenAiSettings={
+                      aiEnabled ? () => setPanel("ai") : undefined
+                    }
+                  />
+                )}
                 {activePanel === "git" && (
                   <>
                     <GitSection />

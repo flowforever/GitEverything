@@ -34,6 +34,7 @@ import {
   validExtensionSource,
   validSourcePreview,
 } from "./api";
+import { CuratedHarnessPanel } from "./CuratedHarnessPanel";
 import { installPreviewDisposition } from "./install-preview";
 import { useExtensionRegistry } from "./registry";
 
@@ -310,7 +311,11 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
   );
 }
 
-export function ExtensionsSection() {
+export function ExtensionsSection({
+  onOpenAiSettings,
+}: {
+  onOpenAiSettings?: () => void;
+} = {}) {
   const t = useT();
   const queryClient = useQueryClient();
   const registry = useExtensionRegistry();
@@ -649,6 +654,15 @@ export function ExtensionsSection() {
           )}
         </p>
       </div>
+
+      <CuratedHarnessPanel
+        status={
+          registry.isSuccess && !registry.isFetching
+            ? state?.curatedHarnesses
+            : undefined
+        }
+        onOpenAiSettings={onOpenAiSettings}
+      />
 
       {(registry.error || error) && (
         <div

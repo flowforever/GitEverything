@@ -81,6 +81,20 @@ export const zhCN = {
   "Extension changes are saved immediately; other Settings drafts are unaffected.":
     "扩展操作立即保存，不影响其他设置草稿。",
   "Extension details": "扩展详情",
+  "Host-managed Harness integrations": "宿主管理的 Harness 集成",
+  "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
+  "Host catalog": "宿主目录",
+  "Plugin activation unavailable": "插件激活暂不可用",
+  "Activation status unavailable.": "无法确认激活状态。",
+  "The signed, version-pinned adapter and native selection authority are not available.":
+    "已签名的固定版本 Adapter 与原生选择授权暂不可用。",
+  "The signed, version-pinned adapter and exact native execution grant are not verified.":
+    "尚未验证已签名的固定版本 Adapter 与精确的原生执行授权。",
+  "Existing OpenCode integration remains available from AI settings when configured.":
+    "配置后，现有 OpenCode 集成仍可通过 AI 设置使用。",
+  "Installing or enabling declarative extensions does not grant Harness execution.":
+    "安装或启用声明式扩展不会授予 Harness 执行权限。",
+  "Open AI settings": "打开 AI 设置",
   "Extension platform": "扩展平台",
   "Extension preview is no longer valid.": "扩展预览已失效。",
   "GitHub, npm, executable runtimes and permission grants are not available in this preview.":

@@ -163,6 +163,9 @@ export function validSourcePreview(preview: ExtensionSourcePreview): boolean {
 export interface ExtensionState {
   developerMode: boolean;
   plugins: ExtensionSummary[];
+  // Separate host-owned, read-only catalog. Never treat it as installed plugin
+  // authority, or as a persisted grant. Decode it strictly at use.
+  curatedHarnesses?: unknown;
 }
 
 export const extensionKey = ["extensions", "registry"] as const;
