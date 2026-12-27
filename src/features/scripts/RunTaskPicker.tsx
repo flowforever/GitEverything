@@ -8,11 +8,8 @@ import {
   stepHighlight,
 } from "@/features/shortcuts/palette-highlight";
 import { clipTitle } from "@/lib/clip-title";
-import { useScripts, useTaskRepoKeys } from "@/lib/scripts/queries";
-import { taskInScope } from "@/lib/scripts/scope";
+import { useRepoTaskContribution } from "@/lib/extensions/repo-task-adapter";
 import { INTERPRETERS } from "@/lib/scripts/types";
-import { useTaskRunStore } from "@/lib/stores/taskRun";
-import { useUiStore } from "@/lib/stores/ui";
 import { useSeedOnOpen } from "@/lib/use-seed-on-open";
 import { cn } from "@/lib/utils";
 
@@ -32,10 +29,7 @@ export function RunTaskPicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const tasks = useScripts().data?.tasks ?? [];
-  const repoPath = useUiStore((s) => s.repoPath);
-  const { keys, settled } = useTaskRepoKeys(repoPath);
-  const request = useTaskRunStore((s) => s.request);
+  const { search, prepareRequest } = useRepoTaskContribution();
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -45,21 +39,7 @@ export function RunTaskPicker({
     setHighlight(0);
   });
 
-  const q = query.trim().toLowerCase();
-  // Scope first: a task belonging to another repository is never offered here —
-  // running it is the harm the scope prevents. Managing it lives in the panel.
-  // The unsettled identity window offers nothing rather than classifying against
-  // the raw path alone: under-offering for a beat is the safe direction, and the
-  // same hold keeps this list and the panel from disagreeing.
-  const items = settled
-    ? tasks.filter(
-        (t) =>
-          taskInScope(t, keys) &&
-          (!q ||
-            t.name.toLowerCase().includes(q) ||
-            t.description.toLowerCase().includes(q)),
-      )
-    : [];
+  const items = search(query);
   // The marker, Enter and the scroll read this ONE clamped cursor; the arrows
   // step from the same clamp inside stepHighlight. A repo switch or the
   // settled flip can shrink the list past a raw index and unmark Enter's row.
@@ -74,10 +54,11 @@ export function RunTaskPicker({
   }, [active]);
 
   function run(taskId: string) {
-    const task = tasks.find((t) => t.id === taskId);
+    const request = prepareRequest(taskId);
     onOpenChange(false);
-    // Let the dialog close first so its confirm (if any) isn't fighting focus.
-    if (task) setTimeout(() => void request(task), 0);
+    // Let the dialog close before Core confirmation. The adapter checks the
+    // captured catalog and repo again when this deferred action runs.
+    setTimeout(() => void request(), 0);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {

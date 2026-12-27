@@ -397,6 +397,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
       source_tree: ${{ steps.source.outputs.tree }}
+      validation_scope: ${{ steps.source.outputs.scope }}
     steps:
       - name: Require exact owner repository, manual branch and existing profile
         shell: bash
@@ -415,87 +416,20 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #123 parent and nonoverlapping next integration contracts
+        name: Attest exact #132 parent and pinned frontend-only adapter paths
         shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          parent=b56fb34bcb389e64243cbdf6ec2106d2d47f53a1
-          tree=adcb9eb10e9a9b9c5adfb2120945d887a3a32932
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git show -s --format=%P HEAD)" = "$parent"
-          test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only --no-renames "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/harness-process.md src-tauri/src/extensions/broker/harness_process.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/worker-deployment-authentication.md src-tauri/src/extensions/broker/worker_provenance.rs src-tauri/src/git/compare.rs src-tauri/src/lib.rs src/features/issues/JiraRefRow.tsx src/features/pulls/LocalPrView.tsx src/features/pulls/PrReviewPanel.tsx src/features/pulls/ReviewQuickRun.tsx src/lib/extensions/work-item-link-adapter.md src/lib/extensions/work-item-link-adapter.ts src/lib/git/api/compare.ts src/lib/git/queries/compare.ts src/lib/git/queries/core.ts src/lib/git/types/branches.ts src/lib/jira/keys.ts src/lib/jira/link-provider.ts src/lib/jira/review-links.ts src/lib/pulls/local-review-comparison.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx src/test/work-item-link-adapter.test.tsx)"
-          test "$(git rev-parse HEAD:plugin-host/Cargo.lock)" = 06c2438ee7bcc93113f748c35fe85d0688d48724
-          test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
-          test "$(git rev-parse HEAD:plugin-host/ci/preview-worker-package.md)" = 26b71a4b6655fcbf752b5bf71abe1cf7dd651e55
-          test "$(git rev-parse HEAD:plugin-host/ci/preview_worker_package.py)" = 5fe8ff8070c9c618d6aeca07744a9c97b071347a
-          test "$(git rev-parse HEAD:plugin-host/ci/preview_worker_package.test.py)" = ef3437cff6c4b16476db076312e29b7adecb4dcb
-          test "$(git rev-parse HEAD:plugin-host/tests/fixtures/echo.wat)" = 0dd8fadcccb417cc90318fe5b0bdd1d1638ceab9
-          test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
-          test "$(git rev-parse HEAD:src-tauri/Cargo.lock)" = 430fdd83159ea46a392586d8dc3e7900ea2e3b9e
-          test "$(git rev-parse HEAD:src-tauri/Cargo.toml)" = 6a57eca0f6b29f14631c60c7a6aa1fd1ba677fa6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/component-snapshot.md)" = 1d6898b4001b6374286aa0a846a1cae691987035
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/component_snapshot.rs)" = 94a9edcbfce2a011618648e1b4ef6b145f49ead8
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git-read.md)" = 33f45fcdca809d465c3357ea07a95daebca9ba55
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_identity.rs)" = 3978f0b6ae2b32dde9fa6eba11de91406f213c1d
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 55687a60227b91f37e7d712896d46662629fc5d5
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = 39d396db6e86fb11f58fd5d534fc8666f215312c
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e1eb343dfcd7e3b12bf7d3c21d62c7d3536e7615
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 03187caf522c840fbaf5a6c12a02b4cb1ee9e829
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = fcefed2d6c951e3016d0138e573a36bece274ee9
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = 1d7aff274cac29713ab2a1200318199e25e840ba
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/worker-readiness.md)" = 49ae2ca028ddb2285e047f39d53a6ab538445f1d
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/worker_readiness.rs)" = 3c44bf01ce6535e452ef34d6966da8a7dc076330
-          test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
-          test "$(git rev-parse HEAD:src-tauri/src/lib.rs)" = bcc0d84f96882a0b3fabdb443f41e341654c0f2d
-          test "$(git rev-parse HEAD:src/features/extensions/ExtensionsSection.tsx)" = 5745ad83327b66580835d4eae709b0bbc04a50a4
-          test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.md)" = cf2ce4dc4368775b15cabaf5f504cc768e9eca7d
-          test "$(git rev-parse HEAD:src/features/extensions/review-profile-adapter.ts)" = 6956000d5064f37b96fc2469203a9af4cc6c0619
-          test "$(git rev-parse HEAD:src/features/pulls/ReviewQuickRun.tsx)" = 4d87318438399f9308393b2e98eb0698676d3cfb
-          test "$(git rev-parse HEAD:src/lib/ai/agent.ts)" = dc7e4f75f60503f5e4dffeb6d79a0b85978e1fb9
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-native-route.ts)" = 941f14ec5b42a134ba76a17d590b300b8dab10f6
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.md)" = f17b1780cdc4c319703984fc35d107b232dc188f
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-passive-adapter.ts)" = 371c9d8a0c72dc7077857b6e99ff301723323c32
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-preview.md)" = ac04b5ed5cb6f0f87dda85d5237f18f0e0d62cda
-          test "$(git rev-parse HEAD:src/lib/extensions/agent-harness-provider-mapping.ts)" = 7516571a4041f2e1038c4aeea9deabeedcf0e189
-          test "$(git rev-parse HEAD:src/test/agent-harness-native-route.test.ts)" = 9938ef46048cbeb3a4cbf0474202aad639472e99
-          test "$(git rev-parse HEAD:src/test/agent-harness-passive-adapter.test.ts)" = c7a0ca3a37ec67097d75d7e44279112badc1c814
-          test "$(git rev-parse HEAD:src/test/extension-contribution-host.test.tsx)" = 1ae26963285d5e7a59826fa9ba40c45fa801922b
-          test "$(git rev-parse HEAD:src/test/extensions-settings.test.tsx)" = 0a07cda9f76a430cb81608440711e730016fe4bc
-          test "$(git rev-parse HEAD:src/test/review-profile-adapter.test.ts)" = 47c04bec2ab146e38a32689dfb8638df77e0bfd3
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-deployment-authentication.md)" = bc33fc862c2017129d66d8c973b5ec2ddb75a8d4
-          test "$(git rev-parse HEAD:src/features/issues/JiraRefRow.tsx)" = b3502a08650e42d38b6963095c3002aeb10872c7
-          test "$(git rev-parse HEAD:src/lib/extensions/work-item-link-adapter.md)" = dbdab25ea21ab9144991fe187d0ce3e74261279b
-          test "$(git rev-parse HEAD:src/lib/extensions/work-item-link-adapter.ts)" = ccebe6e5bbf5de0609cfe5e2aa4e3784b32b49a2
-          test "$(git rev-parse HEAD:src/lib/jira/keys.ts)" = 12e0fbd91fb5842e65d4ea119e9a4001101405e9
-          test "$(git rev-parse HEAD:src/lib/jira/link-provider.ts)" = 83c28eaf1cca1122eebd7118c470c302b051690f
-          test "$(git rev-parse HEAD:src/lib/jira/review-links.ts)" = 0e4a6697c3ecb03832378213bc4bc99191509b2f
-          test "$(git rev-parse HEAD:src/test/work-item-link-adapter.test.tsx)" = 41c93137b5435b2159ea0da73354f6d682d36f0d
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/harness-process.md)" = e7fecda138026d080e2771408523dec91d407582
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/harness_process.rs)" = 8d43681b8974f5058174b6cdb93a35e60eb03c5e
-          test "$(git rev-parse HEAD:src-tauri/src/git/compare.rs)" = f52b7d9b67bbb07d8a0af7389887dee4cda14550
-          test "$(git rev-parse HEAD:src/features/pulls/LocalPrView.tsx)" = f97b85f9d5be15d9b534409d553fb9c6d85a7575
-          test "$(git rev-parse HEAD:src/features/pulls/PrReviewPanel.tsx)" = 844e829bc04738a24d1edaaea547c0a92b23ab67
-          test "$(git rev-parse HEAD:src/lib/git/api/compare.ts)" = 5475348ee3a96794a9393dd4691cbe2f791edc8a
-          test "$(git rev-parse HEAD:src/lib/git/queries/compare.ts)" = 104bc8bb44f7c7208de07fc04254169d42b18e3e
-          test "$(git rev-parse HEAD:src/lib/git/queries/core.ts)" = ac58cef241e09dd92ecdf1abc1f05694f98af319
-          test "$(git rev-parse HEAD:src/lib/git/types/branches.ts)" = 843c3c445e2e0c3741fa2688a7bd99fbbb46dcaa
-          test "$(git rev-parse HEAD:src/lib/pulls/local-review-comparison.ts)" = 03479e2a5ad2ce01a9574b0f84933c209a37c608
-          test "$(git rev-parse HEAD:src/test/local-pr-review-comparison.test.ts)" = dbc5ae28ce3d972fb628f9b348d850b0af6fa90c
-          test "$(git rev-parse HEAD:src/test/local-pr-view-strip.test.tsx)" = 693197cecfd97282cbf4bf00df7076fc23c4c554
-          test -z "$(git status --porcelain --untracked-files=no)"
+          node scripts/plugin-frontend-adapter-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped Jira, LocalPR exact pins and closed receipt/Harness contracts: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
+          echo 'Exact #132 native source and dependency objects unchanged; current scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
 
-  # #123 exact native source was previously audited; fresh Jira and LocalPR
-  # frontend and all native contracts incl. closed signature/Harness are
-  # required. Unchanged worker build / metadata tests are not repeated.
+  # #132 is the previously tested native source. These exact frontend-only
+  # changes do not trigger another native compile or product packaging.
   plugin-platform-forward-frontend:
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
@@ -504,44 +438,71 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
-      - name: Verify exact source and record test scope
+      - name: Verify exact source and frontend-only scope independently
         shell: bash
         env:
           EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
           EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+          PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
+          test "$SCOPE" = frontend-only
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-forward-frontend-proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$RUNNER_TEMP/plugin-forward-frontend-proof/source.txt"
+          node scripts/plugin-frontend-adapter-scope.mjs > "$RUNNER_TEMP/plugin-forward-frontend-proof/source-scope.json"
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Exact source and reserved workflow negative guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-frontend-adapter-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/scope-guard.log"
       - run: pnpm install --frozen-lockfile
-      - name: Actual Jira contributions and exact LocalPR review behavior
+      - name: Actual browser integration, Repo Tasks and existing Review/Chat parity
         shell: bash
         run: |
           set -euo pipefail
-          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/work-item-link-adapter.test.tsx src/test/jira-connections.test.tsx src/test/nav-link-hops.test.tsx src/test/linked-issue-extraction-prs.test.tsx src/test/compose-body-refs.test.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Test Files +9 passed \(9\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          grep -E 'Tests +252 passed \(252\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/linked-issue-selection.test.mjs scripts/linked-issues-edit-hint.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
-          grep -E '^ℹ tests 22$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
-          grep -E '^ℹ pass 22$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
-          grep -E '^ℹ fail 0$' "$RUNNER_TEMP/plugin-forward-frontend-proof/linked-node.log"
-      - name: Application and test TypeScript checks, lint and existing source guards
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/browser-integration-adapter.test.ts src/test/browser-integration-settings.test.tsx src/test/browser-mr-handoff.test.tsx src/test/repo-task-adapter.test.tsx src/test/review-quick-run.test.tsx src/test/pr-review-panel-post.test.tsx src/test/review-workbench.test.ts src/test/review-profile-adapter.test.ts src/test/local-pr-view-strip.test.tsx src/test/local-pr-review-comparison.test.ts src/test/agent-harness-native-route.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/mr-chat.test.tsx src/test/mr-chat-pane.test.tsx src/test/mr-chat-permissions-context.test.ts src/test/mr-chat-payload.test.ts --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Test Files +16 passed \(16\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          grep -E 'Tests +227 passed \(227\)' "$RUNNER_TEMP/plugin-forward-frontend-proof/vitest.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/browser-extension.test.mjs scripts/palette-dialog.test.mjs scripts/palette-highlight.test.mjs scripts/confirm-scope.test.mjs scripts/script-path.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ tests 196' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ pass 196' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+          grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-forward-frontend-proof/existing-node.log"
+      - name: Application and test TypeScript checks, lint and existing static source guards
         shell: bash
         run: |
           set -euo pipefail
-          pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false
-          pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
-          pnpm exec biome check src/lib/extensions/work-item-link-adapter.ts src/lib/jira/link-provider.ts src/lib/jira/keys.ts src/lib/jira/review-links.ts src/features/issues/JiraRefRow.tsx src/test/work-item-link-adapter.test.tsx src/features/pulls/LocalPrView.tsx src/features/pulls/PrReviewPanel.tsx src/features/pulls/ReviewQuickRun.tsx src/lib/git/api/compare.ts src/lib/git/queries/compare.ts src/lib/git/queries/core.ts src/lib/git/types/branches.ts src/lib/pulls/local-review-comparison.ts src/test/local-pr-review-comparison.test.ts src/test/local-pr-view-strip.test.tsx
-          node scripts/check-rust-invariants.mjs
-          node scripts/check-banned-patterns.mjs
+          proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/mywork/useBrowserMrHandoff.ts src/features/scripts/RunTaskPicker.tsx src/features/scripts/TasksPanel.tsx src/features/settings/BrowserIntegrationSection.tsx src/lib/extensions/browser-integration-adapter.ts src/lib/extensions/repo-task-adapter.ts src/test/browser-integration-adapter.test.ts src/test/browser-mr-handoff.test.tsx src/test/pr-review-panel-post.test.tsx src/test/repo-task-adapter.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+      - name: Recheck tracked source and produce exact frontend success receipt
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-forward-frontend-proof"
+          node scripts/plugin-frontend-adapter-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          grep -Fx 'Application TypeScript: PASS' "$proof/tsc-app.log"
+          grep -Fx 'Test TypeScript: PASS' "$proof/tsc-test.log"
+          printf 'frontend-only; 16 Vitest files/227 tests; 196 existing Node; 8 scope guards; both TypeScript; quality; no native compile or packaging\n' > "$proof/result.txt"
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json result.txt > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -551,6 +512,9 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
+    # Historical native roster retained intact. This exact reviewed increment
+    # is frontend-only; the final gate requires this job to be skipped.
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -798,18 +762,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact Jira/LocalPR frontend and closed native contracts
+      - name: Require current frontend proof and intentional native skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
           FRONTEND: ${{ needs.plugin-platform-forward-frontend.result }}
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
-          echo 'Scope: ge.jira host link parity, LocalPR exact Git comparison, closed synthetic detached deployment receipt and Harness process contracts; no app bundle, worker build or activation.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior #123 exact b56fb34/treeadcb9eb10 passed 63+1 Linux, 58+1 Windows, 63+1 macOS; names retained only as a roster. Current source requires 74/69/74 native markers (includes one Harness dispatcher per platform), plus separate cold resolver and exact LocalPR Git test on every platform, and distinct frontend 252 + Node22.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Synthetic fixture contracts only: no real trust root, authenticated installed worker deployment, executable worker launch, actual Component type/import validation, OS sandbox, real OpenCode/Pi/Python session execution, or production activation.' >> "$GITHUB_STEP_SUMMARY"
           test "$GATE" = success
+          test "$SCOPE" = frontend-only
           test "$FRONTEND" = success
-          test "$NATIVE" = success
-          echo 'Only scoped Jira/LocalPR frontend and native contract tests passed; no formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$NATIVE" = skipped
+          echo 'Current source: Browser Integration and Repo Tasks host contribution parity + existing Review/Chat tests. 227 frontend tests, 196 existing Node checks, 8 scope guards, both TypeScript and static quality.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Native source is exactly #132 03947a1d/tree8fc24600, whose previous native evidence remains separate. No native compilation or native test execution was performed for this increment.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scoped frontend-only gate passed. No app bundle, worker build, runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
