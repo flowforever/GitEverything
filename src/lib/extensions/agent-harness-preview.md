@@ -48,22 +48,25 @@ serialize itself, an approval callback, or raw provider prompts to a plugin.
 
 The host-approved provider, mode, exact legacy request ID, checkout path,
 common Git directory plus native worktree toplevel, and opaque generation/session/ref are bound before the
-actual existing native invocation. Identity is re-read before controls and
-metadata reads; stale/revoked routes cannot be reused, and metadata observer
+actual existing native invocation, using one private deep-copied transport DTO
+before the first async identity read. Identity is re-read before metadata reads; stale/revoked routes cannot be reused, and metadata observer
 errors do not suppress the existing user's event delivery. The route sees
 only the existing native channel/settled return. Native session IDs and reported
 cost are available as bounded evidence; exact original external session
 control, real provider account identity, subagent usage and ordered external
 event recovery remain unverified.
 
-For a bound still-working host turn, a distinct explicit per-action approval
-allows the existing native cancellation command. For a live host-launched
-Codex session with actual nativeSession and steeringReady events, exact session/turn/request
-identity plus approved draft SHA-256 allows the existing steering command.
-Neither operation creates another provider process; an acknowledgement is
-only **received**, not handled or terminal. Cancellation completion comes
-from the original native call settling. Unsupported queue/follow-up/start or
-external session-open capabilities remain unavailable through this route.
+Cancellation and steering through the optional observation route are **disabled**.
+The existing native cancel command accepts a reusable request/session ID and can
+seed a cancellation tombstone consumed by a following turn. Native steering
+accepts a provider turn ID, not a Core-owned generation handle. A renderer-only
+approval cannot establish atomic native run authority. Do not re-enable either
+control until a native registry mints an opaque run handle, binds it to the
+verified checkout and Core generation at registration, checks it atomically at
+control dispatch, and removes only its own registration. Existing user-initiated
+legacy controls remain unchanged. The native return still supplies cancellation
+completion evidence to the passive observer. Unsupported queue/follow-up/start
+or external session-open capabilities remain unavailable through this route.
 
 `src/test/agent-harness-native-route.test.ts` exercises the actual frontend
 Review/Session call path at the mocked native IPC boundary. It is not actual

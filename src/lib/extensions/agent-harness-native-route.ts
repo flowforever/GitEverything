@@ -1,8 +1,4 @@
-import {
-  cancelAgentReview,
-  type ReviewEvent,
-  steerAgentSession,
-} from "@/lib/ai/agent";
+import type { ReviewEvent } from "@/lib/ai/agent";
 import { validateRepo } from "@/lib/git/api/repo";
 import { repoIdentityUnmemoized } from "@/lib/git/repo-identity";
 import {
@@ -10,7 +6,6 @@ import {
   HarnessProtocolError,
   type HarnessSessionRef,
   harnessId,
-  refKey,
 } from "./agent-harness-contract";
 import {
   type BuiltinTurnGrant,
@@ -21,7 +16,7 @@ import {
 /** Trusted Core-only opt-in observation of an existing user-started native
  * turn. This object never starts a process or grants an installed plugin
  * native access. The ordinary Review/Chat call owns its existing permission
- * and execution behavior; this route only attaches bounded metadata/control
+ * and execution behavior; this route only attaches bounded metadata
  * to that exact call. No original external session or account proof. */
 export interface NativeBuiltinTurnTarget {
   provider: string;
@@ -51,37 +46,21 @@ export interface NativeBuiltinActionReceipt {
   runId: string;
   requestId: string;
   operation: Operation;
-  /** The existing native command returned, not proof of an agent response,
-   * terminal run state, provider-side handling or sequence recovery. */
+  /** Reserved for a future generation-scoped native command receipt. The
+   * current passive route never returns a receipt for control actions. */
   state: "received";
 }
 function requireScope(condition: unknown, code: string): asserts condition {
   if (!condition) throw new HarnessProtocolError(code);
 }
-function working(state: BuiltinTurnSnapshot | null) {
-  return state?.state === "working" || state?.state === "waitingInput";
-}
-async function draftDigest(draft: string): Promise<string> {
-  const bytes = new TextEncoder().encode(draft);
-  requireScope(bytes.length > 0 && bytes.length <= 64 * 1024, "draft-limit");
-  const hash = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(hash), (v) =>
-    v.toString(16).padStart(2, "0"),
-  ).join("");
-}
 export class NativeBuiltinHarnessRoute {
   private readonly grant: NativeBuiltinObservationGrant;
   private readonly mirror: BuiltinTurnPreview;
-  private readonly clock: () => number;
   private binding = false;
   private bound = false;
   private settled = false;
   private revoked = false;
-  private activeTurnId: string | null = null;
-  private actions = new Set<string>();
-  private cancelRequested = false;
   constructor(grant: NativeBuiltinObservationGrant, now = Date.now) {
-    this.clock = now;
     const ref = canonicalHarnessRef(grant.turn.ref);
     this.grant = {
       ...grant,
@@ -165,23 +144,7 @@ export class NativeBuiltinHarnessRoute {
   observeNativeEvent(event: ReviewEvent): void {
     try {
       if (!this.bound || this.settled || !this.current()) return;
-      const accepted = this.mirror.observe(
-        this.grant.turn.ref,
-        this.grant.turn.runId,
-        event,
-      );
-      if (accepted === "accepted") {
-        if (event.kind === "steeringReady") {
-          this.activeTurnId = harnessId(event.turnId);
-        }
-        if (
-          event.kind === "steeringUnavailable" ||
-          event.kind === "done" ||
-          event.kind === "error"
-        ) {
-          this.activeTurnId = null;
-        }
-      }
+      this.mirror.observe(this.grant.turn.ref, this.grant.turn.runId, event);
     } catch {
       this.revoke();
     }
@@ -191,7 +154,6 @@ export class NativeBuiltinHarnessRoute {
   async settleNativeReturn(actual: ReviewEvent | null): Promise<void> {
     if (!this.bound || this.settled) return;
     this.settled = true;
-    this.activeTurnId = null;
     try {
       await this.verifyCheckout();
       this.mirror.settleNativeReturn(
@@ -205,8 +167,6 @@ export class NativeBuiltinHarnessRoute {
   }
   revoke(): void {
     this.revoked = true;
-    this.activeTurnId = null;
-    this.actions.clear();
     this.mirror.revoke();
   }
   async readCurrent(): Promise<BuiltinTurnSnapshot | null> {
@@ -225,117 +185,26 @@ export class NativeBuiltinHarnessRoute {
     originalExternalSessionVerified: false;
     accountVerified: false;
   } {
-    const state = this.current();
-    const active =
-      this.bound && !this.settled && !this.cancelRequested && working(state);
+    // Legacy native cancel is keyed by a reusable session/request ID and
+    // can seed a tombstone; steering uses provider turn identity, not a Core
+    // generation. Neither is an atomic native run-scoped authorization.
+    // Keep metadata passive until an opaque generation handle exists.
     return {
-      cancelRun: active,
-      steerActiveRun:
-        active &&
-        this.grant.turn.provider === "codex" &&
-        this.grant.turn.mode === "session" &&
-        this.activeTurnId !== null &&
-        state?.nativeSessionId !== null &&
-        state?.steeringReady === true,
+      cancelRun: false,
+      steerActiveRun: false,
       originalExternalSessionVerified: false,
       accountVerified: false,
     };
   }
-  private validateApproval(
-    approval: NativeBuiltinActionApproval,
-    operation: Operation,
-  ) {
-    requireScope(
-      approval.approved === true &&
-        approval.operation === operation &&
-        approval.runId === this.grant.turn.runId &&
-        refKey(canonicalHarnessRef(approval.ref)) ===
-          refKey(this.grant.turn.ref) &&
-        Number.isFinite(approval.expiresAt) &&
-        approval.expiresAt > this.clock() &&
-        this.capabilities()[operation],
-      "builtin-action-approval-required",
-    );
-    const id = harnessId(approval.requestId);
-    requireScope(
-      !this.actions.has(id) && this.actions.size < 128,
-      "builtin-action-replay",
-    );
-    return id;
-  }
-  private receipt(
-    approval: NativeBuiltinActionApproval,
-  ): NativeBuiltinActionReceipt {
-    requireScope(this.current(), "builtin-action-revoked");
-    return {
-      ref: canonicalHarnessRef(this.grant.turn.ref),
-      runId: this.grant.turn.runId,
-      requestId: approval.requestId,
-      operation: approval.operation,
-      state: "received",
-    };
-  }
-  /** Explicit host approval, exact active originating request only. The
-   * command's acknowledgement does NOT set cancelled; native return does. */
   async cancel(
-    approval: NativeBuiltinActionApproval,
+    _approval: NativeBuiltinActionApproval,
   ): Promise<NativeBuiltinActionReceipt> {
-    approval = Object.freeze({
-      ...approval,
-      ref: canonicalHarnessRef(approval.ref),
-    });
-    requireScope(
-      approval.expectedTurnId === undefined &&
-        approval.draftSha256 === undefined,
-      "builtin-cancel-unexpected-content",
-    );
-    this.validateApproval(approval, "cancelRun");
-    await this.verifyCheckout();
-    const id = this.validateApproval(approval, "cancelRun");
-    this.actions.add(id);
-    this.cancelRequested = true;
-    try {
-      await cancelAgentReview(this.grant.legacyRequestId);
-      await this.verifyCheckout();
-      return this.receipt(approval);
-    } catch (error) {
-      this.revoke();
-      throw error;
-    }
+    throw new HarnessProtocolError("builtin-native-run-handle-required");
   }
-  /** Only live host-launched Codex turn steering; not arbitrary session
-   * discovery, external session send, follow-up queue or another process. */
   async steer(
-    approval: NativeBuiltinActionApproval,
-    draft: string,
+    _approval: NativeBuiltinActionApproval,
+    _draft: string,
   ): Promise<NativeBuiltinActionReceipt> {
-    approval = Object.freeze({
-      ...approval,
-      ref: canonicalHarnessRef(approval.ref),
-    });
-    this.validateApproval(approval, "steerActiveRun");
-    requireScope(
-      typeof approval.draftSha256 === "string" &&
-        /^[0-9a-f]{64}$/.test(approval.draftSha256) &&
-        approval.expectedTurnId === this.activeTurnId &&
-        approval.draftSha256 === (await draftDigest(draft)),
-      "builtin-steering-draft-mismatch",
-    );
-    await this.verifyCheckout();
-    const id = this.validateApproval(approval, "steerActiveRun");
-    const turn = this.activeTurnId;
-    requireScope(
-      turn !== null && turn === approval.expectedTurnId,
-      "builtin-steering-turn-changed",
-    );
-    this.actions.add(id);
-    try {
-      await steerAgentSession(this.grant.legacyRequestId, turn, draft);
-      await this.verifyCheckout();
-      return this.receipt(approval);
-    } catch (error) {
-      this.revoke();
-      throw error;
-    }
+    throw new HarnessProtocolError("builtin-native-run-handle-required");
   }
 }

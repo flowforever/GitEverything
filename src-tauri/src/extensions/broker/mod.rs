@@ -4,6 +4,8 @@
 //! filesystem paths, credentials, or an ambient service object.
 mod storage;
 pub(crate) mod git_read;
+// Passive native-generation contract only; no IPC or provider wiring.
+pub(crate) mod native_run;
 
 use serde::Serialize;
 use serde_json::Value;

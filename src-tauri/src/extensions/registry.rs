@@ -239,6 +239,47 @@ impl Store {
         drop(guard);
         Ok(state)
     }
+    /// Host-only diagnostic snapshot. This is not an authorization or
+    /// activation lease: the registry may change immediately after this read.
+    /// No source directory, worker path, package bytes or capability handle
+    /// can be obtained through this boundary.
+    pub(crate) fn inspect_worker_readiness(
+        &self,id:&str,expected_digest:&str,expected_app_version:&str,
+    )->super::worker_readiness::Readiness {
+        use super::worker_readiness::{Blocker,Readiness};
+        if !manifest::valid_id(id)||expected_digest.len()!=64||
+            !expected_digest.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||
+            expected_app_version!=self.app_version {
+            return Readiness::blocked(Blocker::IdentityMismatch);
+        }
+        let registry=match self.read() {
+            Ok(r)=>r,Err(_)=>return Readiness::blocked(Blocker::RegistryInvalid),
+        };
+        let index=match registry.find(id) {
+            Ok(i)=>i,Err(_)=>return Readiness::blocked(Blocker::NotInstalled),
+        };
+        let installed=&registry.packages[index];
+        if expected_digest!=installed.snapshot.digest {
+            return Readiness::blocked(Blocker::IdentityMismatch);
+        }
+        let m=match installed.snapshot.validate() {
+            Ok(m)=>m,Err(_)=>return Readiness::blocked(Blocker::RegistryInvalid),
+        };
+        if manifest::compatible(&m,&self.compatibility_version).is_err() {
+            return Readiness::blocked(Blocker::IncompatibleApp);
+        }
+        if !registry.developer_mode||
+            installed.enabled_for_app_version.as_deref()!=Some(self.app_version.as_str()) {
+            return Readiness::blocked(Blocker::Disabled);
+        }
+        if !m.permissions.is_empty() {
+            return Readiness::blocked(Blocker::CapabilityGrantUnavailable);
+        }
+        // A declarative manifest never grants execution, even if enabled.
+        // Keep this closed until a separately reviewed executable snapshot
+        // schema and native packaging/sandbox evidence exist.
+        Readiness::installed_declarative()
+    }
     pub fn list(&self)->Result<RegistryState> {self.read()?.state(&self.app_version,&self.compatibility_version)}
     pub fn set_dev_mode(&self,enabled:bool)->Result<RegistryState> {
         self.mutate(|registry|{
@@ -380,6 +421,49 @@ mod tests {
         assert!(!store.set_dev_mode(true).unwrap().plugins[0].enabled);
         assert!(store.uninstall("example.preview").unwrap().plugins.is_empty());
         assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),"invalid changed source");
+    }
+    #[test]
+    fn worker_readiness_tracks_exact_registry_lifecycle_and_never_activates() {
+        use super::super::worker_readiness::Blocker;
+        let (_temp,source,store)=fixture();
+        let id="example.preview";
+        let version=store.app_version.as_str();
+        let state=|digest:&str|store.inspect_worker_readiness(id,digest,version);
+        assert_eq!(state(&"0".repeat(64)).blockers()[0],Blocker::NotInstalled);
+        store.set_dev_mode(true).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.set_enabled(id,true).unwrap();
+        let before=fs::read(store.path()).unwrap();
+        let report=state(&preview.digest);
+        assert_eq!(report.blockers()[0],Blocker::ExecutableSnapshotUnavailable);
+        assert!(report.blockers().contains(&Blocker::OsConfinementUnavailable));
+        assert!(report.blockers().contains(&Blocker::InstalledWorkerProvenanceUnavailable));
+        assert!(report.blockers().contains(&Blocker::ExecutionConsentUnavailable));
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+        assert_eq!(state(&"0".repeat(64)).blockers()[0],Blocker::IdentityMismatch);
+        assert_eq!(store.inspect_worker_readiness(id,&preview.digest,"wrong").blockers()[0],
+            Blocker::IdentityMismatch);
+        fs::write(source.join("manifest.json"),"changed source").unwrap();
+        assert_eq!(state(&preview.digest),report);
+        let updated=Store::new(store.app_data.clone(),store.compatibility_version.clone(),"2.0.0".into());
+        assert_eq!(updated.inspect_worker_readiness(id,&preview.digest,"2.0.0").blockers()[0],Blocker::Disabled);
+        store.set_dev_mode(false).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.set_dev_mode(true).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::Disabled);
+        store.uninstall(id).unwrap();
+        assert_eq!(state(&preview.digest).blockers()[0],Blocker::NotInstalled);
+        // An executable manifest and component are still un-installable.
+        let mut m=manifest();
+        m["runtime"]["kind"]=json!("wasm");
+        fs::write(source.join("manifest.json"),m.to_string()).unwrap();
+        assert!(store.preview(&source).is_err());
+        fs::write(source.join("manifest.json"),manifest().to_string()).unwrap();
+        fs::write(source.join("component.wasm"),b"\0asm\x0d\0\x01\0").unwrap();
+        assert!(store.preview(&source).is_err());
+        assert!(store.list().unwrap().plugins.is_empty());
     }
     #[test]
     fn permissions_and_untrusted_files_fail_closed() {

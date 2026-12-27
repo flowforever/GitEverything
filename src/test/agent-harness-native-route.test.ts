@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AgentReviewArgs,
   type AgentSessionArgs,
+  cancelAgentReview,
+  cancelAgentSession,
   type ReviewEvent,
   runAgentReview,
   runAgentSession,
+  steerAgentSession,
 } from "@/lib/ai/agent";
 import type { HarnessSessionRef } from "@/lib/extensions/agent-harness-contract";
 import {
@@ -37,13 +40,15 @@ function scope(provider: "codex" | "claude" = "codex"): HarnessSessionRef {
 function route(
   mode: "review" | "session" = "session",
   provider: "codex" | "claude" = "codex",
+  generation = "gen-A",
+  runId = "run-A",
 ) {
-  const ref = scope(provider);
+  const ref = { ...scope(provider), generation };
   return new NativeBuiltinHarnessRoute(
     {
       turn: {
         ref,
-        runId: "run-A",
+        runId,
         mode,
         provider,
         approved: true,
@@ -120,12 +125,21 @@ const done: ReviewEvent = {
   costUsd: 0.012,
 };
 type ChannelArgs = { onEvent: { onmessage: (event: ReviewEvent) => void } };
-function setupNative() {
+function setupNative(blockFirstValidation = false) {
+  let releaseValidation!: () => void;
+  const validation = new Promise<void>((resolve) => {
+    releaseValidation = resolve;
+  });
+  let validations = 0;
   let channels: ChannelArgs["onEvent"][] = [];
   let completions: ((value: ReviewEvent | null) => void)[] = [];
   invoke.mockImplementation((name: string, args: ChannelArgs) => {
-    if (name === "validate_repo")
+    if (name === "validate_repo") {
+      validations++;
+      if (blockFirstValidation && validations === 1)
+        return validation.then(() => ({ root: actualRoot, name: "fixture" }));
       return Promise.resolve({ root: actualRoot, name: "fixture" });
+    }
     if (name === "git_repo_identity") return Promise.resolve(identity);
     if (name === "agent_review" || name === "agent_session") {
       channels = [...channels, args.onEvent];
@@ -139,6 +153,8 @@ function setupNative() {
   });
   return {
     count: () => channels.length,
+    validations: () => validations,
+    releaseValidation,
     emit: (event: ReviewEvent, index = 0) => channels[index].onmessage(event),
     settle: (value: ReviewEvent | null, index = 0) => completions[index](value),
   };
@@ -193,7 +209,7 @@ describe("trusted opt-in existing native Harness route", () => {
     );
     expect(native.count()).toBe(1);
   });
-  it("Codex exact active session steering and cancel use original native request once; acknowledgement never completes", async () => {
+  it("active Codex metadata is passive: exact approval cannot invoke reusable-id control", async () => {
     const native = setupNative(),
       r = route(),
       args = session(r);
@@ -201,9 +217,10 @@ describe("trusted opt-in existing native Harness route", () => {
     await vi.waitFor(() => expect(native.count()).toBe(1));
     native.emit({ kind: "nativeSession", id: "native-A" });
     native.emit({ kind: "steeringReady", turnId: "turn-A" });
+    expect((await r.readCurrent())?.steeringReady).toBe(true);
     expect(r.capabilities()).toEqual({
-      cancelRun: true,
-      steerActiveRun: true,
+      cancelRun: false,
+      steerActiveRun: false,
       originalExternalSessionVerified: false,
       accountVerified: false,
     });
@@ -212,43 +229,20 @@ describe("trusted opt-in existing native Harness route", () => {
       expectedTurnId: "turn-A",
       draftSha256: digest(draft),
     });
-    await expect(r.steer(approve, "wrong draft")).rejects.toThrow(
-      "builtin-steering-draft-mismatch",
-    );
-    await expect(
-      r.steer({ ...approve, expectedTurnId: "foreign" }, draft),
-    ).rejects.toThrow();
-    expect(
-      invoke.mock.calls.filter(([name]) => name === "agent_session_steer"),
-    ).toHaveLength(0);
-    expect(await r.steer(approve, draft)).toMatchObject({
-      state: "received",
-      runId: "run-A",
-      operation: "steerActiveRun",
-    });
-    expect(
-      invoke.mock.calls.filter(([name]) => name === "agent_session_steer"),
-    ).toEqual([
-      [
-        "agent_session_steer",
-        { sessionId: "session-A", expectedTurnId: "turn-A", userPrompt: draft },
-      ],
-    ]);
     await expect(r.steer(approve, draft)).rejects.toThrow(
-      "builtin-action-replay",
+      "builtin-native-run-handle-required",
     );
-    expect(native.count()).toBe(1);
-    const cancelled = approval("cancelRun", { requestId: "cancel-A" });
-    expect(await r.cancel(cancelled)).toMatchObject({
-      state: "received",
-      operation: "cancelRun",
-    });
-    expect((await r.readCurrent())?.state).toBe("working");
-    expect(r.capabilities().steerActiveRun).toBe(false);
+    await expect(r.cancel(approval("cancelRun"))).rejects.toThrow(
+      "builtin-native-run-handle-required",
+    );
     expect(
-      invoke.mock.calls.filter(([name]) => name === "agent_review_cancel"),
-    ).toEqual([["agent_review_cancel", { reviewId: "session-A" }]]);
-    native.settle(null);
+      invoke.mock.calls.filter(
+        ([name]) =>
+          name === "agent_review_cancel" || name === "agent_session_steer",
+      ),
+    ).toHaveLength(0);
+    expect((await r.readCurrent())?.state).toBe("working");
+    native.settle(null); // original legacy run independently returned cancellation
     expect(await pending).toBeNull();
     expect((await r.readCurrent())?.state).toBe("cancelled");
     native.emit({
@@ -258,6 +252,220 @@ describe("trusted opt-in existing native Harness route", () => {
       costUsd: 100,
     });
     expect((await r.readCurrent())?.usage.costUsd).toBeNull();
+    // A second generation reuses the stable native session/request ID.
+    const next = route("session", "codex", "gen-B", "run-B");
+    const second = runAgentSession(session(next));
+    await vi.waitFor(() => expect(native.count()).toBe(2));
+    native.emit({ kind: "nativeSession", id: "native-B" }, 1);
+    native.emit({ kind: "steeringReady", turnId: "turn-B" }, 1);
+    await expect(r.cancel(approval("cancelRun"))).rejects.toThrow(
+      "builtin-native-run-handle-required",
+    );
+    await expect(r.steer(approve, draft)).rejects.toThrow(
+      "builtin-native-run-handle-required",
+    );
+    expect(
+      invoke.mock.calls.filter(
+        ([name]) =>
+          name === "agent_review_cancel" || name === "agent_session_steer",
+      ),
+    ).toHaveLength(0);
+    native.emit(done, 1);
+    native.settle(done, 1);
+    expect(await second).toEqual(done);
+    expect(await next.readCurrent()).toMatchObject({
+      state: "completed",
+      runId: "run-B",
+      ref: { generation: "gen-B", sessionId: "session-A" },
+    });
+  });
+  it("existing explicit legacy control commands retain their exact IPC shape", async () => {
+    setupNative();
+    await cancelAgentReview("review-A");
+    await cancelAgentSession("session-A");
+    await steerAgentSession("session-A", "turn-A", "synthetic draft");
+    expect(invoke.mock.calls).toEqual([
+      ["agent_review_cancel", { reviewId: "review-A" }],
+      ["agent_review_cancel", { reviewId: "session-A" }],
+      [
+        "agent_session_steer",
+        {
+          sessionId: "session-A",
+          expectedTurnId: "turn-A",
+          userPrompt: "synthetic draft",
+        },
+      ],
+    ]);
+  });
+  it("Review captures every IPC field and original callback before delayed identity validation", async () => {
+    const native = setupNative(true),
+      r = route("review");
+    const args = review(r, {
+      mcpSelf: false,
+      timeoutSecs: 60,
+      timeoutConfigurable: true,
+    });
+    const originalHandler = args.onEvent;
+    const pending = runAgentReview(args);
+    await vi.waitFor(() => expect(native.validations()).toBe(1));
+    expect(native.count()).toBe(0);
+    Object.assign(args, {
+      kind: "claude",
+      binPath: "/other/bin",
+      model: "other",
+      effort: "high",
+      systemPrompt: "other",
+      userPrompt: "other",
+      repoPath: "/other",
+      repoAware: false,
+      mcpSelf: true,
+      timeoutSecs: 999,
+      timeoutConfigurable: false,
+      reviewId: "foreign",
+      harnessObservation: route("review"),
+      onEvent: vi.fn(),
+    });
+    native.releaseValidation();
+    await vi.waitFor(() => expect(native.count()).toBe(1));
+    expect(
+      invoke.mock.calls.find(([name]) => name === "agent_review")?.[1],
+    ).toEqual({
+      kind: "codex",
+      binPath: null,
+      model: "synthetic",
+      effort: "",
+      systemPrompt: "system",
+      userPrompt: "private synthetic prompt",
+      repoPath: checkout,
+      repoAware: true,
+      mcpSelf: false,
+      timeoutSecs: 60,
+      timeoutConfigurable: true,
+      reviewId: "review-A",
+      onEvent: expect.any(Object),
+    });
+    native.emit(done);
+    native.settle(done);
+    expect(await pending).toEqual(done);
+    expect(originalHandler).toHaveBeenCalledWith(done);
+    expect(args.onEvent).not.toHaveBeenCalled();
+  });
+  it("Session deep-copies every IPC field and nested MCP/image payload before delayed identity validation", async () => {
+    const native = setupNative(true),
+      r = route();
+    const args = session(r, {
+      fork: false,
+      permissionMode: "read-only",
+      web: false,
+      mcpSelf: true,
+      mcpSelfRemote: "origin",
+      codexApproval: "ask",
+      mcpServers: [
+        {
+          id: "fixture",
+          name: "fixture",
+          description: "original synthetic metadata",
+          enabled: true,
+          transport: "stdio",
+          command: "synthetic",
+          args: ["original"],
+          env: [{ key: "E", value: "one" }],
+          url: "",
+          headers: [{ key: "H", value: "one" }],
+          secretKeys: ["E"],
+          repoOverrides: { [common]: "optional" },
+        },
+      ],
+      inputImages: [{ mime: "image/png", base64: "AAAA" }],
+    });
+    const originalHandler = args.onEvent;
+    const pending = runAgentSession(args);
+    await vi.waitFor(() => expect(native.validations()).toBe(1));
+    expect(native.count()).toBe(0);
+    const mcp = args.mcpServers![0];
+    mcp.description = "foreign";
+    mcp.command = "foreign";
+    mcp.args[0] = "foreign";
+    mcp.env[0].value = "foreign";
+    mcp.headers[0].value = "foreign";
+    mcp.secretKeys[0] = "foreign";
+    mcp.repoOverrides![common] = "off";
+    args.mcpServers!.push(mcp);
+    args.inputImages![0].base64 = "BBBB";
+    args.inputImages!.push({ mime: "image/jpeg", base64: "CCCC" });
+    Object.assign(args, {
+      agent: "claude",
+      binPath: "/foreign/bin",
+      model: "foreign",
+      effort: "high",
+      systemPrompt: "foreign",
+      userPrompt: "foreign",
+      worktreePath: "/foreign",
+      sessionId: "foreign",
+      resume: true,
+      fork: true,
+      readOnly: false,
+      permissionMode: "full-access",
+      web: true,
+      isolation: "container",
+      nativeSessionId: "foreign",
+      mcpServers: [],
+      mcpSelf: false,
+      mcpSelfRemote: "upstream",
+      inputImages: [],
+      liveSteering: false,
+      codexApproval: "auto-review",
+      harnessObservation: route(),
+      onEvent: vi.fn(),
+    });
+    native.releaseValidation();
+    await vi.waitFor(() => expect(native.count()).toBe(1));
+    expect(
+      invoke.mock.calls.find(([name]) => name === "agent_session")?.[1],
+    ).toEqual({
+      agent: "codex",
+      binPath: null,
+      model: "synthetic",
+      effort: "",
+      systemPrompt: "system",
+      userPrompt: "private synthetic prompt",
+      worktreePath: checkout,
+      sessionId: "session-A",
+      resume: false,
+      fork: false,
+      readOnly: true,
+      permissionMode: "read-only",
+      web: false,
+      isolation: "host",
+      nativeSessionId: null,
+      mcpServers: [
+        {
+          id: "fixture",
+          name: "fixture",
+          description: "original synthetic metadata",
+          enabled: true,
+          transport: "stdio",
+          command: "synthetic",
+          args: ["original"],
+          env: [{ key: "E", value: "one" }],
+          url: "",
+          headers: [{ key: "H", value: "one" }],
+          secretKeys: ["E"],
+          repoOverrides: { [common]: "optional" },
+        },
+      ],
+      mcpSelf: true,
+      mcpSelfRemote: "origin",
+      inputImages: [{ mime: "image/png", base64: "AAAA" }],
+      liveSteering: true,
+      codexApproval: "ask",
+      onEvent: expect.any(Object),
+    });
+    native.emit(done);
+    native.settle(done);
+    expect(await pending).toEqual(done);
+    expect(originalHandler).toHaveBeenCalledWith(done);
+    expect(args.onEvent).not.toHaveBeenCalled();
   });
   it("wrong checkout, provider, expired grant and same-route concurrent use cannot start a second native invocation", async () => {
     const native = setupNative();
@@ -310,8 +518,9 @@ describe("trusted opt-in existing native Harness route", () => {
     ).rejects.toThrow();
     identity = "/different/.git";
     await expect(r.cancel(approval("cancelRun"))).rejects.toThrow(
-      "builtin-worktree-identity-mismatch",
+      "builtin-native-run-handle-required",
     );
+    expect(await r.readCurrent()).toBeNull();
     expect(
       invoke.mock.calls.filter(([name]) => name === "agent_review_cancel"),
     ).toHaveLength(0);
