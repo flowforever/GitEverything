@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 
@@ -162,16 +162,114 @@ fn registry_file_id(file:&File)->Result<RegistryFileId>{
         Ok(RegistryFileId{volume:info.VolumeSerialNumber,file:info.FileId.Identifier})
     }
 }
-/// Held old file prevents inode reuse; any atomic registry replacement or
-/// in-place byte change conservatively invalidates passive authority.
-pub(super) struct RegistryStamp{file:File,id:RegistryFileId,digest:[u8;32]}
+/// The epoch is independent of the persisted registry JSON schema. It is
+/// created only for explicit passive admission. Every cooperating mutation
+/// rotates the exact token durably before replacing the registry snapshot.
+const PASSIVE_EPOCH_FILE:&str="passive-epoch-v1";
+const EPOCH_MAGIC:&[u8;8]=b"GEPEV1!!";
+const EPOCH_LEN:usize=24;
+#[derive(Debug,PartialEq,Eq)]
+struct EpochIdentity{file:RegistryFileId,token:[u8;16]}
+struct PassiveEpoch{file:File,identity:EpochIdentity}
+#[derive(Clone,Copy)]
+pub(super) enum PassiveEpochMode{RequireExisting,CreateIfAbsent}
+fn epoch_error()->String{invalid("Passive registry epoch unavailable.")}
+impl PassiveEpoch{
+    fn options()->OpenOptions{
+        let mut opts=OpenOptions::new();opts.read(true).write(true);
+        #[cfg(unix)]
+        {use std::os::unix::fs::OpenOptionsExt;opts.mode(0o600).custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK|libc::O_CLOEXEC);}
+        #[cfg(windows)]
+        {use std::os::windows::fs::OpenOptionsExt;opts.custom_flags(0x00200000).share_mode(0x1|0x2);}
+        opts
+    }
+    fn secure_file(file:&File,path:&Path)->Result<RegistryFileId>{
+        let id=registry_file_id(file)?;
+        #[cfg(windows)]
+        package::verify_registry_file(file,path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let fresh=fs::symlink_metadata(path).map_err(|_|epoch_error())?;
+            let held=file.metadata().map_err(|_|epoch_error())?;
+            if !package::plain_file(&fresh)||fresh.dev()!=held.dev()||fresh.ino()!=held.ino(){return Err(epoch_error());}
+        }
+        Ok(id)
+    }
+    fn read_token(file:&mut File)->Result<[u8;16]>{
+        if file.metadata().map_err(|_|epoch_error())?.len()!=EPOCH_LEN as u64{return Err(epoch_error());}
+        let mut bytes=[0;EPOCH_LEN];
+        file.seek(SeekFrom::Start(0)).and_then(|_|file.read_exact(&mut bytes)).map_err(|_|epoch_error())?;
+        if &bytes[..8]!=EPOCH_MAGIC{return Err(epoch_error());}
+        let token:[u8;16]=bytes[8..].try_into().map_err(|_|epoch_error())?;
+        let id=uuid::Uuid::from_bytes(token);
+        if id.get_version_num()!=4||id.get_variant()!=uuid::Variant::RFC4122{return Err(epoch_error());}
+        Ok(token)
+    }
+    fn write_token(file:&mut File,token:[u8;16])->Result<()>{
+        let mut bytes=[0;EPOCH_LEN];bytes[..8].copy_from_slice(EPOCH_MAGIC);bytes[8..].copy_from_slice(&token);
+        file.seek(SeekFrom::Start(0)).and_then(|_|file.write_all(&bytes))
+            .and_then(|_|file.flush()).and_then(|_|file.sync_all()).map_err(|_|epoch_error())
+    }
+    /// The existing cross-process Store lock always precedes this OS lock.
+    /// No held registry target or sidecar handle survives an observation.
+    /// A same-source contender whose advisory Store lock was evicted cannot
+    /// acquire a live epoch file lock. A busy epoch denies, never waits.
+    fn existing(path:&Path)->Result<Option<Self>>{
+        let meta=match fs::symlink_metadata(path){
+            Ok(m)=>m,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(None),Err(_)=>return Err(epoch_error()),
+        };
+        if !package::plain_file(&meta)||meta.len()!=EPOCH_LEN as u64{return Err(epoch_error());}
+        let mut file=Self::options().open(path).map_err(|_|epoch_error())?;
+        let id=Self::secure_file(&file,path)?;
+        file.try_lock().map_err(|_|epoch_error())?;
+        let token=Self::read_token(&mut file)?;
+        if Self::secure_file(&file,path)?!=id{return Err(epoch_error());}
+        Ok(Some(Self{file,identity:EpochIdentity{file:id,token}}))
+    }
+    fn create(path:&Path)->Result<Self>{
+        // Exclusive create only after a verified installed package and
+        // explicit host admission, never ordinary read/enable.
+        let mut file=Self::options().create_new(true).open(path).map_err(|_|epoch_error())?;
+        let id=Self::secure_file(&file,path)?;
+        file.try_lock().map_err(|_|epoch_error())?;
+        let token=*uuid::Uuid::new_v4().as_bytes();
+        Self::write_token(&mut file,token)?;
+        if Self::read_token(&mut file)?!=token||Self::secure_file(&file,path)?!=id{return Err(epoch_error());}
+        // A crash before the registry mutation can only leave a fresh epoch
+        // or malformed record. A missing/corrupt record never restores an old lease.
+        #[cfg(unix)]
+        if let Some(parent)=path.parent(){File::open(parent).and_then(|f|f.sync_all()).map_err(|_|epoch_error())?;}
+        Ok(Self{file,identity:EpochIdentity{file:id,token}})
+    }
+    fn verify(&mut self,path:&Path)->Result<()>{
+        if Self::secure_file(&self.file,path)?!=self.identity.file||Self::read_token(&mut self.file)?!=self.identity.token{return Err(epoch_error());}
+        Ok(())
+    }
+    fn advance(&mut self,path:&Path)->Result<()>{
+        self.verify(path)?;
+        let token=*uuid::Uuid::new_v4().as_bytes();
+        if token==self.identity.token{return Err(epoch_error());}
+        // No registry persist is called after any write/flush/sync error.
+        // If interrupted before persist, invalidate conservatively even
+        // when registry contents and FileID have not changed at all.
+        Self::write_token(&mut self.file,token)?;
+        if Self::read_token(&mut self.file)?!=token||Self::secure_file(&self.file,path)?!=self.identity.file{return Err(epoch_error());}
+        self.identity.token=token;
+        Ok(())
+    }
+}
+/// Exact native registry file identity, raw SHA and transaction epoch.
+/// No long-lived registry descriptor: Windows cannot portably replace a
+/// target with an existing read handle using tempfile's MoveFileExW path.
+pub(super) struct RegistryStamp{id:RegistryFileId,digest:[u8;32],epoch:EpochIdentity}
 impl RegistryStamp{
-    fn new(file:File,digest:[u8;32])->Result<Self>{
-        let id=registry_file_id(&file)?;
-        Ok(Self{file,id,digest})
+    fn new(file:&File,digest:[u8;32],epoch:&PassiveEpoch)->Result<Self>{
+        Ok(Self{id:registry_file_id(file)?,digest,epoch:EpochIdentity{
+            file:RegistryFileId{volume:epoch.identity.file.volume,file:epoch.identity.file.file},token:epoch.identity.token}})
     }
     pub(super) fn matches(&self,fresh:&Self)->bool{
-        self.id==fresh.id&&self.digest==fresh.digest&&registry_file_id(&self.file).is_ok_and(|id|id==self.id)
+        self.id==fresh.id&&self.digest==fresh.digest&&self.epoch==fresh.epoch
     }
 }
 pub struct Store {
@@ -185,6 +283,7 @@ impl Store {
     }
     fn dir(&self)->PathBuf {self.app_data.join(STORE_DIR)}
     fn path(&self)->PathBuf {self.dir().join(STORE_FILE)}
+    fn epoch_path(&self)->PathBuf {self.dir().join(PASSIVE_EPOCH_FILE)}
     fn directory(&self,create:bool)->Result<bool> {
         if create {fs::create_dir_all(&self.app_data).map_err(|_|invalid("Extension storage is unavailable."))?;}
         let parent=match fs::symlink_metadata(&self.app_data) {
@@ -213,8 +312,8 @@ impl Store {
     fn read(&self)->Result<Registry>{
         Ok(self.read_owned(false)?.map_or_else(Registry::default,|(registry,_,_)|registry))
     }
-    // Retain the opened verified immutable registry file for a passive
-    // session lease. Normal registry reads immediately drop that handle.
+    // Read exact immutable registry bytes and retain the opened file only
+    // within the current trusted transaction to capture native identity.
     fn read_owned(&self,with_identity:bool)->Result<Option<(Registry,File,Option<[u8;32]>)>> {
         if !self.directory(false)? {return Ok(None);}
         let path=self.path();
@@ -257,11 +356,13 @@ impl Store {
     /// Hold the real cross-process store lock across exact snapshot admission
     /// and bounded synchronous host state update. No callbacks to renderer,
     /// providers, or untrusted code; caller must not reenter this Store.
-    pub(super) fn with_enabled_passive_snapshot<T>(&self,id:&str,expected_digest:&str,app_version:&str,
+    pub(super) fn with_enabled_passive_snapshot<T>(&self,id:&str,expected_digest:&str,app_version:&str,mode:PassiveEpochMode,
         apply:impl FnOnce(super::broker::PackageIdentity,RegistryStamp,&[manifest::Permission])->Result<T>)->Result<T>{
         if app_version!=self.app_version||!self.directory(false)?{return Err(invalid("Passive package unavailable."));}
         let guard=crate::store_lock::lock_store(&self.path());
         if !guard.acquired(){return Err(invalid("Passive registry is unavailable."));}
+        let existing_epoch=PassiveEpoch::existing(&self.epoch_path())?;
+        if matches!(mode,PassiveEpochMode::RequireExisting)&&existing_epoch.is_none(){return Err(epoch_error());}
         let (registry,file,digest)=self.read_owned(true)?.ok_or_else(||invalid("Passive package unavailable."))?;
         let installed=&registry.packages[registry.find(id)?];
         let m=installed.snapshot.validate()?;
@@ -270,8 +371,19 @@ impl Store {
             installed.snapshot.digest!=expected_digest{return Err(invalid("Passive package unavailable."));}
         let package=super::broker::PackageIdentity::verified(m.id,m.publisher,m.version,installed.snapshot.digest.clone())
             .map_err(|_|invalid("Passive package unavailable."))?;
-        let stamp=RegistryStamp::new(file,digest.ok_or_else(||invalid("Passive registry identity unavailable."))?)?;
-        apply(package,stamp,&m.permissions)
+        let mut epoch=match existing_epoch{
+            Some(epoch)=>epoch,
+            None if matches!(mode,PassiveEpochMode::CreateIfAbsent)=>PassiveEpoch::create(&self.epoch_path())?,
+            None=>return Err(epoch_error()),
+        };
+        epoch.verify(&self.epoch_path())?;
+        let stamp=RegistryStamp::new(&file,digest.ok_or_else(||invalid("Passive registry identity unavailable."))?,&epoch)?;
+        // No target file survives state publication; epoch lock remains
+        // scoped through the synchronous callback under the Store guard.
+        drop(file);
+        let result=apply(package,stamp,&m.permissions);
+        drop(epoch);
+        result
     }
     fn persist(&self,registry:&Registry)->Result<()> {
         registry.validate()?;
@@ -297,15 +409,31 @@ impl Store {
         Ok(())
     }
     fn mutate(&self,change:impl FnOnce(&mut Registry)->Result<()>)->Result<RegistryState> {
+        self.mutate_inner(change,|epoch,path|epoch.advance(path),Self::persist)
+    }
+    // Private deterministic fault seam for transaction tests; production
+    // always supplies the fixed epoch advance and original registry persist.
+    fn mutate_inner(&self,change:impl FnOnce(&mut Registry)->Result<()>,
+        advance:impl FnOnce(&mut PassiveEpoch,&Path)->Result<()>,
+        commit:impl FnOnce(&Self,&Registry)->Result<()>)->Result<RegistryState>{
         self.directory(true)?;
         // This existing lock helper is deliberately fail-open for best-effort
         // journals; registry uses its acquired() bit to make it fail CLOSED.
         let guard=crate::store_lock::lock_store(&self.path());
         if !guard.acquired(){return Err(invalid("Extension registry is busy; retry after the current operation."));}
+        let mut epoch=PassiveEpoch::existing(&self.epoch_path())?;
         let mut registry=self.read()?;
         change(&mut registry)?;
         let state=registry.state(&self.app_version,&self.compatibility_version)?;
-        self.persist(&registry)?;
+        // This includes successful no-op, enable, disable, uninstall and
+        // reinstall mutations. Pre-invalidate before any registry commit.
+        // Ordinary no-sidecar state remains the original persist path.
+        // Recheck if absent initially; a sidecar unexpectedly created since
+        // read must also be pre-invalidated rather than silently bypassed.
+        if epoch.is_none(){epoch=PassiveEpoch::existing(&self.epoch_path())?;}
+        if let Some(epoch)=&mut epoch{advance(epoch,&self.epoch_path())?;}
+        commit(self,&registry)?;
+        drop(epoch);
         drop(guard);
         Ok(state)
     }
@@ -491,6 +619,125 @@ mod tests {
         assert!(!store.set_dev_mode(true).unwrap().plugins[0].enabled);
         assert!(store.uninstall("example.preview").unwrap().plugins.is_empty());
         assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),"invalid changed source");
+    }
+    fn enabled_epoch_fixture()->(tempfile::TempDir,PathBuf,Store,String){
+        let (temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        let digest=store.preview(&source).unwrap().digest;
+        store.install(&source,Some(&digest)).unwrap();
+        store.set_enabled("example.preview",true).unwrap();
+        (temp,source,store,digest)
+    }
+    fn epoch_stamp(store:&Store,digest:&str,mode:PassiveEpochMode)->Result<RegistryStamp>{
+        store.with_enabled_passive_snapshot("example.preview",digest,&store.app_version,mode,|_,stamp,_|Ok(stamp))
+    }
+    #[test]
+    fn passive_epoch_preserves_no_sidecar_registry_schema_and_rotates_noop_unrelated(){
+        let (temp,_source,store,digest)=enabled_epoch_fixture();
+        // Old registry schema and ordinary no-sidecar behavior unchanged.
+        assert!(!store.epoch_path().exists());
+        let before=fs::read(store.path()).unwrap();
+        let parsed:Value=serde_json::from_slice(&before).unwrap();
+        assert_eq!(parsed.as_object().unwrap().len(),3);
+        let installed=parsed["packages"][0].as_object().unwrap();
+        assert_eq!(installed.len(),2);
+        assert!(installed.contains_key("snapshot")&&installed.contains_key("enabledForAppVersion"));
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).is_err());
+        assert!(!store.epoch_path().exists());
+        let first=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+        store.set_enabled("example.preview",true).unwrap();
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+        let second=epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert_ne!(first.epoch.token,second.epoch.token);assert!(!first.matches(&second));
+        let other=fs::canonicalize(temp.path()).unwrap().join("other");
+        fs::create_dir(&other).unwrap();let mut other_manifest=manifest();other_manifest["id"]=json!("example.other");
+        fs::write(other.join("manifest.json"),other_manifest.to_string()).unwrap();
+        let preview=store.preview(&other).unwrap();store.install(&other,Some(&preview.digest)).unwrap();
+        let third=epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert_ne!(second.epoch.token,third.epoch.token);assert!(!second.matches(&third));
+    }
+    #[test]
+    fn passive_epoch_preinvalidate_persist_failure_and_write_failure_are_closed(){
+        use std::cell::Cell;
+        let (_temp,_source,store,digest)=enabled_epoch_fixture();
+        let before=fs::read(store.path()).unwrap();
+        let old=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        // Simulated process interruption after durable pre-invalidation but
+        // before registry commit: exact same bytes and FileID, different epoch.
+        let guard=crate::store_lock::lock_store(&store.path());assert!(guard.acquired());
+        let mut epoch=PassiveEpoch::existing(&store.epoch_path()).unwrap().unwrap();
+        epoch.advance(&store.epoch_path()).unwrap();drop(epoch);drop(guard);
+        let interrupted=epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert_eq!(interrupted.id,old.id);assert_eq!(interrupted.digest,old.digest);
+        assert!(!old.matches(&interrupted));assert_eq!(fs::read(store.path()).unwrap(),before);
+        assert!(store.mutate_inner(|_|Ok(()),|epoch,path|epoch.advance(path),|_,_|Err(invalid("Synthetic persist failure"))).is_err());
+        let after=epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert_eq!(after.id,interrupted.id);assert_eq!(after.digest,interrupted.digest);
+        assert!(!after.matches(&interrupted));assert_eq!(fs::read(store.path()).unwrap(),before);
+        let committed=Cell::new(false);
+        assert!(store.mutate_inner(|_|Ok(()),|epoch,_|{
+            // Deterministic interrupted/torn write under the actual held
+            // epoch lock. Malformed state must not permit registry commit.
+            epoch.file.seek(SeekFrom::Start(0)).unwrap();
+            epoch.file.write_all(b"BROKEN!!").unwrap();epoch.file.sync_all().unwrap();
+            Err(epoch_error())
+        },|_,_|{committed.set(true);Ok(())}).is_err());
+        assert!(!committed.get());assert_eq!(fs::read(store.path()).unwrap(),before);
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).is_err());
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).is_err());
+        assert!(store.set_enabled("example.preview",false).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+    }
+    #[test]
+    fn passive_epoch_busy_linked_missing_and_new_explicit_admission(){
+        let (temp,_source,store,digest)=enabled_epoch_fixture();
+        let first=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        let before=fs::read(store.path()).unwrap();
+        let held=PassiveEpoch::existing(&store.epoch_path()).unwrap().unwrap();
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).is_err());
+        assert!(store.set_enabled("example.preview",false).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+        drop(held);
+        let alias=temp.path().join("epoch-hardlink");
+        fs::hard_link(store.epoch_path(),&alias).unwrap();
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).is_err());
+        assert!(store.set_enabled("example.preview",false).is_err());
+        fs::remove_file(alias).unwrap();
+        fs::remove_file(store.epoch_path()).unwrap();
+        assert!(epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).is_err());
+        let fresh=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        assert!(!first.matches(&fresh));assert_ne!(first.epoch.token,fresh.epoch.token);
+        assert_eq!(fs::read(store.path()).unwrap(),before);
+    }
+    #[test]
+    fn passive_epoch_observation_and_mutation_serialize_with_real_store_lock(){
+        use std::{sync::mpsc,thread,time::Duration};
+        let (_temp,_source,store,digest)=enabled_epoch_fixture();
+        let first=epoch_stamp(&store,&digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        thread::scope(|scope|{
+            let (observed_tx,observed_rx)=mpsc::channel();let (release_tx,release_rx)=mpsc::channel();
+            let (started_tx,started_rx)=mpsc::channel();let (done_tx,done_rx)=mpsc::channel();
+            let observer_store=&store;let observer_digest=&digest;
+            let observer=scope.spawn(move||observer_store.with_enabled_passive_snapshot("example.preview",observer_digest,
+                &observer_store.app_version,PassiveEpochMode::RequireExisting,|_,stamp,_|{
+                    observed_tx.send(()).unwrap();release_rx.recv_timeout(Duration::from_secs(2)).unwrap();Ok(stamp)
+                }));
+            observed_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            let writer_store=&store;
+            let writer=scope.spawn(move||{started_tx.send(()).unwrap();let result=writer_store.set_enabled("example.preview",false);done_tx.send(result.is_ok()).unwrap();result});
+            started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            // Native writer must not commit while observer owns both real
+            // locks. Release within the existing configured lock retry budget.
+            assert!(done_rx.recv_timeout(Duration::from_millis(50)).is_err());
+            release_tx.send(()).unwrap();
+            let observed=observer.join().unwrap().unwrap();assert!(first.matches(&observed));
+            assert!(done_rx.recv_timeout(Duration::from_secs(2)).unwrap());
+            writer.join().unwrap().unwrap();
+        });
+        store.set_enabled("example.preview",true).unwrap();
+        let next=epoch_stamp(&store,&digest,PassiveEpochMode::RequireExisting).unwrap();
+        assert!(!first.matches(&next));
     }
     #[test]
     fn worker_readiness_tracks_exact_registry_lifecycle_and_never_activates() {

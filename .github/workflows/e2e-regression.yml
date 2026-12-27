@@ -415,16 +415,16 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: Attest exact #118 parent, fixture-only repair, locked worker staging and built-in Review adapter
+        name: Attest exact #119 parent, transactional epoch and closed Component snapshot
         shell: bash
         run: |
           set -euo pipefail
-          parent=64daafcea869fa9ecc754959e976917400450a52
-          tree=72ccc34568a3176ead1e380a85d08270f74049b4
+          parent=29dc54744657a5ba6328d3663ac23e65392072ca
+          tree=f30fe0126c8a36730b42e439b18019362e678c42
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git show -s --format=%P HEAD)" = "$parent"
           test "$(git rev-parse "$parent^{tree}")" = "$tree"
-          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml plugin-host/Cargo.lock plugin-host/ci/preview-worker-package.md plugin-host/ci/preview_worker_package.py plugin-host/ci/preview_worker_package.test.py src-tauri/src/extensions/broker/passive_session.rs src/features/extensions/review-profile-adapter.md src/features/extensions/review-profile-adapter.ts src/features/pulls/ReviewQuickRun.tsx src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts)"
+          test "$(git diff --name-only "$parent" HEAD | LC_ALL=C sort)" = "$(printf '%s\n' .github/workflows/e2e-regression.yml src-tauri/src/extensions/broker/component-snapshot.md src-tauri/src/extensions/broker/component_snapshot.rs src-tauri/src/extensions/broker/mod.rs src-tauri/src/extensions/broker/passive-session.md src-tauri/src/extensions/broker/passive_session.rs src-tauri/src/extensions/registry.rs)"
           test "$(git rev-parse HEAD:plugin-host/Cargo.lock)" = 06c2438ee7bcc93113f748c35fe85d0688d48724
           test "$(git rev-parse HEAD:plugin-host/Cargo.toml)" = f3bb1185c5881f6805248678e7e0229977011bdd
           test "$(git rev-parse HEAD:plugin-host/ci/preview-worker-package.md)" = 26b71a4b6655fcbf752b5bf71abe1cf7dd651e55
@@ -434,19 +434,21 @@ jobs:
           test "$(git rev-parse HEAD:plugin-host/tests/host.rs)" = 322cbb58bf12721634fe44f96bfc89f4258f6b69
           test "$(git rev-parse HEAD:src-tauri/Cargo.lock)" = 430fdd83159ea46a392586d8dc3e7900ea2e3b9e
           test "$(git rev-parse HEAD:src-tauri/Cargo.toml)" = 6a57eca0f6b29f14631c60c7a6aa1fd1ba677fa6
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/component-snapshot.md)" = 1d6898b4001b6374286aa0a846a1cae691987035
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/component_snapshot.rs)" = 94a9edcbfce2a011618648e1b4ef6b145f49ead8
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git-read.md)" = 33f45fcdca809d465c3357ea07a95daebca9ba55
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_identity.rs)" = 3978f0b6ae2b32dde9fa6eba11de91406f213c1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/git_read.rs)" = 55687a60227b91f37e7d712896d46662629fc5d5
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = 7739fdff75711f95a9e4e4063840f1a00b7f1753
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/mod.rs)" = d3b1e4c9a3f874910d40be72b1cc18530a0cabcf
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native-run.md)" = 0af900fd74c39748e33e7f32ac74247df04f0be8
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/native_run.rs)" = 77bfcd3eadea72962c5b275070da45baf86deac3
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = e25079da98495ad803c3a22857c356b9301886f6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = 34022506fba72c26dd14d1a8eb74939864688904
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive-session.md)" = aad6799cd21e55c83583a21b6c1a46b08988bbe6
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/passive_session.rs)" = d8fc066d9684e7b098d3611c77b5916155b55d33
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker-provenance.md)" = 61cd2a28ebf59f8253a779fc60aec863fb1bb3e0
           test "$(git rev-parse HEAD:src-tauri/src/extensions/broker/worker_provenance.rs)" = 2ab0ee82c7390b636722c16aa07c698a3f783f05
           test "$(git rev-parse HEAD:src-tauri/src/extensions/mod.rs)" = 11f7a4a6b5badcefbdb4ee0f652cdc912b62ab41
           test "$(git rev-parse HEAD:src-tauri/src/extensions/package.rs)" = ee15e3c31e762541f03f6d7df0f34a02369923c6
-          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = c70591ba3861f3cbb0dfea636738e08372c56edc
+          test "$(git rev-parse HEAD:src-tauri/src/extensions/registry.rs)" = c63aabf2b732c2bcc11ab0c784146ea334653c00
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker-readiness.md)" = 49ae2ca028ddb2285e047f39d53a6ab538445f1d
           test "$(git rev-parse HEAD:src-tauri/src/extensions/worker_readiness.rs)" = 3c44bf01ce6535e452ef34d6966da8a7dc076330
           test "$(git rev-parse HEAD:src-tauri/src/git/runner.rs)" = 7d2824b11a8489e9ac1ab48b78ca09da0e84620f
@@ -469,13 +471,13 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=no)"
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          printf 'Scoped plugin test candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Scoped transactional epoch + closed Component candidate: %s, parent %s, parent tree %s\n' "$GITHUB_SHA" "$parent" "$tree" >> "$GITHUB_STEP_SUMMARY"
 
-  # Retain independent prior frontend64 and worker cross-platform compiler
-  # evidence. This child changes only the passive fixture (native), the
-  # reviewed worker lock and staging helpers (not invoked), and Review UI
-  # adapter. Test these targeted changes in parallel; no app or worker build.
+  # Exact #119 frontend and metadata helper success independently raw audited.
+  # This child changes only private Rust contracts and their tests. No repeated
+  # unchanged frontend/worker tests or app packaging.
   plugin-platform-forward-frontend:
+    if: ${{ false }} # unchanged frontend and metadata proof retained from #119
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -541,13 +543,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 49
+            expected: 62
           - os: windows-2025
             platform: windows
-            expected: 46
+            expected: 58
           - os: macos-26-intel
             platform: macos-intel
-            expected: 49
+            expected: 62
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -588,7 +590,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, passive lifecycle and worker provenance + separate cold resolver
+      - name: Cargo locked native broker, transactional epoch, closed Component + separate cold resolver
         shell: bash
         env:
           EXPECTED_COUNT: ${{ matrix.expected }}
@@ -639,6 +641,21 @@ jobs:
           else
             grep -Fx 'test extensions::broker::worker_provenance::tests::final_symlink_and_redirected_worker_parent_are_denied_even_for_exact_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           fi
+          grep -Fx 'test extensions::broker::component_snapshot::tests::production_unavailable_and_current_declarative_manifest_schema_unchanged ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::exact_immutable_snapshot_retains_owned_bytes_but_worker_validation_remains_pending ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::ambiguous_entries_extra_native_traversal_duplicates_and_nonregular_modes_refused ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::independently_pinned_manifest_component_package_and_lock_detect_tamper ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::versions_exact_identity_world_abi_and_manifest_declarations_cannot_expand_scope ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::manifest_unknown_duplicate_and_omitted_import_fields_are_not_ambiguous ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::independently_pinned_source_lock_cannot_claim_other_origin_material_version_or_package ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::broker::component_snapshot::tests::bounded_length_digest_header_reject_native_core_wasm_wat_and_truncated_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::registry::tests::passive_epoch_preserves_no_sidecar_registry_schema_and_rotates_noop_unrelated ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::registry::tests::passive_epoch_preinvalidate_persist_failure_and_write_failure_are_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::registry::tests::passive_epoch_busy_linked_missing_and_new_explicit_admission ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          grep -Fx 'test extensions::registry::tests::passive_epoch_observation_and_mutation_serialize_with_real_store_lock ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          if [ "$EXPECTED_PLATFORM" != windows ]; then
+            grep -Fx 'test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
+          fi
           grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
           # This test is intentionally outside extensions::. Run separately
           # against the same already-compiled locked lib test binary.
@@ -670,10 +687,10 @@ jobs:
           NATIVE: ${{ needs.plugin-platform-forward-native.result }}
         run: |
           set -euo pipefail
-          echo 'Scope: exact native passive lifecycle fixture repair, worker provenance, actual Review adapter and locked worker metadata helper tests; no app bundle, GUI, runtime or worker launch.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior exact #118 public64daafce/tree72ccc345: native Linux45/49 and Windows42/46; all 8 worker provenance on each and Windows real same-path replacement passed, four passive fixture setup failures only. Require fresh native tests for the corrected test fixture. #117 frontend64/64 unchanged earlier scope kept separate.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Standalone Wasmtime earlier exact native compiler fixture successes #96/#101 reused, checked-in lock exactly prior authenticated resolver digest, no repeated standalone host compile. No authenticated worker deployment, sandbox, third-party provider, controls or activation.' >> "$GITHUB_STEP_SUMMARY"
-          for state in "$GATE" "$FRONTEND" "$NATIVE"; do
-            test "$state" = success
-          done
-          echo 'Only scoped native and Review/metadata tests passed; no product release or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Scope: actual native transaction epoch and closed immutable Component fixture tests, preserve existing registry schema and mutation/worker proof. No worker execution or app bundle.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior exact #119 public29dc547/treef30fe012 frontend36/36 and metadata5/5 independently raw authenticated (artifact17992202693 SHA6bc9cec05b481a603f9ead1c3c813586eda7974b395ef4f11d9186daf3751a52), unchanged source; no redundant run. Linux49+1 passed; Windows44/46 two actual registry held-target replacement failures; require fresh all platform native tests for epoch correction and new Component snapshot.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Wasmtime locked prior compile proof unchanged; no standalone host build. Component header/digests only, actual Component semantic/import parse, signed deployment, runtime sandbox and live consent/activation not established.' >> "$GITHUB_STEP_SUMMARY"
+          test "$GATE" = success
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = success
+          echo 'Only scoped native tests passed; no formal E2E admission or production activation.' >> "$GITHUB_STEP_SUMMARY"

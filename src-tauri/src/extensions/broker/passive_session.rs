@@ -4,7 +4,7 @@
 //! Current executable/manifest capability gates remain closed in production.
 use super::{opaque_label,ContextId,InstanceId,PackageIdentity,VerifiedContext};
 use super::native_run::{Provider,Registration,RunBinding,RunHandle,RunRegistry};
-use crate::extensions::registry::{RegistryStamp,Store};
+use crate::extensions::registry::{PassiveEpochMode,RegistryStamp,Store};
 use std::{sync::Mutex,time::{Duration,Instant}};
 use uuid::Uuid;
 
@@ -83,7 +83,7 @@ impl PassiveHost{
         let session=Uuid::new_v4();
         let binding=RunBinding::verified(instance,context,approval.scope.clone(),approval.provider,
             Uuid::new_v4().to_string(),session.to_string(),Uuid::new_v4().to_string()).map_err(|_|deny())?;
-        let registration=store.with_enabled_passive_snapshot(approval.package.id(),approval.package.digest(),&approval.app_version,
+        let registration=store.with_enabled_passive_snapshot(approval.package.id(),approval.package.digest(),&approval.app_version,PassiveEpochMode::RequireExisting,
             |package,stamp,_|{
                 if package!=approval.package||!approval.stamp.matches(&stamp)||approval.expires<=Instant::now(){return Err(deny());}
                 self.runs.register_passive(binding,approval.expires.saturating_duration_since(Instant::now()),true).map_err(|_|deny())
@@ -96,7 +96,7 @@ impl PassiveHost{
     fn approve_fixture(store:&Store,id:&str,digest:&str,app_version:&str,scope:VerifiedContext,
         provider:Provider,lifetime:Duration,explicit:bool)->Result<Approval>{
         if !explicit||lifetime.is_zero()||lifetime>MAX_LIFETIME||scope.worktree().is_none(){return Err(deny());}
-        store.with_enabled_passive_snapshot(id,digest,app_version,|package,stamp,permissions|{
+        store.with_enabled_passive_snapshot(id,digest,app_version,PassiveEpochMode::CreateIfAbsent,|package,stamp,permissions|{
             // Real installed declarative fixture, but no actual background
             // event grant. This controlled synthetic seam is test-build only.
             if !permissions.is_empty(){return Err(deny());}
@@ -126,7 +126,7 @@ impl PassiveSession<'_>{
         // Layer authority errors outside ordinary invalid-frame errors.
         // A bad/different event must not revoke a legitimate observer, but
         // a failed installed lease can never be restored by re-enabling.
-        let result=self.store.with_enabled_passive_snapshot(self.approval.package.id(),self.approval.package.digest(),&self.approval.app_version,
+        let result=self.store.with_enabled_passive_snapshot(self.approval.package.id(),self.approval.package.digest(),&self.approval.app_version,PassiveEpochMode::RequireExisting,
             |package,stamp,_|{
                 if package!=self.approval.package||!self.approval.stamp.matches(&stamp){return Err(deny());}
                 let mut state=self.state.lock().map_err(|_|deny())?;

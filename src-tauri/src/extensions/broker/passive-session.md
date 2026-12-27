@@ -17,17 +17,50 @@ synthetic declarative manifest/digest, verified package identity and
 host-owned synthetic context. This does not pretend that the fixture has a
 real executable or background-events capability.
 
-Approval retains the actual verified registry file handle, its native
-identity (Unix device/inode or Windows full file ID and volume) and SHA256.
-The cross-process store lock serializes admission and each bounded local
-state update with real persisted registry mutations. Atomic store replacement,
-same-digest disable/re-enable, uninstall/reinstall, app update, changed package,
-or any unrelated mutation conservatively invalidates old authority. On the
-next exact observation/read the stale or unavailable registry retires the
-local lease and clears retained data. The registry mutation itself does not
+Approval binds the exact verified registry file's native identity
+(Unix device/inode or Windows full file ID and volume), raw SHA256 and
+separate host-owned transaction epoch. It does **not** retain a registry
+file descriptor after the transaction. The previous handle-retention
+design blocked Windows' actual registry rename during disable/app update
+(#119 Windows job 44/46; both failures at the existing tempfile persist).
+The locked tempfile 3.27.0 [Windows persist source](https://github.com/Stebalien/tempfile/blob/v3.27.0/src/file/imp/windows.rs)
+uses MoveFileExW, which has platform sharing restrictions. Registry persistence
+is unchanged; no new Windows replacement API or weaker digest fallback.
+
+The existing cross-process Store lock serializes each admission, bounded
+local state update and registry mutation. A fixed private `passive-epoch-v1`
+record is created only for explicit verified passive admission, not ordinary
+registry reads/enable/mutations. Its bounded magic + UUIDv4 bytes are held
+under a short nonblocking OS file lock inside the same Store lock
+([Rust File::try_lock](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock);
+flock/LockFileEx; available since Rust 1.89). No long-lived registry or epoch
+handle is held by a lease. Symlink, reparse, hardlink, wrong file identity,
+missing/malformed epoch, busy or unavailable lock all fail closed.
+
+With an epoch present, **every** cooperating successful mutation including
+no-op enable, unrelated install and same-digest disable/re-enable/uninstall/
+reinstall durably pre-invalidates the old UUID via bounded in-place write,
+flush and sync before the original registry persist. A failed epoch update
+prevents registry persist. A crash or persist failure after pre-invalidation
+conservatively revokes old authority even if exact registry bytes and file
+ID never changed. No new registry JSON field or migration: older schema
+readers can still read the registry and ignore the sidecar. Ordinary
+no-sidecar registry persistence remains unchanged. Missing epoch is never
+re-created by an existing observer; a separate explicit admission creates
+a fresh token if absent. A corrupt record is not silently reset.
+
+The fresh epoch, raw digest and native FileID are all checked at each
+observation/read. Stale or unavailable authority retires the local lease and
+clears retained data on that check. The registry mutation itself does not
 call this unwired host; there is no live provider subscription to stop.
-There is no schema field or migration; ordinary registry calls do not hash
-the whole file again. Native ID support failure closes admission.
+Native ID support or lock failure closes admission. The epoch OS lock also
+rejects a same-source contender after an existing advisory Store lock
+eviction while the epoch is held. Concurrent older binaries that do not
+pre-invalidate the epoch, first-admission overlap with an evicted no-epoch
+writer, or adversarial direct filesystem writes bypassing these locks are
+not proven safe. Real production admission requires exclusive supported
+app lifecycle/native authority, which remains unimplemented. No persistent
+consent or active sessions survive downgrade or restart.
 
 An affine approval is consumed when attaching. The host mints distinct
 opaque instance/context/session/run identities; the native generation
@@ -46,7 +79,10 @@ The fixture tests exercise the real Registry install/enable/disable/reinstall
 path, native generation registration, message/terminal sequence, exact
 digest/identity, consent and expiry, update and identical-byte replacement,
 bounded total bytes/event count, concurrent terminal races and foreign run
-isolation. Test-only admission is intentionally not a supported provider.
+isolation. Additional registry tests cover exact old JSON shape/no-sidecar
+behavior, no-op and unrelated mutations, pre-invalidation interruption and
+persist failure, injected torn epoch write, locked/missing/hardlinked epoch,
+and concurrent observation/mutation through both real locks. Test-only admission is intentionally not a supported provider.
 No actual OS-level transport, signed worker, native execution or release
 admission follows from these tests.
 

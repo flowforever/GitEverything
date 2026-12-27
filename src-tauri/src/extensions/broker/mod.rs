@@ -7,6 +7,8 @@ pub(crate) mod git_read;
 mod git_identity;
 // Passive worker bytes/layout contract only. Signed deployment loader is closed.
 pub(crate) mod worker_provenance;
+// Separate closed executable v2 byte snapshot; no production constructor.
+pub(crate) mod component_snapshot;
 // Passive native-generation contract only; no IPC or provider wiring.
 pub(crate) mod native_run;
 // Closed passive host lifecycle; fixture authority never compiled in release.
