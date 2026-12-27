@@ -24,7 +24,14 @@ copy "$GE_PACKAGED_DIR/0.15.111/GitDesktop-Flowforever-macos-universal.dmg" GitE
 copy "$pa" 'GitEverything Refactor Preview.app' "$preview"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$stable/Contents/Info.plist")" = io.github.flowforever.gitdesktop
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$preview/Contents/Info.plist")" = io.github.flowforever.giteverything.refactor-preview
-test -x "$sbin" && test -x "$pbin";codesign --verify --deep --strict "$stable";codesign --verify --deep --strict "$preview"
+test -x "$sbin" && test -x "$pbin"
+if test -n "${GE_COEXIST_MAC_ARCH:-}";then
+  case "$GE_COEXIST_MAC_ARCH" in arm64|x86_64) ;; *) exit 1;; esac
+  test "$(uname -m)" = "$GE_COEXIST_MAC_ARCH"
+  test "$(lipo -archs "$pbin")" = "$GE_COEXIST_MAC_ARCH"
+  printf '{"runnerArchitecture":"%s","previewBinaryArchitecture":"%s","scope":"actual single native architecture"}\n' "$(uname -m)" "$(lipo -archs "$pbin")" > "$out/native-preview-architecture.json"
+fi
+codesign --verify --deep --strict "$stable";codesign --verify --deep --strict "$preview"
 shasum -a 256 "$sbin" >"$out/stable-bin.sha256"
 swiftc test/e2e/packaged/refactor-coexistence-macos.swift -o "$root/observe"
 observe_window(){ local pid="$1" bin="$2" stem="$3";export GE_COEXIST_PID="$pid" GE_COEXIST_BIN="$bin";for _ in $(seq 1 120);do kill -0 "$pid" || return 1;if "$root/observe" window >"$out/$stem.json" 2>"$out/$stem-error.log";then return;fi;sleep .25;done;return 1; }

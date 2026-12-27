@@ -13,13 +13,63 @@ def fixture():
 class Guards(unittest.TestCase):
     def test_unpopulated_and_duplicates_fail(self):
         with self.assertRaises(ValueError):m.pins({'schemaVersion':1,'status':'awaiting-exact-produced-artifacts','preview':None,'platforms':{}})
-        p,r,_=fixture();rows={x:dict(r,installerName='GitEverything_Refactor_Preview'+m.EXT[x]) for x in m.MATRIX};v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':p,'platforms':rows}
+        p,r,_=fixture();rows={x:dict(r,installerName='GitEverything_Refactor_Preview'+m.EXT[x]) for x in ('linux','windows')};v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':p,'platforms':rows}
         with self.assertRaises(ValueError):m.pins(v)
         for i,row in enumerate(rows.values()):row['artifactId']+=i;row['jobId']+=i
         self.assertIs(m.pins(v),v)
         v['platforms']={'linux':rows['linux']};self.assertIs(m.pins(v),v)
         v['platforms']={};
         with self.assertRaises(ValueError):m.pins(v)
+    def test_mac_retry_separate_exact_source_and_one_file_parent(self):
+        p,r,_=fixture(); mac=dict(m.EXPECTED_MAC_RETRY,version='3.28.2');row=dict(r,installerName='GitEverything_Refactor_Preview.dmg')
+        v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':mac,'platforms':{'macos':row}}
+        self.assertIs(m.pins(v),v)
+        for other in [dict(v,preview=p),dict(v,platforms={'linux':r}),dict(v,preview=dict(mac,run=1))]:
+            with self.assertRaises(ValueError):m.pins(other)
+        old=m.EXPECTED_PREVIEW;new=m.EXPECTED_MAC_RETRY
+        base={'sha':old['source'],'tree':{'sha':old['tree']}}
+        c={'sha':new['source'],'tree':{'sha':new['tree']},'parents':[{'sha':old['source']}]}
+        compare={'status':'ahead','ahead_by':1,'behind_by':0,'commits':[{'sha':new['source']}],'base_commit':base,'merge_base_commit':base,'files':[{'filename':m.PREVIEW_WORKFLOW,'status':'modified'}]}
+        run={'id':old['run'],'run_attempt':old['attempt'],'repository':{'id':m.api.REPO_ID},'head_sha':old['source'],'event':'workflow_dispatch','head_branch':m.PREVIEW_REF.removeprefix('refs/heads/'),'path':m.PREVIEW_WORKFLOW}
+        data={f"git/commits/{old['source']}":base,f"compare/{old['source']}...{new['source']}":compare,f"actions/runs/{old['run']}":run}
+        get=lambda route:json.dumps(data[route])
+        self.assertEqual(m.verify_mac_retry_source(c,get)['run'],old['run'])
+        for files in [[],[{'filename':'src/App.tsx','status':'modified'}],compare['files']+[{'filename':'pnpm-lock.yaml','status':'modified'}]]:
+            changed=dict(compare,files=files);data[f"compare/{old['source']}...{new['source']}"]=changed
+            with self.assertRaises(ValueError):m.verify_mac_retry_source(c,get)
+    def test_native_mac_variants_exact_single_architecture_and_no_mixed_producer(self):
+        p,r,_=fixture();new=m.EXPECTED_MAC_NATIVE;native=dict(new,version='3.28.2')
+        rows={k:dict(r,jobId=r['jobId']+i,artifactId=r['artifactId']+i,installerName=f'GitEverything_Refactor_Preview_{arch}.dmg') for i,(k,arch) in enumerate(m.MAC_NATIVE.items())}
+        v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':native,'platforms':rows}
+        self.assertIs(m.pins(v),v)
+        for k in rows:self.assertIs(m.pins(dict(v,platforms={k:rows[k]}))['platforms'][k],rows[k])
+        for invalid in [dict(v,preview=p),dict(v,platforms={**rows,'windows':r}),dict(v,preview=dict(native,run=1)),dict(v,platforms={'macos':r})]:
+            with self.assertRaises(ValueError):m.pins(invalid)
+        for k,arch in m.MAC_NATIVE.items():
+            row=rows[k];payload=b'unique native fixture';row=dict(row,installerBytes=len(payload),installerSha256=m.shared.digest(payload))
+            manifest={'channel':'refactor-preview','commit':native['source'],'runNumber':native['runNumber'],'runAttempt':native['attempt'],'version':native['version'],'platform':'macOS','identifier':m.ID,'productName':m.NAME,'binary':m.BIN,'stableRelease':False,'updaterEnabled':False,'externalRegistrationsEnabled':False,'signing':'ad-hoc-not-notarized','installer':{'filename':row['installerName'],'bytes':len(payload),'sha256':row['installerSha256']},'packageEvidence':{'binary':m.BIN,'identifier':m.ID,'architectures':[arch],'finderService':False,'architectureScope':'single-native','nativeRunnerArchitecture':arch,'adHocSignatureIntegrityVerified':True}}
+            def rehash(proof):
+                raw=json.dumps(dict(manifest,packageEvidence=proof)).encode()
+                return dict(row,manifestSha256=m.shared.digest(raw)),{row['installerName']:payload,'gitdesktop-preview-build.json':raw}
+            good,files=rehash(manifest['packageEvidence']);self.assertEqual(m.preview_members(files,k,native,good)[1],payload)
+            for bad in [{'architectures':['arm64','x86_64']},{'architectures':['wrong']},{'nativeRunnerArchitecture':'wrong'},{'architectureScope':'universal'},{'finderService':True},{'adHocSignatureIntegrityVerified':False}]:
+                rr,ff=rehash(dict(manifest['packageEvidence'],**bad))
+                with self.assertRaises(ValueError):m.preview_members(ff,k,native,rr)
+    def test_native_mac_exact_two_build_files_and_old_success_guard(self):
+        old=m.EXPECTED_PREVIEW;prior=m.EXPECTED_MAC_RETRY;new=m.EXPECTED_MAC_NATIVE
+        base={'sha':old['source'],'tree':{'sha':old['tree']}}
+        prev={'sha':prior['source'],'tree':{'sha':prior['tree']},'parents':[{'sha':old['source']}]}
+        current={'sha':new['source'],'tree':{'sha':new['tree']},'parents':[{'sha':prior['source']}]}
+        files=[{'filename':m.PREVIEW_WORKFLOW,'status':'modified'},{'filename':'.github/scripts/refactor-preview-artifact.mjs','status':'modified'}]
+        comp={'status':'ahead','ahead_by':2,'behind_by':0,'commits':[prev,current],'base_commit':base,'merge_base_commit':base,'files':files}
+        run={'id':old['run'],'run_attempt':old['attempt'],'repository':{'id':m.api.REPO_ID},'head_sha':old['source'],'event':'workflow_dispatch','head_branch':m.PREVIEW_REF.removeprefix('refs/heads/'),'path':m.PREVIEW_WORKFLOW}
+        route=f"compare/{old['source']}...{new['source']}"
+        data={f"git/commits/{old['source']}":base,f"git/commits/{prior['source']}":prev,route:comp,f"actions/runs/{old['run']}":run}
+        get=lambda key:json.dumps(data[key])
+        self.assertEqual(m.verify_mac_native_source(current,get)['run'],old['run'])
+        for bad in [dict(comp,files=files+[{'filename':'src/App.tsx','status':'modified'}]),dict(comp,files=files[:1]),dict(comp,ahead_by=1),dict(comp,commits=[current,prev])]:
+            data[route]=bad
+            with self.assertRaises(ValueError):m.verify_mac_native_source(current,get)
     def test_exact_file_inventory_and_pins(self):
         p,r,files=fixture();self.assertEqual(m.preview_members(files,'linux',p,r)[1],b'fixture package bytes')
         for changed in [dict(files,extra=b'x'),{k:(v+b'x' if k.endswith('.AppImage') else v) for k,v in files.items()}]:
