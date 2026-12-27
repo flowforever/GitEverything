@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createNativeClick } from "./e2e-native-click.mjs";
 import { pathToFileURL } from "node:url";
+import { createNativeClick } from "./e2e-native-click.mjs";
 
 const gitAt = (dir, ...args) => {
   const r = spawnSync("git", ["-C", dir, ...args], {
@@ -99,6 +99,15 @@ export function seedLocalSyncFixture({ root, repo }) {
   }
   return { g, p, b, guard, publishFixture, mainHead, url };
 }
+
+// The production RepoHeader passes renderTools to SyncControls. In that
+// route Push is intentionally a menuitem, not a Sync actions toolbar button.
+// Require the actual enabled destination/count description before sending.
+export const NATIVE_SYNC_TOOLS_BUTTON = 'button[aria-label="Repository tools"]';
+export const nativeSyncPushMenuItem = (description) =>
+  '[role="menu"][aria-label="Repository tools"] [role="menuitem"][aria-description=' +
+  JSON.stringify(description) +
+  ']:not([aria-disabled="true"]):not([aria-busy="true"])';
 
 export async function testNativeSync({ api, dom, until, repo, out, record }) {
   const root = path.join(process.env.GE_NATIVE_DIR, "home");
@@ -357,7 +366,50 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
   assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
   assert.notEqual(newHead, remoteHead);
   await shot("native-sync-local-commit.png");
-  await syncButton("Push — 1 commit to push to origin/main");
+  // Exact Git proof before pressing the actual Tools-hosted Push, which is
+  // intentionally absent from the Sync actions button cluster. Merely opening
+  // Tools must not change the fixture remote, local HEAD, or working contents.
+  const pushDescription = "Push — 1 commit to push to origin/main";
+  const pushItem = nativeSyncPushMenuItem(pushDescription);
+  assert.equal(
+    g("rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/main"),
+    "1\t0",
+  );
+  await clickSelector(NATIVE_SYNC_TOOLS_BUTTON);
+  const pushObservations = [];
+  await until(
+    async () => {
+      const sample = await dom(
+        `const menu=document.querySelector('[role="menu"][aria-label="Repository tools"]'); const rows=[...(menu?.querySelectorAll('[role="menuitem"]')??[])]; const exact=[...document.querySelectorAll(${JSON.stringify(pushItem)})]; return {ready:exact.length===1&&exact[0].getClientRects().length>0,menu:!!menu,items:rows.map(x=>({text:x.innerText,description:x.getAttribute("aria-description"),disabled:x.getAttribute("aria-disabled")==="true",busy:x.getAttribute("aria-busy")==="true"}))}`,
+      );
+      const state = {
+        ...sample,
+        head: g("rev-parse", "HEAD"),
+        tracking: g("rev-parse", "refs/remotes/origin/main"),
+        remote: b("rev-parse", "refs/heads/main"),
+        status: g("status", "--porcelain"),
+      };
+      if (
+        !pushObservations.length ||
+        JSON.stringify(pushObservations.at(-1).state) !== JSON.stringify(state)
+      ) {
+        pushObservations.push({ at: new Date().toISOString(), state });
+        writeFileSync(
+          path.join(out, "native-sync-push-observations.json"),
+          JSON.stringify(pushObservations, null, 2) + "\n",
+        );
+      }
+      return sample.ready;
+    },
+    "enabled actual Tools Push — 1 commit to push to origin/main",
+    60000,
+  );
+  assert.equal(g("rev-parse", "HEAD"), newHead);
+  assert.equal(g("rev-parse", "refs/remotes/origin/main"), remoteHead);
+  assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
+  assert.equal(g("status", "--porcelain"), "");
+  await shot("native-sync-push-menu.png");
+  await clickSelector(pushItem);
   await until(
     () => b("rev-parse", "refs/heads/main") === newHead,
     "GUI Push exact fixture remote branch",
