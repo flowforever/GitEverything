@@ -64,6 +64,7 @@ export function commandPlan(){
   {tool:'glab',kind:'version',args:['--version']},
   {tool:'gh',kind:'user',args:['api','--hostname',GH,'user']},
   {tool:'glab',kind:'user',args:['api','--hostname',GL,'user']},
+  {tool:'glab',kind:'auth',args:['auth','status','--hostname',GL]},
   {tool:'gh',kind:'queue',args:['api','--hostname',GH,'graphql','-f','query='+ghQuery,'-f','q=is:pr is:open author:'+viewer+' sort:updated-desc']},
   {tool:'glab',kind:'queue',args:['api','--hostname',GL,'merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=100&with_labels_details=true&scope=created_by_me&page=1']},
  ];
@@ -75,6 +76,9 @@ export function verifyToolVersion(tool,output){
 }
 export function verifyReply(step,text){
  if(step.kind==='version')return verifyToolVersion(step.tool,text);
+ // glab auth status reports success on stderr; the runner checks its genuine
+ // exit status and exact authenticated user request, never raw stderr.
+ if(step.kind==='auth'){assert.equal(step.tool,'glab');assert.equal(typeof text,'string');return;}
  const body=JSON.parse(text);
  if(step.kind==='user'){
   assert.equal(body[step.tool==='gh'?'login':'username'],viewer);
@@ -104,6 +108,25 @@ function executable(tool,pin){
  const stat=lstatSync(pin.path);assert.ok(stat.isFile()&&stat.uid===0&&!(stat.mode&0o022)&&(stat.mode&0o111)&&stat.size===pin.bytes);
  assert.equal(createHash('sha256').update(readFileSync(pin.path)).digest('hex'),pin.sha256,'Pinned CLI binary hash mismatch');
  return pin.path;
+}
+// glab v1.105.0 auth/status checks cfg.Hosts() before querying CurrentUser;
+// an environment token alone can authenticate `glab api user` yet cannot
+// make auth status succeed on an absent config host. Seed only the fixture's
+// exact private host; the sole credential remains the isolated env token.
+// No real configuration or host is read, copied, or modified.
+export function seedSyntheticGlabHost(root){
+ const stat=lstatSync(root);assert.ok(stat.isDirectory()&&!stat.isSymbolicLink()&&stat.uid===process.getuid()&&(stat.mode&0o077)===0);assert.equal(realpathSync(root),root);assert.match(path.basename(root),/^ge-native-/);
+ const dir=path.join(root,'glab-config');const d=lstatSync(dir);assert.equal(realpathSync(dir),dir);assert.ok(d.isDirectory()&&!d.isSymbolicLink()&&d.uid===process.getuid()&&(d.mode&0o077)===0);
+ assert.deepEqual(readdirSync(dir),[],'Fresh exact private glab config required');
+ const file=path.join(dir,'config.yml');
+ const yaml='host: '+GL+'\nhosts:\n  '+GL+':\n    api_protocol: https\n    git_protocol: https\n    user: '+viewer+'\n';
+ writeFileSync(file,yaml,{mode:0o600,flag:'wx'});
+ return {host:GL,account:viewer,source:'synthetic-private-host-config',tokenStored:false,sha256:createHash('sha256').update(yaml).digest('hex')};
+}
+export function verifySyntheticGlabAuth(step,requests){
+ assert.equal(step.tool,'glab');assert.equal(step.kind,'auth');
+ assert.deepEqual(step.args,['auth','status','--hostname',GL]);
+ assert.ok(requests.length>0&&requests.every(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/user'&&r.account===viewer&&r.stage==='released'&&r.status===200),'Actual pinned glab auth status must read the authenticated fixture user only');
 }
 function fixtureEnvironment(env,root,caPath,tool){
  const privateDirs={HOME:'home',XDG_CONFIG_HOME:'config',XDG_CACHE_HOME:'cache',XDG_DATA_HOME:'data',GH_CONFIG_DIR:'gh-config',GLAB_CONFIG_DIR:'glab-config',TMPDIR:'tmp'};
@@ -166,6 +189,7 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
  }
  const binaries={gh:executable('gh',pins?.gh),glab:executable('glab',pins?.glab)};
  for(const dir of ['gh-config','glab-config'])assert.deepEqual(readdirSync(path.join(root,dir)),[],'Fresh empty CLI configs required');
+ const syntheticGlabHost=seedSyntheticGlabHost(root);
  const cert=createFixtureTls();
  const caPath=path.join(root,'forge-ca.pem');
  let f,caCreated=false;
@@ -184,6 +208,7 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
    verifyReply(step,output);
    const requests=f.journal().slice(before);
    if(step.kind==='version') assert.deepEqual(requests,[],'Version command must not make a fixture request');
+   else if(step.kind==='auth')verifySyntheticGlabAuth(step,requests);
    else{
     const host=step.tool==='gh'?GH:GL;
     const route=step.kind==='user'?(step.tool==='gh'?'/api/v3/user':'/api/v4/user'):(step.tool==='gh'?'/api/graphql':'/api/v4/merge_requests');
@@ -191,7 +216,7 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
     assert.ok(requests.every(r=>r.host===host),'Provider crossed fixture host');
    }
    checks.push({tool:step.tool,kind:step.kind,version:VERSIONS[step.tool],stdoutSha256:createHash('sha256').update(output).digest('hex'),
-     verifiedRows:step.kind==='queue'?100:step.kind==='user'?1:0,requests});
+     verifiedRows:step.kind==='queue'?100:step.kind==='user'||step.kind==='auth'?1:0,requests,...(step.kind==='auth'?{syntheticHostConfig:syntheticGlabHost}: {})});
   }
   const journal=f.journal();
   for(const [host,route,method] of [[GL,'/api/v4/user','GET'],[GH,'/api/v3/user','GET'],[GL,'/api/v4/merge_requests','GET'],[GH,'/api/graphql','POST']])assert.ok(journal.some(r=>r.host===host&&r.path===route&&r.method===method));

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {GL,GH,startForgeFixture} from './e2e-native-forge-fixture.mjs';
-import {VERSIONS,validateProof,validateHosts,validateHostsMount,commandPlan,verifyReply,verifyToolVersion,prepareNativeForgePreflight} from './e2e-native-forge-preflight.mjs';
+import {VERSIONS,validateProof,validateHosts,validateHostsMount,commandPlan,verifyReply,verifyToolVersion,prepareNativeForgePreflight,seedSyntheticGlabHost,verifySyntheticGlabAuth} from './e2e-native-forge-preflight.mjs';
 import http from 'node:http';
+import {mkdtempSync,mkdirSync,readFileSync,lstatSync,rmSync} from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 const flags=['capabilitiesDropped','noNewPrivileges','credentialEnvironmentAllowlistOnly','freshGhConfig','freshGlabConfig','loopbackOnly','noNonLoopbackRoutes'];
 function evidence(){
  const common={sourceSha:'a'.repeat(40),githubRunId:'1234',scenario:'forge',fixtureRoot:'/tmp/ge-native-fixture',uid:1001,gid:1001,privateNetns:'net:[11]',privateMountns:'mnt:[12]'};
@@ -30,10 +33,11 @@ test('private hosts only, exact names and no public aliases or duplicate destina
 });
 test('fixed genuine CLI versions, argv scope and fail closed for local caller',async()=>{
  const plan=commandPlan();
- assert.deepEqual(plan.map(s=>s.tool+':'+s.kind),['gh:version','glab:version','gh:user','glab:user','gh:queue','glab:queue']);
+ assert.deepEqual(plan.map(s=>s.tool+':'+s.kind),['gh:version','glab:version','gh:user','glab:user','glab:auth','gh:queue','glab:queue']);
  for(const step of plan){
   assert.ok(step.args.every(a=>!a.includes('github.com')&&!a.includes('gitlab.com')));
-  if(step.kind!=='version')assert.equal(step.args[2],step.tool==='gh'?GH:GL);
+  if(step.kind==='auth')assert.deepEqual(step.args,['auth','status','--hostname',GL]);
+  else if(step.kind!=='version')assert.equal(step.args[2],step.tool==='gh'?GH:GL);
  }
  verifyToolVersion('gh','gh version '+VERSIONS.gh+' (fixture)');
  verifyToolVersion('glab','glab version '+VERSIONS.glab+' (fixture)');
@@ -58,6 +62,10 @@ test('command reply contracts against fixture data, wrong origin, duplicate and 
   const ghBody=Object.fromEntries(gh.args.slice(4).filter(a=>a!=='-f').map(a=>[a.slice(0,a.indexOf('=')),a.slice(a.indexOf('=')+1)]));
   const replies=[await request(f,GH,'/api/graphql',ghBody),await request(f,GL,'/api/v4/'+gl.args[3])];
   verifyReply(gh,replies[0]);verifyReply(gl,replies[1]);
+  const before=f.journal().length;
+  const actualUser=await request(f,GL,'/api/v4/user');
+  verifyReply({tool:'glab',kind:'user'},actualUser);
+  verifySyntheticGlabAuth(plan.find(s=>s.kind==='auth'),f.journal().slice(before));
   const parsed=JSON.parse(replies[0]);parsed.data.search.nodes[0].url='https://unknown.test/team/project/pull/1';
   assert.throws(()=>verifyReply(gh,JSON.stringify(parsed)));
   const wrong=JSON.parse(replies[1]);wrong[0].author.username='fixture-other';
@@ -85,4 +93,18 @@ test('standalone preflight runner requires exact observed official package and b
  assert.equal(reviewedPins(raw).gh.version,VERSIONS.gh);
  assert.equal(reviewedPins(raw).glab.version,VERSIONS.glab);
  assert.throws(()=>reviewedPins(Buffer.concat([raw,Buffer.from(' ')])));
+});
+
+test('private fixture host registration enables genuine glab status without persisting a credential or touching another host',()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));try{
+  const dir=path.join(root,'glab-config');mkdirSync(dir,{mode:0o700});
+  const proof=seedSyntheticGlabHost(root),file=path.join(dir,'config.yml'),raw=readFileSync(file,'utf8');
+  assert.equal(raw,'host: '+GL+'\nhosts:\n  '+GL+':\n    api_protocol: https\n    git_protocol: https\n    user: fixture-user\n');
+  assert.equal(proof.tokenStored,false);assert.equal(proof.account,'fixture-user');assert.equal(proof.host,GL);assert.equal(lstatSync(file).mode&0o777,0o600);
+  assert.doesNotMatch(raw,/token|gitlab\.com|github/);assert.throws(()=>seedSyntheticGlabHost(root));
+  const step=commandPlan().find(s=>s.kind==='auth');
+  const good={host:GL,method:'GET',path:'/api/v4/user',account:'fixture-user',stage:'released',status:200};
+  verifyReply(step,'');verifySyntheticGlabAuth(step,[good]);
+  for(const bad of [[],[{...good,host:GH}],[{...good,status:401}],[{...good,account:'fixture-next'}],[{...good,path:'/api/graphql'}],[good,{...good,method:'POST'}]]) assert.throws(()=>verifySyntheticGlabAuth(step,bad));
+ }finally{rmSync(root,{recursive:true});}
 });

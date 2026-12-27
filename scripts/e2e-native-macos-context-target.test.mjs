@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   exactMacHelperProof,
+  assertMacContextHelperPath,
   MAC_CONTEXT_ROW,
   trustedMacMove,
   validMacViewport,
@@ -137,4 +138,9 @@ test("native source checks pre-existing grant and exact owned front window twice
     swift,
     /CGRequestPostEventAccess|CGEventPost\(|\.post\(tap:|AXIsProcessTrusted|NSAppleScript|\.activate\(/,
   );
+});
+
+test("compiled context helper path is bound to exact private fixture",()=>{
+ assertMacContextHelperPath("/tmp/ge-native-mac.fixture","/tmp/ge-native-mac.fixture/native-mac-context-helper");
+ for(const p of ["/tmp/native-mac-context-helper","/tmp/ge-native-mac.foreign/native-mac-context-helper","/tmp/ge-native-mac.fixture/swift"])assert.throws(()=>assertMacContextHelperPath("/tmp/ge-native-mac.fixture",p));
 });

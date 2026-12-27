@@ -178,6 +178,38 @@ export function assertNativeEdgeTransition(trace,{from,to,arm=false,reverse=fals
   assert.equal(trace.samples.at(-1).cue,false,"cue did not settle/clear");
   return true;
 }
+// Real native fixture can initially report placeholder scroll height until
+// the Diff rows mount. R70 recorded a trusted exact 3057px wheel while the
+// scroll range expanded to 5397px. Do not conflate a successful in-file wheel
+// with a completed approach, and never set scrollTop in the DOM.
+export function edgeApproachDelta(state) {
+  assert.ok(Number.isFinite(state.top)&&Number.isFinite(state.max)&&state.top>=0&&state.max>=state.top,
+    "invalid native scroll geometry");
+  const remaining=state.max-state.top;
+  if(remaining>=5&&remaining<=60)return null;
+  assert.ok(remaining>60,"native approach reached edge before fling");
+  const dy=Math.round(remaining-25);
+  assert.ok(dy>=2&&dy<=100000,"native approach outside wheel limits");
+  return dy;
+}
+export function assertNativeApproach(before,after,trace,from) {
+  assertNativeEdgeTransition(trace,{from,to:from});
+  assert.equal(after.path,from);
+  assert.ok(after.top>before.top&&after.max-after.top>=5,
+    "trusted native approach did not progress inside current file");
+}
+export async function settledEdgeState(observe,{timeoutMs=6000,sampleMs=120,stableMs=600}={}) {
+  const expires=Date.now()+timeoutMs;
+  let previous,since=Date.now();
+  do {
+    const current=await observe();
+    const key=JSON.stringify([current.path,current.top,current.max,current.rect,current.width,current.height]);
+    if(key!==previous){previous=key;since=Date.now();}
+    if(Date.now()-since>=stableMs)return current;
+    await delay(sampleMs);
+  } while(Date.now()<expires);
+  throw new Error("native Diff geometry did not settle before wheel preparation");
+}
 const ticks=(dy,n,pause=20)=>Array.from({length:n},()=>({dy,pause}));
 export async function runNativeMrEdge({
   api,dom,click,guard,until,screenshot,record,comparison,journal,observeTrace=()=>{},
@@ -241,11 +273,15 @@ export async function runNativeMrEdge({
     await invariant();
     return validateNativeEdgeTrace(trace,points);
   }
-  const initial=await sane(first);
-  const near=initial.max-initial.top-25;
-  assert.ok(near>=2&&near<=100000);
-  await wheels("approach-bottom",[{dy:Math.round(near),pause:0}],first);
-  const pre=await sane(first);
+  let pre=await settledEdgeState(()=>sane(first));
+  for(let attempt=0;attempt<5;attempt++){
+    const dy=edgeApproachDelta(pre);
+    if(dy===null)break;
+    const trace=await wheels("approach-bottom-"+(attempt+1),[{dy,pause:0}],first);
+    const after=await settledEdgeState(()=>sane(first));
+    assertNativeApproach(pre,after,trace,first);
+    pre=after;
+  }
   assert.ok(pre.max-pre.top>=5&&pre.max-pre.top<=60,
     "native input did not land inside file before fling");
   let trace=await wheels("fling",[130,70,55,45,30,20,12,9,8,12,10,9,8,8,8].map(dy=>({dy,pause:16})),first);

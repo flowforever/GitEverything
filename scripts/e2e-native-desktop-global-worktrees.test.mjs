@@ -11,8 +11,9 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import {fixedDesktopInputOperation,verifyFixedDesktopInputProof} from "./e2e-native-desktop-fixed-input.mjs";
 import { seedDesktopSecondRepo } from "./e2e-native-desktop-cross-worktree-fixtures.mjs";
-import { seedDesktopGlobalWorktrees } from "./e2e-native-desktop-global-worktrees.mjs";
+import { seedDesktopGlobalWorktrees,assertNativeOldestSortTarget } from "./e2e-native-desktop-global-worktrees.mjs";
 
 const g = (repo, ...args) => {
   const r = spawnSync("git", ["--no-optional-locks", "-C", repo, ...args], {
@@ -110,3 +111,21 @@ test("rejects stale destination, changed sibling, wrong root and unexpected remo
       seedDesktopGlobalWorktrees({ ...args, repo: args.root }),
     );
   }));
+
+test("native oldest sort requires a unique enabled focused exact select and ordered values",()=>{
+ const good={visibleCount:1,focused:true,enabled:true,value:"newest",options:[["newest","Newest HEAD first"],["oldest","Oldest HEAD first"]]};
+ assertNativeOldestSortTarget(good);
+ for(const bad of [{visibleCount:2},{focused:false},{enabled:false},{value:"oldest"},{options:[...good.options].reverse()},{options:[...good.options,["other","Other"]]}])assert.throws(()=>assertNativeOldestSortTarget({...good,...bad}));
+});
+
+test("only exact two fixed native input scenarios",()=>{
+ assert.equal(fixedDesktopInputOperation("desktop-global-worktrees"),"fixed native oldest sort keys");
+ assert.equal(fixedDesktopInputOperation("desktop-diagnostics"),"fixed native settings shortcut");
+ for(const s of ["core","desktop-stash-complete","anything","desktop-diagnostics; arbitrary"])assert.throws(()=>fixedDesktopInputOperation(s));
+});
+test("fixed input requires exact fixture PID, window and only fixed native keys",()=>{
+ const platform=process.platform==="win32"?{hwnd:12,focusForced:false}:{windowID:12,globalInputPosted:false,permissionsChanged:false};
+ const sort={pid:123,operation:"fixed native oldest sort keys",keys:["Down","Enter"],...platform};
+ verifyFixedDesktopInputProof(sort,123,"desktop-global-worktrees");
+ for(const change of [{pid:124},{operation:"arbitrary"},{keys:["Enter"]},{hwnd:0,windowID:0},{focusForced:true,globalInputPosted:true}])assert.throws(()=>verifyFixedDesktopInputProof({...sort,...change},123,"desktop-global-worktrees"));
+});

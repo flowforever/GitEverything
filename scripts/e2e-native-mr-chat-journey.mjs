@@ -108,6 +108,11 @@ export function validateEvidenceExport({root,fixtureBinary,fixtureBinarySha256,c
  return {schemaVersion:1,scope:"native-mr-chat-synthetic-only-non-admission",fixtureBinary,fixtureBinarySha256,live,records:validated,releaseGate:{name:"native-chat-resume.release",bytes:8,sha256:hash("release\n")},
   persisted:{sha256:persisted.sha256,bytes:persisted.bytes,chatId:c.id,mr:c.mr,repoPath:c.repoPath,agent:c.agent,model:c.model,readOnly:c.readOnly,permissionMode:c.permissionMode,codexApproval:c.codexApproval,nativeSessionId:c.nativeSessionId,running:c.running,state:c.state,turns:c.turns.map(t=>({promptSha256:hash(t.prompt),narrationSha256:hash(t.narration??""),status:t.status,followups:(t.followUps??[]).map(x=>hash(x.prompt)),cancelled:t.error==="Cancelled."}))}};
 }
+export function validReadOnlyTrigger(value,comparison){
+ if(value?.label!=="Read-only"||value.approvalTitle!=="Approve for me · Read-only"||typeof value.description!=="string"||!value.description.startsWith("Read-only:"))return null;
+ const candidates=[comparison.repo,comparison.linked].filter(p=>value.description.endsWith("Working checkout: "+p));
+ return candidates.length===1?candidates[0]:null;
+}
 export async function runNativeMrChatJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal,chatFixture}){
  isolated(root);checkedComparison(root,comparison);assert.equal(chatFixture.root,root);assert.equal(hash(readFileSync(chatFixture.binary)),chatFixture.binarySha256);
  assert.equal(typeof actualKey,"function");assert.equal(typeof typeText,"function");const before=comparison.snapshot(), checks=[];
@@ -137,9 +142,15 @@ export async function runNativeMrChatJourney({dom,click,typeText,actualKey,until
  if(autoState.checked!=="true"){await safeClick(auto);if(!await query('[role="menuitemcheckbox"][aria-label="Read-only"]'))await safeClick(approval);}
  const ro='[role="menuitemcheckbox"][aria-label="Read-only"]';
  if((await until(()=>query(ro),"actual Read-only option")).checked!=="true")await safeClick(ro);
+ // The actual hosted screenshot showed the Read-only pill, but the
+ // trigger's whole innerText check did not settle. Verify the real checked
+ // menu states before dismissal, then the exact rendered label span, native
+ // aria-description and selected approval title instead of whitespace.
+ if(!await query(ro))await safeClick(approval);
+ await until(async()=>{const a=await query(auto),r=await query(ro);return a?.checked==="true"&&r?.checked==="true";},"exact selected approval and read-only menu states");
  actualKey("key","--clearmodifiers","Escape");
- const selected=await until(async()=>{const v=await query(approval);return v?.text==="Read-only"?v:null;},"visible Read-only selected");
- const candidates=[comparison.repo,comparison.linked].filter(p=>selected.title?.endsWith("Working checkout: "+p));assert.equal(candidates.length,1,"exact visible checkout not identified");const cwd=candidates[0];
+ const selected=await until(async()=>{const v=await dom('const n=[...document.querySelectorAll(arguments[0])].filter(x=>x.getClientRects().length&&!x.closest("[hidden],[inert],[aria-hidden=true]"));if(n.length!==1)return null;const labels=[...n[0].querySelectorAll("span.truncate")];return labels.length===1?{label:labels[0].textContent.trim(),description:n[0].getAttribute("aria-description"),approvalTitle:n[0].getAttribute("title")}:null;',[approval]);return validReadOnlyTrigger(v,comparison)?v:null;},"exact visible Read-only and approval selection");
+ const cwd=validReadOnlyTrigger(selected,comparison);assert.ok(cwd,"exact visible checkout not identified");
  const model=pane+' input[aria-label="Agent model"]';await safeClick(model);await typeText(MODEL);actualKey("key","--clearmodifiers","Escape");
  await until(async()=>(await query(model))?.value===MODEL,"exact fixture model selected");
  const send=async message=>{await safeClick(composer);await typeText(message);await until(async()=>(await query(composer))?.value===message,"exact synthetic message editable");await safeClick(btn("Send message"));};

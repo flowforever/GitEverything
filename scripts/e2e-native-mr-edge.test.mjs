@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {mkdtempSync,mkdirSync,writeFileSync,realpathSync,rmSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,realpathSync,rmSync,readFileSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,NATIVE_EDGE_DOM} from "./e2e-native-mr-edge.mjs";
+import {EDGE_MR,edgeMrFileContents,edgeMrChanges,edgeMrMatches,nativeEdgeSnapshot,nativeEdgeWheel,validateNativeEdgeTrace,assertNativeEdgeTransition,assertNativeApproach,edgeApproachDelta,settledEdgeState,NATIVE_EDGE_DOM} from "./e2e-native-mr-edge.mjs";
 test("real Git fixture comparison: exact long MR revision and three paths",()=>{
  const root=realpathSync(mkdtempSync(path.join(os.tmpdir(),"ge-edge-unit-")));
  const repo=path.join(root,"FixtureCheckout"),linked=path.join(root,"FixtureLinked");
@@ -74,4 +74,37 @@ test("observer read-only: no DOM dispatch or scroll setter",()=>{
  for(const token of ["dispatchEvent","new WheelEvent","scrollTop =","scrollTo(","setAttribute(",".click("]) assert.equal(joined.includes(token),false,token);
  assert.match(joined,/isTrusted/);assert.match(joined,/passive:true/);
  for(const code of Object.values(NATIVE_EDGE_DOM))assert.doesNotThrow(()=>new Function(code));
+});
+
+test("adaptive native approach retains exact 5–60px reserve and rejects edge/no progress",()=>{
+  assert.equal(edgeApproachDelta({top:0,max:3082}),3057);
+  assert.equal(edgeApproachDelta({top:3057,max:5397}),2315);
+  assert.equal(edgeApproachDelta({top:5372,max:5397}),null);
+  assert.throws(()=>edgeApproachDelta({top:5397,max:5397}));
+  assert.throws(()=>edgeApproachDelta({top:5400,max:5397}));
+  const trace={started:0,events:[events[0]],samples:[sample(a,0),sample(a,250)]};
+  assertNativeApproach({top:0,max:3082},{path:a,top:3057,max:5397},trace,a);
+  assert.throws(()=>assertNativeApproach({top:3057,max:5397},{path:a,top:3057,max:5397},trace,a));
+  assert.throws(()=>assertNativeApproach({top:3057,max:5397},{path:a,top:5397,max:5397},trace,a));
+  assert.throws(()=>assertNativeApproach({top:3057,max:5397},{path:b,top:4000,max:5397},trace,a));
+});
+test("settle waits for changing native scroll range rather than assuming placeholder geometry",async()=>{
+  let calls=0;
+  const actual=await settledEdgeState(async()=>({path:a,top:0,max:++calls<3?3082:5397,rect:[1,1,5,5],width:10,height:10}),
+    {timeoutMs:500,sampleMs:5,stableMs:25});
+  assert.equal(actual.max,5397);assert.ok(calls>=4);
+  let n=0;
+  await assert.rejects(()=>settledEdgeState(async()=>({path:a,top:0,max:++n,rect:[1,1,5,5]}),
+    {timeoutMs:50,sampleMs:5,stableMs:25}),/did not settle/);
+});
+test("replay authenticated R70 actual trusted wheel without claiming fling passed",{skip:!process.env.GE_NATIVE_EDGE_R70_TRACE},()=>{
+  const evidence=JSON.parse(readFileSync(process.env.GE_NATIVE_EDGE_R70_TRACE,"utf8"));
+  assert.equal(evidence.label,"approach-bottom");
+  assert.equal(evidence.actionError,null);
+  assert.deepEqual(evidence.points,[{dy:3057,pause:0}]);
+  validateNativeEdgeTrace(evidence.trace,evidence.points);
+  const last=evidence.trace.samples.at(-1);
+  assert.equal(last.path,a);assert.equal(last.top,3057);assert.equal(last.max,5397);
+  assert.equal(edgeApproachDelta(last),2315);
+  assertNativeApproach({path:a,top:0,max:3082},last,evidence.trace,a);
 });

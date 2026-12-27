@@ -1,7 +1,10 @@
 // Controller for the isolated native Mac helper. Only the actual passive
 // trusted DOM/viewport observation can release its one targeted click.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn,spawnSync } from "node:child_process";
+import {lstatSync,realpathSync,readFileSync,writeFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 export const MAC_CONTEXT_ROW = '[data-row="unstaged:e2e-file.txt"]';
@@ -87,7 +90,38 @@ export function exactMacHelperProof(observation, viewport, pid, phase) {
     ))
   );
 }
+// Compile only this fixed test helper before any conflict-row interaction.
+// The hosted #70 interpreter gave no stdout/stderr/status for 60s. A separate
+// compile result distinguishes compiler startup from input / permission failure.
+export function assertMacContextHelperPath(root,binary) {
+  assert.equal(binary,path.join(root,"native-mac-context-helper"));
+  assert.equal(path.basename(path.resolve(root)),path.basename(root));
+}
+export function prepareMacContextHelper(root,out) {
+  assert.equal(process.platform,"darwin");
+  assert.equal(process.env.GITHUB_ACTIONS,"true");
+  assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
+  assert.equal(process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,"desktop-stash-complete");
+  assert.equal(realpathSync(root),root);assert.equal(root,realpathSync(process.env.GE_NATIVE_DIR));
+  assert.equal(path.dirname(root),realpathSync(process.env.RUNNER_TEMP));
+  assert.match(path.basename(root),/^ge-native-mac\.[A-Za-z0-9]+$/);
+  const binary=path.join(root,"native-mac-context-helper");assertMacContextHelperPath(root,binary);
+  try { lstatSync(binary); assert.fail("Refusing preexisting context helper"); }
+  catch(e){if(e.code!=="ENOENT")throw e}
+  const before=Date.now();
+  const r=spawnSync("/usr/bin/xcrun",["swiftc","scripts/e2e-native-macos-context-target.swift","-o",binary],{encoding:"utf8",timeout:120000});
+  const result={status:r.status,signal:r.signal??null,elapsedMs:Date.now()-before,stderr:String(r.stderr||r.error?.message||"").slice(-6000)};
+  if(r.status===0){
+    const st=lstatSync(binary);assert.ok(st.isFile()&&!st.isSymbolicLink()&&realpathSync(binary)===binary);
+    result.sha256=createHash("sha256").update(readFileSync(binary)).digest("hex");
+  }
+  writeFileSync(path.join(out,"native-mac-context-helper-compile.json"),JSON.stringify(result,null,2)+"\n");
+  assert.equal(r.status,0,result.stderr||"Native Mac test helper compilation failed");
+  return {binary,sha256:result.sha256};
+}
+
 export async function postMacContextToExactTarget({
+  helper,
   viewport,
   guardTarget,
   observeTrustedMove,
@@ -105,9 +139,13 @@ export async function postMacContextToExactTarget({
   assert.ok(Number.isInteger(pid) && pid > 0);
   assert.equal(typeof diagnostic, "function");
   await guardTarget();
+  assert.ok(helper&&/^[0-9a-f]{64}$/.test(helper.sha256));
+  assertMacContextHelperPath(realpathSync(process.env.GE_NATIVE_DIR),helper.binary);
+  const st=lstatSync(helper.binary);assert.ok(st.isFile()&&!st.isSymbolicLink()&&realpathSync(helper.binary)===helper.binary);
+  assert.equal(createHash("sha256").update(readFileSync(helper.binary)).digest("hex"),helper.sha256,"compiled test helper changed");
   const child = spawn(
-    "/usr/bin/xcrun",
-    ["swift", "scripts/e2e-native-macos-context-target.swift"],
+    helper.binary,
+    [],
     {
       env: {
         ...process.env,

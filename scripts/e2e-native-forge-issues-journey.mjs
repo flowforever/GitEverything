@@ -21,11 +21,23 @@ export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until
  const visible=selector=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[selector]);
  const text=t=>dom('return document.body.innerText.includes(arguments[0]);',[t]);
  const writes=()=>journal().filter(r=>r.method!=='GET'&&r.path!=='/api/graphql');
- const queue='select[aria-label="Work queues"]';
- if(!await visible(queue)){await click('css selector','button.work-layout-toggle[data-layout="horizontal"]');await until(()=>visible(queue),'actual native Work queues control');}
- const option=await dom('const s=document.querySelector(arguments[0]);return [...s.options].findIndex(x=>x.value==="issues");',[queue]);assert.ok(option>=0);
- await click('css selector',queue);actualKey('key','--clearmodifiers','Home',...Array.from({length:option},()=> 'Down'),'Return');
- await until(()=>dom('return document.querySelector(arguments[0])?.value==="issues";',[queue]),'actual selected Issues queue');
+ // At 1280x800 the native select's Home/Down sequence selected Mentioned
+ // Me on the actual hosted run. Use the source's exact visible horizontal
+ // queue tab instead; no value assignment or hidden DOM action.
+ const issueTab='//button[@role="tab" and .//span[@title="Issues"]]';
+ const horizontal=()=>dom(`return [...document.querySelectorAll('button.work-layout-toggle[data-layout="horizontal"]')].filter(n=>n.getClientRects().length>0).length===1;`);
+ for(const current of ['vertical','compact']){
+   if(await horizontal())break;
+   const switcher='button.work-layout-toggle[data-layout='+JSON.stringify(current)+']';
+   if(await visible(switcher)){
+     await click('css selector',switcher);
+     const next=current==='vertical'?'compact':'horizontal';
+     await until(()=>visible('button.work-layout-toggle[data-layout='+JSON.stringify(next)+']'),'actual layout toggle to '+next);
+   }
+ }
+ await until(horizontal,'actual horizontal layout for Issues queue');
+ await click('xpath',issueTab);
+ await until(()=>dom(`return [...document.querySelectorAll('button[role="tab"][aria-selected="true"]')].filter(n=>n.getClientRects().length>0&&n.querySelector('span[title="Issues"]')).length===1;`),'actual selected Issues queue');
  await click('css selector','[data-work-filter]');await typeText('Synthetic change 2');
  const row='[data-my-work-url='+JSON.stringify(ISSUE)+']';await until(()=>visible(row),'exact local matching Issue row');await click('css selector',row);
  await until(()=>dom('const t=[...document.querySelectorAll("[data-work-tab]")].filter(x=>x.dataset.workTab===arguments[0]);return t.length===1&&t[0].getAttribute("aria-selected")==="true";',[repoTab]),'exact matching Repo tab rather than MR');

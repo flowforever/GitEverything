@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatPlan,verifyChatStart,MR_CHAT_MARKERS,prepareNativeMrChatFixture,validateEvidenceExport,nativeMrChatFixtureSource} from "./e2e-native-mr-chat-journey.mjs";
+import {chatPlan,verifyChatStart,MR_CHAT_MARKERS,prepareNativeMrChatFixture,validateEvidenceExport,nativeMrChatFixtureSource,validReadOnlyTrigger} from "./e2e-native-mr-chat-journey.mjs";
 const root="/tmp/ge-native-e2e.ABC123", repo=root+"/signed-forge-X/FixtureCheckout", linked=root+"/signed-forge-X/FixtureLinked";
 const cmp={repo,linked,base:"a".repeat(40),head:"b".repeat(40),file:"fixture.txt"};
 const make=(p)=>[{kind:"chat",cwd:p.cwd,thread:p.thread,resumed:!p.expectedFirst,approval:"on-request",reviewer:"auto_review",sandbox:"read-only",pid:123},{sha256:"c".repeat(64),matched:p.required,excluded:p.forbidden,exactMrLink:p.expectedFirst,base:p.base,head:p.head,workingCheckout:p.cwd}];
@@ -50,3 +50,9 @@ test("rejects missing, extra, wrong process, wrong live app ancestry, unscoped a
 import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 test("positive fixture source path resolves the actual sibling Python CLI without URL shadowing",()=>{assert.equal(nativeMrChatFixtureSource(),fileURLToPath(new URL("./e2e-native-mr-chat-fixture.py",import.meta.url)));assert.ok(readFileSync(nativeMrChatFixtureSource()).length>1000);});
+
+test("exact actual Read-only trigger semantics and checkout identity, never text-only or wrong permission",()=>{
+ const good={label:"Read-only",approvalTitle:"Approve for me · Read-only",description:"Read-only: Inspect files without changing them. Working checkout: "+linked};
+ assert.equal(validReadOnlyTrigger(good,cmp),linked);
+ for(const v of [{...good,label:"Auto"},{...good,approvalTitle:"Ask me · Read-only"},{...good,description:"Auto: Working checkout: "+linked},{...good,description:"Read-only: Working checkout: /foreign"},{...good,description:null},null])assert.equal(validReadOnlyTrigger(v,cmp),null);
+});

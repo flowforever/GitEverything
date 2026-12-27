@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {createNativeClick} from './e2e-native-click.mjs';
+import {prepareDesktopFixedInput} from './e2e-native-desktop-fixed-input.mjs';
 import {clipboardCommand} from './e2e-native-repo-clipboard.mjs';
 import {assertExactIsolatedProfile} from './e2e-native-app-preferences-winmac.mjs';
 
@@ -70,14 +71,21 @@ export function validateWindowsDiagnosticAcl(proof, paths){
     }
   }
 }
-function windowsDiagnosticOwnership(paths){
-  const script=`
+export function windowsDiagnosticAclScript(){
+  return `
     $ErrorActionPreference='Stop'
     [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
     $sidType=[System.Security.Principal.SecurityIdentifier]
     $identity=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $entries=@(foreach($p in (ConvertFrom-Json $env:GE_DIAGNOSTIC_ACL_PATHS)){
-      $acl=Get-Acl -LiteralPath $p
+      # Read owner and actual DACL directly from the .NET Framework. The hosted
+      # legacy PowerShell Security module autoload failed before app launch.
+      $sections=[System.Security.AccessControl.AccessControlSections]::Access -bor [System.Security.AccessControl.AccessControlSections]::Owner
+      if ([System.IO.Directory]::Exists($p)) {
+        $acl=([System.IO.DirectoryInfo]::new($p)).GetAccessControl($sections)
+      } elseif ([System.IO.File]::Exists($p)) {
+        $acl=([System.IO.FileInfo]::new($p)).GetAccessControl($sections)
+      } else { throw 'Missing exact private ACL path' }
       $rules=@(foreach($r in $acl.GetAccessRules($true,$true,$sidType)){
         @{sid=$r.IdentityReference.Value;type=$r.AccessControlType.ToString();inheritOnly=[bool]($r.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly)}
       })
@@ -85,6 +93,9 @@ function windowsDiagnosticOwnership(paths){
     })
     @{sid=$identity;entries=$entries}|ConvertTo-Json -Depth 6 -Compress
   `;
+}
+function windowsDiagnosticOwnership(paths){
+  const script=windowsDiagnosticAclScript();
   // Pass exact PowerShell source via the documented UTF-16LE encoded command
   // path rather than relying on Win32 child argv quoting of multiline syntax.
   const payload=Buffer.from(script,'utf16le').toString('base64');
@@ -263,16 +274,14 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       if(settingsEntry==='tab')await click('css selector','button[data-work-tab="settings"]');
       else if(settingsEntry==='button')await click('css selector','button[aria-label="Open settings"]');
       else if(desktop) {
-        // Real embedded desktop WebDriver element key input, never DOM writes.
-        await click('css selector','button[aria-label="Command palette"]');
-        const search='[role="dialog"] input[aria-label="Search commands"]';
-        const focused=()=>dom('const n=document.querySelector('+JSON.stringify(search)+');return n&&document.activeElement===n&&document.hasFocus()&&n.value===""');
-        await until(focused,'actual embedded palette input focus');
-        const id=await click('css selector',search);
-        assert.equal(await focused(),true);
-        await api('POST','/element/'+id+'/value',{text:'open settings',value:[...'open settings']});
-        await until(()=>dom(`const n=document.querySelector(${JSON.stringify(search)});const rows=[...document.querySelectorAll('[role="dialog"] [data-highlighted="true"]')].filter(x=>x.getClientRects().length>0);return n===document.activeElement&&n.value==="open settings"&&rows.length===1&&rows[0].querySelector("span")?.textContent.trim()==="Open settings"`),'exact native palette Settings result');
-        await api('POST','/element/'+id+'/value',{text:'\uE007',value:['\uE007']});
+        // Actual native shortcut. The Command palette button is not visible
+        // in the released desktop Repo layout (Mac #70 failed before opening).
+        const nativeSettings=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+        assert.equal(await dom('return document.hasFocus()'),true);
+        fixture.guard();
+        const proof=nativeSettings();
+        assert.equal(proof.operation,'fixed native settings shortcut');
+        fixture.guard();
       } else {
         // Ctrl+K opens the global command palette in every layout.
         assert.equal(await dom('return document.hasFocus()'),true);

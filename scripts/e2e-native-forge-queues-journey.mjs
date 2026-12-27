@@ -53,6 +53,17 @@ export async function runNativeQueuesJourney({dom,click,typeText,until,screensho
  await selectScope('My MRs');await selectStatus('Merged');await query(261);const merged=await exact(261);
  await selectStatus('Closed');await query(273);const closed=await exact(273);await record(2,{merged,closed});
  await selectStatus('Open');await query(257);
+ // The actual hosted 1280x800 Vertical workspace clipped Label offscreen.
+ // Compact is an existing user layout, with the same overview and enough
+ // horizontal space. Keep the exact already selected scope and search.
+ const vertical='button.work-layout-toggle[data-layout="vertical"]',compact='button.work-layout-toggle[data-layout="compact"]';
+ const visible=selector=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[selector]);
+ if(await visible(vertical)){
+   await click('css selector',vertical);
+   await until(()=>visible(compact),'actual compact workspace for native facets');
+ }
+ await until(()=>dom('const g=document.querySelector(arguments[0]);return [...(g?.querySelectorAll("button[aria-pressed=true]")??[])].map(n=>n.textContent.trim()).join()==="My MRs"&&document.querySelector(arguments[1])?.value==="Synthetic change 257";',[scope,field]),'actual authored scope and query retained on compact switch');
+ await exact(257);
  const facet=async(name,value)=>{await click('css selector','[aria-label='+JSON.stringify('Filter by '+name)+']');await click('xpath','//*[@role="option" and normalize-space(.)='+JSON.stringify(value)+']');};
  await facet('author','@fixture-user');const filteredAuthor=await exact(257);
  await facet('label','Synthetic');const filteredLabel=await exact(257);await record(3,{filteredAuthor,filteredLabel});

@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
 import {
   fixtureFile,
   guardedSecondRepo,
 } from "./e2e-native-git-gap-fixtures.mjs";
+import { fixtureProcesses } from "./e2e-native-profile-restart.mjs";
 import { assertSupplementalIsolation } from "./e2e-native-supplemental.mjs";
 
 export function seedHistoryMetadata(args) {
@@ -92,14 +93,23 @@ export async function testNativeHistoryMetadata(args) {
       "xpath",
       '//*[@role="menuitem" and normalize-space(.)=' + JSON.stringify(s) + "]",
     );
-  const key = async (...keys) => {
-    f.protect();
-    assert.equal(await dom("return document.hasFocus()"), true);
-    const r = spawnSync("xdotool", ["key", "--clearmodifiers", ...keys], {
-      encoding: "utf8",
-      timeout: 10000,
-    });
+  const root = realpathSync(process.env.GE_NATIVE_DIR),
+    bin = realpathSync(process.env.GE_NATIVE_BIN);
+  const xd = (...args) => {
+    const r = spawnSync("xdotool", args, { encoding: "utf8", timeout: 10000 });
     assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const guardInput = async () => {
+    f.protect();
+    const owned = fixtureProcesses({ root, bin });
+    assert.equal(owned.length, 1);
+    assert.equal(await dom("return document.hasFocus()"), true);
+    assert.equal(xd("getwindowpid", xd("getactivewindow")), owned[0].pid);
+  };
+  const key = async (...keys) => {
+    await guardInput();
+    xd("key", "--clearmodifiers", ...keys);
   };
   const clear = async (s) => {
     await css(s);
@@ -125,11 +135,21 @@ export async function testNativeHistoryMetadata(args) {
     );
   };
   const input = async (s, value) => {
-    const id = await css(s);
-    await api("POST", "/element/" + id + "/value", {
-      text: value,
-      value: [...value],
-    });
+    await css(s);
+    await guardInput();
+    assert.equal(
+      await dom(
+        "const n=document.querySelector(" +
+          JSON.stringify(s) +
+          ");return !!n&&n===document.activeElement&&n.value===''",
+      ),
+      true,
+      "Exact focused empty history field required",
+    );
+    // Actual run #70 received lowercase "native..." when the W3C value
+    // command was asked for uppercase "Native...". Use the already verified
+    // real X11 text path with the exact owned WebView/field, not DOM mutation.
+    xd("type", "--clearmodifiers", "--", value);
     await until(
       () =>
         dom(

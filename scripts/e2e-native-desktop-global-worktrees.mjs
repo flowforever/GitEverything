@@ -15,6 +15,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { prepareDesktopFixedInput } from "./e2e-native-desktop-fixed-input.mjs";
 import {
   SECOND_BYTES,
   secondRepo,
@@ -345,6 +346,17 @@ export function seedDesktopGlobalWorktrees({ root, repo }) {
   return { cases, second, root, guard, seedDirty, acceptRemoved };
 }
 
+// Native WebDriver element/value reported success on both desktop platforms
+// but actually left the select at newest. Read target identity only; use
+// fixed OS keys and require actual selected value plus the existing rows.
+export function assertNativeOldestSortTarget(s) {
+  assert.equal(s.visibleCount,1,"exact one visible sort select");
+  assert.equal(s.focused,true,"exact sort select is not focused");
+  assert.equal(s.enabled,true,"sort select disabled");
+  assert.equal(s.value,"newest","unexpected initial sort value");
+  assert.deepEqual(s.options,[["newest","Newest HEAD first"],["oldest","Oldest HEAD first"]]);
+}
+
 export async function testNativeDesktopGlobalWorktrees({
   api,
   dom,
@@ -564,16 +576,20 @@ export async function testNativeDesktopGlobalWorktrees({
   ]);
   await shot("native-desktop-global-worktrees-newest.png");
   f.guard();
-  // Real select keyboard, never change its DOM value or dispatch an event.
-  const sortId = await click("css selector", sort);
-  assert.equal(
-    await dom(
-      `return document.hasFocus()&&document.activeElement===document.querySelector(${JSON.stringify(sort)})`,
-    ),
-    true,
-  );
+  // Compile only the small test input helper BEFORE opening the actual select.
+  // No product build, DOM assignment or synthetic events.
+  const nativeSort=prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
   f.guard();
-  await wd(sortId, "\uE015\uE007");
+  await click("css selector", sort);
+  const sortTarget=await dom(`const controls=[...document.querySelectorAll(${JSON.stringify(sort)})].filter(n=>n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible"&&!n.closest("[hidden]"));
+    const n=controls[0];return {visibleCount:controls.length,focused:document.hasFocus()&&document.activeElement===n,enabled:!!n&&!n.disabled,value:n?.value,options:n?[...n.options].map(o=>[o.value,o.textContent.trim()]):[]};`);
+  assertNativeOldestSortTarget(sortTarget);
+  f.guard();
+  const inputProof=nativeSort();
+  assert.equal(inputProof.pid,Number(process.env.GE_NATIVE_PID));
+  assert.equal(inputProof.operation,"fixed native oldest sort keys");
+  writeFileSync(path.join(out,"native-desktop-global-sort-input.json"),JSON.stringify({sortTarget,inputProof},null,2)+"\n");
+  f.guard();
   const sorted = await expectRows([older, newer], "", "oldest");
   assert.deepEqual(sorted.dates.map(Date.parse), [
     older.activityMs,

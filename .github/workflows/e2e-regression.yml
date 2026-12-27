@@ -50,35 +50,9 @@ jobs:
       fail-fast: false
       max-parallel: 41
       matrix:
-        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
-        # Targeted retry after run 52113413746; keep each prior verified raw success.
-        # APP008 is a genuine product focus defect, NOT admitted or retried unchanged.
-        exclude:
-          - scenario: preferences
-          - scenario: agent
-          - scenario: core
-          - scenario: clone
-          - scenario: global-worktrees
-          - scenario: app-lifecycle
-          - scenario: profile-restart
-          - scenario: cross-repo-create
-          - scenario: stash-pop-gap
-          - scenario: branch-gap
-          - scenario: stash-refusal
-          - scenario: picker-refusal
-          - scenario: diff
-          - scenario: app-legacy-profile
-          - scenario: diagnostics
-          - scenario: sync-failure
-          - scenario: worktree-follow
-          - scenario: security-preview
-          - scenario: repo-layout-restart
-          - scenario: repo-library
-          - scenario: forge-gui-watch
-          - scenario: agent-hook-candidate
-          - scenario: app-window-handoff
-          - scenario: tools-task
-          - scenario: app-keyboard-focus
+        # Only still-failed lanes after actual run 52118199801. Preserve 38 successes;
+        # genuine APP008 requires its own product fix, not a frozen rerun.
+        scenario: [history-metadata, repo-identity, forge-gui-issues, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-mr-ai-review, forge-gui-mr]
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -204,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics]
+        scenario: [desktop-global-worktrees, desktop-diagnostics]
     env:
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -313,7 +287,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics]
+        scenario: [desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics]
     env:
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}

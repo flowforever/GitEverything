@@ -100,16 +100,34 @@ def visible_target(w,label,region):
     subprocess.run(["import","-window",w,str(outfile)],check=True,timeout=10)
     x,y,width,height=bounds(w)
     assert width>0 and height>0
-    result=subprocess.run(["tesseract",str(outfile),"stdout","--psm","11","tsv"],
-                          capture_output=True,text=True,check=True,timeout=12)
-    matches=[]
-    for row in csv.DictReader(io.StringIO(result.stdout),delimiter="\t"):
-        if row.get("text","").casefold()!=label.casefold() or float(row["conf"])<50:continue
-        cx=int(row["left"])+int(row["width"])//2
-        cy=int(row["top"])+int(row["height"])//2
-        if region[0]<=cx/width<=region[2] and region[1]<=cy/height<=region[3]:
-            matches.append((x+cx,y+cy))
-    return (matches[0],(x,y,width,height)) if len(matches)==1 else None
+    def exact_matches(image):
+        result=subprocess.run(["tesseract",str(image),"stdout","--psm","11","tsv"],
+                              capture_output=True,text=True,check=True,timeout=12)
+        matches=[]
+        for row in csv.DictReader(io.StringIO(result.stdout),delimiter="\t"):
+            if row.get("text","").casefold()!=label.casefold():continue
+            cx=int(row["left"])+int(row["width"])//2
+            cy=int(row["top"])+int(row["height"])//2
+            if region[0]<=cx/width<=region[2] and region[1]<=cy/height<=region[3]:
+                matches.append((cx,cy,float(row["conf"])))
+        return matches
+    matches=exact_matches(outfile)
+    if len(matches)!=1:return None
+    cx,cy,conf=matches[0]
+    if conf<50:
+        # Actual run #70 showed the exact FixtureIdentityParent text at
+        # confidence 48.9. Replay at grayscale 85% threshold read the SAME
+        # text, SAME bounds with 78.6 confidence. Never accept the low score
+        # alone, a different name, or a shifted/ambiguous candidate.
+        contrast=outfile.with_name(outfile.stem+"-contrast.png")
+        subprocess.run(["convert",str(outfile),"-colorspace","Gray","-threshold","85%",str(contrast)],
+                       check=True,timeout=10)
+        checked=exact_matches(contrast)
+        if len(checked)!=1:return None
+        px,py,score=checked[0]
+        if score<50 or abs(px-cx)>2 or abs(py-cy)>2:return None
+        print("Exact chooser contrast confirmation",label,conf,score,(cx,cy),flush=True)
+    return ((x+cx,y+cy),(x,y,width,height))
 def stable_target(w,label,region):
     last=None
     since=0

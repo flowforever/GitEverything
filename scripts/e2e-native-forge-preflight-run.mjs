@@ -32,7 +32,7 @@ async function main(){
  const fixture=await prepareNativeForgePreflight({pins});
  try{
   const checks=fixture.checks,journal=fixture.journal();
-  assert.equal(checks.length,6);
+  assert.equal(checks.length,7);
   writeFileSync(path.join(out,'forge-protocol-preflight.json'),JSON.stringify({
     schemaVersion:1,layer:'forge-cli-protocol-preflight',platform:'linux',scenario:'forge',
     outcome:'subchecks-passed',scope:'Genuine pinned gh/glab CLI over private standard-port TLS synthetic Forge only',

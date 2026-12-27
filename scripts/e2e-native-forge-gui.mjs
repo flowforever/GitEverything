@@ -134,7 +134,7 @@ async function main(){
  const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:['mr','issues'].includes(journey),observeRequest:row=>{
    if(guiPhase){const exe=findAppCli(row.host,app,pins);traces.push({...row,processes:exe});}
  }});
- const preflight=fixture.checks;assert.equal(preflight.length,6);
+ const preflight=fixture.checks;assert.equal(preflight.length,7);
  const start=fixture.journal().length;
  const report={schemaVersion:1,journey,layer:'native-forge-gui-candidate',platform:'linux',scenario:process.env.GE_NATIVE_SCENARIO,
    scope:journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo and explicit synthetic Issue create':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return with private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
@@ -238,7 +238,7 @@ async function main(){
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};
     await openNativeMrFromWatch({dom,click,typeText,until,root});
-    await click('xpath','//nav[@aria-label="Review sections"]//button[normalize-space(.)="Review"]');
+    await click('css selector','nav[data-review-keyboard][aria-label="Review sections"] button[data-review-section="review"][aria-label="Review"]');
     report.checks=await runNativeMrAiReviewJourney({dom,click,typeText,actualKey,until,screenshot,root,comparison,journal:()=>fixture.journal().slice(start),reviewFixture});
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
     const note='/api/v4/projects/team%2Fproject/merge_requests/4/notes';

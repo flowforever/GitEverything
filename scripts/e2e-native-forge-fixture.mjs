@@ -89,7 +89,7 @@ export async function startForgeFixture({port=0, tls, viewer='fixture-user', fai
     // CLI is waiting for its response; do not change transport or payload.
     if(observeRequest) observeRequest({...row});
     if(failures.has(host+path)) return error(res,503,'Synthetic provider outage');
-    if(req.method==='GET' && path===(host===GL?'/api/v4/user':'/api/v3/user')) return json(res,200,person(viewer));
+    if(req.method==='GET' && path===(host===GL?'/api/v4/user':'/api/v3/user')) {Object.assign(row,{account:viewer,stage:'released',status:200});return json(res,200,person(viewer));}
     if(host===GL && req.method==='GET') {
       if(path==='/api/v4/merge_requests'||path==='/api/v4/issues'){
         let list=repos.flatMap(repo=>rows(host,repo,viewer));

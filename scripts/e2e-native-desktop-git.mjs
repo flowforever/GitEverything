@@ -17,6 +17,7 @@ import {
 } from "./e2e-native-desktop-git-fixtures.mjs";
 import {
   postMacContextToExactTarget,
+  prepareMacContextHelper,
   trustedMacMove,
   validMacViewport,
 } from "./e2e-native-macos-context-target.mjs";
@@ -250,6 +251,7 @@ async function harness(args, label) {
             `return window.__geDesktopGitContextProof?.evidence?.key===${JSON.stringify(nonce)}?window.__geDesktopGitContextProof.evidence.inputs:null`,
           );
         await postMacContextToExactTarget({
+          helper:args.macContextHelper,
           viewport,
           guardTarget,
           observeTrustedMove: () =>
@@ -749,7 +751,7 @@ export async function testNativeDesktopStashGap(args) {
   );
 }
 export async function runDesktopGitSupplemental(scenario, args) {
-  assertHostedDesktopGit({ repo: args.repo, out: args.out });
+  const host=assertHostedDesktopGit({ repo: args.repo, out: args.out });
   if (scenario === "desktop-branch-history") {
     // Existing real Worktree creates the same-HEAD branch; existing real branch
     // journey proves same-HEAD clean and dirty Bring/Cancel in this exact job.
@@ -769,7 +771,10 @@ export async function runDesktopGitSupplemental(scenario, args) {
   } else if (scenario === "desktop-stash-complete") {
     // Existing real stash create/apply/pop/discard success first, then exact
     // multi-stash sibling/refusal and conflicted Discard in same native job.
+    // Compile the Mac-only helper before the journey rather than at the
+    // focused conflict row; preserve existing trusted-input proof.
+    const macContextHelper=process.platform==="darwin"?prepareMacContextHelper(host.root,args.out):undefined;
     await testNativeStash(args);
-    await testNativeDesktopStashGap(args);
+    await testNativeDesktopStashGap({...args,macContextHelper});
   } else throw new Error("Unknown desktop Git supplemental scenario");
 }

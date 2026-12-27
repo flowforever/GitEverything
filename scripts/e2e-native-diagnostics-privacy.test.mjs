@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync, existsSync, linkSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {diagnosticStore,desktopDiagnosticStore,validateWindowsDiagnosticAcl,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
+import {diagnosticStore,desktopDiagnosticStore,validateWindowsDiagnosticAcl,windowsDiagnosticAclScript,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
 test('only private hosted fixture path, no symlink redirection or local computer', {skip:process.platform!=='linux'},()=>{
   const temp=mkdtempSync(path.join(os.tmpdir(),'native-diagnostics-test-'));
   try {
@@ -166,4 +166,14 @@ test('strict native report checks exact platform, version, UTC bounds and ordere
   const expected={version:'0.14.0',os:'linux',arch:'x86_64',startMin:start,startMax:start,endMin:end,endMax:end,expected:[[early,'browser.handoff_failed'],[late,'shell_folder.open_failed']],canary:'SYNTHETIC-PRIVATE'};
   assert.equal(verifyStrictDiagnosticReport(report,expected).rows.length,2);
   for(const bad of [report.replace('0.14.0','0.0.0'),report.replace('linux','windows'),report.replace(iso(start),iso(start-1)),report.replace('browser.handoff_failed','wrong.event'),report+'SYNTHETIC-PRIVATE\n',report.replace(iso(early),iso(end+1))])assert.throws(()=>verifyStrictDiagnosticReport(bad,expected));
+});
+
+test("Windows private ACL reader is read-only .NET owner/DACL access, not module autoload",()=>{
+ const source=windowsDiagnosticAclScript();
+ assert.match(source,/DirectoryInfo.*?\.GetAccessControl\(\$sections\)/);
+ assert.match(source,/FileInfo.*?\.GetAccessControl\(\$sections\)/);
+ assert.match(source,/AccessControlSections\]::Access -bor .*?::Owner/);
+ assert.match(source,/GetAccessRules\(\$true,\$true,\$sidType\)/);
+ assert.match(source,/GetOwner\(\$sidType\)/);
+ assert.doesNotMatch(source,/\b(?:Get-Acl|Set-Acl|SetAccessControl|icacls)\b/);
 });

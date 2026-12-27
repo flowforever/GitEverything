@@ -100,7 +100,7 @@ export async function runNativeMrAiReviewJourney({dom,click,typeText,actualKey,u
  await textBtn(".review-center-advanced","Post as comment");await until(()=>dom('const n=document.querySelector("[role=dialog]");return !!n&&n.innerText.includes("Post review with live references?")&&n.innerText.includes("!272");'),"actual confirmation reopened");
  await textBtn('[role="dialog"]',"Post anyway");const post=await until(()=>{try{return verifyAiReviewPost(journal());}catch{return null;}},"exact branded synthetic post acknowledgement");
  const posted=await until(()=>reviewRecords(root).rows.find(r=>r.id===second.id&&r.postedAt),"posted review stamp persisted");validateReviewRecord(comparison,p,posted,true);
- await click("xpath",'//nav[@aria-label="Review sections"]//button[starts-with(normalize-space(.),"Conversation")]');await until(()=>text("Fixture native prompt result"),"actual Forge conversation displays acknowledged AI result");assert.deepEqual(post,verifyAiReviewPost(journal()));assert.equal(sha(readFileSync(reviewFixture.binary)),reviewFixture.binarySha256);
+ await click("css selector",'nav[data-review-keyboard][aria-label="Review sections"] button[data-review-section="conversation"]');await until(()=>text("Fixture native prompt result"),"actual Forge conversation displays acknowledged AI result");assert.deepEqual(post,verifyAiReviewPost(journal()));assert.equal(sha(readFileSync(reviewFixture.binary)),reviewFixture.binarySha256);
  await record(3,{review:validateReviewRecord(comparison,p,posted,true),post,fixtureBinarySha256:reviewFixture.binarySha256,reviewStoreSha256:reviewRecords(root).sha256,receipts});
  assert.deepEqual(checks.map(x=>x.name),NATIVE_AI_REVIEW_MARKERS);return checks;
 }
