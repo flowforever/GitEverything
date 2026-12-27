@@ -205,13 +205,24 @@ def verify_visible_accounts(driver):
     with (out/"signed-forge-accounts-ui.json").open("x",encoding="utf-8") as f:json.dump(proof,f,sort_keys=True)
 
 def main():
-    require(len(sys.argv)==2 and sys.argv[1] in ("watch","mywork"),"explicit isolated subjourney required")
+    require(len(sys.argv)==2 and sys.argv[1] in ("watch","mywork","mr-core"),"explicit isolated subjourney required")
     # Imported only from the reviewed shared file in the same test checkout.
     source=Path(__file__).with_name("e2e-packaged-ui-driver.py")
     require(source.is_file() and not source.is_symlink(),"shared external driver not integrated")
     spec=importlib.util.spec_from_file_location("external_ui_driver",source)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     driver=module.ExternalUIDriver.from_env()
+    if sys.argv[1]=="mr-core":
+        # AX-only core never calls OCR readiness or navigation.
+        def load(name,filename):
+            spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(filename))
+            obj=importlib.util.module_from_spec(spec);sys.modules[name]=obj;spec.loader.exec_module(obj);return obj
+        core=load("forge_core_ax","e2e-packaged-ax-core.py")
+        adapter=load("forge_core_ax_adapter","e2e-packaged-diff-ax.py")
+        journey=load("forge_mr_core","e2e-packaged-forge-mr-core.py")
+        root=os.environ["GE_PACKAGED_ROOT"];settings=os.environ["GD_SETTINGS_DIR"]
+        journey.run(driver,core,adapter,lambda:exact_private_settings(root,settings),wait_watches)
+        return
     # The first published-package pilot had a real visible window before React's navigation was initialized.
     driver.wait_ready()
     verify_visible_accounts(driver)

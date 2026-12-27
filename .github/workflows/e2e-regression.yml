@@ -37,9 +37,9 @@ jobs:
     needs: [signed-pilot-scope]
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
-        lane: [watch, mywork]
+        lane: [watch, mywork, mr-core]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -72,7 +72,7 @@ jobs:
         run: python -B scripts/e2e-packaged-forge-input.py
       - name: Prepare isolated runtime only, not application source
         run: |
-          docker build -t ge-e2e-signed-forge -f test/e2e/packaged/Forge.Dockerfile test/e2e/packaged
+          docker build --build-arg GE_AX_DEPS=${{ matrix.lane == 'mr-core' && '1' || '0' }} -t ge-e2e-signed-forge -f test/e2e/packaged/Forge.Dockerfile test/e2e/packaged
           docker image inspect ge-e2e-signed-forge --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/forge-container-image.txt"
       - name: Execute actual signed package and genuine CLI in private loopback container
         env:

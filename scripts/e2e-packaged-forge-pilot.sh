@@ -3,7 +3,7 @@
 # genuine synthetic CLI under private TLS/hosts namespace before launch.
 set -euo pipefail
 test "${GE_PACKAGED_CONTAINER:-}" = offline-fixture
-test "${GE_FORGE_LANE:-}" = watch -o "${GE_FORGE_LANE:-}" = mywork
+case "${GE_FORGE_LANE:-}" in watch|mywork|mr-core) ;; *) exit 1;; esac
 test -d "$GE_PACKAGED_ROOT" -a -d "$GE_UI_REPO"
 test -f "$GE_FORGE_SCRIPT_DIR/e2e-packaged-ui-driver.py"
 test -f "$GE_FORGE_SCRIPT_DIR/e2e-packaged-forge-ui-candidate.py"
@@ -15,7 +15,12 @@ p=pathlib.Path(os.environ["GD_SETTINGS_DIR"])/"settings.json"
 assert not p.exists()
 # Only safety/locale preferences in new profile. Never seed watched URLs,
 # queues, account data, repo navigation, review or application test state.
-p.write_text(json.dumps({"settings":{"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}}))
+settings={"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en"}
+if os.environ["GE_FORGE_LANE"]=="mr-core":
+    repo=pathlib.Path(os.environ["GE_UI_REPO"]);root=pathlib.Path(os.environ["GE_PACKAGED_ROOT"])
+    assert repo.resolve(strict=True)==repo and repo.is_relative_to(root) and repo.name=="FixtureCheckout"
+    settings["recentRepos"]=[{"path":str(repo),"name":"FixtureCheckout","lastOpenedAt":"2026-01-01T00:00:00Z"}]
+p.write_text(json.dumps({"settings":settings}))
 PY
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
 mkdir "$GE_PACKAGED_ROOT/release"
@@ -44,6 +49,11 @@ cleanup(){
 }
 trap cleanup EXIT
 dir="$GE_PACKAGED_ROOT/release/squashfs-root"
+if test "$GE_FORGE_LANE" = mr-core; then
+  export NO_AT_BRIDGE=0
+  # Same private D-Bus session; request the normal AT-SPI bus before launch.
+  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/evidence/forge-ax-bus.txt
+fi
 setsid "$dir/AppRun" >/evidence/forge-actual-app.log 2>&1 & app=$!
 win=""
 for _ in $(seq 1 100); do

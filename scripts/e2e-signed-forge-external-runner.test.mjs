@@ -17,3 +17,26 @@ test('Accounts proof requires two distinct actual visible synthetic account boxe
  assert.throws(()=>verifyAccountsProof({...proof,actualVisibleAccountBoxes:[[1,2,3,4],[1,2,3,4]]}));
  assert.throws(()=>verifyAccountsProof({...proof,syntheticLogin:'actual-user'}));
 });
+
+test('signed MR core policy refuses missing exact provider request, error, OCR fallback, wrong revision or wrong immutable text',()=>{
+ const host='gitlab.e2e.test',p='/api/v4/projects/team%2Fproject/merge_requests/4';
+ const base='a'.repeat(40),head='b'.repeat(40),git=[{head:base},{head}];
+ const routes=[p,p+'/changes'],journal=routes.map(path=>({host,path,method:'GET',status:200,stage:'released',account:'fixture-user'}));
+ const traces=journal.map(r=>({...r,processes:[{syntheticUnitOnly:true}]}));
+ const ui=[
+  ['GE-MR-001','actual signed exact MR tab and branches via explicit Watch',{watch:{actualPersistedWatches:['https://'+host+'/team/project/-/merge_requests/4']}}],
+  ['GE-DIF-001','actual signed immutable MR Diff exact before and after source',{diff:{exactPath:'fixture.txt',ocrFallback:false,observations:[{node:{text:'before'}},{node:{text:'after'}}]}}],
+  ['GE-AI-001','actual signed MR Review Quick Run entry only',{noAiRun:true}]
+ ].map(([caseId,check,d])=>({caseId,check,scope:'actual published package external UI; non-admission',result:'observed-passed-subcheck',observation:{ocrFallback:false},details:{base,head,interaction:'AX-targeted native X11; no OCR',AXObservations:[{ocrFallback:false}],...d}}));
+ const verify=(t,j,u)=>verifyForgeExternalObservations('mr-core',t,j,git,git,u);
+ assert.doesNotThrow(()=>verify(traces,journal,ui)); // units of policy only, no admission
+ assert.throws(()=>verify(traces.slice(0,1),journal,ui));
+ assert.throws(()=>verify(traces,[journal[0],{...journal[1],status:503}],ui));
+ for(const mutate of [
+  v=>v[0].observation.ocrFallback=true,
+  v=>v[0].details.head=base,
+  v=>v[1].details.diff.observations[1].node.text='after local-unstaged',
+  v=>v[2].details.noAiRun=false,
+  v=>v[0].details.watch.actualPersistedWatches=['https://example.invalid/4'],
+ ]){const invalid=structuredClone(ui);mutate(invalid);assert.throws(()=>verify(traces,journal,invalid));}
+});

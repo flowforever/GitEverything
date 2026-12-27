@@ -2,7 +2,7 @@
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true -a "${RUNNER_ENVIRONMENT:-}" = github-hosted -a "${RUNNER_OS:-}" = Linux
 test "$GITHUB_REF" = refs/heads/test/e2e-signed-forge-pilot
-case "$GE_FORGE_LANE" in watch|mywork) ;; *) exit 1;; esac
+case "$GE_FORGE_LANE" in watch|mywork|mr-core) ;; *) exit 1;; esac
 test "$GE_PACKAGED_DIR" = "$RUNNER_TEMP/ge-packaged-input"
 test "$GE_E2E_OUTPUT_DIR" = "$RUNNER_TEMP/ge-packaged-linux-evidence"
 root="$RUNNER_TEMP/ge-signed-forge-root"
