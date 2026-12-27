@@ -16,6 +16,55 @@ const semantic = "GE-DIF-011";
 const reference = "GE-DIF-012";
 const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  // Viewport-priority hydration and stable anchor across layouts, plus a
+  // genuinely late immutable response that cannot replace Single File selection.
+  "GE-DIF-006": Object.freeze([
+    ...rows(
+      "preferences",
+      ["distant-real-wheel-hydration-anchor-and-exact-tree-jump"],
+      ["vertical/light", "compact/dark", "horizontal/light"],
+      "GE-DIF-006",
+    ),
+    ...rows(
+      "diff-concurrency",
+      [
+        "single-file-late-immutable-snapshot-cannot-replace-selected-file-and-cache-isolated",
+      ],
+      ["light/1440"],
+      "GE-DIF-006",
+    ),
+  ]),
+  // Exact immutable unchanged source and safe unsupported/large preview.
+  "GE-DIF-005": Object.freeze([
+    ...rows(
+      "review",
+      ["unchanged-file-open-preview-and-independent-close"],
+      ["vertical", "compact", "horizontal"],
+      "GE-DIF-005",
+    ),
+    ...rows(
+      "diff-media",
+      ["exact-unchanged-head-source-line-gutter-ancestor-only-no-blank-rows"],
+      ["split/light"],
+      "GE-DIF-005",
+    ),
+  ]),
+  "GE-DIF-010": Object.freeze([
+    ...rows(
+      "diff-media",
+      [
+        "unknown-binary-mr-no-text-diff-safe-placeholder",
+        "markdown-rendered-comparison-and-raw-exact-immutable-head",
+        "verified-mr-png-actual-decoded-old-new-pixels-and-fullscreen",
+        "verified-mr-svg-text-image-switch-decodes-exact-both-sides",
+        "verified-mr-image-oversize-and-html-masquerade-refused-safe-old-side",
+        "invalid-utf8-nul-oversize-text-and-unknown-extension-safe-source-refusals",
+        "large-text-source-virtualized-readonly-exact-last-line",
+      ],
+      ["split/light"],
+      "GE-DIF-010",
+    ),
+  ]),
   [toolbar]: Object.freeze([
     ...rows(
       "navigation",

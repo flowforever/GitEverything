@@ -1,3 +1,4 @@
+import { BACKEND_CHECKS } from "./e2e-backend-contract.mjs";
 import { MR_METADATA_CONTRACT_POLICIES } from "./e2e-mr-metadata-contract-policy.mjs";
 import { MR_ENTRY_RENDERER_POLICIES } from "./e2e-mr-entry-layer-policy.mjs";
 import assert from "node:assert/strict";
@@ -1874,6 +1875,30 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
     persist();
     const verify = (c = { id }, r = result) =>
       verifyCaseAdmission(c, r, x.baseline, x.root);
+    if(id==="GE-INT-002") {
+      // Even all nine frontend assertions must fail without independently bound Rust proof.
+      assert.throws(()=>verify());
+      const names=BACKEND_CHECKS[id];
+      const backendReport={schemaVersion:1,platform:"linux",layer:"backend-contract",outcome:"subchecks-passed",exitCode:0,
+        githubRunId:String(envelope.runId),sourceSha:envelope.testedSourceSha,sourceTree:envelope.testedTree,
+        sourceIdentity:x.report.sourceIdentity,logSha256:"e".repeat(64),
+        summaries:[{outcome:"ok",passed:names.length,failed:0,ignored:0,measured:0,filtered:0}],
+        cases:[{id,assertions:names.map(name=>({name,result:"passed"}))}]};
+      const bindBackend=(raw)=>{const reportText=JSON.stringify(raw);envelope.backendProof={
+        runId:envelope.runId,attempt:envelope.attempt,jobId:envelope.jobId+100,artifactId:envelope.artifactId+100,
+        jobConclusion:"success",artifactSha256:"f".repeat(64),reportText,reportSha256:createHash("sha256").update(reportText).digest("hex")
+      };persist();};
+      bindBackend(backendReport);assert.equal(verify(),true);
+      for(const mutate of [
+        r=>r.cases[0].assertions.pop(),
+        r=>r.cases[0].assertions.push(r.cases[0].assertions[0]),
+        r=>r.cases[0].assertions[0].result="failed",
+        r=>r.sourceSha="f".repeat(40),
+        r=>r.githubRunId="999",
+        r=>r.summaries[0].filtered=1
+      ]){const bad=structuredClone(backendReport);mutate(bad);bindBackend(bad);assert.throws(()=>verify());}
+      bindBackend(backendReport);
+    }
     assert.equal(verify(), true);
     assert.throws(() => verify({ id: "GE-AG-005" }), /not implemented/);
     assert.throws(
@@ -1888,7 +1913,7 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
 
 // Synthetic validator fixtures, not admitted reports or executed Case evidence.
 test("reviewed view, inventory and reference contract envelopes enforce exact full fixed requirements", () => {
-  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012"]) withRepo((x)=>{
+  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010"]) withRepo((x)=>{
     const rows=DIFF_LAYER_CONTRACT_POLICIES[id];
     const result={...x.result,level:"contract",evidence_file:`docs/quality/baseline/evidence/${id}/contract-linux-123.json`};
     const envelope={...x.envelope,caseId:id,level:"contract"};

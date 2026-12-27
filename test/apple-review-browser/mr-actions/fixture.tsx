@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import "@/features/pulls/review-workbench.css";
+import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
@@ -24,6 +25,8 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 import { conversationReads } from "../conversation-fixture-data";
 
+const scenario =
+  new URLSearchParams(location.search).get("scenario") ?? "normal";
 const identity = {
   host: "git.example.test",
   repoFullName: "team/actions",
@@ -64,6 +67,19 @@ const reads = conversationReads({
 });
 const details = reads.get("forge_pr_view") as PrDetails;
 details.author = "maya.chen";
+if (scenario === "no-head") {
+  details.headSha = null;
+  details.commits = [];
+  delete details.gitlabDiffRefs;
+}
+if (scenario === "denied")
+  reads.set("forge_repo_write_access", {
+    canPush: false,
+    canTriage: false,
+    role: "Guest",
+    repo: identity.repoFullName,
+    unknownReason: null,
+  });
 const threads = reads.get("forge_pr_review_threads") as ReviewThreadsOut;
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
@@ -356,6 +372,44 @@ installTransport({
       approved = false;
       return undefined as T;
     }
+    if (command === "forge_pr_close" || command === "forge_pr_reopen") {
+      exactMr();
+      expect(
+        scenario === "normal" && args?.lens === "origin",
+        "unapproved state change",
+      );
+      expect(
+        details.state === (command === "forge_pr_close" ? "OPEN" : "CLOSED"),
+        "duplicate state change",
+      );
+      details.state = command === "forge_pr_close" ? "CLOSED" : "OPEN";
+      return undefined as T;
+    }
+    if (command === "forge_pr_merge") {
+      exactMr();
+      expect(
+        ["normal", "stale"].includes(scenario) &&
+          details.state === "OPEN" &&
+          args?.lens === "origin" &&
+          args?.sha === headSha &&
+          args?.strategy === "squash" &&
+          args?.deleteBranch === false,
+        "unsafe merge target/revision/strategy",
+      );
+      if (scenario === "stale")
+        throw Error("Synthetic 409: head revision moved");
+      details.state = "MERGED";
+      return { queued: false, cleanupWarning: null } as T;
+    }
+    if (command === "git_fetch") {
+      expect(
+        scenario === "normal" &&
+          details.state === "MERGED" &&
+          args?.repoPath === repoPath,
+        "unsafe background fetch",
+      );
+      return undefined as T;
+    }
     if (command === "forge_pr_approvals") {
       exactMr();
       return {
@@ -408,7 +462,7 @@ async function start() {
       ref: String(identity.number),
       repoPath,
       repoName: "actions",
-      section: "files",
+      section: scenario === "normal" ? "files" : "conversation",
       document: {
         ...identity,
         title: "Synthetic mutation-safe review",
@@ -428,6 +482,7 @@ async function start() {
           <div className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden">
             <RemotePrView repoPath={repoPath} number={identity.number} />
             <Toaster />
+            <ConfirmDialogHost />
           </div>
         </PanelPortalBoundary>
       </TooltipProvider>

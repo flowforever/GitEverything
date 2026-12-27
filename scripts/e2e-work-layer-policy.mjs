@@ -18,6 +18,16 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MR-004": rows(
+    "GE-MR-004",
+    "mr-actions",
+    [
+      "lgtm-plain-comment-approval-refusal-rollback-approve-withdraw",
+      "actual-close-merge-confirm-cancel-exact-sha-and-state",
+      "actual-permission-missing-head-and-server-stale-merge-guards",
+    ],
+    ["split/light"],
+  ),
   "GE-MY-007": [
     ...rows(
       "GE-MY-007",
@@ -111,6 +121,48 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
 });
 const titles = (path, names) => names.map((title) => [path, title]);
 export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MR-004": [
+    [
+      "src/test/local-pr-merge-strip.test.tsx",
+      "names the Approve-then-Merge route and renders no action",
+    ],
+    [
+      "src/test/local-pr-merge-strip.test.tsx",
+      "drops the Approve step once the PR is approved",
+    ],
+    [
+      "src/test/pr-review-panel-post.test.tsx",
+      "holds Review, Security audit and Post with the loading reason while stale",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "keeps LGTM a comment and approval refusal rollback approve withdraw distinct",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "cancels Close without a write and exact refusal then successful close reopens the same MR",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "cancels Merge then sends one exact displayed revision strategy and marks only confirmed merge as merged",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "denies explicit no push or triage and missing head without sending a write",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "holds merge when the head cannot be read even with push permission",
+    ],
+    [
+      "src/test/mr-state-actions-contract.test.tsx",
+      "refuses a server moved head without retry fetch or false merged state",
+    ],
+    [
+      "src/test/mywork-github-pagination.test.tsx",
+      "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact",
+    ],
+  ],
   "GE-MY-007": [
     [
       "src/test/global-activity-dock.test.tsx",

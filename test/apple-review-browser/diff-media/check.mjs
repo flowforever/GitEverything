@@ -509,6 +509,152 @@ try {
     "added-deleted-full-file-absent-side-exact-base-head-provenance-persisted",
     "split/light",
   );
+  await clickButton("File scope: MR changes");
+  await until(
+    () =>
+      evaluate(
+        `!!document.querySelector('[role="tree"][aria-label="All files"]')`,
+      ),
+    "All files scope",
+  );
+  // Use the actual tree, opening only the exact ancestors. Paths are fixed
+  // synthetic identities, never guessed from display labels.
+  const expandFolder = async (name) => {
+    const item = `document.querySelector('[role="treeitem"][aria-label="${name}"][aria-expanded="false"]')`;
+    await mouse(await hitElement(item, "collapsed folder " + name));
+  };
+  await expandFolder("context");
+  await expandFolder("deep");
+  await select("context/deep/exact.ts");
+  const sourceMarker = (path) =>
+    `document.querySelector('[data-diff-file-path="${path}"][data-diff-after-revision="${head}"]')`;
+  const exactText = "export const exact = 72;\n\nexport const tail = 91;";
+  await until(
+    () =>
+      evaluate(
+        `(() => {const m=${sourceMarker("context/deep/exact.ts")};return m?.querySelector("pre")?.textContent===${JSON.stringify(exactText)} && m?.querySelector("[data-source-line-numbers]")?.textContent==="1\\n2\\n3"})()`,
+      ),
+    "exact immutable unchanged source without extra blank rows",
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[role="treeitem"][data-path="context/deep/exact.ts"]')?.getAttribute("aria-selected")`,
+    ),
+    "true",
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[role="treeitem"][aria-label="unrelated"]')?.getAttribute("aria-expanded")`,
+    ),
+    "false",
+  );
+  assert.equal(
+    await evaluate(
+      `!!document.querySelector('[role="treeitem"][data-path="context/unrelated/other.ts"]')`,
+    ),
+    false,
+  );
+  const proofSource = async (path) => {
+    const actual = (await getTrace()).filter(
+      (r) => r.command === "git_pr_snapshot_file" && r.args.filePath === path,
+    );
+    assert.equal(actual.length, 1);
+    assert.deepEqual(actual[0].args, {
+      repoPath: "/fixture/diff-media",
+      headSha: head,
+      filePath: path,
+      lens: "origin",
+    });
+  };
+  await proofSource("context/deep/exact.ts");
+  assert.ok(
+    !(await getTrace()).some(
+      (r) =>
+        r.command === "git_pr_snapshot_file" &&
+        r.args.filePath === "context/unrelated/other.ts",
+    ),
+  );
+  await noWrite();
+  evidence(
+    "GE-DIF-005",
+    "exact-unchanged-head-source-line-gutter-ancestor-only-no-blank-rows",
+    "split/light",
+  );
+  await expandFolder("encoding");
+  const sourceRefusal = async (path, reason) => {
+    await select(path);
+    await until(
+      () =>
+        evaluate(
+          `(() => {const m=${sourceMarker(path)};return m?.innerText.includes(${JSON.stringify(reason)})&&!m.querySelector("pre,img,iframe,object,script,textarea,[contenteditable=true]")})()`,
+        ),
+      "safe source refusal " + path,
+    );
+    await proofSource(path);
+  };
+  await sourceRefusal(
+    "encoding/invalid.txt",
+    "Binary file — source preview unavailable.",
+  );
+  await sourceRefusal(
+    "encoding/nul.txt",
+    "Binary file — source preview unavailable.",
+  );
+  await sourceRefusal("encoding/huge.txt", "File too large to preview");
+  await select("encoding/unknown.zqx");
+  await until(
+    () =>
+      evaluate(
+        `(() => {const m=${sourceMarker("encoding/unknown.zqx")};return m?.querySelector("pre")?.textContent==="<script>not an executable document</script>\\nkept as text"&&!m.querySelector("script,iframe,object")})()`,
+      ),
+    "unknown extension renders literal text, not active markup",
+  );
+  await proofSource("encoding/unknown.zqx");
+  await noWrite();
+  evidence(
+    "GE-DIF-010",
+    "invalid-utf8-nul-oversize-text-and-unknown-extension-safe-source-refusals",
+    "split/light",
+  );
+  await select("encoding/large.txt");
+  const large = `(${sourceMarker("encoding/large.txt")})?.querySelector('.cm-content[contenteditable="false"]')`;
+  await until(
+    () =>
+      evaluate(
+        `!!(${large}) && (${large}).innerText.includes("line-1 immutable preview") && (${large}).querySelectorAll('.cm-line').length<500`,
+      ),
+    "large source virtualized read-only editor",
+  );
+  await mouse(
+    await hitElement(
+      `(${large})?.querySelector(".cm-line")`,
+      "first visible large source line",
+    ),
+  );
+  await key("keyDown", "End", "End", 35, 2);
+  await key("keyUp", "End", "End", 35, 2);
+  await until(
+    () =>
+      evaluate(
+        `(${large})?.innerText.includes("line-12000 immutable preview") && (${large}).querySelectorAll('.cm-line').length<500`,
+      ),
+    "last exact line without mounting all 12000",
+  );
+  await key("keyDown", "Backspace", "Backspace", 8);
+  await key("keyUp", "Backspace", "Backspace", 8);
+  await send("Input.insertText", { text: "unintended" });
+  assert.ok(
+    await evaluate(
+      `[...((${large})?.querySelectorAll(".cm-line")??[])].some(line=>line.textContent==="line-12000 immutable preview") && !(${large})?.innerText.includes("unintended")`,
+    ),
+  );
+  await proofSource("encoding/large.txt");
+  await noWrite();
+  evidence(
+    "GE-DIF-010",
+    "large-text-source-virtualized-readonly-exact-last-line",
+    "split/light",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

@@ -15,6 +15,17 @@ SEMANTIC = "GE-DIF-011"
 REFERENCE = "GE-DIF-012"
 TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    "GE-DIF-006": {
+        "preferences": markers(("distant-real-wheel-hydration-anchor-and-exact-tree-jump",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-006"),
+        "diff-concurrency": markers(("single-file-late-immutable-snapshot-cannot-replace-selected-file-and-cache-isolated",),("light/1440",),"GE-DIF-006"),
+    },
+    "GE-DIF-005": {
+        "review": markers(('unchanged-file-open-preview-and-independent-close',), ('vertical', 'compact', 'horizontal'), 'GE-DIF-005'),
+        "diff-media": markers(('exact-unchanged-head-source-line-gutter-ancestor-only-no-blank-rows',), ('split/light',), 'GE-DIF-005'),
+    },
+    "GE-DIF-010": {
+        "diff-media": markers(('unknown-binary-mr-no-text-diff-safe-placeholder', 'markdown-rendered-comparison-and-raw-exact-immutable-head', 'verified-mr-png-actual-decoded-old-new-pixels-and-fullscreen', 'verified-mr-svg-text-image-switch-decodes-exact-both-sides', 'verified-mr-image-oversize-and-html-masquerade-refused-safe-old-side', 'invalid-utf8-nul-oversize-text-and-unknown-extension-safe-source-refusals', 'large-text-source-virtualized-readonly-exact-last-line'), ('split/light',), 'GE-DIF-010'),
+    },
     TOOLBAR: {
         "navigation": markers(
             ("quick-open-unchanged-exact-file-line-and-back",

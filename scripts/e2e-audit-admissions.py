@@ -61,6 +61,11 @@ assert _wt001_spec and _wt001_spec.loader
 _wt001_policy = importlib.util.module_from_spec(_wt001_spec)
 _wt001_spec.loader.exec_module(_wt001_policy)
 
+_nat_renderer_spec = importlib.util.spec_from_file_location("e2e_nat_renderer_policy", pathlib.Path(__file__).with_name("e2e-nat-renderer-policy.py"))
+assert _nat_renderer_spec and _nat_renderer_spec.loader
+_nat_renderer = importlib.util.module_from_spec(_nat_renderer_spec)
+_nat_renderer_spec.loader.exec_module(_nat_renderer)
+
 def package_policy(env):
     return _package_policy.classify(env["caseId"],env["level"],env["platform"])
 
@@ -73,7 +78,7 @@ _wt_native_spec.loader.exec_module(_wt_native)
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -120,6 +125,9 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MR-004": {
+        "mr-actions": {("GE-MR-004",c,"split/light") for c in ("lgtm-plain-comment-approval-refusal-rollback-approve-withdraw","actual-close-merge-confirm-cancel-exact-sha-and-state","actual-permission-missing-head-and-server-stale-merge-guards")},
+    },
     "GE-MY-007": {
         "repo": {("GE-MY-007","repo-single-global-activity-and-empty-popover",v) for v in ("vertical","compact")},
         "mr-entry": {("GE-MY-007","actual-unread-hover-open-exact-mr-repo-route-and-mark-all",v) for v in ("light","dark")} | {("GE-MY-007","actual-automatic-reconnect-refresh-retains-row-filter-and-document","dark")},
@@ -188,6 +196,18 @@ WORK_RENDERER_POLICY = {
     },
 }
 WORK_CONTRACT_POLICY = {
+    "GE-MR-004": {
+        ("src/test/local-pr-merge-strip.test.tsx", "names the Approve-then-Merge route and renders no action"),
+        ("src/test/local-pr-merge-strip.test.tsx", "drops the Approve step once the PR is approved"),
+        ("src/test/pr-review-panel-post.test.tsx", "holds Review, Security audit and Post with the loading reason while stale"),
+        ("src/test/mr-state-actions-contract.test.tsx", "keeps LGTM a comment and approval refusal rollback approve withdraw distinct"),
+        ("src/test/mr-state-actions-contract.test.tsx", "cancels Close without a write and exact refusal then successful close reopens the same MR"),
+        ("src/test/mr-state-actions-contract.test.tsx", "cancels Merge then sends one exact displayed revision strategy and marks only confirmed merge as merged"),
+        ("src/test/mr-state-actions-contract.test.tsx", "denies explicit no push or triage and missing head without sending a write"),
+        ("src/test/mr-state-actions-contract.test.tsx", "holds merge when the head cannot be read even with push permission"),
+        ("src/test/mr-state-actions-contract.test.tsx", "refuses a server moved head without retry fetch or false merged state"),
+        ("src/test/mywork-github-pagination.test.tsx", "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"),
+    },
     "GE-MY-007": {
         ("src/test/global-activity-dock.test.tsx", "keeps one available top-right anchor in every layout and on an empty inbox"),
         ("src/test/global-activity-dock.test.tsx", "never reads on hover or opening, then keeps badge and keyboard actions in sync"),
@@ -246,6 +266,8 @@ WORK_CONTRACT_POLICY = {
 def renderer_policy(env):
     if env["level"] != "renderer-e2e" or env["platform"] != "linux":
         return None
+    nat_policy = _nat_renderer.nat_renderer_policy(env)
+    if nat_policy is not None: return nat_policy
     mr_entry_policy = _mr_entry_policy.mr_entry_renderer_policy(env)
     if mr_entry_policy is not None:
         return mr_entry_policy
@@ -431,8 +453,23 @@ CLIPBOARD_MR_BACKEND = {
     "forge::gitlab_work::tests::watch_suggestion_requires_exact_account_and_complete_roles",
 }
 
+BROWSER_HANDOFF_BACKEND = {
+    'browser_integration::tests::manifest_public_key_matches_allowlisted_origin',
+    'browser_integration::tests::frame_bounds_and_strict_schema',
+    'browser_integration::tests::defaults_enable_configured_hosts_only_and_preserve_disable_choices',
+    'browser_integration::tests::legacy_empty_defaults_only_on_explicit_install_and_nonempty_selection_survives',
+    'browser_integration::tests::extension_manifest_scopes_required_permissions_to_exact_configured_hosts',
+    'browser_integration::tests::exact_host_opt_in_and_canonical_identity',
+    'forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path',
+    'forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors',
+    'forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link',
+}
+
 def backend_tests(env):
-    assert env["caseId"] in ("GE-MY-005", "GE-MY-006")
+    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002")
+    if env["caseId"] == "GE-INT-002":
+        assert env["level"] == "contract"
+        return BROWSER_HANDOFF_BACKEND
     return CLIPBOARD_MR_BACKEND if env["caseId"] == "GE-MY-006" else WATCHED_MR_BACKEND
 
 def records(catalog):
@@ -566,6 +603,9 @@ def validate_archive(env, archive):
                 assert z.getinfo(log_name).file_size <= 24 * 1024 * 1024
                 steps = [s for s in suite["steps"] if s["name"] == suite_name]
                 assert len(steps) == 1 and steps[0]["conclusion"] == "passed"
+                if _nat_renderer.nat_renderer_policy(env) is not None:
+                    _nat_renderer.verify_nat_raw_renderer_log(env,suite_name,z.read(log_name).decode("utf-8"))
+                    continue
                 if _mr_entry_policy.mr_entry_renderer_policy(env) is not None:
                     _mr_entry_policy.verify_mr_entry_raw_renderer_log(env, suite_name, z.read(log_name).decode("utf-8"))
                     continue
@@ -592,7 +632,7 @@ def validate_archive(env, archive):
             summary = json.loads(report)
             assert hashlib.sha256(raw).hexdigest() == summary["reportSha256"]
             actual = json.loads(raw)
-            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012"):
+            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010"):
                 # A failed file can register zero tests while every registered
                 # test passes (observed in the first local shared-cache run).
                 # These new policies require the raw Vitest suite conclusion.
@@ -720,7 +760,7 @@ def main():
             producer = json.loads(gh(f"contents/{producer_path}?ref={env['testedSourceSha']}"))
             subprocess.run(["git","merge-base","--is-ancestor",env["landedSourceSha"],base],check=True)
             _wt_native.verify_landed_source(env,producer,pathlib.Path.cwd())
-        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006":
+        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"]=="GE-INT-002" and env["level"]=="contract"):
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
             backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]

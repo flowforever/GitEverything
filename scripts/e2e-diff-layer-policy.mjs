@@ -8,6 +8,193 @@ import assert from "node:assert/strict";
 
 const gesture = "src/test/pr-file-edge-gesture.test.ts";
 export const DIFF_LAYER_CONTRACT_POLICIES = Object.freeze({
+  // Exact immutable unchanged rows, lazy/late comparison isolation, and safe preview fallbacks.
+  "GE-DIF-006": [
+    [
+      "src/test/pr-continuous-files.test.tsx",
+      "in continuous mode draws only the active file until a near-viewport card is observed",
+    ],
+    [
+      "src/test/pr-continuous-files.test.tsx",
+      "defaults to a viewport per file and remembers the content-height choice",
+    ],
+    [
+      "src/test/pr-continuous-files.test.tsx",
+      "selects a short final card at the bottom and returns to the sticky threshold when scrolling up",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "applies shared mode through continuous scroll and lazy remount",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "automatically recovers only the current file in continuous Changes",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "does not guess a patch when comparison belongs to an older revision",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "restores the global mode when reopening, without reading every offscreen file",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "recovers a late patch beyond the aggregate cap without loading other files",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "switches back to Diff without changing selection and reuses the prepared source cache",
+    ],
+    [
+      "src/test/pr-diff-context-warmup.test.tsx",
+      "starts before the diff consumer mounts and shares the pending read",
+    ],
+    [
+      "src/test/pr-diff-context-warmup.test.tsx",
+      "waits for the MR panel to become active before preparing its selection",
+    ],
+    [
+      "src/test/pr-diff-context-warmup.test.tsx",
+      "keeps a late earlier selection out of the next selected file",
+    ],
+    [
+      "src/test/pr-diff-context.test.tsx",
+      "does not attach an old selection's late context to the next selected file",
+    ],
+    [
+      "src/test/pr-diff-context.test.tsx",
+      "refuses context from another head instead of pairing it with the shown patch",
+    ],
+    [
+      "src/test/diff-mode-line-anchor.test.tsx",
+      "keeps the anchor through a scroll during an armed wait",
+    ],
+    [
+      "src/test/diff-mode-line-anchor.test.tsx",
+      "a build replacing the one a restore waits on disarms it",
+    ],
+  ],
+  "GE-DIF-005": [
+    [
+      "src/test/all-files-context-menus.test.tsx",
+      "reveals an externally opened unchanged file without expanding unrelated folders",
+    ],
+    [
+      "src/test/all-files-context-menus.test.tsx",
+      "reveals only the selected unchanged commit file after the inventory arrives",
+    ],
+    [
+      "src/test/all-files-context-menus.test.tsx",
+      "refuses ambiguous local paths rather than opening a different file",
+    ],
+    [
+      "src/test/review-definition-navigation.test.tsx",
+      "opens a unique verified new-side source through the file browser while old-side stays in Peek",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "shows source line numbers without polluting the selected source or find text",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "reads the exact MR head snapshot and settles after source arrives",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "never shows another head's cached source while the next head is loading",
+    ],
+    [
+      "src/test/pr-full-file-loading.test.tsx",
+      "renders both complete identical nonempty versions with an empty native patch in unified",
+    ],
+    [
+      "src/test/pr-full-file-loading.test.tsx",
+      "renders both complete identical nonempty versions with an empty native patch in split",
+    ],
+    [
+      "src/test/pr-full-file-loading.test.tsx",
+      "renders the last line of a locale-sized identical file beyond the preview cap",
+    ],
+    [
+      "src/test/all-files-context-menus.test.tsx",
+      "lists the exact commit and uses the shared tree and context menu",
+    ],
+  ],
+  "GE-DIF-010": [
+    [
+      "src/test/binary-file-summary.test.tsx",
+      "reserves a blank line with no sentence while sizes load",
+    ],
+    [
+      "src/test/binary-file-summary.test.tsx",
+      "shows a size change with an exact-bytes sentence",
+    ],
+    [
+      "src/test/binary-file-summary.test.tsx",
+      "keeps the line blank on a failed read, with no notice",
+    ],
+    [
+      "src/test/image-diff-captions.test.tsx",
+      "adds the byte size to a measured side's dimensions",
+    ],
+    [
+      "src/test/image-diff-captions.test.tsx",
+      "names a byte-cap refusal's size",
+    ],
+    [
+      "src/test/mr-painted-file-context.test.tsx",
+      "shows the verified added image directly in GitLab Diff",
+    ],
+    [
+      "src/test/mr-painted-file-context.test.tsx",
+      "shows the verified modified image directly in GitLab Diff",
+    ],
+    [
+      "src/test/mr-painted-file-context.test.tsx",
+      "shows the verified deleted image directly in GitLab Diff",
+    ],
+    [
+      "src/test/mr-painted-file-context.test.tsx",
+      "switches SVG between its source diff and verified image without eager reads",
+    ],
+    [
+      "src/test/source-language-preview.test.tsx",
+      "keeps unknown languages readable, with no embedded active markup",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "treats NUL bytes as binary despite a null MIME",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "treats invalid UTF-8 bytes as binary despite a null MIME",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "settles an oversized refusal without decoding its withheld bytes",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "previews only a vetted raster MIME and waits for image decode before settling",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "settles a failed image decode with an explicit refusal",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "renders SVG and HTML as escaped source rather than active documents",
+    ],
+    [
+      "src/test/pr-source-file.test.tsx",
+      "uses a read-only virtualized plain editor for large source",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "labels the readable side when the other is too large and offers one-click return to Diff",
+    ],
+  ],
   // Shared settings pick, cross-view Full/Diff preference, exact layout
   // anchor and guard for a narrow/unavailable or oversized comparison.
   "GE-DIF-002": [

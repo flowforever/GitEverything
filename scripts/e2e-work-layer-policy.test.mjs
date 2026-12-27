@@ -13,6 +13,7 @@ import {
 
 test("only completed work Case layers get fixed policies, missing prerequisites fail closed", () => {
   assert.deepEqual(Object.keys(WORK_RENDERER_POLICIES), [
+    "GE-MR-004",
     "GE-MY-007",
     "GE-MY-001",
     "GE-MY-002",
@@ -22,6 +23,7 @@ test("only completed work Case layers get fixed policies, missing prerequisites 
     "GE-MR-002",
   ]);
   assert.deepEqual(Object.keys(WORK_CONTRACT_POLICIES), [
+    "GE-MR-004",
     "GE-MY-007",
     "GE-MY-001",
     "GE-MY-002",

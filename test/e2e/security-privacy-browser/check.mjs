@@ -372,6 +372,67 @@ try {
       startMs: expectedCustom[0],
       endMs: expectedCustom[1],
     });
+    // Current form stays unchanged: a later wall-clock time makes the entire
+    // selected range expired, and an earlier wall-clock time places it in the
+    // future. These are actual UI Generate clicks on the production component,
+    // using only the fixture's synthetic wall clock.
+    assert.ok(
+      (await evaluate("document.body.innerText")).includes(
+        "Keeps up to 30 days of app events on this device.",
+      ),
+    );
+    const storedRange = () =>
+      evaluate(
+        `[...document.querySelectorAll("input[type=datetime-local]")].map(el=>new Date(el.value).getTime())`,
+      );
+    for (const days of [31, -1]) {
+      assert.equal(
+        await evaluate(`window.fixtureDiagnosticClock(${days})`),
+        days * 86400000,
+      );
+      assert.deepEqual(await storedRange(), expectedCustom);
+      if (days === 31)
+        assert.ok(
+          expectedCustom[1] <= (await evaluate("Date.now()-30*86400000")),
+        );
+      else assert.ok(expectedCustom[1] > (await evaluate("Date.now()")));
+      await click("button", "Generate log report");
+      await until(
+        () =>
+          evaluate(
+            'document.body.innerText.includes("Choose a valid range that overlaps the last 30 days.")',
+          ),
+        "actual expired or future diagnostic range rejected",
+      );
+      assert.equal((await reportCalls()).length, 4);
+      assert.equal((await saveCalls()).length, 2);
+      assert.equal(await evaluate(`!!${preview}`), false);
+      assert.equal(
+        await evaluate(
+          '[...document.querySelectorAll("button")].some(b=>["Copy report","Save as .txt"].includes(b.textContent.trim()))',
+        ),
+        false,
+      );
+      assert.equal(await evaluate("navigator.clipboard.readText()"), text);
+    }
+    assert.equal(await evaluate("window.fixtureDiagnosticClock(0)"), 0);
+    assert.deepEqual(await storedRange(), expectedCustom);
+    await click("button", "Generate log report");
+    await until(
+      () => evaluate(`${preview}?.value`),
+      "valid range succeeds after clock restored",
+    );
+    assert.equal((await reportCalls()).length, 5);
+    assert.deepEqual((await reportCalls())[4].args, {
+      startMs: expectedCustom[0],
+      endMs: expectedCustom[1],
+    });
+    evidence(
+      "GE-NAT-007",
+      "diagnostic-retention-and-future-ranges-refuse-without-export",
+      theme,
+    );
+
     // Clear the required start with actual keyboard input, rather than setting
     // form values in test state or synthetic JS events.
     const start = await until(
@@ -420,7 +481,7 @@ try {
         ),
       "invalid range local rejection",
     );
-    assert.equal((await reportCalls()).length, 4);
+    assert.equal((await reportCalls()).length, 5);
     assert.equal(await evaluate(`!!${preview}`), false);
     assert.equal((await saveCalls()).length, 2);
     assert.equal(
@@ -533,7 +594,12 @@ try {
   } catch {}
   // Chromium may continue flushing the temporary profile after SIGTERM.
   // Wait for the actual child process rather than racing its profile cleanup.
-  if (chrome && chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
+  if (
+    chrome &&
+    chrome.exitCode === null &&
+    chrome.signalCode === null &&
+    chrome.pid
+  ) {
     const exited = new Promise((resolve) => chrome.once("close", resolve));
     chrome.kill();
     const watchdog = setTimeout(() => chrome.kill("SIGKILL"), 5000);
@@ -544,5 +610,10 @@ try {
     }
   }
   if (server) await new Promise((resolve) => server.close(resolve));
-  await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await rm(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100,
+  });
 }

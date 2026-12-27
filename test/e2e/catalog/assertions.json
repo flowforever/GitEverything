@@ -315,6 +315,46 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "recovers a late patch beyond the aggregate cap without loading other files"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "switches back to Diff without changing selection and reuses the prepared source cache"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "starts before the diff consumer mounts and shares the pending read"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "waits for the MR panel to become active before preparing its selection"
+        },
+        {
+          "path": "src/test/pr-diff-context-warmup.test.tsx",
+          "title": "keeps a late earlier selection out of the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "does not attach an old selection's late context to the next selected file"
+        },
+        {
+          "path": "src/test/pr-diff-context.test.tsx",
+          "title": "refuses context from another head instead of pairing it with the shown patch"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "keeps the anchor through a scroll during an armed wait"
+        },
+        {
+          "path": "src/test/diff-mode-line-anchor.test.tsx",
+          "title": "a build replacing the one a restore waits on disarms it"
         }
       ]
     },
@@ -387,6 +427,26 @@
         {
           "path": "src/test/last-checkout-store.test.ts",
           "title": "keeps an existing record's mainPath when the list read fails"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "heals missing preferences and malformed optional list entries without rewriting the legacy settings or altering exact saved repositories"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "bootstraps a provably absent settings file without discarding the existing in-memory snapshot or other saved keys"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "resolves through a failed re-read, keeping the snapshot, and recovers"
         }
       ]
     },
@@ -715,6 +775,86 @@
         {
           "path": "src/test/diff-pane-fallback.test.tsx",
           "title": "GitDiffView keeps its blank fallback (its hosts draw their own headers)"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested conversation shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested commits shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested files shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "uses the requested review shape with no fake data or write controls"
+        },
+        {
+          "path": "src/test/workspace-loading.test.tsx",
+          "title": "does not allocate a second rail when the saved file sidebar is collapsed"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the compact title controls in place while the MR is loading"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "never paints a slow superseded MR response over the newer exact selected MR after its content is visible"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "shows loading until the local read answers"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "shows a local-read failure and offers Retry"
+        },
+        {
+          "path": "src/test/repo-list-worktrees.test.tsx",
+          "title": "explains an empty worktree list without guessing a main checkout"
+        },
+        {
+          "path": "src/test/repo-lens-state.test.tsx",
+          "title": "answers on a new observer over stale cached reads, before they settle"
+        },
+        {
+          "path": "src/test/repo-lens-state.test.tsx",
+          "title": "has not answered while a lens input has nothing cached"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "does not let a failed background category blank the selected list"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "keeps work actions in the filter toolbar and discloses partial results there"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "does not restore a late page if the selection switches away and back"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "shows native pair loading explicitly with one filename until both versions arrive"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "shows MR head preparation explicitly before requesting the native pair"
         }
       ]
     },
@@ -1631,6 +1771,34 @@
         {
           "path": "src/test/review-definition-navigation.test.tsx",
           "title": "opens a unique verified new-side source through the file browser while old-side stays in Peek"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "shows source line numbers without polluting the selected source or find text"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "reads the exact MR head snapshot and settles after source arrives"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "never shows another head's cached source while the next head is loading"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders both complete identical nonempty versions with an empty native patch in unified"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders both complete identical nonempty versions with an empty native patch in split"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "renders the last line of a locale-sized identical file beyond the preview cap"
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "lists the exact commit and uses the shared tree and context menu"
         }
       ]
     },
@@ -1743,6 +1911,58 @@
         {
           "path": "src/test/image-diff-captions.test.tsx",
           "title": "names a byte-cap refusal's size"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified added image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified modified image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "shows the verified deleted image directly in GitLab Diff"
+        },
+        {
+          "path": "src/test/mr-painted-file-context.test.tsx",
+          "title": "switches SVG between its source diff and verified image without eager reads"
+        },
+        {
+          "path": "src/test/source-language-preview.test.tsx",
+          "title": "keeps unknown languages readable, with no embedded active markup"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "treats NUL bytes as binary despite a null MIME"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "treats invalid UTF-8 bytes as binary despite a null MIME"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "settles an oversized refusal without decoding its withheld bytes"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "previews only a vetted raster MIME and waits for image decode before settling"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "settles a failed image decode with an explicit refusal"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "renders SVG and HTML as escaped source rather than active documents"
+        },
+        {
+          "path": "src/test/pr-source-file.test.tsx",
+          "title": "uses a read-only virtualized plain editor for large source"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "labels the readable side when the other is too large and offers one-click return to Diff"
         }
       ]
     },
@@ -2351,6 +2571,34 @@
         {
           "path": "src/test/pr-review-panel-post.test.tsx",
           "title": "holds Review, Security audit and Post with the loading reason while stale"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "keeps LGTM a comment and approval refusal rollback approve withdraw distinct"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "cancels Close without a write and exact refusal then successful close reopens the same MR"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "cancels Merge then sends one exact displayed revision strategy and marks only confirmed merge as merged"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "denies explicit no push or triage and missing head without sending a write"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "holds merge when the head cannot be read even with push permission"
+        },
+        {
+          "path": "src/test/mr-state-actions-contract.test.tsx",
+          "title": "refuses a server moved head without retry fetch or false merged state"
+        },
+        {
+          "path": "src/test/mywork-github-pagination.test.tsx",
+          "title": "keeps mixed account My counts and GitLab-only Team Mentioned Todo counts and statuses exact"
         }
       ]
     },
@@ -2579,6 +2827,30 @@
         {
           "path": "src/test/browser-mr-handoff.test.tsx",
           "title": "defers connection until the user selects a background tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "adds one verified background tab without changing active view"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "records failed lookups without opening any tab"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "activates the verified exact MR in foreground and refuses a late lookup after navigation"
+        },
+        {
+          "path": "src/test/browser-mr-handoff.test.tsx",
+          "title": "keeps identical MR numbers on different host and project identities separate"
+        },
+        {
+          "path": "src/test/browser-extension-contract.test.ts",
+          "title": "uses shipped chrome extension startup and revocation boundary with canonical URL only"
+        },
+        {
+          "path": "src/test/browser-extension-contract.test.ts",
+          "title": "uses shipped edge extension startup and revocation boundary with canonical URL only"
         }
       ]
     },

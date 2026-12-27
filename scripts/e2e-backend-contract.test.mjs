@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { test } from "node:test";
 import { BACKEND_CHECKS, evaluateBackend } from "./e2e-backend-contract.mjs";
-const names = Object.values(BACKEND_CHECKS).flat();
+
+const names = [...new Set(Object.values(BACKEND_CHECKS).flat())];
 const lines = names.map((n) => `test ${n} ... ok`);
 const summary = `test result: ok. ${names.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s`;
 const valid = [...lines, summary].join("\n");
@@ -38,12 +39,19 @@ test("backend evidence requires exact full Cargo suite and all actual named Rust
 });
 
 test("registered backend test names exist in the checked-in actual Rust module", () => {
-  const rust = readFileSync(
-    new URL("../src-tauri/src/forge/gitlab_work.rs", import.meta.url),
-    "utf8",
-  );
-  assert.equal(new Set(names).size, names.length);
+  for (const [id, checks] of Object.entries(BACKEND_CHECKS)) {
+    assert.equal(new Set(checks).size, checks.length, id);
+  }
   for (const n of names) {
+    const rust = readFileSync(
+      new URL(
+        n.startsWith("browser_integration::")
+          ? "../src-tauri/src/browser_integration.rs"
+          : "../src-tauri/src/forge/gitlab_work.rs",
+        import.meta.url,
+      ),
+      "utf8",
+    );
     const suffix = n.split("::").at(-1);
     assert.equal(
       [...rust.matchAll(new RegExp("\\bfn\\s+" + suffix + "\\s*\\(", "g"))]

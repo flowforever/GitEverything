@@ -326,6 +326,15 @@ try {
   );
   assert.equal((await content(beta)).includes("ALPHA"), false);
   assert.equal((await content(beta)).includes("BETA new first"), true);
+  // The late result must not steal active tree focus/selection or paint an
+  // unrelated file in the selected Single File review area.
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute("data-path")`,
+    ),
+    beta,
+  );
+  assert.equal(await content(alpha), "");
   assert.deepEqual(
     (await settled()).map((c) => c.args.filePath),
     [alpha],
@@ -341,6 +350,11 @@ try {
     "actual beta expanded context",
   );
   assert.equal((await content(beta)).includes("ALPHA"), false);
+  assert.ok(
+    await has(
+      '[data-diff-file-path="src/beta.txt"][data-diff-head-sha="' + head + '"]',
+    ),
+  );
   await assertExact([alpha, beta]);
   evidence(
     "GE-PERF-002",
@@ -382,6 +396,11 @@ try {
   evidence(
     "GE-PERF-002",
     "real-mr-return-file-and-tab-reuses-isolated-snapshot-cache",
+    "light/1440",
+  );
+  evidence(
+    "GE-DIF-006",
+    "single-file-late-immutable-snapshot-cannot-replace-selected-file-and-cache-isolated",
     "light/1440",
   );
   console.log("Actual MR concurrent snapshot Chromium journeys passed");

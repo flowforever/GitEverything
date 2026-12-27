@@ -7,6 +7,8 @@ private display and D-Bus session.
 """
 import csv
 import io
+import importlib.util
+import pathlib
 import os
 import re
 import subprocess
@@ -14,6 +16,11 @@ import sys
 import time
 
 import pyatspi
+
+_ocr_spec = importlib.util.spec_from_file_location("native_picker_ocr", pathlib.Path(__file__).with_name("e2e-native-picker-ocr.py"))
+assert _ocr_spec and _ocr_spec.loader
+_ocr = importlib.util.module_from_spec(_ocr_spec)
+_ocr_spec.loader.exec_module(_ocr)
 
 ROOT = os.environ.get("GE_NATIVE_DIR", "")
 REPO = os.environ.get("GE_NATIVE_REPO", "")
@@ -150,6 +157,12 @@ def visible_text(window, label, name, region):
     screenshot = os.path.join(os.environ["GE_E2E_OUTPUT_DIR"], (MODE + "-" if MODE else "") + name)
     capture(name)
     x, y, w, h = window_geometry(window)
+    if label == "Home" and region == (0, 0, .13, .30):
+        # The exact sidebar bounds must be applied to OCR input, not just
+        # matched coordinates: full-screen OCR grouped the background Open
+        # button and Home into "AMO" on tenth's valid retry. Still require
+        # one high-confidence exact label and stable current window geometry.
+        return _ocr.sidebar_home(screenshot, (x, y, w, h), region)
     ocr = subprocess.run(["tesseract", screenshot, "stdout", "--psm", "11", "tsv"],
                          capture_output=True, text=True, check=True, timeout=12)
     rows = list(csv.DictReader(io.StringIO(ocr.stdout), delimiter="\t"))

@@ -98,6 +98,79 @@ describe("browser MR handoff", () => {
     expect(state().workDocuments.activeId).toBeNull();
     expect(state().workDocuments.documents).toHaveLength(1);
   });
+  it("activates the verified exact MR in foreground and refuses a late lookup after navigation", async () => {
+    await openBrowserMr(
+      { url: item.url, foreground: true },
+      [repo],
+      () => true,
+      () => false,
+    );
+    expect(native.resolve).toHaveBeenCalledExactlyOnceWith(item.url);
+    expect(state().workDocuments.activeId).toBe(documentId(item));
+    expect(state().workDocuments.documents).toMatchObject([
+      {
+        host: item.host,
+        repoFullName: item.repoFullName,
+        number: item.number,
+        repoPath: path,
+      },
+    ]);
+    // A late foreign request is cancelled at the caller's ownership boundary.
+    let release!: (value: { item: typeof item }) => void;
+    native.resolve.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    let current = true;
+    const pending = openBrowserMr(
+      { url: item.url.replace("88", "89"), foreground: true },
+      [repo],
+      () => current,
+      () => false,
+    );
+    current = false;
+    release({
+      item: { ...item, number: 89, url: item.url.replace("88", "89") },
+    });
+    await pending;
+    expect(state().workDocuments.documents).toHaveLength(1);
+    expect(state().workDocuments.activeId).toBe(documentId(item));
+    expect(native.log).toHaveBeenLastCalledWith("browser_handoff_cancelled");
+  });
+  it("keeps identical MR numbers on different host and project identities separate", async () => {
+    const distinct = {
+      ...item,
+      host: "other.example.test",
+      repoFullName: "different/project",
+      url: "https://other.example.test/different/project/-/merge_requests/88",
+    };
+    await openBrowserMr(
+      { url: item.url, foreground: true },
+      [repo],
+      () => true,
+      () => false,
+    );
+    native.resolve.mockResolvedValueOnce({ item: distinct });
+    await openBrowserMr(
+      { url: distinct.url, foreground: false },
+      [repo],
+      () => true,
+      () => false,
+    );
+    expect(state().workDocuments.documents).toHaveLength(2);
+    expect(state().workDocuments.activeId).toBe(documentId(item));
+    expect(
+      state().workDocuments.documents.find(
+        (doc) => documentId(doc) === documentId(distinct),
+      ),
+    ).toMatchObject({
+      host: distinct.host,
+      repoFullName: distinct.repoFullName,
+      repoPath: "",
+    });
+  });
   it("records failed lookups without opening any tab", async () => {
     native.resolve.mockRejectedValueOnce(new Error("private repo URL"));
     await openBrowserMr(

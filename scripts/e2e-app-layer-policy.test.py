@@ -41,6 +41,7 @@ class AppLayerPolicyTest(unittest.TestCase):
             self.assertIsNone(m.app_layer_renderer_policy({**env,"platform":"windows"}))
             self.assertIsNone(m.app_layer_renderer_policy({**env,"level":"native"}))
         self.assertIsNone(m.app_layer_renderer_policy({"caseId":"GE-SEC-001","platform":"linux","level":"renderer-e2e"}))
-        self.assertIsNone(m.app_layer_contract_policy({"caseId":"GE-APP-002","platform":"linux","level":"contract"}))
+        self.assertIsNone(m.app_layer_contract_policy({"caseId":"GE-APP-002","platform":"linux","level":"native"}))
+        self.assertIsNotNone(m.app_layer_contract_policy({"caseId":"GE-APP-002","platform":"linux","level":"contract"}))
 
 if __name__=="__main__":unittest.main()

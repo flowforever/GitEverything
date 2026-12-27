@@ -206,7 +206,7 @@ try {
     evaluate('JSON.parse(document.documentElement.dataset.actionsTrace??"[]")');
   const remoteWrites = (trace) =>
     trace.filter((r) =>
-      /^(?:forge_pr_(?:comment|approve|unapprove|thread_create|thread_reply|thread_resolve|edit_review_comment|review_submit|merge|close|request_changes)|git_(?:checkout|switch|reset|commit|push|pull|fetch))$/.test(
+      /^(?:forge_pr_(?:comment|approve|unapprove|thread_create|thread_reply|thread_resolve|edit_review_comment|review_submit|merge|close|reopen|request_changes)|git_(?:checkout|switch|reset|commit|push|pull|fetch))$/.test(
         r.command,
       ),
     );
@@ -597,7 +597,178 @@ try {
     "lgtm-plain-comment-approval-refusal-rollback-approve-withdraw",
     "split/light",
   );
-  console.log("MR draft, submit and explicit approval journeys passed");
+  const dialog = () => `document.querySelector('[role="dialog"][data-open]')`;
+  const dialogText = (needle) =>
+    until(
+      () =>
+        evaluate(`${dialog()}?.innerText.includes(${JSON.stringify(needle)})`),
+      "confirmation " + needle,
+    );
+  const dialogButton = (label) =>
+    `[...${dialog()}?.querySelectorAll("button")??[]].find(b=>b.innerText.trim()===${JSON.stringify(label)})`;
+  const clickDialog = async (label) =>
+    mouse(await hitElement(dialogButton(label), "confirm " + label));
+  const mergeMenu = `[...document.querySelectorAll('[role="menuitem"]')].find(e=>e.innerText.trim()==="Squash and merge")`;
+  const openMerge = async () => {
+    await clickAction("Merge");
+    await mouse(await hitElement(mergeMenu, "Squash and merge menu action"));
+    await dialogText("Merge merge request #7?");
+  };
+  const actionButton = (label) =>
+    `[...document.querySelectorAll("button")].find(b=>b.innerText.trim()===${JSON.stringify(label)} && b.getClientRects().length && b.getBoundingClientRect().width && b.getBoundingClientRect().height)`;
+  const clickAction = async (label) => {
+    await evaluate(
+      `(${actionButton(label)})?.scrollIntoView({block:"nearest",inline:"nearest"})`,
+    );
+    await mouse(await hitElement(actionButton(label), "action " + label));
+  };
+  const afterApproval = remoteWrites(await getTrace()).length;
+  await clickAction("Close");
+  await dialogText("Close merge request #7?");
+  assert.equal(remoteWrites(await getTrace()).length, afterApproval);
+  await clickDialog("Cancel");
+  await until(() => evaluate(`!${dialog()}`), "close cancel");
+  assert.equal(remoteWrites(await getTrace()).length, afterApproval);
+  await clickAction("Close");
+  await dialogText("Close merge request #7?");
+  await clickDialog("Close merge request");
+  await until(() => evaluate(`!!${button("Reopen")}`), "closed state");
+  assert.deepEqual(remoteWrites(await getTrace()).slice(afterApproval), [
+    {
+      command: "forge_pr_close",
+      args: { repoPath: "/fixture/actions", number: 7, lens: "origin" },
+    },
+  ]);
+  await clickAction("Reopen");
+  await until(() => evaluate(`!!${button("Close")}`), "reopened state");
+  await openMerge();
+  await dialogText("feat/review-actions");
+  await clickDialog("Cancel");
+  await until(() => evaluate(`!${dialog()}`), "merge cancel");
+  assert.equal(remoteWrites(await getTrace()).length, afterApproval + 2);
+  await openMerge();
+  await clickDialog("Squash and merge");
+  await until(
+    () => evaluate('document.body.innerText.includes("Merged #7")'),
+    "merged success",
+  );
+  await until(
+    () =>
+      evaluate(
+        `document.body.innerText.split(String.fromCharCode(10)).some(s=>s.trim()==="Merged") && !${actionButton("Close")} && !${actionButton("Merge")} && !${actionButton("Reopen")}`,
+      ),
+    "merged detail rendered without open actions",
+  );
+  assert.deepEqual(remoteWrites(await getTrace()).slice(afterApproval), [
+    {
+      command: "forge_pr_close",
+      args: { repoPath: "/fixture/actions", number: 7, lens: "origin" },
+    },
+    {
+      command: "forge_pr_reopen",
+      args: { repoPath: "/fixture/actions", number: 7, lens: "origin" },
+    },
+    {
+      command: "forge_pr_merge",
+      args: {
+        repoPath: "/fixture/actions",
+        number: 7,
+        strategy: "squash",
+        deleteBranch: false,
+        sha: "a".repeat(40),
+        lens: "origin",
+      },
+    },
+    { command: "git_fetch", args: { repoPath: "/fixture/actions" } },
+  ]);
+  assert.equal(
+    await evaluate("document.documentElement.dataset.actionsViolation"),
+    "",
+  );
+  evidence(
+    "GE-MR-004",
+    "actual-close-merge-confirm-cancel-exact-sha-and-state",
+    "split/light",
+  );
+  for (const scenario of ["denied", "no-head", "stale"]) {
+    await send("Page.navigate", { url: fixture + "?scenario=" + scenario });
+    await until(
+      () =>
+        evaluate(
+          `location.search===${JSON.stringify("?scenario=" + scenario)} && !!document.querySelector('.review-conversation-content')`,
+        ),
+      "scenario " + scenario,
+      30000,
+    );
+    const blocked = (label) =>
+      `[...document.querySelectorAll("button")].find(b=>b.innerText.trim()===${JSON.stringify(label)} && b.getBoundingClientRect().width)`;
+    if (scenario === "denied" || scenario === "no-head") {
+      for (const label of scenario === "denied"
+        ? ["Close", "Merge"]
+        : ["Merge"]) {
+        await until(
+          () =>
+            evaluate(
+              `(() => {const b=${blocked(label)};return !!b&&(b.disabled||b.getAttribute("aria-disabled")==="true")})()`,
+            ),
+          "guarded " + label,
+        );
+        // DisabledReasonButton deliberately routes pointer hit testing to the
+        // reason wrapper. Click the physical control rectangle, not a synthetic
+        // .click() (which would bypass that guard).
+        const deniedPoint = await hitElement(
+          `(${blocked(label)})?.parentElement`,
+          "disabled reason wrapper " + label,
+        );
+        await mouse(deniedPoint);
+      }
+      assert.equal(await evaluate(`!!${dialog()}`), false);
+      assert.deepEqual(remoteWrites(await getTrace()), []);
+    } else {
+      await openMerge();
+      await clickDialog("Squash and merge");
+      await until(
+        () =>
+          evaluate(
+            'document.body.innerText.includes("Synthetic 409: head revision moved")',
+          ),
+        "head moved refusal",
+      );
+      assert.deepEqual(remoteWrites(await getTrace()), [
+        {
+          command: "forge_pr_merge",
+          args: {
+            repoPath: "/fixture/actions",
+            number: 7,
+            strategy: "squash",
+            deleteBranch: false,
+            sha: "a".repeat(40),
+            lens: "origin",
+          },
+        },
+      ]);
+      assert.ok(
+        await evaluate(`!!${button("Close")}`),
+        "refused merge remains open",
+      );
+      assert.equal(
+        await evaluate('document.body.innerText.includes("Merged #7")'),
+        false,
+      );
+    }
+    assert.equal(
+      await evaluate("document.documentElement.dataset.actionsViolation"),
+      "",
+    );
+  }
+  evidence(
+    "GE-MR-004",
+    "actual-permission-missing-head-and-server-stale-merge-guards",
+    "split/light",
+  );
+  console.log(
+    "MR draft, submit, explicit approval and state-change journeys passed",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {
@@ -621,7 +792,7 @@ try {
             method: "Runtime.evaluate",
             params: {
               expression:
-                'JSON.stringify({text:document.body?.innerText,trace:document.documentElement?.dataset.actionsTrace,violation:document.documentElement?.dataset.actionsViolation,drafts:sessionStorage.getItem("ge-mr-actions-fixture:pr-review-drafts.json"),html:document.querySelector("[data-mr-review-scroller]")?.outerHTML.slice(0,16000)})',
+                'JSON.stringify({text:document.body?.innerText,trace:document.documentElement?.dataset.actionsTrace,violation:document.documentElement?.dataset.actionsViolation,actionButtons:[...document.querySelectorAll("button")].filter(b=>["Close","Reopen","Merge"].includes(b.innerText.trim())).map(b=>{const r=b.getBoundingClientRect();return {text:b.innerText,disabled:b.disabled,aria:b.getAttribute("aria-disabled"),title:b.title,rect:[r.x,r.y,r.width,r.height],hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,400)}}),drafts:sessionStorage.getItem("ge-mr-actions-fixture:pr-review-drafts.json"),html:document.querySelector("[data-mr-review-scroller]")?.outerHTML.slice(0,16000)})',
               returnByValue: true,
             },
           }),

@@ -279,3 +279,54 @@ test("GE-DIF-014 exact navigation and toolbar renderer requires three fixed inde
     arr.map((c) => [c.suite, c.id, c.check, c.variant]).sort();
   assert.deepEqual(sort(registered), sort(checks));
 });
+
+test("GE-DIF-005/006/010 exact renderer policies guard real scope, every marker and raw registration", () => {
+  const registry = JSON.parse(
+    readFileSync("test/e2e/catalog/renderer-assertions.json", "utf8"),
+  ).checks;
+  for (const [id, count] of [
+    ["GE-DIF-005", 4],
+    ["GE-DIF-006", 4],
+    ["GE-DIF-010", 7],
+  ]) {
+    const expected = DIFF_RENDERER_POLICIES[id];
+    assert.equal(expected.length, count);
+    const mapped = registry
+      .filter((c) => c.id === id)
+      .flatMap((c) =>
+        c.variants.map((variant) => ({
+          id,
+          suite: c.suite,
+          check: c.check,
+          variant,
+        })),
+      );
+    const key = (c) => [c.id, c.suite, c.check, c.variant].join("|");
+    assert.deepEqual(mapped.map(key).sort(), expected.map(key).sort());
+    const actual = {
+      platform: "linux",
+      layer: "renderer-e2e",
+      outcome: "subchecks-passed",
+      errors: [],
+      checks: expected.map((c) => ({ ...c, result: "passed" })),
+    };
+    verifyDiffRendererCase(actual, "linux", id);
+    for (let i = 0; i < count; i++) {
+      const missing = structuredClone(actual);
+      missing.checks.splice(i, 1);
+      assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+      missing.checks.push({ ...missing.checks[0] });
+      assert.throws(() => verifyDiffRendererCase(missing, "linux", id));
+      for (const [field, value] of [
+        ["suite", "invented"],
+        ["variant", "invented"],
+        ["result", "pending"],
+      ]) {
+        const wrong = structuredClone(actual);
+        wrong.checks[i][field] = value;
+        assert.throws(() => verifyDiffRendererCase(wrong, "linux", id));
+      }
+    }
+    assert.throws(() => verifyDiffRendererCase(actual, "macos", id));
+  }
+});

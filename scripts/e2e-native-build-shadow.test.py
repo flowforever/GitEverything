@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import urllib.error
 import zipfile
 
 HERE=pathlib.Path(__file__).resolve().parent
@@ -74,7 +75,7 @@ class Policy(unittest.TestCase):
         for marker in ("  native-linux-expanded:","  native-linux-build-shadow:","  native-linux-scenario-shadow:"):
             self.assertIn(marker,workflow)
         self.assertEqual(workflow.count("scenario: ["+", ".join(a.SCENARIOS)+"]"),2)
-        self.assertIn("needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]",workflow)
+        self.assertIn("needs: [renderer, contract, backend-contract, native-linux, native-linux-expanded, native-linux-gap, native-windows, native-macos, native-windows-git, native-macos-git, packaged-linux, packaged-windows, packaged-macos]",workflow)
         self.assertIn("needs: [native-linux-build-shadow, native-linux-scenario-shadow, native-linux-expanded]",workflow)
         self.assertEqual(workflow.count("name: Actual isolated Tauri supplemental scenario"),1)
     def test_strict_build_zip_negatives(self):
@@ -161,19 +162,66 @@ class Policy(unittest.TestCase):
         changed_arts=[info if x["id"]==1000 else x for x in arts]
         with self.assertRaisesRegex(ValueError,"semantic detail parity"):comparison(art=changed_arts,r=changed)
 
+    def test_explicit_log_redirect_retry_no_token_forwarding(self):
+        endpoint="actions/jobs/8/logs"
+        signed="https://storage.example.invalid/log?opaque=private-fixture-token"
+        raw=b"exact job upload log"
+        def http(code,headers=None,body=b""):
+            return urllib.error.HTTPError("https://opaque.example.invalid/",code,"opaque",headers or {},io.BytesIO(body))
+        class Opener:
+            def __init__(self,events):self.events=list(events);self.requests=[]
+            def open(self,request,timeout):
+                self.requests.append((request.full_url,dict(request.header_items())))
+                result=self.events.pop(0)
+                if isinstance(result,Exception):raise result
+                return result
+        class Response(io.BytesIO):
+            code=200
+        opener=Opener([http(404),http(302,{"Location":signed}),http(403),http(302,{"Location":signed}),Response(raw)])
+        waits=[]
+        self.assertEqual(a.read_upload_job_log(endpoint,opener=opener,sleep=waits.append,token="test-bearer"),raw)
+        self.assertEqual(waits,[2,4])
+        for url,headers in opener.requests:
+            if url==signed:self.assertNotIn("Authorization",headers)
+            else:
+                self.assertEqual(url,"https://api.github.com/repos/flowforever/GitEverything/"+endpoint)
+                self.assertEqual(headers["Authorization"],"Bearer test-bearer")
+        for unsafe in ("http://storage.example.invalid/log","https://user:pw@storage.example.invalid/log","/relative","https://storage.example.invalid/log#frag"):
+            opener=Opener([http(302,{"Location":unsafe})])
+            with self.assertRaisesRegex(ValueError,"invalid signed job log redirect"):a.read_upload_job_log(endpoint,opener=opener,sleep=lambda _:None,token="test-bearer")
+            self.assertEqual(len(opener.requests),1)
+        opener=Opener([http(302,{"Location":signed}),http(302,{"Location":"https://untrusted.example.invalid/"})])
+        with self.assertRaisesRegex(ValueError,"signed log download HTTP 302"):a.read_upload_job_log(endpoint,opener=opener,sleep=lambda _:None,token="test-bearer")
+        self.assertEqual(len(opener.requests),2)
+        opener=Opener([http(401)])
+        with self.assertRaisesRegex(ValueError,"GitHub API HTTP 401"):a.read_upload_job_log(endpoint,opener=opener,sleep=lambda _:None,token="test-bearer")
+        opener=Opener([http(404)]*(len(a.LOG_RETRY_DELAYS)+1))
+        waits=[]
+        with self.assertRaisesRegex(ValueError,"after bounded retries: GitHub API HTTP 404"):a.read_upload_job_log(endpoint,opener=opener,sleep=waits.append,token="test-bearer")
+        self.assertEqual(waits,list(a.LOG_RETRY_DELAYS))
+        with self.assertRaisesRegex(ValueError,"unexpected job log endpoint"):a.read_upload_job_log("actions/jobs/8/logs?unsafe",opener=Opener([]),token="test-bearer")
+        with self.assertRaisesRegex(ValueError,"missing read-only"):a.read_upload_job_log(endpoint,opener=Opener([]),token="")
+        opener=Opener([http(302,{"Location":signed}),Response(b"x"*(a.LOG_LIMIT+1))])
+        with self.assertRaisesRegex(ValueError,"exceeds size limit"):a.read_upload_job_log(endpoint,opener=opener,token="test-bearer")
+
     def test_actual_owned_proc_exe_observer(self):
         # Actual harmless subprocess, not Tauri or physical proof. No host
         # credential access; only read this spawned exact fixture process.
         with tempfile.TemporaryDirectory() as tmp:
             root=pathlib.Path(tmp);binary=root/"gitdesktop";out=root/"output";out.mkdir()
-            shutil.copyfile("/bin/sleep",binary);binary.chmod(0o500)
+            # Use a private harmless compiled ELF, not a renamed system
+            # applet. Hosted coreutils still selected "gitdesktop" through
+            # its executable name even when argv[0] was set to "sleep".
+            # Require a genuine compiler and preserve the actual /proc/exe
+            # and exact private profile assertions on one owned PID.
+            source=root/"fixture.c"
+            source.write_text("#include <unistd.h>\nint main(void) { sleep(30); return 0; }\n")
+            cc=shutil.which("cc")
+            self.assertIsNotNone(cc,"The native observer guard requires the hosted C compiler")
+            subprocess.run([cc,"-O0",str(source),"-o",str(binary)],check=True,timeout=30)
+            binary.chmod(0o500)
             env={"HOME":str(root/"home"),"XDG_CONFIG_HOME":str(root/"config"),"XDG_DATA_HOME":str(root/"data"),"XDG_CACHE_HOME":str(root/"cache"),"XDG_RUNTIME_DIR":str(root/"runtime")}
-            # Hosted Ubuntu 26.04 may ship /bin/sleep as a multicall
-            # coreutils executable: its argv[0] chooses the applet. Execute
-            # the exact copied fixture path while preserving the sleep name.
-            # This still proves /proc/exe is our private copied ELF, not the
-            # original system binary, and retains every observer assertion.
-            proc=subprocess.Popen(["sleep","30"],executable=str(binary),env=env)
+            proc=subprocess.Popen([str(binary)],env=env)
             try:
                 self.assertIsNone(proc.poll())
                 # A transient empty cmdline may be observed immediately after
@@ -186,7 +234,7 @@ class Policy(unittest.TestCase):
                     argv0=cmdline.read_bytes().split(b"\0",1)[0]
                     if argv0: break
                     time.sleep(.02)
-                self.assertEqual(argv0,b"sleep")
+                self.assertEqual(argv0,os.fsencode(binary))
                 st=l.start(proc.pid)[0]
                 l.actual(proc.pid,st,root,binary,l.hash_file(binary),out)
                 self.assertEqual(len(list(out.glob("shadow-exec-*.json"))),1)

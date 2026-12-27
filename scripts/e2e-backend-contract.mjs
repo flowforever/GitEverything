@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
@@ -29,6 +29,17 @@ export const BACKEND_CHECKS = Object.freeze({
   "GE-MR-009": [
     "mr_status_query_uses_validated_targets_and_parses_only_matching_results",
   ].map((name) => module + name),
+  "GE-INT-002": [
+    "browser_integration::tests::manifest_public_key_matches_allowlisted_origin",
+    "browser_integration::tests::frame_bounds_and_strict_schema",
+    "browser_integration::tests::defaults_enable_configured_hosts_only_and_preserve_disable_choices",
+    "browser_integration::tests::legacy_empty_defaults_only_on_explicit_install_and_nonempty_selection_survives",
+    "browser_integration::tests::extension_manifest_scopes_required_permissions_to_exact_configured_hosts",
+    "browser_integration::tests::exact_host_opt_in_and_canonical_identity",
+    "forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path",
+    "forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors",
+    "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link",
+  ],
 });
 export function evaluateBackend(log, exitCode) {
   const lines = log.split(/\r?\n/);
@@ -73,7 +84,7 @@ export function evaluateBackend(log, exitCode) {
     exitCode === 0 &&
     summaries.length > 0 &&
     summaries.reduce((total, s) => total + s.passed, 0) >=
-      Object.values(BACKEND_CHECKS).flat().length &&
+      new Set(Object.values(BACKEND_CHECKS).flat()).size &&
     summaries.every(
       (s) => s.outcome === "ok" && s.failed === 0 && s.filtered === 0,
     );

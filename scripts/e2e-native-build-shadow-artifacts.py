@@ -10,6 +10,10 @@ import re
 import stat
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 
 HERE=pathlib.Path(__file__).resolve().parent
@@ -30,15 +34,74 @@ MAX_REPORT=64*1024*1024
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 HEX40=re.compile(r"[0-9a-f]{40}\Z")
 
+LOG_LIMIT=32*1024*1024
+LOG_RETRY_DELAYS=(2,4,8,16,32,64)
+LOG_TRANSIENT_HTTP={404,409,425,429,500,502,503,504}
+
+class NoLogRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        # In particular do not forward the GitHub bearer token to the signed
+        # log storage host. The 302 is inspected manually before a fresh GET.
+        return None
+
+class RetryLogRead(Exception):
+    pass
+
+def _log_http(opener,request,stage):
+    try:
+        return opener.open(request,timeout=30)
+    except urllib.error.HTTPError as error:
+        if stage=="GitHub API" and error.code==302:
+            return error
+        code=error.code
+        error.close()
+        message=f"{stage} HTTP {code}"
+        if code in LOG_TRANSIENT_HTTP or (stage=="signed log download" and code==403):
+            raise RetryLogRead(message) from None
+        raise ValueError("cannot independently read artifact upload job log: "+message) from None
+    except (urllib.error.URLError,TimeoutError,OSError):
+        # Neither error text nor Location is emitted: signed URLs may carry
+        # credentials. The stage and retryability are sufficient diagnostics.
+        raise RetryLogRead(stage+" transport failure") from None
+
+def read_upload_job_log(endpoint,opener=None,sleep=time.sleep,token=None):
+    require(re.fullmatch(r"actions/jobs/[1-9][0-9]*/logs",endpoint) is not None,"unexpected job log endpoint")
+    token=os.environ.get("GH_TOKEN") if token is None else token
+    require(isinstance(token,str) and bool(token),"missing read-only GitHub log API token")
+    opener=opener or urllib.request.build_opener(NoLogRedirect())
+    reason=""
+    for attempt in range(len(LOG_RETRY_DELAYS)+1):
+        try:
+            url=f"https://api.github.com/repos/{api.REPO}/{endpoint}"
+            auth=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+            with _log_http(opener,auth,"GitHub API") as response:
+                require(response.code==302,"unexpected GitHub job log response")
+                location=response.headers.get("Location")
+                parsed=urllib.parse.urlsplit(location or "")
+                require(parsed.scheme=="https" and parsed.hostname and not parsed.username and not parsed.password and not parsed.fragment,"invalid signed job log redirect")
+            # Fresh request; no API Authorization, no implicit redirects. The
+            # originating authenticated API alone supplies this ephemeral URL.
+            with _log_http(opener,urllib.request.Request(location),"signed log download") as response:
+                require(response.code==200,"unexpected signed job log response")
+                try:
+                    data=response.read(LOG_LIMIT+1)
+                except (TimeoutError,OSError):
+                    raise RetryLogRead("signed log read interrupted") from None
+            require(len(data)<=LOG_LIMIT,"job log exceeds size limit")
+            if not data:
+                raise RetryLogRead("signed job log not available")
+            return data
+        except RetryLogRead as error:
+            reason=str(error)
+            if attempt<len(LOG_RETRY_DELAYS):
+                sleep(LOG_RETRY_DELAYS[attempt])
+    raise ValueError("cannot independently read artifact upload job log after bounded retries: "+reason)
+
 def github_get(endpoint):
     # Job log provenance binds a raw artifact ID and SHA to the exact job,
     # not merely another successful upload with the same run-level name.
     if re.fullmatch(r"actions/jobs/[1-9][0-9]*/logs",endpoint):
-        env={k:v for k,v in os.environ.items() if k not in ("GH_DEBUG","DEBUG")}
-        env.update(GH_HOST="github.com",GH_PROMPT_DISABLED="1")
-        r=subprocess.run(["gh","api","--method","GET",f"repos/{api.REPO}/{endpoint}"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=180,env=env)
-        require(r.returncode==0 and 0<len(r.stdout)<=32*1024*1024,"cannot independently read artifact upload job log")
-        return r.stdout
+        return read_upload_job_log(endpoint)
     return api.github_get(endpoint)
 
 def verify_upload_job(log,name,info):

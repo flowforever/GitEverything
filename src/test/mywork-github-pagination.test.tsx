@@ -223,13 +223,21 @@ describe("My Works GitHub aggregation", () => {
               truncated: false,
             } as T;
           }
-          case "gitlab_work_mr_statuses":
-            return (args?.urls as string[]).map((url) => ({
+          case "gitlab_work_mr_statuses": {
+            const urls = args?.urls;
+            expect(Array.isArray(urls)).toBe(true);
+            if (
+              !Array.isArray(urls) ||
+              !urls.every((url) => typeof url === "string")
+            )
+              throw new Error("Expected exact MR status URL array");
+            return urls.map((url) => ({
               url,
               pipelineStatus: url === gl.url ? "failed" : null,
               approved: url === gl.url ? false : null,
               myReview: url === gl.url ? "lgtm" : null,
             })) as T;
+          }
           case "gitlab_work_todos":
             return { items: [...todos], truncated: false } as T;
           case "gitlab_work_todo_done":

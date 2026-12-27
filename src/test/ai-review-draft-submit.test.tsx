@@ -73,7 +73,7 @@ const draft: ReviewDraft = {
 };
 function openDialog(newHead = head, key = comparison) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false } },
   });
   function Fixture() {
     const [open, setOpen] = useState(true);

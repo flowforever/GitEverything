@@ -35,6 +35,9 @@ const report = (id) => {
 
 test("reviewed complete Diff contract layers require exact fixed policies", () => {
   assert.deepEqual(Object.keys(DIFF_LAYER_CONTRACT_POLICIES), [
+    "GE-DIF-006",
+    "GE-DIF-005",
+    "GE-DIF-010",
     "GE-DIF-002",
     "GE-DIF-003",
     "GE-DIF-012",
@@ -42,6 +45,9 @@ test("reviewed complete Diff contract layers require exact fixed policies", () =
     "GE-DIF-013",
   ]);
   for (const [id, count] of [
+    ["GE-DIF-006", 16],
+    ["GE-DIF-005", 11],
+    ["GE-DIF-010", 18],
     ["GE-DIF-002", 13],
     ["GE-DIF-003", 10],
     ["GE-DIF-012", 18],

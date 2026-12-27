@@ -58,6 +58,8 @@ import {wt001ContractPolicy, verifyWt001ContractCase} from "./e2e-wt-001-contrac
 
 import {isWindowsShellPackagedCase, verifyWindowsShellPackagedReport, verifyWindowsShellProducerBytes} from "./e2e-native-package-policy.mjs";
 
+import { NAT_RENDERER_POLICIES, verifyNatRendererCase } from "./e2e-nat-renderer-policy.mjs";
+
 import {
   nativeWorktreePolicy,
   verifyNativeWorktreeAdmission,
@@ -687,11 +689,21 @@ export function verifyContractWatchedMrCase(report, platform) {
 // precisely the same source and workflow, never just a pass flag.
 export function verifyWatchedMrBackendProof(envelope) {
   const caseId = envelope.caseId ?? "GE-MY-005";
-  assert.ok(["GE-MY-005", "GE-MY-006"].includes(caseId));
+  assert.ok(["GE-MY-005", "GE-MY-006", "GE-INT-002"].includes(caseId));
   const backendNames =
     caseId === "GE-MY-005"
       ? watchedMrBackend
-      : [
+      : caseId === "GE-INT-002" ? [
+  "browser_integration::tests::manifest_public_key_matches_allowlisted_origin",
+  "browser_integration::tests::frame_bounds_and_strict_schema",
+  "browser_integration::tests::defaults_enable_configured_hosts_only_and_preserve_disable_choices",
+  "browser_integration::tests::legacy_empty_defaults_only_on_explicit_install_and_nonempty_selection_survives",
+  "browser_integration::tests::extension_manifest_scopes_required_permissions_to_exact_configured_hosts",
+  "browser_integration::tests::exact_host_opt_in_and_canonical_identity",
+  "forge::gitlab_work::tests::watched_mr_urls_require_a_configured_host_and_a_real_mr_path",
+  "forge::gitlab_work::tests::watched_mr_responses_validate_identity_state_and_preserve_colors",
+  "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link"
+] : [
           "forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link",
           "forge::gitlab_work::tests::watch_suggestion_requires_exact_account_and_complete_roles",
         ];
@@ -850,6 +862,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.platform === "linux" &&
     result.level === "contract" &&
     Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, c.id);
+  const natRenderer = result.platform==="linux" && result.level==="renderer-e2e" && Object.hasOwn(NAT_RENDERER_POLICIES,c.id);
   const git003Contract = git003ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const wt001Contract = wt001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const windowsShellPackaged = isWindowsShellPackagedCase(c.id,result.level,result.platform);
@@ -959,6 +972,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       wt001Contract ||
       windowsShellPackaged ||
       nativeGit ||
+      natRenderer ||
       nativeWorktree ||
       rendererMarkdown ||
       contractMarkdown ||
@@ -996,7 +1010,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       ? /^docs\/quality\/baseline\/evidence\/GE-NAT-001\/packaged-windows-\d+\.json$/
       : nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1095,11 +1109,15 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   else if (diffLayerContract) verifyDiffLayerContractCase(report, result.platform, c.id);
   else if (diffLayerRenderer) verifyDiffRendererCase(report, result.platform, c.id);
   else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
-  else if (aiIntegrationContract) verifyAiIntegrationContractCase(report, result.platform, c.id);
+  else if (aiIntegrationContract) {
+    verifyAiIntegrationContractCase(report, result.platform, c.id);
+    if(c.id === "GE-INT-002") verifyWatchedMrBackendProof(envelope);
+  }
   else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
   else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
   else if (git003Contract) verifyGit003ContractCase(report,result.platform,c.id);
   else if (wt001Contract) verifyWt001ContractCase(report,result.platform,c.id);
+  else if (natRenderer) verifyNatRendererCase(report,result.platform,c.id);
   else if (nativeWorktree) verifyNativeWorktreeAdmission(envelope, report, root);
   else if (nativeGit) verifyNativeGitCase(report, result.platform);
   else if (rendererMarkdown)

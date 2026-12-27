@@ -80,7 +80,8 @@
         "src/test/last-checkout-store.test.ts",
         "src/test/app-update-removal.test.tsx",
         "test/e2e/profile-startup-browser/check.mjs",
-        "scripts/e2e-native-profile-restart.mjs"
+        "scripts/e2e-native-profile-restart.mjs",
+        "src/test/profile-settings-contract.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -406,7 +407,14 @@
         "test/desktop-layout-browser/check.mjs",
         "test/apple-repo-browser/check.mjs",
         "test/apple-review-browser/check.mjs",
-        "src/test/diff-pane-fallback.test.tsx"
+        "src/test/diff-pane-fallback.test.tsx",
+        "src/test/workspace-loading.test.tsx",
+        "src/test/attachment-pr-view.test.tsx",
+        "src/test/repo-list-worktrees.test.tsx",
+        "src/test/repo-lens-state.test.tsx",
+        "src/test/mywork-background.test.tsx",
+        "src/test/mywork-github-pagination.test.tsx",
+        "src/test/pr-full-file-loading.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1740,7 +1748,9 @@
         "src/test/local-pr-merge-strip.test.tsx",
         "src-tauri/src/forge/gitlab_work.rs",
         "scripts/e2e-backend-contract.mjs",
-        "test/apple-review-browser/mr-actions/check.mjs"
+        "test/apple-review-browser/mr-actions/check.mjs",
+        "src/test/mr-state-actions-contract.test.tsx",
+        "src/test/mywork-github-pagination.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2179,7 +2189,10 @@
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
         "src/test/all-files-context-menus.test.tsx",
-        "src/test/review-definition-navigation.test.tsx"
+        "src/test/review-definition-navigation.test.tsx",
+        "src/test/pr-source-file.test.tsx",
+        "src/test/pr-full-file-loading.test.tsx",
+        "test/apple-review-browser/diff-media/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2216,7 +2229,11 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/pr-continuous-files.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "src/test/pr-diff-context.test.tsx",
+        "src/test/diff-mode-line-anchor.test.tsx",
+        "test/apple-review-browser/diff-concurrency/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2390,7 +2407,10 @@
         "src/test/binary-file-summary.test.tsx",
         "src/test/image-diff-captions.test.tsx",
         "src/test/source-language-preview.test.tsx",
-        "test/apple-review-browser/diff-media/check.mjs"
+        "test/apple-review-browser/diff-media/check.mjs",
+        "src/test/mr-painted-file-context.test.tsx",
+        "src/test/pr-source-file.test.tsx",
+        "src/test/pr-full-file-view.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3187,7 +3207,11 @@
         "scripts/browser-extension.test.mjs",
         "src/test/browser-integration-settings.test.tsx",
         "src/test/browser-mr-handoff.test.tsx",
-        "test/e2e/browser-handoff-browser/check.mjs"
+        "test/e2e/browser-handoff-browser/check.mjs",
+        "src/test/browser-extension-contract.test.ts",
+        "src-tauri/src/browser_integration.rs",
+        "src-tauri/src/forge/gitlab_work.rs",
+        "scripts/e2e-backend-contract.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3704,7 +3728,8 @@
       "candidate_evidence": [
         "src/test/diagnostics-section.test.tsx",
         "src/test/analytics-privacy.test.tsx",
-        "scripts/e2e-native-diagnostics-privacy.mjs"
+        "scripts/e2e-native-diagnostics-privacy.mjs",
+        "test/e2e/security-privacy-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [

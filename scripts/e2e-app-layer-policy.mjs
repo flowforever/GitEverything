@@ -106,6 +106,23 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
   ),
 });
 export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
+  // Actual settings loader/heal and serialized mutation/rollback over a synthetic
+  // native disk boundary; last-checkout sibling records survive read failures.
+  // Physical config upgrade/on-disk migration is a separate native gate.
+  "GE-APP-002": Object.freeze([
+    ...titles("src/test/profile-settings-contract.test.ts", [
+      "heals missing preferences and malformed optional list entries without rewriting the legacy settings or altering exact saved repositories",
+      "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread",
+      "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records",
+      "bootstraps a provably absent settings file without discarding the existing in-memory snapshot or other saved keys",
+    ]),
+    ...titles("src/test/last-checkout-store.test.ts", [
+      "skips malformed entries without blanking the rest",
+      "leaves the snapshot alone when the save fails",
+      "keeps an existing record's mainPath when the list read fails",
+      "resolves through a failed re-read, keeping the snapshot, and recovers",
+    ]),
+  ]),
   // Contract layer owns layout preference roundtrip, width bounds/lifetime,
   // accessible zoom action and display clamp, native request and mirror/cache
   // persistence/rollback. Actual pointer drag, visual geometry and native
@@ -225,6 +242,48 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
   ]),
   // Localization and Help behavior/guide contents. Visual text clipping
   // and actual zoomed Help layout remain renderer proof, not this layer.
+  // Real shared loading shapes, MR error/retry/late response, Repo empty/error,
+  // My Work refresh isolation and full-file preparation at synthetic I/O.
+  // Pixel geometry and compositor are still independent renderer gates.
+  "GE-APP-009": Object.freeze([
+    ...titles("src/test/workspace-loading.test.tsx", [
+      "uses the requested conversation shape with no fake data or write controls",
+      "uses the requested commits shape with no fake data or write controls",
+      "uses the requested files shape with no fake data or write controls",
+      "uses the requested review shape with no fake data or write controls",
+      "does not allocate a second rail when the saved file sidebar is collapsed",
+    ]),
+    ...titles("src/test/diff-pane-fallback.test.tsx", [
+      "GitDiffView keeps its blank fallback (its hosts draw their own headers)",
+    ]),
+    ...titles("src/test/attachment-pr-view.test.tsx", [
+      "keeps the compact title controls in place while the MR is loading",
+      "shows a first-load MR error as retryable and replaces it with the exact pending frame before a successful response",
+      "never paints a slow superseded MR response over the newer exact selected MR after its content is visible",
+      "discloses unknown reviewer and approval reads and never treats unknown pipeline as success or known empty",
+    ]),
+    ...titles("src/test/repo-list-worktrees.test.tsx", [
+      "shows loading until the local read answers",
+      "shows a local-read failure and offers Retry",
+      "explains an empty worktree list without guessing a main checkout",
+    ]),
+    ...titles("src/test/repo-lens-state.test.tsx", [
+      "answers on a new observer over stale cached reads, before they settle",
+      "has not answered while a lens input has nothing cached",
+    ]),
+    ...titles("src/test/mywork-background.test.tsx", [
+      "automatically refreshes stale visible My Work on focus without replacing the filter or old rows",
+      "does not let a failed background category blank the selected list",
+      "keeps work actions in the filter toolbar and discloses partial results there",
+    ]),
+    ...titles("src/test/mywork-github-pagination.test.tsx", [
+      "does not restore a late page if the selection switches away and back",
+    ]),
+    ...titles("src/test/pr-full-file-loading.test.tsx", [
+      "shows native pair loading explicitly with one filename until both versions arrive",
+      "shows MR head preparation explicitly before requesting the native pair",
+    ]),
+  ]),
   "GE-APP-010": Object.freeze([
     ...titles("src/test/app-language.test.tsx", [
       "changes the mounted UI and lang only once the store commits",

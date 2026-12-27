@@ -14,6 +14,23 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 
 const params = new URLSearchParams(location.search);
+// Test-only wall clock input. The production component still calculates the
+// range from the unchanged actual form values and handles the actual button
+// clicks. No React state or transport response is overwritten.
+if (params.has("reject")) {
+  const realNow = Date.now.bind(Date);
+  let offset = 0;
+  Date.now = () => realNow() + offset;
+  Object.defineProperty(globalThis, "fixtureDiagnosticClock", {
+    value: (days: number) => {
+      if (![0, 31, -1].includes(days))
+        throw new Error("Unexpected synthetic diagnostic clock offset");
+      offset = days * 86400000;
+      return offset;
+    },
+  });
+}
+
 const settings = {
   ...structuredClone(DEFAULT_SETTINGS),
   uiLanguage: "en" as const,

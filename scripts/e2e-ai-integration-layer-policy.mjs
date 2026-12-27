@@ -416,6 +416,46 @@ export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
       ],
     ].map((row) => Object.freeze(row)),
   ),
+  "GE-INT-002": Object.freeze(
+    [
+      [
+        "src/test/browser-integration-settings.test.tsx",
+        "guides automatic connection and preserves manual host disable",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "does not interrupt a modal for foreground requests",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "defers connection until the user selects a background tab",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "adds one verified background tab without changing active view",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "records failed lookups without opening any tab",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "activates the verified exact MR in foreground and refuses a late lookup after navigation",
+      ],
+      [
+        "src/test/browser-mr-handoff.test.tsx",
+        "keeps identical MR numbers on different host and project identities separate",
+      ],
+      [
+        "src/test/browser-extension-contract.test.ts",
+        "uses shipped chrome extension startup and revocation boundary with canonical URL only",
+      ],
+      [
+        "src/test/browser-extension-contract.test.ts",
+        "uses shipped edge extension startup and revocation boundary with canonical URL only",
+      ],
+    ].map((row) => Object.freeze(row)),
+  ),
 });
 
 export function verifyAiIntegrationContractCase(report, platform, id) {

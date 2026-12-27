@@ -139,6 +139,20 @@ const cases = [
     patch: `diff --git a/vector.svg b/vector.svg\n--- a/vector.svg\n+++ b/vector.svg\n@@ -1 +1 @@\n-${oldSvg}\n+${newSvg}\n`,
   },
 ];
+const sourceOnly: Record<string, string> = {
+  "context/deep/exact.ts":
+    "export const exact = 72;\n\nexport const tail = 91;",
+  "context/unrelated/other.ts": "export const wrong = 999;",
+  "encoding/invalid.txt": "fixture-invalid-utf8",
+  "encoding/nul.txt": "fixture-nul",
+  "encoding/unknown.zqx":
+    "<script>not an executable document</script>\nkept as text",
+  "encoding/huge.txt": "fixture-too-large-text",
+  "encoding/large.txt": Array.from(
+    { length: 12000 },
+    (_, i) => `line-${i + 1} immutable preview`,
+  ).join("\n"),
+};
 const files = cases.map(({ path, additions, deletions }) => ({
   path,
   additions,
@@ -251,6 +265,24 @@ mockIPC(
   { shouldMockEvents: true },
 );
 const bytes = (text: string) => {
+  if (text === "fixture-invalid-utf8" || text === "fixture-nul")
+    return {
+      base64: btoa(
+        text === "fixture-invalid-utf8"
+          ? String.fromCharCode(255, 254, 65)
+          : "A\0B",
+      ),
+      size: 3,
+      mime: null,
+      tooLarge: false,
+    };
+  if (text === "fixture-too-large-text")
+    return {
+      base64: null,
+      size: 100 * 1024 * 1024,
+      mime: null,
+      tooLarge: true,
+    };
   if (text === "fixture-too-large")
     return {
       base64: null,
@@ -324,9 +356,12 @@ installTransport({
     if (command === "git_pr_snapshot_files") {
       exactMr();
       expect(args?.headSha === headA, "wrong files head");
-      return cases
-        .filter((f) => f.after !== null || f.path === "opaque.dat")
-        .map((f) => ({ path: f.path, undecodable: false })) as T;
+      return [
+        ...cases
+          .filter((f) => f.after !== null || f.path === "opaque.dat")
+          .map((f) => f.path),
+        ...Object.keys(sourceOnly),
+      ].map((path) => ({ path, undecodable: false })) as T;
     }
     if (command === "git_pr_snapshot_file") {
       expect(
@@ -335,6 +370,8 @@ installTransport({
           args?.headSha === headA,
         "wrong file snapshot identity",
       );
+      if (Object.hasOwn(sourceOnly, String(args?.filePath)))
+        return bytes(sourceOnly[String(args?.filePath)]) as T;
       const f = cases.find((f) => f.path === args?.filePath);
       if (!f) return violation("unknown snapshot path");
       return (f.after === null ? null : bytes(f.after)) as T;
