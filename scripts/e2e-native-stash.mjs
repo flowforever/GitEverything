@@ -144,8 +144,28 @@ export async function testNativeStash({
     );
   const waitTitle = (title) =>
     until(() => hasTitle(title), "actual confirmation " + title);
-  const awaitClosed = (title) =>
-    until(async () => !(await hasTitle(title)), "closed " + title);
+  const awaitClosed = async (title) => {
+    // data-open can disappear before a closing portal/focus restoration ends.
+    // Treat cancellation and the next user operation as separate, settled
+    // interactions. The next click still uses the real guarded WebDriver path.
+    let since = 0;
+    await until(
+      async () => {
+        const closed =
+          await dom(`return ![...document.querySelectorAll('[data-slot="dialog-content"]')].some(d =>
+        d.querySelector('[data-slot="dialog-title"]')?.textContent.trim() === ${JSON.stringify(title)} &&
+        d.getClientRects().length > 0 && getComputedStyle(d).visibility !== 'hidden')`);
+        if (!closed) {
+          since = 0;
+          return false;
+        }
+        since ||= Date.now();
+        return Date.now() - since >= 200;
+      },
+      "settled closed " + title,
+      30000,
+    );
+  };
   const row = '[data-row="unstaged:e2e-file.txt"]';
   const awaitDirtyRow = () =>
     until(
@@ -278,9 +298,39 @@ export async function testNativeStash({
     await openBranchAction("Discard all changes…");
     await waitTitle(title);
     dirty();
+    // Independently observe the actual UI feedback and Git outcome. No
+    // automatic action retry or refresh after confirmation; keep any error
+    // toast, exact status and focus as diagnostic evidence on failure.
+    const observations = [];
+    const observe = async (phase) => {
+      const status = git("status", "--porcelain");
+      const ui = await dom(`return {
+        openTitles:[...document.querySelectorAll('[data-slot="dialog-content"][data-open] [data-slot="dialog-title"]')].map(n=>n.textContent.trim()),
+        notifications:[...document.querySelectorAll('[data-sonner-toast]')].map(n=>({type:n.getAttribute('data-type'),text:n.textContent.trim()})),
+        focus:document.activeElement?.textContent?.trim().slice(0,120),
+        documentFocused:document.hasFocus(),
+        dirtyRow:!!document.querySelector(${JSON.stringify(row)})
+      }`);
+      const state = { phase, status, ui };
+      if (
+        !observations.length ||
+        JSON.stringify(observations.at(-1).state) !== JSON.stringify(state)
+      ) {
+        observations.push({ at: new Date().toISOString(), state });
+        writeFileSync(
+          path.join(
+            out,
+            `native-discard-${withCancel ? "cancel-then-confirm" : "confirm"}-observations.json`,
+          ),
+          JSON.stringify(observations, null, 2) + "\n",
+        );
+      }
+      return status === "";
+    };
+    await observe("before-confirm");
     await confirmIn(title, "Discard all");
     await until(
-      () => git("status", "--porcelain") === "",
+      () => observe("after-confirm"),
       "actual tracked Discard clean",
       60000,
     );
