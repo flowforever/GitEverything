@@ -28,7 +28,13 @@
         "src/test/welcome-layout.test.tsx",
         "src/test/work-document-tabs.test.tsx",
         "test/e2e/profile-startup-browser/check.mjs",
-        "scripts/e2e-native-profile-restart.mjs"
+        "scripts/e2e-native-profile-restart.mjs",
+        "src/test/app-update-removal.test.tsx",
+        "src/test/open-clone-contract.test.tsx",
+        "src/test/repository-document-tabs.test.tsx",
+        "src/test/settings-written-publish.test.ts",
+        "src/test/last-checkout-store.test.ts",
+        "src/test/reopen-redirect.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1709,7 +1715,9 @@
         "src/test/pr-review-panel-post.test.tsx",
         "src/test/review-history-post.test.tsx",
         "src/test/attachment-pr-feed-quote.test.tsx",
-        "test/apple-review-browser/mr-actions/check.mjs"
+        "test/apple-review-browser/mr-actions/check.mjs",
+        "src/test/ai-review-draft-submit.test.tsx",
+        "src/test/mr-comment-actions-contract.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2002,7 +2010,9 @@
         "src/test/create-local-issue-drafts.test.tsx",
         "src/test/issue-picker-status.test.tsx",
         "src/test/pr-list-state-tabs.test.tsx",
-        "test/apple-review-browser/repo-forge/check.mjs"
+        "test/apple-review-browser/repo-forge/check.mjs",
+        "src/test/create-pr-preset.test.tsx",
+        "src/test/attachment-issue-create.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2325,7 +2335,8 @@
         "src/test/rendered-text-caret.test.tsx",
         "src/test/source-caret.test.tsx",
         "scripts/e2e-native-diff.mjs",
-        "scripts/e2e-native-desktop-diff.mjs"
+        "scripts/e2e-native-desktop-diff.mjs",
+        "src/test/split-text-selection.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2825,6 +2836,9 @@
       "candidate_evidence": [
         "src/test/pr-diff-context.test.tsx",
         "src/test/pr-diff-context-warmup.test.tsx",
+        "src/test/mr-chat.test.tsx",
+        "src/test/mr-chat-payload.test.ts",
+        "src/test/mr-chat-permissions-context.test.ts",
         "test/apple-review-browser/chat-journey-check.mjs"
       ],
       "verified_results": [],
@@ -3497,7 +3511,11 @@
         "src/test/watch-pr-heads.test.tsx",
         "src/test/agent-session-resume.test.ts",
         "src/test/preview-update.test.tsx",
-        "test/e2e/updater-wake-browser/check.mjs"
+        "test/e2e/updater-wake-browser/check.mjs",
+        "src/test/compare-remote-panel.test.tsx",
+        "src/test/mywork-background.test.tsx",
+        "src/test/mr-chat-persistence.test.ts",
+        "src/test/mr-chat-recovery.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3682,7 +3700,13 @@
         "src/test/repo-window-store-handoff.test.ts",
         "src/test/last-checkout-store.test.ts",
         "src/test/release-history.test.ts",
-        "test/e2e/profile-relocate-browser/check.mjs"
+        "test/e2e/profile-relocate-browser/check.mjs",
+        "src/test/repo-profile-migration-contract.test.ts",
+        "src/test/profile-settings-contract.test.ts",
+        "src/test/settings-written-publish.test.ts",
+        "src/test/mr-chat-persistence.test.ts",
+        "src/test/review-window-handoff.test.ts",
+        "src/test/deleted-branches-relocate.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -3926,6 +3950,9 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
+        "src/test/hosted-image-api.test.ts",
+        "src/test/markdown-hosted-images.test.tsx",
+        "src/test/mr-chat-file-links.test.tsx",
         "src/test/ai-automation-refusal.test.ts",
         "src/test/analytics-privacy.test.tsx",
         "src/test/agent-session-permissions.test.ts",

@@ -41,6 +41,7 @@ const settings = {
   theme: "light" as const,
   autoCheckUpdates: false,
   autoFetch: false,
+  createPrsAsDraft: false,
   hideAi: true,
   analyticsEnabled: false,
   seenAnalyticsNotice: true,
@@ -124,7 +125,12 @@ const mrReads = conversationReads({
   reviewCenter: true,
 });
 const forge = mrReads.get("forge_status") as ForgeStatus;
-forge.implemented = { ...forge.implemented, issues: true, issueCreate: true };
+forge.implemented = {
+  ...forge.implemented,
+  issues: true,
+  issueCreate: true,
+  mrCreate: true,
+};
 const detailsFor = (n: number): IssueDetails => {
   const row = issues.find((i) => i.number === n);
   if (!row) return refuse("unknown issue " + n);
@@ -203,6 +209,7 @@ mockIPC(
 );
 const backing = getTransport();
 let newIssueCreated = false;
+let newMrCreated = false;
 installTransport({
   async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     record(command, args);
@@ -212,6 +219,10 @@ installTransport({
       if (args?.repoPath !== repo || args?.lens !== "origin")
         return refuse("wrong Forge scope " + command);
     };
+    if (command === "path_is_dir") {
+      if (args?.path !== repo) return refuse("unknown path check");
+      return true as T;
+    }
     if (command === "validate_repo") {
       if (args?.path !== repo) return refuse("wrong repository validation");
       return { root: repo, name: "orbit-ui" } as T;
@@ -273,7 +284,10 @@ installTransport({
       scoped();
       if (
         !["open", "closed"].includes(String(args?.state)) ||
-        ![100, 200].includes(Number(args?.limit))
+        !(
+          [100, 200].includes(Number(args?.limit)) ||
+          (args?.state === "open" && args?.limit === 50)
+        )
       )
         return refuse("bad issue list args");
       return issues
@@ -305,6 +319,89 @@ installTransport({
       });
       return { number: 1200, url: issueUrl(1200) } as T;
     }
+    if (command === "git_status") {
+      const data = structuredClone(mrReads.get(command)) as {
+        branch: Record<string, unknown>;
+        entries: unknown[];
+      };
+      return {
+        ...data,
+        branch: {
+          ...data.branch,
+          name: "feat/nav",
+          upstream: "origin/feat/nav",
+          upstreamBranch: "feat/nav",
+          pushBranch: "feat/nav",
+        },
+      } as T;
+    }
+    if (command === "git_branches")
+      return ["feat/nav", "master"].map((name, i) => ({
+        name,
+        isCurrent: i === 0,
+        archived: false,
+        lastCommitDate: date,
+        upstream: "origin/" + name,
+        upstreamAhead: 0,
+        upstreamBehind: 0,
+        upstreamGone: false,
+        upstreamRemote: "origin",
+        upstreamRemoteRef: "refs/remotes/origin/" + name,
+        keepLocal: false,
+        upstreamIsRemoteDefault: name === "master",
+      })) as T;
+    if (command === "git_branch_ahead") {
+      if (
+        args?.base !== "refs/heads/master" ||
+        args?.compare !== "refs/heads/feat/nav"
+      )
+        return refuse("unexpected MR compare refs");
+      return [
+        {
+          hash: headSha,
+          subject: "Fixture change",
+          author: "maya",
+          authorEmail: "maya@example.test",
+          date,
+          tags: [],
+          parents: [],
+          isMerge: false,
+        },
+      ] as T;
+    }
+    if (command === "forge_prs_for_branch") {
+      scoped();
+      if (args?.head !== "feat/nav") return [] as T;
+      return newMrCreated
+        ? ([mrs.find((m) => m.number === 1300)] as T)
+        : ([] as T);
+    }
+    if (command === "forge_pr_create") {
+      scoped();
+      if (
+        newMrCreated ||
+        args?.base !== "master" ||
+        args?.head !== "feat/nav" ||
+        args?.title !== "Synthetic confirmed MR" ||
+        args?.body !== "Exact synthetic MR body" ||
+        args?.draft !== false ||
+        args?.reviewers !== null ||
+        args?.labels !== null ||
+        args?.assignees !== null ||
+        args?.attachments !== null
+      )
+        return refuse("unexpected MR create payload " + JSON.stringify(args));
+      newMrCreated = true;
+      mrs.unshift({
+        ...mrs[0],
+        number: 1300,
+        title: String(args.title),
+        url: mrUrl(1300),
+        baseRefName: "master",
+        headRefName: "feat/nav",
+      });
+      return { number: 1300, url: mrUrl(1300) } as T;
+    }
     if (command === "forge_pr_view") {
       scoped();
       const row = mrs.find((r) => r.number === Number(args?.number));
@@ -314,7 +411,10 @@ installTransport({
         number: row.number,
         title: row.title,
         url: row.url,
-        body: `Immutable synthetic details for !${row.number}`,
+        body:
+          row.number === 1300
+            ? "Exact synthetic MR body"
+            : `Immutable synthetic details for !${row.number}`,
         state: row.state,
         headRefName: row.headRefName,
       } as T;

@@ -13,6 +13,7 @@ import {
 
 test("only completed work Case layers get fixed policies, missing prerequisites fail closed", () => {
   assert.deepEqual(Object.keys(WORK_RENDERER_POLICIES), [
+    "GE-MR-010",
     "GE-MR-007",
     "GE-MR-008",
     "GE-MR-004",
@@ -25,6 +26,8 @@ test("only completed work Case layers get fixed policies, missing prerequisites 
     "GE-MR-002",
   ]);
   assert.deepEqual(Object.keys(WORK_CONTRACT_POLICIES), [
+    "GE-MR-010",
+    "GE-MR-003",
     "GE-MR-007",
     "GE-MR-008",
     "GE-MR-004",
@@ -112,7 +115,7 @@ test("full contract lists reject missing named tests, duplicate, failed, incompl
     }
   }
   assert.throws(() => verifyWorkContractCase({}, "linux", "GE-MR-002"));
-  assert.throws(() => verifyWorkContractCase({}, "linux", "GE-MR-003"));
+  assert.ok(!Object.hasOwn(WORK_CONTRACT_POLICIES, "GE-MR-005"));
   assert.ok(
     !Object.hasOwn(WORK_RENDERER_POLICIES, "GE-MR-005"),
     "manual refresh cannot establish automatic new-head detection",

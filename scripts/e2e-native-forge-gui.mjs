@@ -22,8 +22,26 @@ export const FORGE_GUI_DOM = Object.freeze({
   horizontalLayout: 'button.work-layout-toggle[data-layout="horizontal"]',
   present: 'return arguments[0].every(selector => Boolean(document.querySelector(selector)));',
   value: 'return document.querySelector(arguments[0])?.value === arguments[1];',
+  authoredXPath: '//div[@role="group" and @aria-label="Personal merge request scope"]/button[normalize-space(.)="My MRs"]',
+  authoredTarget: `const groups=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));
+    if(groups.length!==1)return {count:groups.length};
+    const group=groups[0],buttons=[...group.querySelectorAll("button")].filter(n=>n.getClientRects().length>0),
+      matches=buttons.filter(n=>n.textContent.trim()==="My MRs");
+    if(matches.length!==1)return {count:groups.length,matches:matches.length};
+    const target=matches[0],r=target.getBoundingClientRect(),style=getComputedStyle(target);
+    const x=Math.floor((Math.max(0,r.left)+Math.min(innerWidth,r.right))/2),y=Math.floor((Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2);
+    const hit=document.elementFromPoint(x,y);
+    return {count:1,matches:1,focused:document.hasFocus(),ready:r.width>0&&r.height>0&&x>=0&&x<innerWidth&&y>=0&&y<innerHeight&&style.visibility==="visible"&&style.pointerEvents!=="none"&&!target.disabled&&target.getAttribute("aria-disabled")!=="true"&&!!hit&&target.contains(hit),rect:[r.left,r.top,r.width,r.height],hit:hit?.textContent?.trim().slice(0,100),pressed:buttons.filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.textContent.trim())};`,
+  observeAuthoredClick: `const groups=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]"));if(groups.length!==1||window.__geForgeAuthoredClick)return false;const buttons=[...groups[0].querySelectorAll("button")].filter(n=>n.getClientRects().length>0&&n.textContent.trim()==="My MRs");if(buttons.length!==1)return false;const target=buttons[0],nonce=arguments[1],events=[];const listener=e=>{if(events.length<20)events.push({type:e.type,trusted:e.isTrusted,onExactTarget:e.composedPath().includes(target),label:target.textContent.trim(),x:e.clientX,y:e.clientY});};window.__geForgeAuthoredClick={nonce,events,listener};for(const type of ["pointerdown","pointerup","mousedown","mouseup","click"])document.addEventListener(type,listener,{capture:true,passive:true});return true;`,
+  authoredClickEvidence: `const p=window.__geForgeAuthoredClick;if(p?.nonce!==arguments[0])return null;if(arguments[1]){for(const type of ["pointerdown","pointerup","mousedown","mouseup","click"])document.removeEventListener(type,p.listener,true);delete window.__geForgeAuthoredClick;}return p.events;`,
 });
 
+export function validAuthoredTarget(state, selected=false) {
+ return state?.count===1&&state.matches===1&&state.focused===true&&state.ready===true&&Array.isArray(state.rect)&&state.rect.length===4&&state.rect.every(Number.isFinite)&&state.rect[2]>0&&state.rect[3]>0&&Array.isArray(state.pressed)&&state.pressed.length===1&&(selected?state.pressed[0]==="My MRs":state.pressed[0]!=="My MRs");
+}
+export function hasTrustedAuthoredClick(events) {
+ return Array.isArray(events)&&events.some(e=>e.type==="click"&&e.trusted===true&&e.onExactTarget===true&&e.label==="My MRs");
+}
 export function expectedAuthoredUrls(provider='all'){
  const hosts=provider==='github'?[GH]:provider==='gitlab'?[GL]:[GH,GL];
  assert.ok(['all','github','gitlab'].includes(provider));
@@ -150,8 +168,38 @@ async function main(){
   }
   // Exact user-visible "My MRs" authored scope; enough matching rows in both
   // native provider responses to disambiguate equal IID and repository name.
-  await click('xpath','//button[normalize-space(.)="My MRs"]');
-  await until(()=>dom('return Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim()==="My MRs"&&b.getAttribute("aria-pressed")==="true")'),'authored scope active');
+  // Twelfth raw artifact 17960585091 showed the old unscoped click returned
+  // but All my work stayed selected. The layout switch mounts this section
+  // asynchronously; mere DOM existence does not prove a real hit target.
+  const scopeSnapshot=()=>dom(FORGE_GUI_DOM.authoredTarget,[FORGE_GUI_DOM.personalScope]);
+  const nonce=String(Date.now())+"-authored";
+  const scopeObservations=[];
+  let previous=null, before=null, installed=false;
+  try {
+    before=await until(async()=>{
+      const current=await scopeSnapshot();
+      if(!scopeObservations.length||JSON.stringify(scopeObservations.at(-1))!==JSON.stringify(current))scopeObservations.push(current);
+      if(!validAuthoredTarget(current)){previous=null;return false;}
+      const same=previous!==null&&JSON.stringify(previous)===JSON.stringify(current);
+      previous=current;
+      return same?current:false;
+    },"stable visible exact native My MRs hit target after layout switch");
+    installed=await dom(FORGE_GUI_DOM.observeAuthoredClick,[FORGE_GUI_DOM.personalScope,nonce]);
+    assert.equal(installed,true,"passive native click observer not installed");
+    assert.deepEqual(await scopeSnapshot(),before,"exact authored scope target changed before click");
+    // Only one user click, scoped to the exact real visible overview group.
+    // Never retry a potentially dispatched action or set DOM/application state.
+    await click('xpath',FORGE_GUI_DOM.authoredXPath);
+    await until(async()=>{
+      const events=await dom(FORGE_GUI_DOM.authoredClickEvidence,[nonce,false]);
+      return hasTrustedAuthoredClick(events);
+    },"trusted native click delivered to exact My MRs button",15000);
+    await until(async()=>validAuthoredTarget(await scopeSnapshot(),true),"authored scope active");
+  } finally {
+    const after=await scopeSnapshot().catch(()=>null);
+    const events=installed?await dom(FORGE_GUI_DOM.authoredClickEvidence,[nonce,true]).catch(()=>null):null;
+    writeFileSync(path.join(out,"forge-gui-authored-scope-observation.json"),JSON.stringify({before,after,scopeObservations,events},null,2)+"\n",{flag:"wx",mode:0o600});
+  }
   const setQuery=async(text)=>{
     await click('css selector',FORGE_GUI_DOM.filter);
     actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',text);

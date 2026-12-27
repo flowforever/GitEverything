@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -10,7 +11,10 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { desktopRightClick } from "./e2e-native-desktop-git.mjs";
+import {
+  desktopRightClick,
+  validWindowsContextKeyProof,
+} from "./e2e-native-desktop-git.mjs";
 import {
   fileName,
   primaryGitFixture,
@@ -148,4 +152,61 @@ test("real WebDriver context gesture uses exact element origin and right mouse d
   assert.throws(() => desktopRightClick(""));
   assert.throws(() => desktopRightClick({ x: 1, y: 2 }));
   assert.throws(() => desktopRightClick("x".repeat(1025)));
+});
+
+test("Windows native key proof requires trusted exact keydown and resulting exact context menu", () => {
+  const selector = '[data-row="unstaged:e2e-file.txt"]';
+  const event = { trusted: true, onExactRow: true, selector, button: 0 },
+    key = {
+      trusted: true,
+      onExactRow: true,
+      selector,
+      type: "keydown",
+      key: "ContextMenu",
+    };
+  assert.equal(validWindowsContextKeyProof(event, [key], selector), true);
+  assert.equal(
+    validWindowsContextKeyProof({ ...event, button: 2 }, [key], selector),
+    true,
+  );
+  for (const bad of [
+    { trusted: false },
+    { onExactRow: false },
+    { selector: "wrong" },
+    { button: 1 },
+  ])
+    assert.equal(
+      validWindowsContextKeyProof({ ...event, ...bad }, [key], selector),
+      false,
+    );
+  for (const bad of [
+    { trusted: false },
+    { onExactRow: false },
+    { selector: "wrong" },
+    { type: "pointerdown" },
+    { key: "Enter" },
+  ])
+    assert.equal(
+      validWindowsContextKeyProof(event, [{ ...key, ...bad }], selector),
+      false,
+    );
+  assert.equal(validWindowsContextKeyProof(event, [], selector), false);
+});
+test("Windows hosted native key helper only sends fixed VK_APPS to exact already-foreground fixture", () => {
+  const source = readFileSync(
+    new URL("./e2e-native-context-key-windows.ps1", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /desktop-stash-complete/);
+  assert.match(source, /Fixture process executable differs/);
+  assert.match(source, /GetForegroundWindow\(\)==hwnd/);
+  assert.match(source, /if\(!ExactForeground\(hwnd,pid\)\)/);
+  assert.match(
+    source,
+    /keybd_event\(0x5D,0,1,UIntPtr.Zero\);\s*keybd_event\(0x5D,0,3,UIntPtr.Zero\);/,
+  );
+  assert.doesNotMatch(
+    source,
+    /SetForegroundWindow|SetFocus|SendKeys|mouse_event/,
+  );
 });

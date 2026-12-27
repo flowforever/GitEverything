@@ -16,7 +16,7 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-picker-clone"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;

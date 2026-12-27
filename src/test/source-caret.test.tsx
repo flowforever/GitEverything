@@ -135,3 +135,30 @@ describe("source caret", () => {
     }
   });
 });
+
+it("preserves CRLF ordinary source and selects Unicode without edit or copy interception", async () => {
+  const code = "abc\r\n😀尾\r\nend\r\n";
+  const { container } = render(
+    <HighlightedCode path="source.txt" content={code} lineNumbers />,
+  );
+  const pre = container.querySelector("pre")!;
+  expect(pre.textContent).toBe(code);
+  pre.focus();
+  fireEvent.keyDown(pre, { key: "ArrowRight" });
+  fireEvent.keyDown(pre, { key: "ArrowDown" });
+  expect(offset(pre)).toBe(code.indexOf("😀"));
+  fireEvent.keyDown(pre, { key: "ArrowRight", shiftKey: true });
+  expect(document.getSelection()?.toString()).toBe("😀");
+  const copy = new Event("copy", { bubbles: true, cancelable: true });
+  pre.dispatchEvent(copy);
+  expect(copy.defaultPrevented).toBe(false);
+  fireEvent.keyDown(pre, { key: "Backspace" });
+  fireEvent.keyDown(pre, { key: "Delete" });
+  fireEvent.keyDown(pre, { key: "x" });
+  fireEvent.paste(pre, { clipboardData: { getData: () => "mutated" } });
+  expect(pre.textContent).toBe(code);
+  expect(pre).not.toHaveAttribute("contenteditable");
+  await userEvent.keyboard(isMac ? "{Meta>}a{/Meta}" : "{Control>}a{/Control}");
+  expect(document.getSelection()?.toString()).toBe(code);
+  document.getSelection()?.removeAllRanges();
+});

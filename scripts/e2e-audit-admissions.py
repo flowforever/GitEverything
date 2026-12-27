@@ -74,6 +74,10 @@ _sec001_spec=importlib.util.spec_from_file_location("e2e_sec_contract_policy",pa
 assert _sec001_spec and _sec001_spec.loader
 _sec001=importlib.util.module_from_spec(_sec001_spec)
 _sec001_spec.loader.exec_module(_sec001)
+_sec002_spec=importlib.util.spec_from_file_location("e2e_sec_contract_policy",pathlib.Path(__file__).with_name("e2e-sec002-contract-policy.py"))
+assert _sec002_spec and _sec002_spec.loader
+_sec002=importlib.util.module_from_spec(_sec002_spec)
+_sec002_spec.loader.exec_module(_sec002)
 
 def package_policy(env):
     return _package_policy.classify(env["caseId"],env["level"],env["platform"])
@@ -87,7 +91,7 @@ _wt_native_spec.loader.exec_module(_wt_native)
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-SEC-001|GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-SEC-001|GE-SEC-002|GE-NAT-001|GE-NAT-002|GE-NAT-003|GE-NAT-006|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-MR-010|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -134,6 +138,7 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MR-010": {"repo-forge": {("GE-MR-010",c,"light") for c in ("repo-mr-state-tabs-pagination-filter-and-open-exact-late-page-document","repo-issue-state-tabs-pagination-filter-and-open-exact-late-page-detail","repo-issue-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail","repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail")}},
     "GE-MR-007": {
         "review": {("GE-MR-007","actual-large-conversation-image-aspect-fit-100-percent-and-return",v) for v in ("vertical/light","compact/dark","horizontal/dark")},
         "mr-metadata": {("GE-MR-007","actual-description-code-link-markdown-copy-collapse-focus-discussion",v) for v in ("light","dark")},
@@ -212,6 +217,38 @@ WORK_RENDERER_POLICY = {
     },
 }
 WORK_CONTRACT_POLICY = {
+    "GE-MR-010": {
+        ("src/test/create-local-issue-drafts.test.tsx", "holds Create with its reason and starts nothing more while its create runs (T19)"),
+        ("src/test/create-local-issue-drafts.test.tsx", "holds the newer draft after the older create settles (T20)"),
+        ("src/test/create-local-issue-drafts.test.tsx", "keeps the newer draft held when the older create fails, and re-arms on its own failure (T21)"),
+        ("src/test/issue-picker-status.test.tsx", "pending reads say Loading…, never No matching issues."),
+        ("src/test/issue-picker-status.test.tsx", "one failed read over rows shows the rows and the partial line"),
+        ("src/test/issue-picker-status.test.tsx", "both reads failed says Couldn't load issues. with no partial line"),
+        ("src/test/issue-picker-status.test.tsx", "reads parked offline say offline, never No matching issues."),
+        ("src/test/pr-list-state-tabs.test.tsx", "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection"),
+        ("src/test/pr-list-state-tabs.test.tsx", "shows target branch and My Works status semantics in Repo Detail"),
+        ("src/test/pr-list-state-tabs.test.tsx", "files local rows per tab and sends unmerged for Closed"),
+        ("src/test/pr-list-state-tabs.test.tsx", "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR"),
+        ("src/test/pr-list-state-tabs.test.tsx", "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue"),
+        ("src/test/create-pr-preset.test.tsx", "cancels an explicitly filled remote PR draft without any create call"),
+        ("src/test/create-pr-preset.test.tsx", "submits the bare base"),
+        ("src/test/create-pr-preset.test.tsx", "marks, comments on, triggers and hands off a PR with a number, as before"),
+        ("src/test/attachment-issue-create.test.tsx", "cancels an explicitly filled Issue draft then creates only upon the confirmed action with exact wire and fresh row"),
+        ("src/test/attachment-issue-create.test.tsx", "starts one create from two submit events in one task (T7b)"),
+    },
+    "GE-MR-003": {
+        ("src/test/pr-review-panel-post.test.tsx", "posts, resets and toasts, then stamps the run's record"),
+        ("src/test/pr-review-panel-post.test.tsx", "stamps nothing and keeps the text when the post is refused"),
+        ("src/test/review-history-post.test.tsx", "asks before posting a timed-out partial; cancel aborts"),
+        ("src/test/review-history-post.test.tsx", "shows a stamped row as posted and asks before posting again"),
+        ("src/test/ai-review-draft-submit.test.tsx", "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement"),
+        ("src/test/ai-review-draft-submit.test.tsx", "refuses an older AI anchor before any Forge call and retains the private draft"),
+        ("src/test/ai-review-draft-submit.test.tsx", "a refused submit preserves exact draft and reports failure rather than success"),
+        ("src/test/attachment-pr-feed-quote.test.tsx", "restores the same reply draft when the inline renderer remounts"),
+        ("src/test/mr-comment-actions-contract.test.tsx", "keeps a normal comment private until explicit submit and observes one exact acknowledged write"),
+        ("src/test/mr-comment-actions-contract.test.tsx", "retains the exact private normal comment after remote refusal"),
+        ("src/test/mr-comment-actions-contract.test.tsx", "cancels a thread reply and an edit privately then posts exact thread and own note IDs once"),
+    },
     "GE-MR-007": {
         ("src/test/conversation-code-highlighting.test.tsx", "colors anchored TSX excerpts without losing markers or escaping"),
         ("src/test/conversation-code-highlighting.test.tsx", "leaves unknown file types as readable plain text"),
@@ -350,6 +387,8 @@ def contract_policy(env):
         return None
     nat007=_nat007.nat007_contract_policy(env)
     if nat007 is not None:return nat007
+    sec002=_sec002.sec002_contract_policy(env)
+    if sec002 is not None:return sec002
     sec001=_sec001.sec001_contract_policy(env)
     if sec001 is not None:return sec001
     git003 = _git003_policy.git003_contract_policy(env)
@@ -530,10 +569,13 @@ TOOLS_BACKEND = {
 }
 
 def backend_tests(env):
-    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-INT-003")
+    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-SEC-002", "GE-INT-003")
     if env["caseId"] == "GE-NAT-007":
         assert env["level"]=="contract"
         return _nat007.NAT007_BACKEND_NAMES
+    if env["caseId"] == "GE-SEC-002":
+        assert env["level"]=="contract"
+        return _sec002.SEC002_BACKEND_NAMES
     if env["caseId"] == "GE-SEC-001":
         assert env["level"]=="contract"
         return _sec001.SEC001_BACKEND_NAMES
@@ -705,13 +747,15 @@ def validate_archive(env, archive):
             summary = json.loads(report)
             assert hashlib.sha256(raw).hexdigest() == summary["reportSha256"]
             actual = json.loads(raw)
-            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001"):
+            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008"):
                 # A failed file can register zero tests while every registered
                 # test passes (observed in the first local shared-cache run).
                 # These new policies require the raw Vitest suite conclusion.
                 assert actual["success"] is True and actual["numFailedTestSuites"] == 0
             if _nat007.nat007_contract_policy(env) is not None:
                 _nat007.verify_raw_assertions(actual)
+            if _sec002.sec002_contract_policy(env) is not None:
+                _sec002.verify_raw_assertions(actual)
             if _sec001.sec001_contract_policy(env) is not None:
                 _sec001.verify_raw_assertions(actual)
             if _git003_policy.git003_contract_policy(env) is not None:
@@ -743,7 +787,7 @@ def validate_watched_backend_api(env, run, job, artifact):
     assert run["status"] == "completed" and run["conclusion"] == "success"
     assert run["path"].split("@")[0] == ".github/workflows/e2e-regression.yml"
     assert 0 < b["attempt"] <= run["run_attempt"]
-    if env["caseId"] in ("GE-NAT-007","GE-SEC-001","GE-INT-003"):
+    if env["caseId"] in ("GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003"):
         assert env["level"]=="contract" and env["platform"]=="linux"
         assert b["attempt"]==env["attempt"]==run["run_attempt"]
     assert job["id"] == b["jobId"] and job["run_id"] == b["runId"] and job["run_attempt"] == b["attempt"]
@@ -840,7 +884,7 @@ def main():
             producer = json.loads(gh(f"contents/{producer_path}?ref={env['testedSourceSha']}"))
             subprocess.run(["git","merge-base","--is-ancestor",env["landedSourceSha"],base],check=True)
             _wt_native.verify_landed_source(env,producer,pathlib.Path.cwd())
-        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"] in ("GE-INT-002","GE-NAT-007","GE-SEC-001","GE-INT-003") and env["level"]=="contract"):
+        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"] in ("GE-INT-002","GE-NAT-007","GE-SEC-001","GE-SEC-002","GE-INT-003") and env["level"]=="contract"):
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
             backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]

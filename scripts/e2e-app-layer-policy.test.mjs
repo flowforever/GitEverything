@@ -63,6 +63,7 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-REP-001",
   ]);
   assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), [
+    "GE-APP-001",
     "GE-APP-002",
     "GE-APP-003",
     "GE-APP-004",
@@ -71,6 +72,8 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-APP-007",
     "GE-APP-009",
     "GE-APP-010",
+    "GE-NAT-003",
+    "GE-NAT-006",
     "GE-REP-001",
   ]);
   for (const id of [

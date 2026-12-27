@@ -10,6 +10,12 @@ POLICIES={
             "real-shell-invalid-failed-empty-requests-no-navigation-or-write-private-diagnostics",
         )
     }},
+    "GE-NAT-002":{"tray-popover":{
+        ("GE-NAT-002","real-tray-active-first-independent-worktree-mr-ranges-persist","light/455x730"),
+        ("GE-NAT-002","real-tray-stale-generation-refusal-reordered-original-index-mr-action","light/455x730"),
+        ("GE-NAT-002","real-tray-worktree-payload-main-listener-opens-exact-changes","light/1440"),
+        ("GE-NAT-002","actual-dark-tray-week-team-exact-route-independent-ranges-remount-and-escape","dark/455x730"),
+    }},
     "GE-NAT-007":{"security-privacy":{
         ("GE-NAT-007",check,theme) for theme in ("light","dark") for check in (
             "diagnostic-range-two-hours-day-custom-exact-invalid-no-read",

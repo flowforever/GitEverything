@@ -431,6 +431,50 @@
         {
           "path": "src/test/welcome-layout.test.tsx",
           "title": "preserves the empty state and leaves the primary actions usable"
+        },
+        {
+          "path": "src/test/app-update-removal.test.tsx",
+          "title": "gates the real App until the offline local Git probe succeeds, retries explicitly, and remounts a fresh profile without duplicate probes or repository rows"
+        },
+        {
+          "path": "src/test/open-clone-contract.test.tsx",
+          "title": "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "opens and reuses a closable tab for each chosen checkout"
+        },
+        {
+          "path": "src/test/repository-document-tabs.test.tsx",
+          "title": "opens a new Repo on Changes, respects explicit destinations and restores an existing tab"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps case-distinct and linked directories on registration and reopen"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "round-trips a worktree landing under its identity"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "records a main landing too"
+        },
+        {
+          "path": "src/test/last-checkout-store.test.ts",
+          "title": "re-reads after a failed first load"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "reopens the remembered worktree from the welcome screen"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "opens main when a different repo now lives at the remembered path"
+        },
+        {
+          "path": "src/test/reopen-redirect.test.tsx",
+          "title": "a newer click retires a redirect still waiting on readiness, which records and re-reads nothing"
         }
       ]
     },
@@ -1539,6 +1583,34 @@
         {
           "path": "src/test/review-history-post.test.tsx",
           "title": "shows a stamped row as posted and asks before posting again"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "refuses an older AI anchor before any Forge call and retains the private draft"
+        },
+        {
+          "path": "src/test/ai-review-draft-submit.test.tsx",
+          "title": "a refused submit preserves exact draft and reports failure rather than success"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "restores the same reply draft when the inline renderer remounts"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "keeps a normal comment private until explicit submit and observes one exact acknowledged write"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "retains the exact private normal comment after remote refusal"
+        },
+        {
+          "path": "src/test/mr-comment-actions-contract.test.tsx",
+          "title": "cancels a thread reply and an edit privately then posts exact thread and own note IDs once"
         }
       ]
     },
@@ -1639,6 +1711,46 @@
         {
           "path": "src/test/issue-picker-status.test.tsx",
           "title": "reads parked offline say offline, never No matching issues."
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "shows target branch and My Works status semantics in Repo Detail"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "files local rows per tab and sends unmerged for Closed"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR"
+        },
+        {
+          "path": "src/test/pr-list-state-tabs.test.tsx",
+          "title": "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "cancels an explicitly filled remote PR draft without any create call"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "submits the bare base"
+        },
+        {
+          "path": "src/test/create-pr-preset.test.tsx",
+          "title": "marks, comments on, triggers and hands off a PR with a number, as before"
+        },
+        {
+          "path": "src/test/attachment-issue-create.test.tsx",
+          "title": "cancels an explicitly filled Issue draft then creates only upon the confirmed action with exact wire and fresh row"
+        },
+        {
+          "path": "src/test/attachment-issue-create.test.tsx",
+          "title": "starts one create from two submit events in one task (T7b)"
         }
       ]
     },
@@ -1963,6 +2075,22 @@
         {
           "path": "src/test/source-caret.test.tsx",
           "title": "places the caret at a glyph hit, moves and selects inside the immutable highlighted source"
+        },
+        {
+          "path": "src/test/source-caret.test.tsx",
+          "title": "preserves CRLF ordinary source and selects Unicode without edit or copy interception"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "moves and selects full Unicode scalars on either read-only split code column"
+        },
+        {
+          "path": "src/test/rendered-text-caret.test.tsx",
+          "title": "keeps Unicode selections and normalized Markdown copy isolated to both immutable columns"
+        },
+        {
+          "path": "src/test/split-text-selection.test.ts",
+          "title": "copies exact Unicode scalars and CRLF normalized rows on both split code sides in wrapped and separate tables"
         }
       ]
     },
@@ -2451,6 +2579,102 @@
         {
           "path": "src/test/pr-diff-context-warmup.test.tsx",
           "title": "keeps a late earlier selection out of the next selected file"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "uses host, full nested project, and IID from the canonical URL"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "does not automatically include MR descriptions, changed-file listings or source content"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends active view and focused old-side line without code, then drops file context on Conversation"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "sends both painted file versions on every turn without source bytes or MR payload"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps the draft when current-file versions cannot be loaded"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "proves an old-side selection against its pinned line and rejects stale head or mismatched displayed text"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps a pending file read out of the next MR after navigation"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "preserves a failed lookup's draft until an explicit retry and send"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "selects a Codex skill without sending and resolves it on the next Enter"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "uses the active harness's command catalogue without showing Codex-only skills"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "isolates late installed Skill catalogs for equal MR numbers across hosts and checkouts"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "keeps late tracked file suggestions in the original checkout and sends a mention without attaching bytes"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "completes only suggestible tracked paths, leaving later draft text alone"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds a complete cold invocation /clarify-review chosen file until lookup is ready"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "holds a complete cold invocation Use $code-audit on this diff until lookup is ready"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects an explicit code attachment when either rename path is excluded"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects an attached new version when its verified rename source is excluded"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "checks both filename headers before sending an explicit patch attachment"
+        },
+        {
+          "path": "src/test/mr-chat-payload.test.ts",
+          "title": "rejects file metadata for a different displayed MR head"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "includes an exact commit only in the Commits section"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "omits focus and file mode if the verified file was excluded"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "sends only the MR link and the opened file's two snapshots on a new session"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "does not invent a before version for an unchanged source preview"
+        },
+        {
+          "path": "src/test/mr-chat-permissions-context.test.ts",
+          "title": "includes code only when explicitly attached"
         }
       ]
     },
@@ -3191,6 +3415,50 @@
         {
           "path": "src/test/last-checkout-store.test.ts",
           "title": "skips a write when another instance recorded a newer landing"
+        },
+        {
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "title": "migrates exact registered repository identity and Review records while preserving newer collisions Watch preferences and saved MR session"
+        },
+        {
+          "path": "src/test/repo-profile-migration-contract.test.ts",
+          "title": "preserves unreadable and failed-save store snapshots while migrating healthy sibling stores without an unlocked or duplicate migration write"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread"
+        },
+        {
+          "path": "src/test/profile-settings-contract.test.ts",
+          "title": "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records"
+        },
+        {
+          "path": "src/test/settings-written-publish.test.ts",
+          "title": "keeps watched merge requests saved after a bulk settings snapshot was taken"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "merges another window's sessions when saving a completed current chat"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "preserves a newer transcript from another window when an unrelated local chat changes"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "refuses to write over a top-level format it cannot read"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/deleted-branches-relocate.test.ts",
+          "title": "lists and folds the record a relocate left under the raw path when the identity failed"
         }
       ]
     },
@@ -3406,7 +3674,43 @@
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
+          "title": "diagnostic backend failure stays private and retry shares only explicit exact preview with save cancellation"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "does not record in browser mode and exposes only a fixed event code on desktop"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
           "title": "records only allowlisted navigation stages and bounded counters"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records bounded aggregate image loading stages without attachment URLs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted Markdown preview outcomes"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "leaves an allowlisted URL on the webview and reads nothing"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "routes a tenant's URL under that tenant's source"
+        },
+        {
+          "path": "src/test/markdown-hosted-images.test.tsx",
+          "title": "a read withdrawn by a text change or unmount writes nothing and caches nothing"
+        },
+        {
+          "path": "src/test/hosted-image-api.test.ts",
+          "title": "a signal aborted at call time rejects with its reason and invokes nothing"
+        },
+        {
+          "path": "src/test/mr-chat-file-links.test.tsx",
+          "title": "does not make a sanitized scheme link executable"
         }
       ]
     },
@@ -3451,6 +3755,62 @@
         {
           "path": "src/test/preview-update.test.tsx",
           "title": "recovers on the next clock poll without focus and keeps the saved success on failure"
+        },
+        {
+          "path": "src/test/preview-update.test.tsx",
+          "title": "coalesces repeated manual checks but reports their result"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "never reads an inherited member as the tip of a head named like an Object.prototype key"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "pins, with no fix to revert: a tips read that rejects after a success fires nothing more"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "a first tips read that rejects fires nothing and reads once per poll"
+        },
+        {
+          "path": "src/test/watch-pr-heads.test.tsx",
+          "title": "pauses hidden-window polling and coalesces simultaneous wake and reconnect into one exact local tip read"
+        },
+        {
+          "path": "src/test/compare-remote-panel.test.tsx",
+          "title": "parks an offline pick and re-fires it once on reconnect"
+        },
+        {
+          "path": "src/test/mywork-background.test.tsx",
+          "title": "automatically refreshes stale visible My Work on focus without replacing the filter or old rows"
+        },
+        {
+          "path": "src/test/agent-session-resume.test.ts",
+          "title": "resumes a specific host thread"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "restores the same MR/native session and marks an interrupted turn idle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "reloads acknowledged follow-ups without reviving the live steering handle"
+        },
+        {
+          "path": "src/test/mr-chat-persistence.test.ts",
+          "title": "merges another window's sessions when saving a completed current chat"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "recovers only once when an invocation rejects with the exact missing-thread error"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "waits for the rejected channel to settle and ignores its late events during recovery"
+        },
+        {
+          "path": "src/test/mr-chat-recovery.test.ts",
+          "title": "rebuilds saved Codex messages without resuming an unrelated last thread when no ID was persisted"
         }
       ]
     },

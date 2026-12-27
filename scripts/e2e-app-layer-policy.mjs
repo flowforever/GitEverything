@@ -158,6 +158,37 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
   ),
 });
 export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
+  // Actual App Git startup gate, bounded local retry, logical fresh runtime
+  // remount, exact picker/recents/reopen and deduplicated checkout UI state.
+  // Actual native process restart/single-instance remains a separate gate.
+  "GE-APP-001": Object.freeze([
+    ...titles("src/test/welcome-layout.test.tsx", [
+      "preserves the empty state and leaves the primary actions usable",
+    ]),
+    ...titles("src/test/app-update-removal.test.tsx", [
+      "gates the real App until the offline local Git probe succeeds, retries explicitly, and remounts a fresh profile without duplicate probes or repository rows",
+    ]),
+    ...titles("src/test/open-clone-contract.test.tsx", [
+      "picker Cancel and invalid folder do not register a checkout; valid retry lands the exact new tab",
+    ]),
+    ...titles("src/test/repository-document-tabs.test.tsx", [
+      "opens and reuses a closable tab for each chosen checkout",
+      "opens a new Repo on Changes, respects explicit destinations and restores an existing tab",
+    ]),
+    ...titles("src/test/settings-written-publish.test.ts", [
+      "keeps case-distinct and linked directories on registration and reopen",
+    ]),
+    ...titles("src/test/last-checkout-store.test.ts", [
+      "round-trips a worktree landing under its identity",
+      "records a main landing too",
+      "re-reads after a failed first load",
+    ]),
+    ...titles("src/test/reopen-redirect.test.tsx", [
+      "reopens the remembered worktree from the welcome screen",
+      "opens main when a different repo now lives at the remembered path",
+      "a newer click retires a redirect still waiting on readiness, which records and re-reads nothing",
+    ]),
+  ]),
   // Actual settings loader/heal and serialized mutation/rollback over a synthetic
   // native disk boundary; last-checkout sibling records survive read failures.
   // Physical config upgrade/on-disk migration is a separate native gate.
@@ -352,6 +383,83 @@ export const APP_LAYER_CONTRACT_POLICIES = Object.freeze({
   ]),
   // Open and Clone component/route contract only. Real Git remote/branch
   // contents and actual OS picker remain independent native proof.
+  // Logical lifecycle contract: simulated wall-clock/focus/reconnect events,
+  // local query coalescing and exact cached data, parked remote reads, persisted
+  // session identity and single bounded recovery with stale channel rejection.
+  // Native sleep/resume, network hardware and OS focus remain separate.
+  "GE-NAT-003": Object.freeze([
+    ...titles("src/test/preview-update.test.tsx", [
+      "uses the saved interval for the background check after wake",
+      "reveals a passive reminder at four hours, handles offline checks, and clears its timer",
+      "checks once on overdue focus after sleep and resets the interval on success",
+      "recovers on the next clock poll without focus and keeps the saved success on failure",
+      "coalesces repeated manual checks but reports their result",
+    ]),
+    ...titles("src/test/watch-pr-heads.test.tsx", [
+      "never reads an inherited member as the tip of a head named like an Object.prototype key",
+      "pins, with no fix to revert: a tips read that rejects after a success fires nothing more",
+      "a first tips read that rejects fires nothing and reads once per poll",
+      "pauses hidden-window polling and coalesces simultaneous wake and reconnect into one exact local tip read",
+    ]),
+    ...titles("src/test/compare-remote-panel.test.tsx", [
+      "parks an offline pick and re-fires it once on reconnect",
+    ]),
+    ...titles("src/test/mywork-background.test.tsx", [
+      "automatically refreshes stale visible My Work on focus without replacing the filter or old rows",
+    ]),
+    ...titles("src/test/agent-session-resume.test.ts", [
+      "resumes a specific host thread",
+    ]),
+    ...titles("src/test/mr-chat-persistence.test.ts", [
+      "restores the same MR/native session and marks an interrupted turn idle",
+      "reloads acknowledged follow-ups without reviving the live steering handle",
+      "merges another window's sessions when saving a completed current chat",
+    ]),
+    ...titles("src/test/mr-chat-recovery.test.ts", [
+      "recovers only once when an invocation rejects with the exact missing-thread error",
+      "waits for the rejected channel to settle and ignores its late events during recovery",
+      "rebuilds saved Codex messages without resuming an unrelated last thread when no ID was persisted",
+    ]),
+  ]),
+  // Supported profile and window-state contract: exact per-store identity
+  // merge and rollback, old unreadable bytes retained, unique healthy migration
+  // writes, Watch preferences and MR chat/draft/tab ownership. Native session
+  // files, automatic orphan recovery, same-process races during relocation and
+  // packaged on-disk migration remain outside this logical test boundary.
+  "GE-NAT-006": Object.freeze([
+    ...titles("src/test/repo-window-store-handoff.test.ts", [
+      "restores the transferred view, but never applies that view to another checkout",
+      "imports draft changes only when the owning checkout accepts the landing",
+      "recovers a local snapshot only for the registered window and checkout",
+    ]),
+    ...titles("src/test/last-checkout-store.test.ts", [
+      "writes in landing order even when an earlier list read settles last",
+      "skips a write when another instance recorded a newer landing",
+    ]),
+    ...titles("src/test/repo-profile-migration-contract.test.ts", [
+      "migrates exact registered repository identity and Review records while preserving newer collisions Watch preferences and saved MR session",
+      "preserves unreadable and failed-save store snapshots while migrating healthy sibling stores without an unlocked or duplicate migration write",
+    ]),
+    ...titles("src/test/profile-settings-contract.test.ts", [
+      "refuses nonempty truncated or unreadable settings before staging any mutation and recovers only after a valid reread",
+      "rolls a failed forced save back to the last valid disk snapshot without publishing a failed alias or clearing sibling records",
+    ]),
+    ...titles("src/test/settings-written-publish.test.ts", [
+      "keeps watched merge requests saved after a bulk settings snapshot was taken",
+    ]),
+    ...titles("src/test/mr-chat-persistence.test.ts", [
+      "merges another window's sessions when saving a completed current chat",
+      "preserves a newer transcript from another window when an unrelated local chat changes",
+      "refuses to write over a top-level format it cannot read",
+    ]),
+    ...titles("src/test/review-window-handoff.test.ts", [
+      "docks the exact selected MR revision and file with its draft and native session",
+      "closing the detached MR returns its private draft and selected session without moving the active sibling",
+    ]),
+    ...titles("src/test/deleted-branches-relocate.test.ts", [
+      "lists and folds the record a relocate left under the raw path when the identity failed",
+    ]),
+  ]),
   "GE-REP-001": Object.freeze([
     ...titles("src/test/repo-list-worktrees.test.tsx", [
       "keeps row order and blocks competing opens while exact navigation is pending",

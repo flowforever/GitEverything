@@ -71,6 +71,24 @@ export const BACKEND_CHECKS = Object.freeze({
     "github::pr::tests::divergence_compare_path_refuses_hostile_refs_in_every_field",
     "github::pr::tests::header_only_sections_keep_hostile_names_quoted"
   ],
+  "GE-SEC-002": [
+    "hosted_image::tests::production_client_does_not_follow_redirects",
+    "hosted_image::tests::credential_is_absent_on_every_redirect_hop",
+    "hosted_image::tests::a_refused_redirect_target_is_never_requested",
+    "hosted_image::tests::fourth_redirect_is_refused_after_exactly_four_requests",
+    "link_preview::tests::ip_is_blocked_covers_every_private_range",
+    "link_preview::tests::validate_url_rejects_non_http_schemes",
+    "link_preview::tests::a_private_network_image_url_is_refused_before_any_request",
+    "forge::http::tests::resolve_url_refuses_absolute_urls_off_the_api_base",
+    "forge::glab::account_hosts_tests::explicit_token_mismatch_or_missing_host_removes_the_whole_family",
+    "forge::glab::account_hosts_tests::explicit_api_token_pins_its_host_independently_of_origin",
+    "forge::session::tests::redact_all_token_prefixes",
+    "forge::session::tests::sanitize_line_redacts_before_truncating",
+    "forge::gitlab_findings::tests::the_leaked_secret_never_reaches_the_wire",
+    "diagnostics::tests::diagnostic_schema_refuses_unstructured_text",
+    "diagnostics::tests::navigation_schema_rejects_paths_raw_errors_and_unknown_codes",
+    "diagnostics::tests::review_workbench_diagnostic_codes_do_not_admit_private_content"
+],
   "GE-INT-003": [
   "pty::tests::resolve_script_relative_path_joins_cwd",
   "pty::tests::resolve_script_absolute_path_ignores_cwd",

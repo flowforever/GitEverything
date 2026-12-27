@@ -16,6 +16,17 @@ const semantic = "GE-DIF-011";
 const reference = "GE-DIF-012";
 const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  // Deterministic renderer wheel samples exercise the production handler,
+  // exact adjacent file and landing, early release, coasting, and reversal.
+  // Native hardware phase and physical trackpad are deliberately separate.
+  "GE-DIF-013": Object.freeze(
+    rows(
+      "review",
+      ["browser-synthetic-wheel-fling-armed-release-and-reverse"],
+      ["vertical/light", "compact/dark", "horizontal/light"],
+      "GE-DIF-013",
+    ),
+  ),
   // The three actual entry points are required, never MR-only evidence.
   "GE-DIF-001": Object.freeze([
     ...rows(

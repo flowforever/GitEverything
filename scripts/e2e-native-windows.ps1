@@ -69,6 +69,10 @@ try {
     node scripts/e2e-native-desktop-cross-worktree-fixtures.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Isolated second fixture seed failed' }
   }
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -eq 'desktop-global-worktrees') {
+    node scripts/e2e-native-desktop-global-worktrees.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated global manager second fixture seed failed' }
+  }
   # Preserve the hosted OS account's special-folder environment; isolated
   # fixture paths are bound by the build config and independently read back.
   if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-picker-clone') {

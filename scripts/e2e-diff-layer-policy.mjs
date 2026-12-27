@@ -8,6 +8,50 @@ import assert from "node:assert/strict";
 
 const gesture = "src/test/pr-file-edge-gesture.test.ts";
 export const DIFF_LAYER_CONTRACT_POLICIES = Object.freeze({
+  // Real read-only caret movement, Unicode scalar selection, exact column copy,
+  // preserved CRLF source, and mutating-input refusal.
+  "GE-DIF-008": [
+    [
+      "src/test/rendered-text-caret.test.tsx",
+      "places an immutable rendered caret on each split code side and keeps vertical movement on that side",
+    ],
+    [
+      "src/test/rendered-text-caret.test.tsx",
+      "uses real rendered text nodes and never makes Markdown editable",
+    ],
+    [
+      "src/test/rendered-text-caret.test.tsx",
+      "copies only the chosen Markdown column across interleaved rows",
+    ],
+    [
+      "src/test/source-caret.test.tsx",
+      "retains a preferred column across shorter lines and respects Unicode pairs",
+    ],
+    [
+      "src/test/source-caret.test.tsx",
+      "selects a complete non-BMP character after vertical movement",
+    ],
+    [
+      "src/test/source-caret.test.tsx",
+      "places the caret at a glyph hit, moves and selects inside the immutable highlighted source",
+    ],
+    [
+      "src/test/source-caret.test.tsx",
+      "preserves CRLF ordinary source and selects Unicode without edit or copy interception",
+    ],
+    [
+      "src/test/rendered-text-caret.test.tsx",
+      "moves and selects full Unicode scalars on either read-only split code column",
+    ],
+    [
+      "src/test/rendered-text-caret.test.tsx",
+      "keeps Unicode selections and normalized Markdown copy isolated to both immutable columns",
+    ],
+    [
+      "src/test/split-text-selection.test.ts",
+      "copies exact Unicode scalars and CRLF normalized rows on both split code sides in wrapped and separate tables",
+    ],
+  ],
   "GE-DIF-001": [
     [
       "src/test/diff-file-versions.test.tsx",

@@ -516,6 +516,121 @@ try {
     "repo-issue-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
     "light",
   );
+
+  await mouse(await hitElement(repoTab, "repository tab"));
+  await mouse(
+    await hitElement(
+      `[...document.querySelectorAll('[role="tab"],button')].find(b=>b.textContent.trim()==="Merge Requests"&&b.getBoundingClientRect().width)`,
+      "Merge Requests repo tab",
+    ),
+  );
+  const mrWrites = async () =>
+    (await readTrace()).filter((r) => r.command === "forge_pr_create");
+  const openMrCreate = async () => {
+    await click("New");
+    await mouse(
+      await hitElement(
+        `[...document.querySelectorAll('[role="menuitem"]')].find(e=>e.textContent.trim()==="Merge request on GitLab…")`,
+        "new remote merge request",
+      ),
+    );
+    await until(
+      () =>
+        evaluate(
+          `!!document.querySelector('[role="dialog"] input[placeholder="Summarize the change"]')`,
+        ),
+      "create MR dialog",
+    );
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[role="dialog"]')?.innerText.includes("1 commit to merge.")`,
+        ),
+      "exact synthetic ahead result",
+    );
+  };
+  const enterMrField = async (selector, value) => {
+    await mouse(
+      await hitElement(
+        `document.querySelector(${JSON.stringify(selector)})`,
+        "MR draft input",
+      ),
+    );
+    await key("keyDown", "a", "KeyA", 65, 2);
+    await key("keyUp", "a", "KeyA", 65, 2);
+    await send("Input.insertText", { text: value });
+  };
+  await openMrCreate();
+  await enterMrField(
+    '[role="dialog"] input[placeholder="Summarize the change"]',
+    "Synthetic not confirmed MR",
+  );
+  assert.equal((await mrWrites()).length, 0);
+  await click("Cancel");
+  assert.equal((await mrWrites()).length, 0);
+  await openMrCreate();
+  await enterMrField(
+    '[role="dialog"] input[placeholder="Summarize the change"]',
+    "Synthetic confirmed MR",
+  );
+  await enterMrField(
+    '[role="dialog"] textarea[placeholder="Describe what changed and why"]',
+    "Exact synthetic MR body",
+  );
+  assert.equal((await mrWrites()).length, 0);
+  await click("Create merge request");
+  await until(
+    async () => (await mrWrites()).length === 1,
+    "only confirmed MR write",
+  );
+  const created = (await mrWrites())[0].args;
+  assert.deepEqual(created, {
+    repoPath: "/synthetic/orbit-ui/.worktrees/nav",
+    base: "master",
+    head: "feat/nav",
+    title: "Synthetic confirmed MR",
+    body: "Exact synthetic MR body",
+    draft: false,
+    reviewers: null,
+    labels: null,
+    assignees: null,
+    lens: "origin",
+    attachments: null,
+  });
+  await until(
+    () =>
+      evaluate(
+        `!document.querySelector('[role="dialog"] input[placeholder="Summarize the change"]')`,
+      ),
+    "create dialog closed after service receipt",
+  );
+  await filter("Synthetic confirmed MR");
+  await rowReady(1300, "Synthetic confirmed MR");
+  await clickRow(1300);
+  await until(
+    () =>
+      evaluate(
+        `document.querySelector("#work-mr-panel")?.innerText.includes("Exact synthetic MR body")`,
+      ),
+    "created exact MR detail",
+  );
+  assert.ok(
+    (await readTrace()).some(
+      (r) =>
+        r.command === "forge_pr_view" &&
+        r.args.repoPath === "/synthetic/orbit-ui/.worktrees/nav" &&
+        r.args.lens === "origin" &&
+        r.args.number === 1300,
+    ),
+  );
+  assert.equal((await mrWrites()).length, 1);
+  assert.equal((await writes()).length, 1);
+  await noRejected();
+  evidence(
+    "GE-MR-010",
+    "repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
+    "light",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

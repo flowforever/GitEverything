@@ -2724,6 +2724,127 @@ describe("MR chat composer completions", () => {
     );
   });
 
+  it("isolates late installed Skill catalogs for equal MR numbers across hosts and checkouts", async () => {
+    const user = userEvent.setup();
+    const other = {
+      ...context,
+      mr: {
+        host: "other.example.test",
+        repoFullName: "second/project",
+        number: 7,
+      },
+      repoPath: "/repos/other-project",
+      url: "https://other.example.test/second/project/-/merge_requests/7",
+      headSha: "d".repeat(40),
+    };
+    let finishPrior!: (entries: ReturnType<typeof catalog>[]) => void;
+    external.commands.mockImplementation((repo: string, agent: string) => {
+      expect(agent).toBe("codex");
+      return repo === context.repoPath
+        ? new Promise<ReturnType<typeof catalog>[]>((resolve) => {
+            finishPrior = resolve;
+          })
+        : Promise.resolve([catalog("other-review", "skill")]);
+    });
+    const sidebar = mountSidebar();
+    let editor = screen.getByRole("textbox", { name: "Message about this MR" });
+    await user.type(editor, "$");
+    await waitFor(() =>
+      expect(external.commands).toHaveBeenCalledWith(context.repoPath, "codex"),
+    );
+    sidebar.rerenderContext(other);
+    editor = screen.getByRole("textbox", { name: "Message about this MR" });
+    expect(editor).toHaveValue("");
+    await user.type(editor, "$");
+    const choice = await screen.findByRole("option", { name: "other-review" });
+    expect(external.commands).toHaveBeenCalledWith(other.repoPath, "codex");
+    await act(async () =>
+      finishPrior([catalog("prior-private-review", "skill")]),
+    );
+    expect(screen.getAllByRole("option")).toEqual([choice]);
+    expect(screen.queryByText("prior-private-review")).toBeNull();
+    expect(external.run).not.toHaveBeenCalled();
+    await user.click(choice);
+    await user.type(editor, "Check current changes");
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(external.run).toHaveBeenCalledTimes(1));
+    const request = external.run.mock.calls[0][0] as AgentSessionArgs;
+    expect(request).toMatchObject({
+      worktreePath: other.repoPath,
+      nativeSessionId: null,
+      resume: false,
+    });
+    expect(request.userPrompt).toContain(other.url);
+    expect(request.userPrompt).toContain('Use the "other-review" skill.');
+    expect(request.userPrompt).not.toContain(context.url);
+    expect(request.userPrompt).not.toContain("prior-private-review");
+    expect(external.snapshot).not.toHaveBeenCalled();
+  });
+
+  it("keeps late tracked file suggestions in the original checkout and sends a mention without attaching bytes", async () => {
+    const user = userEvent.setup();
+    const other = {
+      ...context,
+      mr: {
+        host: "file-other.example.test",
+        repoFullName: "different/project",
+        number: 7,
+      },
+      repoPath: "/repos/file-other",
+      url: "https://file-other.example.test/different/project/-/merge_requests/7",
+      headSha: "e".repeat(40),
+    };
+    let finishPrior!: (
+      entries: { path: string; undecodable: boolean }[],
+    ) => void;
+    external.trackedFiles.mockImplementation((repo: string) =>
+      repo === context.repoPath
+        ? new Promise<{ path: string; undecodable: boolean }[]>((resolve) => {
+            finishPrior = resolve;
+          })
+        : Promise.resolve([
+            { path: "src/current file.ts", undecodable: false },
+          ]),
+    );
+    const sidebar = mountSidebar();
+    let editor = screen.getByRole("textbox", { name: "Message about this MR" });
+    await user.type(editor, "@");
+    await waitFor(() =>
+      expect(external.trackedFiles).toHaveBeenCalledWith(context.repoPath),
+    );
+    sidebar.rerenderContext(other);
+    editor = screen.getByRole("textbox", { name: "Message about this MR" });
+    expect(editor).toHaveValue("");
+    await user.type(editor, "@");
+    const choice = await screen.findByRole("option", {
+      name: "src/current file.ts",
+    });
+    await act(async () =>
+      finishPrior([{ path: "src/prior-private.ts", undecodable: false }]),
+    );
+    expect(external.trackedFiles).toHaveBeenCalledWith(other.repoPath);
+    expect(screen.getAllByRole("option")).toEqual([choice]);
+    expect(screen.queryByText("src/prior-private.ts")).toBeNull();
+    await user.click(choice);
+    expect(editor).toHaveValue('@"src/current file.ts" ');
+    expect(external.run).not.toHaveBeenCalled();
+    expect(external.snapshot).not.toHaveBeenCalled();
+    await user.type(editor, "Explain current file");
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(external.run).toHaveBeenCalledTimes(1));
+    const request = external.run.mock.calls[0][0] as AgentSessionArgs;
+    expect(request).toMatchObject({
+      worktreePath: other.repoPath,
+      nativeSessionId: null,
+      resume: false,
+    });
+    expect(request.userPrompt).toContain(other.url);
+    expect(request.userPrompt).toContain("src/current file.ts");
+    expect(request.userPrompt).not.toContain(context.url);
+    expect(request.userPrompt).not.toContain("src/prior-private.ts");
+    expect(external.snapshot).not.toHaveBeenCalled();
+  });
+
   it("completes only suggestible tracked paths, leaving later draft text alone", async () => {
     const user = userEvent.setup();
     external.trackedFiles.mockResolvedValue([

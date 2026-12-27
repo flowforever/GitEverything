@@ -1,0 +1,39 @@
+name: E2E macOS input capability (diagnostic only)
+# Optional evidence only. Not an E2E matrix cell, not an admission gate.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/e2e-macos-input-capability-probe.yml"
+      - "scripts/e2e-native-macos-input-preflight.swift"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: ${{ github.repository == 'flowforever/GitEverything' && ((github.event_name == 'pull_request' && github.event.pull_request.number == 351 && github.head_ref == 'test/e2e-parallel-full-product-coverage' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-parallel-full-product-coverage')) }}
+    name: Observe existing macOS event-posting grant (no input)
+    runs-on: macos-26-intel
+    timeout-minutes: 5
+    env:
+      GE_MAC_INPUT_PREFLIGHT_ONLY: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read pre-existing grant without requesting access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          out="$RUNNER_TEMP/ge-mac-input-capability-only"
+          mkdir "$out"
+          xcrun swift scripts/e2e-native-macos-input-preflight.swift > "$out/capability.json"
+          cat "$out/capability.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: e2e-macos-input-capability-diagnostic-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-mac-input-capability-only/capability.json
+          if-no-files-found: error
+          retention-days: 7

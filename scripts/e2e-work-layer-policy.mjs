@@ -18,6 +18,17 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MR-010": rows(
+    "GE-MR-010",
+    "repo-forge",
+    [
+      "repo-mr-state-tabs-pagination-filter-and-open-exact-late-page-document",
+      "repo-issue-state-tabs-pagination-filter-and-open-exact-late-page-detail",
+      "repo-issue-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
+      "repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
+    ],
+    ["light"],
+  ),
   "GE-MR-007": [
     ...rows(
       "GE-MR-007",
@@ -141,6 +152,119 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
 });
 const titles = (path, names) => names.map((title) => [path, title]);
 export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MR-010": [
+    [
+      "src/test/create-local-issue-drafts.test.tsx",
+      "holds Create with its reason and starts nothing more while its create runs (T19)",
+    ],
+    [
+      "src/test/create-local-issue-drafts.test.tsx",
+      "holds the newer draft after the older create settles (T20)",
+    ],
+    [
+      "src/test/create-local-issue-drafts.test.tsx",
+      "keeps the newer draft held when the older create fails, and re-arms on its own failure (T21)",
+    ],
+    [
+      "src/test/issue-picker-status.test.tsx",
+      "pending reads say Loading…, never No matching issues.",
+    ],
+    [
+      "src/test/issue-picker-status.test.tsx",
+      "one failed read over rows shows the rows and the partial line",
+    ],
+    [
+      "src/test/issue-picker-status.test.tsx",
+      "both reads failed says Couldn't load issues. with no partial line",
+    ],
+    [
+      "src/test/issue-picker-status.test.tsx",
+      "reads parked offline say offline, never No matching issues.",
+    ],
+    [
+      "src/test/pr-list-state-tabs.test.tsx",
+      "opens the exact Repo MR row as one host-repository-iid document and deduplicates a repeated selection",
+    ],
+    [
+      "src/test/pr-list-state-tabs.test.tsx",
+      "shows target branch and My Works status semantics in Repo Detail",
+    ],
+    [
+      "src/test/pr-list-state-tabs.test.tsx",
+      "files local rows per tab and sends unmerged for Closed",
+    ],
+    [
+      "src/test/pr-list-state-tabs.test.tsx",
+      "paginates real Repo MR rows, filters loaded results, resets limit and opens the exact remote MR",
+    ],
+    [
+      "src/test/pr-list-state-tabs.test.tsx",
+      "paginates real Repo Issues, filters loaded results, resets Closed and selects the exact issue",
+    ],
+    [
+      "src/test/create-pr-preset.test.tsx",
+      "cancels an explicitly filled remote PR draft without any create call",
+    ],
+    ["src/test/create-pr-preset.test.tsx", "submits the bare base"],
+    [
+      "src/test/create-pr-preset.test.tsx",
+      "marks, comments on, triggers and hands off a PR with a number, as before",
+    ],
+    [
+      "src/test/attachment-issue-create.test.tsx",
+      "cancels an explicitly filled Issue draft then creates only upon the confirmed action with exact wire and fresh row",
+    ],
+    [
+      "src/test/attachment-issue-create.test.tsx",
+      "starts one create from two submit events in one task (T7b)",
+    ],
+  ],
+  "GE-MR-003": [
+    [
+      "src/test/pr-review-panel-post.test.tsx",
+      "posts, resets and toasts, then stamps the run's record",
+    ],
+    [
+      "src/test/pr-review-panel-post.test.tsx",
+      "stamps nothing and keeps the text when the post is refused",
+    ],
+    [
+      "src/test/review-history-post.test.tsx",
+      "asks before posting a timed-out partial; cancel aborts",
+    ],
+    [
+      "src/test/review-history-post.test.tsx",
+      "shows a stamped row as posted and asks before posting again",
+    ],
+    [
+      "src/test/ai-review-draft-submit.test.tsx",
+      "persists private anchored draft across reopen, Cancel writes nothing, explicit submit posts exact MR once after acknowledgement",
+    ],
+    [
+      "src/test/ai-review-draft-submit.test.tsx",
+      "refuses an older AI anchor before any Forge call and retains the private draft",
+    ],
+    [
+      "src/test/ai-review-draft-submit.test.tsx",
+      "a refused submit preserves exact draft and reports failure rather than success",
+    ],
+    [
+      "src/test/attachment-pr-feed-quote.test.tsx",
+      "restores the same reply draft when the inline renderer remounts",
+    ],
+    [
+      "src/test/mr-comment-actions-contract.test.tsx",
+      "keeps a normal comment private until explicit submit and observes one exact acknowledged write",
+    ],
+    [
+      "src/test/mr-comment-actions-contract.test.tsx",
+      "retains the exact private normal comment after remote refusal",
+    ],
+    [
+      "src/test/mr-comment-actions-contract.test.tsx",
+      "cancels a thread reply and an edit privately then posts exact thread and own note IDs once",
+    ],
+  ],
   "GE-MR-007": [
     [
       "src/test/conversation-code-highlighting.test.tsx",

@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -113,6 +113,9 @@ export async function runNativeSupplemental(scenario,args) {
   } else if (scenario==="agent") {
     const {testNativeAgentBridge}=await import("./e2e-native-agent-bridge.mjs");
     await testNativeAgentBridge(args);
+  } else if (scenario==="agent-hook-candidate") {
+    const {testNativeAgentProgress}=await import("./e2e-native-agent-progress.mjs");
+    await testNativeAgentProgress(args);
   } else if (scenario==="diagnostics") {
     const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
     await testNativeDiagnosticsPrivacy(args);

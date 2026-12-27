@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createServer } from "vite";
+import { build } from "vite";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -30,24 +31,53 @@ async function until(fn, what, timeout = 20000) {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-// Serve actual Settings, WorkDocumentBar and updater components with Vite's real
-// React compiler and styles on demand, to bound memory during parallel tests.
+// Compile the real fixture once, and serve its static assets locally. The
+// dev-server optimizer/watch lifecycle left process handles alive after
+// actual assertions and attempted cleanup; no dev server is needed here.
+// Other E2E Chromium fixtures use this same production Vite build pattern.
+const dist = path.join(scratch, "dist");
+const mime = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+};
 try {
-  server = await createServer({
-    cacheDir: path.join(scratch, "node_modules", ".vite"),
-    server: {
-      host: "127.0.0.1",
-      port: 0,
-      strictPort: false,
-      hmr: false,
-      fs: { allow: [process.cwd(), await realpath("node_modules"), scratch] },
-    },
-    optimizeDeps: {
-      entries: ["test/e2e/tray-popover-browser/fixture.html"],
+  await build({
+    base: "./",
+    build: {
+      outDir: dist,
+      emptyOutDir: true,
+      copyPublicDir: false,
+      rolldownOptions: {
+        input: path.resolve("test/e2e/tray-popover-browser/fixture.html"),
+      },
     },
   });
-  await server.listen();
-  const fixture = `http://127.0.0.1:${server.httpServer.address().port}/test/e2e/tray-popover-browser/fixture.html`;
+  server = createServer(async (req, res) => {
+    try {
+      const requested = new URL(req.url, "http://127.0.0.1").pathname;
+      const file = path.resolve(dist, "." + decodeURIComponent(requested));
+      if (!file.startsWith(dist + path.sep))
+        throw new Error("outside fixture build");
+      const bytes = await readFile(file);
+      res.writeHead(200, {
+        "content-type": mime[path.extname(file)] ?? "application/octet-stream",
+      });
+      res.end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const fixture = `http://127.0.0.1:${server.address().port}/test/e2e/tray-popover-browser/fixture.html`;
 
   // The Ubuntu frontend runner has Google Chrome; CHROME_BIN also supports a
   // locally installed Chromium/headless-shell binary.
@@ -372,6 +402,106 @@ try {
     "light/455x730",
   );
 
+  // The rich tray has its own actual renderer entry; switch OS appearance
+  // through CDP, not DOM styling, and exercise the 7-day Team route by click.
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "dark" }],
+  });
+  await until(
+    () =>
+      evaluate(
+        'document.documentElement.classList.contains("dark") && document.documentElement.dataset.theme==="dark"',
+      ),
+    "actual system dark tray theme",
+  );
+  await mrRange("1 week");
+  await until(
+    async () =>
+      (await pressed("Merge Request range", "1 week")) === "true" &&
+      (await body()).includes("Review seven-day activity"),
+    "actual one-week Team row",
+  );
+  assert.equal(await pressed("Worktree activity range", "3 days"), "true");
+  await waitRows("Active Worktrees", active);
+  await waitRows("Recent Worktrees", recent3);
+  assert.deepEqual(
+    (await actions()).filter((c) => c.args.action === "range").at(-1).args,
+    { action: "range", days: 7, generation: 43 },
+  );
+  await clickScoped(".tray-team-row", "Review seven-day activity");
+  await until(
+    async () =>
+      (await selected("fixture-tray-open-mr")) ===
+      "https://git.example.test/demo/older/-/merge_requests/91",
+    "exact older Team MR destination through actual tray click",
+  );
+  assert.deepEqual(
+    (await actions()).filter((c) => c.args.action === "team").at(-1).args,
+    { action: "team", index: 1, generation: 44 },
+  );
+  await clickScoped(
+    ".tray-mr-group:has(.tray-team-row) .tray-view-all",
+    "View all →",
+  );
+  await until(
+    async () => (await selected("fixture-tray-navigation")) === "view-team",
+    "exact Team queue request",
+  );
+  assert.deepEqual(
+    (await actions()).filter((c) => c.args.action === "view-team").at(-1).args,
+    { action: "view-team", generation: 44 },
+  );
+  await send("Page.reload");
+  await until(
+    async () =>
+      (await pressed("Merge Request range", "1 week")) === "true" &&
+      (await pressed("Worktree activity range", "3 days")) === "true",
+    "dark independent range remount",
+  );
+  await waitRows("Active Worktrees", active);
+  assert.equal(
+    await evaluate('document.documentElement.classList.contains("dark")'),
+    true,
+  );
+  // The old MR and selected Worktree paths remain boundary data only; no
+  // actual remote account or OS window placement is exercised here.
+  assert.equal(
+    await evaluate("document.documentElement.scrollWidth<=innerWidth"),
+    true,
+  );
+  const visibleFooter = await evaluate(
+    '(()=>{const r=document.querySelector(".tray-footer").getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&r.width<=innerWidth+1})()',
+  );
+  assert.equal(visibleFooter, true);
+  await send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 27,
+  });
+  await send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Escape",
+    code: "Escape",
+    windowsVirtualKeyCode: 27,
+  });
+  await until(
+    async () => (await actions()).some((c) => c.args.action === "close"),
+    "actual Escape requests tray closure",
+  );
+  assert.deepEqual(
+    (await actions()).filter((c) => c.args.action === "close").at(-1).args,
+    { action: "close" },
+  );
+  evidence(
+    "GE-NAT-002",
+    "actual-dark-tray-week-team-exact-route-independent-ranges-remount-and-escape",
+    "dark/455x730",
+  );
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value: "light" }],
+  });
+
   // Separate renderer entry, keeping only the selected native payload. The
   // production main-side hook receives the emitted event and opens actual
   // RepositoryView. This is synthetic IPC/event transport, not OS integration.
@@ -468,7 +598,29 @@ try {
     chrome.kill();
     await exited;
   }
-  if (server) await server.close();
+  if (server) {
+    // Close only this fixture's plain loopback server, after its browser
+    // exits. A failed cleanup still fails the suite.
+    server.closeIdleConnections();
+    server.closeAllConnections();
+    let timer;
+    try {
+      await Promise.race([
+        new Promise((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve())),
+        ),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(new Error("Owned tray fixture HTTP cleanup timed out")),
+            30000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   await rm(scratch, {
     recursive: true,
     force: true,

@@ -738,6 +738,15 @@ try {
         `document.querySelector('${selector} [data-flow-current]')?.dataset.reviewFlowPath`,
       );
     const first = await current();
+    const fixtureOrder = [
+      "src/navigation/resolve.ts",
+      "src/navigation/snapshot.ts",
+      "src/components/FileHeader.tsx",
+      "README.md",
+    ];
+    const firstIndex = fixtureOrder.indexOf(first);
+    assert.ok(firstIndex >= 0 && firstIndex < fixtureOrder.length - 1, first);
+    const exactNeighbor = fixtureOrder[firstIndex + 1];
     const snapshot = await evaluate(`(() => {
       const pane = document.querySelector('${selector}');
       return {max:pane.scrollHeight-pane.clientHeight, header:pane.closest(".review-paged-sheet").querySelector("[data-review-file-header]").getBoundingClientRect().height};
@@ -763,6 +772,18 @@ try {
       false,
     );
 
+    // A deliberately short new outward push must rebound and never advance.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      for(let i=0;i<3;i++){pane.dispatchEvent(new WheelEvent("wheel",{deltaY:8,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,20));}
+      await new Promise(r=>setTimeout(r,220));
+      return true;
+    })()`);
+    assert.equal(await current(), first, "early release remains in exact file");
+    assert.equal(
+      await evaluate('!!document.querySelector(".review-file-edge-cue")'),
+      false,
+    );
     // Keep pushing while capturing the armed cue. The timer is driven by the
     // production wheel handler; no CSS/DOM state is manufactured for the image.
     await evaluate(`(async () => {
@@ -797,7 +818,17 @@ try {
       "release commits next file",
     );
     const next = await current();
-    assert.ok(next);
+    assert.equal(
+      next,
+      exactNeighbor,
+      "release advances exactly one adjacent fixture file",
+    );
+    await delay(360);
+    assert.equal(
+      await current(),
+      exactNeighbor,
+      "quiet period cannot advance twice",
+    );
     assert.equal(
       await evaluate(`document.querySelector('${selector}').scrollTop`),
       0,
@@ -815,6 +846,28 @@ try {
     assert.equal(
       await evaluate('!!document.querySelector(".review-file-edge-cue")'),
       false,
+    );
+    // After reversal settled a fresh deliberate upward push must return
+    // exactly one adjacent file and land at the prior file's bottom.
+    await evaluate(`(async () => {
+      const pane = document.querySelector('${selector}');
+      const wheel = deltaY => pane.dispatchEvent(new WheelEvent("wheel",{deltaY,bubbles:true,cancelable:true}));
+      pane.scrollTop = 0;
+      for(let i=0;i<16;i++){wheel(-8);await new Promise(r=>setTimeout(r,16));}
+      await new Promise(r=>setTimeout(r,360));
+      return true;
+    })()`);
+    await until(
+      async () => (await current()) === first,
+      "exact previous file release",
+    );
+    await delay(250);
+    assert.equal(await current(), first, "upward release advances only once");
+    assert.ok(
+      await evaluate(
+        `(() => {const pane=document.querySelector('${selector}');return Math.abs(pane.scrollHeight-pane.clientHeight-pane.scrollTop)<=2})()`,
+      ),
+      "previous file lands at its bottom",
     );
     evidence(
       "GE-DIF-013",

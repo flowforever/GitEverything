@@ -84,6 +84,9 @@ printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
 if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-worktree-cross-repo; then
   node scripts/e2e-native-desktop-cross-worktree-fixtures.mjs
 fi
+if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees; then
+  node scripts/e2e-native-desktop-global-worktrees.mjs
+fi
 export HOME="$GE_NATIVE_DIR/home" CFFIXED_USER_HOME="$GE_NATIVE_DIR/home"
 export GD_SETTINGS_DIR="$GE_NATIVE_PROFILE" TAURI_WEBDRIVER_PORT=4444 LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 start_app() {
@@ -119,7 +122,7 @@ checkout = pathlib.Path(os.environ["GE_NATIVE_REPO"])
 assert root.parent == directory and checkout == directory/"home"/"FixtureCheckout"
 assert (checkout/".git").is_dir()
 recent = [{"path": str(checkout), "name": "FixtureCheckout", "lastOpenedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}]
-if os.environ.get("GE_NATIVE_DESKTOP_GIT_SCENARIO") == "desktop-worktree-cross-repo":
+if os.environ.get("GE_NATIVE_DESKTOP_GIT_SCENARIO") in ("desktop-worktree-cross-repo","desktop-global-worktrees"):
     second=directory/"desktop-worktrees"/"home"/"FixtureCheckout"
     assert second.resolve()==second and (second/".git").is_dir()
     # Deliberately same name, independent full path. Registration is a fixture

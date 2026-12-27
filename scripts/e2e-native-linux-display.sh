@@ -7,19 +7,30 @@ test "${RUNNER_OS:-}" = Linux
 test -n "${GE_NATIVE_DIR:-}"
 test -n "${GE_E2E_OUTPUT_DIR:-}"
 test -x "$GE_NATIVE_DIR/launch"
+test ! -e "$GE_NATIVE_DIR/xvfb-tmp" && test ! -L "$GE_NATIVE_DIR/xvfb-tmp"
+mkdir -m 700 -- "$GE_NATIVE_DIR/xvfb-tmp"
+export TMPDIR="$GE_NATIVE_DIR/xvfb-tmp"
 xvfb-run -a dbus-run-session -- bash -c '
   set -euo pipefail
   # A real window manager keeps GTK dialogs on-screen and makes focus and
   # native keyboard delivery reliable under the private virtual display.
+  if ! python3 -B scripts/e2e-native-display-ready.py >"$GE_E2E_OUTPUT_DIR/display-readiness.log" 2>&1; then
+    cat "$GE_E2E_OUTPUT_DIR/display-readiness.log"
+    exit 1
+  fi
   openbox --sm-disable >"$GE_E2E_OUTPUT_DIR/window-manager.log" 2>&1 &
   wm=$!
-  for attempt in $(seq 1 50); do
-    if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"; then break; fi
-    sleep .1
-  done
-  xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id"
+  driver=""
+  cleanup() {
+    if test -n "$driver"; then kill "$driver" 2>/dev/null || true; wait "$driver" 2>/dev/null || true; fi
+    kill "$wm" 2>/dev/null || true; wait "$wm" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  if ! python3 -B scripts/e2e-native-display-ready.py --wm "$wm" >>"$GE_E2E_OUTPUT_DIR/display-readiness.log" 2>&1; then
+    cat "$GE_E2E_OUTPUT_DIR/display-readiness.log" "$GE_E2E_OUTPUT_DIR/window-manager.log"
+    exit 1
+  fi
   tauri-driver --port 4444 --native-port 4445 --native-driver /usr/bin/WebKitWebDriver     >"$GE_E2E_OUTPUT_DIR/driver.log" 2>&1 &
   driver=$!
-  trap "kill $driver $wm 2>/dev/null || true; wait $driver $wm 2>/dev/null || true" EXIT
   node scripts/e2e-native-linux.mjs
 '

@@ -355,7 +355,7 @@ test("renderer admission envelope remains bound to exact released tree and artif
     );
   }));
 
-test("GE-DIF-008 complete renderer policy is wired through the released-source admission envelope, not contract or native", () =>
+test("GE-DIF-008 complete renderer policy rejects using renderer evidence as independent contract or native evidence", () =>
   withRepo((x) => {
     const caseId = "GE-DIF-008";
     const result = {
@@ -407,7 +407,7 @@ test("GE-DIF-008 complete renderer policy is wired through the released-source a
             x.baseline,
             x.root,
           ),
-        /not implemented/,
+        level === "native" ? /not implemented/ : /renderer-e2e[\s\S]*contract/,
       );
     }
     assert.throws(
@@ -1783,7 +1783,7 @@ test("reviewed App renderer envelope reaches exact source and Case checks", () =
     assert.throws(() => verify({ id: "GE-APP-004" }), /caseId|Expected values/);
     assert.throws(
       () => verify({ id }, { ...result, level: "contract" }),
-      /not implemented/,
+      /Expected values to be strictly equal/,
     );
     assert.throws(
       () => verify({ id }, { ...result, platform: "windows" }),
@@ -1914,7 +1914,7 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
 
 // Synthetic validator fixtures, not admitted reports or executed Case evidence.
 test("reviewed view, inventory and reference contract envelopes enforce exact full fixed requirements", () => {
-  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001"]) withRepo((x)=>{
+  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001", "GE-DIF-008"]) withRepo((x)=>{
     const rows=DIFF_LAYER_CONTRACT_POLICIES[id];
     const result={...x.result,level:"contract",evidence_file:`docs/quality/baseline/evidence/${id}/contract-linux-123.json`};
     const envelope={...x.envelope,caseId:id,level:"contract"};

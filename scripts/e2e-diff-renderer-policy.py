@@ -15,6 +15,9 @@ SEMANTIC = "GE-DIF-011"
 REFERENCE = "GE-DIF-012"
 TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    "GE-DIF-013": {
+        "review": markers(("browser-synthetic-wheel-fling-armed-release-and-reverse",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-013"),
+    },
     "GE-DIF-001": {
         "diff-media": markers(("added-deleted-modified-renamed-mr-diff-exact-comparison-lines-path-and-counts","added-deleted-full-file-absent-side-exact-base-head-provenance-persisted"),("split/light",),"GE-DIF-001"),
         "repo": markers(('repo-added-deleted-modified-renamed-exact-index-worktree-lines-counts-hunk', 'commit-added-deleted-modified-renamed-exact-parent-head-lines-counts-hunk'),("vertical/light",),"GE-DIF-001"),

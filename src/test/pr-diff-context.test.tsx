@@ -214,7 +214,14 @@ describe("MR Diff context expansion", () => {
         }),
     );
     mount();
-    const group = await screen.findByRole("group", { name: `Diff of ${PATH}` });
+    // Cold real DiffSurface rendering may exceed the default one-second DOM
+    // lookup while other isolated suites compile. The pair stays pending or
+    // failed until the explicit assertion below; this is not a product retry.
+    const group = await screen.findByRole(
+      "group",
+      { name: `Diff of ${PATH}` },
+      { timeout: 5000 },
+    );
     await waitFor(() => expect(group).toHaveTextContent("MR old first"));
     expect(
       screen.getByRole("status", { name: "Nearby code" }),
@@ -233,7 +240,14 @@ describe("MR Diff context expansion", () => {
   it("retries nearby-code loading while keeping the displayed partial diff", async () => {
     comparison.mockRejectedValueOnce(new Error("Temporary snapshot failure"));
     mount();
-    const group = await screen.findByRole("group", { name: `Diff of ${PATH}` });
+    // Cold real DiffSurface rendering may exceed the default one-second DOM
+    // lookup while other isolated suites compile. The pair stays pending or
+    // failed until the explicit assertion below; this is not a product retry.
+    const group = await screen.findByRole(
+      "group",
+      { name: `Diff of ${PATH}` },
+      { timeout: 5000 },
+    );
     const retry = await screen.findByRole("button", {
       name: "Retry loading nearby code",
     });

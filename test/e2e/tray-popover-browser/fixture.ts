@@ -102,6 +102,17 @@ if (new URLSearchParams(location.search).has("receiver")) {
     isDraft: false,
     url: "https://git.example.test/demo/api/-/merge_requests/96",
   };
+  const olderTeam = {
+    number: 91,
+    title: "Review seven-day activity",
+    project: "demo/older",
+    author: "sam",
+    createdAt: now - 5 * 24 * 3_600_000,
+    isDraft: false,
+    url: "https://git.example.test/demo/older/-/merge_requests/91",
+  };
+  const teamRows = (days: number) =>
+    days === 1 ? [] : days === 3 ? [team] : [team, olderTeam];
   const stateKey = "fixture-tray-native-state";
   let state: { generation: number; days: number; reversed: boolean } =
     JSON.parse(
@@ -156,19 +167,16 @@ if (new URLSearchParams(location.search).has("receiver")) {
               isDraft: mine.isDraft,
             },
           ],
-          team:
-            state.days === 1
-              ? []
-              : [
-                  {
-                    number: team.number,
-                    title: team.title,
-                    project: team.project,
-                    author: team.author,
-                    createdAt: team.createdAt,
-                    isDraft: team.isDraft,
-                  },
-                ],
+          team: teamRows(state.days).map(
+            ({ number, title, project, author, createdAt, isDraft }) => ({
+              number,
+              title,
+              project,
+              author,
+              createdAt,
+              isDraft,
+            }),
+          ),
         };
         return snapshot;
       }
@@ -186,6 +194,14 @@ if (new URLSearchParams(location.search).has("receiver")) {
         return;
       }
       if (a.action === "refresh" || a.action === "close") return;
+      if (
+        a.action === "view-mine" ||
+        a.action === "view-team" ||
+        a.action === "settings"
+      ) {
+        sessionStorage.setItem("fixture-tray-navigation", String(a.action));
+        return;
+      }
       if (a.action === "worktree") {
         if (staleNext) {
           staleNext = false;
@@ -208,16 +224,11 @@ if (new URLSearchParams(location.search).has("receiver")) {
         return;
       }
       if (a.action === "mine" || a.action === "team") {
-        if (
-          a.generation !== state.generation ||
-          a.index !== 0 ||
-          (a.action === "team" && state.days === 1)
-        )
+        const group = a.action === "mine" ? [mine] : teamRows(state.days);
+        const selected = group[Number(a.index)];
+        if (a.generation !== state.generation || !selected)
           throw new Error("Stale MR row");
-        sessionStorage.setItem(
-          "fixture-tray-open-mr",
-          a.action === "mine" ? mine.url : team.url,
-        );
+        sessionStorage.setItem("fixture-tray-open-mr", selected.url);
         return;
       }
       throw new Error("Unexpected tray action " + a.action);

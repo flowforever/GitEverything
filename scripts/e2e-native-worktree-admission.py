@@ -21,6 +21,8 @@ _SHA=re.compile(r"^[a-f0-9]{40}$")
 _SAFE=tuple(re.compile(r) for r in (
     r"^test/e2e/",r"^src/test/",r"^test/(?:apple-review-browser|apple-repo-browser|desktop-layout-browser|modal-layout-browser)/",
     r"^docs/quality/",r"^\.github/workflows/e2e-[a-z-]+\.yml$",
+    r"^scripts/e2e-native-macos-input-preflight\.swift$",
+    r"^scripts/e2e-sec002-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/e2e-(?:git-003|wt-001)-contract-policy(?:\.test)?\.(?:mjs|py)$",
     r"^scripts/(?:audit-e2e-schedule|check-e2e-catalog|check-e2e-pr-scope|e2e-[a-z-]+|run-e2e-[a-z-]+)(?:\.test)?\.(?:mjs|sh|py|ps1)$",
 ))

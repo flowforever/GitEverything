@@ -43,9 +43,15 @@ test("registered backend test names exist in the checked-in actual Rust module",
     assert.equal(new Set(checks).size, checks.length, id);
   }
   for (const n of names) {
-    const module = n.split("::tests::")[0];
+    const module = n.split(/::(?:account_hosts_tests|tests)::/)[0];
     const sources = {
       "browser_integration": "browser_integration.rs",
+      "hosted_image":"hosted_image.rs",
+      "link_preview":"link_preview.rs",
+      "forge::http":"forge/http.rs",
+      "forge::glab":"forge/glab.rs",
+      "forge::session":"forge/session.rs",
+      "forge::gitlab_findings":"forge/gitlab_findings.rs",
       "forge::gitlab_work": "forge/gitlab_work.rs",
       "diagnostics": "diagnostics.rs",
       "pty": "pty.rs",

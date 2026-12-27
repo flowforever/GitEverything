@@ -77,3 +77,36 @@ domTest("exact native WebDriver wire predicates compile and observe quoted selec
  assert.throws(()=>window.Function('return document.querySelector("select[aria-label="Work provider"]")'), /missing|Unexpected/);
  window.close();
 });
+
+import {validAuthoredTarget,hasTrustedAuthoredClick} from "./e2e-native-forge-gui.mjs";
+test("authored scope guard rejects duplicate/unfocused/covered/stale target and untrusted or misdirected click",()=>{
+ const good={count:1,matches:1,focused:true,ready:true,rect:[610,160,62,30],pressed:["All my work"]};
+ assert.equal(validAuthoredTarget(good),true);
+ for(const change of [{count:2},{matches:2},{focused:false},{ready:false},{rect:[0,0,0,0]},{pressed:[]},{pressed:["All my work","My MRs"]},{pressed:["My MRs"]}]){
+  assert.equal(validAuthoredTarget({...good,...change}),false);
+ }
+ assert.equal(validAuthoredTarget({...good,pressed:["My MRs"]},true),true);
+ assert.equal(validAuthoredTarget(good,true),false);
+ const click={type:"click",trusted:true,onExactTarget:true,label:"My MRs"};
+ assert.equal(hasTrustedAuthoredClick([click]),true);
+ for(const bad of [{type:"pointerdown"},{trusted:false},{onExactTarget:false},{label:"All my work"}])assert.equal(hasTrustedAuthoredClick([{...click,...bad}]),false);
+});
+domTest("authored exact wire script binds unique real group and verifies focused, uncovered target before a native click",()=>{
+ const window=new JSDOM('<div role="group" aria-label="Personal merge request scope"><button aria-pressed="true">All my work</button><button aria-pressed="false">My MRs</button></div>',{runScripts:"outside-only"}).window;
+ const doc=window.document,group=doc.querySelector(FORGE_GUI_DOM.personalScope),target=group.lastElementChild;
+ for(const el of [group,...group.children])el.getClientRects=()=>[{width:62,height:30}];
+ target.getBoundingClientRect=()=>({left:610,top:160,right:672,bottom:190,width:62,height:30});
+ doc.hasFocus=()=>true;
+ doc.elementFromPoint=()=>target;
+ const observe=()=>window.Function(FORGE_GUI_DOM.authoredTarget)(FORGE_GUI_DOM.personalScope);
+ assert.equal(validAuthoredTarget(observe()),true);
+ assert.equal(window.Function(FORGE_GUI_DOM.observeAuthoredClick)(FORGE_GUI_DOM.personalScope,"proof"),true);
+ // jsdom dispatch is intentionally untrusted and cannot pass native proof.
+ target.dispatchEvent(new window.MouseEvent("click",{bubbles:true}));
+ const observed=window.Function(FORGE_GUI_DOM.authoredClickEvidence)("proof",true);
+ assert.equal(observed.length,1);assert.equal(observed[0].onExactTarget,true);
+ assert.equal(hasTrustedAuthoredClick(observed),false);
+ doc.elementFromPoint=()=>group.firstElementChild;
+ assert.equal(validAuthoredTarget(observe()),false);
+ window.close();
+});

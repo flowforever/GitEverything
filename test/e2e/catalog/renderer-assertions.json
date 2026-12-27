@@ -773,6 +773,14 @@
       ]
     },
     {
+      "id": "GE-MR-010",
+      "check": "repo-mr-create-cancel-no-write-explicit-confirm-one-write-and-open-created-detail",
+      "suite": "repo-forge",
+      "variants": [
+        "light"
+      ]
+    },
+    {
       "id": "GE-PERF-002",
       "check": "real-mr-selected-file-warmup-and-diff-share-one-pending-snapshot",
       "suite": "diff-concurrency",
@@ -854,6 +862,12 @@
       "variants": [
         "light/1440"
       ]
+    },
+    {
+      "id": "GE-NAT-002",
+      "check": "actual-dark-tray-week-team-exact-route-independent-ranges-remount-and-escape",
+      "suite": "tray-popover",
+      "variants": ["dark/455x730"]
     },
     {
       "id": "GE-NAT-001",

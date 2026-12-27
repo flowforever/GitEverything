@@ -1,4 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -89,6 +94,88 @@ describe("useWatchPrHeads", () => {
     expect(maybeFireSync).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("pauses hidden-window polling and coalesces simultaneous wake and reconnect into one exact local tip read", async () => {
+    vi.useFakeTimers();
+    const previousFocus = focusManager.isFocused();
+    const previousOnline = onlineManager.isOnline();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const next = "b".repeat(40);
+    let resolveWake!: (tips: Record<string, string>) => void;
+    h.prs = [pr("2", "feat/a"), pr("3", "feat/b")];
+    vi.mocked(gitBranchTips)
+      .mockResolvedValueOnce({ "feat/a": SHA, "feat/b": SHA })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveWake = resolve;
+          }),
+      )
+      .mockResolvedValue({ "feat/a": next, "feat/b": SHA });
+    try {
+      focusManager.setFocused(true);
+      onlineManager.setOnline(true);
+      mount(client);
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(gitBranchTips).toHaveBeenCalledTimes(1);
+      expect(gitBranchTips).toHaveBeenLastCalledWith(REPO, [
+        "feat/a",
+        "feat/b",
+      ]);
+      expect(maybeFireSync).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTimeAsync(9999));
+      expect(gitBranchTips).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        focusManager.setFocused(false);
+        onlineManager.setOnline(false);
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(gitBranchTips).toHaveBeenCalledTimes(1);
+      // The local Git read does not require a network connection. One wake
+      // recheck is already pending when the connection resumes.
+      await act(async () => {
+        focusManager.setFocused(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(gitBranchTips).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        onlineManager.setOnline(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(gitBranchTips).toHaveBeenCalledTimes(2);
+      expect(maybeFireSync).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        resolveWake({ "feat/a": next, "feat/b": SHA });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(tipsState(client)?.data).toEqual({
+        "feat/a": next,
+        "feat/b": SHA,
+      });
+      expect(
+        vi
+          .mocked(maybeFireSync)
+          .mock.calls.filter(
+            ([call]) => call.ref === "2" && call.currentHeadSha === next,
+          ),
+      ).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTimeAsync(9999));
+      expect(gitBranchTips).toHaveBeenCalledTimes(2);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(gitBranchTips).toHaveBeenCalledTimes(3);
+      expect(gitBranchTips).toHaveBeenLastCalledWith(REPO, [
+        "feat/a",
+        "feat/b",
+      ]);
+    } finally {
+      client.clear();
+      focusManager.setFocused(previousFocus);
+      onlineManager.setOnline(previousOnline);
+      vi.useRealTimers();
+    }
   });
 
   it("a first tips read that rejects fires nothing and reads once per poll", async () => {

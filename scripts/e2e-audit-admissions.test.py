@@ -88,7 +88,8 @@ class AdmissionAudit(unittest.TestCase):
     def test_diff_caret_admission_needs_both_canonical_raw_suites_with_every_marker(self):
         env={"caseId":"GE-DIF-008","level":"renderer-e2e","platform":"linux","runId":123,
              "testedSourceSha":"b"*40,"testedTree":"c"*40}
-        self.assertIsNone(m.contract_policy({**env,"level":"contract"}))
+        self.assertIsNone(m.contract_policy(env))
+        self.assertEqual(len(m.contract_policy({**env,"level":"contract"})),10)
         self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
         self.assertIsNone(m.renderer_policy({**env,"level":"native"}))
         self.assertIsNotNone(m.EVIDENCE.fullmatch("docs/quality/baseline/evidence/GE-DIF-008/renderer-e2e-linux-123.json"))
@@ -170,7 +171,7 @@ class AdmissionAudit(unittest.TestCase):
             validate(logs,{**suite,"sourceSha":"d"*40})
 
     def test_reviewed_diff_contract_raw_exact_named_assertions_required(self):
-        for case, count in [("GE-DIF-002",13), ("GE-DIF-003",10), ("GE-DIF-012",18), ("GE-DIF-006",16), ("GE-DIF-005",11), ("GE-DIF-010",18), ("GE-DIF-015",8), ("GE-DIF-001",21)]:
+        for case, count in [("GE-DIF-002",13), ("GE-DIF-003",10), ("GE-DIF-012",18), ("GE-DIF-006",16), ("GE-DIF-005",11), ("GE-DIF-010",18), ("GE-DIF-015",8), ("GE-DIF-001",21), ("GE-DIF-008",10)]:
             env={"caseId":case,"level":"contract","platform":"linux"}
             required=m.contract_policy(env)
             self.assertEqual(len(required),count)
@@ -294,7 +295,7 @@ class AdmissionAudit(unittest.TestCase):
             validate(logs,{**suite,"sourceSha":"d"*40})
 
     def test_diff_source_media_admission_needs_exact_raw_suite_with_every_marker(self):
-        for case, counts in [("GE-DIF-005",{"review":3,"diff-media":1}),("GE-DIF-006",{"preferences":3,"diff-concurrency":1}),("GE-DIF-010",{"diff-media":7}),("GE-DIF-015",{"preferences":3,"diff-media":1}),("GE-DIF-001",{"repo":2,"diff-media":2})]:
+        for case, counts in [("GE-DIF-005",{"review":3,"diff-media":1}),("GE-DIF-006",{"preferences":3,"diff-concurrency":1}),("GE-DIF-010",{"diff-media":7}),("GE-DIF-015",{"preferences":3,"diff-media":1}),("GE-DIF-001",{"repo":2,"diff-media":2}),("GE-DIF-013",{"review":3})]:
             env={"caseId":case,"level":"renderer-e2e","platform":"linux","runId":123,
                  "testedSourceSha":"b"*40,"testedTree":"c"*40}
             self.assertIsNone(m.renderer_policy({**env,"platform":"macos"}))
@@ -757,7 +758,8 @@ class AdmissionAudit(unittest.TestCase):
             with self.assertRaises(AssertionError):validate(logs,{**suite,"steps":[{**step,"conclusion":"failure"} for step in suite["steps"]]})
         self.assertIsNotNone(m.contract_policy({"caseId":"GE-MY-001","level":"contract","platform":"linux"}))
         self.assertIsNone(m.renderer_policy({"caseId":"GE-MR-005","level":"renderer-e2e","platform":"linux"}))
-        self.assertIsNone(m.contract_policy({"caseId":"GE-MR-003","level":"contract","platform":"linux"}))
+        self.assertIsNone(m.contract_policy({"caseId":"GE-MR-005","level":"contract","platform":"linux"}))
+        self.assertIsNotNone(m.contract_policy({"caseId":"GE-MR-003","level":"contract","platform":"linux"}))
 
 
     def test_work_contract_admission_requires_fixed_named_raw_tests_not_summary_only(self):
