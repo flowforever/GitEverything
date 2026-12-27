@@ -8,6 +8,7 @@ import path from "node:path";
 import { createNativeClick } from "./e2e-native-click.mjs";
 import {
   clearNativeWorktreeSearch,
+  macWorktreeSelectedBackspace,
   worktreeSearchSnapshot,
 } from "./e2e-native-worktree-search.mjs";
 
@@ -353,7 +354,11 @@ async function testOneNativeWorktree(
               ),
         backspace: (id) => {
           if (process.platform === "linux") return keyboard("BackSpace");
-          if (process.platform !== "win32") return wdKeys(id, "\uE003");
+          if (process.platform === "darwin") {
+            observations.deletionMethod = "single-W3C-Meta-A-Null-Backspace";
+            return macWorktreeSelectedBackspace(api, id);
+          }
+          assert.equal(process.platform, "win32");
           // Windows embedded WebDriver reset the selection at the start of
           // the next /value request. The preceding actual Ctrl+A selection
           // is verified by clearNativeWorktreeSearch; preserve it with one
