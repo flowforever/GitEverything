@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,symlinkSync,rmSync} from 'node:fs';
+import {mkdtempSync,realpathSync,writeFileSync,symlinkSync,rmSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {boundaryFixture,verifyRetained,verifyExport} from './e2e-native-diagnostics-export.mjs';
+import {boundaryFixture,verifyRetained,verifyRetainedAfterSave,verifyExport} from './e2e-native-diagnostics-export.mjs';
 const now=1750000000000,start=now-7200000,end=now-60000;
 test('strict inclusive edge fixture and retained order',()=>{
  const f=boundaryFixture(start,end,now);
@@ -17,11 +17,29 @@ test('rejects future, reversed, stale or fractional date range',()=>{
  for(const xs of [[start,now+1,now],[end,start,now],[now-5*3600000,end,now],[start+.1,end,now]])assert.throws(()=>boundaryFixture(...xs));
 });
 test('export reads exact bytes, rejects changed contents and symlink',()=>{
- const root=mkdtempSync(path.join(os.tmpdir(),'ge-export-unit-'));
+ const root=realpathSync(mkdtempSync(path.join(os.tmpdir(),'ge-export-unit-')));
  try{
   const file=path.join(root,'report.txt'),link=path.join(root,'link.txt');
   writeFileSync(file,'synthetic\n');assert.equal(verifyExport(file,'synthetic\n').byteLength,10);
   assert.throws(()=>verifyExport(file,'synthetic'));
   if(process.platform!=='win32'){symlinkSync(file,link);assert.throws(()=>verifyExport(link,'synthetic\n'));}
  }finally{rmSync(root,{recursive:true});}
+});
+
+test('post-save real refresh pair is narrowly scoped; fixture and original exact proof remain unchanged',()=>{
+ const f=boundaryFixture(start,end,now);
+ const pair=[{at:now+100,event:'github_work_accounts_started'},{at:now+101,event:'github_work_accounts_loaded'}];
+ const check=rows=>verifyRetainedAfterSave(rows,f,now,now+200,end);
+ assert.equal(check(f.retained),0);
+ assert.equal(check([...f.retained,...pair]),2);
+ for(const rows of [
+  f.retained.slice(1),[...f.retained].reverse(),[...f.retained,pair[0]],
+  [...f.retained,...pair].reverse(),[...f.retained,...pair,pair[1]],
+  [...f.retained,{...pair[0],at:now-1},pair[1]],
+  [...f.retained,pair[0],{...pair[1],at:now+201}],
+  [...f.retained,{...pair[0],payload:'private-canary'},pair[1]],
+  [...f.retained,pair[0],{...pair[1],event:'other_event'}],
+  [...f.retained,{...pair[0],at:now+102},pair[1]],
+ ])assert.throws(()=>check(rows));
+ assert.throws(()=>verifyRetained([...f.retained,...pair],f),'Initial exact retained proof must never allow extras');
 });

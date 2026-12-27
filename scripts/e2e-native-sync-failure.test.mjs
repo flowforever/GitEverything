@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { prepareNativeSyncFailure } from "./e2e-native-sync-failure.mjs";
 
 function fixture(run) {
-  const root = mkdtempSync(path.join(os.tmpdir(), "ge-native-sync-failure-"));
+  const root = mkdtempSync(path.join(realpathSync(os.tmpdir()), "ge-native-sync-failure-"));
   const env = [
     "GIT_ALLOW_PROTOCOL",
     "GIT_CONFIG_NOSYSTEM",
@@ -187,7 +187,7 @@ test("unsafe config, scope and dirty clone refused before fixture setup", () => 
 });
 
 test("desktop primary file-only fixture has actual unavailable/rejection/three-stage conflict and exact abort",()=>{
-  const root=mkdtempSync(path.join(os.tmpdir(),"ge-desktop-sync-contract-"));
+  const root=mkdtempSync(path.join(realpathSync(os.tmpdir()),"ge-desktop-sync-contract-"));
   const repo=path.join(root,"FixtureCheckout");
   const before=Object.fromEntries(["GIT_ALLOW_PROTOCOL","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL"].map(k=>[k,process.env[k]]));
   process.env.GIT_ALLOW_PROTOCOL="file";process.env.GIT_CONFIG_NOSYSTEM="1";process.env.GIT_CONFIG_GLOBAL=process.platform==="win32"?"NUL":"/dev/null";

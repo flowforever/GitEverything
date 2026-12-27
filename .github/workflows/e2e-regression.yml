@@ -55,7 +55,7 @@ jobs:
       max-parallel: 41
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard]
-        # Full declared roster; only new independent A/E/K anchors execute.
+        # Full declared roster; execute only the previously failed A/E/K lanes.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -98,6 +98,7 @@ jobs:
           - scenario: forge-gui-mr-local-ambiguous
           - scenario: forge-gui-mr-ai-review
           - scenario: tools-task
+          - scenario: forge-gui-security-clipboard
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -224,7 +225,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics, desktop-repo-ingress, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview]
-        # Full declared roster; only new independent A/E/K anchors execute.
+        # Full declared roster; execute only the previously failed A/E/K lanes.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -370,7 +371,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview]
-        # Full declared roster; only new independent A/E/K anchors execute.
+        # Full declared roster; execute only the previously failed A/E/K lanes.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history

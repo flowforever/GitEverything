@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {diagnosticStore,desktopDiagnosticStore,validateWindowsDiagnosticAcl,windowsDiagnosticAclScript,fixtureStoreSession,fixtureRecords,verifyReport} from './e2e-native-diagnostics-privacy.mjs';
 test('only private hosted fixture path, no symlink redirection or local computer', {skip:process.platform!=='linux'},()=>{
-  const temp=mkdtempSync(path.join(os.tmpdir(),'native-diagnostics-test-'));
+  const temp=mkdtempSync(path.join(realpathSync(os.tmpdir()),'native-diagnostics-test-'));
   try {
     const root=path.join(temp,'ge-native-e2e.fixture');
     const home=path.join(root,'home'), data=path.join(root,'data');
@@ -14,6 +14,9 @@ test('only private hosted fixture path, no symlink redirection or local computer
     const store=path.join(dir,'support-diagnostics.json'); writeFileSync(store,'[]');
     const env={GITHUB_ACTIONS:'true',RUNNER_OS:'Linux',GE_NATIVE_NETWORK_ISOLATED:'1',DISPLAY:':fixture',GE_NATIVE_DIR:root,RUNNER_TEMP:temp,HOME:home,XDG_DATA_HOME:data};
     assert.equal(diagnosticStore(env,dir),store);
+    const alias=path.join(temp,'ge-native-e2e.alias');symlinkSync(root,alias,'dir');
+    assert.throws(()=>diagnosticStore({...env,GE_NATIVE_DIR:alias},dir),/No redirected fixture root/);
+    rmSync(alias);
     assert.throws(()=>diagnosticStore(env,temp),/Unexpected Tauri/);
     const session=fixtureStoreSession(env,dir);
     session.replace('[1]');assert.equal(readFileSync(store,'utf8'),'[1]');
@@ -80,7 +83,7 @@ test('actual desktop diagnostic fixture has exact user ownership, restores bytes
     assert.equal(process.env.GITHUB_REPOSITORY,'flowforever/GitEverything');
     assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch');
     assert.equal(process.env.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');
-    assert.equal(process.env.GE_FROZEN_DESKTOP_SCENARIO,'desktop-diagnostics');
+    assert.ok(['desktop-diagnostics','desktop-diagnostics-export'].includes(process.env.GE_FROZEN_DESKTOP_SCENARIO),'exact hosted diagnostic lane required');
     const fold=p=>p.replaceAll('\\','/').toLowerCase();
     parent=realpathSync.native(process.env.GE_DIAGNOSTIC_UT_PARENT);
     assert.equal(fold(path.resolve(process.env.GE_DIAGNOSTIC_UT_PARENT)),fold(parent));

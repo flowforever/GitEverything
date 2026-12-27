@@ -30,8 +30,8 @@ class Guards(unittest.TestCase):
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
         self.assertEqual(len(declared),43);self.assertEqual(len(set(declared)),43)
-        self.assertEqual(len(excluded),41);self.assertEqual(len(set(excluded)),41)
-        self.assertEqual(set(excluded),set(declared)-{'diagnostics-export','forge-gui-security-clipboard'})
+        self.assertEqual(len(excluded),42);self.assertEqual(len(set(excluded)),42)
+        self.assertEqual(set(excluded),set(declared)-{'diagnostics-export'})
         for platform in ('windows','macos'):
             job=w.split(f'  desktop-build-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))

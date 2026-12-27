@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import {mkdirSync,mkdtempSync,rmSync,readFileSync,symlinkSync} from "node:fs";
+import {mkdirSync,mkdtempSync,rmSync,readFileSync,symlinkSync,realpathSync} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {externalFixtureEdit,exactFreshProgressCandidates,exactObservedEvent} from "./e2e-native-desktop-follow.mjs";
 test("real bounded external process edits only the exact fresh named file",()=>{
- const root=mkdtempSync(path.join(os.tmpdir(),"ge-desktop-follow-unit-"));
+ const root=mkdtempSync(path.join(realpathSync(os.tmpdir()),"ge-desktop-follow-unit-"));
  try{
   const repo=path.join(root,"repo");mkdirSync(repo);
   assert.throws(()=>externalFixtureEdit(repo,"../foreign.txt"));externalFixtureEdit(repo,"e2e-follow-a.txt");
@@ -14,7 +14,7 @@ test("real bounded external process edits only the exact fresh named file",()=>{
  }finally{rmSync(root,{recursive:true,force:true})}
 });
 test("refuses existing progress directories and symlink redirection",()=>{
- const root=mkdtempSync(path.join(os.tmpdir(),"ge-desktop-follow-guard-"));
+ const root=mkdtempSync(path.join(realpathSync(os.tmpdir()),"ge-desktop-follow-guard-"));
  try{
   const candidates=exactFreshProgressCandidates(root);assert.equal(candidates.length,2);
   mkdirSync(path.dirname(candidates[0]));mkdirSync(candidates[0]);assert.throws(()=>exactFreshProgressCandidates(root));

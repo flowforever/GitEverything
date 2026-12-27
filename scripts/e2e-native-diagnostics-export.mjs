@@ -27,6 +27,25 @@ export function boundaryFixture(start,end,now){
 export function verifyRetained(value,fixture){
  assert.ok(Array.isArray(value));assert.deepEqual(value,fixture.retained);
 }
+// The Save dialogs change focus; #121 recorded exactly these two typed
+// GitHub-account refresh events after the already verified custom report.
+// They are not fixture rows and must not replace, reorder, or leak into it.
+export function verifyRetainedAfterSave(value,fixture,observedAt,completedAt,requestedEnd){
+ assert.ok(Array.isArray(value));
+ assert.ok([observedAt,completedAt,requestedEnd].every(Number.isSafeInteger));
+ assert.ok(requestedEnd<observedAt&&observedAt<=completedAt);
+ assert.deepEqual(value.slice(0,fixture.retained.length),fixture.retained);
+ const extra=value.slice(fixture.retained.length);
+ if(extra.length===0)return 0;
+ assert.equal(extra.length,2,'Unexpected post-save diagnostic event count');
+ for(const [i,event] of ['github_work_accounts_started','github_work_accounts_loaded'].entries()){
+  const row=extra[i];
+  assert.ok(row&&Number.isSafeInteger(row.at)&&row.at>=observedAt&&row.at<=completedAt);
+  assert.deepEqual(row,{at:row.at,event},'Unexpected post-save event type or payload');
+ }
+ assert.ok(extra[0].at<=extra[1].at,'Post-save refresh pair out of order');
+ return extra.length;
+}
 export function verifyExport(file,report){
  const st=lstatSync(file);assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1);
  assert.equal(realpathSync(file),file);
@@ -56,6 +75,7 @@ export async function testDiagnosticExportAbout({api,dom,until,record,fixture,bu
  await button('Generate log report');
  const report=await until(preview,'actual custom diagnostic report');
  verifyStrictDiagnosticReport(report,{version,os,arch,startMin:bounds[0],startMax:bounds[0],endMin:bounds[1],endMax:bounds[1],expected:f.expected,canary});
+ const observedAt=Date.now();
  verifyRetained(JSON.parse(readFileSync(fixture.store,'utf8')),f);
  assert.equal(clipboard('read'),sentinel,'Generation unexpectedly copied');
  record('GE-NAT-007','actual native custom range inclusive boundary and 30-day retention fixture',{realNativeBackend:true,exactCustomRange:true,exactRetentionRows:true,partialCase:true});
@@ -75,7 +95,8 @@ export async function testDiagnosticExportAbout({api,dom,until,record,fixture,bu
  await save('save');await until(async()=> (await status()).includes('Report saved.'),'actual report saved status');
  const exported=verifyExport(file,report);
  assert.equal(await preview(),report);assert.equal(clipboard('read'),sentinel);
- verifyRetained(JSON.parse(readFileSync(fixture.store,'utf8')),f);
- record('GE-NAT-007','actual native Save dialog cancellation and exact private UTF-8 export',{realNativeBackend:true,actualOsSaveDialog:true,canceledNoFile:true,exactBytes:true,clipboardUnchanged:true,...exported,partialCase:true});
+ const persisted=JSON.parse(readFileSync(fixture.store,'utf8'));
+ const postSaveTypedRefreshRows=verifyRetainedAfterSave(persisted,f,observedAt,Date.now(),bounds[1]);
+ record('GE-NAT-007','actual native Save dialog cancellation and exact private UTF-8 export',{realNativeBackend:true,actualOsSaveDialog:true,canceledNoFile:true,exactBytes:true,clipboardUnchanged:true,postSaveTypedRefreshRows,...exported,partialCase:true});
  record('GE-SEC-002','actual native explicit private diagnostic export contains only typed range rows',{actualOsSaveDialog:true,noAutomaticCopy:true,exactTypedRows:true,...exported,partialCase:true});
 }
