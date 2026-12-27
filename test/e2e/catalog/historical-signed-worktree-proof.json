@@ -1,0 +1,25 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualLinkedSelections": 4,
+      "axObservations": 94,
+      "coreId": "core-worktree-repo",
+      "gitCheckpoints": 2,
+      "markers": [
+        "actual released GUI creates and opens exact linked Changes: FixtureLinkedAlpha",
+        "actual released GUI creates and opens exact linked Changes: FixtureLinkedBeta",
+        "actual released GUI switches exact same-name linked Changes across independent repositories"
+      ],
+      "platform": "linux"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-worktree-linux-historical-v1",
+  "run": 52162751001,
+  "scope": "exact signed Linux core-worktree-repo candidate only",
+  "signedCoreDenominator": 27,
+  "source": "bc1bf4936f4a839020cc98cd8823a6d8a0d6452a",
+  "tree": "8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2"
+}

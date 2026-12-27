@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 2,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-supplemental-v2",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-GIT-002",
+      "layer": "native",
+      "platform": "windows",
+      "scenarios": [
+        "windows/core",
+        "windows/desktop-sync-failure"
+      ]
+    },
+    {
+      "caseId": "GE-GIT-002",
+      "layer": "native",
+      "platform": "macos",
+      "scenarios": [
+        "macos/core",
+        "macos/desktop-sync-failure"
+      ]
+    },
+    {
+      "caseId": "GE-REP-002",
+      "layer": "native",
+      "platform": "windows",
+      "scenarios": [
+        "windows/desktop-repo-ingress"
+      ]
+    },
+    {
+      "caseId": "GE-REP-006",
+      "layer": "native",
+      "platform": "linux",
+      "scenarios": [
+        "linux/core",
+        "linux/repo-library",
+        "linux/repo-identity",
+        "linux/repo-external-actions"
+      ]
+    },
+    {
+      "caseId": "GE-REP-006",
+      "layer": "native",
+      "platform": "windows",
+      "scenarios": [
+        "windows/core",
+        "windows/desktop-repo-menu",
+        "windows/desktop-repo-external",
+        "windows/desktop-repo-file-manager"
+      ]
+    }
+  ],
+  "rawProducers": {
+    "windows": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141641911,
+      "artifactId": 17978790862,
+      "size": 30897227,
+      "sha256": "1871653bbc9e05e03fc8a0ece8bb063d632bbb9f9b5e71e0e58d70b79fcca7c0",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b",
+      "manifestSha256": "3d3ec8165feb5b5262e88021cb7a57db834a63724ddf5ba5c18d74e1de50f1af",
+      "binarySha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0"
+    },
+    "macos": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141641899,
+      "artifactId": 17978399962,
+      "size": 29110035,
+      "sha256": "7f3015d77816b2872a819448faf13715481924f0f9d6e50742e14e4bce25c6c7",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b",
+      "manifestSha256": "084b93e1b95b6148e9e4dd645822cf8e19323d3c68d7fbbc64a40377ee817040",
+      "binarySha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497"
+    },
+    "linux": {
+      "runId": 52089505285,
+      "runAttempt": 1,
+      "jobId": 161064704460,
+      "artifactId": 17968088513,
+      "size": 31388175,
+      "sha256": "c40f2b440d369fcffeba85e34cc214976c5f8345c9eaff2916678048671d74b9",
+      "sourceSha": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+      "sourceTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+      "manifestSha256": "060de4ed80b72c3a0c4474f5f3d48e0087d02aa04975cb8bffb522aae4a45131",
+      "binarySha256": "70541d7ff8c40bed9642b51774f4081c245ade5788bb10bb95daddcec2853779",
+      "driverSha256": "1a8a17d58e5bfa6652a234ec1e16e0f7f2e7031e6b6285daa589e5c733f743c5"
+    }
+  },
+  "rawScenarios": {
+    "windows/desktop-sync-failure": {
+      "runId": 52160201907,
+      "runAttempt": 1,
+      "jobId": 161291266912,
+      "artifactId": 17996945422,
+      "size": 521753,
+      "sha256": "2cdaa8676a847d10116a85c17ce6f422df3f109ef4d7d78251f1df75817c004b",
+      "sourceSha": "d8811cce06c883039d9088c9267fe8fb8591f90f",
+      "sourceTree": "2c1410fec1d122735767d1bfd70294db8f0a1d7b"
+    },
+    "macos/desktop-sync-failure": {
+      "runId": 52158014488,
+      "runAttempt": 1,
+      "jobId": 161284295492,
+      "artifactId": 17995068026,
+      "size": 736396,
+      "sha256": "5e9f9ada0cdc353bb56e9f2306feac8b294350fe2c7dc493743649bbef9dc1eb",
+      "sourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+      "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
+    },
+    "windows/desktop-repo-ingress": {
+      "runId": 52163728175,
+      "runAttempt": 1,
+      "jobId": 161302545311,
+      "artifactId": 17997701193,
+      "size": 612517,
+      "sha256": "db965ef331423e21e542d93651c3527572b172f43787adf0238085a73e2d0bc7",
+      "sourceSha": "2022dbc9a5084f837bdda5d200b2f7a8fd61eae4",
+      "sourceTree": "736b7578e6088d107b0fa15825cf91422aa2a353"
+    },
+    "windows/desktop-repo-menu": {
+      "runId": 52166309478,
+      "runAttempt": 1,
+      "jobId": 161310876483,
+      "artifactId": 17998673357,
+      "size": 479966,
+      "sha256": "a58aa803a389864109e6ae91b70dbf75e8a49d2dd8ae47b4260ade0a65ed072c",
+      "sourceSha": "7fe77ba9c54363ab765392505f43afeb0c146f1c",
+      "sourceTree": "804f59c09e246b4af76b86d36ff3844d0372fea2"
+    },
+    "windows/desktop-repo-external": {
+      "runId": 52171803419,
+      "runAttempt": 1,
+      "jobId": 161328558548,
+      "artifactId": 17999764107,
+      "size": 307028,
+      "sha256": "0ffc41fba62ea757cd3cf5b1c2d8a95a180aae448a8da12a7481d5c91843c88b",
+      "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+      "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+    },
+    "windows/desktop-repo-file-manager": {
+      "runId": 52177098712,
+      "runAttempt": 1,
+      "jobId": 161345814167,
+      "artifactId": 18003555183,
+      "size": 248366,
+      "sha256": "e6678d6ce714e2d47af2698024e40e5b42f489b81ae715d51fe0f2f7a8c6ba3b",
+      "sourceSha": "eea02be593dfbb14f4756c2b5835ea100ae51f29",
+      "sourceTree": "a09033a5e5979bcb763000cd1725585c9ccb246e"
+    },
+    "windows/core": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156816095,
+      "artifactId": 17979707416,
+      "size": 1251189,
+      "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    },
+    "macos/core": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156815857,
+      "artifactId": 17979854289,
+      "size": 1854906,
+      "sha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    },
+    "linux/core": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141642980,
+      "artifactId": 17977379935,
+      "size": 1467404,
+      "sha256": "b56f56ea16b21ffbccdbf48d4d2905e5decf560b54453311914c4bdf9ae3b85a",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+    },
+    "linux/repo-library": {
+      "runId": 52113413746,
+      "runAttempt": 1,
+      "jobId": 161141643317,
+      "artifactId": 17977004957,
+      "size": 588493,
+      "sha256": "912e13f938f0147ee2a777738d989f02d375681af8f03d83c1ec0fc28c20105d",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+    },
+    "linux/repo-identity": {
+      "runId": 52132287398,
+      "runAttempt": 1,
+      "jobId": 161201900350,
+      "artifactId": 17984503581,
+      "size": 415564,
+      "sha256": "fdc40fb0ef28de8cef2704179bb24ef8704dbd816d680aba98d3a24dbc308e15",
+      "sourceSha": "d560e431dd6d9bd633ea9fda1c1ff379865aa26d",
+      "sourceTree": "3aa18e4f376f46d4fe613f0dd6bde4ac02972803"
+    },
+    "linux/repo-external-actions": {
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "jobId": 161156815319,
+      "artifactId": 17979671622,
+      "size": 192449,
+      "sha256": "7b724fb1a9b3946a66437c77b5f377356f1ffbac87ca14a179e9ed19b9fbe01b",
+      "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+    }
+  },
+  "independentAudits": [
+    {
+      "policy": "next-native-git-repo-historical-v1",
+      "caseAdmitted": false,
+      "canonicalNativeDenominator": 96,
+      "eligible": [
+        {
+          "caseId": "GE-GIT-002",
+          "platform": "windows",
+          "layer": "native",
+          "scenarios": [
+            "windows/core",
+            "windows/desktop-sync-failure"
+          ]
+        },
+        {
+          "caseId": "GE-GIT-002",
+          "platform": "macos",
+          "layer": "native",
+          "scenarios": [
+            "macos/core",
+            "macos/desktop-sync-failure"
+          ]
+        },
+        {
+          "caseId": "GE-REP-002",
+          "platform": "windows",
+          "layer": "native",
+          "scenarios": [
+            "windows/desktop-repo-ingress"
+          ]
+        }
+      ],
+      "proofs": {
+        "windows/core": {
+          "scenario": "windows/core",
+          "checkCount": 20,
+          "archiveSha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+          "rawVerified": true
+        },
+        "macos/core": {
+          "scenario": "macos/core",
+          "checkCount": 20,
+          "archiveSha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+          "rawVerified": true
+        },
+        "windows/desktop-sync-failure": {
+          "scenario": "windows/desktop-sync-failure",
+          "rawVerified": true,
+          "artifactId": 17996945422,
+          "archiveSha256": "2cdaa8676a847d10116a85c17ce6f422df3f109ef4d7d78251f1df75817c004b"
+        },
+        "macos/desktop-sync-failure": {
+          "scenario": "macos/desktop-sync-failure",
+          "rawVerified": true,
+          "artifactId": 17995068026,
+          "archiveSha256": "5e9f9ada0cdc353bb56e9f2306feac8b294350fe2c7dc493743649bbef9dc1eb"
+        },
+        "windows/desktop-repo-ingress": {
+          "scenario": "windows/desktop-repo-ingress",
+          "rawVerified": true,
+          "artifactId": 17997701193,
+          "archiveSha256": "db965ef331423e21e542d93651c3527572b172f43787adf0238085a73e2d0bc7"
+        }
+      }
+    },
+    {
+      "policy": "next-native-linux-rep-historical-v1",
+      "caseAdmitted": false,
+      "canonicalNativeDenominator": 96,
+      "eligible": [
+        {
+          "caseId": "GE-REP-006",
+          "platform": "linux",
+          "layer": "native",
+          "scenarios": [
+            "core",
+            "repo-library",
+            "repo-identity",
+            "repo-external-actions"
+          ]
+        }
+      ],
+      "proofs": {
+        "core": {
+          "scenario": "core",
+          "checkCount": 20,
+          "archiveSha256": "b56f56ea16b21ffbccdbf48d4d2905e5decf560b54453311914c4bdf9ae3b85a",
+          "rawVerified": true
+        },
+        "repo-library": {
+          "scenario": "repo-library",
+          "artifactId": 17977004957,
+          "archiveSha256": "912e13f938f0147ee2a777738d989f02d375681af8f03d83c1ec0fc28c20105d",
+          "rawVerified": true
+        },
+        "repo-identity": {
+          "scenario": "repo-identity",
+          "artifactId": 17984503581,
+          "archiveSha256": "fdc40fb0ef28de8cef2704179bb24ef8704dbd816d680aba98d3a24dbc308e15",
+          "rawVerified": true
+        },
+        "repo-external-actions": {
+          "scenario": "repo-external-actions",
+          "artifactId": 17979671622,
+          "archiveSha256": "7b724fb1a9b3946a66437c77b5f377356f1ffbac87ca14a179e9ed19b9fbe01b",
+          "rawVerified": true
+        }
+      }
+    },
+    {
+      "policy": "next-native-win-rep-historical-v1",
+      "caseAdmitted": false,
+      "canonicalNativeDenominator": 96,
+      "eligible": [
+        {
+          "caseId": "GE-REP-006",
+          "platform": "windows",
+          "layer": "native",
+          "scenarios": [
+            "core",
+            "desktop-repo-menu",
+            "desktop-repo-external",
+            "desktop-repo-file-manager"
+          ]
+        }
+      ],
+      "proofs": {
+        "core": {
+          "scenario": "windows/core",
+          "checkCount": 20,
+          "archiveSha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+          "rawVerified": true
+        },
+        "desktop-repo-menu": {
+          "scenario": "desktop-repo-menu",
+          "rawVerified": true,
+          "artifactId": 17998673357,
+          "archiveSha256": "a58aa803a389864109e6ae91b70dbf75e8a49d2dd8ae47b4260ade0a65ed072c"
+        },
+        "desktop-repo-external": {
+          "scenario": "desktop-repo-external",
+          "rawVerified": true,
+          "artifactId": 17999764107,
+          "archiveSha256": "0ffc41fba62ea757cd3cf5b1c2d8a95a180aae448a8da12a7481d5c91843c88b"
+        },
+        "desktop-repo-file-manager": {
+          "scenario": "desktop-repo-file-manager",
+          "rawVerified": true,
+          "artifactId": 18003555183,
+          "archiveSha256": "e6678d6ce714e2d47af2698024e40e5b42f489b81ae715d51fe0f2f7a8c6ba3b"
+        }
+      }
+    }
+  ]
+}

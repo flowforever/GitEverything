@@ -91,7 +91,7 @@ concurrency:
 
 jobs:
   proof_scope:
-    # Only the one reviewed bootstrap can classify as no-native-rebuild.
+    # Only exact reviewed historical evidence topologies can classify as no-native-rebuild.
     # All normal/mixed/scheduled/manual runs keep the original matrix.
     runs-on: ubuntu-26.04
     permissions:

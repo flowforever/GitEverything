@@ -205,8 +205,24 @@
         "stage-unstage-exact-index-working-bytes",
         "commit-exact-parent-tree-message-clean-index"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-git-index-commit-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-git-index-commit",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-git-index-commit-linux-historical-v1",
+          "runId": 52118247195,
+          "runAttempt": 1,
+          "testedSourceSha": "8a01b3cc47e1ea9939a5ce00bca1386716981f93",
+          "testedTree": "2c8973c5471bb6357319dffaa8c854462fe22e6a",
+          "proofFile": "test/e2e/catalog/historical-signed-git-commit-proof.json",
+          "proofSha256": "b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0"
+        }
+      ]
     },
     {
       "id": "core-git-local-sync",
@@ -222,8 +238,24 @@
         "file-remote-fetch-pull-push-exact-refs",
         "cancel-dirty-protection-no-write"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-git-local-sync-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-git-local-sync",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-git-local-sync-linux-historical-v1",
+          "runId": 52169766527,
+          "runAttempt": 1,
+          "testedSourceSha": "5943c875c79b5cbb148dac0e44f90427ba1b88d5",
+          "testedTree": "a754f103f375cd5bf7d993da2b35cd2f08b3f4ff",
+          "proofFile": "test/e2e/catalog/historical-signed-git-sync-proof.json",
+          "proofSha256": "62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2"
+        }
+      ]
     },
     {
       "id": "core-worktree-repo",
@@ -242,8 +274,24 @@
         "same-branch-other-repo-no-cross-selection",
         "actual-open-linked-worktree"
       ],
-      "admissionPolicy": "not-implemented",
-      "verifiedResults": []
+      "admissionPolicy": "signed-worktree-linux-historical-v1",
+      "verifiedResults": [
+        {
+          "id": "core-worktree-repo",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-worktree-linux-historical-v1",
+          "runId": 52162751001,
+          "runAttempt": 1,
+          "testedSourceSha": "bc1bf4936f4a839020cc98cd8823a6d8a0d6452a",
+          "testedTree": "8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2",
+          "proofFile": "test/e2e/catalog/historical-signed-worktree-proof.json",
+          "proofSha256": "4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc"
+        }
+      ]
     },
     {
       "id": "core-mr-review-diff",

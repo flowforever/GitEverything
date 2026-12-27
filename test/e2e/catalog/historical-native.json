@@ -202,6 +202,251 @@
       "testedTree": "227020fdbfca6435cb91516d941225949c0f8713",
       "proofFile": "test/e2e/catalog/historical-desktop-proof.json",
       "proofSha256": "aba2f53825492da29f6f00d258c7c17f14245b15489524580c3accf6828e0313"
+    },
+    {
+      "id": "GE-GIT-002",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-supplemental-v2",
+      "runId": 52160201907,
+      "runAttempt": 1,
+      "testedSourceSha": "d8811cce06c883039d9088c9267fe8fb8591f90f",
+      "testedTree": "2c1410fec1d122735767d1bfd70294db8f0a1d7b",
+      "proofFile": "test/e2e/catalog/historical-native-supplemental-v2-proof.json",
+      "proofSha256": "1d75423ca631d69a96d7106846cd5c16182d7dd6205a8614f314d6afa10c5ca3",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156816095,
+          "artifactId": 17979707416,
+          "size": 1251189,
+          "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        },
+        {
+          "runId": 52160201907,
+          "runAttempt": 1,
+          "jobId": 161291266912,
+          "artifactId": 17996945422,
+          "size": 521753,
+          "sha256": "2cdaa8676a847d10116a85c17ce6f422df3f109ef4d7d78251f1df75817c004b",
+          "sourceSha": "d8811cce06c883039d9088c9267fe8fb8591f90f",
+          "sourceTree": "2c1410fec1d122735767d1bfd70294db8f0a1d7b"
+        }
+      ]
+    },
+    {
+      "id": "GE-GIT-002",
+      "platform": "macos",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-supplemental-v2",
+      "runId": 52158014488,
+      "runAttempt": 1,
+      "testedSourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+      "testedTree": "0832e014f262a0bb16b4804b9485216242bfce6d",
+      "proofFile": "test/e2e/catalog/historical-native-supplemental-v2-proof.json",
+      "proofSha256": "1d75423ca631d69a96d7106846cd5c16182d7dd6205a8614f314d6afa10c5ca3",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156815857,
+          "artifactId": 17979854289,
+          "size": 1854906,
+          "sha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        },
+        {
+          "runId": 52158014488,
+          "runAttempt": 1,
+          "jobId": 161284295492,
+          "artifactId": 17995068026,
+          "size": 736396,
+          "sha256": "5e9f9ada0cdc353bb56e9f2306feac8b294350fe2c7dc493743649bbef9dc1eb",
+          "sourceSha": "afb33733617b4882c2f7e4a56e6ad11776d0f712",
+          "sourceTree": "0832e014f262a0bb16b4804b9485216242bfce6d"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-002",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-supplemental-v2",
+      "runId": 52163728175,
+      "runAttempt": 1,
+      "testedSourceSha": "2022dbc9a5084f837bdda5d200b2f7a8fd61eae4",
+      "testedTree": "736b7578e6088d107b0fa15825cf91422aa2a353",
+      "proofFile": "test/e2e/catalog/historical-native-supplemental-v2-proof.json",
+      "proofSha256": "1d75423ca631d69a96d7106846cd5c16182d7dd6205a8614f314d6afa10c5ca3",
+      "sourceRuns": [
+        {
+          "runId": 52163728175,
+          "runAttempt": 1,
+          "jobId": 161302545311,
+          "artifactId": 17997701193,
+          "size": 612517,
+          "sha256": "db965ef331423e21e542d93651c3527572b172f43787adf0238085a73e2d0bc7",
+          "sourceSha": "2022dbc9a5084f837bdda5d200b2f7a8fd61eae4",
+          "sourceTree": "736b7578e6088d107b0fa15825cf91422aa2a353"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-006",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-supplemental-v2",
+      "runId": 52132287398,
+      "runAttempt": 1,
+      "testedSourceSha": "d560e431dd6d9bd633ea9fda1c1ff379865aa26d",
+      "testedTree": "3aa18e4f376f46d4fe613f0dd6bde4ac02972803",
+      "proofFile": "test/e2e/catalog/historical-native-supplemental-v2-proof.json",
+      "proofSha256": "1d75423ca631d69a96d7106846cd5c16182d7dd6205a8614f314d6afa10c5ca3",
+      "sourceRuns": [
+        {
+          "runId": 52113413746,
+          "runAttempt": 1,
+          "jobId": 161141642980,
+          "artifactId": 17977379935,
+          "size": 1467404,
+          "sha256": "b56f56ea16b21ffbccdbf48d4d2905e5decf560b54453311914c4bdf9ae3b85a",
+          "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+          "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+        },
+        {
+          "runId": 52113413746,
+          "runAttempt": 1,
+          "jobId": 161141643317,
+          "artifactId": 17977004957,
+          "size": 588493,
+          "sha256": "912e13f938f0147ee2a777738d989f02d375681af8f03d83c1ec0fc28c20105d",
+          "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+          "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+        },
+        {
+          "runId": 52132287398,
+          "runAttempt": 1,
+          "jobId": 161201900350,
+          "artifactId": 17984503581,
+          "size": 415564,
+          "sha256": "fdc40fb0ef28de8cef2704179bb24ef8704dbd816d680aba98d3a24dbc308e15",
+          "sourceSha": "d560e431dd6d9bd633ea9fda1c1ff379865aa26d",
+          "sourceTree": "3aa18e4f376f46d4fe613f0dd6bde4ac02972803"
+        },
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156815319,
+          "artifactId": 17979671622,
+          "size": 192449,
+          "sha256": "7b724fb1a9b3946a66437c77b5f377356f1ffbac87ca14a179e9ed19b9fbe01b",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        }
+      ]
+    },
+    {
+      "id": "GE-REP-006",
+      "platform": "windows",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-supplemental-v2",
+      "runId": 52177098712,
+      "runAttempt": 1,
+      "testedSourceSha": "eea02be593dfbb14f4756c2b5835ea100ae51f29",
+      "testedTree": "a09033a5e5979bcb763000cd1725585c9ccb246e",
+      "proofFile": "test/e2e/catalog/historical-native-supplemental-v2-proof.json",
+      "proofSha256": "1d75423ca631d69a96d7106846cd5c16182d7dd6205a8614f314d6afa10c5ca3",
+      "sourceRuns": [
+        {
+          "runId": 52118199801,
+          "runAttempt": 1,
+          "jobId": 161156816095,
+          "artifactId": 17979707416,
+          "size": 1251189,
+          "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+          "sourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+          "sourceTree": "227020fdbfca6435cb91516d941225949c0f8713"
+        },
+        {
+          "runId": 52166309478,
+          "runAttempt": 1,
+          "jobId": 161310876483,
+          "artifactId": 17998673357,
+          "size": 479966,
+          "sha256": "a58aa803a389864109e6ae91b70dbf75e8a49d2dd8ae47b4260ade0a65ed072c",
+          "sourceSha": "7fe77ba9c54363ab765392505f43afeb0c146f1c",
+          "sourceTree": "804f59c09e246b4af76b86d36ff3844d0372fea2"
+        },
+        {
+          "runId": 52171803419,
+          "runAttempt": 1,
+          "jobId": 161328558548,
+          "artifactId": 17999764107,
+          "size": 307028,
+          "sha256": "0ffc41fba62ea757cd3cf5b1c2d8a95a180aae448a8da12a7481d5c91843c88b",
+          "sourceSha": "1897c418e46d8590e41d777689b236af75410c27",
+          "sourceTree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+        },
+        {
+          "runId": 52177098712,
+          "runAttempt": 1,
+          "jobId": 161345814167,
+          "artifactId": 18003555183,
+          "size": 248366,
+          "sha256": "e6678d6ce714e2d47af2698024e40e5b42f489b81ae715d51fe0f2f7a8c6ba3b",
+          "sourceSha": "eea02be593dfbb14f4756c2b5835ea100ae51f29",
+          "sourceTree": "a09033a5e5979bcb763000cd1725585c9ccb246e"
+        }
+      ]
+    },
+    {
+      "id": "GE-MR-006",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "native-frozen-historical-mr-local-v1",
+      "runId": 52118199801,
+      "runAttempt": 1,
+      "testedSourceSha": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+      "testedTree": "227020fdbfca6435cb91516d941225949c0f8713",
+      "proofFile": "test/e2e/catalog/historical-mr-local-proof.json",
+      "proofSha256": "fd0fa279696fcbd55690c7221a886f5d8bb71aec11cf81cb6156b295e8e6b8cf"
+    },
+    {
+      "id": "GE-MY-006",
+      "platform": "linux",
+      "conclusion": "passed",
+      "scope": "historical-native-instrumented-functional",
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "policy": "historical-clipboard-union-v1",
+      "runId": 52173542843,
+      "runAttempt": 1,
+      "testedSourceSha": "0d256796dc0538c8ebabfb6691be544d184a8b2a",
+      "testedTree": "45e224c4cc148d7901fc6129950eb285bcdbcae5",
+      "proofFile": "test/e2e/catalog/historical-clipboard-proof.json",
+      "proofSha256": "518af0592387407154504202178448290c5bc58dece36d0a380c4db8142279f2"
     }
   ]
 }

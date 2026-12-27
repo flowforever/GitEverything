@@ -8,6 +8,46 @@ spec=importlib.util.spec_from_file_location('historical_scope',HERE/'e2e-histori
 h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
 spec=importlib.util.spec_from_file_location('desktop_scope',HERE/'e2e-historical-desktop-audit.py')
 desktop=importlib.util.module_from_spec(spec);spec.loader.exec_module(desktop)
+spec=importlib.util.spec_from_file_location('supplemental_native',HERE/'e2e-historical-native-supplemental.py')
+supp=importlib.util.module_from_spec(spec);spec.loader.exec_module(supp)
+spec=importlib.util.spec_from_file_location('scope_guard',HERE/'e2e-historical-proof-scope.py')
+scope_guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope_guard)
+
+# Each new signed cell has a fixed independent raw verifier; no generic promotion.
+def load_signed(name):
+    spec=importlib.util.spec_from_file_location('signed_'+name,HERE/f'e2e-signed-{name}-historical.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+SIGNED_EXTRA={
+ 'core-git-index-commit':('git-commit','b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0',load_signed('git-commit')),
+ 'core-worktree-repo':('worktree','4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc',load_signed('worktree')),
+ 'core-git-local-sync':('git-sync','62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2',load_signed('git-sync')),
+}
+def signed_extra_pin(c):
+    name,digest,m=SIGNED_EXTRA[c]
+    return f'test/e2e/catalog/historical-signed-{name}-proof.json',digest,m.POLICY,m.RUN,m.HEAD,m.TREE
+def signed_extra_proof(c,root):
+    name,digest,policy,run,source,tree=signed_extra_pin(c)
+    b=(root/name).read_bytes();req(hashlib.sha256(b).hexdigest()==digest,'signed core proof bytes changed')
+    a=h.parse(b)
+    req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(policy,run,1,source,tree,False),'signed core proof scope')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and len(a['eligible'])==1 and a['eligible'][0]['coreId']==c and a['eligible'][0]['platform']=='linux','signed core proof cell')
+    return a
+def load_native_ai(name):
+    spec=importlib.util.spec_from_file_location('native_ai_'+name,HERE/f'e2e-historical-{name}-audit.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+NATIVE_AI={('GE-MR-006','linux'):('mr-local',load_native_ai('mr-local')),('GE-MY-006','linux'):('clipboard',load_native_ai('clipboard'))}
+NATIVE_AI_RECORDS={'GE-MR-006': {'id': 'GE-MR-006', 'platform': 'linux', 'conclusion': 'passed', 'scope': 'historical-native-instrumented-functional', 'baselineSha': '12e765ef63790bd41900bcd0164e088ae2a8b520', 'baselineTree': 'bdaa0a50a89c8b4f76e02c0655bef056438c1043', 'policy': 'native-frozen-historical-mr-local-v1', 'runId': 52118199801, 'runAttempt': 1, 'testedSourceSha': '8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8', 'testedTree': '227020fdbfca6435cb91516d941225949c0f8713', 'proofFile': 'test/e2e/catalog/historical-mr-local-proof.json', 'proofSha256': 'fd0fa279696fcbd55690c7221a886f5d8bb71aec11cf81cb6156b295e8e6b8cf'}, 'GE-MY-006': {'id': 'GE-MY-006', 'platform': 'linux', 'conclusion': 'passed', 'scope': 'historical-native-instrumented-functional', 'baselineSha': '12e765ef63790bd41900bcd0164e088ae2a8b520', 'baselineTree': 'bdaa0a50a89c8b4f76e02c0655bef056438c1043', 'policy': 'historical-clipboard-union-v1', 'runId': 52173542843, 'runAttempt': 1, 'testedSourceSha': '0d256796dc0538c8ebabfb6691be544d184a8b2a', 'testedTree': '45e224c4cc148d7901fc6129950eb285bcdbcae5', 'proofFile': 'test/e2e/catalog/historical-clipboard-proof.json', 'proofSha256': '518af0592387407154504202178448290c5bc58dece36d0a380c4db8142279f2'}}
+def native_ai_proof(key,root):
+    case,platform=key;name,_=NATIVE_AI[key];r=NATIVE_AI_RECORDS[case]
+    b=(root/r['proofFile']).read_bytes();req(hashlib.sha256(b).hexdigest()==r['proofSha256'],'exact native MR/clipboard manifest bytes changed')
+    m=h.parse(b);a=m['audit']
+    req(m['schemaVersion']==1 and m['repository']==h.REPO and m['repositoryId']==h.REPO_ID and m['baseline']==BASELINE and m['canonicalNativeDenominator']==96 and m['canonicalAdmissionChanged'] is False and a['policy']==r['policy'] and a['caseAdmitted'] is False,'exact native MR/clipboard scope')
+    if case=='GE-MR-006':
+        req((a['run'],a['attempt'],a['source'],a['tree'])==(r['runId'],1,r['testedSourceSha'],r['testedTree']) and a['eligible']==[{'caseId':case,'layer':'native','platform':platform,'scenarios':['forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous']}] and set(m['rawScenarios'])=={'unique','missing','ambiguous'},'exact whole MR scope')
+    else:
+        req(a['caseId']==case and a['layer']=='native' and a['platform']==platform and a['signedReleaseClaim'] is False and a['eligibleCandidateCount']==1 and set(m['rawScenarios'])=={'roles','bracket'} and (a['checked']['bracket']['run'],a['checked']['bracket']['source'],a['checked']['bracket']['tree'])==(r['runId'],r['testedSourceSha'],r['testedTree']),'exact clipboard union scope')
+    return m
+
 NATIVE_LEDGER='test/e2e/catalog/historical-native.json'
 SIGNED_LEDGER='test/e2e/catalog/signed-core.json'
 PROOFS={
@@ -33,14 +73,21 @@ def proof(kind,root):
         req(m['rawPlatforms']==expect and m['signedCoreDenominator']==27 and m['functionalCoverageSeparate'] is True and m['priorProof']['path']==PRIOR,'manifest signed raw pins')
         req({(c,x['platform']) for x in a['eligible'] for c in x['eligibleCoreIds']}=={(c,p) for c,pp in SIGNED_PLATFORMS.items() for p in pp},'manifest signed scope')
     return m
-def expected(kind,c,platform):
+def expected(kind,c,platform,root=ROOT):
+    if kind=="native" and (c,platform) in supp.CELLS:return supp.expected(root,c,platform)
+    if kind=='native' and (c,platform) in NATIVE_AI:
+        native_ai_proof((c,platform),root);return dict(NATIVE_AI_RECORDS[c])
     if kind=='native' and platform!='linux':
         req((c,platform) in desktop.CELLS,'unreviewed desktop cell')
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'historical-native-instrumented-functional','baselineSha':h.B,'baselineTree':h.BT,'policy':desktop.POLICY,'runId':desktop.RUN,'runAttempt':1,'testedSourceSha':desktop.HEAD,'testedTree':desktop.TREE,'proofFile':desktop.FILE,'proofSha256':desktop.SHA}
+    if kind=='signed' and c in SIGNED_EXTRA:
+        req(platform=='linux','unreviewed signed core platform')
+        name,digest,policy,run,source,tree=signed_extra_pin(c)
+        return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':policy,'runId':run,'runAttempt':1,'testedSourceSha':source,'testedTree':tree,'proofFile':name,'proofSha256':digest}
     name,digest,policy,run,source,tree=PROOFS[kind]
     req((kind=='native' and c in h.CASES and platform=='linux') or (kind=='signed' and platform in SIGNED_PLATFORMS.get(c,())),'unreviewed historical cell')
     return {'id':c,'platform':platform,'conclusion':'passed','scope':'historical-native-instrumented-functional' if kind=='native' else 'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':policy,'runId':run,'runAttempt':1,'testedSourceSha':source,'testedTree':tree,'proofFile':name,'proofSha256':digest}
-def records(kind,doc):
+def records(kind,doc,root=ROOT):
     req(isinstance(doc,dict),'invalid ledger')
     if kind=='native':
         req(doc['schemaVersion']==1 and doc['scope']=='historical-native-instrumented-functional' and doc['baseline']==BASELINE and doc['canonicalNativeDenominator']==96 and doc['canonicalBaselineGateChanged'] is False,'native ledger scope')
@@ -50,11 +97,11 @@ def records(kind,doc):
         cells=doc['cells'];req(len(cells)==9 and len({c['id'] for c in cells})==9 and all(c['platforms']==['linux','windows','macos'] for c in cells),'signed denominator')
         rows=[]
         for c in cells:
-            xs=c['verifiedResults'];req(c['admissionPolicy']==('signed-prior-delivery-v1' if xs else 'not-implemented'),'unsupported signed policy')
+            xs=c['verifiedResults'];req(c['admissionPolicy']==(expected('signed',c['id'],xs[0]['platform'])['policy'] if xs else 'not-implemented'),'unsupported signed policy')
             rows.extend((c['id'],r) for r in xs)
     out={}
     for c,r in rows:
-        k=(c,r['platform']);req(k not in out and r==expected(kind,*k),'invalid/duplicate historical admission record')
+        k=(c,r['platform']);req(k not in out and r==expected(kind,*k,root),'invalid/duplicate historical admission record')
         out[k]=r
     return out
 def read_base(root,base,name):
@@ -67,35 +114,86 @@ def select(old,new,changed,kind):
     if kind=='native':relevant|={desktop.FILE,'scripts/e2e-historical-desktop-audit.py','scripts/e2e-native-frozen-desktop.py','scripts/e2e-native-desktop-frozen-proof.mjs'}
     if kind=='signed':relevant|={'scripts/e2e-signed-core-historical.py','scripts/e2e-signed-core-readiness.mjs'}
     return bool(set(new)-set(old) or (new and (relevant&changed or (kind=='signed' and any(p.startswith(PRIOR+'/') for p in changed)))))
+def legacy_should_replay(old,new,changed,kind,exact_supp):
+    # Always execute legacy selection first (including revocation checks).
+    return select(old,new,changed,kind) and not(exact_supp and old==new)
 def verify_live(kind,root,m,need,native,signed):
     if not need:return False
     actual=native(root) if kind=='native' else signed(root,root/PRIOR)
     req(actual==m['audit'] and actual['caseAdmitted'] is False,'independently regenerated historical proof does not equal fixed manifest')
     return True
 
-def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit):
+def verify_signed_extra(c,root,old,new,changed,runner):
+    # Old original signed rows never get removed/modified, and each extra cell
+    # must regenerate its whole independent receipt before row addition.
+    a=signed_extra_proof(c,root)
+    before={k:v for k,v in old.items() if k[0]==c};after={k:v for k,v in new.items() if k[0]==c}
+    name=SIGNED_EXTRA[c][0]
+    relevant={signed_extra_pin(c)[0],f'scripts/e2e-signed-{name}-historical.py',f'scripts/e2e-signed-{name}-historical.test.py'}
+    need=select(before,after,changed,'signed') or bool(after and relevant&changed)
+    if not need:return False
+    actual=runner(root,root/PRIOR)
+    req(actual==a and actual['caseAdmitted'] is False,'independently regenerated signed core proof differs')
+    return True
+def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None):
     req(re.fullmatch('[a-f0-9]{40}',base),'bad admission PR base')
     subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',h.B,base],check=True)
-    changed=set(subprocess.check_output(['git','-C',str(root),'diff','--name-only','-z',base,'HEAD']).decode().split('\0'))
+    changed=set(subprocess.check_output(['git','-C',str(root),'diff','--name-only','-z',base,'HEAD']).decode().split('\0'))-{''}
+    head=scope_guard.git(root,'rev-parse','HEAD').decode().strip();tree=scope_guard.git(root,'rev-parse',base+'^{tree}').decode().strip()
+    # Only exact reviewed one-time supplemental scope can avoid replaying
+    # unchanged ORIGINAL historical rows; never waive new or altered proofs.
+    exact_supp=False
+    if os.environ.get('GITHUB_EVENT_NAME')=='pull_request':
+        actual_base,actual_head,actual_paths,same,tied=scope_guard.exact_context(root,os.environ)
+        if (actual_base,actual_head,actual_paths)==(base,head,changed):
+            exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.product_equal(root,base,head),'pull_request')
+    if exact_supp:
+        # In addition to exact path and new-byte pins, independently compare
+        # all old proof inputs with the fixed merged parent. Shared dispatcher
+        # changes are covered by the pinned bytes and old-policy regression tests.
+        legacy_inputs={PROOFS['native'][0],PROOFS['signed'][0],desktop.FILE,'scripts/e2e-historical-scope-audit.py','scripts/e2e-historical-desktop-audit.py','scripts/e2e-historical-proof-primitives.py','scripts/e2e-signed-core-historical.py'}
+        req(all((root/n).read_bytes()==scope_guard.git(root,'show',base+':'+n) for n in legacy_inputs),'original historical proof implementation changed')
     results={}
     for kind,name in [('native',NATIVE_LEDGER),('signed',SIGNED_LEDGER)]:
         m=proof(kind,root)
-        before=read_base(root,base,name);old=records(kind,before) if before is not None else {}
-        current=records(kind,h.parse((root/name).read_bytes()))
+        before=read_base(root,base,name);old=records(kind,before,root) if before is not None else {}
+        current=records(kind,h.parse((root/name).read_bytes()),root)
         need=select(old,current,changed,kind)
         if kind=='native':
             dm=desktop.proof(root)
-            linux_old={k:v for k,v in old.items() if k[1]=='linux'};linux_current={k:v for k,v in current.items() if k[1]=='linux'}
-            desk_old={k:v for k,v in old.items() if k[1]!='linux'};desk_current={k:v for k,v in current.items() if k[1]!='linux'}
+            supp_old={k:v for k,v in old.items() if k in supp.CELLS};supp_current={k:v for k,v in current.items() if k in supp.CELLS}
+            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI}
+            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI}
             # Historical scopes independently rerun when any of their own rows/inputs change.
-            performed=verify_live(kind,root,m,select(linux_old,linux_current,changed,kind),native,signed)
-            desk_need=select(desk_old,desk_current,changed,kind)
+            performed=verify_live(kind,root,m,legacy_should_replay(linux_old,linux_current,changed,kind,exact_supp),native,signed)
+            desk_need=legacy_should_replay(desk_old,desk_current,changed,kind,exact_supp)
             if desk_need:
                 actual=desktop_native(root,root)
                 req(actual==dm['audit'] and actual['caseAdmitted'] is False,'independently regenerated desktop proof differs')
             performed=performed or desk_need
+            sm=supp.proof(root)
+            supp_relevant={supp.FILE,'scripts/e2e-historical-native-supplemental.py','scripts/e2e-next-native-git-repo-audit.py','scripts/e2e-next-native-linux-rep-audit.py','scripts/e2e-next-native-win-rep-audit.py'}
+            supp_need=select(supp_old,supp_current,changed,kind) or bool(supp_current and supp_relevant&changed)
+            if supp_need:
+                actual=supplemental_native(root)
+                req(actual==sm and actual['caseAdmitted'] is False,'independently regenerated supplemental native proof differs')
+                performed=True
+            for key,(name,module) in NATIVE_AI.items():
+                am=native_ai_proof(key,root)
+                before={k:v for k,v in old.items() if k==key};after={k:v for k,v in current.items() if k==key}
+                relevant={f'test/e2e/catalog/historical-{name}-proof.json',f'scripts/e2e-historical-{name}-audit.py',f'scripts/e2e-historical-{name}-audit.test.py'}
+                ai_need=select(before,after,changed,kind) or bool(after and relevant&changed)
+                if ai_need:
+                    runner=module.audit if native_ai is None else native_ai[key]
+                    actual=runner(root)
+                    req(actual==am['audit'] and actual['caseAdmitted'] is False,'independently regenerated MR/clipboard proof differs')
+                    performed=True
         else:
-            performed=verify_live(kind,root,m,need,native,signed)
+            legacy_old={k:v for k,v in old.items() if k[0] not in SIGNED_EXTRA};legacy_current={k:v for k,v in current.items() if k[0] not in SIGNED_EXTRA}
+            performed=verify_live(kind,root,m,legacy_should_replay(legacy_old,legacy_current,changed,kind,exact_supp),native,signed)
+            for c,(_,_,module) in SIGNED_EXTRA.items():
+                runner=module.audit if signed_extra is None else signed_extra[c]
+                performed=verify_signed_extra(c,root,old,current,changed,runner) or performed
         results[kind]={'newOrChangedAuditPerformed':performed,'newRows':len(set(current)-set(old)),'verifiedLedgerRows':len(current)}
     return results
 if __name__=='__main__':

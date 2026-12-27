@@ -1,6 +1,10 @@
 """Local exact routing oracle. Does not run or count any product test."""
-import importlib.util,pathlib,unittest,fnmatch
+import importlib.util,pathlib,unittest,fnmatch,hashlib,subprocess
 spec=importlib.util.spec_from_file_location('scope',pathlib.Path(__file__).with_name('e2e-historical-proof-scope.py'));s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+def original_hashes():
+    # Original #353 gate remains pinned to actual reviewed historical bytes,
+    # not silently loosened to the new supplemental workflow versions.
+    return all(hashlib.sha256(subprocess.check_output(['git','-C',str(s.ROOT),'show',s.SUPPLEMENTAL_BASE+':'+n])).hexdigest()==d for n,d in {**s.WORKFLOW_HASHES,**s.BOOTSTRAP_ONLY_HASHES}.items())
 class Guard(unittest.TestCase):
     def test_exact_bootstrap_only(self):
         changed={s.REGRESSION,s.CATALOG,'scripts/e2e-historical-ledger-audit.py'}
@@ -41,7 +45,7 @@ class Guard(unittest.TestCase):
         self.assertIn('node scripts/check-e2e-catalog.mjs --require-complete',y)
         self.assertIn('Independently verify staged historical admissions before any native-build exemption',y)
         self.assertIn('python3 -B scripts/e2e-historical-ledger-audit.py',y)
-        self.assertTrue(s.hashes_match(s.ROOT))
+        self.assertTrue(original_hashes());self.assertFalse(s.hashes_match(s.ROOT))
         catalog=(s.ROOT/s.CATALOG).read_text()
         self.assertIn('python3 scripts/e2e-audit-admissions.py',catalog)
         self.assertIn('python3 -B scripts/e2e-historical-ledger-audit.py',catalog)
@@ -65,14 +69,14 @@ class Guard(unittest.TestCase):
             a=list(args);a[i]=v
             with self.subTest(i=i,v=v):self.assertFalse(s.should_skip_preview(*a))
         self.assertFalse(s.classify_preview(s.ROOT,{'GITHUB_EVENT_NAME':'workflow_dispatch'}))
-        self.assertTrue(s.hashes_match(s.ROOT))
+        self.assertTrue(original_hashes());self.assertFalse(s.hashes_match(s.ROOT))
     def test_source_identity_repair_is_only_exact_bootstrap_input(self):
         self.assertEqual(s.BOOTSTRAP_ONLY_SOURCE_PATHS,{'scripts/e2e-source-identity.mjs','scripts/e2e-source-identity.test.mjs'})
         self.assertFalse(s.PROOF_PATHS&s.BOOTSTRAP_ONLY_SOURCE_PATHS)
         self.assertFalse(s.proof_only(s.BOOTSTRAP_ONLY_SOURCE_PATHS))
         changed={s.REGRESSION,s.CATALOG,s.PREVIEW}|s.BOOTSTRAP_ONLY_SOURCE_PATHS
         self.assertTrue(s.proof_only(changed,bootstrap=True))
-        self.assertTrue(s.bootstrap_hashes_match(s.ROOT))
+        self.assertTrue(original_hashes());self.assertFalse(s.bootstrap_hashes_match(s.ROOT))
         a=(changed,s.BOOTSTRAP_BASE,s.BOOTSTRAP_TREE,False,True,True,True)
         self.assertFalse(s.should_skip_native(*a))
 if __name__=='__main__':unittest.main()

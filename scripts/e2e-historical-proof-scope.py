@@ -1,7 +1,7 @@
 """Exact historical evidence-only routing; cannot attest a Case result.
 Mandatory E2E catalog live audit remains independent of this path guard.
 """
-import hashlib,json,os,pathlib,re,subprocess,sys,fnmatch
+import hashlib,json,os,pathlib,re,subprocess,sys,fnmatch,importlib.util
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 BOOTSTRAP_BASE='92cccbaad9303a44ebd25797a05385ff5d14821d'
 BOOTSTRAP_TREE='ff6d4da98043f39a4eca20e19f3b4639d8e9bcc4'
@@ -48,11 +48,22 @@ def exact_context(root,env):
     tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0 and subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',pr['head']['sha'],head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
     req(tied,'PR head/base not ancestors of actual tested checkout')
     return base,head,paths(root,base,head),same,tied
+SUPPLEMENTAL_BASE='4ca15e66d6b4682a839b8c20665fc9afe94b2095'
+SUPPLEMENTAL_HELPER='scripts/e2e-historical-supplemental-proof-scope.py'
+SUPPLEMENTAL_HELPER_SHA='248b3258ce900d44f3219be416a35f757b503936781f2343cdeac641462a71de'
+def supplemental_skip(root,changed,base,tree,same,tied,product,event):
+    if base!=SUPPLEMENTAL_BASE:return False
+    file=root/SUPPLEMENTAL_HELPER
+    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=SUPPLEMENTAL_HELPER_SHA:return False
+    spec=importlib.util.spec_from_file_location('supplemental_scope',file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.should_skip(changed,base,tree,module.hashes_match(root),same,tied,product,event)
 def classify(root,env):
     if env.get('GITHUB_EVENT_NAME')!='pull_request':return False
     base,head,changed,same,tied=exact_context(root,env)
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
-    return should_skip_native(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head))
+    product=product_equal(root,base,head)
+    return supplemental_skip(root,changed,base,tree,same,tied,product,"pull_request") or should_skip_native(changed,base,tree,bootstrap_hashes_match(root),same,tied,product)
 def should_skip_preview(changed,base,tree,pinned_workflows,same_repo,checkout_tied,exact_product,event):
     # Bootstrap only. Later pure historical pushes are excluded by exact
     # filename patterns, not a claimed passing bundle.
@@ -74,11 +85,17 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
-    if base!=BOOTSTRAP_BASE:return False
+    if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
+    if supplemental_skip(root,changed,base,tree,same,tied,product_equal(root,base,head),event_name):return True
     return should_skip_preview(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head),event_name)
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
+    if base==SUPPLEMENTAL_BASE and {CATALOG,REGRESSION}<=changed and product_equal(root,base,head):
+        tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
+        if supplemental_skip(root,changed,base,tree,same,tied,True,"pull_request"):return
+        # Wrong exact scope is not eligible for exemption; ordinary mixed/test
+        # regression remains required. The separate ledger audit still runs.
     if not proof_only(changed,bootstrap=REGRESSION in changed):return
     # A catalog-only edit is excluded from ordinary regression dispatch. It
     # must not alter unrelated generic validation steps under that exemption.

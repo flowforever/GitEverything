@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "rawScenarios": {
+    "roles": {
+      "run": 52171803419,
+      "source": "1897c418e46d8590e41d777689b236af75410c27",
+      "tree": "79bea8aad772a281e0b901c6fb94909b539ef815",
+      "scopeJob": 161328415374,
+      "job": 161328557908,
+      "artifact": 18000148917,
+      "size": 831746,
+      "sha256": "9b5d7d69b87e1d335d161db31f9cdabec6ffa09b1f1469dace7b51af7bcdf3a3",
+      "exactGuard": "Validate exact four native lanes and isolation before consumers",
+      "exactStep": "Actual new isolated native clipboard role and stale-response controls (non-admission)",
+      "requestCount": 479,
+      "exactChecks": [
+        "nonparticipant clipboard opens exact MR proposal and no automatic Watch",
+        "explicit clipboard Watch persists one exact URL",
+        "author assignee reviewer and closed MR open without Watch proposal",
+        "already watched exact MR does not reoffer proposal",
+        "unknown reviewers never create an automatic or explicit clipboard Watch offer",
+        "held clipboard A cannot open or offer after actual B focus; exact B offer only",
+        "previous account offer retires after genuine new account read and exact authored UI identity"
+      ]
+    },
+    "bracket": {
+      "run": 52173542843,
+      "source": "0d256796dc0538c8ebabfb6691be544d184a8b2a",
+      "tree": "45e224c4cc148d7901fc6129950eb285bcdbcae5",
+      "scopeJob": 161334019897,
+      "job": 161334202710,
+      "artifact": 18000519518,
+      "size": 112430,
+      "sha256": "75a5ae1519e0557c2c5fc41feab48e1d1dd0c8060e5a9c05f5ae6c377ad765c8",
+      "exactGuard": "Validate sole clipboard account-bracket lane and isolation before consumer",
+      "exactStep": "Actual new isolated in-flight clipboard account bracket only (non-admission)",
+      "requestCount": 92,
+      "exactChecks": [
+        "in-flight clipboard qualification rejects mismatched authenticated pre/post accounts without stale proposal or automatic Watch"
+      ]
+    }
+  },
+  "anchor": {
+    "run": 52173542843,
+    "attempt": 1,
+    "source": "0d256796dc0538c8ebabfb6691be544d184a8b2a",
+    "tree": "45e224c4cc148d7901fc6129950eb285bcdbcae5"
+  },
+  "audit": {
+    "caseAdmitted": false,
+    "caseId": "GE-MY-006",
+    "checked": {
+      "bracket": {
+        "archiveSha256": "75a5ae1519e0557c2c5fc41feab48e1d1dd0c8060e5a9c05f5ae6c377ad765c8",
+        "checks": [
+          "in-flight clipboard qualification rejects mismatched authenticated pre/post accounts without stale proposal or automatic Watch"
+        ],
+        "rawVerified": true,
+        "run": 52173542843,
+        "source": "0d256796dc0538c8ebabfb6691be544d184a8b2a",
+        "tree": "45e224c4cc148d7901fc6129950eb285bcdbcae5"
+      },
+      "roles": {
+        "archiveSha256": "9b5d7d69b87e1d335d161db31f9cdabec6ffa09b1f1469dace7b51af7bcdf3a3",
+        "checks": [
+          "nonparticipant clipboard opens exact MR proposal and no automatic Watch",
+          "explicit clipboard Watch persists one exact URL",
+          "author assignee reviewer and closed MR open without Watch proposal",
+          "already watched exact MR does not reoffer proposal",
+          "unknown reviewers never create an automatic or explicit clipboard Watch offer",
+          "held clipboard A cannot open or offer after actual B focus; exact B offer only",
+          "previous account offer retires after genuine new account read and exact authored UI identity"
+        ],
+        "rawVerified": true,
+        "run": 52171803419,
+        "source": "1897c418e46d8590e41d777689b236af75410c27",
+        "tree": "79bea8aad772a281e0b901c6fb94909b539ef815"
+      }
+    },
+    "eligibleCandidateCount": 1,
+    "layer": "native",
+    "platform": "linux",
+    "policy": "historical-clipboard-union-v1",
+    "signedReleaseClaim": false
+  }
+}

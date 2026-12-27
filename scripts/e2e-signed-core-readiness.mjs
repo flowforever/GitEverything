@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import path from "node:path";
-import {verifyHistoricalSigned,ROOT as HISTORICAL_ROOT} from "./e2e-historical-admissions.mjs";
+import {verifyHistoricalSigned,expectedRecord,ROOT as HISTORICAL_ROOT} from "./e2e-historical-admissions.mjs";
 
 export const RELEASE = {version:"0.15.111",tag:"fork-v0.15.111",sourceSha:"12e765ef63790bd41900bcd0164e088ae2a8b520",sourceTree:"bdaa0a50a89c8b4f76e02c0655bef056438c1043"};
 export const PLATFORMS = ["linux","windows","macos"];
@@ -47,7 +47,7 @@ export function validate(catalog, cases, root=HISTORICAL_ROOT) {
     if(cases) for(const id of c.functionalCases) assert.ok(cases.some(x=>x.id===id&&x.scope==="existing-product"),"Unknown existing functional Case: "+id);
     assert.ok(Array.isArray(c.verifiedResults));
     if(c.verifiedResults.length){
-      assert.equal(c.admissionPolicy,"signed-prior-delivery-v1");
+      assert.equal(c.admissionPolicy,expectedRecord("signed",c.id,c.verifiedResults[0].platform).policy);
       admitted.set(c.id,new Set(verifyHistoricalSigned(c.id,c.verifiedResults,root)));
     } else assert.equal(c.admissionPolicy,"not-implemented");
   }
@@ -66,7 +66,7 @@ function main() {
   assert.deepEqual(pins.baseline.assets,manifest.package_digests);
   const report=validate(read("test/e2e/catalog/signed-core.json"),read("test/e2e/catalog/cases.json").cases);
   if(process.argv.includes("--json")) console.log(JSON.stringify(report,null,2));
-  else console.log(`Signed production package critical E2E: ${report.verified}/${report.required} independently admitted core cells; only fixed independently audited historical delivery receipts may qualify.`);
+  else console.log(`Signed production package critical E2E: ${report.verified}/${report.required} independently admitted core cells; only fixed independently audited historical receipts may qualify.`);
   if(process.argv.includes("--require-complete")&&!report.complete) {
     console.error("Signed critical production package cells not fully verified. Functional catalog remains independent.");
     process.exitCode=1;

@@ -1,0 +1,25 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "actualStageUnstageCommitClicks": 4,
+      "axObservations": 32,
+      "coreId": "core-git-index-commit",
+      "gitCheckpoints": 1,
+      "markers": [
+        "actual released GUI Stage all with one exact modified file updates index only",
+        "actual released GUI Unstage restores exact original index and preserves dirty file/HEAD",
+        "actual released GUI Commit exact parent, message, staged object, sole path, clean index and working bytes"
+      ],
+      "platform": "linux"
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-git-index-commit-linux-historical-v1",
+  "run": 52118247195,
+  "scope": "exact signed Linux core-git-index-commit candidate only",
+  "signedCoreDenominator": 27,
+  "source": "8a01b3cc47e1ea9939a5ce00bca1386716981f93",
+  "tree": "2c8973c5471bb6357319dffaa8c854462fe22e6a"
+}
