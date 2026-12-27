@@ -17,7 +17,7 @@ import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 import { runWindowsPickerClone } from "./e2e-native-windows-picker-clone.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-picker-clone","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview"].includes(desktopGitScenario));
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "Windows");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR, profile = process.env.GE_NATIVE_PROFILE;
@@ -134,9 +134,18 @@ try {
   const shot=await api("GET","/screenshot");
   if(typeof shot==="string") writeFileSync(path.join(out,"native-changes.png"),Buffer.from(shot,"base64"));
   await testNativeCommit({ api, dom: evalDom, until, git, baseline, repo, out, record });
-  if (desktopGitScenario === "desktop-diagnostics") {
+  if (["desktop-diagnostics","desktop-diagnostics-export"].includes(desktopGitScenario)) {
     const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
-    await testNativeDiagnosticsPrivacy({api,dom:evalDom,until,record});
+    await testNativeDiagnosticsPrivacy({api,dom:evalDom,until,record,exportOnly:desktopGitScenario==="desktop-diagnostics-export"});
+  } else if (desktopGitScenario === "desktop-sync-failure") {
+    const {testNativeSyncFailure}=await import("./e2e-native-sync-failure.mjs");
+    await testNativeSyncFailure({api,dom:evalDom,until,repo,out,record,desktopPrimary:true});
+  } else if (desktopGitScenario === "desktop-worktree-follow") {
+    const {testNativeDesktopFollow}=await import("./e2e-native-desktop-follow.mjs");
+    await testNativeDesktopFollow({api,dom:evalDom,until,repo,out,record});
+  } else if (desktopGitScenario === "desktop-security-preview") {
+    const {testDesktopSecurePreview}=await import("./e2e-native-desktop-security-preview.mjs");
+    await testDesktopSecurePreview({api,dom:evalDom,until,repo,out,record});
   } else if (desktopGitScenario === "desktop-picker-clone") {
     await runWindowsPickerClone({api,dom:evalDom,until,repo,out,record});
   } else if (desktopGitScenario) {

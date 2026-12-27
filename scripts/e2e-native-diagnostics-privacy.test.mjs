@@ -45,7 +45,7 @@ test('only private hosted fixture path, no symlink redirection or local computer
 // the pure ACL validator in every scenario. Missing/mismatched scope fails.
 function desktopDiagnosticGuardRequired(platform,scenario,mode){
   if(['win32','darwin'].includes(platform) && scenario){
-    const required=scenario==='desktop-diagnostics';
+    const required=['desktop-diagnostics','desktop-diagnostics-export'].includes(scenario);
     assert.equal(mode,required?'required':'not-applicable',
       'Desktop diagnostic live-guard scope must match the dedicated lane');
     return required;
@@ -55,6 +55,9 @@ function desktopDiagnosticGuardRequired(platform,scenario,mode){
 }
 test('Desktop live diagnostic guard is required in exactly the dedicated diagnostics lane',()=>{
   assert.equal(desktopDiagnosticGuardRequired('win32','desktop-diagnostics','required'),true);
+  assert.equal(desktopDiagnosticGuardRequired('win32','desktop-diagnostics-export','required'),true);
+  assert.equal(desktopDiagnosticGuardRequired('darwin','desktop-diagnostics-export','required'),true);
+  assert.throws(()=>desktopDiagnosticGuardRequired('win32','desktop-diagnostics-export','not-applicable'));
   assert.equal(desktopDiagnosticGuardRequired('win32','core','not-applicable'),false);
   assert.equal(desktopDiagnosticGuardRequired('win32',undefined,undefined),true);
   assert.equal(desktopDiagnosticGuardRequired('darwin','desktop-diagnostics','required'),true);

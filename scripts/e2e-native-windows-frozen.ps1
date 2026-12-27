@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch') { throw 'Hosted Windows CI only' }
 if (!$env:RUNNER_TEMP -or !$env:GE_E2E_OUTPUT_DIR) { throw 'Missing runner directories' }
 $diagnosticToken=$null
-if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') {
+if ($env:GE_FROZEN_DESKTOP_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export')) {
   . ./scripts/e2e-native-windows-diagnostic-owner.ps1
   $diagnosticToken=Enter-HostedDiagnosticOwner
 }
@@ -25,7 +25,7 @@ $startedAt=Get-Date
 $overlay=Join-Path $env:GE_NATIVE_DIR "source"
 $source=(Get-Location).Path
 try {
-  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics')) { throw 'Wrong frozen functional mode' }
+  if (!$reuse -or $env:GE_FROZEN_DESKTOP_SCENARIO -notin @('core','desktop-branch-history','desktop-stash-complete','desktop-worktree-cross-repo','desktop-picker-clone','desktop-global-worktrees','desktop-diagnostics','desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview')) { throw 'Wrong frozen functional mode' }
   if ($env:GH_TOKEN -or $env:GITHUB_TOKEN) { throw 'No API token may enter fixture runtime' }
   $scenario=$env:GE_NATIVE_DESKTOP_GIT_SCENARIO
   if (!$scenario) { $scenario='core' }
@@ -85,6 +85,15 @@ try {
   $env:RUST_BACKTRACE='1'
   if (Test-Path (Join-Path $env:GE_NATIVE_PROFILE 'settings.json')) { throw 'Fresh profile already has settings' }
   $env:TAURI_WEBDRIVER_PORT='4444'
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-menu') {
+    node scripts/e2e-native-desktop-repo-menu.mjs seed
+    if ($LASTEXITCODE -ne 0) { throw 'Exact desktop menu synthetic fixture seed failed' }
+  }
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-security-preview') {
+    node scripts/e2e-native-desktop-security-preview.mjs --seed
+    if ($LASTEXITCODE -ne 0) { throw 'Exact desktop security fixture capability/seed failed' }
+  }
+
   $app=Start-Process -FilePath $env:GE_NATIVE_BIN -PassThru -RedirectStandardOutput (Join-Path $env:GE_E2E_OUTPUT_DIR 'app-out.log') -RedirectStandardError (Join-Path $env:GE_E2E_OUTPUT_DIR 'app-err.log')
   $deadline=(Get-Date).AddSeconds(40)
   do {
@@ -108,7 +117,11 @@ try {
     @{pid=$app.Id;path=$env:GE_NATIVE_BIN;profile=$env:GE_NATIVE_PROFILE;webview2=$env:WEBVIEW2_USER_DATA_FOLDER;sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:GE_NATIVE_BIN).Hash.ToLowerInvariant();listener='127.0.0.1:4444'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:GE_E2E_OUTPUT_DIR 'runtime-identity.json') -Encoding utf8NoBOM
   }
   $env:GE_NATIVE_PID=[string]$app.Id
-  node scripts/e2e-native-windows.mjs
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-repo-menu') {
+    node scripts/e2e-native-desktop-repo-menu.mjs run
+  } else {
+    node scripts/e2e-native-windows.mjs
+  }
   if ($LASTEXITCODE -ne 0) { throw 'Actual Windows native smoke failed' }
 } catch {
   # Do not infer WebView or product failure from a generic WebDriver error.

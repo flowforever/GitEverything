@@ -1,7 +1,7 @@
 // Candidate native Linux subcheck. Invoke only in the dedicated, network-isolated
 // hosted desktop with a fresh profile. Never run on a user's desktop/profile.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -284,7 +284,7 @@ function actualRailWheel(x,y){
   assert.equal(run('getactivewindow'),win);
 }
 
-export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
+export async function testNativeDiagnosticsPrivacy({api,dom,until,record,exportOnly=false}) {
   const desktop=process.platform!=='linux';
   assert.ok(['linux','win32','darwin'].includes(process.platform));
   // Read-only native path query; no mock IPC, production path override or writes.
@@ -314,7 +314,7 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       else if(desktop) {
         // Actual native shortcut. The Command palette button is not visible
         // in the released desktop Repo layout (Mac #70 failed before opening).
-        nativeSettings=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+        nativeSettings=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,exportOnly?'desktop-diagnostics-export':'desktop-diagnostics');
         assert.equal(await dom('return document.hasFocus()'),true);
         fixture.guard();
         const proof=nativeSettings();
@@ -341,7 +341,7 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
       const observe=v=>{if(trace.length>=300)trace.shift();trace.push(v);};
       try{
         await revealDiagnosticAboutByArrow({dom,until,guard:fixture.guard,click,observe,arrow:()=>{
-          nativeSettings??=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,'desktop-diagnostics');
+          nativeSettings??=prepareDesktopFixedInput(process.env.GE_NATIVE_DIR,exportOnly?'desktop-diagnostics-export':'desktop-diagnostics');
           const proof=nativeSettings("diagnostic-rail-down");
           assert.equal(proof.operation,"fixed native diagnostic rail ArrowDown");
           observe({phase:"native-key",proof});
@@ -362,6 +362,22 @@ export async function testNativeDiagnosticsPrivacy({api,dom,until,record}) {
     const os={linux:'linux',win32:'windows',darwin:'macos'}[process.platform],arch={x64:'x86_64',arm64:'aarch64'}[process.arch];
     assert.ok(version&&os&&arch);
     const rangeButton=label=>click('xpath','//label[normalize-space(.)='+JSON.stringify(label)+']/input[@type="radio"]');
+    if(exportOnly){
+      const {testDiagnosticExportAbout}=await import('./e2e-native-diagnostics-export.mjs');
+      const saveDialog=process.platform==='darwin'?undefined:mode=>new Promise((resolve,reject)=>{
+        assert.ok(['cancel','save'].includes(mode));
+        const command=process.platform==='win32'?'pwsh':'/usr/bin/python3';
+        const args=process.platform==='win32'?['-NoProfile','-NonInteractive','-STA','-File','scripts/e2e-native-diagnostic-save-windows.ps1',mode]:['-B','scripts/e2e-native-diagnostic-save-linux.py',mode];
+        execFile(command,args,{encoding:'utf8',timeout:45000,windowsHide:true},(error,stdout,stderr)=>{
+          if(error)return reject(new Error('Exact native Save dialog failed: '+String(error.message)+' '+stderr));
+          const expected=mode==='cancel'?'ACTUAL_OWNED_SAVE_DIALOG_CANCEL':'ACTUAL_OWNED_SAVE_DIALOG_SAVE';
+          try{assert.equal(stdout.trim(),expected);resolve();}catch(e){reject(e);}
+        });
+      });
+      await testDiagnosticExportAbout({api,dom,until,record,fixture,button,rangeButton,version,os,arch,saveDialog});
+      return;
+    }
+
     for(const [label,hours] of [['Last 2 hours',2],['Last 24 hours',24]]){
       const t=Date.now(),records=fixtureRecords(t);fixture.replace(JSON.stringify(records));
       await rangeButton(label);

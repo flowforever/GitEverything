@@ -5,7 +5,7 @@ const fixtureRoot="/tmp/ge-native-e2e.fixture";
 const evidence={fixtureRoot,uid:1001,parentNetns:"net:[100]",privateNetns:"net:[200]",parentMountns:"mnt:[101]",privateMountns:"mnt:[201]",credentialEnvironmentAllowlistOnly:true,freshGhConfig:true,freshGlabConfig:true,loopbackOnly:true,noNonLoopbackRoutes:true,defaultRoute:false,schemaVersion:1,capabilitiesDropped:true,noNewPrivileges:true,supplementaryGroups:[],networkBefore:{interfaces:["lo"],nonLoopbackRoutes:0,defaultRoute:false}};
 const actual={root:fixtureRoot,uid:1001,namespace:"net:[200]",mountNamespace:"mnt:[201]",interfaces:["lo"]};
 test("reviewed supplemental scenarios only",()=>{
-  for (const scenario of ["preferences","profile-restart","clone","diff","agent","diagnostics","global-worktrees","stash-refusal","cross-repo-create","sync-failure","branch-gap","stash-pop-gap","picker-refusal","agent-hook-candidate","app-window-handoff","app-lifecycle","app-legacy-profile","app-keyboard-focus"]) assert.equal(validateNativeScenario(scenario),scenario);
+  for (const scenario of ["preferences","profile-restart","clone","diff","agent","diagnostics","diagnostics-export","global-worktrees","stash-refusal","cross-repo-create","sync-failure","branch-gap","stash-pop-gap","picker-refusal","agent-hook-candidate","app-window-handoff","app-lifecycle","app-legacy-profile","app-keyboard-focus"]) assert.equal(validateNativeScenario(scenario),scenario);
   for (const scenario of ["core","",undefined,"../../other","clone;rm","agent-hook-candidate;rm","agent-hook-candidate-extra"]) assert.throws(()=>validateNativeScenario(scenario));
 });
 test("network isolation requires genuine distinct namespace, nonroot and loopback only",()=>{

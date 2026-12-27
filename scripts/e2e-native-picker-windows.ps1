@@ -6,8 +6,26 @@ if ([IO.Path]::GetFullPath($env:GE_NATIVE_REPO) -ne $expected -or !(Test-Path (J
 $mode = $env:GE_NATIVE_PICKER_GAP_MODE
 if (!$mode) { $mode = 'valid' }
 if ($mode -cnotin @('valid','invalid','cancel')) { throw 'Unknown fixture picker mode' }
+# Auto Scan uses the same actual Common Item Dialog, but a different exact
+# product title and a fixed, separately seeded folder. Never accept a caller path.
+$scanMode = $env:GE_NATIVE_SCAN_PICKER_MODE
+$dialogTitle = 'Open repository'
+if ($scanMode) {
+  if ($env:GITHUB_REF -cne 'refs/heads/test/e2e-native-functional-frozen' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-ingress' -or $scanMode -cnotin @('cancel','select','rescan') -or $env:GE_NATIVE_PICKER_GAP_MODE) { throw 'Invalid frozen Auto Scan picker scope' }
+  $dialogTitle = 'Choose a folder to scan for Git repositories'
+  $mode = if ($scanMode -ceq 'cancel') { 'cancel' } else { 'valid' }
+}
 $prefix = if ($env:GE_NATIVE_PICKER_GAP_MODE) { 'native-picker-' + $mode } else { 'native-picker' }
 $chosen = $expected
+if ($scanMode) {
+  $prefix = 'native-scan-picker-' + $scanMode
+  $chosen = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureScanParent'))
+  foreach ($candidate in @($chosen, (Join-Path $chosen 'FixtureScanAlpha'),(Join-Path $chosen 'FixtureScanAlpha\FixtureScanNested'),(Join-Path $chosen 'FixtureScanLinked'),(Join-Path $chosen 'FixtureScanBare.git'),(Join-Path $chosen 'FixtureNotRepo'))) {
+    $item = Get-Item -LiteralPath $candidate
+    if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid exact Auto Scan seed' }
+  }
+  if ((Get-ChildItem -LiteralPath $chosen -Force).Count -ne 4 -or (Test-Path -LiteralPath (Join-Path $chosen '.git'))) { throw 'Unexpected Auto Scan root items' }
+}
 if ($mode -eq 'invalid') {
   $chosen = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureNonRepository'))
   $entryInfo = Get-Item -LiteralPath $chosen
@@ -31,6 +49,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class FixturePickerWindows {
+    public static string ExpectedTitle = "Open repository";
     private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc proc, IntPtr param);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr param);
@@ -53,7 +72,7 @@ public static class FixturePickerWindows {
         return IsWindow(dialog) && IsWindow(child) && ProcessId(dialog)==pid && ProcessId(child)==pid &&
             IsChild(dialog,child) && IsWindowVisible(dialog) && IsWindowVisible(child) &&
             IsWindowEnabled(dialog) && IsWindowEnabled(child) &&
-            ClassName(dialog)=="#32770" && Title(dialog)=="Open repository" &&
+            ClassName(dialog)=="#32770" && Title(dialog)==ExpectedTitle &&
             GetDlgCtrlID(child)==id && ClassName(child)==className && (title==null || Title(child)==title);
     }
     public static IntPtr ExactChild(IntPtr dialog, uint pid, int id, string className, string title) {
@@ -108,6 +127,7 @@ public static class FixturePickerWindows {
     }
 }
 '@
+[FixturePickerWindows]::ExpectedTitle = $dialogTitle
 $fixturePid = 0
 if (![int]::TryParse($env:GE_NATIVE_PID,[ref]$fixturePid) -or $fixturePid -le 0) { throw 'Missing exact fixture PID' }
 $fixtureProcess = Get-Process -Id $fixturePid -ErrorAction Stop
@@ -125,7 +145,7 @@ function Wait-For([scriptblock]$Probe,[string]$Label,[int]$Seconds = 15) {
 }
 function Get-Picker {
   $matches = @([FixturePickerWindows]::VisibleOwnedWindows([uint32]$fixturePid) | Where-Object {
-    [FixturePickerWindows]::Title($_) -ceq 'Open repository' -and [FixturePickerWindows]::ClassName($_) -ceq '#32770' -and [FixturePickerWindows]::IsWindowEnabled($_)
+    [FixturePickerWindows]::Title($_) -ceq $dialogTitle -and [FixturePickerWindows]::ClassName($_) -ceq '#32770' -and [FixturePickerWindows]::IsWindowEnabled($_)
   })
   if ($matches.Count -gt 1) { throw 'Multiple exact fixture native dialogs' }
   if ($matches.Count -ne 1) { return $null }
@@ -179,6 +199,7 @@ try {
   [FixturePickerWindows]::AcceptFolder($picker.Handle,$button,[uint32]$fixturePid)
   [void](Wait-For { if (![FixturePickerWindows]::IsWindow($picker.Handle) -or ![FixturePickerWindows]::IsWindowVisible($picker.Handle)) { return $true } } 'native picker closed after exact path')
   Write-Output 'Windows native folder picker accepted exact fixture path'
+  if ($scanMode) { Write-Output ('Auto Scan exact native dialog title ' + $dialogTitle + '; selected fixture ' + $chosen) }
 } catch {
   Capture ($prefix + '-failure.png')
   [FixturePickerWindows]::VisibleOwnedWindows([uint32]$fixturePid) | ForEach-Object {

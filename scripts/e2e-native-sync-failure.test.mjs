@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -183,4 +184,23 @@ test("unsafe config, scope and dirty clone refused before fixture setup", () => 
     process.env.GIT_ALLOW_PROTOCOL = "https";
     assert.throws(() => prepareNativeSyncFailure(ctx));
   });
+});
+
+test("desktop primary file-only fixture has actual unavailable/rejection/three-stage conflict and exact abort",()=>{
+  const root=mkdtempSync(path.join(os.tmpdir(),"ge-desktop-sync-contract-"));
+  const repo=path.join(root,"FixtureCheckout");
+  const before=Object.fromEntries(["GIT_ALLOW_PROTOCOL","GIT_CONFIG_NOSYSTEM","GIT_CONFIG_GLOBAL"].map(k=>[k,process.env[k]]));
+  process.env.GIT_ALLOW_PROTOCOL="file";process.env.GIT_CONFIG_NOSYSTEM="1";process.env.GIT_CONFIG_GLOBAL=process.platform==="win32"?"NUL":"/dev/null";
+  const raw=(...args)=>spawnSync("git",["--no-optional-locks","-C",repo,...args],{encoding:"utf8",timeout:20000});
+  const git=(...args)=>{const r=raw(...args);assert.equal(r.status,0,r.stderr);return r.stdout.trimEnd()};
+  try{
+    mkdirSync(repo);git("init","-b","main");git("config","user.name","Synthetic");git("config","user.email","fixture@example.invalid");git("config","core.autocrlf","false");git("config","commit.gpgsign","false");
+    writeFileSync(path.join(repo,"e2e-file.txt"),"desktop baseline\n");git("add",".");git("commit","-m","fixture baseline");
+    const f=prepareNativeSyncFailure({root,repo,desktopPrimary:true});assert.equal(f.clone,realpathSync(repo));assert.equal(f.tracked,"e2e-file.txt");
+    f.disconnect();for(const op of ["fetch","push"]){assert.notEqual(raw(op,"origin","main").status,0);f.guard()}
+    f.reconnect();const incoming=f.publishIncoming();assert.notEqual(raw("push","origin","main").status,0);f.guard();
+    git("fetch","origin");f.acceptFetch();assert.equal(f.remoteHead,incoming);
+    assert.notEqual(raw("pull","--no-rebase","origin","main").status,0);assert.equal(f.acceptConflict().stageBlobs.length,3);f.guardConflict();
+    git("merge","--abort");f.acceptAbort();f.guard();
+  }finally{for(const[k,v]of Object.entries(before)){if(v===undefined)delete process.env[k];else process.env[k]=v}rmSync(root,{recursive:true,force:true});}
 });

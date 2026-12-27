@@ -71,12 +71,12 @@ export function seedAutoScan(root, repo) {
     "main",
   );
   assert.equal(
-    fixtureGit(
+    path.normalize(fixtureGit(
       linked,
       "rev-parse",
       "--path-format=absolute",
       "--git-common-dir",
-    ),
+    )),
     path.join(first, ".git"),
   );
   const read = () => [

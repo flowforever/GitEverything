@@ -7,8 +7,8 @@ import Foundation
 func need(_ ok: Bool,_ why:String){ if !ok { FileHandle.standardError.write(Data(("Blocked native oldest sort: "+why+"\n").utf8));exit(1) } }
 func canonical(_ p:String)->String { URL(fileURLWithPath:p).standardizedFileURL.resolvingSymlinksInPath().path }
 let e=ProcessInfo.processInfo.environment
-need(e["GITHUB_ACTIONS"]=="true" && e["RUNNER_ENVIRONMENT"]=="github-hosted" && e["RUNNER_OS"]=="macOS" && ["desktop-global-worktrees","desktop-diagnostics"].contains(e["GE_NATIVE_DESKTOP_GIT_SCENARIO"] ?? ""),"hosted exact native fixture only")
-let railDown=CommandLine.arguments.count==2 && CommandLine.arguments[1]=="diagnostic-rail-down" && e["GE_NATIVE_DESKTOP_GIT_SCENARIO"]=="desktop-diagnostics"
+need(e["GITHUB_ACTIONS"]=="true" && e["RUNNER_ENVIRONMENT"]=="github-hosted" && e["RUNNER_OS"]=="macOS" && ["desktop-global-worktrees","desktop-diagnostics","desktop-diagnostics-export"].contains(e["GE_NATIVE_DESKTOP_GIT_SCENARIO"] ?? ""),"hosted exact native fixture only")
+let railDown=CommandLine.arguments.count==2 && CommandLine.arguments[1]=="diagnostic-rail-down" && ["desktop-diagnostics","desktop-diagnostics-export"].contains(e["GE_NATIVE_DESKTOP_GIT_SCENARIO"] ?? "")
 need(CommandLine.arguments.count==1 || railDown,"no arbitrary key arguments")
 guard let root=e["GE_NATIVE_DIR"],let temp=e["RUNNER_TEMP"],let repo=e["GE_NATIVE_REPO"],let bin=e["GE_NATIVE_BIN"],let raw=e["GE_NATIVE_PID"],let pid=Int32(raw),pid>0 else {need(false,"missing exact fixture identity");exit(1)}
 need(canonical(root)==root && URL(fileURLWithPath:root).deletingLastPathComponent().path==canonical(temp) && URL(fileURLWithPath:root).lastPathComponent.range(of:"^ge-native-mac\\.[A-Za-z0-9]+$",options:.regularExpression) != nil,"wrong real private fixture root")

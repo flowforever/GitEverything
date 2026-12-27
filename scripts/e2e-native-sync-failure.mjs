@@ -17,9 +17,10 @@ import { createNativeClick } from "./e2e-native-click.mjs";
 import {
   NATIVE_SYNC_TOOLS_BUTTON,
   nativeSyncPushMenuItem,
+  seedLocalSyncFixture,
 } from "./e2e-native-sync.mjs";
 
-const tracked = "native-clone-proof.txt";
+const linuxTracked = "native-clone-proof.txt";
 const localText = "Protected local committed conflict content\n";
 const incomingText = "Protected incoming committed conflict content\n";
 const sentinel = "native-sync-protected-untracked.txt";
@@ -38,8 +39,9 @@ const exact = (p, isDir = true) => {
   const s = lstatSync(p);
   assert.ok(isDir ? s.isDirectory() : s.isFile());
   assert.ok(!s.isSymbolicLink());
-  assert.equal(realpathSync(p), path.resolve(p));
+  assert.equal(norm(realpathSync(p)), norm(path.resolve(p)));
 };
+const norm = (p) => process.platform === "win32" ? p.replaceAll("\\","/").toLowerCase() : p;
 const absent = (p) => {
   try {
     lstatSync(p);
@@ -65,14 +67,26 @@ const snap = (p, proof) => ({
   file: readFileSync(path.join(p, proof)).toString("base64"),
 });
 
-export function prepareNativeSyncFailure({ root, repo }) {
+export function prepareNativeSyncFailure({ root, repo, desktopPrimary = false }) {
   root = realpathSync(root);
-  repo = path.resolve(repo);
-  const parent = path.join(root, "FixtureCloneParent");
-  const clone = path.join(parent, "FixtureCloneSource");
-  const peer = path.join(root, "FixtureClonePublisher");
-  const bare = path.join(root, "FixtureCloneSource.git"),
-    parked = path.join(root, "FixtureCloneSourceOffline.git");
+  assert.equal(norm(realpathSync(repo)),norm(path.join(root,"FixtureCheckout")));
+  repo = realpathSync(repo);
+  const tracked=desktopPrimary ? "e2e-file.txt" : linuxTracked;
+  const parent = desktopPrimary ? root : path.join(root, "FixtureCloneParent");
+  const clone = desktopPrimary ? repo : path.join(parent, "FixtureCloneSource");
+  const peer = path.join(root, desktopPrimary ? "FixturePublisher" : "FixtureClonePublisher");
+  const bare = path.join(root, desktopPrimary ? "FixtureRemote.git" : "FixtureCloneSource.git"),
+    parked = path.join(root, desktopPrimary ? "FixtureRemoteOffline.git" : "FixtureCloneSourceOffline.git");
+  // Existing clean primary repo is already the actual selected desktop
+  // checkout. Seed a disposable local-only remote and independent publisher,
+  // not a second native Clone/picker journey or a real provider.
+  const primaryBytes=desktopPrimary ? readFileSync(path.join(repo,tracked),"utf8") : null;
+  if(desktopPrimary){
+    seedLocalSyncFixture({root,repo});
+    // Baseline explicit symbolic remote HEAD just like the original clone,
+    // so newer Git Fetch cannot legitimately add an untracked ref mid-test.
+    git(repo,"symbolic-ref","refs/remotes/origin/HEAD","refs/remotes/origin/main");
+  }
   const url = pathToFileURL(bare).href;
   let offline = false,
     phase = "baseline";
@@ -91,7 +105,7 @@ export function prepareNativeSyncFailure({ root, repo }) {
       "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     ])
       assert.ok(!process.env[k], "Unexpected scope override " + k);
-    assert.equal(repo, path.join(root, "FixtureCheckout"));
+    assert.equal(norm(repo), norm(path.join(root, "FixtureCheckout")));
     exact(root);
     exact(parent);
     exact(barePath());
@@ -104,10 +118,10 @@ export function prepareNativeSyncFailure({ root, repo }) {
       exact(r);
       exact(path.join(r, ".git"));
       exact(path.join(r, f), false);
-      assert.equal(realpathSync(git(r, "rev-parse", "--show-toplevel")), r);
+      assert.equal(norm(realpathSync(git(r, "rev-parse", "--show-toplevel"))), norm(r));
       assert.equal(
-        realpathSync(git(r, "rev-parse", "--absolute-git-dir")),
-        path.join(r, ".git"),
+        norm(realpathSync(git(r, "rev-parse", "--absolute-git-dir"))),
+        norm(path.join(r, ".git")),
       );
       assert.equal(git(r, "branch", "--show-current"), "main");
       assert.equal(
@@ -119,10 +133,10 @@ export function prepareNativeSyncFailure({ root, repo }) {
     }
     assert.equal(b("rev-parse", "--is-bare-repository"), "true");
     assert.equal(
-      realpathSync(b("rev-parse", "--absolute-git-dir")),
-      barePath(),
+      norm(realpathSync(b("rev-parse", "--absolute-git-dir"))),
+      norm(barePath()),
     );
-    assert.equal(
+    if(!desktopPrimary)assert.equal(
       git(repo, "remote"),
       "",
       "Original fixture must be remote-free",
@@ -139,7 +153,7 @@ export function prepareNativeSyncFailure({ root, repo }) {
   structure();
   const original = snap(repo, "e2e-file.txt");
   const base = g("rev-parse", "HEAD");
-  assert.notEqual(base, original.head);
+  if(desktopPrimary)assert.equal(base,original.head);else assert.notEqual(base, original.head);
   assert.equal(g("rev-parse", "refs/remotes/origin/main"), base);
   assert.equal(b("rev-parse", "refs/heads/main"), base);
   assert.equal(p("rev-parse", "HEAD"), base);
@@ -149,7 +163,7 @@ export function prepareNativeSyncFailure({ root, repo }) {
     assert.equal(git(r, "stash", "list", "--format=%H"), "");
     assert.equal(
       readFileSync(path.join(r, tracked), "utf8"),
-      "Synthetic independent clone proof\n",
+      desktopPrimary ? primaryBytes : "Synthetic independent clone proof\n",
     );
   }
   absent(path.join(clone, sentinel));
@@ -185,7 +199,7 @@ export function prepareNativeSyncFailure({ root, repo }) {
       .sort();
   const fixed = () => {
     structure();
-    assert.deepEqual(snap(repo, "e2e-file.txt"), original);
+    if(!desktopPrimary)assert.deepEqual(snap(repo, "e2e-file.txt"), original);
     assert.deepEqual(snap(peer, tracked), peerState);
     assert.deepEqual(refs(barePath()), remoteRefs);
     assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
@@ -315,6 +329,7 @@ export function prepareNativeSyncFailure({ root, repo }) {
   guard();
   return {
     clone,
+    tracked,
     bare,
     parked,
     g,
@@ -345,17 +360,26 @@ export async function testNativeSyncFailure({
   repo,
   out,
   record,
+  desktopPrimary = false,
 }) {
-  assert.equal(process.platform, "linux");
   assert.equal(process.env.GITHUB_ACTIONS, "true");
-  assert.equal(process.env.RUNNER_OS, "Linux");
-  assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED, "1");
+  if(desktopPrimary){
+    assert.ok(["win32","darwin"].includes(process.platform));
+    assert.equal(process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,"desktop-sync-failure");
+    const {assertHostedDesktopGit}=await import("./e2e-native-desktop-git-fixtures.mjs");
+    assertHostedDesktopGit({repo,out}).guard();
+  }else{
+    assert.equal(process.platform, "linux");
+    assert.equal(process.env.RUNNER_OS, "Linux");
+    assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED, "1");
+  }
   const f = prepareNativeSyncFailure({
     root: path.join(process.env.GE_NATIVE_DIR, "home"),
-    repo,
+    repo,desktopPrimary,
   });
+  const tracked=f.tracked;
   const tab = (p) =>
-    "[data-work-tab=" + JSON.stringify(JSON.stringify(["repository", p])) + "]";
+    "[data-work-tab=" + JSON.stringify(JSON.stringify(["repository", norm(p)])) + "]";
   const active = (p) =>
     dom(
       `return document.querySelector(${JSON.stringify(tab(p))})?.getAttribute("aria-selected")==="true"`,
@@ -480,11 +504,16 @@ export async function testNativeSyncFailure({
   await until(() => active(f.clone), "exact fixture clone active");
   await until(() => dom("return document.hasFocus()"), "actual fixture focus");
   f.guard();
-  const refresh = spawnSync("xdotool", ["key", "--clearmodifiers", "ctrl+r"], {
-    encoding: "utf8",
-    timeout: 10000,
-  });
-  assert.equal(refresh.status, 0, refresh.stderr);
+  if(desktopPrimary){
+    // Same real refresh-current-page key chord used by the previously
+    // successful desktop Sync flow; never mutate a renderer cache.
+    const id=await exactClick("css selector",tab(f.clone));
+    const text=(process.platform==="darwin"?"\uE03D":"\uE009")+"r\uE000";
+    await api("POST","/element/"+id+"/value",{text,value:[...text]});
+  }else{
+    const refresh = spawnSync("xdotool", ["key", "--clearmodifiers", "ctrl+r"], {encoding:"utf8",timeout:10000});
+    assert.equal(refresh.status,0,refresh.stderr);
+  }
   await fetchClick();
   await settledFetch();
   f.guard();

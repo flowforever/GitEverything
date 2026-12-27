@@ -9,7 +9,7 @@ test "${GE_MAC_RUNTIME_REUSE_PILOT:-}" = true
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
 test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics) ;; *) exit 1;; esac
+case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview) ;; *) exit 1;; esac
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-mac.XXXXXX")
@@ -73,7 +73,7 @@ fi
 export HOME="$GE_NATIVE_DIR/home" CFFIXED_USER_HOME="$GE_NATIVE_DIR/home"
 export GH_CONFIG_DIR="$GE_NATIVE_DIR/gh-config" GLAB_CONFIG_DIR="$GE_NATIVE_DIR/glab-config"
 mkdir -m 700 "$GH_CONFIG_DIR" "$GLAB_CONFIG_DIR"
-unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GITLAB_TOKEN GLAB_TOKEN GITLAB_ACCESS_TOKEN GLAB_ACCESS_TOKEN GITHUB_PAT GH_HOST GL_HOST
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GITLAB_TOKEN GLAB_TOKEN GITLAB_ACCESS_TOKEN GLAB_ACCESS_TOKEN GITHUB_PAT GH_HOST GL_HOST GH_REPO GH_DEBUG GITLAB_HOST GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GH_PROMPT_DISABLED=1 HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1 ALL_PROXY=http://127.0.0.1:1 NO_PROXY=127.0.0.1,localhost
 export GD_SETTINGS_DIR="$GE_NATIVE_PROFILE" TAURI_WEBDRIVER_PORT=4444 LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 start_app() {
@@ -93,7 +93,7 @@ start_app() {
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
   test "$(ps -p "$app_pid" -o comm=)" = "$GE_NATIVE_BIN" || { echo "Unexpected child executable"; return 1; }
-  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees; then
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu; then
     # Bind scoped native input helper to this exact app process; only this
     # hosted case will consume the PID, never other desktop scenarios.
     export GE_NATIVE_PID="$app_pid"
@@ -105,9 +105,18 @@ start_app() {
   printf '{"pid":%s,"sha256":"%s","listener":"127.0.0.1:4444"}\n' "$app_pid" "$digest" > "$GE_E2E_OUTPUT_DIR/runtime-identity-$label.json"
 }
 test ! -e "$GE_NATIVE_PROFILE/settings.json"
-start_app fresh
-node scripts/e2e-native-macos.mjs fresh
-stop_app
+case "$GE_NATIVE_DESKTOP_GIT_SCENARIO" in
+  desktop-repo-menu)
+    node scripts/e2e-native-desktop-repo-menu.mjs seed
+    start_app seeded
+    node scripts/e2e-native-desktop-repo-menu.mjs run
+    stop_app
+    exit 0 ;;
+  desktop-security-preview)
+    node scripts/e2e-native-desktop-security-preview.mjs --seed ;;
+  desktop-sync-failure|desktop-worktree-follow|desktop-diagnostics-export) ;;
+  *) start_app fresh; node scripts/e2e-native-macos.mjs fresh; stop_app ;;
+esac
 # Seed only the documented real settings store in the already verified test
 # profile to decouple Git GUI proof from native file picker/TCC automation.
 # This does not count as Add/Open Folder picker coverage.

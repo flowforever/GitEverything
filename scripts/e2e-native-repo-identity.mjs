@@ -100,12 +100,12 @@ export function seedRepoIdentity(root, repo) {
     3,
   );
   assert.equal(
-    fixtureGit(
+    path.normalize(fixtureGit(
       linked,
       "rev-parse",
       "--path-format=absolute",
       "--git-common-dir",
-    ),
+    )),
     path.join(repos[0], ".git"),
   );
   const guard = () => {

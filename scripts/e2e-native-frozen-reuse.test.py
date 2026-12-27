@@ -24,21 +24,30 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Targeted Issues preserves full roster and prior successes.
-        # Exactly one isolated synthetic lane can execute.
+        # Exact grouped new lanes only; all already-passed and capability
+        # blocked historic lanes remain declared but excluded.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
-        self.assertEqual(len(declared),41);self.assertEqual(len(set(declared)),41)
-        self.assertEqual(len(excluded),40);self.assertEqual(len(set(excluded)),40)
-        self.assertEqual(set(excluded),set(declared)-{'forge-gui-issues'})
+        self.assertEqual(len(declared),43);self.assertEqual(len(set(declared)),43)
+        self.assertEqual(len(excluded),41);self.assertEqual(len(set(excluded)),41)
+        self.assertEqual(set(excluded),set(declared)-{'diagnostics-export','forge-gui-security-clipboard'})
         for platform in ('windows','macos'):
-            for kind in ('build','functional'):
-                job=w.split(f'  desktop-{kind}-{platform}:\n',1)[1]
-                first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-                self.assertTrue(first_if.startswith('if: ${{ false'))
+            job=w.split(f'  desktop-build-{platform}:\n',1)[1]
+            first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
+            self.assertTrue(first_if.startswith('if: ${{ false'))
+            job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
+            first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
+            self.assertIn(f"needs.desktop-build-{platform}.result == 'skipped'",first_if)
+            self.assertIn(f"needs.scope.outputs.{platform}_build == 'false'",first_if)
+            matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
+            d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
+            e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
+            wanted={'desktop-sync-failure','desktop-worktree-follow','desktop-repo-menu','desktop-diagnostics-export','desktop-security-preview'}
+            if platform=='windows':wanted.add('desktop-repo-ingress')
+            self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
-        invocation=linux.split('      - name: Actual native WebDriver Issue cancel and synthetic create (non-admission)\n',1)[1].split('      - name:',1)[0]
+        invocation=linux.split('      - name: Actual new isolated native diagnostics and hostile clipboard controls (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('run: bash scripts/e2e-native-linux-frozen.sh',invocation)
         scope=w.split('  native-functional:\n',1)[0]

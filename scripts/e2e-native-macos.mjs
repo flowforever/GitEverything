@@ -15,7 +15,7 @@ import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview"].includes(desktopGitScenario));
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -305,9 +305,18 @@ try {
       out,
       record,
     });
-    if(desktopGitScenario==="desktop-diagnostics") {
+    if(["desktop-diagnostics","desktop-diagnostics-export"].includes(desktopGitScenario)) {
       const {testNativeDiagnosticsPrivacy}=await import("./e2e-native-diagnostics-privacy.mjs");
-      await testNativeDiagnosticsPrivacy({api,dom,until,record});
+      await testNativeDiagnosticsPrivacy({api,dom,until,record,exportOnly:desktopGitScenario==="desktop-diagnostics-export"});
+  } else if (desktopGitScenario === "desktop-sync-failure") {
+    const {testNativeSyncFailure}=await import("./e2e-native-sync-failure.mjs");
+    await testNativeSyncFailure({api,dom:dom,until,repo,out,record,desktopPrimary:true});
+  } else if (desktopGitScenario === "desktop-worktree-follow") {
+    const {testNativeDesktopFollow}=await import("./e2e-native-desktop-follow.mjs");
+    await testNativeDesktopFollow({api,dom:dom,until,repo,out,record});
+  } else if (desktopGitScenario === "desktop-security-preview") {
+    const {testDesktopSecurePreview}=await import("./e2e-native-desktop-security-preview.mjs");
+    await testDesktopSecurePreview({api,dom:dom,until,repo,out,record});
     } else if(desktopGitScenario) {
       await runDesktopGitSupplemental(desktopGitScenario,{api,dom,until,git,repo,out,record});
     } else {

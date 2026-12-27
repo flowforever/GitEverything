@@ -15,6 +15,7 @@ import {createNativeClick} from './e2e-native-click.mjs';
 import {runNativeWatchJourney,verifyWatchResult} from './e2e-native-forge-watch-journey.mjs';
 import {createSignedForgeGitFixture} from './e2e-signed-forge-fixture.mjs';
 import {seedComparisonRepo,runNativeMrJourney,openNativeMrFromWatch} from './e2e-native-forge-mr-journey.mjs';
+import {runNativeSecurityClipboard} from './e2e-native-forge-security-clipboard.mjs';
 import {runNativeClipboardJourney} from './e2e-native-forge-clipboard-journey.mjs';
 import {runNativeMrEdge,nativeEdgeTraceLabel,nativeEdgeSnapshot} from './e2e-native-mr-edge.mjs';
 import {prepareNativeMrChatFixture,runNativeMrChatJourney} from './e2e-native-mr-chat-journey.mjs';
@@ -108,7 +109,7 @@ function actualKey(...args){
  assert.equal(r.status,0,'native keyboard input failed');
 }
 async function main(){
- const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey));
+ const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey));
  assert.equal(process.env.GE_NATIVE_SCENARIO,journey==='authored'?'forge-gui':'forge-gui-'+journey);assert.equal(process.platform,'linux');
  const issueDiagnosticOnly=process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY==='1';
  assert.ok(process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY===undefined||journey==='issues'&&issueDiagnosticOnly,
@@ -130,8 +131,8 @@ async function main(){
  const beforeGit=localSnapshot();assert.equal(beforeGit.remotes,'');
  const appSha256=createHash('sha256').update(readFileSync(app)).digest('hex');
  const traces=[];let guiPhase=false;
- const comparison=['mr','clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge',localMode:journey==='mr-local-missing'?'missing':journey==='mr-local-ambiguous'?'ambiguous':'unique'}):null;
- if(comparison)seedComparisonRepo(root,comparison,{clipboard:journey==='clipboard',teamLabels:journey==='queues'});
+ const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge',localMode:journey==='mr-local-missing'?'missing':journey==='mr-local-ambiguous'?'ambiguous':'unique'}):null;
+ if(comparison)seedComparisonRepo(root,comparison,{clipboard:['clipboard','security-clipboard'].includes(journey),teamLabels:journey==='queues'});
  const chatFixture=journey==='mr-chat'?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
  const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,observeRequest:row=>{
@@ -140,7 +141,7 @@ async function main(){
  const preflight=fixture.checks;assert.equal(preflight.length,7);
  const start=fixture.journal().length;
  const report={schemaVersion:1,journey,layer:'native-forge-gui-candidate',platform:'linux',scenario:process.env.GE_NATIVE_SCENARIO,
-   scope:journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo, cancel and exact synthetic create; non-admission':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return with private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
+   scope:journey==='security-clipboard'?'Actual native hostile clipboard origins and encoded path refusal, private loopback observer; partial security anchors only':journey==='mr-ai-review'?'Actual native MR AI Review with isolated synthetic CLI and one exact synthetic posted result':journey.startsWith('mr-local')?'Actual native exact MR local worktree association and remote Diff isolation':journey==='issues'?'Actual native exact MyWork Issue to Repo, cancel and exact synthetic create; non-admission':journey==='queues'?'Actual native MyWork queue role/status/paging/filter with genuine synthetic Forge':journey==='mr-chat'?'Actual native MR Chat with private synthetic Codex CLI and exact comparison':journey==='mr-detach'?'Actual native MR detach and return with private draft':journey==='edge'?'Actual native MR W3C pixel wheel case on exact immutable synthetic Git comparison':journey==='clipboard'?'Actual native X11 clipboard and genuine synthetic Forge role qualification; not signed package or complete Case admission':journey==='mr'?'Actual native MR read/review/comment/state workflow against exact synthetic fixture; not signed package or Case admission':journey==='watch'?'Actual native Watch WebDriver functional journey; not signed package or Case admission':'Actual native My Work read-only authored identity and provider filtering; not complete native Case/admission',
    githubRunId:process.env.GITHUB_RUN_ID,sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,sourceIdentity:identity,
    pinsSha256:PIN_SHA256,applicationSha256:appSha256,preflight,checks:[],caseAdmitted:false,realAccountUsed:false,diagnosticOnly:issueDiagnosticOnly,remoteWrites:'not-verified'};
  const call=async(method,endpoint,body)=>{
@@ -303,6 +304,16 @@ async function main(){
     assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
     report.comparisonBefore=comparisonBefore;report.comparisonAfter=nativeEdgeSnapshot(comparison);
     assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
+    report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);
+    report.localGitUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
+  }
+  if(journey==='security-clipboard'){
+    const compareBefore=comparison.snapshot();
+    report.checks=await runNativeSecurityClipboard({app,root,dom,until,screenshot,comparison,journal:()=>fixture.journal().slice(start)});
+    report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
+    for(const iid of [5,6])assert.ok(report.cliProcessTraces.some(r=>r.host===GL&&r.method==='GET'&&r.path==='/api/v4/projects/team%2Fproject/merge_requests/'+iid),'missing genuine app-owned positive clipboard qualification '+iid);
+    assert.ok(report.appRequests.every(r=>r.method==='GET'||r.method==='POST'&&r.path==='/api/graphql'));
+    report.comparisonBefore=compareBefore;report.comparisonAfter=comparison.snapshot();assert.deepEqual(report.comparisonBefore,report.comparisonAfter);
     report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);
     report.localGitUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
   }

@@ -1,7 +1,7 @@
 # Hosted isolated native Worktrees or diagnostics only; fixed actual keys.
 $ErrorActionPreference='Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -cnotin @('desktop-global-worktrees','desktop-diagnostics')) {throw 'Hosted isolated Windows E2E only'}
-$railDown=$args.Count -eq 1 -and $args[0] -ceq 'diagnostic-rail-down' -and $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-diagnostics'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -cnotin @('desktop-global-worktrees','desktop-diagnostics','desktop-diagnostics-export')) {throw 'Hosted isolated Windows E2E only'}
+$railDown=$args.Count -eq 1 -and $args[0] -ceq 'diagnostic-rail-down' -and $env:GE_NATIVE_DESKTOP_GIT_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export')
 if ($args.Count -ne 0 -and !$railDown) {throw 'No arbitrary key argument'}
 $fixtureRoot=[IO.Path]::GetFullPath($env:GE_NATIVE_DIR)
 $runner=[IO.Path]::GetFullPath($env:RUNNER_TEMP)

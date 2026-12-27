@@ -4,14 +4,14 @@ import {spawnSync} from "node:child_process";
 import {lstatSync,realpathSync} from "node:fs";
 import path from "node:path";
 export function fixedDesktopInputOperation(scenario) {
-  assert.ok(["desktop-global-worktrees","desktop-diagnostics"].includes(scenario),"unapproved fixed native scenario");
+  assert.ok(["desktop-global-worktrees","desktop-diagnostics","desktop-diagnostics-export"].includes(scenario),"unapproved fixed native scenario");
   return scenario==="desktop-global-worktrees"?"fixed native oldest sort keys":"fixed native settings shortcut";
 }
 export function verifyFixedDesktopInputProof(proof,pid,scenario,mode) {
   assert.ok(Number.isInteger(pid)&&pid>0);
   assert.equal(proof.pid,pid);
   const rail=mode==="diagnostic-rail-down";
-  assert.ok(mode===undefined||(rail&&scenario==="desktop-diagnostics"));
+  assert.ok(mode===undefined||(rail&&["desktop-diagnostics","desktop-diagnostics-export"].includes(scenario)));
   assert.equal(proof.operation,rail?"fixed native diagnostic rail ArrowDown":fixedDesktopInputOperation(scenario));
   if(process.platform==="win32"){assert.ok(Number.isInteger(proof.hwnd)&&proof.hwnd>0);assert.equal(proof.focusForced,false);}
   else {assert.ok(Number.isInteger(proof.windowID)&&proof.windowID>0);assert.equal(proof.globalInputPosted,false);assert.equal(proof.permissionsChanged,false);}
@@ -36,7 +36,7 @@ export function prepareDesktopFixedInput(root,scenario) {
     verifyFixedDesktopInputProof(proof,pid,scenario,mode);return proof;
   };
   if(process.platform==="win32")return mode=>{
-    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-down"),"unapproved native input mode");
+    assert.ok(mode===undefined||(["desktop-diagnostics","desktop-diagnostics-export"].includes(scenario)&&mode==="diagnostic-rail-down"),"unapproved native input mode");
     return invoke("pwsh",["-NoProfile","-NonInteractive","-STA","-File","test/e2e/native/windows-fixed-keys.ps1",...(mode?[mode]:[])],mode);
   };
   const binary=path.join(root,"native-fixed-keys");
@@ -45,7 +45,7 @@ export function prepareDesktopFixedInput(root,scenario) {
   assert.equal(compile.status,0,compile.stderr||String(compile.error));
   assert.equal(realpathSync(binary),binary);const st=lstatSync(binary);assert.ok(st.isFile()&&!st.isSymbolicLink());
   return mode=>{
-    assert.ok(mode===undefined||(scenario==="desktop-diagnostics"&&mode==="diagnostic-rail-down"),"unapproved native input mode");
+    assert.ok(mode===undefined||(["desktop-diagnostics","desktop-diagnostics-export"].includes(scenario)&&mode==="diagnostic-rail-down"),"unapproved native input mode");
     return invoke(binary,mode?[mode]:[],mode);
   };
 }
