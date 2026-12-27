@@ -1,5 +1,6 @@
 """Strict consumer archive and metadata negative tests; no network or installation."""
-import copy,importlib.util,json,unittest
+import copy,importlib.util,json,subprocess,tempfile,unittest
+from unittest.mock import patch
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('coexist',Path(__file__).with_name('e2e-refactor-coexistence-artifacts.py'))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -50,6 +51,24 @@ class Guards(unittest.TestCase):
                 changed=dict(files);v=json.loads(files[key]);v['productScope'][k]=bad;changed[key]=json.dumps(v).encode()
                 with self.assertRaises(ValueError):m.preview_members(changed,platform,p,dict(row,manifestSha256=m.shared.digest(changed[key])),REVIEWED)
             with self.assertRaises(ValueError):m.preview_members(dict(files,extra=b'x'),platform,p,row,REVIEWED)
+    def test_actual_read_only_api_adapter_accepts_only_exact_sha_compare(self):
+        # Call the same real adapter chain as the hosted consumer. Mock only
+        # the subprocess boundary; no API call/network/test token involved.
+        x=m.expectation()
+        endpoints=[f"compare/{x['parentSource']}...{x['source']}",f"compare/{x['baseSource']}...{x['source']}"]
+        with patch.object(m.api.subprocess,'run',return_value=subprocess.CompletedProcess([],0,b'{}',b'')) as runner:
+            for endpoint in endpoints:
+                self.assertEqual(m.shared.github_get(endpoint),b'{}')
+                args,kwargs=runner.call_args
+                self.assertEqual(args[0],['gh','api','--method','GET',f'repos/{m.api.REPO}/{endpoint}'])
+                self.assertEqual(kwargs['env']['GH_HOST'],'github.com')
+                self.assertEqual(kwargs['env']['GH_PROMPT_DISABLED'],'1')
+            before=runner.call_count
+            for endpoint in [endpoints[0]+'?per_page=100&page=1',endpoints[0]+'?x=y',endpoints[0]+'/extra',f"compare/master...{x['source']}",f"compare/{x['source']}..{x['parentSource']}",f"compare/{x['source'].upper()}...{x['parentSource']}",f"compare/{x['source']}%2e%2e%2e{x['parentSource']}",f"compare/../{x['source']}",'https://api.github.com/repos/other/repo/'+endpoints[0]]:
+                with self.assertRaises(ValueError):m.shared.github_get(endpoint)
+            self.assertEqual(runner.call_count,before)
+            self.assertEqual(m.shared.github_get(f"actions/runs/52153314176/attempts/1/jobs?per_page=100&page=1"),b'{}')
+            self.assertEqual(m.shared.github_get(f"git/commits/{x['source']}"),b'{}')
     def test_exact_parent_comparison_no_older_guard(self):
         x=REVIEWED
         original={'sha':x['baseSource'],'tree':{'sha':x['baseTree']}}
@@ -78,7 +97,18 @@ class Guards(unittest.TestCase):
         with self.assertRaises(ValueError):m.pins(v,REVIEWED)
     def test_local_extension_registry_exact_content_and_enable_state(self):
         spec=importlib.util.spec_from_file_location('ext',Path(__file__).with_name('e2e-refactor-coexistence-extension.py'));ext=importlib.util.module_from_spec(spec);spec.loader.exec_module(ext)
-        raw=ext.fixture_bytes(Path(__file__).resolve().parents[1]/'test/e2e/packaged/refactor-preview-v2-local-manifest.json')
+        # Git for Windows may check text out as CRLF. The exact committed
+        # fixture bytes remain LF: verify those in a private temporary file;
+        # never normalize bytes or relax the actual runtime fixture's hash.
+        root=Path(__file__).resolve().parents[1]
+        committed=subprocess.check_output(['git','show','HEAD:test/e2e/packaged/refactor-preview-v2-local-manifest.json'],cwd=root)
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture_path=Path(tmp)/'manifest.json';fixture_path.write_bytes(committed)
+            raw=ext.fixture_bytes(fixture_path)
+            fixture_path.write_bytes(committed.replace(b'\n',b'\r\n'))
+            with self.assertRaises(ValueError):ext.fixture_bytes(fixture_path)
+            fixture_path.write_bytes(committed+b' ')
+            with self.assertRaises(ValueError):ext.fixture_bytes(fixture_path)
         s={'manifestJson':raw.decode(),'docs':{},'digest':ext.content_digest(raw)}
         d={'schemaVersion':1,'developerMode':True,'packages':[]}
         ext.check_registry(d,raw,'developer','3.33.1')

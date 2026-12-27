@@ -45,7 +45,10 @@ def stamp(value):
 
 def github_get(endpoint):
     # All endpoint components come from validated numeric ID or exact SHA.
-    require(re.fullmatch(r"(?:actions/(?:runs/\d+(?:/attempts/\d+/jobs|/artifacts)?|artifacts/\d+(?:/zip)?)|git/commits/[0-9a-f]{40})(?:\?per_page=100&page=\d+)?", endpoint), "unexpected API endpoint")
+    # Exact comparison of two immutable commit IDs is a read-only source
+    # proof for the separate preview consumer. No compare refs, URL/path
+    # encoding or query options; existing action pagination is unchanged.
+    require(re.fullmatch(r"(?:(?:actions/(?:runs/\d+(?:/attempts/\d+/jobs|/artifacts)?|artifacts/\d+(?:/zip)?)|git/commits/[0-9a-f]{40})(?:\?per_page=100&page=\d+)?|compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40})", endpoint), "unexpected API endpoint")
     env = {k: v for k, v in os.environ.items() if k not in ("GH_DEBUG", "DEBUG")}
     env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
     result = subprocess.run(
