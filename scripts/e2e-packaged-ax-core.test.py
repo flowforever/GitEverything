@@ -156,6 +156,64 @@ class CoreTests(unittest.TestCase):
                 self.assertEqual([n.role for n in nodes if n.name=="Open repository"],["button"])
                 self.assertFalse(any(n.attrs.get("computed-role")=="option" for n in nodes),
                     "Do not claim actual repository option evidence from this artifact")
+    def test_exact_declared_mr_treeitem_and_local_same_path_never_confused(self):
+        attrs=lambda role,tag: {"computed-role":role,"xml-roles":role,"tag":tag,"toolkit":"WebKitGTK"}
+        anc=(("landmark","File list"),)
+        tree=node("Changed files","unknown native role",anc,rect=(8,210,250,480),attrs=attrs("tree","div"))
+        row=node("fixture.txt +1 -1","unknown native row",anc+((tree.role,tree.name),),
+            rect=(8,240,250,30),attrs=attrs("treeitem","button"),
+            states={"VISIBLE":True,"SHOWING":True,"DEFUNCT":False,"ENABLED":True,"SENSITIVE":True,"SELECTED":True})
+        leaf=node("","paragraph",row.ancestry+((row.role,row.name),),rect=(28,247,80,16),text="fixture.txt")
+        local=replace(row,ancestry=anc+(("section","Local Changes"),),name="fixture.txt")
+        self.assertEqual(core.mr_changed_file_matches([tree,row,leaf,local],"fixture.txt",("SELECTED",)),[row])
+        self.assertEqual(core.mr_changed_file_matches([row,leaf,local],"fixture.txt"),[])
+        # A clipped exact native tree container can still be established by
+        # real visible row ancestry; never accept a local/same-name generic parent.
+        clipped=replace(row,ancestry=anc+(("tree","Changed files"),),name="fixture.txt")
+        self.assertEqual(core.mr_changed_file_matches([clipped,local],"fixture.txt"),[clipped])
+        for bad in [replace(row,attrs=attrs("button","button")),replace(row,attrs=attrs("treeitem","div")),
+            replace(row,ancestry=anc+(("panel","Other"),)),replace(row,states={**row.states,"SELECTED":False})]:
+            self.assertEqual(core.mr_changed_file_matches([tree,bad,leaf,local],"fixture.txt",("SELECTED",)),[])
+        self.assertEqual(core.mr_changed_file_matches([tree,row,replace(leaf,text="fixture-other.txt"),local],"fixture.txt"),[])
+        self.assertEqual(core.mr_changed_file_matches([tree,row,replace(leaf,rect=(900,230,50,20)),local],"fixture.txt"),[])
+        self.assertEqual(len(core.mr_changed_file_matches([tree,row,row,leaf],"fixture.txt")),2)
+        baseleaf=replace(leaf,text=None)
+        merged=core.merge_mr_text_scan([tree,row,baseleaf],[leaf])
+        self.assertEqual(merged,[tree,row,leaf])
+        self.assertEqual(core.mr_changed_file_matches(merged,"fixture.txt"),[row])
+        self.assertEqual(len(core.mr_changed_file_matches(core.merge_mr_text_scan([tree,row,row,baseleaf],[leaf]),"fixture.txt")),2)
+        with self.assertRaises(core.CoreUnavailable):core.mr_changed_file_matches([tree,row,leaf],"other.txt")
+
+    @unittest.skipUnless(os.environ.get("GE_AX_MR82_RAW"),"authenticated signed #82 raw artifact not supplied")
+    def test_replay_actual_signed_mr82_partial_identity_not_tree_pass(self):
+        p=Path(os.environ["GE_AX_MR82_RAW"])
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),
+            "20a5e894a8441907f83d428b909502f68a37e9b023e5e5b1515fccd6d950e108")
+        with zipfile.ZipFile(p) as z:
+            identity=json.loads(z.read("source-identity.json"))
+            self.assertEqual(identity["sourceSha"],"5c695b5cae6c745e7dbce16785f42ccfde8e7d23")
+            self.assertEqual(identity["sourceTree"],"a5325c65d2bcf5f6c3e8afc68d18bf4b65640fe3")
+            self.assertTrue(identity["productEquivalent"])
+            raw=json.loads(z.read("signed-forge-mr-core-ax-controls.json"))
+            for e in raw:
+                self.assertFalse(e["ocrFallback"])
+                self.assertEqual(hashlib.sha256(z.read(e["screenshot"])).hexdigest(),e["screenshotSha256"])
+            self.assertTrue(any(e["node"]["attrs"].get("id")==core.work_document_tab_id(
+                ["gitlab.e2e.test","team/project",4]) and e["node"]["states"]["SELECTED"] for e in raw))
+            self.assertTrue(any(e["semanticTarget"]=="Changes (1)" and e["node"]["states"]["PRESSED"] for e in raw))
+            self.assertFalse(any(e["node"]["name"]=="Changed files" for e in raw))
+            self.assertFalse(any(e["node"]["attrs"].get("computed-role")=="treeitem" for e in raw))
+            checks=[json.loads(l) for l in z.read("external-checks.jsonl").splitlines()]
+            self.assertEqual([e["caseId"] for e in checks],["GE-MR-001"])
+            report=json.loads(z.read("signed-forge-external-report.json"))
+            self.assertEqual(report["outcome"],"failed")
+            self.assertFalse(report["baselineAdmission"])
+            self.assertEqual(report["beforeGit"],report["afterGit"])
+            route="/api/v4/projects/team%2Fproject/merge_requests/4/changes"
+            self.assertTrue(any(e["path"]==route and e["method"]=="GET" and e["processes"] for e in report["appTraces"]))
+            self.assertTrue(any(e["path"]==route and e["status"]==200 and e["account"]=="fixture-user"
+                for e in report["journal"] if e["stage"]=="released"))
+
     def test_mr_helper_exact_loaded_count_and_pressed_section(self):
         ui=Mock();ui.navigation_region.return_value=(0,0,1280,120)
         ui.control.return_value=(0,0,900,600);ui.ax.text_observation.return_value={"native":"guard only"}
@@ -168,6 +226,9 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(len(expected),2)
         self.assertTrue(expected[0].kwargs["click"])
         self.assertEqual(expected[1].kwargs["positive"],("PRESSED",))
+        self.assertEqual(ui.mr_changed_file.call_count,2)
+        self.assertEqual(ui.mr_changed_file.call_args_list[0].kwargs,{"click":True})
+        self.assertEqual(ui.mr_changed_file.call_args_list[1].kwargs,{"selected":True})
         with self.assertRaises(core.CoreUnavailable):core.mr_diff_path(ui,**args,changes_label="Changes")
     def test_scope_explicit_lanes_and_no_ocr_call(self):
         self.assertEqual(core.LANES,{"core-git":"GE-GIT-001","core-repo":"GE-REP-001",

@@ -132,6 +132,69 @@ def structural_matches(nodes,name,target_roles,container,region=None,positive=()
             result.append(n)
     return result
 
+def declared_role(n,role,tag):
+    # Source declares role=tree/treeitem (DetailRail/PrFilesTree). WebKitGTK
+    # native role names may differ; require exact exposed ARIA semantics rather
+    # than allowing a generic role based on geometry or a nearby label.
+    return (n.attrs.get("computed-role"),n.attrs.get("xml-roles"),
+            n.attrs.get("tag"),n.attrs.get("toolkit"))==(role,role,tag,"WebKitGTK")
+
+def mr_changed_file_matches(nodes,filename,positive=()):
+    require(filename=="fixture.txt","exact one-file synthetic MR fixture required")
+    trees=[n for n in nodes if n.name=="Changed files" and
+        eligible(n,{n.role}) and declared_role(n,"tree","div")]
+    require(len(trees)<=1,"ambiguous exact MR Changed files tree")
+    def in_tree(n):
+        if trees:
+            tree=trees[0]
+            prefix=tree.ancestry+((tree.role,tree.name),)
+            return n.ancestry[:len(prefix)]==prefix
+        # A container may have clipped/empty geometry and thus no visible
+        # Component record. An actually exposed exact tree ancestor is still
+        # required in the owned row's AX lineage, never an arbitrary parent.
+        return ancestry_has(n,TREE,{"Changed files"})
+    def in_local(n):
+        return any(name in {"Local Changes","Local changed files"} for _,name in n.ancestry)
+    matches=[]
+    for n in nodes:
+        if not (eligible(n,{n.role},positive=positive) and declared_role(n,"treeitem","button")
+                and in_tree(n) and not in_local(n)):continue
+        prefix=n.ancestry+((n.role,n.name),)
+        leaves=[k for k in nodes if k.ancestry[:len(prefix)]==prefix and
+            eligible(k,TEXT) and (k.name==filename or k.text==filename) and
+            k.states.get("EDITABLE") is not True and bbox(n)[0]<=bbox(k)[0] and
+            bbox(n)[1]<=bbox(k)[1] and bbox(k)[2]<=bbox(n)[2] and bbox(k)[3]<=bbox(n)[3]]
+        if n.name==filename or n.text==filename or leaves:matches.append(n)
+    return matches
+
+def merge_mr_text_scan(nodes,text):
+    # Two independent scans of the same verified app may return one node with
+    # and without Text. Preserve simultaneous duplicate native rows as
+    # ambiguity; enrich only a unique identity, never collapse duplicates.
+    out=list(nodes)
+    def key(n):return (n.name,n.role,n.pid,n.executable,n.rect,n.ancestry)
+    for n in text:
+        found=[i for i,base in enumerate(out) if key(n)==key(base)]
+        if len(found)==1:
+            if n.attrs==out[found[0]].attrs and n.states==out[found[0]].states:
+                out[found[0]]=n
+        elif not found:out.append(n)
+    return out
+
+def mr_tree_diagnostics(nodes,filename):
+    # Only synthetic exact named container or source-declared treeitem and
+    # exact basename candidates. No raw application text dump.
+    rows=[]
+    for n in nodes:
+        if not (n.name=="Changed files" or declared_role(n,"treeitem","button")
+                or n.name==filename or n.text==filename):continue
+        rows.append({"role":n.role,"name":n.name,"rect":n.rect,
+            "states":{k:n.states.get(k) for k in ("VISIBLE","SHOWING","ENABLED","SENSITIVE","DEFUNCT","SELECTED")},
+            "attrs":{k:n.attrs.get(k) for k in ("computed-role","xml-roles","tag","toolkit")},
+            "ancestor":n.ancestry})
+        if len(rows)>=64:break
+    return {"expectedTree":"Changed files","expectedFile":filename,"candidates":rows}
+
 def row_path_matches(nodes,full,branch):
     # PathText renders directory and slash+basename as two adjacent spans.
     # Require the exact two parts (or single full path) AND exact branch under
@@ -227,6 +290,19 @@ class CoreAX:
             nodes=self.ax.scan(None,roles|TEXT)
             return structural_matches(nodes,name,roles,container,region,required)
         return self._act(search,name,click,timeout)
+    def mr_changed_file(self,filename,click=False,selected=False,timeout=25):
+        required=tuple(dict.fromkeys((*(("ENABLED","SENSITIVE") if click else ()),
+                                    *(("SELECTED",) if selected else ()))))
+        def search():
+            nodes=self.ax.scan(None,None)
+            # Exact read-only Text leaf may be exposed with empty accessible
+            # name, as confirmed by prior signed MR title observations.
+            text=self.ax.scan(set(),text_needles=(filename,),text_only=True)
+            nodes=merge_mr_text_scan(nodes,text)
+            self.identity_notes["mr-changed-file"]=mr_tree_diagnostics(nodes,filename)
+            return mr_changed_file_matches(nodes,filename,required)
+        return self._act(search,"MR Changed files: "+filename,click,timeout)
+
     def wait_ready(self,timeout=45):
         return self.control_by_id("work-tab-repositories","tab",self.navigation_region(),
             positive=("ENABLED","SENSITIVE"),ancestor=({"page tab list"},{"Work documents"}),timeout=timeout)
@@ -405,8 +481,8 @@ def mr_diff_path(ui,*,mr_identity,filename,old_token,new_token,assert_fixture_id
     ui.control(changes_label,BUTTON,ui.navigation_region(),positive=("PRESSED",),ancestor=section)
     ui.control_by_id(tab,"tab",ui.navigation_region(),positive=("SELECTED",),
         ancestor=({"page tab list"},{"Work documents"}))
-    region=ui.control("Changed files",TREE)
-    ui.structural(Path(filename).name,TREEITEM,(TREE,{"Changed files"}),region=region,click=True)
+    ui.mr_changed_file(filename,click=True)
+    ui.mr_changed_file(filename,selected=True)
     group=ui.control("Diff of "+filename,GROUP)
     observations=[ui.ax.text_observation(t,region=group) for t in (old_token,new_token)]
     assert_fixture_identity()

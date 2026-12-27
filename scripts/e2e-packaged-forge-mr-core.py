@@ -144,6 +144,8 @@ def run(driver,core,adapter,read_watches,wait_watches):
         ui.record("GE-AI-001","actual signed MR Review Quick Run entry only",{"base":v["base"],"head":v["head"],"snapshot":before,"noAiRun":True})
     except Exception:
         driver.screenshot("mr-core-failure")
+        with (driver.evidence/"signed-forge-mr-core-identity-diagnostics.json").open("x") as output:
+            json.dump(ui.identity_notes,output,indent=2)
         raise
     finally:
         with (driver.evidence/"signed-forge-mr-core-ax-controls.json").open("x") as output:
