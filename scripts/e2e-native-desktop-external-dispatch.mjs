@@ -14,7 +14,7 @@ import {createNativeClick} from "./e2e-native-click.mjs";
 import {assertExactIsolatedProfile,decodeScreenshot,normalizeFixturePath} from "./e2e-native-app-preferences-winmac.mjs";
 import {verifyDesktopInstrumentation} from "./e2e-native-desktop-frozen-proof.mjs";
 import {sourceIdentity} from "./e2e-source-identity.mjs";
-import {openWindowsFreshRepo} from "./e2e-native-windows-fresh-repo.mjs";
+import {openWindowsFreshRepo,canonicalLocalWindowsPath} from "./e2e-native-windows-fresh-repo.mjs";
 const scenario="desktop-repo-external";
 const hash=p=>createHash("sha256").update(readFileSync(p)).digest("hex");
 const norm=(p,platform=process.platform)=>normalizeFixturePath(p,platform);
@@ -22,16 +22,26 @@ const exact=(p,dir=true)=>{
  const s=lstatSync(p);assert.ok(!s.isSymbolicLink()&&(dir?s.isDirectory():s.isFile()));
  assert.equal(norm(realpathSync(p)),norm(path.resolve(p)));
 };
-export function validateDispatchReceipt(value,{mode,repo,program,nonce,parentPid,platform=process.platform}){
- if(!["Editor","Terminal"].includes(mode)||!value||typeof value!=="object"||!Number.isSafeInteger(parentPid)||parentPid<=0)return false;
- if(Object.keys(value).sort().join(",")!=="argv,cwd,executable,nonce,parentPid,pid")return false;
- if(value.nonce!==nonce||value.parentPid!==parentPid||!Number.isSafeInteger(value.pid)||value.pid<=0||value.pid===parentPid||typeof value.executable!=="string"||norm(value.executable,platform)!==norm(program,platform)||typeof value.cwd!=="string"||!Array.isArray(value.argv)||value.argv.some(x=>typeof x!=="string"))return false;
- const abs=p=>platform==="win32"?path.win32.isAbsolute(p):path.posix.isAbsolute(p);
- if(!abs(value.cwd)||!abs(value.executable))return false;
- return mode==="Editor"
-   ? value.argv.length===1&&abs(value.argv[0])&&norm(value.argv[0],platform)===norm(repo,platform)
-   : value.argv.length===2&&value.argv[0]==="--fixture-target"&&abs(value.argv[1])&&norm(value.argv[1],platform)===norm(repo,platform)&&norm(value.cwd,platform)===norm(repo,platform);
+export function dispatchReceiptChecks(value,{mode,repo,program,nonce,parentPid,platform=process.platform}){
+ const obj=value&&typeof value==="object"&&!Array.isArray(value)?value:{};
+ // Windows Rust canonicalization can expose a local drive verbatim spelling
+ // (actual #129). Accept only strict equivalent local DOS-drive paths; reject
+ // UNC, device namespaces, traversal, and any different resolved target.
+ const shape=p=>typeof p==="string"?(platform==="win32"?canonicalLocalWindowsPath(p):path.posix.isAbsolute(p)?norm(p,platform):null):null;
+ const equal=(x,y)=>shape(x)!==null&&shape(x)===shape(y);
+ const argv=Array.isArray(obj.argv)&&obj.argv.every(x=>typeof x==="string")?obj.argv:[];
+ return {
+  mode:["Editor","Terminal"].includes(mode),
+  keys:Object.keys(obj).sort().join(",")==="argv,cwd,executable,nonce,parentPid,pid",
+  nonce:obj.nonce===nonce,
+  parent:Number.isSafeInteger(parentPid)&&parentPid>0&&obj.parentPid===parentPid,
+  child:Number.isSafeInteger(obj.pid)&&obj.pid>0&&obj.pid!==parentPid,
+  executable:equal(obj.executable,program),
+  cwd:shape(obj.cwd)!==null&&(mode==="Editor"||equal(obj.cwd,repo)),
+  argv:mode==="Editor"?argv.length===1&&equal(argv[0],repo):argv.length===2&&argv[0]==="--fixture-target"&&equal(argv[1],repo)
+ };
 }
+export function validateDispatchReceipt(value,expected){return Object.values(dispatchReceiptChecks(value,expected)).every(Boolean)}
 function scope(env=process.env,platform=process.platform){
  assert.ok(["win32","darwin"].includes(platform));assert.equal(env.GITHUB_ACTIONS,"true");assert.equal(env.RUNNER_ENVIRONMENT,"github-hosted");
  assert.equal(env.RUNNER_OS,platform==="win32"?"Windows":"macOS");assert.equal(env.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen");
@@ -155,7 +165,13 @@ export async function runDesktopExternal({api,dom,until,repo,out,record,runtime}
   assert.ok(!existsSync(h[mode].receipt));guard();
   await css(action);await menu(label);
   const v=await until(()=>{if(!existsSync(h[mode].receipt))return false;exact(h[mode].receipt,false);try{return JSON.parse(readFileSync(h[mode].receipt,"utf8"))}catch(e){if(e instanceof SyntaxError)return false;throw e}},"actual child receipt "+mode);
-  assert.equal(validateDispatchReceipt(v,{mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid}),true,"exact child argument/working directory/process identity");
+  const expected={mode,repo,program:h[mode].program,nonce:h[mode].nonce,parentPid:runtime.pid};
+  const checks=dispatchReceiptChecks(v,expected);
+  assert.equal(Object.values(checks).every(Boolean),true,"exact child receipt mismatch: "+JSON.stringify({checks,actual:v,expected}));
+  const actualProgram=realpathSync(v.executable),actualRepo=realpathSync(v.argv[mode==="Editor"?0:1]);
+  assert.equal(norm(actualProgram),norm(realpathSync(h[mode].program)));
+  assert.equal(norm(actualRepo),norm(realpathSync(repo)));
+  if(mode==="Terminal")assert.equal(norm(realpathSync(v.cwd)),norm(realpathSync(repo)));
   receipts[mode]=v;guard();await shot("desktop-external-"+mode.toLowerCase());
   record("GE-REP-006","actual native repository menu launches configured private synthetic "+mode.toLowerCase()+" with exact checkout argument"+(mode==="Terminal"?" and cwd":""),{receipt:v,programSha256:h[mode].sha256,fixtureSeededRegistrationOnly:s.seededRegistrationOnly,registrationMode:s.registrationMode,gitUnchanged:true,syntheticExternalHandlers:true,noRealIdeOrTerminalClaim:true,explorerNotClaimed:true});
  }
