@@ -9,8 +9,56 @@ export function newExactHandle(before,after){
  return after.find(x=>x!==before[0])??null;
 }
 const DRAFT='Native private MR handoff draft';
+const DOCK='button[aria-label="Move to Main Window"]';
+const NODE_UUID='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const CLOSED_DURING_CLICK=new RegExp('^Native WebDriver failed: /session/'+NODE_UUID+'/element/node-'+NODE_UUID+'/click \{"error":"no such window","message":""\}$');
+export function expectedDockClosureError(error){
+ // Only the actual native element click response in #100, never a missing
+ // window during preflight, lookup, unrelated click or a subsequent command.
+ const cause=error?.cause?.message;
+ return typeof cause==='string'&&CLOSED_DURING_CLICK.test(cause)
+   &&error?.message==='Real Forge mr-detach click failed for '+DOCK+': '+cause;
+}
+export function exactReturnedWindows(candidates,mainWindow,detached){
+ return Array.isArray(candidates)&&candidates.length===1
+   &&candidates[0].owned===true&&candidates[0].win===mainWindow.win
+   &&candidates[0].pid===mainWindow.pid&&detached.win!==mainWindow.win
+   &&detached.pid===mainWindow.pid;
+}
+export async function observeNativeDockReturn({click,api,until,windows,foreground,surface,main,second,mainWindow,detached}){
+ assert.ok(typeof main==='string'&&main&&typeof second==='string'&&second&&main!==second);
+ assert.deepEqual((await api('GET','/window/handles')).slice().sort(),[main,second].sort());
+ assert.equal(await api('GET','/window'),second);
+ assert.deepEqual(foreground(),detached);
+ let response='acknowledged';
+ try{await click('css selector',DOCK);}catch(error){
+   if(!expectedDockClosureError(error))throw error;
+   // The native click may have closed its own context before the driver could
+   // reply. This is not a pass: read-only closure and destination oracles
+   // must all succeed. Never reclick or activate another native window.
+   response='no-such-window-during-exact-click';
+ }
+ await until(async()=>{
+   const handles=await api('GET','/window/handles');
+   return JSON.stringify(handles)===JSON.stringify([main])
+     &&exactReturnedWindows(windows(),mainWindow,detached);
+ },'detached MR handle and owned native XID closed; only original main remains',30000);
+ await api('POST','/window',{handle:main});
+ await until(async()=>await api('GET','/window')===main
+   &&exactReturnedWindows(windows(),mainWindow,detached)
+   &&JSON.stringify(foreground())===JSON.stringify(mainWindow)
+   &&exactDetachedSurface(await surface(),false),'actual original native main foreground and active MR private draft restored',30000);
+ const returnedHandle=await api('GET','/window'),returnedHandles=await api('GET','/window/handles');
+ const returnedForeground=foreground(),returnedWindows=windows(),returnedSurface=await surface();
+ assert.equal(returnedHandle,main);assert.deepEqual(returnedHandles,[main]);
+ assert.deepEqual(returnedForeground,mainWindow);
+ assert.ok(exactReturnedWindows(returnedWindows,mainWindow,detached));
+ assert.ok(exactDetachedSurface(returnedSurface,false));
+ console.log('Native MR dock return observation '+JSON.stringify({response,main,second,returnedHandle,returnedHandles,returnedForeground,returnedWindows,focused:returnedSurface.focused,tabSelected:returnedSurface.tabSelected,draftMatches:returnedSurface.draft===DRAFT}));
+ return response;
+}
 export function exactDetachedSurface(s,detached){
- return s?.focused===true&&s?.title===true&&s?.branch===true&&s?.draft===DRAFT&&s?.dock===(detached?1:0)&&s?.tabs===(detached?0:1);
+ return s?.focused===true&&s?.title===true&&s?.branch===true&&s?.draft===DRAFT&&s?.dock===(detached?1:0)&&s?.tabs===(detached?0:1)&&s?.tabSelected===(detached?false:true);
 }
 function xd(...args){const r=spawnSync('/usr/bin/xdotool',args,{encoding:'utf8',timeout:10000});assert.equal(r.status,0);return r.stdout.trim();}
 export function exactNewForeground(main,current,title){
@@ -41,13 +89,13 @@ function ownedVisibleWindows(main,app){
 }
 export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot,app,comparison,journal}){
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GE_NATIVE_NETWORK_ISOLATED,'1');
- const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock='button[aria-label="Move to Main Window"]';
+ const before=comparison.snapshot(),tab='[data-work-tab='+JSON.stringify(MR_ID)+']',composer='[aria-label="Leave a comment"]',dock=DOCK;
  const nav=t=>'//nav[@aria-label="Review sections"]//button[starts-with(normalize-space(.),'+JSON.stringify(t)+')]';
  const foreground=()=>{
    const win=xd('getactivewindow'),pid=xd('getwindowpid',win);
    assert.ok(sameIsolatedExecutable(pid,app),'not actual frozen application window');return {win,pid};
  };
- const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length};',[composer,comparison.sourceBranch,dock,tab]);
+ const surface=()=>dom('const vis=n=>n.getClientRects().length>0&&!n.closest("[hidden]");const c=document.querySelector(arguments[0]);return {focused:document.hasFocus(),title:document.body.innerText.includes("Synthetic change 4"),branch:document.body.innerText.includes(arguments[1]),draft:c?.value??c?.innerText,dock:[...document.querySelectorAll(arguments[2])].filter(vis).length,tabs:[...document.querySelectorAll(arguments[3])].filter(vis).length,tabSelected:[...document.querySelectorAll(arguments[3])].filter(vis).some(n=>n.getAttribute("aria-selected")==="true")};',[composer,comparison.sourceBranch,dock,tab]);
  await click('xpath',nav('Conversation'));
  await openNativePrivateComment({dom,click,until});
  await click('css selector',composer);await typeText(DRAFT);
@@ -84,14 +132,12 @@ export async function runNativeMrDetach({api,dom,click,typeText,until,screenshot
  assert.notEqual(detached.win,mainWindow.win);assert.equal(detached.pid,mainWindow.pid);
  await until(async()=>exactDetachedSurface(await surface(),true),'actual detached MR exact private draft');
  await screenshot('native-mr-detached.png');assert.deepEqual(comparison.snapshot(),before);
- await click('css selector',dock);await until(async()=>JSON.stringify(await api('GET','/window/handles'))===JSON.stringify(handles),'detached MR native handle closed');
- await api('POST','/window',{handle:main});await until(()=>{const current=foreground();return current.win===mainWindow.win&&current.pid===mainWindow.pid;},'actual original native main foreground restored');assert.deepEqual(foreground(),mainWindow);
- await until(async()=>exactDetachedSurface(await surface(),false),'restored one exact main MR tab private draft');
+ const dockClickResponse=await observeNativeDockReturn({click,api,until,windows:()=>ownedVisibleWindows(mainWindow,app),foreground,surface,main,second,mainWindow,detached});
  await click('xpath',nav('Changes'));await until(()=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',['[role="treeitem"][data-path="fixture.txt"]']),'restored actual exact file path');
  await click('css selector','[role="treeitem"][data-path="fixture.txt"]');
  await until(()=>dom('const x=document.querySelector(arguments[0]);return !!x&&x.innerText.includes("before")&&x.innerText.includes("after")&&!x.innerText.includes("local-staged")&&!x.innerText.includes("local-unstaged");',['[data-diff-file-path="fixture.txt"]']),'restored exact immutable comparison');
  await screenshot('native-mr-docked.png');
  assert.deepEqual(comparison.snapshot(),before);
  assert.ok(journal().every(r=>r.method==='GET'||r.path==='/api/graphql'&&r.method==='POST'),'unsubmitted MR draft wrote remotely');
- return [{name:'actual detached native MR return preserves exact tab, private draft and immutable comparison',result:'passed',mainWindow,detached,base:comparison.base,head:comparison.head}];
+ return [{name:'actual detached native MR return preserves exact tab, private draft and immutable comparison',result:'passed',mainWindow,detached,dockClickResponse,base:comparison.base,head:comparison.head}];
 }

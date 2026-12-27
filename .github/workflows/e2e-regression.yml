@@ -51,8 +51,9 @@ jobs:
       max-parallel: 41
       matrix:
         scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
-        # Keep the full reviewed scenario declaration. Actual #94 failures only;
-        # prior successful lanes and unsupported capabilities stay unchanged.
+        # Preserve the complete reviewed 41-scenario declaration.
+        # #100: actual detached-window closure error only; no successful
+        # lanes or unsupported input capability gaps are repeated.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -78,14 +79,17 @@ jobs:
           - scenario: repo-auto-scan
           - scenario: repo-library
           - scenario: history-metadata
+          - scenario: repo-identity
           - scenario: repo-layout-restart
           - scenario: security-preview
           - scenario: worktree-follow
           - scenario: repo-external-actions
+          - scenario: forge-gui-mr
           - scenario: forge-gui-clipboard
           - scenario: forge-gui-edge
           - scenario: forge-gui-mr-chat
           - scenario: forge-gui-queues
+          - scenario: forge-gui-issues
           - scenario: forge-gui-mr-local
           - scenario: forge-gui-mr-local-missing
           - scenario: forge-gui-mr-local-ambiguous

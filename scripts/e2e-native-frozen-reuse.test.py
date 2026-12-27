@@ -24,6 +24,19 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
+        # Targeted #100 retry retains full catalog declaration and preflight,
+        # but only one unresolved actual native lane may execute.
+        linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
+        declared=row.split('[',1)[1].rstrip(']').split(', ')
+        excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
+        self.assertEqual(len(declared),41);self.assertEqual(len(set(declared)),41)
+        self.assertEqual(len(excluded),40);self.assertEqual(len(set(excluded)),40)
+        self.assertEqual(set(excluded),set(declared)-{'forge-gui-mr-detach'})
+        for platform in ('windows','macos'):
+            for kind in ('build','functional'):
+                job=w.split(f'  desktop-{kind}-{platform}:\n',1)[1]
+                first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
+                self.assertTrue(first_if.startswith('if: ${{ false'))
         self.assertIn('nonadmission-frozen-native-functional-',w)
         self.assertIn('e2e-native-frozen-reuse.py fetch',w)
         for forbidden in ('  pull_request:','  schedule:','  baseline-readiness:','tauri build','cargo install','continue-on-error:','signed-package-consumer-'):
