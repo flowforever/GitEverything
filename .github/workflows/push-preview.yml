@@ -5,6 +5,44 @@ name: push-preview
 on:
   push:
     branches: [master]
+    paths:
+      - '**'
+      # Only independently audited historical proof paths are exempt. Every
+      # other change, mixed product push and manual dispatch retains bundling.
+      - '!.github/workflows/e2e-catalog.yml'
+      - '!docs/quality/E2E-HISTORICAL-ADMISSIONS.md'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/BUILD.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-linux-x86_64.AppImage.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-macos-universal.dmg.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/GitDesktop-Flowforever-windows-x86_64.exe.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.110/fork-stable.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/BUILD.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-macos-universal.dmg.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/GitDesktop-Flowforever-windows-x86_64.exe.sig'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/0.15.111/fork-stable.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/fork-public-key.b64'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/full-result.json'
+      - '!docs/quality/baseline/evidence/historical-signature-proof-015110-015111/provenance.json'
+      - '!scripts/e2e-historical-admissions.mjs'
+      - '!scripts/e2e-historical-admissions.test.mjs'
+      - '!scripts/e2e-historical-desktop-audit.py'
+      - '!scripts/e2e-historical-desktop-audit.test.py'
+      - '!scripts/e2e-historical-ledger-audit.py'
+      - '!scripts/e2e-historical-ledger-audit.test.py'
+      - '!scripts/e2e-historical-proof-primitives.py'
+      - '!scripts/e2e-historical-proof-scope.py'
+      - '!scripts/e2e-historical-proof-scope.test.py'
+      - '!scripts/e2e-historical-scope-audit.py'
+      - '!scripts/e2e-historical-scope-audit.test.py'
+      - '!scripts/e2e-signed-core-historical.py'
+      - '!scripts/e2e-signed-core-readiness.mjs'
+      - '!scripts/e2e-signed-core-readiness.test.mjs'
+      - '!test/e2e/catalog/historical-desktop-proof.json'
+      - '!test/e2e/catalog/historical-native-proof.json'
+      - '!test/e2e/catalog/historical-native.json'
+      - '!test/e2e/catalog/historical-signed-proof.json'
+      - '!test/e2e/catalog/signed-core.json'
   pull_request:
     branches: [master]
     paths:
@@ -21,8 +59,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  bundle:
+  proof_scope:
     if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything')
+    runs-on: ubuntu-26.04
+    outputs:
+      skip_preview_bundle: ${{ steps.scope.outputs.skip_preview_bundle }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B scripts/e2e-historical-proof-scope.py classify-preview
+  bundle:
+    needs: [proof_scope]
+    # A failed/missing scope never suppresses the original eligible bundle.
+    if: ${{ always() && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55

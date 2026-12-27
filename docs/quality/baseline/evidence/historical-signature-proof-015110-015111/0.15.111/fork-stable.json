@@ -1,0 +1,39 @@
+{
+  "version": "0.15.111",
+  "pub_date": "2026-12-26T13:12:25.838Z",
+  "notes": "GitEverything stable update. On macOS, install GitEverything.app and remove the old GitDesktop Flowforever.app after verifying the new app. macOS builds are not Apple-notarized.",
+  "platforms": {
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaDJsVlhIRVU1cnNIcStld2RDay8wNEluUGVKWjhicEp0Ykl5RVNPR251TngrNEt3VjBXZElyM0FTN0NuUDdMNXg2eUxaSWR3TEZzekVqWUE2OXF5SUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjg4NDM1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMTUuMTExCm1GRmo2K2tyUDBFUU9GUGdlVmJreWdJUTd5WlpCYTdFRmZMMHFIYStCVlJkS3ZWeWFuNDBIaWJoc2VxMTVSRXJ4aDdWUXp2RFlFV2NibjhvZU5ST0N3PT0K",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage"
+    },
+    "linux-x86_64-appimage": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaDJsVlhIRVU1cnNIcStld2RDay8wNEluUGVKWjhicEp0Ykl5RVNPR251TngrNEt3VjBXZElyM0FTN0NuUDdMNXg2eUxaSWR3TEZzekVqWUE2OXF5SUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjg4NDM1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMTUuMTExCm1GRmo2K2tyUDBFUU9GUGdlVmJreWdJUTd5WlpCYTdFRmZMMHFIYStCVlJkS3ZWeWFuNDBIaWJoc2VxMTVSRXJ4aDdWUXp2RFlFV2NibjhvZU5ST0N3PT0K",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHpVZGgwdEZHK3crcEZEc091M1h3Y09CaUNnV2tJRDhQWXVFRDliRXZ5WHhDSlR3SWFKRXJ1T1lhcVB0YmZzZmF4K2IxTFlkNTNhVzJOemNNZVRZaUFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjg4Nzg1CWZpbGU6R2l0RGVza3RvcCBGbG93Zm9yZXZlcl8wLjE1LjExMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xNS4xMTEKOHBaR3htYWZEbXpPNXVpWlhFQWd0VXpiVlIwZm9rQm9qZWJST1pQeFE3emlCTkhMbFQzZTFXcURxc3J2VUJsandFejMreUlIME1pTXd1RWFYcWVoQ1E9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-windows-x86_64.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHpVZGgwdEZHK3crcEZEc091M1h3Y09CaUNnV2tJRDhQWXVFRDliRXZ5WHhDSlR3SWFKRXJ1T1lhcVB0YmZzZmF4K2IxTFlkNTNhVzJOemNNZVRZaUFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mjg4Nzg1CWZpbGU6R2l0RGVza3RvcCBGbG93Zm9yZXZlcl8wLjE1LjExMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xNS4xMTEKOHBaR3htYWZEbXpPNXVpWlhFQWd0VXpiVlIwZm9rQm9qZWJST1pQeFE3emlCTkhMbFQzZTFXcURxc3J2VUJsandFejMreUlIME1pTXd1RWFYcWVoQ1E9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-windows-x86_64.exe"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHdvV2YzMjA3UEExamVKaWEwUWVTZzBWWHRlY3hSVTI2eUNsamV4d01UdUp4NE1IYjZiVUlBVnhRZHV5RTFRMmhCTUtVMjhRcklLS2ZyRTlQM1dPdFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkwNzA1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV91bml2ZXJzYWwuZG1nCXZlcnNpb246MC4xNS4xMTEKbmZpaWRuSmk4SnZNWUdnQkpYdU9tS2xCcS9oZkJnRzlRY1FmekxQNml5R2ZmOWRGQi9zRzFXZFpvcGYrUmRWc0hkNGRnWSt0a0lhNVFTV3dpTXU2QXc9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-macos-universal.dmg"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHdvV2YzMjA3UEExamVKaWEwUWVTZzBWWHRlY3hSVTI2eUNsamV4d01UdUp4NE1IYjZiVUlBVnhRZHV5RTFRMmhCTUtVMjhRcklLS2ZyRTlQM1dPdFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkwNzA1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV91bml2ZXJzYWwuZG1nCXZlcnNpb246MC4xNS4xMTEKbmZpaWRuSmk4SnZNWUdnQkpYdU9tS2xCcS9oZkJnRzlRY1FmekxQNml5R2ZmOWRGQi9zRzFXZFpvcGYrUmRWc0hkNGRnWSt0a0lhNVFTV3dpTXU2QXc9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-macos-universal.dmg"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHdvV2YzMjA3UEExamVKaWEwUWVTZzBWWHRlY3hSVTI2eUNsamV4d01UdUp4NE1IYjZiVUlBVnhRZHV5RTFRMmhCTUtVMjhRcklLS2ZyRTlQM1dPdFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkwNzA1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV91bml2ZXJzYWwuZG1nCXZlcnNpb246MC4xNS4xMTEKbmZpaWRuSmk4SnZNWUdnQkpYdU9tS2xCcS9oZkJnRzlRY1FmekxQNml5R2ZmOWRGQi9zRzFXZFpvcGYrUmRWc0hkNGRnWSt0a0lhNVFTV3dpTXU2QXc9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-macos-universal.dmg"
+    },
+    "darwin-x86_64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSazcrK25Wb2laaHdvV2YzMjA3UEExamVKaWEwUWVTZzBWWHRlY3hSVTI2eUNsamV4d01UdUp4NE1IYjZiVUlBVnhRZHV5RTFRMmhCTUtVMjhRcklLS2ZyRTlQM1dPdFFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjkwNzA1CWZpbGU6R2l0RXZlcnl0aGluZ18wLjE1LjExMV91bml2ZXJzYWwuZG1nCXZlcnNpb246MC4xNS4xMTEKbmZpaWRuSmk4SnZNWUdnQkpYdU9tS2xCcS9oZkJnRzlRY1FmekxQNml5R2ZmOWRGQi9zRzFXZFpvcGYrUmRWc0hkNGRnWSt0a0lhNVFTV3dpTXU2QXc9PQo=",
+      "url": "https://github.com/flowforever/GitDesktop/releases/download/fork-v0.15.111/GitDesktop-Flowforever-macos-universal.dmg"
+    }
+  }
+}

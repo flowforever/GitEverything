@@ -1,0 +1,13 @@
+{
+  "commit": "0bb96913c5fab7bff92aeb100b486742067f3d68",
+  "version": "0.15.110",
+  "files": {
+    "GitDesktop-Flowforever-linux-x86_64.AppImage": "12398605649866dd8615175a862f1e152cb31c2656e3d1110315ade56616cc5c",
+    "GitDesktop-Flowforever-linux-x86_64.AppImage.sig": "5a6cc61f06d67688ab008c5497ff2c746cfc4e542453d268a83f78097b2afe12",
+    "GitDesktop-Flowforever-windows-x86_64.exe": "6906db29209d4360c168ce91c17e5cd26e60b83803714d914f2fc8015d428e13",
+    "GitDesktop-Flowforever-windows-x86_64.exe.sig": "90eb624cd20f34ac7ebc26490b7c93bb5295cc67971c397ad748bb46005a0869",
+    "GitDesktop-Flowforever-macos-universal.dmg": "f17e2788554a9faf67b81c363326300d683f9fc9334c981226f359057ade525c",
+    "GitDesktop-Flowforever-macos-universal.dmg.sig": "fca78f9dd3b02cb4e5b7092a61b498104a67abe73debec03dd7ff8b3e9c66eeb",
+    "fork-stable.json": "1ae3706906801b2af69493e0882b04d1e22021bd5d66de03d986b7e66a362511"
+  }
+}

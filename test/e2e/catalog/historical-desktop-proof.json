@@ -1,0 +1,1225 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "rawScenarios": {
+    "macos/desktop-branch-history": {
+      "job": 161156815852,
+      "artifact": 17979962212,
+      "size": 1413971,
+      "sha256": "8987771180beea038a0ba67b324d9e4a7c4a5c11c13ff88630c65db20e7a0434",
+      "markers": {
+        "native-fresh-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real isolated fresh-profile WKWebView starts",
+            [
+              "tauri",
+              "appDataIsolated",
+              "emptyRepoList"
+            ]
+          ]
+        ],
+        "native-seeded-case-evidence.json": [
+          [
+            "GE-REP-001",
+            "real Repositories card opens seeded local checkout",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real macOS GUI Stage changes only index",
+            [
+              "branchUnchanged",
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real macOS GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "branchUnchanged",
+              "workingFileUnchanged",
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-WT-001",
+            "real GUI creates worktree on exact branch, opens exact checkout tab",
+            [
+              "mainIndexUnchanged",
+              "linkedHeadVerified"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+            [
+              "cancelPreservedDirtyFile",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled",
+            [
+              "primaryRemovalDisabled",
+              "cleanPreviewVerified",
+              "repoSearchExact",
+              "noPhantomSearchMatch",
+              "searchClearRestored",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual clean switch to exact retained branch and back; same-head checkout preserved",
+            [
+              "returnedMain"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash",
+            [
+              "cancelPreserved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes",
+            [
+              "returnedMain",
+              "exactDirtyBytes",
+              "noStash"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual History checkout cancel and confirmed exact detached commit",
+            [
+              "cancelPreserved",
+              "exactDetachedBytes",
+              "refsUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty different-HEAD Bring changes refusal and Cancel retain exact branch, index, refs and working bytes",
+            [
+              "exactDirtyBytes",
+              "refsAndIndexUnchanged",
+              "noStash",
+              "disabledBringAfterRefusal"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity-fresh.json": {
+          "pid": 23376,
+          "sha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+          "listener": "127.0.0.1:4444"
+        },
+        "runtime-identity-seeded.json": {
+          "pid": 23590,
+          "sha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+          "listener": "127.0.0.1:4444"
+        }
+      }
+    },
+    "macos/core": {
+      "job": 161156815857,
+      "artifact": 17979854289,
+      "size": 1854906,
+      "sha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+      "markers": {
+        "native-fresh-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real isolated fresh-profile WKWebView starts",
+            [
+              "tauri",
+              "appDataIsolated",
+              "emptyRepoList"
+            ]
+          ]
+        ],
+        "native-seeded-case-evidence.json": [
+          [
+            "GE-REP-001",
+            "real Repositories card opens seeded local checkout",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real macOS GUI Stage changes only index",
+            [
+              "branchUnchanged",
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real macOS GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "branchUnchanged",
+              "workingFileUnchanged",
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-REP-006",
+            "actual native repository context menu copies exact name and checkout path to the OS clipboard",
+            [
+              "repoIdentityExact",
+              "nameExact",
+              "pathExact",
+              "syntheticClipboardSentinel",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file",
+            [
+              "cancelPreserved",
+              "stashContentExact",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Apply restores tracked content and keeps exact stash object",
+            [
+              "exactContent",
+              "stashRetained",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash",
+            [
+              "cancelPreserved",
+              "trackedRestored",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Pop restores exact content and removes only intended stash",
+            [
+              "exactContent",
+              "stackEmpty",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-WT-001",
+            "real GUI creates worktree on exact branch, opens exact checkout tab",
+            [
+              "mainIndexUnchanged",
+              "linkedHeadVerified"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+            [
+              "cancelPreservedDirtyFile",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled",
+            [
+              "primaryRemovalDisabled",
+              "cleanPreviewVerified",
+              "repoSearchExact",
+              "noPhantomSearchMatch",
+              "searchClearRestored",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual clean switch to exact retained branch and back; same-head checkout preserved",
+            [
+              "returnedMain"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash",
+            [
+              "cancelPreserved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes",
+            [
+              "returnedMain",
+              "exactDirtyBytes",
+              "noStash"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI Fetch changes exact remote-tracking ref only",
+            [
+              "indexUnchanged",
+              "workingTreeUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file",
+            [
+              "cleanIndex",
+              "unrelatedFilePreserved"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI Push updates only isolated remote branch to exact local commit",
+            [
+              "localHeadUnchanged",
+              "remoteContentExact"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash",
+            [
+              "headUnchanged",
+              "indexUnchanged",
+              "dirtyFilePreserved",
+              "noStash"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity-fresh.json": {
+          "pid": 23459,
+          "sha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+          "listener": "127.0.0.1:4444"
+        },
+        "runtime-identity-seeded.json": {
+          "pid": 24166,
+          "sha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+          "listener": "127.0.0.1:4444"
+        }
+      }
+    },
+    "windows/desktop-stash-complete": {
+      "job": 161156816027,
+      "artifact": 17980281036,
+      "size": 615600,
+      "sha256": "1d7cfd9f59b6a23d88ffc3dbf539a8c13625412af452fef47bea7bbff2975c0d",
+      "markers": {
+        "native-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real fresh-profile WebView starts",
+            [
+              "tauri",
+              "appDataIsolated"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "native folder picker opens actual checkout and Changes",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Stage changes only index",
+            [
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "workingFileUnchanged",
+              "headUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file",
+            [
+              "cancelPreserved",
+              "stashContentExact",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Apply restores tracked content and keeps exact stash object",
+            [
+              "exactContent",
+              "stashRetained",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash",
+            [
+              "cancelPreserved",
+              "trackedRestored",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Pop restores exact content and removes only intended stash",
+            [
+              "exactContent",
+              "stackEmpty",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual failed Apply refuses to overwrite exact staged and unstaged bytes; both stash objects retained",
+            [
+              "refsUnchanged",
+              "stagedAndWorkingBytesUnchanged",
+              "bothStashesRetained",
+              "noUnmergedEntries",
+              "specificOverwriteRefusal"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual failed Pop refuses to overwrite exact staged and unstaged bytes; both stash objects retained",
+            [
+              "refsUnchanged",
+              "stagedAndWorkingBytesUnchanged",
+              "bothStashesRetained",
+              "noUnmergedEntries",
+              "specificOverwriteRefusal"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual exact newest stash Pop preserves older sibling object and slot, Cancel preserves both",
+            [
+              "exactDirtyBytes",
+              "indexAndBranchUnchanged",
+              "cancelPreserved",
+              "siblingBytesUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual conflicted per-file Discard refusal preserves all three unmerged index stages, exact conflict bytes and sibling stash",
+            [
+              "indexStagesUnchanged",
+              "workingBytesUnchanged",
+              "specificRefusal"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity.json": {
+          "pid": 8932,
+          "listener": "127.0.0.1:4444",
+          "path": "D:\\a\\_temp\\ge-native-e2e-cc0bcef376594955ae07fca59084075a\\gitdesktop.exe",
+          "webview2": "D:\\a\\_temp\\ge-native-e2e-cc0bcef376594955ae07fca59084075a\\webview2",
+          "profile": "D:\\a\\_temp\\ge-native-e2e-cc0bcef376594955ae07fca59084075a\\profile",
+          "sha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0"
+        }
+      }
+    },
+    "windows/desktop-worktree-cross-repo": {
+      "job": 161156816033,
+      "artifact": 17979437616,
+      "size": 713752,
+      "sha256": "3fa3662487473622405f78ef833e0105240e0b312bbf9a5e0620d783c5599e36",
+      "markers": {
+        "native-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real fresh-profile WebView starts",
+            [
+              "tauri",
+              "appDataIsolated"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "native folder picker opens actual checkout and Changes",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Stage changes only index",
+            [
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "workingFileUnchanged",
+              "headUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-WT-001",
+            "actual GUI Create same-name branch in two independent repositories; exact HEAD/index, global list and both opened checkout identities",
+            [
+              "separateGitDirs",
+              "distinctRepoHeads",
+              "exactBothCreated",
+              "exactBothTabs",
+              "globalLinkedOnly",
+              "mainStatesUnchanged",
+              "secondRepoNativePicker"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity.json": {
+          "pid": 9420,
+          "webview2": "D:\\a\\_temp\\ge-native-e2e-158e93a0d4024831aa1ba2d42017d8c6\\webview2",
+          "path": "D:\\a\\_temp\\ge-native-e2e-158e93a0d4024831aa1ba2d42017d8c6\\gitdesktop.exe",
+          "profile": "D:\\a\\_temp\\ge-native-e2e-158e93a0d4024831aa1ba2d42017d8c6\\profile",
+          "sha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+          "listener": "127.0.0.1:4444"
+        }
+      }
+    },
+    "windows/desktop-picker-clone": {
+      "job": 161156816066,
+      "artifact": 17979388446,
+      "size": 774831,
+      "sha256": "ae76a5228806a1fd0e38f80c577e75e58fe117f575f9d5aa8dad70332beebc28",
+      "markers": {
+        "native-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real fresh-profile WebView starts",
+            [
+              "tauri",
+              "appDataIsolated"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "native folder picker opens actual checkout and Changes",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Stage changes only index",
+            [
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "workingFileUnchanged",
+              "headUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "actual Windows native Common Item Dialog Cancel and invalid directory refusal preserve exact recents/tabs; valid retry opens exact repo",
+            [
+              "originalGitUnchanged",
+              "protectedInvalidBytes",
+              "noPhantomRepo",
+              "validRetryExactTab"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "actual GUI file-only Clone cancels refuses nonempty path retries and opens exact isolated checkout",
+            [
+              "cancelledNoPath",
+              "refusedPathUnchanged",
+              "noInvalidTabOrRecent",
+              "exactCloneIndex",
+              "sameBranchDistinctIdentity",
+              "originalCheckoutUnchanged",
+              "repeatReusesTab",
+              "originalTabRestored"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity.json": {
+          "sha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+          "webview2": "D:\\a\\_temp\\ge-native-e2e-7cf43d7b8f484149b39cd025704e18c6\\webview2",
+          "path": "D:\\a\\_temp\\ge-native-e2e-7cf43d7b8f484149b39cd025704e18c6\\gitdesktop.exe",
+          "pid": 2700,
+          "listener": "127.0.0.1:4444",
+          "profile": "D:\\a\\_temp\\ge-native-e2e-7cf43d7b8f484149b39cd025704e18c6\\profile"
+        }
+      }
+    },
+    "windows/core": {
+      "job": 161156816095,
+      "artifact": 17979707416,
+      "size": 1251189,
+      "sha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+      "markers": {
+        "native-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real fresh-profile WebView starts",
+            [
+              "tauri",
+              "appDataIsolated"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "native folder picker opens actual checkout and Changes",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Stage changes only index",
+            [
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "workingFileUnchanged",
+              "headUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-REP-006",
+            "actual native repository context menu copies exact name and checkout path to the OS clipboard",
+            [
+              "repoIdentityExact",
+              "nameExact",
+              "pathExact",
+              "syntheticClipboardSentinel",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file",
+            [
+              "cancelPreserved",
+              "stashContentExact",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Apply restores tracked content and keeps exact stash object",
+            [
+              "exactContent",
+              "stashRetained",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash",
+            [
+              "cancelPreserved",
+              "trackedRestored",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-004",
+            "actual Pop restores exact content and removes only intended stash",
+            [
+              "exactContent",
+              "stackEmpty",
+              "headIndexUnchanged"
+            ]
+          ],
+          [
+            "GE-WT-001",
+            "real GUI creates worktree on exact branch, opens exact checkout tab",
+            [
+              "mainIndexUnchanged",
+              "linkedHeadVerified"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+            [
+              "cancelPreservedDirtyFile",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled",
+            [
+              "primaryRemovalDisabled",
+              "cleanPreviewVerified",
+              "repoSearchExact",
+              "noPhantomSearchMatch",
+              "searchClearRestored",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual clean switch to exact retained branch and back; same-head checkout preserved",
+            [
+              "returnedMain"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash",
+            [
+              "cancelPreserved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes",
+            [
+              "returnedMain",
+              "exactDirtyBytes",
+              "noStash"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI Fetch changes exact remote-tracking ref only",
+            [
+              "indexUnchanged",
+              "workingTreeUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file",
+            [
+              "cleanIndex",
+              "unrelatedFilePreserved"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual GUI Push updates only isolated remote branch to exact local commit",
+            [
+              "localHeadUnchanged",
+              "remoteContentExact"
+            ]
+          ],
+          [
+            "GE-GIT-002",
+            "actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash",
+            [
+              "headUnchanged",
+              "indexUnchanged",
+              "dirtyFilePreserved",
+              "noStash"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity.json": {
+          "path": "D:\\a\\_temp\\ge-native-e2e-8412865077bb4648ba30a5a639dc6b71\\gitdesktop.exe",
+          "sha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+          "profile": "D:\\a\\_temp\\ge-native-e2e-8412865077bb4648ba30a5a639dc6b71\\profile",
+          "pid": 6728,
+          "webview2": "D:\\a\\_temp\\ge-native-e2e-8412865077bb4648ba30a5a639dc6b71\\webview2",
+          "listener": "127.0.0.1:4444"
+        }
+      }
+    },
+    "windows/desktop-branch-history": {
+      "job": 161156816219,
+      "artifact": 17979393351,
+      "size": 872310,
+      "sha256": "a690a7f4293f7aecbb8639dcffbbef211e2990b5bbe78d4fc803b8bb941dbc8d",
+      "markers": {
+        "native-case-evidence.json": [
+          [
+            "GE-APP-001",
+            "real fresh-profile WebView starts",
+            [
+              "tauri",
+              "appDataIsolated"
+            ]
+          ],
+          [
+            "GE-REP-001",
+            "native folder picker opens actual checkout and Changes",
+            [
+              "headUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Stage changes only index",
+            [
+              "exactIndex",
+              "headUnchanged",
+              "workingFileUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Unstage preserves working file and HEAD",
+            [
+              "indexRestored",
+              "workingFileUnchanged",
+              "headUnchanged",
+              "branchUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-001",
+            "real GUI Commit writes only exact staged tree, parent and message",
+            [
+              "workingFileUnchanged",
+              "cleanIndex",
+              "singleCommit",
+              "commitParentExact",
+              "commitTreeExact",
+              "commitMessageExact",
+              "committedFileExact",
+              "cleanWorkingTree",
+              "remoteFree"
+            ]
+          ],
+          [
+            "GE-WT-001",
+            "real GUI creates worktree on exact branch, opens exact checkout tab",
+            [
+              "mainIndexUnchanged",
+              "linkedHeadVerified"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch",
+            [
+              "cancelPreservedDirtyFile",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-WT-002",
+            "real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled",
+            [
+              "primaryRemovalDisabled",
+              "cleanPreviewVerified",
+              "repoSearchExact",
+              "noPhantomSearchMatch",
+              "searchClearRestored",
+              "mainHeadUnchanged",
+              "mainIndexUnchanged",
+              "branchRetained",
+              "linkedRemoved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual clean switch to exact retained branch and back; same-head checkout preserved",
+            [
+              "returnedMain"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash",
+            [
+              "cancelPreserved"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes",
+            [
+              "returnedMain",
+              "exactDirtyBytes",
+              "noStash"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual History checkout cancel and confirmed exact detached commit",
+            [
+              "cancelPreserved",
+              "exactDetachedBytes",
+              "refsUnchanged"
+            ]
+          ],
+          [
+            "GE-GIT-003",
+            "actual dirty different-HEAD Bring changes refusal and Cancel retain exact branch, index, refs and working bytes",
+            [
+              "exactDirtyBytes",
+              "refsAndIndexUnchanged",
+              "noStash",
+              "disabledBringAfterRefusal"
+            ]
+          ]
+        ]
+      },
+      "runtime": {
+        "runtime-identity.json": {
+          "pid": 2688,
+          "webview2": "D:\\a\\_temp\\ge-native-e2e-25354617c0994d74a2fe4607340151ad\\webview2",
+          "path": "D:\\a\\_temp\\ge-native-e2e-25354617c0994d74a2fe4607340151ad\\gitdesktop.exe",
+          "sha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+          "profile": "D:\\a\\_temp\\ge-native-e2e-25354617c0994d74a2fe4607340151ad\\profile",
+          "listener": "127.0.0.1:4444"
+        }
+      }
+    }
+  },
+  "rawProducers": {
+    "windows": {
+      "artifact": {
+        "artifactId": 17978790862,
+        "metadataSize": 30897227,
+        "name": "nonadmission-frozen-desktop-build-windows-52113413746-attempt-1",
+        "sha256": "1871653bbc9e05e03fc8a0ece8bb063d632bbb9f9b5e71e0e58d70b79fcca7c0"
+      },
+      "binarySha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 793,
+        "end": "2026-12-27T13:23:45Z",
+        "jobId": 161141641911,
+        "name": "NON-ADMISSION frozen desktop producer (windows)",
+        "start": "2026-12-27T13:10:32Z"
+      },
+      "manifestSha256": "3d3ec8165feb5b5262e88021cb7a57db834a63724ddf5ba5c18d74e1de50f1af",
+      "producer": {
+        "attempt": 1,
+        "run": 52113413746,
+        "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      },
+      "sourceIdentity": {
+        "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+        "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "nonTestChanges": [],
+        "productEquivalent": true,
+        "releaseVerified": false,
+        "sourceRelation": "exact-product-test-only-delta",
+        "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      }
+    },
+    "macos": {
+      "artifact": {
+        "artifactId": 17978399962,
+        "metadataSize": 29110035,
+        "name": "nonadmission-frozen-desktop-build-macos-52113413746-attempt-1",
+        "sha256": "7f3015d77816b2872a819448faf13715481924f0f9d6e50742e14e4bce25c6c7"
+      },
+      "binarySha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 1427,
+        "end": "2026-12-27T13:34:21Z",
+        "jobId": 161141641899,
+        "name": "NON-ADMISSION frozen desktop producer (macos)",
+        "start": "2026-12-27T13:10:34Z"
+      },
+      "manifestSha256": "084b93e1b95b6148e9e4dd645822cf8e19323d3c68d7fbbc64a40377ee817040",
+      "producer": {
+        "attempt": 1,
+        "run": 52113413746,
+        "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      },
+      "sourceIdentity": {
+        "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+        "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "nonTestChanges": [],
+        "productEquivalent": true,
+        "releaseVerified": false,
+        "sourceRelation": "exact-product-test-only-delta",
+        "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      }
+    }
+  },
+  "audit": {
+    "policy": "native-frozen-desktop-historical-v1",
+    "run": 52118199801,
+    "attempt": 1,
+    "source": "8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8",
+    "tree": "227020fdbfca6435cb91516d941225949c0f8713",
+    "caseAdmitted": false,
+    "scope": "actual frozen desktop WebDriver candidates; no claim of successful overall workflow, physical, signed package or performance",
+    "checks": {
+      "macos/desktop-branch-history": {
+        "scenario": "macos/desktop-branch-history",
+        "checkCount": 13,
+        "archiveSha256": "8987771180beea038a0ba67b324d9e4a7c4a5c11c13ff88630c65db20e7a0434",
+        "rawVerified": true
+      },
+      "macos/core": {
+        "scenario": "macos/core",
+        "checkCount": 20,
+        "archiveSha256": "ce9e79102992b4b900d7c03dfb7b89673232fdf37973f93a88449b6315d96acc",
+        "rawVerified": true
+      },
+      "windows/desktop-stash-complete": {
+        "scenario": "windows/desktop-stash-complete",
+        "checkCount": 13,
+        "archiveSha256": "1d7cfd9f59b6a23d88ffc3dbf539a8c13625412af452fef47bea7bbff2975c0d",
+        "rawVerified": true
+      },
+      "windows/desktop-worktree-cross-repo": {
+        "scenario": "windows/desktop-worktree-cross-repo",
+        "checkCount": 6,
+        "archiveSha256": "3fa3662487473622405f78ef833e0105240e0b312bbf9a5e0620d783c5599e36",
+        "rawVerified": true
+      },
+      "windows/desktop-picker-clone": {
+        "scenario": "windows/desktop-picker-clone",
+        "checkCount": 7,
+        "archiveSha256": "ae76a5228806a1fd0e38f80c577e75e58fe117f575f9d5aa8dad70332beebc28",
+        "rawVerified": true
+      },
+      "windows/core": {
+        "scenario": "windows/core",
+        "checkCount": 20,
+        "archiveSha256": "fe95c2196b9818aae104cdb0f29dbd2392c70568852c95f4ba05803346a5851c",
+        "rawVerified": true
+      },
+      "windows/desktop-branch-history": {
+        "scenario": "windows/desktop-branch-history",
+        "checkCount": 13,
+        "archiveSha256": "a690a7f4293f7aecbb8639dcffbbef211e2990b5bbe78d4fc803b8bb941dbc8d",
+        "rawVerified": true
+      }
+    },
+    "eligible": [
+      {
+        "caseId": "GE-REP-001",
+        "layer": "native",
+        "platform": "windows",
+        "scenarios": [
+          "desktop-picker-clone"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-003",
+        "layer": "native",
+        "platform": "windows",
+        "scenarios": [
+          "core",
+          "desktop-branch-history"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-003",
+        "layer": "native",
+        "platform": "macos",
+        "scenarios": [
+          "core",
+          "desktop-branch-history"
+        ]
+      },
+      {
+        "caseId": "GE-GIT-004",
+        "layer": "native",
+        "platform": "windows",
+        "scenarios": [
+          "desktop-stash-complete"
+        ]
+      },
+      {
+        "caseId": "GE-WT-001",
+        "layer": "native",
+        "platform": "windows",
+        "scenarios": [
+          "core",
+          "desktop-worktree-cross-repo"
+        ]
+      }
+    ]
+  }
+}
