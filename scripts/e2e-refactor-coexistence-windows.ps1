@@ -49,8 +49,23 @@ function Click-Exact($p,[string]$label){
  }while((Get-Date)-lt$end);throw "Actual exact UIA control unavailable: $label"
 }
 function Capture([string]$name){$bounds=[Windows.Forms.SystemInformation]::VirtualScreen;$bitmap=New-Object Drawing.Bitmap $bounds.Width,$bounds.Height;$graphics=[Drawing.Graphics]::FromImage($bitmap);try{$graphics.CopyFromScreen($bounds.X,$bounds.Y,0,0,$bitmap.Size);$bitmap.Save((Join-Path $out "$name.png"),[Drawing.Imaging.ImageFormat]::Png)}finally{$graphics.Dispose();$bitmap.Dispose()}}
-function Registry-Record([string]$prefix){
- $rows=@();foreach($path in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){foreach($entry in @(Get-ItemProperty $path -ErrorAction SilentlyContinue)){if($entry.InstallLocation -and $entry.InstallLocation.TrimEnd('\') -ieq $prefix.TrimEnd('\')){$rows+= @{key=$entry.PSPath;name=$entry.DisplayName;version=$entry.DisplayVersion;location=$entry.InstallLocation;uninstall=$entry.UninstallString}}}}
+function Registry-Record([string]$prefix,[string]$name,[string]$version){
+ $rows=@();$expected=(Join-Path $prefix 'uninstall.exe');$candidates=@()
+ foreach($path in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){
+  foreach($entry in @(Get-ItemProperty $path -ErrorAction SilentlyContinue)){
+   $location=[string]$entry.InstallLocation;$uninstall=[string]$entry.UninstallString
+   $pointsToFixture=($location.TrimEnd('\') -ieq $prefix.TrimEnd('\')) -or ($uninstall.Trim('"') -ieq $expected)
+   if(!$pointsToFixture -and $entry.DisplayName -cne $name){continue}
+   $row=@{key=$entry.PSPath;name=$entry.DisplayName;version=$entry.DisplayVersion;location=$location;uninstall=$uninstall}
+   $candidates+= $row
+   # NSIS may omit optional InstallLocation. Exact uninstall executable +
+   # version + name still proves independent registration. Never accept a
+   # present contradictory location, alternate command/arguments or other path.
+   if($entry.DisplayName -ceq $name -and [string]$entry.DisplayVersion -ceq $version -and $uninstall.Trim('"') -ieq $expected -and (!$location -or $location.TrimEnd('\') -ieq $prefix.TrimEnd('\'))){$rows+=$row}
+  }
+ }
+ $label="registry-candidates-"+(Split-Path $prefix -Leaf)+"-"+[Guid]::NewGuid().ToString("n")+".json"
+ ConvertTo-Json -InputObject @($candidates) -Depth 4|Set-Content -LiteralPath (Join-Path $out $label) -Encoding utf8NoBOM
  return $rows
 }
 function Shared-Registry {
@@ -59,13 +74,13 @@ function Shared-Registry {
  $rows['PATH']=(Get-Item 'HKCU:\Environment').GetValue('Path');return $rows
 }
 function Close-Exact($p,[string]$exe){$p.Refresh();if($p.HasExited -or $p.Path -ine $exe){throw 'Exact app exit changed'};if(!$p.CloseMainWindow() -or !$p.WaitForExit(25000)){throw 'Exact app did not exit normally'}}
-foreach($path in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){if(@(Get-ItemProperty $path -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName -cin @('GitDesktop Flowforever','GitEverything Refactor Preview')}).Count){throw 'Preexisting stable/preview uninstall entry'}}
+foreach($path in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){if(@(Get-ItemProperty $path -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName -cin @('GitDesktop Flowforever','GitEverything','GitEverything Refactor Preview')}).Count){throw 'Preexisting stable/preview uninstall entry'}}
 $sp=$null;$pp=$null;$done=$false
 try {
  Run-Installer (Join-Path $env:GE_PACKAGED_DIR '0.15.111\GitDesktop-Flowforever-windows-x86_64.exe') @('/S',('/D='+$stable))
  if(!(Test-Path -LiteralPath $sbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $stable 'uninstall.exe'))){throw 'Stable actual install missing'}
  $sHash=(Get-FileHash -LiteralPath $sbin -Algorithm SHA256).Hash
- $stableRegistry=@(Registry-Record $stable);if($stableRegistry.Count -ne 1){throw 'Exact stable uninstall registration missing/ambiguous'}
+ $stableRegistry=@(Registry-Record $stable "GitDesktop Flowforever" "0.15.111");if($stableRegistry.Count -ne 1){throw 'Exact stable uninstall registration missing/ambiguous'}
  $registryBefore=Shared-Registry;$registryBefore|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $out 'stable-registry-before.json') -Encoding utf8NoBOM
  $stableRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'stable-uninstall-before.json') -Encoding utf8NoBOM
  $sp=Start-Process -FilePath $sbin -PassThru;$sw=Activate $sp $sbin 'GitEverything';$null=Owners $sp;Start-Sleep -Seconds 3;Capture stable-initial
@@ -73,7 +88,7 @@ try {
  # Stable stays running throughout preview installation, restart and uninstall.
  Run-Installer $pa @('/S',('/D='+$preview))
  if(!(Test-Path -LiteralPath $pbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $preview 'uninstall.exe'))){throw 'Preview actual install missing'}
- $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview);if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
+ $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1");if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
  $pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp
  if($sp.Id -eq $pp.Id -or $sw -eq $pw){throw 'Application instances/windows collapsed'}
@@ -86,11 +101,11 @@ try {
  $pp=Start-Process -FilePath $pbin -PassThru;$null=Activate $pp $pbin 'GitEverything Refactor Preview';$null=Owners $pp;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
  Close-Exact $pp $pbin;$pp=$null
  Run-Installer (Join-Path $preview 'uninstall.exe') @('/S')
- $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and @(Registry-Record $preview).Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
- if((Test-Path -LiteralPath $pbin) -or @(Registry-Record $preview).Count){throw 'Preview uninstaller did not actually remove product/registration'}
+ $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and !(Test-Path -LiteralPath $previewRegistry[0].key) -and @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
+ if((Test-Path -LiteralPath $pbin) -or (Test-Path -LiteralPath $previewRegistry[0].key) -or @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count){throw 'Preview uninstaller did not actually remove product/registration'}
  if((Get-FileHash -LiteralPath $sbin -Algorithm SHA256).Hash -cne $sHash){throw 'Stable executable changed'}
  $null=Activate $sp $sbin 'GitEverything';Capture stable-after-preview-uninstall
- $after=@(Registry-Record $stable);$shared=Shared-Registry
+ $after=@(Registry-Record $stable "GitDesktop Flowforever" "0.15.111");$shared=Shared-Registry
  if(($after|ConvertTo-Json -Compress) -cne ($stableRegistry|ConvertTo-Json -Compress) -or ($shared|ConvertTo-Json -Compress) -cne ($registryBefore|ConvertTo-Json -Compress)){throw 'Stable uninstall/Explorer/browser/PATH registry changed'}
  Fixture-Profile 'snapshot' @('preview-uninstalled','dark');Fixture-Profile 'registrations' @('after')
  @{stableSurvived=$true;actualNsisInstallAndUninstall=$true;stableExecutableSha256=$sHash;stableProcess=$sp.Id;scope='Disposable hosted actual NSIS coexistence; no physical device claim'}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $out 'coexistence-result.json') -Encoding utf8NoBOM
