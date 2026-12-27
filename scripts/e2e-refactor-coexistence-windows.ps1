@@ -17,7 +17,7 @@ $env:GH_CONFIG_DIR=Join-Path $root 'gh-config';$env:GLAB_CONFIG_DIR=Join-Path $r
 New-Item -ItemType File -Path $env:GIT_CONFIG_GLOBAL|Out-Null
 function Fixture-Profile([string]$op,[string[]]$rest=@()) {python -B scripts/e2e-refactor-coexistence-profile.py $op windows @rest;if($LASTEXITCODE -ne 0){throw "Exact profile oracle failed: $op"}}
 foreach($role in @('stable','preview')){$repo=Join-Path $root "$role-FixtureRepo";git -C $repo init -b main;if($LASTEXITCODE -ne 0){throw 'git init failed'};git -C $repo -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit --allow-empty -m fixture;if($LASTEXITCODE -ne 0){throw 'git commit failed'}}
-$pa=Fixture-Profile 'input';Fixture-Profile 'seed'
+$pa=Fixture-Profile 'input';$previewVersion=Fixture-Profile 'version';if($previewVersion -cnotmatch '^\d+\.\d+\.\d+$'){throw 'Invalid authenticated V2 version'};Fixture-Profile 'seed'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
@@ -449,7 +449,7 @@ try {
  # Stable stays running throughout preview installation, restart and uninstall.
  Run-Installer $pa @('/S',('/D='+$preview))
  if(!(Test-Path -LiteralPath $pbin -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $preview 'uninstall.exe'))){throw 'Preview actual install missing'}
- $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1");if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
+ $null=Actual-Window $sp $sbin 'GitEverything';$previewRegistry=@(Registry-Record $preview "GitEverything Refactor Preview" $previewVersion);if($previewRegistry.Count -ne 1 -or $previewRegistry[0].key -ceq $stableRegistry[0].key){throw 'Not independent uninstall entry'}
  $previewRegistry|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $out 'preview-uninstall-before.json') -Encoding utf8NoBOM
  $startup=New-PreviewStartupTrace 'first'
  try{$pp=Start-Process -FilePath $pbin -PassThru;$pw=Activate $pp $pbin 'GitEverything Refactor Preview' $startup}
@@ -476,8 +476,8 @@ try {
  $null=Owners $pp;Wait-Rendered $pp $pbin 'GitEverything Refactor Preview' preview-restart;Fixture-Profile 'snapshot' @('preview-restarted','dark');Capture preview-restarted
  Close-Exact $pp $pbin;$pp=$null
  Run-Installer (Join-Path $preview 'uninstall.exe') @('/S')
- $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and !(Test-Path -LiteralPath $previewRegistry[0].key) -and @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
- if((Test-Path -LiteralPath $pbin) -or (Test-Path -LiteralPath $previewRegistry[0].key) -or @(Registry-Record $preview "GitEverything Refactor Preview" "3.28.1").Count){throw 'Preview uninstaller did not actually remove product/registration'}
+ $end=(Get-Date).AddSeconds(60);do{if(!(Test-Path -LiteralPath $pbin) -and !(Test-Path -LiteralPath $previewRegistry[0].key) -and @(Registry-Record $preview "GitEverything Refactor Preview" $previewVersion).Count -eq 0){break};Start-Sleep -Milliseconds 250}while((Get-Date)-lt$end)
+ if((Test-Path -LiteralPath $pbin) -or (Test-Path -LiteralPath $previewRegistry[0].key) -or @(Registry-Record $preview "GitEverything Refactor Preview" $previewVersion).Count){throw 'Preview uninstaller did not actually remove product/registration'}
  if((Get-FileHash -LiteralPath $sbin -Algorithm SHA256).Hash -cne $sHash){throw 'Stable executable changed'}
  $null=Activate $sp $sbin 'GitEverything';Capture stable-after-preview-uninstall
  $after=@(Registry-Record $stable "GitDesktop Flowforever" "0.15.111");$shared=Shared-Registry

@@ -4,80 +4,89 @@ from pathlib import Path
 spec=importlib.util.spec_from_file_location('coexist',Path(__file__).with_name('e2e-refactor-coexistence-artifacts.py'))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
-def fixture():
-    preview={**m.EXPECTED_PREVIEW,'runNumber':3,'version':'1.2.3'}
-    payload=b'fixture package bytes';name='GitEverything_Refactor_Preview_1.2.3.AppImage'
-    manifest={'channel':'refactor-preview','commit':preview['source'],'runNumber':3,'runAttempt':1,'version':'1.2.3','platform':'Linux','identifier':m.ID,'productName':m.NAME,'binary':m.BIN,'stableRelease':False,'updaterEnabled':False,'externalRegistrationsEnabled':False,'signing':'unsigned','installer':{'filename':name,'bytes':len(payload),'sha256':m.shared.digest(payload)},'packageEvidence':{'binary':m.BIN,'stableExecutableAbsent':True}}
+# Synthetic input exclusively for local unit tests, never written to committed
+# producer expectation/pins or consumed by workflow.
+REVIEWED={'schemaVersion':1,'status':'reviewed-exact-v2-source','source':'a'*40,'tree':'b'*40,'parentSource':'c'*40,'parentTree':'d'*40,'baseSource':'1'*40,'baseTree':'2'*40,'changedPaths':['src/features/extensions/api.ts'],'cumulativeChangedPaths':sorted(['src/features/extensions/api.ts',*[f'.github/fixture-{n}' for n in range(6)]]),'nativeTestRoster':{'Linux':[f'extensions::fixture_{i}' for i in range(36)],'Windows':[f'extensions::fixture_{i}' for i in range(33)]},'productScope':{'kind':'declarative-source-review-v2','reviewedUpstream':'e'*40,'reviewedUpstreamTree':'f'*40,'sourceSelectionSha256':'9'*64,'reviewedPathCount':1,'reviewedOriginalBase':'1'*40,'reviewedCorrectionParent':'c'*40,'restoredFrom':'3'*40,'restoredFromTree':'4'*40,'omittedDormantModuleCount':4,'remoteDeclarativeAcquisition':True,'existingProviderTransportUnchanged':True,'passiveSessionIncluded':False,'passiveRegistryStampIncluded':False,'workerProvenanceIncluded':False,'executablePluginActivation':False,'workerIncluded':False,'packageCoexistenceVerified':False,'remainingNativeTestsRequired':True}}
+GUARDS={'frontendJobId':700,'native':{p:{'jobId':710+i,'artifactId':720+i,'archiveBytes':100,'archiveSha256':'7'*64,'logBytes':90,'logSha256':'8'*64} for i,p in enumerate(('linux','windows'))}}
+
+def fixture(platform='linux'):
+    preview={k:REVIEWED[k] for k in ('source','tree')};preview.update(run=12345,attempt=1,runNumber=234,version=m.version_for(234,1))
+    payload=b'fixture package bytes';name='GitEverything_Refactor_Preview_'+preview['version']+m.EXT[platform]
+    evidence={'binary':m.BIN+('.exe' if platform=='windows' else ''),'stableExecutableAbsent':True,'workerExecutableAbsent':True}
+    if platform=='windows':evidence.update(installMode='currentUser',actualInstallNotTested=True)
+    manifest={'channel':'refactor-preview','commit':preview['source'],'runNumber':preview['runNumber'],'runAttempt':preview['attempt'],'version':preview['version'],'platform':m.stable.PLATFORMS[platform],'identifier':m.ID,'productName':m.NAME,'binary':m.BIN,'stableRelease':False,'updaterEnabled':False,'externalRegistrationsEnabled':False,'signing':'unsigned','installer':{'filename':name,'bytes':len(payload),'sha256':m.shared.digest(payload)},'packageEvidence':evidence,'productScope':REVIEWED['productScope']}
     raw=json.dumps(manifest).encode();row={'jobId':11,'artifactId':21,'archiveSha256':'c'*64,'archiveBytes':100,'installerName':name,'installerSha256':m.shared.digest(payload),'installerBytes':len(payload),'manifestSha256':m.shared.digest(raw)}
     return preview,row,{'nested/'+name:payload,'outside/gitdesktop-preview-build.json':raw}
+def pin(p,rows,probe=False):
+    return {'schemaVersion':2,'status':'pinned-exact-v2-platforms','preview':p,'platforms':rows,'extensionProbe':probe,'guardReceipts':copy.deepcopy(GUARDS)}
 class Guards(unittest.TestCase):
-    def test_unpopulated_and_duplicates_fail(self):
-        with self.assertRaises(ValueError):m.pins({'schemaVersion':1,'status':'awaiting-exact-produced-artifacts','preview':None,'platforms':{}})
-        p,r,_=fixture();rows={x:dict(r,installerName='GitEverything_Refactor_Preview'+m.EXT[x]) for x in ('linux','windows')};v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':p,'platforms':rows}
-        with self.assertRaises(ValueError):m.pins(v)
-        for i,row in enumerate(rows.values()):row['artifactId']+=i;row['jobId']+=i
-        self.assertIs(m.pins(v),v)
-        v['platforms']={'linux':rows['linux']};self.assertIs(m.pins(v),v)
-        v['platforms']={};
-        with self.assertRaises(ValueError):m.pins(v)
-    def test_mac_retry_separate_exact_source_and_one_file_parent(self):
-        p,r,_=fixture(); mac=dict(m.EXPECTED_MAC_RETRY,version='3.28.2');row=dict(r,installerName='GitEverything_Refactor_Preview.dmg')
-        v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':mac,'platforms':{'macos':row}}
-        self.assertIs(m.pins(v),v)
-        for other in [dict(v,preview=p),dict(v,platforms={'linux':r}),dict(v,preview=dict(mac,run=1))]:
-            with self.assertRaises(ValueError):m.pins(other)
-        old=m.EXPECTED_PREVIEW;new=m.EXPECTED_MAC_RETRY
-        base={'sha':old['source'],'tree':{'sha':old['tree']}}
-        c={'sha':new['source'],'tree':{'sha':new['tree']},'parents':[{'sha':old['source']}]}
-        compare={'status':'ahead','ahead_by':1,'behind_by':0,'commits':[{'sha':new['source']}],'base_commit':base,'merge_base_commit':base,'files':[{'filename':m.PREVIEW_WORKFLOW,'status':'modified'}]}
-        run={'id':old['run'],'run_attempt':old['attempt'],'repository':{'id':m.api.REPO_ID},'head_sha':old['source'],'event':'workflow_dispatch','head_branch':m.PREVIEW_REF.removeprefix('refs/heads/'),'path':m.PREVIEW_WORKFLOW}
-        data={f"git/commits/{old['source']}":base,f"compare/{old['source']}...{new['source']}":compare,f"actions/runs/{old['run']}":run}
-        get=lambda route:json.dumps(data[route])
-        self.assertEqual(m.verify_mac_retry_source(c,get)['run'],old['run'])
-        for files in [[],[{'filename':'src/App.tsx','status':'modified'}],compare['files']+[{'filename':'pnpm-lock.yaml','status':'modified'}]]:
-            changed=dict(compare,files=files);data[f"compare/{old['source']}...{new['source']}"]=changed
-            with self.assertRaises(ValueError):m.verify_mac_retry_source(c,get)
-    def test_native_mac_variants_exact_single_architecture_and_no_mixed_producer(self):
-        p,r,_=fixture();new=m.EXPECTED_MAC_NATIVE;native=dict(new,version='3.28.2')
-        rows={k:dict(r,jobId=r['jobId']+i,artifactId=r['artifactId']+i,installerName=f'GitEverything_Refactor_Preview_{arch}.dmg') for i,(k,arch) in enumerate(m.MAC_NATIVE.items())}
-        v={'schemaVersion':1,'status':'pinned-exact-ready-platforms','preview':native,'platforms':rows}
-        self.assertIs(m.pins(v),v)
-        for k in rows:self.assertIs(m.pins(dict(v,platforms={k:rows[k]}))['platforms'][k],rows[k])
-        for invalid in [dict(v,preview=p),dict(v,platforms={**rows,'windows':r}),dict(v,preview=dict(native,run=1)),dict(v,platforms={'macos':r})]:
-            with self.assertRaises(ValueError):m.pins(invalid)
-        for k,arch in m.MAC_NATIVE.items():
-            row=rows[k];payload=b'unique native fixture';row=dict(row,installerBytes=len(payload),installerSha256=m.shared.digest(payload))
-            manifest={'channel':'refactor-preview','commit':native['source'],'runNumber':native['runNumber'],'runAttempt':native['attempt'],'version':native['version'],'platform':'macOS','identifier':m.ID,'productName':m.NAME,'binary':m.BIN,'stableRelease':False,'updaterEnabled':False,'externalRegistrationsEnabled':False,'signing':'ad-hoc-not-notarized','installer':{'filename':row['installerName'],'bytes':len(payload),'sha256':row['installerSha256']},'packageEvidence':{'binary':m.BIN,'identifier':m.ID,'architectures':[arch],'finderService':False,'architectureScope':'single-native','nativeRunnerArchitecture':arch,'adHocSignatureIntegrityVerified':True}}
-            def rehash(proof):
-                raw=json.dumps(dict(manifest,packageEvidence=proof)).encode()
-                return dict(row,manifestSha256=m.shared.digest(raw)),{row['installerName']:payload,'gitdesktop-preview-build.json':raw}
-            good,files=rehash(manifest['packageEvidence']);self.assertEqual(m.preview_members(files,k,native,good)[1],payload)
-            for bad in [{'architectures':['arm64','x86_64']},{'architectures':['wrong']},{'nativeRunnerArchitecture':'wrong'},{'architectureScope':'universal'},{'finderService':True},{'adHocSignatureIntegrityVerified':False}]:
-                rr,ff=rehash(dict(manifest['packageEvidence'],**bad))
-                with self.assertRaises(ValueError):m.preview_members(ff,k,native,rr)
-    def test_native_mac_exact_two_build_files_and_old_success_guard(self):
-        old=m.EXPECTED_PREVIEW;prior=m.EXPECTED_MAC_RETRY;new=m.EXPECTED_MAC_NATIVE
-        base={'sha':old['source'],'tree':{'sha':old['tree']}}
-        prev={'sha':prior['source'],'tree':{'sha':prior['tree']},'parents':[{'sha':old['source']}]}
-        current={'sha':new['source'],'tree':{'sha':new['tree']},'parents':[{'sha':prior['source']}]}
-        files=[{'filename':m.PREVIEW_WORKFLOW,'status':'modified'},{'filename':'.github/scripts/refactor-preview-artifact.mjs','status':'modified'}]
-        comp={'status':'ahead','ahead_by':2,'behind_by':0,'commits':[prev,current],'base_commit':base,'merge_base_commit':base,'files':files}
-        run={'id':old['run'],'run_attempt':old['attempt'],'repository':{'id':m.api.REPO_ID},'head_sha':old['source'],'event':'workflow_dispatch','head_branch':m.PREVIEW_REF.removeprefix('refs/heads/'),'path':m.PREVIEW_WORKFLOW}
-        route=f"compare/{old['source']}...{new['source']}"
-        data={f"git/commits/{old['source']}":base,f"git/commits/{prior['source']}":prev,route:comp,f"actions/runs/{old['run']}":run}
-        get=lambda key:json.dumps(data[key])
-        self.assertEqual(m.verify_mac_native_source(current,get)['run'],old['run'])
-        for bad in [dict(comp,files=files+[{'filename':'src/App.tsx','status':'modified'}]),dict(comp,files=files[:1]),dict(comp,ahead_by=1),dict(comp,commits=[current,prev])]:
-            data[route]=bad
-            with self.assertRaises(ValueError):m.verify_mac_native_source(current,get)
-    def test_exact_file_inventory_and_pins(self):
-        p,r,files=fixture();self.assertEqual(m.preview_members(files,'linux',p,r)[1],b'fixture package bytes')
-        for changed in [dict(files,extra=b'x'),{k:(v+b'x' if k.endswith('.AppImage') else v) for k,v in files.items()}]:
-            with self.assertRaises(ValueError):m.preview_members(changed,'linux',p,r)
-    def test_foreign_manifest_scope_even_if_hash_recomputed(self):
-        for key,bad in [('stableRelease',True),('signing','production'),('updaterEnabled',True),('externalRegistrationsEnabled',True),('commit','f'*40),('platform','Windows'),('identifier','io.github.flowforever.gitdesktop')]:
-            p,r,files=fixture();k='outside/gitdesktop-preview-build.json';value=json.loads(files[k]);value[key]=bad;files[k]=json.dumps(value).encode();r['manifestSha256']=m.shared.digest(files[k]);
-            with self.assertRaises(ValueError):m.preview_members(files,'linux',p,r)
+    def test_template_is_fail_closed_and_no_old_receipts(self):
+        with self.assertRaises(ValueError):m.expectation(dict(REVIEWED,status='awaiting-final-corrected-v2-source'))
+        p,r,_=fixture()
+        with self.assertRaises(ValueError):m.pins(pin(p,{'linux':r}))
+        for bad in ['9897fa824f0afb02d04f68c771cbe2fdaab40495','fe76c77c634074bcdf8a02f9f5696dbfff7122a3','bf1ed480fc45f322272dd7bf631928a5aab9a90e']:
+            with self.assertRaises(ValueError):m.expectation(dict(REVIEWED,source=bad))
+        for key,values in [('artifactId',[17981322172,17980639143,17986235240]),('jobId',[161166266451,161166266249,161200451796])]:
+            for bad in values:
+                with self.assertRaises(ValueError):m.pins(pin(p,{'linux':dict(r,**{key:bad})}),REVIEWED)
+    def test_exact_independent_variants_and_version(self):
+        p,r,_=fixture();_,w,_=fixture('windows')
+        with self.assertRaises(ValueError):m.pins(pin(p,{'linux':r,'windows':w}),REVIEWED)
+        w.update(jobId=12,artifactId=22)
+        for rows in [{'linux':r},{'windows':w},{'linux':r,'windows':w}]:
+            self.assertEqual(m.pins(pin(p,rows),REVIEWED)['platforms'],rows)
+        self.assertTrue(m.pins(pin(p,{'linux':r},True),REVIEWED)['extensionProbe'])
+        for invalid in [pin(p,{}),pin(p,{'macos':r}),pin(p,{'windows':w},True),pin(dict(p,version='3.28.1'),{'linux':r}),pin(dict(p,run=52121200063),{'linux':r})]:
+            with self.assertRaises(ValueError):m.pins(invalid,REVIEWED)
+    def test_exact_manifest_inventory_and_new_scope(self):
+        for platform in ('linux','windows'):
+            p,row,files=fixture(platform)
+            self.assertEqual(m.preview_members(files,platform,p,row,REVIEWED)[1],b'fixture package bytes')
+            key='outside/gitdesktop-preview-build.json'
+            for patch in [{'workerExecutableAbsent':False},{'stableExecutableAbsent':False}]:
+                changed=dict(files);v=json.loads(files[key]);v['packageEvidence'].update(patch);changed[key]=json.dumps(v).encode()
+                with self.assertRaises(ValueError):m.preview_members(changed,platform,p,dict(row,manifestSha256=m.shared.digest(changed[key])),REVIEWED)
+            for k,bad in [('workerIncluded',True),('executablePluginActivation',True),('packageCoexistenceVerified',True),('sourceSelectionSha256','8'*64),('existingProviderTransportUnchanged',1)]:
+                changed=dict(files);v=json.loads(files[key]);v['productScope'][k]=bad;changed[key]=json.dumps(v).encode()
+                with self.assertRaises(ValueError):m.preview_members(changed,platform,p,dict(row,manifestSha256=m.shared.digest(changed[key])),REVIEWED)
+            with self.assertRaises(ValueError):m.preview_members(dict(files,extra=b'x'),platform,p,row,REVIEWED)
+    def test_exact_parent_comparison_no_older_guard(self):
+        x=REVIEWED
+        original={'sha':x['baseSource'],'tree':{'sha':x['baseTree']}}
+        base={'sha':x['parentSource'],'tree':{'sha':x['parentTree']},'parents':[{'sha':x['baseSource']}]}
+        c={'sha':x['source'],'tree':{'sha':x['tree']},'parents':[{'sha':x['parentSource']}]}
+        comp={'status':'ahead','ahead_by':1,'behind_by':0,'commits':[c],'base_commit':base,'merge_base_commit':base,'files':[{'filename':v} for v in x['changedPaths']]}
+        cumulative={'status':'ahead','ahead_by':2,'behind_by':0,'commits':[base,c],'base_commit':original,'merge_base_commit':original,'files':[{'filename':v} for v in x['cumulativeChangedPaths']]}
+        data={f"git/commits/{x['parentSource']}":base,f"git/commits/{x['baseSource']}":original,f"compare/{x['parentSource']}...{x['source']}":comp,f"compare/{x['baseSource']}...{x['source']}":cumulative}
+        m.verify_v2_source(c,lambda k:json.dumps(data[k]),x)
+        for extra in [[],[{'filename':'src/lib/ai/agent.ts'}]]:
+            data[f"compare/{x['parentSource']}...{x['source']}"]=dict(comp,files=extra)
+            with self.assertRaises(ValueError):m.verify_v2_source(c,lambda k:json.dumps(data[k]),x)
+    def test_both_actual_native_logs_fail_closed_with_wrong_roster_status(self):
+        for platform,label in [('linux','Linux'),('windows','Windows')]:
+            roster=REVIEWED['nativeTestRoster'][label];n=len(roster)
+            rows=[f'test {name} ... ok' for name in roster]
+            summary=f'test result: ok. {n} passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.1s'
+            raw='\n'.join([f'running {n} tests',*rows,summary]).encode()
+            self.assertEqual(m.verify_native_log(raw,platform,REVIEWED)['passed'],n)
+            for bad in [raw.replace(rows[0].encode(),rows[1].encode()),raw.replace(b'... ok',b'... FAILED',1),raw.replace(b'0 ignored',b'1 ignored'),raw.replace(f'running {n}'.encode(),b'running 1')]:
+                with self.assertRaises(ValueError):m.verify_native_log(bad,platform,REVIEWED)
+        p,r,_=fixture();v=pin(p,{'linux':r})
+        v['guardReceipts']['native'].pop('windows')
+        with self.assertRaises(ValueError):m.pins(v,REVIEWED)
+        v=pin(p,{'linux':r});v['guardReceipts']['native']['windows']['artifactId']=r['artifactId']
+        with self.assertRaises(ValueError):m.pins(v,REVIEWED)
+    def test_local_extension_registry_exact_content_and_enable_state(self):
+        spec=importlib.util.spec_from_file_location('ext',Path(__file__).with_name('e2e-refactor-coexistence-extension.py'));ext=importlib.util.module_from_spec(spec);spec.loader.exec_module(ext)
+        raw=ext.fixture_bytes(Path(__file__).resolve().parents[1]/'test/e2e/packaged/refactor-preview-v2-local-manifest.json')
+        s={'manifestJson':raw.decode(),'docs':{},'digest':ext.content_digest(raw)}
+        d={'schemaVersion':1,'developerMode':True,'packages':[]}
+        ext.check_registry(d,raw,'developer','3.33.1')
+        for phase,version in [('disabled',None),('enabled','3.33.1')]:
+            row={'snapshot':s,'enabledForAppVersion':version}
+            ext.check_registry(dict(d,packages=[row]),raw,phase,'3.33.1')
+            for bad in [dict(row,remoteOrigin={}),dict(row,enabledForAppVersion='3.28.1'),dict(row,snapshot=dict(s,digest='x'*64))]:
+                with self.assertRaises(ValueError):ext.check_registry(dict(d,packages=[bad]),raw,phase,'3.33.1')
     def test_windows_startup_trace_is_failure_preserving_and_exact_scope(self):
         script=Path(__file__).with_name("e2e-refactor-coexistence-windows.ps1").read_text()
         guard=script.split("function Actual-Window(",1)[1].split("function Activate(",1)[0]

@@ -8,38 +8,62 @@ ROOT=HERE.parent
 spec=importlib.util.spec_from_file_location('stable_transfer',HERE/'e2e-packaged-pilot-artifacts.py')
 stable=importlib.util.module_from_spec(spec);spec.loader.exec_module(stable)
 shared=stable.shared;api=stable.api;require=api.require;signature=stable.signature
-REF='refs/heads/test/e2e-refactor-preview-windows-diagnostic'
+REF='refs/heads/test/e2e-refactor-preview-v2-coexistence'
 PREVIEW_REF='refs/heads/experiment/plugin-refactor-preview'
 WORKFLOW='.github/workflows/e2e-regression.yml'
 PREVIEW_WORKFLOW='.github/workflows/push-preview.yml'
-MATRIX={'linux':'ubuntu-24.04','windows':'windows-2025','macos':'macos-26-intel','macos-arm64':'macos-15','macos-x86_64':'macos-26-intel'}
-MAC_NATIVE={'macos-arm64':'arm64','macos-x86_64':'x86_64'}
-EXT={'linux':'.AppImage','windows':'.exe','macos':'.dmg',**{k:'.dmg' for k in MAC_NATIVE}}
-def actual_platform(variant):return 'macos' if variant in MAC_NATIVE else variant
-EXPECTED_PREVIEW={'source':'9897fa824f0afb02d04f68c771cbe2fdaab40495','tree':'990ffc29eb2594bcbea3e626192eef27d605132e','run':52121200063,'attempt':1}
-EXPECTED_MAC_RETRY={'source':'e8212a386cb8007a7fd203c4874f24c0ef602f55','tree':'0dc05a70884ef558ee8a57e61441144515ad242b','run':52124151802,'attempt':1,'runNumber':230}
-EXPECTED_MAC_NATIVE={'source':'fe76c77c634074bcdf8a02f9f5696dbfff7122a3','tree':'27c73ab89e8f7d8ab4f34b1ff128adcd8a453ceb','run':52131886683,'attempt':1,'runNumber':233}
+MATRIX={'linux':'ubuntu-24.04','windows':'windows-2025'}
+EXT={'linux':'.AppImage','windows':'.exe'}
+EXPECTATION_PATH=ROOT/'test/e2e/packaged/refactor-preview-v2-expectation.json'
+def expectation(value=None):
+    # No environment override or fallback. Only populate from independent
+    # authenticated final corrected source/manifest inspection, then commit.
+    x=json.loads(EXPECTATION_PATH.read_bytes()) if value is None else value
+    require(set(x)=={'schemaVersion','status','source','tree','parentSource','parentTree','baseSource','baseTree','changedPaths','cumulativeChangedPaths','productScope','nativeTestRoster'} and x['schemaVersion']==1 and x['status']=='reviewed-exact-v2-source','corrected V2 source expectation not populated')
+    require(all(isinstance(x[k],str) and shared.HEX40.fullmatch(x[k]) for k in ('source','tree','parentSource','parentTree','baseSource','baseTree')) and x['source']!=x['parentSource'],'bad exact corrected source expectation')
+    require(x['source'] not in ('9897fa824f0afb02d04f68c771cbe2fdaab40495','fe76c77c634074bcdf8a02f9f5696dbfff7122a3','bf1ed480fc45f322272dd7bf631928a5aab9a90e'),'not final corrected V2 source')
+    for k in ('changedPaths','cumulativeChangedPaths'):
+        paths=x[k]
+        require(isinstance(paths,list) and bool(paths) and len(paths)<=300 and all(isinstance(v,str) and v and not v.startswith('/') and '..' not in Path(v).parts and '\\' not in v for v in paths) and paths==sorted(set(paths)),'wrong exact reviewed path inventory')
+    scope=x['productScope'];required={'kind','reviewedUpstream','reviewedUpstreamTree','sourceSelectionSha256','reviewedPathCount','reviewedOriginalBase','reviewedCorrectionParent','restoredFrom','restoredFromTree','omittedDormantModuleCount','remoteDeclarativeAcquisition','existingProviderTransportUnchanged','passiveSessionIncluded','passiveRegistryStampIncluded','workerProvenanceIncluded','executablePluginActivation','workerIncluded','packageCoexistenceVerified','remainingNativeTestsRequired'}
+    require(set(scope)==required and scope['kind']=='declarative-source-review-v2' and shared.HEX40.fullmatch(scope['reviewedUpstream']) and shared.HEX40.fullmatch(scope['reviewedUpstreamTree']) and shared.HEX64.fullmatch(scope['sourceSelectionSha256']) and positive(scope['reviewedPathCount']) and scope['reviewedOriginalBase']==x['baseSource'] and scope['reviewedCorrectionParent']==x['parentSource'] and shared.HEX40.fullmatch(scope['restoredFrom']) and shared.HEX40.fullmatch(scope['restoredFromTree']) and type(scope['omittedDormantModuleCount']) is int and scope['omittedDormantModuleCount']==4 and scope['reviewedPathCount']+6==len(x['cumulativeChangedPaths']),'wrong exact V2 scope schema')
+    require(scope['remoteDeclarativeAcquisition'] is True and scope['existingProviderTransportUnchanged'] is True and scope['executablePluginActivation'] is False and scope['workerIncluded'] is False and scope['packageCoexistenceVerified'] is False and scope['passiveSessionIncluded'] is False and scope['passiveRegistryStampIncluded'] is False and scope['workerProvenanceIncluded'] is False and scope['remainingNativeTestsRequired'] is True,'unexpected V2 enabled executable/worker or trust claim')
+    require(set(x['nativeTestRoster'])=={'Linux','Windows'},'missing both actual native test rosters')
+    for platform,n in [('Linux',36),('Windows',33)]:
+        names=x['nativeTestRoster'][platform];require(isinstance(names,list) and len(names)==n==len(set(names)) and all(re.fullmatch(r'extensions::[a-z0-9_:]+',v) and not re.search(r'passive_session::|worker_provenance::|passive_generation_grants',v) for v in names),'invalid retained native roster')
+    return x
+def actual_platform(variant):return 'linux' if variant=='linux-extensions' else variant
 ID='io.github.flowforever.giteverything.refactor-preview'; NAME='GitEverything Refactor Preview'; BIN='giteverything-refactor-preview'
 
 def positive(n):return type(n) is int and n>0
 
-def pins(value):
-    require(set(value)=={'schemaVersion','status','preview','platforms'} and value['schemaVersion']==1 and value['status']=='pinned-exact-ready-platforms','preview package pins not populated')
-    p=value['preview'];require(set(p)=={'source','tree','run','attempt','runNumber','version'} and shared.HEX40.fullmatch(p['source']) and shared.HEX40.fullmatch(p['tree']) and all(positive(p[k]) for k in ('run','attempt','runNumber')) and re.fullmatch(r'\d+\.\d+\.\d+',p['version']),'bad exact producer pins')
-    old=all(p[k]==v for k,v in EXPECTED_PREVIEW.items())
-    mac=all(p[k]==v for k,v in EXPECTED_MAC_RETRY.items())
-    native=EXPECTED_MAC_NATIVE is not None and all(p[k]==v for k,v in EXPECTED_MAC_NATIVE.items())
-    require(old or mac or native,'not the exact authorized preview build')
-    require((old and set(value['platforms'])<={'linux','windows'}) or (mac and set(value['platforms'])=={'macos'}) or (native and set(value['platforms'])<=set(MAC_NATIVE)),'Mac retry must use separate exact producer and no other platform')
-    require(bool(value['platforms']) and set(value['platforms'])<=set(MATRIX),'at least one verified ready platform required; never infer omitted platforms')
+def version_for(run_number,attempt):
+    require(positive(run_number) and positive(attempt) and attempt<=99,'bad preview version metadata')
+    sequence=(run_number-1)*100+attempt
+    require(sequence<99990000,'preview version out of range')
+    return f"{1+sequence//10000}.{sequence//100%100}.{sequence%100}"
+
+def pins(value,reviewed=None):
+    require(set(value)=={'schemaVersion','status','preview','platforms','extensionProbe','guardReceipts'} and value['schemaVersion']==2 and value['status']=='pinned-exact-v2-platforms','exact V2 package pins not populated')
+    x=expectation(reviewed);p=value['preview']
+    require(set(p)=={'source','tree','run','attempt','runNumber','version'} and all(p[k]==x[k] for k in ('source','tree')) and all(positive(p[k]) for k in ('run','attempt','runNumber')) and p['version']==version_for(p['runNumber'],p['attempt']),'wrong exact V2 producer pins')
+    require(p['run'] not in (52121200063,52124151802,52131886683),'old preview run is never V2')
+    require(bool(value['platforms']) and set(value['platforms'])<=set(MATRIX),'at least one verified ready Linux/Windows platform required')
+    require(type(value['extensionProbe']) is bool and (not value['extensionProbe'] or 'linux' in value['platforms']),'optional independent Linux extension lane requires Linux pin')
     ids=[];jobs=[]
     for osname,row in value['platforms'].items():
         require(set(row)=={'jobId','artifactId','archiveSha256','archiveBytes','installerName','installerSha256','installerBytes','manifestSha256'},'wrong platform pin schema')
         require(all(positive(row[k]) for k in ('jobId','artifactId','archiveBytes','installerBytes')) and all(shared.HEX64.fullmatch(row[k]) for k in ('archiveSha256','installerSha256','manifestSha256')),'bad artifact hashes/ids')
+        require(row['artifactId'] not in (17981322172,17980639143,17986235240) and row['jobId'] not in (161166266451,161166266249,161200451796),'cannot reuse old preview receipt')
         require(Path(row['installerName']).name==row['installerName'] and '\\' not in row['installerName'] and row['installerName'].endswith(EXT[osname]),'unsafe installer name')
-        require(re.search(r'GitEverything[ _-]Refactor[ _-]Preview',row['installerName'],re.I),'installer identity not preview')
+        require(re.search(r'GitEverything[ _-]Refactor[ _-]Preview',row['installerName'],re.I) and p['version'] in row['installerName'],'installer identity/version not exact V2')
         ids.append(row['artifactId']);jobs.append(row['jobId'])
-    require(len(set(ids))==len(ids) and len(set(jobs))==len(jobs),'duplicate platform producer IDs')
+    receipts=value['guardReceipts'];require(set(receipts)=={'frontendJobId','native'} and positive(receipts['frontendJobId']) and set(receipts['native'])==set(MATRIX),'missing exact current three quality guard receipts')
+    jobs.append(receipts['frontendJobId'])
+    for platform,row in receipts['native'].items():
+        require(set(row)=={'jobId','artifactId','archiveBytes','archiveSha256','logBytes','logSha256'} and all(positive(row[k]) for k in ('jobId','artifactId','archiveBytes','logBytes')) and all(shared.HEX64.fullmatch(row[k]) for k in ('archiveSha256','logSha256')),'wrong exact native guard raw receipt')
+        jobs.append(row['jobId']);ids.append(row['artifactId'])
+    require(len(set(ids))==len(ids) and len(set(jobs))==len(jobs),'duplicate platform or guard producer IDs')
     return value
 
 def context(platform, get=shared.github_get):
@@ -55,7 +79,9 @@ def context(platform, get=shared.github_get):
     require(ident['sourceSha']==sha and ident['sourceTree']==tree and ident['productEquivalent'] is True,'consumer must be test-only relative to stable baseline')
     return {'source':sha,'head':sha,'tree':tree,'run':run,'attempt':attempt},ident
 
-def preview_members(files, platform, p, row):
+def preview_members(files, platform, p, row,reviewed=None):
+    x=expectation(reviewed)
+    require(p['source']==x['source'] and p['tree']==x['tree'],'wrong exact reviewed V2 source')
     require(len(files)==2,'unexpected preview ZIP file members')
     manifests=[name for name in files if Path(name).name=='gitdesktop-preview-build.json']
     installers=[name for name in files if Path(name).name==row['installerName']]
@@ -64,70 +90,76 @@ def preview_members(files, platform, p, row):
     require(shared.digest(raw)==row['manifestSha256'] and shared.digest(data)==row['installerSha256'] and len(data)==row['installerBytes'],'preview installer/manifest pins differ')
     m=signature.offline.unique_json(raw)
     require(m['channel']=='refactor-preview' and m['commit']==p['source'] and m['runNumber']==p['runNumber'] and m['runAttempt']==p['attempt'] and m['version']==p['version'] and m['platform']==stable.PLATFORMS[actual_platform(platform)] and m['identifier']==ID and m['productName']==NAME and m['binary']==BIN and m['stableRelease'] is False and m['updaterEnabled'] is False and m['externalRegistrationsEnabled'] is False,'preview manifest wrong scope or identity')
-    require(m['signing']==('ad-hoc-not-notarized' if actual_platform(platform)=='macos' else 'unsigned'),'preview signing statement mismatch')
+    require(m['signing']=='unsigned','preview signing statement mismatch')
     require(m['installer']=={'filename':row['installerName'],'bytes':row['installerBytes'],'sha256':row['installerSha256']},'wrong package content attestation')
-    proof=m['packageEvidence'];require(proof['binary']==BIN+('.exe' if platform=='windows' else ''),'wrong inspected package binary')
-    if platform in MAC_NATIVE:
-        arch=MAC_NATIVE[platform]
-        require(proof['identifier']==ID and proof['architectures']==[arch] and proof['finderService'] is False and proof['architectureScope']=='single-native' and proof['nativeRunnerArchitecture']==arch and proof['adHocSignatureIntegrityVerified'] is True,'missing exact single-architecture DMG isolation proof')
-    elif platform=='macos':require(proof['identifier']==ID and proof['architectures']==['arm64','x86_64'] and proof['finderService'] is False,'missing DMG isolation proof')
-    else:require(proof['stableExecutableAbsent'] is True,'missing executable isolation proof')
-    if platform=='windows':require(proof['installMode']=='currentUser','wrong installer scope')
+    proof=m['packageEvidence']
+    require(proof['binary']==BIN+('.exe' if platform=='windows' else '') and proof['stableExecutableAbsent'] is True and proof['workerExecutableAbsent'] is True,'wrong inspected package binary or missing worker isolation')
+    require(m.get('productScope')==x['productScope'] and all(type(m['productScope'][k]) is type(v) for k,v in x['productScope'].items()),'wrong exact reviewed V2 product scope')
+    if platform=='windows':require(proof['installMode']=='currentUser' and proof['actualInstallNotTested'] is True,'wrong installer scope')
     return raw,data,m
 
-def verify_mac_retry_source(c,get):
-    # New workflow-only revision, old successful product-quality job remains
-    # valid only after independently proving the exact one-file ancestry.
-    old=EXPECTED_PREVIEW;new=EXPECTED_MAC_RETRY
-    require(c['sha']==new['source'] and c['tree']['sha']==new['tree'] and [x['sha'] for x in c['parents']]==[old['source']],'Mac retry parent or tree differs')
-    base=json.loads(get(f"git/commits/{old['source']}"))
-    require(base['sha']==old['source'] and base['tree']['sha']==old['tree'],'old exact product tree differs')
-    comparison=json.loads(get(f"compare/{old['source']}...{new['source']}"))
-    require(comparison['status']=='ahead' and comparison['ahead_by']==1 and comparison['behind_by']==0 and [x['sha'] for x in comparison['commits']]==[new['source']] and comparison['base_commit']['sha']==old['source'] and comparison['merge_base_commit']['sha']==old['source'],'Mac retry ancestry comparison differs')
-    files=comparison['files']
-    require(len(files)==1 and files[0]['filename']==PREVIEW_WORKFLOW and files[0]['status']=='modified','Mac retry is not exact workflow-only change')
-    prior={'source':old['source'],'head':old['source'],'run':old['run'],'attempt':old['attempt']}
-    run=json.loads(get(f"actions/runs/{old['run']}"))
-    require(run['id']==old['run'] and run['run_attempt']==old['attempt'] and run['repository']['id']==api.REPO_ID and run['head_sha']==old['source'] and run['event']=='workflow_dispatch' and run['head_branch']==PREVIEW_REF.removeprefix('refs/heads/') and run['path'].split('@')[0]==PREVIEW_WORKFLOW,'foreign old preview quality run')
-    return prior
+def verify_v2_source(c,get,reviewed=None):
+    p=expectation(reviewed);parent={'source':p['parentSource'],'tree':p['parentTree']}
+    require(c['sha']==p['source'] and c['tree']['sha']==p['tree'] and [x['sha'] for x in c['parents']]==[parent['source']],'V2 parent/source/tree differs')
+    base=json.loads(get(f"git/commits/{parent['source']}"))
+    require(base['sha']==parent['source'] and base['tree']['sha']==parent['tree'],'wrong previous exact preview parent')
+    comparison=json.loads(get(f"compare/{parent['source']}...{p['source']}"))
+    require(comparison['status']=='ahead' and comparison['ahead_by']==1 and comparison['behind_by']==0 and [x['sha'] for x in comparison['commits']]==[p['source']] and comparison['base_commit']['sha']==parent['source'] and comparison['merge_base_commit']['sha']==parent['source'],'V2 exact ancestry differs')
+    paths=p['changedPaths']
+    require(len(comparison['files'])==len(paths) and sorted(f['filename'] for f in comparison['files'])==paths,'unexpected V2 scope delta')
+    base=json.loads(get(f"git/commits/{p['baseSource']}"));require(base['sha']==p['baseSource'] and base['tree']['sha']==p['baseTree'] and [x['sha'] for x in json.loads(get(f"git/commits/{p['parentSource']}"))['parents']]==[p['baseSource']],'wrong cumulative original base')
+    comp=json.loads(get(f"compare/{p['baseSource']}...{p['source']}"));require(comp['status']=='ahead' and comp['ahead_by']==2 and comp['behind_by']==0 and [x['sha'] for x in comp['commits']]==[p['parentSource'],p['source']] and comp['base_commit']['sha']==p['baseSource'] and comp['merge_base_commit']['sha']==p['baseSource'] and sorted(f['filename'] for f in comp['files'])==p['cumulativeChangedPaths'],'wrong exact cumulative source delta')
 
-def verify_mac_native_source(c,get):
-    old=EXPECTED_PREVIEW;prior=EXPECTED_MAC_RETRY;new=EXPECTED_MAC_NATIVE
-    require(new is not None,'native Mac producer not authorized')
-    require(c['sha']==new['source'] and c['tree']['sha']==new['tree'] and [x['sha'] for x in c['parents']]==[prior['source']],'native Mac producer ancestry differs')
-    previous=json.loads(get(f"git/commits/{prior['source']}"))
-    require(previous['sha']==prior['source'] and previous['tree']['sha']==prior['tree'] and [x['sha'] for x in previous['parents']]==[old['source']],'native Mac prior workflow parent differs')
-    base=json.loads(get(f"git/commits/{old['source']}"))
-    require(base['sha']==old['source'] and base['tree']['sha']==old['tree'],'old original preview tree differs')
-    comparison=json.loads(get(f"compare/{old['source']}...{new['source']}"))
-    require(comparison['status']=='ahead' and comparison['ahead_by']==2 and comparison['behind_by']==0 and [x['sha'] for x in comparison['commits']]==[prior['source'],new['source']] and comparison['base_commit']['sha']==old['source'] and comparison['merge_base_commit']['sha']==old['source'],'native Mac exact source comparison differs')
-    files=comparison['files']
-    require(len(files)==2 and {f['filename'] for f in files}=={PREVIEW_WORKFLOW,'.github/scripts/refactor-preview-artifact.mjs'} and all(f['status']=='modified' for f in files),'native Mac build-only delta differs')
-    prior_guard={'source':old['source'],'head':old['source'],'run':old['run'],'attempt':old['attempt']}
-    run=json.loads(get(f"actions/runs/{old['run']}"))
-    require(run['id']==old['run'] and run['run_attempt']==old['attempt'] and run['repository']['id']==api.REPO_ID and run['head_sha']==old['source'] and run['event']=='workflow_dispatch' and run['head_branch']==PREVIEW_REF.removeprefix('refs/heads/') and run['path'].split('@')[0]==PREVIEW_WORKFLOW,'foreign old preview quality run')
-    return prior_guard
+def verify_native_log(raw,platform,reviewed=None):
+    roster=expectation(reviewed)['nativeTestRoster'][stable.PLATFORMS[platform]]
+    n=len(roster);lines=raw.decode('utf8').replace('\r\n','\n').split('\n')
+    require([line for line in lines if re.fullmatch(r'running \d+ tests',line)]==[f'running {n} tests'],'wrong actual native test run count')
+    rows=[line for line in lines if line.startswith('test extensions::')]
+    matches=[re.fullmatch(r'test (extensions::[a-z0-9_:]+) \.\.\. ok',line) for line in rows]
+    require(len(matches)==n and all(matches) and sorted(x.group(1) for x in matches)==sorted(roster),'missing, duplicate, changed or failed actual native test name')
+    summaries=[line for line in lines if line.startswith('test result:')]
+    require(len(summaries)==1 and re.match(rf'^test result: ok\. {n} passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out;',summaries[0]),'wrong actual native result summary')
+    return {'platform':platform,'passed':n,'failed':0,'ignored':0,'roster':roster}
+
+def fetch_native_guards(pin,ctx,jobs,arts,get):
+    proof={}
+    for platform,runner in MATRIX.items():
+        row=pin['guardReceipts']['native'][platform]
+        name=f'Refactor preview native registry and package tests ({runner})'
+        job=api.validate_job(api.exact_one(jobs,name,'native quality guard'),name,ctx)
+        require(job['jobId']==row['jobId'],'wrong exact native guard job pin')
+        label=f"Refactor-Preview-Native-Guards-{runner}-{ctx['source']}-attempt-{ctx['attempt']}"
+        info=api.validate_artifact(api.exact_one(arts,label,'native quality log'),label,ctx)
+        require(info=={'artifactId':row['artifactId'],'name':label,'sha256':row['archiveSha256'],'metadataSize':row['archiveBytes']},'wrong exact native raw archive pin')
+        fetched,files=shared.fetch(label,ctx,arts,get=get,limit=16*1024*1024,exact_files={'refactor-preview-native-tests.log'},job=job)
+        require(fetched==info,'different native guard archive detail')
+        raw=files['refactor-preview-native-tests.log']
+        require(len(raw)==row['logBytes'] and shared.digest(raw)==row['logSha256'],'native raw log bytes differ')
+        proof[platform]={**job,**info,'logSha256':row['logSha256'],'logBytes':len(raw),'result':verify_native_log(raw,platform)}
+    return proof
 
 def fetch_preview(platform,pin,get=shared.github_get):
     require(platform in pin['platforms'],'requested platform has no verified ready pin')
     p=pin['preview'];row=pin['platforms'][platform];ctx={'source':p['source'],'head':p['source'],'run':p['run'],'attempt':p['attempt']}
     r=json.loads(get(f"actions/runs/{p['run']}"));c=json.loads(get(f"git/commits/{p['source']}"))
     require(r['id']==p['run'] and r['run_attempt']==p['attempt'] and r['run_number']==p['runNumber'] and r['repository']['id']==api.REPO_ID and r['event']=='workflow_dispatch' and r['head_branch']==PREVIEW_REF.removeprefix('refs/heads/') and r['head_sha']==p['source'] and r['path'].split('@')[0]==PREVIEW_WORKFLOW,'foreign preview producer run')
-    require(c['sha']==p['source'] and c['tree']['sha']==p['tree'],'wrong exact preview product tree')
+    verify_v2_source(c,get)
     jobs=shared.job_list(ctx,get);name=f'Preview installer ({MATRIX[platform]})';job=api.validate_job(api.exact_one(jobs,name,'producer'),name,ctx)
     require(job['jobId']==row['jobId'],'wrong producer job pin')
     guard='Refactor preview SDK, Extensions and Harness guards (no app package)'
-    guardctx=verify_mac_native_source(c,get) if platform in MAC_NATIVE else (verify_mac_retry_source(c,get) if platform=='macos' else ctx)
-    guardjobs=shared.job_list(guardctx,get) if actual_platform(platform)=='macos' else jobs
+    guardctx=ctx
+    guardjobs=jobs
     guardproof=api.validate_job(api.exact_one(guardjobs,guard,'preview quality guard'),guard,guardctx)
-    label=f"GitEverything-Refactor-Preview-{p['version']}-{MATRIX[platform]}"+("-"+MAC_NATIVE[platform] if platform in MAC_NATIVE else "")
+    require(guardproof['jobId']==pin['guardReceipts']['frontendJobId'],'wrong exact current frontend guard pin')
+    label=f"GitEverything-Refactor-Preview-{p['version']}-{MATRIX[platform]}"
     arts=api.listed(get,f"actions/runs/{p['run']}/artifacts",'artifacts')
+    native=fetch_native_guards(pin,ctx,jobs,arts,get)
     listed=api.validate_artifact(api.exact_one(arts,label,'preview artifact'),label,ctx)
     require(listed=={'artifactId':row['artifactId'],'name':label,'sha256':row['archiveSha256'],'metadataSize':row['archiveBytes']},'wrong raw preview artifact pin')
     info,files=shared.fetch(label,ctx,arts,get=get,limit=shared.MAX_BUILD,job=job)
     require(info==listed,'different preview artifact detail')
     raw,data,m=preview_members(files,platform,p,row)
-    return raw,data,{'producer':{**job,**info},'productSource':p,'qualityGuard':guardproof,'qualityGuardSource':guardctx,'manifest':m,'manifestSha256':row['manifestSha256']}
+    return raw,data,{'producer':{**job,**info},'productSource':p,'qualityGuard':guardproof,'qualityGuardSource':guardctx,'nativeQualityGuards':native,'manifest':m,'manifestSha256':row['manifestSha256']}
 
 def fetch_stable(platform,ctx,ident,get=shared.github_get):
     prior=stable.PRIOR_CONTEXT
@@ -145,17 +177,16 @@ def fetch_stable(platform,ctx,ident,get=shared.github_get):
     return {'producer':{**job,**info},'source':prior,'tree':stable.PRIOR_TREE,'proofSha256':shared.filehash(out/'updater-signature-verification.json'),'signedStableVersion':'0.15.111'}
 
 def stage(platform):
-    require(platform=='windows','independent diagnostic branch permits Windows only')
     variant=platform;platform=actual_platform(variant)
-    if variant in MAC_NATIVE:require(shared.command('uname','-m')==MAC_NATIVE[variant],'wrong actual native Mac architecture')
+    require(platform in MATRIX,'only exact V2 Linux/Windows variants')
     ctx,ident=context(platform);p=pins(json.loads((ROOT/'test/e2e/packaged/refactor-coexistence-pins.json').read_bytes()))
-    require(set(p['platforms'])=={'windows'},'independent diagnostic branch permits exact Windows-only pin')
+    require(platform in p['platforms'] and (variant!='linux-extensions' or p['extensionProbe']),'requested V2 platform/probe not selected')
     require(ctx['run'] not in (p['preview']['run'],stable.PRIOR_CONTEXT['run']),'consumer must be distinct actual run')
     temp=Path(os.environ['RUNNER_TEMP']).resolve(strict=True);out=Path(os.environ['GE_E2E_OUTPUT_DIR']).resolve(strict=True);root=Path(os.environ['GE_PACKAGED_DIR']);preview=Path(os.environ['GE_PREVIEW_DIR'])
     require(out==temp/f'ge-packaged-{platform}-evidence' and not list(out.iterdir()) and root==temp/'ge-packaged-input' and preview==temp/'ge-preview-input' and not root.exists() and not preview.exists(),'fresh exact staging roots required')
-    raw,data,pp=fetch_preview(variant,p);preview.mkdir(mode=0o700);file=preview/pp['manifest']['installer']['filename'];file.write_bytes(data);require(shared.filehash(file)==pp['manifest']['installer']['sha256'],'staged preview bytes differ');(preview/'gitdesktop-preview-build.json').write_bytes(raw)
+    raw,data,pp=fetch_preview(platform,p);preview.mkdir(mode=0o700);file=preview/pp['manifest']['installer']['filename'];file.write_bytes(data);require(shared.filehash(file)==pp['manifest']['installer']['sha256'],'staged preview bytes differ');(preview/'gitdesktop-preview-build.json').write_bytes(raw)
     stable_proof=fetch_stable(platform,ctx,ident)
-    shared.jsonwrite(out/'coexistence-input-provenance.json',{'schemaVersion':1,'scope':'non-admission signed stable + unsigned independent preview','consumer':ctx,'platform':platform,'variant':variant,'preview':pp,'stable':stable_proof,'packageBuildExecuted':False,'caseResultsReused':False})
+    shared.jsonwrite(out/'coexistence-input-provenance.json',{'schemaVersion':2,'scope':'non-admission signed stable + unsigned independent declarative preview V2','consumer':ctx,'platform':platform,'variant':variant,'preview':pp,'stable':stable_proof,'packageBuildExecuted':False,'caseResultsReused':False})
 
 def ready_matrix():
     e=os.environ
@@ -163,11 +194,10 @@ def ready_matrix():
     event=json.loads(Path(e['GITHUB_EVENT_PATH']).read_bytes());require(event['repository']['id']==api.REPO_ID and event['repository']['full_name']==api.REPO and event['ref'] in (REF,REF.removeprefix('refs/heads/')) and event['inputs']=={'profile':'daily'},'wrong exact matrix event')
     require(e['GITHUB_SHA']==e['GITHUB_WORKFLOW_SHA']==shared.command('git','rev-parse','HEAD') and not shared.command('git','diff','--name-only','HEAD'),'wrong matrix checkout')
     p=pins(json.loads((ROOT/'test/e2e/packaged/refactor-coexistence-pins.json').read_bytes()))
-    require(set(p['platforms'])=={'windows'},'independent diagnostic branch permits exact Windows-only pin')
-    runners={'linux':'ubuntu-24.04','windows':'windows-2025','macos':'macos-15-intel',**{k:MATRIX[k] for k in MAC_NATIVE}}
-    matrix={'include':[{'platform':actual_platform(n),'runner':runners[n],'variant':n,'arch':MAC_NATIVE.get(n,'')} for n in sorted(p['platforms'])]}
-    print('matrix='+json.dumps(matrix,separators=(',',':')))
-    print('notReady='+','.join(sorted(set(MATRIX)-set(p['platforms']))))
+    rows=[{'platform':n,'runner':MATRIX[n],'variant':n,'extensionProbe':'0'} for n in sorted(p['platforms'])]
+    if p['extensionProbe']:rows.append({'platform':'linux','runner':MATRIX['linux'],'variant':'linux-extensions','extensionProbe':'1'})
+    print('matrix='+json.dumps({'include':rows},separators=(',',':')))
+    print('notReady='+','.join(sorted((set(MATRIX)-set(p['platforms']))|{'macos-arm64','macos-x86_64'})))
 
 if __name__=='__main__':
     if sys.argv[1]=='matrix':ready_matrix()

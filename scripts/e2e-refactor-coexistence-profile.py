@@ -30,7 +30,7 @@ def paths(platform):
 
 def verify_input(platform):
     root,parent,out,packages,preview,p=paths(platform)
-    manifest=p['preview']['manifest'];file=regular(preview/manifest['installer']['filename']);need(digest(file)==manifest['installer']['sha256'] and file.stat().st_size==manifest['installer']['bytes'],'preview runtime bytes not authenticated')
+    manifest=p['preview']['manifest'];need(p.get('schemaVersion')==2 and manifest['commit']==p['preview']['productSource']['source'] and manifest['productScope']['kind']=='declarative-source-review-v2' and manifest['packageEvidence']['workerExecutableAbsent'] is True and manifest['productScope']['workerIncluded'] is False and manifest['productScope']['passiveSessionIncluded'] is False and manifest['productScope']['passiveRegistryStampIncluded'] is False and manifest['productScope']['workerProvenanceIncluded'] is False and set(p['preview']['nativeQualityGuards'])=={'linux','windows'} and p['preview']['nativeQualityGuards']['linux']['result']['passed']==36 and p['preview']['nativeQualityGuards']['windows']['result']['passed']==33,'wrong V2 runtime input');file=regular(preview/manifest['installer']['filename']);need(digest(file)==manifest['installer']['sha256'] and file.stat().st_size==manifest['installer']['bytes'],'preview runtime bytes not authenticated')
     need(digest(regular(preview/'gitdesktop-preview-build.json'))==p['preview']['manifestSha256'],'preview manifest changed')
     proof=regular(out/'updater-signature-verification.json');need(digest(proof)==p['stable']['proofSha256'],'stable crypto proof changed')
     signed=next(r for r in jsonread(proof)['releases'] if r['version']=='0.15.111')['assets'][0]
@@ -79,7 +79,8 @@ def snapshot(platform,phase,want):
             with (out/('profile-settings-'+phase+'-'+role+'.json')).open('xb') as f:f.write(raw)
         value=json.loads(raw)['settings'];repo=root/(role+'-FixtureRepo');need(value['analyticsEnabled'] is False and value['autoFetch'] is False and value['autoCheckUpdates'] is False and value['theme']==('light' if role=='stable' else want),'isolated theme/opt-out differs')
         need(len(value['recentRepos'])==1 and Path(value['recentRepos'][0]['path']).resolve()==repo.resolve() and value['recentRepos'][0]['name']==repo.name,'exact synthetic checkout state changed/crossed')
-        rows[role]={'profile':str(profile),'settingsSha256':hashlib.sha256(raw).hexdigest(),'sentinelSha256':digest(sentinel),'theme':value['theme'],'repo':str(repo)}
+        extension=profile/'extensions-v1'/'registry.json';extension_digest=digest(regular(extension)) if extension.exists() or extension.is_symlink() else None
+        rows[role]={'extensionRegistrySha256':extension_digest,'profile':str(profile),'settingsSha256':hashlib.sha256(raw).hexdigest(),'sentinelSha256':digest(sentinel),'theme':value['theme'],'repo':str(repo)}
     # Save actual bytes/hash observation before assert; strict comparison
     # stays unchanged, and never rebaseline after Preview starts.
     write(out/('profiles-'+phase+'.json'),rows)
@@ -114,6 +115,8 @@ def wait_theme(platform):
 if __name__=='__main__':
     command,platform,*rest=sys.argv[1:]
     if command=='input':print(verify_input(platform))
+    elif command=='version':
+        verify_input(platform);print(paths(platform)[-1]['preview']['manifest']['version'])
     elif command=='seed':seed(platform)
     elif command=='snapshot':snapshot(platform,*rest)
     elif command=='wait-theme':wait_theme(platform)

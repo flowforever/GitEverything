@@ -1,24 +1,56 @@
 {
-  "schemaVersion": 1,
-  "status": "pinned-exact-ready-platforms",
+  "schemaVersion": 2,
+  "status": "pinned-exact-v2-platforms",
   "preview": {
-    "source": "9897fa824f0afb02d04f68c771cbe2fdaab40495",
-    "tree": "990ffc29eb2594bcbea3e626192eef27d605132e",
-    "run": 52121200063,
+    "source": "752f285af02d3e268664fa3895fd2b4a2c553ba2",
+    "tree": "2f0dc0925374855a52f7c9b857e64f981d673dc8",
+    "run": 52153314176,
     "attempt": 1,
-    "runNumber": 229,
-    "version": "3.28.1"
+    "runNumber": 234,
+    "version": "3.33.1"
   },
   "platforms": {
+    "linux": {
+      "jobId": 161271627164,
+      "artifactId": 17994051550,
+      "archiveBytes": 105265110,
+      "archiveSha256": "deb0d4e6f99e96a41ec608e29301bbdf53c531a5d5c2bdac19088354b6d2d851",
+      "installerName": "GitEverything Refactor Preview_3.33.1_amd64.AppImage",
+      "installerBytes": 105945592,
+      "installerSha256": "72e47b0d1adcb005d654efaf964fb6fd24891c9f1a1edd4b22ac1484bd08535e",
+      "manifestSha256": "60356cf2ad636a357f4faa7a77ae4bdca35c7fa6037e521b859d44a4824a8b03"
+    },
     "windows": {
-      "jobId": 161166266249,
-      "artifactId": 17980639143,
-      "archiveSha256": "7452f46602ee89ae695545f25b9e49e9cbd12400ca06d4a15c8c4fc4a14cad22",
-      "archiveBytes": 20360339,
-      "installerName": "GitEverything Refactor Preview_3.28.1_x64-setup.exe",
-      "installerSha256": "44926380e48bb37beaa2e77be77155fd461dbeb9f5124bb47d0a589df35a887f",
-      "installerBytes": 20372459,
-      "manifestSha256": "d1a5303d317df53a144534376d3abb241e4fd61ea27fd639fdf417a6473c9485"
+      "jobId": 161271627342,
+      "artifactId": 17994500606,
+      "archiveBytes": 20558344,
+      "archiveSha256": "096d4ec7824b4da140fc7179f3464c9c30fc18a286d9e4371045e270103a161f",
+      "installerName": "GitEverything Refactor Preview_3.33.1_x64-setup.exe",
+      "installerBytes": 20569942,
+      "installerSha256": "a3a352c1601a243b048faec02c5306fd15ee9c0378d543ea6cc7eb03271acb3e",
+      "manifestSha256": "9c75a38c6cc6530b9295862ba322d2b140e7345647dda25ef0ecda84c716a46e"
+    }
+  },
+  "extensionProbe": false,
+  "guardReceipts": {
+    "frontendJobId": 161269095132,
+    "native": {
+      "linux": {
+        "jobId": 161269094966,
+        "artifactId": 17993349634,
+        "archiveBytes": 7671,
+        "archiveSha256": "aea365d2224e7afc2d39a417f7976f157494cbcaf162fa057b5a547ae097f982",
+        "logBytes": 32983,
+        "logSha256": "002a05fd694415d2ae1bceb23d6893b853933658f4f7070b185b35cabb0e8ad6"
+      },
+      "windows": {
+        "jobId": 161269094757,
+        "artifactId": 17993318678,
+        "archiveBytes": 6839,
+        "archiveSha256": "961c4b29263c4242f743f40de6940f4cf45bfab2ecee2afb1ba7198d24633727",
+        "logBytes": 28291,
+        "logSha256": "566b080d2cc7d39d6c66302901e3d8d76212d9ba490bb03f3acb50c7aa6521e3"
+      }
     }
   }
 }

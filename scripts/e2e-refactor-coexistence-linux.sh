@@ -14,6 +14,11 @@ for role in stable preview;do
  done
 preview=$(python3 /profile.py input linux)
 python3 /profile.py seed linux
+case "${GE_COEXIST_EXTENSION_UI:-0}" in
+  0) ;;
+  1) python3 /extensions.py prepare ;;
+  *) exit 1 ;;
+esac
 cp /packages/0.15.111/GitDesktop-Flowforever-linux-x86_64.AppImage "$root/stable/app.AppImage"
 cp "$preview" "$root/release/app.AppImage"
 for dir in stable release;do chmod 700 "$root/$dir/app.AppImage";(cd "$root/$dir" && ./app.AppImage --appimage-extract >"/evidence/$dir-extract.log");done
@@ -59,6 +64,7 @@ pgrep -g "$p" -f WebKitWebProcess >/evidence/preview-web-process.txt
 python3 /profile.py snapshot linux both-running light
 python3 /linux-ui.py
 python3 /profile.py wait-theme linux;python3 /profile.py snapshot linux preview-theme dark
+if test "${GE_COEXIST_EXTENSION_UI:-0}" = 1;then python3 /extensions.py install;fi
 kill -0 "$s";stop_group "$p";p=""
 # Actual restart while stable remains alive. Identity must be observed again.
 setsid "$GE_COEXIST_ROOT/release/squashfs-root/AppRun" >/evidence/preview-restart.log 2>&1 & p=$!
@@ -66,6 +72,10 @@ read -r rw rp <<<"$(findwindow "$p" "$GE_PREVIEW_BIN" GitEverything)"
 test "$rw" != "$sw" && test "$rp" != "$sp";kill -0 "$s" "$p"
 xdotool windowactivate --sync "$rw";import -window "$rw" /evidence/preview-restarted.png
 python3 /profile.py snapshot linux preview-restarted dark
+if test "${GE_COEXIST_EXTENSION_UI:-0}" = 1;then
+  export GE_UI_WINDOW_ID="$rw" GE_UI_PID="$rp"
+  python3 /extensions.py restart
+fi
 stop_group "$p";p=""
 rm -rf -- "$GE_COEXIST_ROOT/release";test ! -e "$GE_COEXIST_ROOT/release"
 kill -0 "$s";test "$(readlink -f /proc/$sp/exe)" = "$GE_STABLE_BIN";test "$(xdotool getwindowpid "$sw")" = "$sp"
