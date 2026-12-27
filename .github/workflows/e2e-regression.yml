@@ -28,8 +28,12 @@ env:
   VITE_POSTHOG_KEY: ""
   VITE_POSTHOG_HOST: ""
 
+# Exact PR revisions run independently. A known-failing older macOS build
+# must not leave a corrected revision's entire matrix waiting in its queue.
+# Keep normal scheduled/manual runs serial on their ref; never cancel an
+# older actual run merely to hide failure or claim a current source passed.
 concurrency:
-  group: e2e-regression-${{ github.ref }}
+  group: e2e-regression-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'scheduled-manual' }}
   cancel-in-progress: false
 
 jobs:
@@ -202,6 +206,14 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
+      # Reuse downloaded crates only; the isolated instrumented app and its
+      # dependency tree still build from the exact checkout on every run.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: e2e-native-macos-registry-v1
+          cache-targets: false
+          cache-bin: false
       - name: Actual WKWebView GUI with isolated fixture and Git index
         run: bash scripts/e2e-native-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
