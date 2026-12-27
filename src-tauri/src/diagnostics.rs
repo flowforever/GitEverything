@@ -46,6 +46,10 @@ pub enum DiagnosticEvent {
     AgentTrayActivityCleared,
     AgentTrayMenuFailed,
     AgentTrayPopoverFailed,
+    ExtensionManagerStarted,
+    ExtensionManagerSucceeded,
+    ExtensionManagerFailed,
+    ExtensionManagerCancelled,
     ReviewWorkbenchRunStarted,
     ReviewWorkbenchRunCompleted,
     ReviewWorkbenchRunFailed,
@@ -335,6 +339,10 @@ impl DiagnosticEvent {
             Self::AgentTrayActivityCleared => "agent_activity.tray_cleared",
             Self::AgentTrayMenuFailed => "agent_activity.tray_menu_failed",
             Self::AgentTrayPopoverFailed => "agent_activity.tray_popover_failed",
+            Self::ExtensionManagerStarted => "extension_manager.started",
+            Self::ExtensionManagerSucceeded => "extension_manager.succeeded",
+            Self::ExtensionManagerFailed => "extension_manager.failed",
+            Self::ExtensionManagerCancelled => "extension_manager.cancelled",
             Self::ReviewWorkbenchRunStarted => "review_workbench.run_started",
             Self::ReviewWorkbenchRunCompleted => "review_workbench.run_completed",
             Self::ReviewWorkbenchRunFailed => "review_workbench.run_failed",
@@ -1080,6 +1088,27 @@ mod tests {
             assert_eq!(event.code(), expected);
         }
         assert!(serde_json::from_str::<DiagnosticEvent>(r#"{"activity_panel_opened":{"path":"secret"}}"#).is_err());
+    }
+
+    #[test]
+    fn extension_manager_diagnostics_are_fixed_codes_only() {
+        for (wire, code) in [
+            ("extension_manager_started", "extension_manager.started"),
+            ("extension_manager_succeeded", "extension_manager.succeeded"),
+            ("extension_manager_failed", "extension_manager.failed"),
+            ("extension_manager_cancelled", "extension_manager.cancelled"),
+        ] {
+            let encoded = serde_json::to_string(wire).unwrap();
+            assert_eq!(
+                serde_json::from_str::<DiagnosticEvent>(&encoded)
+                    .unwrap()
+                    .code(),
+                code
+            );
+        }
+        assert!(serde_json::from_str::<DiagnosticEvent>(
+            r#"{"extension_manager_failed":{"path":"private","manifest":"private"}}"#
+        ).is_err());
     }
 
     #[test]

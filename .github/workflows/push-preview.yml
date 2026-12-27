@@ -11,7 +11,14 @@ on:
       - ".github/workflows/push-preview.yml"
       - ".github/scripts/preview-config.mjs"
       - ".github/scripts/preview-config.test.mjs"
+      - ".github/scripts/refactor-preview-config*.mjs"
+      - ".github/scripts/refactor-preview-artifact*.mjs"
   workflow_dispatch:
+    inputs:
+      refactor_samples_only:
+        description: "Refactor preview only: package declarative plugin examples without any app build"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,7 +29,7 @@ concurrency:
 
 jobs:
   bundle:
-    if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything')
+    if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -82,7 +89,13 @@ jobs:
         run: node --test .github/scripts/preview-config.test.mjs
       - name: Prepare isolated preview version
         id: preview
-        run: node .github/scripts/preview-config.mjs
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/experiment/plugin-refactor-preview" ]]; then
+            node .github/scripts/refactor-preview-config.mjs
+          else
+            node .github/scripts/preview-config.mjs
+          fi
       - name: Build preview installer
         run: pnpm tauri build --bundles ${{ matrix.bundle }} ${{ matrix.args }} --config "$RUNNER_TEMP/gitdesktop-preview.json"
         shell: bash
@@ -94,12 +107,85 @@ jobs:
           INSTALLER_PATH: ${{ matrix.path }}
         run: node --input-type=module -e 'import { globSync, statSync } from "node:fs"; const paths = globSync(process.env.INSTALLER_PATH); if (paths.length !== 1 || !statSync(paths[0]).size) throw new Error("Expected exactly one nonempty installer"); console.log(paths[0]);'
         shell: bash
+      - name: Verify and label distinct refactor artifact
+        if: github.ref == 'refs/heads/experiment/plugin-refactor-preview'
+        env:
+          INSTALLER_PATH: ${{ matrix.path }}
+        run: node .github/scripts/refactor-preview-artifact.mjs
       - name: Upload preview
         uses: actions/upload-artifact@v7
         with:
-          name: GitDesktop-${{ steps.preview.outputs.version }}-${{ matrix.platform }}
+          name: ${{ github.ref == 'refs/heads/experiment/plugin-refactor-preview' && 'GitEverything-Refactor-Preview' || 'GitDesktop' }}-${{ steps.preview.outputs.version }}-${{ matrix.platform }}
           path: |
             ${{ matrix.path }}
             ${{ runner.temp }}/gitdesktop-preview-build.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Preserve failed refactor package for inspection only
+        if: failure() && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
+        uses: actions/upload-artifact@v7
+        with:
+          name: UNVERIFIED-Refactor-Preview-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ matrix.path }}
+            ${{ runner.temp }}/gitdesktop-preview-build.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  refactor-samples:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview'
+    name: Refactor preview declarative example plugins (no app build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate data-only manifests and create downloadable zip
+        run: |
+          python3 -B .github/scripts/refactor-preview-samples.test.py
+          python3 -B .github/scripts/refactor-preview-samples.py "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GitEverything-Refactor-Preview-Example-Plugins-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/giteverything-refactor-example-plugins.zip
+            ${{ runner.temp }}/giteverything-refactor-example-plugins.json
+          if-no-files-found: error
+          retention-days: 14
+
+  refactor-guards:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only != true
+    name: Refactor preview SDK, Extensions and Harness guards (no app package)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Linux Rust test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - run: pnpm install --frozen-lockfile
+      - name: Exact source SDK and preview isolation guards
+        run: node --test packages/plugin-cli/cli.test.mjs .github/scripts/preview-config.test.mjs .github/scripts/refactor-preview-config.test.mjs
+      - name: Extensions and Harness renderer unit and integration tests
+        run: pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/agent-harness-preview.test.ts
+      - name: Full TypeScript check (no app package)
+        run: pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false
+      - name: Native registry and package lifecycle tests (no app package)
+        run: |
+          mkdir -p dist && echo '<!doctype html>' > dist/index.html
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib extensions::

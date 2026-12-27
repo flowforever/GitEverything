@@ -108,10 +108,8 @@ fn resolve_store_base(gd_review_notes_dir: Option<&str>, is_test: bool) -> AppRe
 /// Absolute path of the `review-notes.json` the frontend store writes —
 /// `<store base>/review-notes.json`; see [`resolve_store_base`] for how the base is chosen.
 pub(crate) fn store_path() -> AppResult<PathBuf> {
-    let base = resolve_store_base(
-        std::env::var("GD_REVIEW_NOTES_DIR").ok().as_deref(),
-        cfg!(test),
-    )?;
+    let override_dir = if crate::app_identity::REFACTOR_PREVIEW { None } else { std::env::var("GD_REVIEW_NOTES_DIR").ok() };
+    let base = resolve_store_base(override_dir.as_deref(), cfg!(test))?;
     Ok(base.join(STORE_FILE))
 }
 

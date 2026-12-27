@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CheckForUpdates } from "@/features/updates/PreviewUpdateNotice";
 import type { AuthStatus } from "@/lib/ai/agent";
-import { appDisplayName } from "@/lib/app-display-name";
+import { appDisplayName, isRefactorPreview } from "@/lib/app-display-name";
 import { useT } from "@/lib/i18n/runtime";
 import {
   cliFloorWarning,
@@ -279,7 +279,14 @@ export function AboutSection() {
           out.
         </p>
         <div className="mt-3 empty:hidden">
-          <CheckForUpdates checkOnMount />
+          {isRefactorPreview ? (
+            <p className="text-xs text-muted-foreground">
+              Refactor test build. Automatic updates and shared host
+              registrations are disabled. Install a newer preview manually.
+            </p>
+          ) : (
+            <CheckForUpdates checkOnMount />
+          )}
         </div>
       </div>
 

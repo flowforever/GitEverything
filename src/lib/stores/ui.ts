@@ -146,7 +146,8 @@ export type SettingsPanel =
   | "syntax"
   | "commands"
   | "agent-integrations"
-  | "about";
+  | "about"
+  | "extensions";
 
 export type SettingsTarget = SettingsPanel | "updates";
 

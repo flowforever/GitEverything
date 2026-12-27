@@ -1,0 +1,1 @@
+{"name":"@giteverything/plugin-api","version":"1.0.0-preview.1","private":true,"type":"module","license":"Apache-2.0","exports":{".":{"types":"./index.d.mts","default":"./index.mjs"},"./manifest.schema.json":"./manifest.schema.json"},"files":["index.mjs","index.d.mts","manifest.schema.json","README.md"]}

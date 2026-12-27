@@ -9,6 +9,7 @@ import {
 } from "@/lib/ai/agent";
 import { cleanupContainerSandbox, stopTestContainer } from "@/lib/ai/sandbox";
 import { terminalErrorMessage } from "@/lib/ai/terminal-error";
+import { isRefactorPreview } from "@/lib/app-display-name";
 import { presentError } from "@/lib/error-summary";
 import { normPath } from "@/lib/git/path";
 import { repoIdentity } from "@/lib/git/repo-identity";
@@ -582,7 +583,8 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
         try {
           // A busy prune mustn't drop the repo: the list read takes no lock and
           // itself skips entries whose folder is gone.
-          await pruneWorktrees(repo).catch(() => undefined);
+          if (!isRefactorPreview)
+            await pruneWorktrees(repo).catch(() => undefined);
           const list = await listWorktrees(repo);
           live[repo] = new Set(list.map((w) => normPath(w.path)));
         } catch {

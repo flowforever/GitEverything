@@ -1,5 +1,57 @@
 // App-owned strings only. Keep the English key stable when editing a translation.
 export const zhCN = {
+  Extensions: "扩展",
+  "Choose extension directory": "选择扩展目录",
+  Declarative: "声明式",
+  "Declared contributions": "声明的扩展能力",
+  "Developer mode": "开发者模式",
+  "Developer preview": "开发者预览",
+  Disable: "禁用",
+  Disabled: "已禁用",
+  Enable: "启用",
+  Enabled: "已启用",
+  "Enable Developer mode to activate local extensions.":
+    "开启开发者模式才能启用本地扩展。",
+  "Enable Developer mode to choose a local extension folder.":
+    "开启开发者模式后，可选择本地扩展目录。",
+  "Extension changes are saved immediately; other Settings drafts are unaffected.":
+    "扩展操作立即保存，不影响其他设置草稿。",
+  "Extension details": "扩展详情",
+  "Extension platform": "扩展平台",
+  "Extension preview is no longer valid.": "扩展预览已失效。",
+  "GitHub, npm, executable runtimes and permission grants are not available in this preview.":
+    "当前预览暂不支持 GitHub、npm、可执行运行时和权限授权。",
+  "Install a validated local declarative extension. Existing Git and AI features stay available.":
+    "安装经过验证的本地声明式扩展，现有 Git 和 AI 功能保持可用。",
+  "Install disabled": "安装（默认禁用）",
+  "Install from folder": "从目录安装",
+  "Installed extensions": "已安装扩展",
+  "Installing creates a validated local snapshot, disabled by default. It does not run code or grant permissions.":
+    "安装会创建通过验证的本地快照，默认禁用，不执行代码或授予权限。",
+  "Local directory": "本地目录",
+  "No contributions declared.": "未声明扩展能力。",
+  "No extensions installed": "尚未安装扩展",
+  "No matching extensions": "没有匹配的扩展",
+  "No permissions requested.": "未请求权限。",
+  "Off by default. Turning this off disables installed local extensions without deleting them.":
+    "默认关闭。关闭后会禁用已安装的本地扩展，但不会删除它们。",
+  "Only the installed snapshot is removed. The original folder and existing GitEverything settings remain unchanged.":
+    "仅移除已安装的快照，原始目录和现有 GitEverything 设置不受影响。",
+  "Permission grants are not available in this preview. Extensions requesting permissions cannot be enabled.":
+    "当前预览不支持权限授权，因此请求权限的扩展无法启用。",
+  "Repository dashboard": "仓库仪表板",
+  "Requested permissions": "请求的权限",
+  "Review extension before installing": "安装前审查扩展",
+  "Review profile": "Review 配置",
+  "Search extensions": "搜索扩展",
+  "These declarations are preview metadata; unsupported actions are not executed.":
+    "此处显示声明的预览元数据，不会执行未支持的操作。",
+  "Try a different search.": "尝试其他关键词。",
+  Uninstall: "卸载",
+  "Uninstall extension?": "卸载扩展？",
+  "Verified manifest digest": "已验证的清单摘要",
+  "Working…": "处理中…",
+  items: "项",
   "Open original result": "打开原始结果",
   "Hide original result": "隐藏原始结果",
   "Back to latest review": "返回最近 Review",

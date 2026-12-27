@@ -3,6 +3,10 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 // Only allowlisted event codes and bounded telemetry cross this boundary;
 // never an error message, file path, source code or API payload.
 type DiagnosticEvent =
+  | "extension_manager_started"
+  | "extension_manager_succeeded"
+  | "extension_manager_failed"
+  | "extension_manager_cancelled"
   | "review_workbench_run_started"
   | "review_workbench_run_completed"
   | "review_workbench_run_failed"

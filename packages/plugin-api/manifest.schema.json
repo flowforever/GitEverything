@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://giteverything.dev/schemas/plugin-manifest-preview-v1.json",
+  "title": "GitEverything declarative preview manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "displayName",
+    "publisher",
+    "version",
+    "engines",
+    "runtime",
+    "activationEvents",
+    "permissions",
+    "contributes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 127,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "displayName": {
+      "$ref": "#/$defs/title"
+    },
+    "publisher": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "version": {
+      "$ref": "#/$defs/version"
+    },
+    "engines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gitEverything",
+        "pluginApi"
+      ],
+      "properties": {
+        "gitEverything": {
+          "$ref": "#/$defs/range"
+        },
+        "pluginApi": {
+          "$ref": "#/$defs/range"
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "declarative"
+        }
+      }
+    },
+    "activationEvents": {
+      "type": "array",
+      "maxItems": 0
+    },
+    "permissions": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/permission"
+      }
+    },
+    "contributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reviewProfiles": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/profile"
+          }
+        },
+        "views": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/view"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "range": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(?:\\^?[0-9]+\\.[0-9]+\\.[0-9]+|>=[0-9]+\\.[0-9]+\\.[0-9]+ <[0-9]+\\.[0-9]+\\.[0-9]+)$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]*$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]*$"
+    },
+    "itemId": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capability",
+        "scope"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string",
+          "enum": [
+            "ui.contribute",
+            "command.register",
+            "snapshot.read",
+            "diff.read",
+            "worktree.read",
+            "repo.crossRead",
+            "forge.read",
+            "checks.read",
+            "draft.create",
+            "findings.createDraft",
+            "forge.comment",
+            "forge.approve",
+            "forge.merge",
+            "git.stage",
+            "git.commit",
+            "git.destructive",
+            "ai.run",
+            "ai.sendContext",
+            "http.request",
+            "process.launch",
+            "native.adapter",
+            "background.events",
+            "notification",
+            "storage.own"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "prompt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]*$"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "location",
+        "kind",
+        "sections"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "location": {
+          "const": "repo.tab"
+        },
+        "kind": {
+          "const": "dashboard"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 8,
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "items"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 16,
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "value"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/title"
+        },
+        "value": {
+          "$ref": "#/$defs/description"
+        }
+      }
+    }
+  }
+}

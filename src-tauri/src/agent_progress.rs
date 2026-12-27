@@ -1013,6 +1013,10 @@ fn scope_roots(prefs: &Preferences) -> Vec<String> {
 
 #[tauri::command]
 pub(crate) async fn agent_progress_settings() -> AppResult<SettingsView> {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        let providers = [Provider::Codex, Provider::Claude].into_iter().map(|provider| ProviderInfo { provider, config_path: String::new(), installed: false, last_event_at: None, supported: false, changes: Vec::new() }).collect();
+        return Ok(SettingsView { auto_track_registered: false, scope_roots: Vec::new(), providers });
+    }
     let data = data_root()?;
     let prefs = preferences(&data)?;
     let providers = [Provider::Codex, Provider::Claude].into_iter().map(|provider| {
@@ -1027,6 +1031,7 @@ pub(crate) async fn agent_progress_configure(
     action: ConfigureAction,
     config_root: Option<String>,
 ) -> AppResult<ProviderInfo> {
+    crate::app_identity::require_external_registration()?;
     configure(
         &data_root()?,
         provider,

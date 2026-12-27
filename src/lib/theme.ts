@@ -459,7 +459,10 @@ function apply(): void {
   root.classList.toggle("dark", isDark(resolved));
   root.classList.toggle("slate", resolved === "slate");
   root.dataset.theme = resolved;
-  if (import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1") {
+  if (
+    import.meta.env.VITE_GITDESKTOP_FORK_STABLE === "1" ||
+    import.meta.env.VITE_GITDESKTOP_REFACTOR_PREVIEW === "1"
+  ) {
     root.dataset.appBrand = "giteverything";
   } else {
     delete root.dataset.appBrand;

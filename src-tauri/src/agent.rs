@@ -811,6 +811,9 @@ const SHELL_PATH_CAPTURE_CAP: usize = 1024 * 1024;
 /// into every later git spawn in the test binary.
 #[cfg(not(windows))]
 pub(crate) async fn prime_shell_path() {
+    // Login shells execute arbitrary user startup scripts. Preview inherits its
+    // launch PATH; an explicit executable path remains available in Settings.
+    if crate::app_identity::REFACTOR_PREVIEW { return; }
     // Boxed: a `#[tauri::command]` awaits this, and command futures must stay small.
     let _ = Box::pin(init_holding_flag(
         &SHELL_PATH,

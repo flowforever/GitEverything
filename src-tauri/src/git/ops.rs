@@ -6145,6 +6145,8 @@ pub async fn git_cleanup_orphaned_resolve_worktrees(
     repo_path: String,
     keep_paths: Vec<String>,
 ) -> AppResult<()> {
+    // This is automatic housekeeping, not an explicitly requested Git action.
+    if crate::app_identity::REFACTOR_PREVIEW { return Ok(()); }
     let base = worktrees_base_dir()?;
     cleanup_orphaned_resolve_worktrees(&state, &repo_path, &keep_paths, &base).await
 }

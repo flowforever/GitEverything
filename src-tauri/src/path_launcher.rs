@@ -51,6 +51,9 @@ fn exe_path() -> AppResult<PathBuf> {
 
 #[tauri::command]
 pub fn path_launcher_status() -> AppResult<PathLauncherStatus> {
+    if crate::app_identity::REFACTOR_PREVIEW {
+        return Ok(PathLauncherStatus { on_path: false, managed: false, target: String::new(), warning: Some("External registrations are disabled in GitEverything Refactor Preview.".into()), note: None });
+    }
     status_impl()
 }
 
@@ -58,6 +61,7 @@ pub fn path_launcher_status() -> AppResult<PathLauncherStatus> {
 /// materializes the managed MCP copy first, which is a ~50MB file copy.
 #[tauri::command]
 pub async fn path_launcher_install(app: tauri::AppHandle) -> AppResult<PathLauncherStatus> {
+    crate::app_identity::require_external_registration()?;
     let _version = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
@@ -75,6 +79,7 @@ pub async fn path_launcher_install(app: tauri::AppHandle) -> AppResult<PathLaunc
 
 #[tauri::command]
 pub fn path_launcher_remove() -> AppResult<PathLauncherStatus> {
+    crate::app_identity::require_external_registration()?;
     remove_impl()
 }
 

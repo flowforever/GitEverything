@@ -10,6 +10,7 @@ mod browser_integration;
 mod dependabot;
 mod diagnostics;
 mod error;
+mod extensions;
 mod forge;
 mod fsops;
 mod funding;
@@ -63,6 +64,8 @@ pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let browser_start = browser_integration::enqueue_args(&args);
     let mut context = tauri::generate_context!();
+    // Reject inconsistent bundle/compile identities before any plugin sees data.
+    assert_eq!(context.config_mut().identifier == app_identity::REFACTOR_PREVIEW_IDENTIFIER, app_identity::REFACTOR_PREVIEW, "Refactor preview bundle and runtime identity disagree");
     if browser_start == Some(false) {
         if let Some(window) = context
             .config_mut()
@@ -156,8 +159,9 @@ pub fn run() {
             // Desktop-only auto-updater (GitHub Releases). No-op on mobile.
             #[cfg(desktop)]
             {
-                app.handle()
-                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                if !app_identity::REFACTOR_PREVIEW {
+                    app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                }
                 tray::setup_tray(app.handle())?;
                 tray::init_window_title(app.handle());
                 // macOS-only: the menu bar is always present there, so it needs a
@@ -173,7 +177,9 @@ pub fn run() {
                 {
                     let version = app.package_info().version.to_string();
                     tauri::async_runtime::spawn_blocking(move || {
-                        mcp_launcher::refresh_if_present(&version);
+                        if !app_identity::REFACTOR_PREVIEW {
+                            mcp_launcher::refresh_if_present(&version);
+                        }
                     });
                 }
                 // Sweep leaked empty `gd-review-*` worktree husks from %TEMP%
@@ -182,14 +188,18 @@ pub fn run() {
                 // harmless everywhere, so not cfg(windows)-gated; fire-and-forget
                 // so startup never blocks on it.
                 tauri::async_runtime::spawn_blocking(|| {
-                    git::compare::sweep_review_worktree_husks();
+                    if !app_identity::REFACTOR_PREVIEW {
+                        git::compare::sweep_review_worktree_husks();
+                    }
                 });
                 // Reclaim persistent review worktrees a week idle (see
                 // `git::compare::sweep_stale_persistent_review_worktrees`) — their
                 // only lifecycle. Same fire-and-forget shape: plain fs work, and a
                 // live review's claim keeps its own checkout out of the sweep.
                 tauri::async_runtime::spawn_blocking(|| {
-                    git::compare::sweep_stale_persistent_review_worktrees();
+                    if !app_identity::REFACTOR_PREVIEW {
+                        git::compare::sweep_stale_persistent_review_worktrees();
+                    }
                 });
                 // Remove image-staging sessions a day idle. Startup only, never at exit:
                 // a second instance's drafts may still point at their folders. The root
@@ -198,14 +208,18 @@ pub fn run() {
                     Ok(cache) => attachments::init_root(&cache),
                     Err(e) => eprintln!("gitdesktop: image staging unavailable: {e}"),
                 }
-                tauri::async_runtime::spawn_blocking(attachments::sweep_stale_sessions);
+                if !app_identity::REFACTOR_PREVIEW {
+                    tauri::async_runtime::spawn_blocking(attachments::sweep_stale_sessions);
+                }
                 // Capture the login shell's PATH for children spawned through
                 // sanitize_child_env (a Finder/Dock launch inherits launchd's minimal
                 // one). Fire-and-forget: most spawns use the inherited PATH until it
                 // lands; agent spawns briefly wait for an executing capture.
                 #[cfg(not(windows))]
                 tauri::async_runtime::spawn(async {
-                    agent::prime_shell_path().await;
+                    if !app_identity::REFACTOR_PREVIEW {
+                        agent::prime_shell_path().await;
+                    }
                 });
             }
             Ok(())
@@ -215,6 +229,12 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(store_lock_commands::StoreLockState::default())
         .invoke_handler(tauri::generate_handler![
+            extensions::extension_list,
+            extensions::extension_set_dev_mode,
+            extensions::extension_preview_directory,
+            extensions::extension_install_directory,
+            extensions::extension_set_enabled,
+            extensions::extension_uninstall,
             browser_integration::browser_integration_status,
             browser_integration::browser_integration_settings,
             browser_integration::browser_integration_install,

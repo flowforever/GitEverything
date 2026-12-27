@@ -1,6 +1,11 @@
 //! Build script for Tauri application.
 fn main() {
     println!("cargo:rerun-if-env-changed=GITDESKTOP_FORK_STABLE");
+    println!("cargo:rerun-if-env-changed=GITDESKTOP_REFACTOR_PREVIEW");
+    if std::env::var_os("GITDESKTOP_REFACTOR_PREVIEW").is_some() {
+        assert_eq!(std::env::var("GITDESKTOP_REFACTOR_PREVIEW").as_deref(), Ok("1"));
+        assert!(std::env::var_os("GITDESKTOP_FORK_STABLE").is_none(), "Preview cannot use stable identity");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=native/finder-service.m");
         cc::Build::new()

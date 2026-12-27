@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, symlink, chmod, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { CAPABILITIES, MANIFEST_LIMIT_BYTES, versionSatisfies } from "../plugin-api/index.mjs";
+import { validateManifestText } from "../plugin-sdk/index.mjs";
+import { makeTemplate } from "./templates.mjs";
+const cli=fileURLToPath(new URL("./cli.mjs",import.meta.url));
+const appVersion="0.15.111";
+const make=()=>makeTemplate("example.test","review-skill");
+const check=value=>validateManifestText(JSON.stringify(value),{appVersion});
+const run=(...args)=>spawnSync(process.execPath,[cli,...args],{encoding:"utf8"});
+async function fixture(fn){
+  const root=await mkdtemp(join(tmpdir(),"ge-plugin-cli-test-"));
+  try {await fn(root);} finally{await rm(root,{recursive:true,force:true});}
+}
+test("both committed example directories pass the actual CLI",()=>{
+  for(const name of ["review-skill-pack","repo-dashboard"]){
+    const path=fileURLToPath(new URL("../../examples/plugins/"+name,import.meta.url));
+    const result=run("validate",path,"--app-version",appVersion);
+    assert.equal(result.status,0,result.stderr);
+    const nativePreviewEngine=run("validate",path,"--app-version","0.14.0");
+    assert.equal(nativePreviewEngine.status,0,nativePreviewEngine.stderr);
+    assert.deepEqual(JSON.parse(result.stdout),{ok:true,id:"example."+name,version:"1.0.0",enableEligible:true,scope:"declarative-preview-validation-only"});
+  }
+});
+test("template init creates only an inert manifest and refuses overwrite",()=>fixture(async root=>{
+  const dir=join(root,"new");
+  const result=run("init","acme.demo","--template","review-skill","--directory",dir);
+  assert.equal(result.status,0,result.stderr);
+  const original=await readFile(join(dir,"manifest.json"),"utf8");
+  assert.equal(run("validate",dir,"--app-version",appVersion).status,0);
+  assert.notEqual(run("init","acme.demo","--template","repo-dashboard","--directory",dir).status,0);
+  assert.equal(await readFile(join(dir,"manifest.json"),"utf8"),original);
+}));
+test("no unimplemented commands pretend to install, run, sign or publish",()=>{
+  for(const name of ["dev","pack","test","sign","publish","install","run"])
+    assert.equal(run(name).status,2);
+});
+test("root symlink and nested symlink, JS entries, executable files, malformed UTF8 refused",()=>fixture(async root=>{
+  const pkg=join(root,"pkg");await mkdir(pkg);
+  const manifest=join(pkg,"manifest.json");await writeFile(manifest,JSON.stringify(make()));
+  const valid=()=>run("validate",pkg,"--app-version",appVersion);
+  assert.equal(valid().status,0);
+  const link=join(root,"link");await symlink(pkg,link,"dir");
+  assert.notEqual(run("validate",link,"--app-version",appVersion).status,0);
+  const extra=join(pkg,"README.md");await symlink(manifest,extra);
+  assert.notEqual(valid().status,0);await rm(extra);
+  await writeFile(join(pkg,"index.js"),"throw new Error('never executed')");
+  assert.notEqual(valid().status,0);await rm(join(pkg,"index.js"));
+  await chmod(manifest,0o755);assert.notEqual(valid().status,0);await chmod(manifest,0o644);
+  await writeFile(extra,Buffer.from([0xff]));assert.notEqual(valid().status,0);
+}));
+test("manifest text is bounded, strict JSON duplicate (including escaped keys), no invalid Unicode",()=>{
+  assert.equal(validateManifestText(" ".repeat(MANIFEST_LIMIT_BYTES+1),{appVersion}).ok,false);
+  const duplicate=JSON.stringify(make()).replace('"schemaVersion":1','"schemaVersion":1,"schema\\u0056ersion":1');
+  assert.deepEqual(validateManifestText(duplicate,{appVersion}),{ok:false,issues:[{path:"$",code:"duplicate-key"}]});
+  const value=make();value.displayName="\ud800";assert.equal(check(value).ok,false);
+  assert.equal(validateManifestText("[".repeat(100)+"0"+"]".repeat(100),{appVersion}).ok,false);
+});
+test("strict publisher identity, stable versions, Unicode byte lengths, no controls",()=>{
+  for(const [key,value] of [["id","other.test"],["id","example.test.extra"],["version","1.0.0-beta"],["version","01.0.0"],["displayName","é".repeat(61)],["displayName","title\n"],["displayName"," "]]) {
+    const m=make();m[key]=value;assert.equal(check(m).ok,false,key+":"+value);
+  }
+});
+test("compatible exact, caret incl zero-major and bounded pair; no wildcard or prerelease manifest",()=>{
+  for(const [v,r,expected] of [["0.15.111",">=0.14.0 <1.0.0",true],["1.0.0","^1.0.0",true],["2.0.0","^1.0.0",false],["0.15.111","^0.14.0",false],["0.0.1","^0.0.1",true],["0.0.2","^0.0.1",false],["1.0.0","*",false],["1.0.0","1.0.0",true],["1.0.0","1.0.0\n",false]])assert.equal(versionSatisfies(v,r),expected);
+  const m=make();m.engines.gitEverything="^1.0.0";assert.equal(check(m).ok,false);
+  m.engines.gitEverything=">=0.14.0 <1.0.0";m.engines.pluginApi="^2.0.0";assert.equal(check(m).ok,false);
+  assert.equal(validateManifestText(JSON.stringify(make()),{appVersion:"0.15.111-preview.1"}).ok,true);
+});
+test("recognized requested permissions are metadata only and block preview enabling",()=>{
+  for(const capability of CAPABILITIES){
+    const m=make();m.permissions=[{capability,scope:"activeRevision"}];const result=check(m);assert.equal(result.ok,true,capability);assert.equal(result.enableEligible,false);
+  }
+  const m=make();m.permissions=[{capability:"snapshot.read",scope:"../path"}];assert.equal(check(m).ok,false);
+  m.permissions=[{capability:"unknown",scope:"activeRevision"}];assert.equal(check(m).ok,false);
+  m.permissions=[{capability:"snapshot.read",scope:"activeRevision"},{scope:"activeRevision",capability:"snapshot.read"}];assert.equal(check(m).ok,false);
+});
+test("runtime and executable/DOM action injection rejected, never execute prompt",()=>{
+  for(const mutate of [
+    m=>m.runtime={kind:"wasm-component",entry:"component.wasm"},
+    m=>m.runtime={kind:"declarative",entry:"index.js"},
+    m=>m.activationEvents=["onStartup"],
+    m=>m.contributes.commands=[{id:"run",command:"anything"}],
+    m=>m.contributes.reviewProfiles[0].handler="script.js",
+    m=>m.__proto__=null,
+  ].slice(0,5)){const m=make();mutate(m);assert.equal(check(m).ok,false);}
+  const m=make();m.contributes.reviewProfiles.push(m.contributes.reviewProfiles[0]);assert.equal(check(m).ok,false);
+  const dashboard=makeTemplate("example.test","repo-dashboard");
+  dashboard.contributes.views[0].sections[0].items[0].href="https://example.com";
+  assert.equal(check(dashboard).ok,false);
+});
+test("documentation files inert and no live status claim in dashboard",()=>fixture(async root=>{
+  await writeFile(join(root,"manifest.json"),JSON.stringify(makeTemplate("example.test","repo-dashboard")));
+  await writeFile(join(root,"README.md"),"# static docs");
+  assert.equal(run("validate",root,"--app-version",appVersion).status,0);
+  await mkdir(join(root,"assets"));
+  assert.notEqual(run("validate",root,"--app-version",appVersion).status,0);
+}));
