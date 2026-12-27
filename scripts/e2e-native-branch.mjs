@@ -101,15 +101,94 @@ export async function testNativeBranch({
       "actual Git branch switch " + name,
       60000,
     );
-  const waitDirtyRow = () =>
-    until(
-      () =>
-        dom(
-          "return Boolean(document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]'))",
-        ),
-      "actual watched tracked row",
+  // A Git checkout has returned before the active renderer may have settled.
+  // Require the *visible* branch trigger and Changes panel to agree with Git
+  // and the active checkout. Never seed a change while an older branch or
+  // closing menu is still transitioning. The dirty-row deadline stays 45s;
+  // no refetch, focus manipulation, or navigation after the edit to force it.
+  const repoKey =
+    process.platform === "win32"
+      ? repo.replace(/\\/g, "/").toLowerCase()
+      : repo;
+  const expectedTab = JSON.stringify(["repository", repoKey]);
+  const observations = [];
+  const inspect = (name) =>
+    dom(`
+    const visible = n => !!n && !n.closest("[hidden]") && n.getClientRects().length>0 && getComputedStyle(n).visibility==="visible" && n.getBoundingClientRect().width>0 && n.getBoundingClientRect().height>0;
+    const tab = [...document.querySelectorAll('[data-work-tab][role="tab"]')].filter(visible).find(n=>n.getAttribute('data-work-tab')===${JSON.stringify(expectedTab)});
+    const trigger = [...document.querySelectorAll('button[aria-expanded]')].filter(visible).find(n=>n.textContent.trim()===${JSON.stringify(name)});
+    const pane = [...document.querySelectorAll('[data-repo-tab="changes"]')].find(visible);
+    const rows = [...(pane?.querySelectorAll('[data-row]')??[])].filter(visible).map(n=>({key:n.getAttribute('data-row'),text:n.innerText?.slice(0,100)}));
+    return {focused:document.hasFocus(),visibility:document.visibilityState,tabActive:tab?.getAttribute('aria-selected')==='true',branchReady:!!trigger && trigger.getAttribute('aria-expanded')==='false' && !trigger.disabled && trigger.getAttribute('aria-disabled')!=='true',changesVisible:!!pane,clean:!!pane && pane.innerText.includes('No local changes'),rows};`);
+  const ready = (o) =>
+    o?.visibility === "visible" &&
+    o.tabActive &&
+    o.branchReady &&
+    o.changesVisible;
+  const readState = async (phase, name) => {
+    const o = await inspect(name);
+    const last = observations.at(-1);
+    if (
+      last?.phase !== phase ||
+      JSON.stringify(last.state) !== JSON.stringify(o) ||
+      Date.now() - last.at >= 1000
+    ) {
+      observations.push({ phase, name, at: Date.now(), state: o });
+      writeFileSync(
+        path.join(out, "native-branch-observations.json"),
+        JSON.stringify(observations, null, 2) + "\n",
+      );
+    }
+    return o;
+  };
+  const waitCleanUi = async (name) => {
+    // Some embedded WebDriver sessions leave focus at the closing branch
+    // popover. One physical click on the already-selected Changes tab is
+    // permitted before seeding an edit, never after an edit to force a poll.
+    const initial = await readState("before-clean-ui", name);
+    if (ready(initial) && !initial.focused) await textButton("Changes");
+    let stableSince = 0;
+    await until(
+      async () => {
+        const o = await readState("wait-clean-ui", name);
+        if (
+          !ready(o) ||
+          !o.focused ||
+          !o.clean ||
+          o.rows.some(
+            (r) =>
+              r.key?.startsWith("unstaged:") || r.key?.startsWith("staged:"),
+          )
+        ) {
+          stableSince = 0;
+          return false;
+        }
+        stableSince ||= Date.now();
+        return Date.now() - stableSince >= 300;
+      },
+      "actual visible settled clean branch " + name,
+      30000,
+    );
+  };
+  const waitDirtyRow = async (name) => {
+    const started = Date.now();
+    await until(
+      async () => {
+        const o = await readState("wait-dirty-row", name);
+        return (
+          ready(o) &&
+          o.rows.filter((r) => r.key === "unstaged:e2e-file.txt").length === 1
+        );
+      },
+      "actual visible watched tracked row on " + name,
       45000,
     );
+    console.log(
+      "Native branch watched exact row elapsed ms",
+      Date.now() - started,
+      name,
+    );
+  };
   const shot = async (name) => {
     const png = Buffer.from(await api("GET", "/screenshot"), "base64");
     assert.ok(
@@ -122,12 +201,15 @@ export async function testNativeBranch({
   };
   // Prior real Worktree test removed linked checkout and retained exact branch.
   await textButton("Changes");
+  await waitCleanUi("main");
   await selectBranch("main", branch);
   await waitBranch(branch);
   expectState(branch, false);
+  await waitCleanUi(branch);
   await selectBranch(branch, "main");
   await waitBranch("main");
   expectState("main", false);
+  await waitCleanUi("main");
   record(
     "GE-GIT-003",
     "actual clean switch to exact retained branch and back; same-head checkout preserved",
@@ -137,7 +219,7 @@ export async function testNativeBranch({
   // Seed only the synthetic tracked file; dirty-state watcher is required.
   writeFileSync(file, dirtyBytes);
   expectState("main", true);
-  await waitDirtyRow();
+  await waitDirtyRow("main");
   await selectBranch("main", branch);
   await until(() => hasTitle(title), "dirty switch confirmation");
   assert.equal(
@@ -167,12 +249,13 @@ export async function testNativeBranch({
   await choose("Bring changes");
   await waitBranch(branch);
   expectState(branch, true);
-  await waitDirtyRow();
+  await waitDirtyRow(branch);
   await selectBranch(branch, "main");
   await until(() => hasTitle(title), "dirty return confirmation");
   await choose("Bring changes");
   await waitBranch("main");
   expectState("main", true);
+  await waitDirtyRow("main");
   record(
     "GE-GIT-003",
     "actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes",
@@ -204,4 +287,5 @@ export async function testNativeBranch({
     60000,
   );
   expectState("main", false);
+  await waitCleanUi("main");
 }
