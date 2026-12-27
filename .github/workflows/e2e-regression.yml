@@ -39,7 +39,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-001, caseFile: e2e-packaged-ax-core.py, axScenario: core-worktree}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002, caseFile: e2e-packaged-ax-core.py, axScenario: core-sync}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002-push, caseFile: e2e-packaged-ax-core.py, axScenario: core-sync-push}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002-conflict, caseFile: e2e-packaged-ax-core.py, axScenario: core-sync-cancel}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -238,7 +240,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   signed-package-consumer-macos:
-    if: ${{ false }} # Prior Mac AX gap remains separate; exact Linux WT-001 only.
+    if: ${{ false }} # Prior Mac AX gap remains separate; exact Linux local sync only.
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
     needs: [signed-pilot-scope]
     strategy:

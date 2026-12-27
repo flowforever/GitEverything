@@ -305,9 +305,8 @@ def git_branch(ui,repo):
 
 
 def git_sync(ui,root,repo):
-    bare=root/"FixtureRemote.git"
-    require(bare.resolve()==bare and bare.is_dir() and not bare.is_symlink(),"Exact local bare remote missing")
-    require(git(repo,"remote").decode().strip()=="origin" and git(repo,"remote","get-url","origin").decode().strip()==bare.as_uri(),"Unexpected remote")
+    bare=exact_remote(root,repo)
+    bare_before=refs(bare)
     before=state(repo)
     require(before["status"]=="" and before["branch"]=="main","Unexpected sync fixture state")
     remote=head(bare)
@@ -315,14 +314,19 @@ def git_sync(ui,root,repo):
     require(tracking==before["head"] and remote!=tracking,"Incoming exact remote SHA not established")
     ui.click_text("Fetch")
     wait_for(lambda:git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==remote,"actual remote tracking Fetch")
-    require(head(repo)==before["head"] and index(repo)==before["index"] and status(repo)=="" and (repo/FILE).read_bytes()==BASE and head(bare)==remote,"Fetch overwrote local/remote state")
+    after_fetch=state(repo)
+    old_ref=f"refs/remotes/origin/main {tracking}\n";new_ref=f"refs/remotes/origin/main {remote}\n"
+    require(before["refs"].count(old_ref)==1 and after_fetch=={**before,"refs":before["refs"].replace(old_ref,new_ref)} and refs(bare)==bare_before and head(bare)==remote,"Fetch overwrote local/remote state or unexpected refs")
+    if hasattr(ui,"git_checkpoint"):ui.git_checkpoint("fetch",{"before":before,"after":after_fetch,"bareRefs":bare_before.decode(),"remote":remote})
     ui.screenshot("actual-fetch-exact")
     ui.record("GE-GIT-002","actual released GUI Fetch advances exact isolated local file remote tracking ref without modifying local HEAD/index/bytes",{"old":tracking,"new":remote,"remote":bare.as_uri(),"partialCase":True})
     ui.click_text("Pull 1")
     wait_for(lambda:head(repo)==remote,"actual fast-forward pull")
     require(branch(repo)=="main" and status(repo)=="" and (repo/"incoming.txt").read_bytes()==b"synthetic remote incoming\n" and (repo/FILE).read_bytes()==BASE,"Pull exact branch/content mismatch")
-    require(head(bare)==remote,"Pull changed bare remote")
-    ui.expect_text("No local changes")
+    require(head(bare)==remote and refs(bare)==bare_before and state(repo)["refs"]==after_fetch["refs"].replace("refs/heads/main "+before["head"]+"\n","refs/heads/main "+remote+"\n"),"Pull changed bare remote or unintended local refs")
+    if hasattr(ui,"git_checkpoint"):ui.git_checkpoint("pull",{"after":state(repo),"bareRefs":refs(bare).decode(),"remote":remote})
+    if hasattr(ui,"_changes_only_clean"):ui._changes_only_clean()
+    else:ui.expect_text("No local changes")
     ui.record("GE-GIT-002","actual released GUI fast-forward Pull reaches exact isolated remote SHA and incoming bytes",{"head":remote,"partialCase":True,"remainingGap":"Push, offline, conflict and refusal still require independent actual checks"})
 
 
@@ -513,6 +517,10 @@ def git_push(ui,root,repo):
     require(head(repo)==before["head"] and index(repo)==before["index"] and status(repo)=="" and (repo/FILE).read_bytes()==CHANGED,"Push changed local checkout")
     require(git(bare,"show","HEAD:"+FILE)==CHANGED and refs(bare)==bare_refs.replace(remote.encode(),before["head"].encode()),"Push did not update sole exact target with expected bytes")
     require(git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==before["head"],"Push tracking ref mismatch")
+    after=state(repo)
+    previous_tracking=f"refs/remotes/origin/main {remote}\n";next_tracking=f"refs/remotes/origin/main {before['head']}\n"
+    require(before["refs"].count(previous_tracking)==1 and after=={**before,"refs":before["refs"].replace(previous_tracking,next_tracking)},"Push changed unrelated local refs or checkout state")
+    if hasattr(ui,"git_checkpoint"):ui.git_checkpoint("push",{"before":before,"after":after,"bareBefore":bare_refs.decode(),"bareAfter":refs(bare).decode()})
     ui.screenshot("push-bare-exact")
     ui.record("GE-GIT-002","actual released GUI Push advances sole isolated file-only origin/main to exact local SHA and tree without altering local state",{"oldRemote":remote,"newRemote":head(bare),"partialCase":True})
 
@@ -538,6 +546,7 @@ def git_pull_conflict(ui,root,repo):
     ui.click_text("Cancel")
     ui.expect_text("Stage all")
     require(state(repo)==before and refs(bare)==bare_refs,"Actual Pull cancel changed protected state")
+    if hasattr(ui,"git_checkpoint"):ui.git_checkpoint("dirty-pull-cancel",{"before":before,"after":state(repo),"bareRefs":refs(bare).decode()})
     ui.record("GE-GIT-002","actual released GUI overlapping dirty Pull requests stash/reapply and explicit Cancel preserves all exact refs index and dirty bytes",{"local":head(repo),"remote":remote,"partialCase":True,"remainingGap":"offline remote failure and confirmed merge conflict recovery"})
 
 

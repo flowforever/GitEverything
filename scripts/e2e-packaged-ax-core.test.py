@@ -470,9 +470,25 @@ class CoreTests(unittest.TestCase):
                 elif ident==17979195722:
                     self.assertEqual(rows[-1]["semanticTarget"],"Changed files")
                     self.assertFalse(any(r.get("semanticTarget","").startswith("exact changed file") for r in rows))
+    def test_sync_exact_source_labels_scope_roles_and_destination(self):
+        a=(("scroll pane","FixtureRepo"),("panel","Sync actions"))
+        base={"computed-role":"button","tag":"button","toolkit":"WebKitGTK"}
+        fetch=node("Fetch","button",a,attrs=base)
+        pull=node("Pull — 1 commit to pull from origin/main","button",a,attrs=base)
+        self.assertEqual(core.exact_sync_target([fetch,pull],"FixtureRepo","Fetch"),[fetch])
+        self.assertEqual(core.exact_sync_target([fetch,pull],"FixtureRepo","Pull 1"),[pull])
+        for altered in (replace(pull,name="Pull"),replace(pull,name="Pull — 2 commits to pull from origin/main"),replace(pull,name="Pull — 1 commit to pull from origin/other"),replace(pull,ancestry=(("scroll pane","Other"),("panel","Sync actions"))),replace(pull,states={**pull.states,"ENABLED":False}),replace(pull,attrs={**base,"toolkit":"Other"})):
+            self.assertEqual(core.exact_sync_target([altered],"FixtureRepo","Pull 1"),[])
+        menu=(("scroll pane","FixtureRepo"),("menu","Repository tools"))
+        push=node("Push","menu item",menu,attrs={"computed-role":"menuitem","xml-roles":"menuitem","toolkit":"WebKitGTK"},description="Push — 1 commit to push to origin/main")
+        self.assertEqual(core.exact_sync_target([push],"FixtureRepo","Push 1"),[push])
+        for altered in (replace(push,description="Push — 1 commit to push to origin/other"),replace(push,name="Force push"),replace(push,ancestry=(("scroll pane","FixtureRepo"),("menu","Other"))),replace(push,attrs={**push.attrs,"computed-role":"button"})):
+            self.assertEqual(core.exact_sync_target([altered],"FixtureRepo","Push 1"),[])
+        with self.assertRaises(core.CoreUnavailable):core.exact_sync_target([push],"FixtureRepo","Force push")
     def test_scope_explicit_lanes_and_no_ocr_call(self):
         self.assertEqual(core.LANES,{"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
-            "core-worktree":"GE-WT-001","core-local-diff":"diff-core"})
+            "core-worktree":"GE-WT-001","core-local-diff":"diff-core",
+            "core-sync":"GE-GIT-002","core-sync-push":"GE-GIT-002-push","core-sync-cancel":"GE-GIT-002-conflict"})
         script=(here/"e2e-packaged-ax-core.py").read_text()
         for token in ("self.d.click_text(","self.d.expect_text(","execute_script","dispatchEvent","invoke_action","set_text_contents"):
             self.assertNotIn(token,script)

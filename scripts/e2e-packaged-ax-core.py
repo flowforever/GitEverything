@@ -17,7 +17,8 @@ import time
 from urllib.parse import quote
 
 LANES={"core-git":"GE-GIT-001","core-repo":"GE-REP-001",
-       "core-worktree":"GE-WT-001","core-local-diff":"diff-core"}
+       "core-worktree":"GE-WT-001","core-local-diff":"diff-core",
+       "core-sync":"GE-GIT-002","core-sync-push":"GE-GIT-002-push","core-sync-cancel":"GE-GIT-002-conflict"}
 NAV={"page tab","tab","push button","toggle button","radio button","link"}
 TABS={"page tab","tab","radio button"}
 BUTTON={"push button","toggle button","button"}
@@ -157,6 +158,28 @@ def merge_observed_nodes(*lists):
 def exact_readonly_matches(nodes,label,container):
     return [n for n in nodes if label in readonly_values(n) and
         n.states.get("FOCUSABLE") is False and ancestry_has(n,*container)]
+
+def exact_sync_target(nodes,repo,action):
+    # Source-derived, not inferred from OCR or nearby toolbar geometry.
+    # Actual release's AX controls have not yet been observed in this lane:
+    # unknown, ambiguous, disabled or wrong-scope controls fail closed.
+    choices={"Fetch":("Fetch",{"button","push button"},"button","Sync actions",None),
+      "Pull 1":("Pull — 1 commit to pull from origin/main",{"button","push button"},"button","Sync actions",None),
+      "Repository tools":("Repository tools",{"button","push button","combo box"},"button",None,None),
+      "Push 1":("Push",{"menu item","menuitem"},"menuitem","Repository tools","Push — 1 commit to push to origin/main")}
+    require(action in choices,"unapproved sync action")
+    name,roles,computed,group,description=choices[action]
+    out=[]
+    for n in nodes:
+        if n.name!=name or not eligible(n,roles,positive=("ENABLED","SENSITIVE")):continue
+        if n.attrs.get("toolkit")!="WebKitGTK" or n.attrs.get("computed-role")!=computed:continue
+        if computed=="button" and n.attrs.get("tag")!="button":continue
+        if computed=="menuitem" and n.attrs.get("xml-roles")!="menuitem":continue
+        if not ancestry_has(n,{"scroll pane"},{repo}):continue
+        if group and not ancestry_has(n,{"grouping","group","panel","menu"},{group}):continue
+        if description is not None and n.description!=description:continue
+        out.append(n)
+    return out
 
 def exact_all_files_switch(nodes,repo,checked=None):
     # #130 actual linked Changes defaulted to All files, hiding clean state.
@@ -586,10 +609,24 @@ class CoreAX:
             output.write(json.dumps({"kind":kind,"proof":proof,"screenshot":shot.name,
                 "screenshotSha256":self.adapter.sha(shot.read_bytes()),
                 "scope":"independent Git oracle passed; UI confirmation still required"})+"\n")
+    def _sync_target(self,action):
+        require(self.current_repo=="FixtureRepo","wrong exact sync checkout")
+        self._active_repo()
+        def search():
+            nodes=self.ax.scan(None,None)
+            self.semantic_notes["sync:"+action]=[{"node":asdict(n)} for n in nodes if
+                ancestry_has(n,{"scroll pane"},{"FixtureRepo"}) and (n.name in {"Fetch","Repository tools","Push"} or n.name.startswith("Pull") or ancestry_has(n,{"menu"},{"Repository tools"}))][:64]
+            return exact_sync_target(nodes,self.current_repo,action)
+        return self._act(search,"exact signed sync "+action,click=True)
     def expect_text(self,name,timeout=25,region=None):
         # Compatibility facade only for enumerated existing core scenario
         # semantic labels; unsupported names fail immediately, never OCR.
         if name=="Local repositories":return self.expect_repositories_surface()
+        if name=="Stash your changes and pull?":
+            return self.control(name,DIALOG,positive=("ENABLED","SENSITIVE"))
+        if name=="Stash and reapply":
+            return self.control(name,BUTTON,ancestor=(DIALOG,{"Stash your changes and pull?"}),positive=("ENABLED","SENSITIVE"))
+
         if name=="Changes":
             self._active_repo()
             return self.control("Changes",TABS,self.navigation_region(),positive=("SELECTED",),aliases=("Changes 1",),timeout=timeout)
@@ -606,6 +643,19 @@ class CoreAX:
         if name in {"FixtureLinkedAlpha","FixtureLinkedBeta"}:return self._linked_row(name)
         raise CoreUnavailable("unimplemented exact core AX observation: "+name)
     def click_text(self,name,timeout=25,region=None):
+        if name in {"Fetch","Pull 1"}:return self._sync_target(name)
+        if name=="Push 1":
+            self._sync_target("Repository tools")
+            # Menu may suppress background tabs from AX. Do not requery a
+            # hidden tab; the observed exact app-owned menu and exact upstream
+            # description bind this one action to the verified source checkout.
+            def search():
+                nodes=self.ax.scan(None,None)
+                self.semantic_notes["sync:Push 1"]=[{"node":asdict(n)} for n in nodes if ancestry_has(n,{"menu"},{"Repository tools"})][:64]
+                return exact_sync_target(nodes,self.current_repo,"Push 1")
+            return self._act(search,"exact signed sync Push 1",click=True)
+        if name=="Cancel":
+            return self.control(name,BUTTON,click=True,ancestor=(DIALOG,{"Stash your changes and pull?"}))
         if name in {"FixtureRepo","FixtureBeta","DiffFixture"}:return self.repo_card(name)
         if name=="1 staged file":
             self._active_repo();return self._commit_disclosure(True)
@@ -740,6 +790,10 @@ def main():
             require(g.state(repo)==before,"opening registered checkout changed exact Git state")
             if lane=="core-git":g.git_commit(ui,repo)
             elif lane=="core-worktree":g.worktree_create(ui,root,repo)
+            elif lane=="core-sync":g.git_sync(ui,root,repo)
+            elif lane=="core-sync-push":g.git_push(ui,root,repo)
+            elif lane=="core-sync-cancel":g.git_pull_conflict(ui,root,repo)
+
             elif lane=="core-repo":
                 ui.record("GE-REP-001","actual signed registered checkout card and exact active repository Changes AX surface",
                           {"repo":str(repo),"head":g.head(repo),"fixtureGitUnchanged":True,"partialCase":True,
