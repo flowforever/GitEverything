@@ -161,7 +161,9 @@ def ready_matrix():
     event=json.loads(Path(e['GITHUB_EVENT_PATH']).read_bytes());require(event['repository']['id']==api.REPO_ID and event['repository']['full_name']==api.REPO and event['ref'] in (REF,REF.removeprefix('refs/heads/')) and event['inputs']=={'profile':'daily'},'wrong exact matrix event')
     require(e['GITHUB_SHA']==e['GITHUB_WORKFLOW_SHA']==shared.command('git','rev-parse','HEAD') and not shared.command('git','diff','--name-only','HEAD'),'wrong matrix checkout')
     p=pins(json.loads((ROOT/'test/e2e/packaged/refactor-coexistence-pins.json').read_bytes()))
-    runners={'linux':'ubuntu-24.04','windows':'windows-2025','macos':'macos-15-intel',**{k:MATRIX[k] for k in MAC_NATIVE}}
+    # Only the consumer allocation label changes after macos-15 queued without
+    # a runner. MATRIX remains the immutable producer job/artifact label.
+    runners={'linux':'ubuntu-24.04','windows':'windows-2025','macos':'macos-15-intel','macos-arm64':'macos-26','macos-x86_64':MATRIX['macos-x86_64']}
     matrix={'include':[{'platform':actual_platform(n),'runner':runners[n],'variant':n,'arch':MAC_NATIVE.get(n,'')} for n in sorted(p['platforms'])]}
     print('matrix='+json.dumps(matrix,separators=(',',':')))
     print('notReady='+','.join(sorted(set(MATRIX)-set(p['platforms']))))
