@@ -18,6 +18,8 @@ export GD_SETTINGS_DIR="$XDG_DATA_HOME/io.github.flowforever.gitdesktop" GE_UI_P
 export GE_UI_REPO="$root/${GE_UI_REPO_NAME:-FixtureRepo}"
 case "${GE_UI_REPO_NAME:-FixtureRepo}" in *[!a-zA-Z0-9_-]*) exit 1;; esac
 mkdir -m 700 -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$GE_UI_PROFILE" "$GE_UI_REPO"
+mkdir -m 700 "$root/tmp"
+export TMPDIR="$root/tmp"
 touch "$GIT_CONFIG_GLOBAL"
 git -C "$GE_UI_REPO" init -b main
 git -C "$GE_UI_REPO" config user.name 'GitEverything Test'
@@ -104,6 +106,19 @@ p=pathlib.Path(os.environ["GE_UI_EXE"])
 with p.open("rb") as f:digest=hashlib.file_digest(f,"sha256").hexdigest()
 pathlib.Path("/evidence/actual-window-identity.json").write_text(json.dumps({"pid":int(os.environ["GE_UI_PID"]),"window":int(os.environ["GE_UI_WINDOW_ID"]),"exe":str(p),"exeSha256":digest,"profile":os.environ["GE_UI_PROFILE"],"scope":"actual release AppRun window"}))
 PY
+# Visible native window/WebKit creation is not React readiness. Actual failed
+# pilot first OCR was completely empty; wait for a rendered positive toolbar
+# control BEFORE case input. Keep startup screenshots in separate directory
+# so case-specific evidence filenames cannot collide.
+mkdir /evidence/startup
+python3 - <<'PYREADY'
+import importlib.util,os,pathlib
+spec=importlib.util.spec_from_file_location("external_ui","/ui-driver.py")
+mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+d=mod.ExternalUIDriver(os.environ["GE_UI_WINDOW_ID"],os.environ["GE_UI_PID"],os.environ["GE_UI_EXE"],"/evidence/startup","startup")
+d.wait_ready()
+pathlib.Path("/evidence/startup/ready.json").write_text(__import__("json").dumps({"scope":"positive visible actual Repositories nav before first case input","observation":d.last}))
+PYREADY
 python3 /case.py
 test -s /evidence/external-checks.jsonl
 '

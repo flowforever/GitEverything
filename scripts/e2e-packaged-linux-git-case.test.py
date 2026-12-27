@@ -70,6 +70,79 @@ class Fixture(unittest.TestCase):
         self.assertEqual(case.branch(self.repo),"main")
         self.assertEqual(case.status(self.repo),"M "+case.FILE)
         self.assertEqual(case.stash(self.repo),[])
+    def test_outgoing_push_fixture_exact_file_only_remote_and_one_commit_ahead(self):
+        self.seed("GE-GIT-002-push")
+        bare=case.exact_remote(self.root,self.repo)
+        self.assertEqual(case.git(self.repo,"rev-list","--parents","-n1",case.head(self.repo)).decode().split(),[case.head(self.repo),case.head(bare)])
+        self.assertEqual(case.git(bare,"show","HEAD:"+case.FILE),case.BASE)
+        self.assertEqual(case.git(self.repo,"show","HEAD:"+case.FILE),case.CHANGED)
+        self.assertEqual(case.status(self.repo),"")
+        # A changed push-only destination is rejected before any actual UI action.
+        with patch.object(sys,"argv",["case.py","--seed"]):
+            case.write_fixture(self.repo,"remote","set-url","--push","origin",(self.root/"Other.git").as_uri())
+        with self.assertRaises(RuntimeError):
+            case.exact_remote(self.root,self.repo)
+    def test_overlapping_pull_fixture_has_exact_dirty_local_and_distinct_remote_revision(self):
+        self.seed("GE-GIT-002-conflict")
+        bare=case.exact_remote(self.root,self.repo)
+        self.assertEqual(case.git(bare,"show","HEAD:"+case.FILE),b"remote overlap\n")
+        self.assertEqual((self.repo/case.FILE).read_bytes(),case.CHANGED)
+        self.assertEqual(case.status(self.repo),"M "+case.FILE)
+        self.assertNotEqual(case.head(self.repo),case.head(bare))
+        self.assertEqual(case.stash(self.repo),[])
+    def test_overlapping_branch_fixture_needs_actual_checkout_refusal(self):
+        self.seed("GE-GIT-003-overlap")
+        self.assertEqual(case.git(self.repo,"show","FixtureOverlap:"+case.FILE),b"other branch overlap\n")
+        self.assertEqual(case.git(self.repo,"show","HEAD:"+case.FILE),case.BASE)
+        self.assertEqual((self.repo/case.FILE).read_bytes(),case.CHANGED)
+        r=subprocess.run(["git","--no-optional-locks","-C",str(self.repo),"checkout","FixtureOverlap"],capture_output=True)
+        self.assertNotEqual(r.returncode,0)
+        self.assertEqual(case.branch(self.repo),"main")
+        self.assertEqual((self.repo/case.FILE).read_bytes(),case.CHANGED)
+    def test_clone_fixture_contains_only_empty_owned_destination_and_exact_file_remote(self):
+        self.seed("GE-REP-001-clone")
+        bare=case.exact_remote(self.root,self.repo)
+        self.assertEqual(case.head(bare),case.head(self.repo))
+        self.assertEqual(list((self.root/"FixtureCloneDest").iterdir()),[])
+        self.assertFalse((self.root/"FixtureMissing.git").exists())
+        self.assertEqual(case.recent_paths(self.profile),{str(self.repo)})
+    def test_auto_scan_fixture_nested_repo_linked_bare_and_nonrepo_excluded_from_registry(self):
+        self.seed("GE-REP-002")
+        scan=self.root/"FixtureScanParent"
+        first=scan/"FixtureScanAlpha"
+        nested=first/"FixtureScanNested"
+        linked=scan/"FixtureScanLinked"
+        bare=scan/"FixtureScanBare.git"
+        self.assertTrue((first/".git").is_dir() and (nested/".git").is_dir() and (linked/".git").is_file())
+        self.assertEqual(case.git(bare,"rev-parse","--is-bare-repository"),b"true\n")
+        self.assertEqual(case.git(linked,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip(),str(first/".git"))
+        self.assertEqual(case.recent_paths(self.profile),{str(self.repo)})
+        self.assertFalse((scan/"FixtureScanNotRepo"/".git").exists())
+    def test_picker_fixture_new_repo_not_registered_before_actual_action(self):
+        self.seed("GE-REP-001-picker")
+        other=self.root/"FixturePickerRepo"
+        self.assertEqual(case.status(other),"")
+        self.assertEqual(case.branch(other),"main")
+        self.assertFalse((self.root/"FixtureNotRepo"/".git").exists())
+        self.assertEqual(case.recent_paths(self.profile),{str(self.repo)})
+    def test_detached_fixture_exact_historical_parent_and_distinct_working_file(self):
+        self.seed("GE-GIT-003-detached")
+        parent=case.git(self.repo,"rev-parse","HEAD^").decode().strip()
+        self.assertNotEqual(case.head(self.repo),parent)
+        self.assertEqual(case.git(self.repo,"show",parent+":"+case.FILE),case.BASE)
+        self.assertEqual(case.git(self.repo,"show","HEAD:"+case.FILE),case.CHANGED)
+        self.assertEqual(case.status(self.repo),"")
+    def test_remove_fixture_exact_dirty_and_clean_two_linked_identities(self):
+        self.seed("GE-WT-002-remove")
+        first=self.root/"FixtureLinkedAlpha"
+        second=self.root/"FixtureLinkedBeta"
+        beta=self.root/"FixtureBeta"
+        self.assertEqual(case.status(first),"M "+case.FILE)
+        self.assertEqual(case.status(second),"")
+        self.assertEqual(case.status(self.repo),"")
+        self.assertEqual(case.status(beta),"")
+        self.assertEqual(case.git(first,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip(),str(self.repo/".git"))
+        self.assertEqual(case.git(second,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip(),str(beta/".git"))
     def test_exact_fixture_scope_and_forbidden_env(self):
         self.assertEqual(case.paths(),(self.root,self.repo,self.profile))
         with patch.dict(os.environ,{"GIT_ALLOW_PROTOCOL":"https"}):

@@ -168,7 +168,7 @@ def partial(driver,repo,manifest,case,check,details):
     driver.record(case,check,dict(details,scope="partial external packaged UI observation only; not required Case/layer evidence",repo=str(repo),revision=manifest["head"],fixtureUntouched=True))
 def enter_repo(driver,repo):
     w,h=driver.geometry()
-    driver.keys("ctrl+t")
+    driver.open_repositories()
     heading=observe(driver,"Local repositories",region=(0,0,w,max(100,h//3)))
     x0,y0,x1,y1=heading["bounds"]
     # The measured actual list header gives the content-side region; excludes

@@ -34,7 +34,7 @@ def main():
     d=load().ExternalUIDriver.from_env()
     profile=Path(os.environ["GE_UI_PROFILE"]); repo=Path(os.environ["GE_UI_REPO"])
     assert repo.name=="FixtureRepo"
-    d.keys("ctrl+t")
+    d.open_repositories()
     d.expect_text("Open repository")
     if case=="fresh-app":
         d.record("GE-APP-001","released package displays real Repositories entry from synthetic privacy-off empty-recent profile",{"freshFixture":True,"noNativePickerClaim":True})

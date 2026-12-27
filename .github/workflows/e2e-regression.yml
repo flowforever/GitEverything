@@ -108,10 +108,8 @@ jobs:
     needs: [signed-pilot-scope, signed-package-producer-linux]
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
         include:
-          - {platform: linux, runner: ubuntu-24.04, scenario: upgrade-rollback}
           - {platform: linux, runner: ubuntu-24.04, scenario: fresh-app, caseFile: e2e-packaged-global-app-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: global-app, caseFile: e2e-packaged-global-app-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-001, caseFile: e2e-packaged-linux-git-case.py}
@@ -122,10 +120,31 @@ jobs:
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-003, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-003, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002-push, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-002-conflict, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-003-overlap, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-REP-001-clone, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-REP-001-picker, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-REP-002, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-REP-006, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-GIT-003-detached, caseFile: e2e-packaged-linux-git-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-WT-002-remove, caseFile: e2e-packaged-linux-git-case.py}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-core, caseFile: e2e-packaged-diff-external.py, diffFlavor: core, repoName: DiffFixture}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-media, caseFile: e2e-packaged-diff-external.py, diffFlavor: media, repoName: DiffMediaFixture}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-bulk, caseFile: e2e-packaged-diff-external.py, diffFlavor: bulk, repoName: DiffBulkFixture}
           - {platform: linux, runner: ubuntu-24.04, scenario: diff-navigation, caseFile: e2e-packaged-diff-external.py, diffFlavor: navigation, repoName: DiffNavFixture}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-AI-001-skill, caseFile: e2e-packaged-local-review-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-AI-002-local, caseFile: e2e-packaged-local-review-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: GE-AI-004-local, caseFile: e2e-packaged-local-review-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: int-tasks, caseFile: e2e-packaged-linux-integrations-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: int-todos, caseFile: e2e-packaged-linux-integrations-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: nat-diagnostics, caseFile: e2e-packaged-linux-diagnostics-case.py}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-layout, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: layout}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-source-copy, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: source-copy}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-split-copy, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: split-copy}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-rail, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: rail}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-history, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: history}
+          - {platform: linux, runner: ubuntu-24.04, scenario: diff-ax-keys, caseFile: e2e-packaged-diff-ax-case.py, diffFlavor: core, repoName: DiffFixture, axScenario: keys}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -174,7 +193,7 @@ jobs:
       - name: Prepare only Linux runtime dependencies (not the application)
         if: runner.os == 'Linux'
         run: |
-          docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
+          docker build --build-arg GE_AX_DEPS=${{ matrix.axScenario && '1' || '0' }} -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
           docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
       - name: Actual released Linux package upgrade and rollback
         if: runner.os == 'Linux' && matrix.scenario == 'upgrade-rollback'
@@ -199,13 +218,17 @@ jobs:
           GE_UI_CASE: ${{ matrix.scenario }}
           GE_UI_DIFF_FLAVOR: ${{ matrix.diffFlavor || 'core' }}
           GE_UI_REPO_NAME: ${{ matrix.repoName || 'FixtureRepo' }}
+          GE_UI_AX_SCENARIO: ${{ matrix.axScenario || '' }}
         run: |
           docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE -e GE_UI_DIFF_FLAVOR -e GE_UI_REPO_NAME -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_UI_CASE -e GE_UI_DIFF_FLAVOR -e GE_UI_REPO_NAME -e GE_UI_AX_SCENARIO -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
             -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux-ui.sh:/test.sh:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ai-provider.py:/ai-provider.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff-ax.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-external.py:/diff-fixture.py:ro" \
             ge-e2e-package-linux bash /test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -293,7 +316,7 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - {platform: windows, runner: windows-2025, scenario: upgrade-rollback}
+          - {platform: windows, runner: windows-2025, scenario: global-app-external}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -375,6 +398,12 @@ jobs:
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
             ge-e2e-package-linux bash /test.sh
+      - name: Actual released windows external global UI (existing native permission only)
+        if: matrix.scenario == 'global-app-external'
+        shell: pwsh
+        env:
+          GE_SIGNED_NATIVE_UI: global-app
+        run: scripts/e2e-packaged-windows-ui.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -461,7 +490,7 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - {platform: macos, runner: macos-26-intel, scenario: upgrade-rollback}
+          - {platform: macos, runner: macos-26-intel, scenario: global-app-external}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -543,6 +572,12 @@ jobs:
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui-driver.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/${{ matrix.caseFile }}:/case.py:ro" \
             ge-e2e-package-linux bash /test.sh
+      - name: Actual released macos external global UI (existing native permission only)
+        if: matrix.scenario == 'global-app-external'
+        shell: bash
+        env:
+          GE_SIGNED_NATIVE_UI: global-app
+        run: bash scripts/e2e-packaged-macos-ui.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

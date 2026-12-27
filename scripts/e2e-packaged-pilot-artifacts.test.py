@@ -63,6 +63,28 @@ class TestPilot(unittest.TestCase):
         self.assertEqual(ui.boxes(tsv,"Open repositor"),[])
         self.assertEqual(ui.boxes(tsv.replace("\t1\t2\t126","\t2\t2\t126"),"Open repository"),[])
         self.assertEqual(len(ui.boxes(tsv+"\n"+rows[0].replace("\t1\t1\t1\t1\t30","\t2\t1\t1\t1\t30")+"\n"+rows[1].replace("\t1\t1\t1\t2\t126","\t2\t1\t1\t2\t126"),"Open repository")),2)
+    def test_actual_startup_route_requires_positive_nav_before_case_input(self):
+        # Raw failed hosted pilot 0001 TSV empty, 0015 exact Repositories was
+        # at 177,14..244,27 in 1280x800 window. This synthetic guard proves
+        # no fallback key/coordinate before positive exact readiness.
+        d=object.__new__(ui.ExternalUIDriver)
+        d.geometry=lambda:(1280,800)
+        calls=[]
+        def expect(phrase,timeout=20,region=None):
+            calls.append(("expect",phrase,timeout,region));return (177,14,244,27)
+        def click(phrase,timeout=20,region=None):
+            calls.append(("click",phrase,timeout,region));return (177,14,244,27)
+        d.expect_text=expect;d.click_text=click
+        self.assertEqual(d.open_repositories(),(177,14,244,27))
+        self.assertEqual(calls,[("expect","Repositories",35,(0,0,1280,120)),("click","Repositories",35,(0,0,1280,120))])
+        def refused(*args,**kwargs):raise ValueError("not ready")
+        d.expect_text=refused;calls.clear()
+        with self.assertRaises(ValueError):d.open_repositories()
+        self.assertEqual(calls,[])
+        launcher=Path("scripts/e2e-packaged-linux-ui.sh").read_text()
+        self.assertLess(launcher.index("d.wait_ready()"),launcher.rindex("python3 /case.py"))
+        self.assertIn('mkdir /evidence/startup',launcher)
+
     def test_no_canonical_topology_or_compile_route(self):
         text=Path(d.WORKFLOW).read_text()
         self.assertIn("name: NON-ADMISSION signed production package pilot",text)

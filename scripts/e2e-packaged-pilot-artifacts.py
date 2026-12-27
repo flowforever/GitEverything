@@ -107,7 +107,7 @@ def download(platform):
     for n in ("download.json","source-identity.json"):(out/n).write_bytes(files[n])
     (out/"producer-signature-verification.json").write_bytes(files["updater-signature-verification.json"])
     (out/"transfer-manifest.json").write_bytes(files["transfer-manifest.json"])
-    shared.jsonwrite(out/"producer-artifact-provenance.json",{"scope":SCOPE,"context":ctx,"tree":tree,"platform":platform,"producer":{**job,**info},"manifestSha256":shared.digest(files["transfer-manifest.json"])})
+    shared.jsonwrite(out/"producer-artifact-provenance.json",{"scope":SCOPE,"context":ctx,"tree":tree,"platform":platform,"producer":{**job,**info,"jobName":job["name"],"artifactName":info["name"]},"manifestSha256":shared.digest(files["transfer-manifest.json"])})
     # Verify pinned signatures independently in fresh consumer path BEFORE app
     # execution. The producer report remains separately retained and cannot
     # replace the actual second cryptographic check.

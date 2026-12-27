@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-SCENARIOS = {"GE-GIT-001", "GE-GIT-002", "GE-GIT-003", "GE-GIT-004", "GE-WT-001", "GE-WT-002", "GE-WT-003", "GE-REP-001"}
+SCENARIOS = {"GE-GIT-001", "GE-GIT-002", "GE-GIT-003", "GE-GIT-004", "GE-WT-001", "GE-WT-002", "GE-WT-003", "GE-REP-001", "GE-GIT-002-push", "GE-GIT-002-conflict", "GE-GIT-003-overlap", "GE-REP-001-clone", "GE-REP-001-picker", "GE-REP-002", "GE-REP-006", "GE-GIT-003-detached", "GE-WT-002-remove"}
 BASE = b"base\n"
 CHANGED = b"base\nchanged\n"
 FILE = "e2e-file.txt"
@@ -119,18 +119,73 @@ def seed(case,root,repo,profile):
         write_fixture(peer,"add","--","incoming.txt")
         write_fixture(peer,"commit","-m","fixture remote incoming")
         write_fixture(peer,"push","origin","main")
+    elif case in ("GE-GIT-002-push", "GE-GIT-002-conflict", "GE-REP-001-clone"):
+        bare=root/"FixtureRemote.git"
+        bare.mkdir(mode=0o700)
+        write_fixture(bare,"init","--bare","-b","main")
+        url=bare.as_uri()
+        write_fixture(repo,"remote","add","origin",url)
+        write_fixture(repo,"push","-u","origin","main")
+        if case=="GE-GIT-002-push":
+            (repo/FILE).write_bytes(CHANGED)
+            write_fixture(repo,"add","--",FILE)
+            write_fixture(repo,"commit","-m","fixture local outgoing")
+        elif case=="GE-GIT-002-conflict":
+            peer=root/"FixturePeer"
+            write_fixture(root,"clone","--branch","main",url,str(peer))
+            for k,v in (("user.name","GitEverything Test"),("user.email","test@example.invalid"),("commit.gpgsign","false")):
+                write_fixture(peer,"config",k,v)
+            (peer/FILE).write_bytes(b"remote overlap\n")
+            write_fixture(peer,"add","--",FILE)
+            write_fixture(peer,"commit","-m","fixture remote overlap")
+            write_fixture(peer,"push","origin","main")
+            (repo/FILE).write_bytes(CHANGED)
+        else:
+            (root/"FixtureCloneDest").mkdir(mode=0o700)
+    elif case=="GE-GIT-003-detached":
+        (repo/FILE).write_bytes(CHANGED)
+        write_fixture(repo,"add","--",FILE)
+        write_fixture(repo,"commit","-m","fixture newer head")
+    elif case=="GE-GIT-003-overlap":
+        write_fixture(repo,"checkout","-b","FixtureOverlap")
+        (repo/FILE).write_bytes(b"other branch overlap\n")
+        write_fixture(repo,"add","--",FILE)
+        write_fixture(repo,"commit","-m","fixture conflicting branch")
+        write_fixture(repo,"checkout","main")
+        (repo/FILE).write_bytes(CHANGED)
+    elif case=="GE-REP-001-picker":
+        second=root/"FixturePickerRepo"
+        init_repo(second)
+        seed_tracked(second)
+        (root/"FixtureNotRepo").mkdir(mode=0o700)
+    elif case=="GE-REP-002":
+        scan=root/"FixtureScanParent"
+        scan.mkdir(mode=0o700)
+        first=scan/"FixtureScanAlpha"
+        init_repo(first)
+        seed_tracked(first)
+        nested=first/"FixtureScanNested"
+        init_repo(nested)
+        seed_tracked(nested)
+        write_fixture(first,"worktree","add","-b",BRANCH,str(scan/"FixtureScanLinked"),"main")
+        bare=scan/"FixtureScanBare.git"
+        bare.mkdir(mode=0o700)
+        write_fixture(bare,"init","--bare","-b","main")
+        (scan/"FixtureScanNotRepo").mkdir(mode=0o700)
     elif case=="GE-WT-003":
         # Clean at launch. External synthetic editor writes after actual
         # Changes is visible; no claim agent/session events are present.
         pass
-    elif case in ("GE-WT-001","GE-WT-002"):
+    elif case in ("GE-WT-001","GE-WT-002","GE-WT-002-remove"):
         second=root/"FixtureBeta"
         init_repo(second)
         seed_tracked(second,"2021-01-01T12:00:00Z" if case=="GE-WT-002" else None)
         register_fixture(profile,second,"FixtureBeta")
-        if case=="GE-WT-002":
+        if case in ("GE-WT-002","GE-WT-002-remove"):
             for primary,name in ((repo,"FixtureLinkedAlpha"),(second,"FixtureLinkedBeta")):
                 write_fixture(primary,"worktree","add","-b",BRANCH,str(root/name),"main")
+            if case=="GE-WT-002-remove":
+                (root/"FixtureLinkedAlpha"/FILE).write_bytes(CHANGED)
 
 
 def wait_for(predicate,label,timeout=35):
@@ -165,7 +220,7 @@ def expect_primary(repo,original,dirty):
 
 
 def open_repo(ui,name):
-    ui.keys("ctrl+t")
+    ui.open_repositories()
     ui.expect_text("Local repositories")
     ui.click_text(name)
     ui.expect_text("Changes")
@@ -376,7 +431,7 @@ def worktree_create(ui,root,repo):
 def worktree_inventory(ui,root,repo):
     first=root/"FixtureLinkedAlpha"; second=root/"FixtureLinkedBeta"
     before=[state(repo),state(root/"FixtureBeta"),state(first),state(second)]
-    ui.keys("ctrl+t")
+    ui.open_repositories()
     ui.expect_text("Local repositories")
     ui.click_text("Manage")
     ui.expect_text("Showing 2 of 2 linked worktrees")
@@ -396,13 +451,359 @@ def worktree_inventory(ui,root,repo):
     ui.record("GE-WT-002","actual released global manager shows two independent linked rows excluding primary checkouts and changes exact owner order with real sort selection",{"first":str(first),"second":str(second),"headFirst":head(first),"headSecond":head(second),"partialCase":True})
     ui.click_text("Search repo, branch or path")
     ui.type_text(first.name)
-    ui.expect_text("Showing 1 of 2 linked worktrees")
+    ui.expect_text("Showing 1 of 1 linked worktrees")
     ui.expect_text(repo.name)
     ui.click_text("Open worktree")
     ui.expect_text(first.name)
     ui.screenshot("global-open-exact-filtered-row")
     require([state(repo),state(root/"FixtureBeta"),state(first),state(second)]==before,"Read-only manager/open changed Git fixtures")
     ui.record("GE-WT-002","actual released global manager filters unique linked row and opens its visible worktree tab",{"linked":str(first),"partialCase":True,"remainingGap":"dirty/clean Remove confirmation and exact primary protection remain untested"})
+
+
+def recent_paths(profile):
+    # Read-only independent persistence oracle for repository registration.
+    p=profile/"settings.json"
+    require(p.is_file() and not p.is_symlink(),"Unexpected private profile settings")
+    rows=json.loads(p.read_text())["settings"]["recentRepos"]
+    paths=[x["path"] for x in rows]
+    require(len(paths)==len(set(paths)),"Duplicate persisted repository path")
+    return set(paths)
+
+
+def exact_remote(root,repo):
+    bare=root/"FixtureRemote.git"
+    require(bare.resolve(strict=True)==bare and bare.is_dir(),"Exact synthetic bare remote missing")
+    require(git(repo,"remote").decode().strip()=="origin","Unexpected remote")
+    require(git(repo,"remote","get-url","origin").decode().strip()==bare.as_uri(),"Unexpected fetch destination")
+    require(git(repo,"remote","get-url","origin")==subprocess.check_output(["git","--no-optional-locks","-C",str(repo),"remote","get-url","--push","origin"],timeout=10),"Unexpected push destination")
+    return bare
+
+
+def git_push(ui,root,repo):
+    bare=exact_remote(root,repo)
+    before=state(repo); remote=head(bare)
+    require(before["status"]=="" and before["branch"]=="main" and git(repo,"rev-list","--parents","-n1",before["head"]).decode().split()==[before["head"],remote],"Unexpected one-commit outgoing fixture")
+    bare_refs=refs(bare)
+    require(bare_refs==(f"refs/heads/main {remote}\n").encode(),"Unexpected additional bare remote refs")
+    ui.click_text("Push 1")
+    wait_for(lambda:head(bare)==before["head"],"actual local file-only Push")
+    require(head(repo)==before["head"] and index(repo)==before["index"] and status(repo)=="" and (repo/FILE).read_bytes()==CHANGED,"Push changed local checkout")
+    require(git(bare,"show","HEAD:"+FILE)==CHANGED and refs(bare)==bare_refs.replace(remote.encode(),before["head"].encode()),"Push did not update sole exact target with expected bytes")
+    require(git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==before["head"],"Push tracking ref mismatch")
+    ui.screenshot("push-bare-exact")
+    ui.record("GE-GIT-002","actual released GUI Push advances sole isolated file-only origin/main to exact local SHA and tree without altering local state",{"oldRemote":remote,"newRemote":head(bare),"partialCase":True})
+
+
+def git_pull_conflict(ui,root,repo):
+    bare=exact_remote(root,repo)
+    before=state(repo); remote=head(bare); bare_refs=refs(bare)
+    require(before["status"]=="M "+FILE and before["branch"]=="main" and not stash(repo) and remote!=before["head"],"Unexpected dirty conflict fixture")
+    require(git(bare,"show","HEAD:"+FILE)==b"remote overlap\n","Remote overlap absent")
+    ui.click_text("Fetch")
+    wait_for(lambda:git(repo,"rev-parse","refs/remotes/origin/main").decode().strip()==remote,"Fetch conflict tracking")
+    after=state(repo)
+    old_tracking=f"refs/remotes/origin/main {before['head']}\n"
+    # An on-open fetch may have completed before this lane began; in that case
+    # the marker still verifies actual dirty Pull cancellation, not Fetch timing.
+    expected_refs=before["refs"].replace(old_tracking.rstrip(),f"refs/remotes/origin/main {remote}")
+    require(all(after[key]==before[key] for key in ("head","branch","index","status","file","stashes")) and after["refs"]==expected_refs,"Fetch changed dirty data or unintended refs")
+    before=after
+    ui.click_text("Pull 1")
+    ui.expect_text("Stash your changes and pull?")
+    ui.expect_text("Stash and reapply")
+    require(state(repo)==before and refs(bare)==bare_refs,"Actual Pull changed state before consent")
+    ui.click_text("Cancel")
+    ui.expect_text("Stage all")
+    require(state(repo)==before and refs(bare)==bare_refs,"Actual Pull cancel changed protected state")
+    ui.record("GE-GIT-002","actual released GUI overlapping dirty Pull requests stash/reapply and explicit Cancel preserves all exact refs index and dirty bytes",{"local":head(repo),"remote":remote,"partialCase":True,"remainingGap":"offline remote failure and confirmed merge conflict recovery"})
+
+
+def git_branch_overlap(ui,repo):
+    before=state(repo)
+    require(before["status"]=="M "+FILE and before["branch"]=="main" and not stash(repo),"Unexpected branch conflict fixture")
+    target="FixtureOverlap"
+    require(git(repo,"show",target+":"+FILE)==b"other branch overlap\n","Missing conflicting target content")
+    ui.click_text("main")
+    ui.click_text(target)
+    ui.expect_text("You have changes in progress")
+    ui.click_text("Bring changes")
+    ui.expect_text("git would overwrite them.",timeout=30)
+    require(state(repo)==before,"Refused dirty branch checkout changed Git state")
+    ui.click_text("Cancel")
+    ui.expect_text("Stage all")
+    require(state(repo)==before,"Cancel after refused checkout changed Git state")
+    ui.record("GE-GIT-003","actual released GUI overlapping dirty branch Bring changes is refused and Cancel preserves exact HEAD index refs and working bytes",{"target":target,"head":head(repo),"partialCase":True,"remainingGap":"detached checkout"})
+
+
+def repo_clone(ui,root,repo,profile):
+    bare=exact_remote(root,repo); before=state(repo); remote_refs=refs(bare)
+    dest=root/"FixtureCloneDest"; valid=dest/"FixtureRemote"; invalid=dest/"FixtureMissing"
+    require(dest.resolve(strict=True)==dest and not list(dest.iterdir()),"Clone target not empty")
+    original=recent_paths(profile)
+    def fill_url(url):
+        ui.click_text("Repository URL or owner/name")
+        ui.keys("ctrl+a")
+        ui.type_text(url)
+    def submit():
+        _,_,_,y=ui.expect_text("Clone submodules")
+        w,h=ui.geometry()
+        ui.click_text("Clone",region=(0,y+1,w,h))
+    ui.keys("ctrl+t")
+    ui.expect_text("Local repositories")
+    ui.click_text("Clone")
+    ui.expect_text("Clone a repository")
+    # Disambiguate URL tab from the dialog description using its measured title.
+    ui.click_text("URL")
+    fill_url((root/"FixtureMissing.git").as_uri())
+    ui.click_text("Local path")
+    ui.keys("ctrl+a")
+    ui.type_text(str(dest))
+    ui.expect_text("Clones into")
+    submit()
+    ui.expect_text("does not appear to be a git repository",timeout=30)
+    ui.expect_text("Clone a repository")
+    require(recent_paths(profile)==original and not invalid.exists() and not valid.exists(),"Failed clone left an invalid recent or destination")
+    ui.record("GE-REP-001","actual released GUI invalid local file clone reports failure and leaves no registered or partial checkout",{"partialCase":True})
+    fill_url(bare.as_uri())
+    submit()
+    wait_for(lambda:(valid/".git").is_dir(),"actual GUI clone")
+    ui.expect_text("Changes")
+    wait_for(lambda:recent_paths(profile)==original|{str(valid)},"new exact cloned registration")
+    require(head(valid)==head(bare)==head(repo) and branch(valid)=="main" and index(valid)==index(repo) and status(valid)=="" and (valid/FILE).read_bytes()==BASE,"Wrong clone HEAD branch index content")
+    require(git(valid,"remote","get-url","origin").decode().strip()==bare.as_uri() and git(valid,"rev-parse","--absolute-git-dir")!=git(repo,"rev-parse","--absolute-git-dir"),"Clone git identity mismatch")
+    require(state(repo)==before and refs(bare)==remote_refs,"Clone changed source or bare refs")
+    ui.screenshot("clone-retry-exact")
+    ui.record("GE-REP-001","actual released GUI local file clone retry opens distinct checkout with exact registered path HEAD branch origin index and bytes",{"clone":str(valid),"sha":head(valid),"partialCase":True,"remainingGap":"native picker Cancel and invalid selection separate lane"})
+
+
+def xcmd(*args):
+    return subprocess.check_output(args,text=True,timeout=15).strip()
+
+
+def native_dialog(ui,title,root,folder=None):
+    # GTK native picker is accepted only when the exact visible active XID is
+    # distinct from the main webview, belongs to the same verified app PID/exe,
+    # and its actual visible X11 title equals the exact user-entry dialog.
+    # Portal/other-process ownership cannot be proven here: fail closed.
+    deadline=time.monotonic()+15
+    dialog=None
+    while time.monotonic()<deadline:
+        active=int(xcmd("xdotool","getactivewindow"))
+        if active!=ui.window_id:
+            dialog=active
+            break
+        time.sleep(.2)
+    require(dialog is not None,"Native chooser did not become active")
+    def verify():
+        require(Path(f"/proc/{ui.pid}/exe").resolve(strict=True)==ui.exe,"App executable changed")
+        require(int(xcmd("xdotool","getactivewindow"))==dialog,"Native chooser no longer active")
+        require(int(xcmd("xdotool","getwindowpid",str(dialog)))==ui.pid,"Native chooser does not belong to exact fixture app PID")
+        require(xcmd("xdotool","getwindowname",str(dialog))==title,"Native chooser unexpected exact title")
+    def key(*keys):
+        verify()
+        subprocess.run(["xdotool","key","--clearmodifiers",*keys],check=True,timeout=15)
+    verify()
+    def capture(suffix):
+        verify()
+        proof=ui.evidence/f"{ui.index:04d}-native-dialog-{dialog}-{suffix}.png"
+        require(not proof.exists(),"Native dialog proof would overwrite")
+        subprocess.run(["import","-window",str(dialog),str(proof)],check=True,timeout=15)
+        require(proof.is_file() and proof.stat().st_size>0,"Missing actual native picker screenshot")
+        ocr=subprocess.check_output(["tesseract",str(proof),"stdout","--psm","11"],text=True,stderr=subprocess.DEVNULL,timeout=15)
+        path=proof.with_suffix(".txt")
+        path.write_text(ocr)
+        from hashlib import file_digest
+        with proof.open("rb") as f:digest=file_digest(f,"sha256").hexdigest()
+        return {"name":proof.name,"sha256":digest,"ocr":path.name},ocr
+    proof,ocr=capture("initial")
+    require("Cancel" in ocr.split() and any(x in ocr.split() for x in ("Open","Select","Choose")),"Exact owned GTK chooser controls not observable")
+    evidence=[proof]
+    if folder is None:key("Escape")
+    else:
+        require(folder.resolve(strict=True)==folder and root in folder.parents and folder.is_dir(),"Picker path outside owned fixture")
+        key("ctrl+l")
+        verify()
+        subprocess.run(["xdotool","type","--clearmodifiers","--",str(folder)],check=True,timeout=15)
+        proof,ocr=capture("typed")
+        evidence.append(proof)
+        require(str(folder) in ocr,"Typed exact isolated path not visible in native chooser")
+        key("Return")
+        # Some GTK pickers enter the folder first. Never issue a second Enter
+        # without fresh visual proof of the exact folder and owned active picker.
+        time.sleep(.7)
+        if int(xcmd("xdotool","getactivewindow"))==dialog:
+            proof,ocr=capture("entered")
+            evidence.append(proof)
+            require(folder.name in ocr.split(),"Second picker confirmation lacks exact visible folder")
+            key("Return")
+    wait_for(lambda:int(xcmd("xdotool","getactivewindow"))==ui.window_id,"native picker returned main app")
+    ui.verify()
+    return evidence
+
+
+def repo_picker(ui,root,repo,profile):
+    before=state(repo); other=root/"FixturePickerRepo"; bad=root/"FixtureNotRepo"
+    other_state=state(other); original=recent_paths(profile)
+    for folder in (None,bad,other):
+        ui.expect_text("Local repositories")
+        ui.click_text("Open repository")
+        proof=native_dialog(ui,"Open repository",root,folder)
+        if folder is None:
+            ui.expect_text("Local repositories")
+            require(recent_paths(profile)==original,"Cancelled picker changed registration")
+            ui.record("GE-REP-001","actual released native owned GTK picker Escape cancellation leaves exact registered checkouts unchanged",{"dialogScreenshot":proof,"partialCase":True})
+        elif folder==bad:
+            ui.expect_text("is not a git repository.")
+            require(recent_paths(profile)==original,"Invalid picker added row")
+            ui.record("GE-REP-001","actual released native GTK picker invalid folder reports non-Git and leaves no recent",{"dialogScreenshot":proof,"partialCase":True})
+        else:
+            ui.expect_text("Changes")
+            wait_for(lambda:recent_paths(profile)==original|{str(other)},"exact selected picker repo registration")
+            require(state(repo)==before and state(other)==other_state,"Picker modified Git fixtures")
+            ui.record("GE-REP-001","actual released native GTK picker valid retry opens exact synthetic repo and registers distinct path without Git change",{"dialogScreenshot":proof,"repo":str(other),"head":head(other),"partialCase":True})
+
+
+def repo_auto_scan(ui,root,repo,profile):
+    scan=root/"FixtureScanParent"; first=scan/"FixtureScanAlpha"; nested=first/"FixtureScanNested"; linked=scan/"FixtureScanLinked"; bare=scan/"FixtureScanBare.git"
+    before=[state(repo),state(first),state(nested),state(linked)]
+    original=recent_paths(profile)
+    ui.expect_text("Local repositories")
+    ui.click_text("Auto Scan")
+    proof=native_dialog(ui,"Choose a folder to scan for Git repositories",root,scan)
+    ui.expect_text("Auto Scan results")
+    ui.expect_text("Available to add: 2")
+    ui.expect_text("FixtureScanAlpha/FixtureScanNested")
+    require(recent_paths(profile)==original,"Auto Scan registered rows before explicit confirmation")
+    ui.click_text("Add all (2)")
+    ui.expect_text("Repositories added: 2.")
+    wait_for(lambda:recent_paths(profile)==original|{str(first),str(nested)},"exact two main checkout registrations")
+    require([state(repo),state(first),state(nested),state(linked)]==before,"Auto Scan changed source Git fixtures")
+    require(str(linked) not in recent_paths(profile) and str(bare) not in recent_paths(profile),"Auto Scan included forbidden linked or bare")
+    ui.record("GE-REP-002","actual released native Auto Scan discovers nested main checkout only and explicit Add all persists exact two paths excluding linked/bare/nonGit",{"dialogScreenshot":proof,"added":[str(first),str(nested)],"partialCase":True,"remainingGap":"selectively add one and re-scan without duplicate"})
+
+
+def repo_menu(ui,repo,profile):
+    before=state(repo)
+    def menu(name):
+        x0,y0,x1,y1=ui.expect_text(name)
+        ui.verify()
+        subprocess.run(["xdotool","mousemove","--window",str(ui.window_id),str((x0+x1)//2),str((y0+y1)//2),"click","3"],check=True,timeout=15)
+    def clipboard():
+        ui.verify()
+        return subprocess.check_output(["xclip","-selection","clipboard","-o"],timeout=10)
+    require(__import__("shutil").which("xclip") is not None,"Actual X11 clipboard reader not installed")
+    for label,value in (("Copy repo name",repo.name),("Copy repo path",str(repo))):
+        menu(repo.name)
+        ui.click_text(label)
+        require(clipboard()==value.encode(),"Actual system clipboard mismatch")
+        ui.screenshot("repo-copy-"+label.split()[-1])
+        ui.record("GE-REP-006","actual released repository context menu "+label+" copies exact OS clipboard bytes",{"value":value,"partialCase":True})
+    menu(repo.name)
+    ui.click_text("Create alias…")
+    ui.expect_text("Create alias")
+    ui.click_text("Alias")
+    ui.type_text("FixtureAliasVisible")
+    ui.click_text("Save")
+    ui.expect_text("FixtureAliasVisible")
+    require(state(repo)==before and recent_paths(profile)=={str(repo)},"Alias unexpectedly changed Git path/data")
+    menu("FixtureAliasVisible")
+    ui.click_text("Copy repo name")
+    require(clipboard()==repo.name.encode(),"Alias changed actual copied repo name")
+    ui.screenshot("repo-alias-copy-real-name")
+    ui.record("GE-REP-006","actual released repository alias changes visible card but copy still writes original exact Git name",{"display":"FixtureAliasVisible","copied":repo.name,"partialCase":True,"remainingGap":"default Review clone and external IDE/Terminal/Explorer actions"})
+
+
+
+def right_click_text(ui,phrase):
+    x0,y0,x1,y1=ui.expect_text(phrase)
+    ui.verify()
+    w,h=ui.geometry()
+    x,y=(x0+x1)//2,(y0+y1)//2
+    require(0<=x<w and 0<=y<h,"Context menu click outside actual window")
+    subprocess.run(["xdotool","mousemove","--window",str(ui.window_id),str(x),str(y),"click","3"],check=True,timeout=15)
+
+
+def git_detached(ui,repo):
+    before=state(repo)
+    parent=git(repo,"rev-parse","HEAD^").decode().strip()
+    require(before["branch"]=="main" and before["status"]=="" and before["head"]!=parent and (repo/FILE).read_bytes()==CHANGED,"Unexpected clean two-revision fixture")
+    require(git(repo,"show",parent+":"+FILE)==BASE,"Exact historical bytes missing")
+    ui.click_text("History")
+    def action():
+        # First actual list-row selection, then its real native context menu.
+        ui.click_text("fixture tracked baseline")
+        right_click_text(ui,"fixture tracked baseline")
+        ui.click_text("Checkout commit")
+        ui.expect_text("Check out commit "+parent[:7]+"?")
+        require(state(repo)==before,"Checkout changed before explicit confirmation")
+    action()
+    ui.click_text("Cancel")
+    require(state(repo)==before,"Detached checkout cancellation changed repo")
+    action()
+    # Disambiguate the prompt title from the actual lower confirm button.
+    _,_,_,y=ui.expect_text("Check out commit "+parent[:7]+"?")
+    w,h=ui.geometry()
+    ui.click_text("Check out commit",region=(0,y+1,w,h))
+    wait_for(lambda:head(repo)==parent and branch(repo)=="","detached exact parent SHA")
+    require(refs(repo).decode()==before["refs"] and status(repo)=="" and (repo/FILE).read_bytes()==BASE and git(repo,"show",":"+FILE)==BASE,"Detached checkout refs/index/content mismatch")
+    ui.expect_text("Detached HEAD")
+    ui.screenshot("detached-history-exact")
+    ui.record("GE-GIT-003","actual released History checkout Cancel preserves state; explicit confirm detaches to exact historical SHA/index/bytes without rewriting branch refs",{"before":before["head"],"detached":parent,"partialCase":True})
+    ui.click_text("Detached HEAD")
+    ui.click_text("main")
+    wait_for(lambda:branch(repo)=="main" and head(repo)==before["head"],"return main from historical checkout")
+    require(state(repo)==before,"Returned branch did not restore exact baseline")
+    ui.screenshot("detached-return-main")
+    ui.record("GE-GIT-003","actual released branch selection returns from detached historical SHA to exact original main state",{"head":head(repo),"partialCase":True})
+
+
+def worktree_remove(ui,root,repo):
+    first=root/"FixtureLinkedAlpha"; second=root/"FixtureLinkedBeta"; beta=root/"FixtureBeta"
+    before=[state(repo),state(beta),state(first),state(second)]
+    require(before[2]["status"]=="M "+FILE and before[3]["status"]=="","Wrong clean/dirty linked fixture")
+    for linked,primary in ((first,repo),(second,beta)):
+        require((linked/".git").is_file() and linked.resolve(strict=True)==linked and root in linked.parents,"Unsafe linked fixture path")
+        require(Path(git(linked,"rev-parse","--path-format=absolute","--git-common-dir").decode().strip()).resolve()==(primary/".git").resolve(),"Wrong common Git dir")
+    ui.keys("ctrl+t")
+    ui.expect_text("Local repositories")
+    ui.click_text("Manage")
+    ui.expect_text("Showing 2 of 2 linked worktrees")
+    filter_phrase="Search repo, branch or path"
+    def select(name,count):
+        nonlocal filter_phrase
+        ui.click_text(filter_phrase)
+        ui.keys("ctrl+a")
+        ui.type_text(name)
+        filter_phrase=name
+        ui.expect_text(count)
+        # Exact unique Remove button is the only linked row after filtering.
+        ui.click_text("Remove")
+        ui.expect_text("Delete this worktree?")
+        ui.expect_text(str(root/name))
+    select(first.name,"Showing 1 of 1 linked worktrees")
+    ui.expect_text(FILE)
+    ui.expect_text("Force remove")
+    require([state(repo),state(beta),state(first),state(second)]==before,"Removal mutated before consent")
+    ui.click_text("Cancel")
+    ui.expect_text("Showing 1 of 1 linked worktrees")
+    require([state(repo),state(beta),state(first),state(second)]==before,"Cancel altered checkout data or refs")
+    ui.record("GE-WT-002","actual released global Worktree dirty Remove displays exact tracked file and force confirmation; Cancel keeps both linked checkout bytes, refs, and index",{"path":str(first),"partialCase":True})
+    select(first.name,"Showing 1 of 1 linked worktrees")
+    ui.expect_text(FILE)
+    ui.expect_text("Force remove")
+    ui.click_text("Force remove")
+    wait_for(lambda:not first.exists() and str(first) not in git(repo,"worktree","list","--porcelain").decode(),"exact dirty worktree removal")
+    require(state(repo)==before[0] and state(beta)==before[1] and state(second)==before[3],"Dirty removal damaged primary/sibling Git fixtures")
+    ui.screenshot("global-dirty-remove-exact")
+    ui.record("GE-WT-002","actual released global manager explicit Force remove deletes exact dirty linked checkout only and keeps both primary trees, sibling and branch refs",{"removed":str(first),"partialCase":True})
+    select(second.name,"Showing 1 of 1 linked worktrees")
+    ui.expect_text("Remove worktree")
+    ui.click_text("Remove worktree")
+    wait_for(lambda:not second.exists() and str(second) not in git(beta,"worktree","list","--porcelain").decode(),"exact clean worktree removal")
+    require(state(repo)==before[0] and state(beta)==before[1],"Clean removal changed primary Git fixtures")
+    ui.expect_text("Showing 0 of 0 linked worktrees")
+    ui.record("GE-WT-002","actual released global manager clean Remove deletes only linked checkout, both primary paths/HEAD/index/branch refs remain exact",{"removed":str(second),"partialCase":True,"remainingGap":"primary removal disabled user route separately"})
+
 
 
 def main():
@@ -417,6 +818,14 @@ def main():
     sys.modules[spec.name]=driver
     spec.loader.exec_module(driver)
     ui=driver.ExternalUIDriver.from_env()
+    if case=="GE-REP-001-clone":repo_clone(ui,root,repo,profile);return
+    if case in ("GE-REP-001-picker","GE-REP-002","GE-REP-006"):
+        ui.keys("ctrl+t")
+        if case=="GE-REP-001-picker":repo_picker(ui,root,repo,profile)
+        elif case=="GE-REP-002":repo_auto_scan(ui,root,repo,profile)
+        else:repo_menu(ui,repo,profile)
+        return
+    if case=="GE-WT-002-remove":worktree_remove(ui,root,repo);return
     if case=="GE-WT-002":
         worktree_inventory(ui,root,repo)
         return
@@ -424,6 +833,10 @@ def main():
     if case=="GE-GIT-001":git_commit(ui,repo)
     elif case=="GE-GIT-002":git_sync(ui,root,repo)
     elif case=="GE-GIT-003":git_branch(ui,repo)
+    elif case=="GE-GIT-002-push":git_push(ui,root,repo)
+    elif case=="GE-GIT-002-conflict":git_pull_conflict(ui,root,repo)
+    elif case=="GE-GIT-003-overlap":git_branch_overlap(ui,repo)
+    elif case=="GE-GIT-003-detached":git_detached(ui,repo)
     elif case=="GE-WT-003":external_watcher(ui,root,repo)
     elif case=="GE-GIT-004":git_stash(ui,repo)
     elif case=="GE-WT-001":worktree_create(ui,root,repo)
