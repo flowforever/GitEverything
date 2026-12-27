@@ -133,12 +133,19 @@ test("guard refuses remote, unexpected env override, symlink and foreign root", 
       assert.throws(f.guard);
     }
   }));
-test("real WebDriver context gesture payload is exact viewport right mouse down/up only", () => {
-  assert.deepEqual(desktopRightClick({ x: 12, y: 7 }).actions[0].actions, [
-    { type: "pointerMove", origin: "viewport", duration: 0, x: 12, y: 7 },
+test("real WebDriver context gesture uses exact element origin and right mouse down/up only", () => {
+  assert.deepEqual(desktopRightClick("fixture-element").actions[0].actions, [
+    {
+      type: "pointerMove",
+      origin: { "element-6066-11e4-a52e-4f735466cecf": "fixture-element" },
+      duration: 0,
+      x: 0,
+      y: 0,
+    },
     { type: "pointerDown", button: 2 },
     { type: "pointerUp", button: 2 },
   ]);
-  assert.throws(() => desktopRightClick({ x: -1, y: 2 }));
-  assert.throws(() => desktopRightClick({ x: 1.5, y: 0 }));
+  assert.throws(() => desktopRightClick(""));
+  assert.throws(() => desktopRightClick({ x: 1, y: 2 }));
+  assert.throws(() => desktopRightClick("x".repeat(1025)));
 });

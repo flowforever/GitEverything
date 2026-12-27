@@ -17,6 +17,7 @@ import {
 import { verifyBranchStashJourney } from "./branch-stash-journey.mjs";
 import { verifyLocalCompareJourney } from "./compare-journey.mjs";
 import { verifyFollowJourney } from "./follow-journey.mjs";
+import { verifyRepoExactDiffJourney } from "./exact-diff-journey.mjs";
 import { verifyGitHistoryJourney } from "./history-journey.mjs";
 import { verifySyncJourney } from "./sync-journey.mjs";
 import { verifyWorktreeCreateJourney } from "./worktree-create-journey.mjs";
@@ -828,6 +829,13 @@ try {
   }
   await verifyFollowJourney({ fixture, send, evaluate, until, evidence });
   await verifyGitHistoryJourney({ fixture, send, evaluate, until, evidence });
+  await verifyRepoExactDiffJourney({
+    fixture,
+    send,
+    evaluate,
+    until,
+    evidence,
+  });
   await verifyLocalCompareJourney({ fixture, send, evaluate, until, evidence });
   await verifySyncJourney({ fixture, send, evaluate, until, evidence });
   await verifyBranchStashJourney({ fixture, send, evaluate, until, evidence });

@@ -371,6 +371,30 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "restores the global mode when reopening, without reading every offscreen file"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "bounds active Full file and reads among 112 files with 1800 real source lines"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "bounds active Full file and reads among 112 files with 6000 real source lines"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "recovers a late patch beyond the aggregate cap without loading other files"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "applies shared mode through continuous scroll and lazy remount"
+        },
+        {
+          "path": "src/test/pr-full-file-loading.test.tsx",
+          "title": "opens either pinned source for a +1/-1 patch over the full comparison row budget"
+        },
+        {
+          "path": "src/test/pr-files-tree.test.tsx",
+          "title": "bounds mounted rows for a large tree and focuses an unmounted keyboard target"
         }
       ]
     },
@@ -1555,6 +1579,30 @@
         {
           "path": "src/test/conversation-code-highlighting.test.tsx",
           "title": "colors suggested changes and language-tagged Markdown fences"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "collapses the full-width description without hiding its toolbar or losing selection"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "copies exact Description Markdown including link and image when collapsed and expanded"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "opens a loaded large Conversation image by keyboard with dimensions and toggles fit and actual view"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "filters Conversation to discussions without losing comments and restores all activity with focus"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "puts a GitLab-style line thread and its diff above later events, and hides only system rows"
+        },
+        {
+          "path": "src/test/attachment-pr-feed-quote.test.tsx",
+          "title": "copies the specific posted GitLab Conversation comment, not the MR"
         }
       ]
     },
@@ -1615,6 +1663,74 @@
         {
           "path": "src/test/pr-full-file-view.test.tsx",
           "title": "does not guess a patch when comparison belongs to an older revision"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "verifies the null side and exact commits of a added file in normal Diff"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "verifies the null side and exact commits of a deleted file in normal Diff"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a added full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a deleted full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a modified full comparison"
+        },
+        {
+          "path": "src/test/diff-file-versions.test.tsx",
+          "title": "marks both authoritative revisions for a renamed full comparison"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "prepares the exact MR head before opening Full file and reuses its selected pair"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "navigates separate real change blocks inside one complete unified hunk"
+        },
+        {
+          "path": "src/test/pr-full-file-view.test.tsx",
+          "title": "navigates separate real change blocks inside one complete split hunk"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Repo index/worktree with exact path counts hunk rows and revision reads"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints added Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints deleted Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints modified Commit Detail with exact parent and commit path counts hunk rows"
+        },
+        {
+          "path": "src/test/repo-commit-diff-exact.test.tsx",
+          "title": "paints renamed Commit Detail with exact parent and commit path counts hunk rows"
         }
       ]
     },
@@ -2619,6 +2735,38 @@
         {
           "path": "src/test/detached-review-navigation.test.ts",
           "title": "refuses a wrong document or expired request without acknowledging it"
+        },
+        {
+          "path": "src/test/mr-section-context-contract.test.tsx",
+          "title": "routes exact earlier commit while retaining selected MR file and head search across Review and Changes"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "starts with page search and switches scope without losing the query"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps minimized terms across Review sections and clears them when accepting a new head"
+        },
+        {
+          "path": "src/test/pr-diff-search.test.tsx",
+          "title": "uses the MR shortcut and searches removed, added and context lines across files"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "transfers only the chosen review's draft, file, scroll, and selected chat"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "docks the exact selected MR revision and file with its draft and native session"
+        },
+        {
+          "path": "src/test/review-window-handoff.test.ts",
+          "title": "closing the detached MR returns its private draft and selected session without moving the active sibling"
+        },
+        {
+          "path": "src/test/detached-window-chrome.test.tsx",
+          "title": "places the real document controls in the only toolbar and keeps the dock action accessible"
         }
       ]
     },
@@ -2879,6 +3027,38 @@
         {
           "path": "src/test/automation-run-now-local-head.test.ts",
           "title": "reports a failed tips read as the run's own failure, not an unresolved head"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "names exact local target and enabled review action in confirmation, Cancel never rechecks or starts it"
+        },
+        {
+          "path": "src/test/automation-run-now-local-head.test.ts",
+          "title": "revalidates the exact confirmed local PR before execution and refuses a deleted target"
+        },
+        {
+          "path": "src/test/tools-script-contract.test.tsx",
+          "title": "scopes task registration, confirms first file run, retains defaults, and sends exact argv only to synthetic PTY"
+        },
+        {
+          "path": "src/test/tools-script-contract.test.tsx",
+          "title": "opens terminal only on explicit exact checkout call without interpolating a command"
+        },
+        {
+          "path": "src/test/tools-research-contract.test.tsx",
+          "title": "starts Research only on explicit submit in read-only repo scope and saves the cited report only on request"
+        },
+        {
+          "path": "src/test/tools-research-contract.test.tsx",
+          "title": "preserves failed research partial without a report, and cancels only the exact active research session"
+        },
+        {
+          "path": "src/test/ai-automation-refusal.test.ts",
+          "title": "fails a refused run and delivers or persists nothing"
+        },
+        {
+          "path": "src/test/ai-automation-refusal.test.ts",
+          "title": "delivers a normal stop"
         }
       ]
     },
@@ -3021,6 +3201,14 @@
       "coverage": "partial-subchecks",
       "assertions": [
         {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "keeps exception and console capture off when replay is enabled"
+        },
+        {
+          "path": "src/test/analytics-privacy.test.tsx",
+          "title": "shows errors and recovers locally without reporting them"
+        },
+        {
           "path": "src/test/diagnostics-section.test.tsx",
           "title": "generates the last two hours locally and copies or saves exactly the preview"
         },
@@ -3030,11 +3218,31 @@
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
-          "title": "records bounded aggregate image loading stages without attachment URLs"
+          "title": "rejects expired and future diagnostic ranges without reading sharing or retaining a prior preview"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "diagnostic backend failure stays private and retry shares only explicit exact preview with save cancellation"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "does not record in browser mode and exposes only a fixed event code on desktop"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted navigation stages and bounded counters"
         },
         {
           "path": "src/test/diagnostics-section.test.tsx",
           "title": "omits non-finite metrics, bounds numeric values, and refuses unrecognized codes"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records bounded aggregate image loading stages without attachment URLs"
+        },
+        {
+          "path": "src/test/diagnostics-section.test.tsx",
+          "title": "records only allowlisted Markdown preview outcomes"
         }
       ]
     },
@@ -3065,12 +3273,92 @@
       "coverage": "partial-subchecks",
       "assertions": [
         {
-          "path": "src/test/review-workbench.test.ts",
-          "title": "reads only explicit structured headings, never code-fenced examples or path escapes"
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "ends a refused review in error with no text and nothing saved"
         },
         {
-          "path": "src/test/review-workbench.test.ts",
-          "title": "requires all exact GitLab refs, exact same comparison, and allowed path"
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "keeps failed streamed evidence as private partial and never marks the newer revision reviewed"
+        },
+        {
+          "path": "src/test/ai-review-store-refusal.test.ts",
+          "title": "cancels the exact pinned CLI run, releases it and rejects late events from overwriting a successor"
+        },
+        {
+          "path": "src/test/mr-chat-file-links.test.tsx",
+          "title": "does not make a sanitized scheme link executable"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "requires explicit source identity and rejects malformed names"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"other/sub/source\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"path\":\"group/sub/target\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"authority\":\"git.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"host\":\"evil.example.test\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects exact branch in a different source identity: {\"provider\":\"github\"}"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not guess amongst distinct matching worktrees"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "does not display stale status after a branch switch, deletion or replacement"
+        },
+        {
+          "path": "src/test/mr-local-worktree.test.ts",
+          "title": "rejects a local branch with a conflicting tracking route"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "refuses duplicate, closed, and failed links without a write"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "rechecks changed state at confirmation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "explicit clipboard Watch requires the same verified account and nonparticipation"
+        },
+        {
+          "path": "src/test/mywork-watch-dialog.test.tsx",
+          "title": "qualifies only exact open/merged verified nonparticipant GitLab identity"
+        },
+        {
+          "path": "src/test/pr-conversation-description.test.tsx",
+          "title": "keeps untrusted MR description script form event and unsafe authorities inert without opening or dispatching actions"
+        },
+        {
+          "path": "src/test/repo-identity-unmemoized.test.ts",
+          "title": "answers from git and never touches the memo"
+        },
+        {
+          "path": "src/test/repo-identity-unmemoized.test.ts",
+          "title": "rejects as the resolver does"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "gives same-sanitized paths distinct description ids"
+        },
+        {
+          "path": "src/test/review-definition.test.ts",
+          "title": "does not reuse text or line positions from a different commit"
         },
         {
           "path": "src/test/review-definition.test.ts",
@@ -3081,8 +3369,20 @@
           "title": "does not pick an arbitrary duplicate package"
         },
         {
-          "path": "src/test/repo-identity-unmemoized.test.ts",
-          "title": "answers from git and never touches the memo"
+          "path": "src/test/review-workbench.test.ts",
+          "title": "reads only explicit structured headings, never code-fenced examples or path escapes"
+        },
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "validates actual side and hunk ranges, not a nearby guessed line"
+        },
+        {
+          "path": "src/test/review-workbench.test.ts",
+          "title": "requires all exact GitLab refs, exact same comparison, and allowed path"
+        },
+        {
+          "path": "src/test/repo-list-reopen-rows.test.tsx",
+          "title": "renders hostile repo aliases and names only as text and opens only their exact explicit checkout"
         }
       ]
     },

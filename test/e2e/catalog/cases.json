@@ -175,7 +175,8 @@
         "src/test/work-document-tabs.test.tsx",
         "src/test/repository-document-tabs.test.tsx",
         "src/test/close-review-tab-hotkey.test.tsx",
-        "test/e2e/global-workspace-browser/check.mjs"
+        "test/e2e/global-workspace-browser/check.mjs",
+        "test/e2e/profile-startup-browser/workspace-tab-journey.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1876,7 +1877,9 @@
         "test/modal-layout-browser/check.mjs",
         "src/test/conversation-code-highlighting.test.tsx",
         "src/test/attachment-pr-view.test.tsx",
-        "test/apple-review-browser/mr-metadata/check.mjs"
+        "test/apple-review-browser/mr-metadata/check.mjs",
+        "src/test/pr-conversation-description.test.tsx",
+        "src/test/attachment-pr-feed-quote.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -1914,7 +1917,12 @@
         "test/apple-review-browser/check.mjs",
         "src/test/detached-review-navigation.test.ts",
         "src/test/review-workbench.test.ts",
-        "test/apple-review-browser/mr-sections/check.mjs"
+        "test/apple-review-browser/mr-sections/check.mjs",
+        "src/test/attachment-pr-view.test.tsx",
+        "src/test/detached-window-chrome.test.tsx",
+        "src/test/mr-section-context-contract.test.tsx",
+        "src/test/pr-diff-search.test.tsx",
+        "src/test/review-window-handoff.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2034,7 +2042,9 @@
         "src/test/diff-file-versions.test.tsx",
         "src/test/diff-stat-binary-labels.test.tsx",
         "src/test/pr-full-file-view.test.tsx",
-        "test/apple-review-browser/diff-media/check.mjs"
+        "test/apple-review-browser/diff-media/check.mjs",
+        "src/test/repo-commit-diff-exact.test.tsx",
+        "test/apple-repo-browser/exact-diff-journey.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2618,7 +2628,10 @@
       "candidate_evidence": [
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/pr-continuous-files.test.tsx",
-        "src/test/pr-full-file-view.test.tsx"
+        "src/test/pr-full-file-view.test.tsx",
+        "src/test/pr-full-file-loading.test.tsx",
+        "src/test/pr-files-tree.test.tsx",
+        "test/apple-review-browser/diff-media/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3261,6 +3274,9 @@
       "candidate_evidence": [
         "src/test/automation-delivery-outcome.test.ts",
         "src/test/automation-run-now-local-head.test.ts",
+        "src/test/tools-script-contract.test.tsx",
+        "src/test/tools-research-contract.test.tsx",
+        "src/test/ai-automation-refusal.test.ts",
         "test/apple-repo-browser/tools-integrations-journey-check.mjs"
       ],
       "verified_results": [],
@@ -3844,11 +3860,25 @@
       "scope": "existing-product",
       "status": "candidate-mapped",
       "candidate_evidence": [
+        "src-tauri/src/browser_integration.rs",
+        "src-tauri/src/forge/gitlab_work.rs",
+        "src-tauri/src/git/blob_sizes.rs",
+        "src-tauri/src/git/diff.rs",
+        "src-tauri/src/git/ops.rs",
+        "src-tauri/src/github/pr.rs",
+        "src-tauri/src/mcp_server/read_git.rs",
+        "src-tauri/src/mcp_server/write_git.rs",
         "src/test/agent-session-permissions.test.ts",
         "src/test/ai-review-refusal.test.ts",
+        "src/test/ai-review-store-refusal.test.ts",
+        "src/test/mr-chat-file-links.test.tsx",
+        "src/test/mr-local-worktree.test.ts",
+        "src/test/mywork-watch-dialog.test.tsx",
+        "src/test/pr-conversation-description.test.tsx",
         "src/test/repo-identity-unmemoized.test.ts",
-        "src/test/review-workbench.test.ts",
-        "src/test/review-definition.test.ts"
+        "src/test/repo-list-reopen-rows.test.tsx",
+        "src/test/review-definition.test.ts",
+        "src/test/review-workbench.test.ts"
       ],
       "verified_results": [],
       "gaps": [

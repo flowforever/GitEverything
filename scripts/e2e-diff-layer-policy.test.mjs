@@ -35,6 +35,8 @@ const report = (id) => {
 
 test("reviewed complete Diff contract layers require exact fixed policies", () => {
   assert.deepEqual(Object.keys(DIFF_LAYER_CONTRACT_POLICIES), [
+    "GE-DIF-001",
+    "GE-DIF-015",
     "GE-DIF-006",
     "GE-DIF-005",
     "GE-DIF-010",
@@ -45,6 +47,8 @@ test("reviewed complete Diff contract layers require exact fixed policies", () =
     "GE-DIF-013",
   ]);
   for (const [id, count] of [
+    ["GE-DIF-001", 21],
+    ["GE-DIF-015", 8],
     ["GE-DIF-006", 16],
     ["GE-DIF-005", 11],
     ["GE-DIF-010", 18],
@@ -59,7 +63,7 @@ test("reviewed complete Diff contract layers require exact fixed policies", () =
     assert.equal(new Set(exact.map((a) => JSON.stringify(a))).size, count);
     verifyDiffLayerContractCase(report(id), "linux", id);
     assert.throws(() =>
-      verifyDiffLayerContractCase(report(id), "linux", "GE-DIF-015"),
+      verifyDiffLayerContractCase(report(id), "linux", "GE-DIF-999"),
     );
     assert.throws(() => verifyDiffLayerContractCase(report(id), "macos", id));
   }

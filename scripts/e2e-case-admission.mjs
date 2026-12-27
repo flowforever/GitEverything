@@ -58,6 +58,8 @@ import {wt001ContractPolicy, verifyWt001ContractCase} from "./e2e-wt-001-contrac
 
 import {isWindowsShellPackagedCase, verifyWindowsShellPackagedReport, verifyWindowsShellProducerBytes} from "./e2e-native-package-policy.mjs";
 
+import {nat007ContractPolicy, verifyNat007ContractCase, NAT007_BACKEND_NAMES} from "./e2e-nat-contract-policy.mjs";
+import {sec001ContractPolicy, verifySec001ContractCase, SEC001_BACKEND_NAMES} from "./e2e-sec-contract-policy.mjs";
 import { NAT_RENDERER_POLICIES, verifyNatRendererCase } from "./e2e-nat-renderer-policy.mjs";
 
 import {
@@ -689,11 +691,29 @@ export function verifyContractWatchedMrCase(report, platform) {
 // precisely the same source and workflow, never just a pass flag.
 export function verifyWatchedMrBackendProof(envelope) {
   const caseId = envelope.caseId ?? "GE-MY-005";
-  assert.ok(["GE-MY-005", "GE-MY-006", "GE-INT-002"].includes(caseId));
+  assert.ok(["GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-INT-003"].includes(caseId));
   const backendNames =
     caseId === "GE-MY-005"
       ? watchedMrBackend
-      : caseId === "GE-INT-002" ? [
+      : caseId === "GE-NAT-007" ? NAT007_BACKEND_NAMES : caseId === "GE-SEC-001" ? SEC001_BACKEND_NAMES : caseId === "GE-INT-003" ? [
+  "pty::tests::resolve_script_relative_path_joins_cwd",
+  "pty::tests::resolve_script_absolute_path_ignores_cwd",
+  "pty::tests::resolve_script_command_reports_existing_and_missing_file",
+  "pty::tests::task_interp_maps_every_key_the_frontend_offers",
+  "pty::tests::task_interp_rejects_unknown_keys",
+  "pty::tests::deno_prepends_run_then_the_file",
+  "pty::tests::powershell_runs_the_script_file_not_a_command_string",
+  "pty::tests::interpreters_pass_the_file_as_a_discrete_arg",
+  "research::tests::slug_neutralizes_path_traversal",
+  "research::tests::slug_rejects_all_unsafe",
+  "research::tests::subdir_defaults_and_accepts_nested_relative",
+  "research::tests::subdir_rejects_escape_and_absolute",
+  "agent::tests::claude_read_only_web_adds_web_tools_but_no_write_tools",
+  "agent::tests::codex_initial_turn_preserves_its_sandbox_and_stdin",
+  "agent::tests::opencode_permission_pins_deny_the_write_surface",
+  "agent::tests::opencode_session_env_pins_read_only_sessions",
+  "agent::tests::copilot_explicit_permissions_keep_denies_or_select_native_all_paths",
+] : caseId === "GE-INT-002" ? [
   "browser_integration::tests::manifest_public_key_matches_allowlisted_origin",
   "browser_integration::tests::frame_bounds_and_strict_schema",
   "browser_integration::tests::defaults_enable_configured_hosts_only_and_preserve_disable_choices",
@@ -716,6 +736,7 @@ export function verifyWatchedMrBackendProof(envelope) {
       positive(b.artifactId),
   );
   assert.equal(b.runId, envelope.runId);
+  if(["GE-NAT-007","GE-SEC-001","GE-INT-003"].includes(caseId)){assert.equal(envelope.level,"contract");assert.equal(envelope.platform,"linux");assert.equal(b.attempt,envelope.attempt);}
   assert.notEqual(b.jobId, envelope.jobId);
   assert.notEqual(b.artifactId, envelope.artifactId);
   assert.equal(b.jobConclusion, "success");
@@ -862,6 +883,8 @@ export function verifyCaseAdmission(c, result, baseline, root) {
     result.platform === "linux" &&
     result.level === "contract" &&
     Object.hasOwn(GIT_LAYER_CONTRACT_POLICIES, c.id);
+  const natContract=nat007ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
+  const secContract=sec001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const natRenderer = result.platform==="linux" && result.level==="renderer-e2e" && Object.hasOwn(NAT_RENDERER_POLICIES,c.id);
   const git003Contract = git003ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
   const wt001Contract = wt001ContractPolicy({caseId:c.id,level:result.level,platform:result.platform})!==null;
@@ -973,6 +996,8 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       windowsShellPackaged ||
       nativeGit ||
       natRenderer ||
+      natContract ||
+      secContract ||
       nativeWorktree ||
       rendererMarkdown ||
       contractMarkdown ||
@@ -1010,7 +1035,7 @@ export function verifyCaseAdmission(c, result, baseline, root) {
       ? /^docs\/quality\/baseline\/evidence\/GE-NAT-001\/packaged-windows-\d+\.json$/
       : nativeGit
       ? /^docs\/quality\/baseline\/evidence\/GE-GIT-001\/native-(linux|windows|macos)-\d+\.json$/
-      : /^docs\/quality\/baseline\/evidence\/(GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
+      : /^docs\/quality\/baseline\/evidence\/(GE-SEC-001|GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)\/(renderer-e2e|contract)-linux-\d+\.json$/,
   );
   const envelope = JSON.parse(
     readFileSync(path.join(root, result.evidence_file), "utf8"),
@@ -1111,12 +1136,14 @@ export function verifyCaseAdmission(c, result, baseline, root) {
   else if (aiIntegrationRenderer) verifyAiIntegrationRendererCase(report, result.platform, c.id);
   else if (aiIntegrationContract) {
     verifyAiIntegrationContractCase(report, result.platform, c.id);
-    if(c.id === "GE-INT-002") verifyWatchedMrBackendProof(envelope);
+    if(["GE-INT-002", "GE-INT-003"].includes(c.id)) verifyWatchedMrBackendProof(envelope);
   }
   else if (gitLayerRenderer) verifyGitLayerRendererCase(report, result.platform, c.id);
   else if (gitLayerContract) verifyGitLayerContractCase(report, result.platform, c.id);
   else if (git003Contract) verifyGit003ContractCase(report,result.platform,c.id);
   else if (wt001Contract) verifyWt001ContractCase(report,result.platform,c.id);
+  else if (natContract) {verifyNat007ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
+  else if (secContract) {verifySec001ContractCase(report,result.platform,c.id);verifyWatchedMrBackendProof(envelope);}
   else if (natRenderer) verifyNatRendererCase(report,result.platform,c.id);
   else if (nativeWorktree) verifyNativeWorktreeAdmission(envelope, report, root);
   else if (nativeGit) verifyNativeGitCase(report, result.platform);

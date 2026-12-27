@@ -19,13 +19,9 @@ import { testNativeWorktree } from "./e2e-native-worktree.mjs";
 
 const enabled = ' and not(@disabled) and not(@aria-disabled="true")';
 const dialogue = '[data-slot="dialog-content"][data-open]';
-export function desktopRightClick(point) {
-  assert.ok(
-    Number.isInteger(point.x) &&
-      point.x >= 0 &&
-      Number.isInteger(point.y) &&
-      point.y >= 0,
-  );
+export function desktopRightClick(elementId) {
+  assert.equal(typeof elementId, "string");
+  assert.ok(elementId.length > 0 && elementId.length <= 1024);
   return {
     actions: [
       {
@@ -35,10 +31,10 @@ export function desktopRightClick(point) {
         actions: [
           {
             type: "pointerMove",
-            origin: "viewport",
+            origin: { "element-6066-11e4-a52e-4f735466cecf": elementId },
             duration: 0,
-            x: point.x,
-            y: point.y,
+            x: 0,
+            y: 0,
           },
           { type: "pointerDown", button: 2 },
           { type: "pointerUp", button: 2 },
@@ -123,17 +119,39 @@ async function harness(args, label) {
       return hit;
     }, "exact visible native right-click target");
     assert.equal(await active(), true);
+    assert.equal(await dom("return document.hasFocus()"), true);
     f.guard();
+    // Use the exact WebDriver element-origin path proven by the hosted Linux
+    // History/Changes journey. Both eleventh desktop reports timed out on
+    // viewport-origin /actions, so don't synthesize a DOM event or assert a
+    // product failure from transport. If this path also cannot deliver a
+    // trusted event, preserve the diagnostic and fail the native case.
+    const element = await api("POST", "/element", {
+      using: "css selector",
+      value: selector,
+    });
+    const elementId = element?.["element-6066-11e4-a52e-4f735466cecf"];
+    assert.ok(elementId, "Exact native context target element missing");
     // Passive evidence listener only: no synthetic dispatch, focus, selection,
     // or internal app state writes. A driver that cannot deliver a trusted
     // native contextmenu to the exact row is an explicit hosted blocker.
     const nonce = String(Date.now()) + ":" + selector;
     const installed = await dom(
-      `const key=${JSON.stringify(nonce)},selector=${JSON.stringify(selector)};if(window.__geDesktopGitContextProof)return false;const rows=[...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length>0);if(rows.length!==1)return false;const target=rows[0];const evidence={key,event:null};const listener=e=>{evidence.event={trusted:e.isTrusted,button:e.button,onExactRow:e.composedPath().includes(target),selector};};window.__geDesktopGitContextProof={evidence,listener};document.addEventListener("contextmenu",listener,{capture:true,once:true,passive:true});return true`,
+      `const key=${JSON.stringify(nonce)},selector=${JSON.stringify(selector)};if(window.__geDesktopGitContextProof)return false;const rows=[...document.querySelectorAll(selector)].filter(n=>n.getClientRects().length>0);if(rows.length!==1)return false;const target=rows[0];const evidence={key,event:null,inputs:[]};const listener=e=>{const data={type:e.type,trusted:e.isTrusted,button:e.button,onExactRow:e.composedPath().includes(target),selector,x:e.clientX,y:e.clientY};if(evidence.inputs.length<30)evidence.inputs.push(data);if(e.type==="contextmenu")evidence.event=data;};window.__geDesktopGitContextProof={evidence,listener};for(const type of ["pointerdown","pointerup","mousedown","mouseup","contextmenu"])document.addEventListener(type,listener,{capture:true,passive:true});return true`,
     );
     assert.equal(installed, true);
     try {
-      await api("POST", "/actions", desktopRightClick(point));
+      // No arbitrary coordinates, no OS activation; check the same exact
+      // visible row remains under its center and the focused fixture is active.
+      assert.equal(await active(), true);
+      assert.equal(
+        await dom(
+          `const node=document.querySelector(${JSON.stringify(selector)});return document.hasFocus()&&!!node&&node.contains(document.elementFromPoint(${point.x},${point.y}));`,
+        ),
+        true,
+      );
+      f.guard();
+      await api("POST", "/actions", desktopRightClick(elementId));
       await api("DELETE", "/actions");
       const proof = await until(
         () =>
@@ -148,8 +166,16 @@ async function harness(args, label) {
       assert.equal(proof.button, 2);
       assert.equal(proof.selector, selector);
     } finally {
-      await dom(
-        `const p=window.__geDesktopGitContextProof;if(p?.evidence?.key===${JSON.stringify(nonce)}){document.removeEventListener("contextmenu",p.listener,true);delete window.__geDesktopGitContextProof;}return true`,
+      const observation = await dom(
+        `const p=window.__geDesktopGitContextProof;if(p?.evidence?.key===${JSON.stringify(nonce)}){for(const type of ["pointerdown","pointerup","mousedown","mouseup","contextmenu"])document.removeEventListener(type,p.listener,true);delete window.__geDesktopGitContextProof;return p.evidence;}return null`,
+      );
+      writeFileSync(
+        path.join(out, "native-desktop-context-" + Date.now() + ".json"),
+        JSON.stringify(
+          { selector, point, origin: "exact-element", observation },
+          null,
+          2,
+        ) + "\n",
       );
     }
   };
@@ -195,7 +221,27 @@ export async function testNativeDesktopHistoryGap(args) {
   const row = "[data-hash=" + JSON.stringify(p.oldHead) + "]",
     title = "Check out commit " + p.oldHead.slice(0, 7) + "?";
   const ask = async () => {
-    await right(row);
+    if (["win32", "darwin"].includes(process.platform)) {
+      // Eleventh hosted Windows WebView2 returned from W3C /actions
+      // without delivering a trusted contextmenu (raw artifact 17958936263).
+      // Use the existing History -> exact Commit Detail -> Commit actions
+      // user route instead. This does not assert Windows right-click support.
+      // Both routes use the same checkoutCommitConfirm and exact hash mutation.
+      await exact("css selector", row);
+      await until(
+        () =>
+          dom(
+            `const selected=[...document.querySelectorAll(${JSON.stringify(row)})].filter(n=>n.getClientRects().length>0);const headers=[...document.querySelectorAll('header[data-repo-search-toolbar]')].filter(n=>n.getClientRects().length>0);return selected.length===1&&selected[0].classList.contains('bg-accent')&&headers.length===1&&[...headers[0].querySelectorAll('button[title="Copy full hash"]')].filter(n=>n.innerText.trim()===${JSON.stringify(p.oldHead.slice(0, 7))}).length===1&&[...headers[0].querySelectorAll('button[aria-label="Commit actions"]')].filter(n=>n.getClientRects().length>0&&!n.disabled).length===1;`,
+          ),
+        "exact History selection and visible Commit Detail hash/actions",
+      );
+      await exact(
+        "css selector",
+        'header[data-repo-search-toolbar] button[aria-label="Commit actions"]',
+      );
+    } else {
+      await right(row);
+    }
     await exact(
       "xpath",
       '//*[@role="menuitem" and normalize-space(.)="Checkout commit"]',
@@ -237,6 +283,9 @@ export async function testNativeDesktopHistoryGap(args) {
     before: p.main,
     after: detached,
     label: detachedLabel,
+    checkoutEntry: ["win32", "darwin"].includes(process.platform)
+      ? "history-commit-detail-actions"
+      : "history-row-contextmenu",
     cancelPreserved: true,
   });
   record(
@@ -245,6 +294,9 @@ export async function testNativeDesktopHistoryGap(args) {
     {
       main: p.main.head,
       detachedHead: p.oldHead,
+      checkoutEntry: ["win32", "darwin"].includes(process.platform)
+        ? "history-commit-detail-actions"
+        : "history-row-contextmenu",
       cancelPreserved: true,
       exactDetachedBytes: true,
       refsUnchanged: true,
@@ -547,6 +599,11 @@ export async function runDesktopGitSupplemental(scenario, args) {
     await testNativeWorktree(args);
     await testNativeBranch(args);
     await testNativeDesktopHistoryGap(args);
+  } else if (scenario === "desktop-worktree-cross-repo") {
+    const { testNativeDesktopCrossWorktree } = await import(
+      "./e2e-native-desktop-cross-worktree.mjs"
+    );
+    await testNativeDesktopCrossWorktree(args);
   } else if (scenario === "desktop-stash-complete") {
     // Existing real stash create/apply/pop/discard success first, then exact
     // multi-stash sibling/refusal and conflicted Discard in same native job.

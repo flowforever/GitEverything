@@ -596,6 +596,9 @@
     {"id": "GE-DIF-010", "check": "verified-mr-svg-text-image-switch-decodes-exact-both-sides", "suite": "diff-media", "variants": ["split/light"]},
     {"id": "GE-DIF-010", "check": "verified-mr-image-oversize-and-html-masquerade-refused-safe-old-side", "suite": "diff-media", "variants": ["split/light"]},
     {"id": "GE-DIF-001", "check": "added-deleted-full-file-absent-side-exact-base-head-provenance-persisted", "suite": "diff-media", "variants": ["split/light"]},
+    {"id": "GE-DIF-015", "check": "112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom", "suite": "diff-media", "variants": ["light/1440"]},
+    {"id": "GE-DIF-001", "check": "repo-added-deleted-modified-renamed-exact-index-worktree-lines-counts-hunk", "suite": "repo", "variants": ["vertical/light"]},
+    {"id": "GE-DIF-001", "check": "commit-added-deleted-modified-renamed-exact-parent-head-lines-counts-hunk", "suite": "repo", "variants": ["vertical/light"]},
     {"id": "GE-DIF-005", "check": "exact-unchanged-head-source-line-gutter-ancestor-only-no-blank-rows", "suite": "diff-media", "variants": ["split/light"]},
     {"id": "GE-DIF-010", "check": "invalid-utf8-nul-oversize-text-and-unknown-extension-safe-source-refusals", "suite": "diff-media", "variants": ["split/light"]},
     {"id": "GE-DIF-010", "check": "large-text-source-virtualized-readonly-exact-last-line", "suite": "diff-media", "variants": ["split/light"]},
@@ -603,6 +606,7 @@
     {"id": "GE-WT-001", "check": "real-create-retry-exact-base-path-and-open-linked-checkout", "suite": "repo", "variants": ["vertical/light", "compact/dark"]},
     {"id": "GE-MR-002", "check": "actual-known-author-distinct-roles-labels-pipeline-approval-exact-branch-mr-copy-wide-compact", "suite": "mr-metadata", "variants": ["light", "dark"]},
     {"id": "GE-MR-007", "check": "actual-description-code-link-markdown-copy-collapse-focus-discussion", "suite": "mr-metadata", "variants": ["light", "dark"]},
+    {"id": "GE-MR-007", "check": "actual-large-conversation-image-aspect-fit-100-percent-and-return", "suite": "review", "variants": ["vertical/light", "compact/dark", "horizontal/dark"]},
     {"id": "GE-MR-002", "check": "actual-unknown-checks-reviewers-approval-never-as-success-empty-or-not-approved", "suite": "mr-metadata", "variants": ["light", "dark"]},
     {"id": "GE-MR-002", "check": "actual-failed-pipeline-distinct-from-known-empty-no-success", "suite": "mr-metadata", "variants": ["light", "dark"]},
     {"id": "GE-AG-004", "check": "agent-list-and-turns-render-reported-cost-not-unknown-zero-distinct", "suite": "session-cost", "variants": ["light"]},
@@ -661,6 +665,7 @@
         "split/light"
       ]
     },
+    {"id": "GE-MR-008", "check": "actual-detached-review-boot-toolbar-and-dock-exact-context", "suite": "mr-sections", "variants": ["split/light"]},
     {
       "id": "GE-REP-001",
       "check": "real-picker-cancel-invalid-no-row-then-exact-open",
@@ -896,6 +901,18 @@
       "check": "review-file-tree-hover-escape-focus-pin-retained-panel",
       "suite": "review",
       "variants": ["vertical", "compact", "horizontal"]
+    },
+    {
+      "id": "GE-APP-010",
+      "check": "real-bilingual-online-manual-boundary-localized-topic-and-minimum-width",
+      "suite": "global-workspace",
+      "variants": ["zh-CN/en-900-to-640"]
+    },
+    {
+      "id": "GE-APP-004",
+      "check": "actual-app-workspace-tabs-open-restore-dedup-close-inactive-glass",
+      "suite": "profile-startup",
+      "variants": ["light/horizontal-compact-vertical"]
     }
   ]
 }

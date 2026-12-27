@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { getTransport } from "@/lib/transport";
 import { repo } from "../../apple-repo-browser/fixture-data";
+import { conversationReads } from "../../apple-review-browser/conversation-fixture-data";
 
 const backing = getTransport();
 const params = new URLSearchParams(location.search);
@@ -12,6 +13,25 @@ const installedVersion =
   params.get("installed-version") === "0.15.112" ? "0.15.112" : "0.15.111";
 const main = "/synthetic/orbit-ui";
 const shellDemo = profile === "shell-open";
+const tabDemo = profile === "workspace-tabs";
+const tabMrNumber = 142;
+const tabMrTitle = "Resolve workspace entry against source mapping";
+const tabMrReads = tabDemo
+  ? conversationReads({
+      host: "git.example.test",
+      repoFullName: "team/orbit-ui",
+      number: tabMrNumber,
+      source: "feat/1",
+      url: "https://git.example.test/team/orbit-ui/-/merge_requests/142",
+      headSha: "a".repeat(40),
+      files: [],
+      diff: "",
+    })
+  : null;
+if (tabMrReads) {
+  const d = tabMrReads.get("forge_pr_view") as { title: string };
+  tabMrReads.set("forge_pr_view", { ...d, title: tabMrTitle });
+}
 const shellCold = repo + "/src";
 const shellMain = main + "/src";
 const shellInvalid = "/synthetic/not-a-repository";
@@ -58,7 +78,7 @@ const disk: Record<string, Record<string, unknown>> = previous
           malformed: { path: "keep recovery bytes", at: "bad timestamp" },
         },
       }
-    : shellDemo
+    : shellDemo || tabDemo
       ? {
           "settings.json": {
             settings: { ...oldSettings, theme: "light", recentRepos: [] },
@@ -269,6 +289,23 @@ mockIPC(
     ) {
       trace(command, args, "forbidden-mutation");
       throw new Error("Forbidden Git mutation");
+    }
+    if (
+      tabMrReads &&
+      tabMrReads.has(command) &&
+      (command.startsWith("forge_pr_") ||
+        command === "forge_gl_mr_merge_state") &&
+      command !== "forge_pr_list" &&
+      command !== "forge_pr_list_page"
+    ) {
+      if (a.repoPath !== main && a.repoPath !== repo)
+        throw new Error("Wrong MR checkout");
+      if ("number" in a && a.number !== tabMrNumber)
+        throw new Error("Wrong MR number");
+      if ("prNumber" in a && a.prNumber !== tabMrNumber)
+        throw new Error("Wrong MR number");
+      trace(command, args, "exact-tab-mr-read");
+      return tabMrReads.get(command);
     }
     try {
       const payload = a?.repoPath === main ? { ...a, repoPath: repo } : a;

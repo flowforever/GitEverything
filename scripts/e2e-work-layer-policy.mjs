@@ -18,6 +18,26 @@ const myworkPagination = rows("GE-MY-002", "mywork", [
   "actual-late-page-discarded-on-status-change-and-return",
 ]);
 export const WORK_RENDERER_POLICIES = Object.freeze({
+  "GE-MR-007": [
+    ...rows(
+      "GE-MR-007",
+      "review",
+      ["actual-large-conversation-image-aspect-fit-100-percent-and-return"],
+      ["vertical/light", "compact/dark", "horizontal/dark"],
+    ),
+    ...rows("GE-MR-007", "mr-metadata", [
+      "actual-description-code-link-markdown-copy-collapse-focus-discussion",
+    ]),
+  ],
+  "GE-MR-008": rows(
+    "GE-MR-008",
+    "mr-sections",
+    [
+      "commit-exact-revision-review-changes-retains-selected-file-and-minimized-mr-search",
+      "actual-detached-review-boot-toolbar-and-dock-exact-context",
+    ],
+    ["split/light"],
+  ),
   "GE-MR-004": rows(
     "GE-MR-004",
     "mr-actions",
@@ -121,6 +141,90 @@ export const WORK_RENDERER_POLICIES = Object.freeze({
 });
 const titles = (path, names) => names.map((title) => [path, title]);
 export const WORK_CONTRACT_POLICIES = Object.freeze({
+  "GE-MR-007": [
+    [
+      "src/test/conversation-code-highlighting.test.tsx",
+      "colors anchored TSX excerpts without losing markers or escaping",
+    ],
+    [
+      "src/test/conversation-code-highlighting.test.tsx",
+      "leaves unknown file types as readable plain text",
+    ],
+    [
+      "src/test/conversation-code-highlighting.test.tsx",
+      "colors suggested changes and language-tagged Markdown fences",
+    ],
+    [
+      "src/test/pr-conversation-description.test.tsx",
+      "collapses the full-width description without hiding its toolbar or losing selection",
+    ],
+    [
+      "src/test/pr-conversation-description.test.tsx",
+      "copies exact Description Markdown including link and image when collapsed and expanded",
+    ],
+    [
+      "src/test/pr-conversation-description.test.tsx",
+      "opens a loaded large Conversation image by keyboard with dimensions and toggles fit and actual view",
+    ],
+    [
+      "src/test/attachment-pr-feed-quote.test.tsx",
+      "filters Conversation to discussions without losing comments and restores all activity with focus",
+    ],
+    [
+      "src/test/attachment-pr-feed-quote.test.tsx",
+      "puts a GitLab-style line thread and its diff above later events, and hides only system rows",
+    ],
+    [
+      "src/test/attachment-pr-feed-quote.test.tsx",
+      "copies the specific posted GitLab Conversation comment, not the MR",
+    ],
+  ],
+  "GE-MR-008": [
+    [
+      "src/test/detached-review-navigation.test.ts",
+      "focuses the registered owner and waits for its exact applied receipt",
+    ],
+    [
+      "src/test/detached-review-navigation.test.ts",
+      "applies both hints atomically to the focused detached Review without replacing its document",
+    ],
+    [
+      "src/test/detached-review-navigation.test.ts",
+      "refuses a wrong document or expired request without acknowledging it",
+    ],
+    [
+      "src/test/mr-section-context-contract.test.tsx",
+      "routes exact earlier commit while retaining selected MR file and head search across Review and Changes",
+    ],
+    [
+      "src/test/attachment-pr-view.test.tsx",
+      "starts with page search and switches scope without losing the query",
+    ],
+    [
+      "src/test/attachment-pr-view.test.tsx",
+      "keeps minimized terms across Review sections and clears them when accepting a new head",
+    ],
+    [
+      "src/test/pr-diff-search.test.tsx",
+      "uses the MR shortcut and searches removed, added and context lines across files",
+    ],
+    [
+      "src/test/review-window-handoff.test.ts",
+      "transfers only the chosen review's draft, file, scroll, and selected chat",
+    ],
+    [
+      "src/test/review-window-handoff.test.ts",
+      "docks the exact selected MR revision and file with its draft and native session",
+    ],
+    [
+      "src/test/review-window-handoff.test.ts",
+      "closing the detached MR returns its private draft and selected session without moving the active sibling",
+    ],
+    [
+      "src/test/detached-window-chrome.test.tsx",
+      "places the real document controls in the only toolbar and keeps the dock action accessible",
+    ],
+  ],
   "GE-MR-004": [
     [
       "src/test/local-pr-merge-strip.test.tsx",

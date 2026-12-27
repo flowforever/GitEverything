@@ -139,6 +139,32 @@ const cases = [
     patch: `diff --git a/vector.svg b/vector.svg\n--- a/vector.svg\n+++ b/vector.svg\n@@ -1 +1 @@\n-${oldSvg}\n+${newSvg}\n`,
   },
 ];
+// Separate large-collection journey: realistic large full text beneath the
+// hard comparison budget, and one file above it. No change to the regular
+// fixture (or to the paired PERF measurement harness).
+if (new URLSearchParams(location.search).has("large-collection")) {
+  for (let i = 0; i < 102; i++) {
+    const path = `mass/file-${String(i).padStart(3, "0")}.txt`;
+    const count = i === 80 ? 1800 : i === 81 ? 6000 : 64;
+    const lines = Array.from(
+      { length: count },
+      (_, line) => `line-${line + 1} file-${i} unchanged`,
+    );
+    const old = [...lines],
+      next = [...lines];
+    old[0] = `OLD file-${i} marker`;
+    next[0] = `NEW file-${i} marker`;
+    cases.push({
+      path,
+      oldPath: path,
+      before: old.join("\n") + "\n",
+      after: next.join("\n") + "\n",
+      additions: 1,
+      deletions: 1,
+      patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${old[0]}\n+${next[0]}\n`,
+    });
+  }
+}
 const sourceOnly: Record<string, string> = {
   "context/deep/exact.ts":
     "export const exact = 72;\n\nexport const tail = 91;",

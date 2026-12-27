@@ -354,6 +354,100 @@ try {
     "commit-exact-revision-review-changes-retains-selected-file-and-minimized-mr-search",
     "split/light",
   );
+  // Boot the actual detached renderer via the synthetic native receipt, not a
+  // state mutation or stand-in toolbar. The actual returned snapshot must
+  // retain the exact document, chosen file and original private draft.
+  await send("Page.navigate", { url: fixture + "?window=detached" });
+  await until(
+    () =>
+      evaluate(
+        'location.search==="?window=detached" && !!document.querySelector(".detached-window-chrome") && JSON.parse(document.documentElement.dataset.refreshTrace||"[]").some(c=>c.command==="review_window_ready")',
+      ),
+    "actual detached review ready",
+    30000,
+  );
+  await checkDiff("modified.ts", head, "export const updated = 20;");
+  assert.ok(
+    await evaluate(
+      'document.querySelector(".detached-window-chrome [data-review-section=files]")?.getAttribute("aria-pressed")==="true"',
+    ),
+  );
+  await section("conversation");
+  await until(
+    () =>
+      evaluate(
+        `document.querySelector(".review-conversation-content") && document.querySelector('textarea[aria-label="Leave a comment"]')?.value==="Exact detached private draft"`,
+      ),
+    "hydrated exact private draft",
+  );
+  await section("commits");
+  await until(
+    () =>
+      evaluate(
+        'document.querySelector(".detached-window-chrome [data-review-section=commits]")?.getAttribute("aria-pressed")==="true"',
+      ),
+    "actual detached Commits toolbar",
+  );
+  await until(
+    () =>
+      evaluate(
+        'document.querySelector(".ge-commit-header h2")?.textContent==="feat: index workspace package sources" && document.querySelector(".ge-commit-detail")?.innerText.includes("bbbbbbb")',
+      ),
+    "detached exact earlier commit",
+  );
+  await section("review");
+  await until(
+    () =>
+      evaluate(
+        'document.querySelector(".detached-window-chrome [data-review-section=review]")?.getAttribute("aria-pressed")==="true"',
+      ),
+    "actual detached Review toolbar",
+  );
+  await section("files");
+  await checkDiff("modified.ts", head, "export const updated = 20;");
+  await click("Move to Main Window");
+  const returned = await until(
+    () =>
+      evaluate(
+        'JSON.parse(document.documentElement.dataset.returnedSnapshot||"null")',
+      ),
+    "actual dock snapshot",
+  );
+  assert.deepEqual(
+    {
+      host: returned.document.host,
+      repoFullName: returned.document.repoFullName,
+      number: returned.document.number,
+      repoPath: returned.document.repoPath,
+      selectedPath: returned.document.selectedPath,
+      selectedCommitOid: returned.document.selectedCommitOid,
+      section: returned.document.section,
+    },
+    {
+      host: "git.example.test",
+      repoFullName: "team/mr-sections",
+      number: 7,
+      repoPath: "/fixture/mr-sections",
+      selectedPath: "modified.ts",
+      selectedCommitOid: commit,
+      section: "files",
+    },
+  );
+  assert.deepEqual(returned.drafts, {
+    [JSON.stringify(["git.example.test", "team/mr-sections", 7]) + "|comment"]:
+      "Exact detached private draft",
+  });
+  assert.equal(
+    (await getTrace()).filter((c) => c.command === "review_window_return")
+      .length,
+    1,
+  );
+  await noWrite();
+  evidence(
+    "GE-MR-008",
+    "actual-detached-review-boot-toolbar-and-dock-exact-context",
+    "split/light",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

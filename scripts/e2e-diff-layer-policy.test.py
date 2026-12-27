@@ -18,13 +18,13 @@ class DiffLayerPolicyTest(unittest.TestCase):
             console.log(JSON.stringify(DIFF_LAYER_CONTRACT_POLICIES));
         """
         js_contract = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", code], cwd=ROOT, text=True))
-        self.assertEqual(set(js_contract), {"GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-011", "GE-DIF-013"})
+        self.assertEqual(set(js_contract), {"GE-DIF-001", "GE-DIF-015", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-011", "GE-DIF-013"})
         self.assertEqual(set(js_contract), set(module.DIFF_LAYER_CONTRACT_POLICY))
         for case, requirements in js_contract.items():
             actual = {tuple(row) for row in requirements}
             self.assertEqual(actual, module.DIFF_LAYER_CONTRACT_POLICY[case])
             self.assertEqual(len(actual), len(requirements))
-            self.assertEqual(len(actual), {"GE-DIF-006": 16, "GE-DIF-005": 11, "GE-DIF-010": 18, "GE-DIF-002": 13, "GE-DIF-003": 10, "GE-DIF-012": 18, "GE-DIF-011": 17, "GE-DIF-013": 14}[case])
+            self.assertEqual(len(actual), {"GE-DIF-001": 21, "GE-DIF-015": 8, "GE-DIF-006": 16, "GE-DIF-005": 11, "GE-DIF-010": 18, "GE-DIF-002": 13, "GE-DIF-003": 10, "GE-DIF-012": 18, "GE-DIF-011": 17, "GE-DIF-013": 14}[case])
 
 
 if __name__ == "__main__":

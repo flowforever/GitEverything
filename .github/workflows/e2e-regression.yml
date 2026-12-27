@@ -702,7 +702,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        scenario: [desktop-branch-history, desktop-stash-complete]
+        scenario: [desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone]
     env:
       GE_NATIVE_DESKTOP_GIT_SCENARIO: ${{ matrix.scenario }}
     runs-on: windows-2025
@@ -746,7 +746,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        scenario: [desktop-branch-history, desktop-stash-complete]
+        scenario: [desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo]
     env:
       GE_NATIVE_DESKTOP_GIT_SCENARIO: ${{ matrix.scenario }}
     # Hosted ARM64 allocation cancelled twice before any step; use the

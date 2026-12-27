@@ -279,6 +279,7 @@ describe("painted MR file versions", () => {
 
   it.each([
     { name: "renamed", oldPath: OLD_PATH, newPath: PATH },
+    { name: "modified", oldPath: PATH, newPath: PATH },
     { name: "added", oldPath: null, newPath: PATH },
     { name: "deleted", oldPath: OLD_PATH, newPath: null },
   ])(
@@ -303,6 +304,33 @@ describe("painted MR file versions", () => {
       expect(painted).toHaveAttribute("data-diff-before-revision", BASE);
       expect(painted).toHaveAttribute("data-diff-after-path", newPath ?? "");
       expect(painted).toHaveAttribute("data-diff-after-revision", HEAD);
+      expect(painted.querySelectorAll('[data-operator="-"]')).toHaveLength(
+        oldPath === null ? 0 : 1,
+      );
+      expect(painted.querySelectorAll('[data-operator="+"]')).toHaveLength(
+        newPath === null ? 0 : 1,
+      );
+      for (const [side, present, value] of [
+        ["old", oldPath !== null, "before()"],
+        ["new", newPath !== null, "after()"],
+      ] as const) {
+        const span = painted.querySelector(
+          `td.diff-line-${side}-num [data-line-num], td.diff-line-num [data-line-${side}-num]`,
+        );
+        if (!present) {
+          expect(span).toBeNull();
+          continue;
+        }
+        expect(
+          span?.getAttribute("data-line-num") ??
+            span?.getAttribute(`data-line-${side}-num`),
+        ).toBe("1");
+        expect(
+          span
+            ?.closest("td")
+            ?.nextElementSibling?.querySelector("[data-template]")?.textContent,
+        ).toBe(value);
+      }
     },
   );
 

@@ -96,6 +96,107 @@ describe("local diagnostic reports", () => {
     });
   });
 
+  it("rejects expired and future diagnostic ranges without reading sharing or retaining a prior preview", async () => {
+    isTauri.mockReturnValue(true);
+    const now = new Date(2026, 11, 11, 12).getTime();
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    invoke.mockResolvedValue("Local report");
+    const user = userEvent.setup();
+    render(<DiagnosticsSection />);
+    const generate = screen.getByRole("button", {
+      name: "Generate log report",
+    });
+    await user.click(generate);
+    expect(
+      await screen.findByRole("textbox", { name: "Diagnostic report preview" }),
+    ).toHaveValue("Local report");
+    await user.click(screen.getByRole("radio", { name: "Custom range" }));
+    const from = screen.getByLabelText("From (local time)");
+    const to = screen.getByLabelText("To (local time)");
+    for (const [start, end] of [
+      ["2026-10-01T00:00", "2026-10-02T00:00"],
+      ["2026-12-11T11:00", "2026-12-11T13:00"],
+    ]) {
+      fireEvent.change(from, { target: { value: start } });
+      fireEvent.change(to, { target: { value: end } });
+      await user.click(generate);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Choose a valid range",
+      );
+      expect(
+        screen.queryByRole("textbox", { name: "Diagnostic report preview" }),
+      ).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copy report" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Save as .txt" })).toBeNull();
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(writeClipboard).not.toHaveBeenCalled();
+    }
+    fireEvent.change(from, { target: { value: "2026-12-11T09:00" } });
+    fireEvent.change(to, { target: { value: "2026-12-11T10:00" } });
+    await user.click(generate);
+    expect(
+      await screen.findByRole("textbox", { name: "Diagnostic report preview" }),
+    ).toHaveValue("Local report");
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith("create_diagnostic_report", {
+      startMs: new Date(2026, 11, 11, 9).getTime(),
+      endMs: new Date(2026, 11, 11, 10).getTime(),
+    });
+  });
+
+  it("diagnostic backend failure stays private and retry shares only explicit exact preview with save cancellation", async () => {
+    isTauri.mockReturnValue(true);
+    const canary = "SYNTHETIC_PRIVATE_DIAGNOSTICS_TOKEN";
+    const report = "GitEverything diagnostic report\nsynthetic event";
+    invoke
+      .mockResolvedValueOnce(report)
+      .mockRejectedValueOnce(new Error(canary))
+      .mockResolvedValueOnce(report)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const user = userEvent.setup();
+    render(<DiagnosticsSection />);
+    const generate = screen.getByRole("button", {
+      name: "Generate log report",
+    });
+    expect(screen.getByText(/Nothing is uploaded automatically/)).toBeVisible();
+    await user.click(generate);
+    expect(
+      await screen.findByRole("textbox", { name: "Diagnostic report preview" }),
+    ).toHaveValue(report);
+    expect(writeClipboard).not.toHaveBeenCalled();
+    await user.click(generate);
+    expect(
+      await screen.findByText("Could not generate the local report."),
+    ).toBeVisible();
+    expect(document.body.textContent).not.toContain(canary);
+    expect(
+      screen.queryByRole("textbox", { name: "Diagnostic report preview" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save as .txt" })).toBeNull();
+    expect(writeClipboard).not.toHaveBeenCalled();
+    await user.click(generate);
+    const preview = await screen.findByRole("textbox", {
+      name: "Diagnostic report preview",
+    });
+    expect(preview).toHaveValue(report);
+    expect(preview).toHaveAttribute("readonly");
+    expect(writeClipboard).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save as .txt" }));
+    expect(screen.queryByText("Report saved.")).toBeNull();
+    expect(invoke).toHaveBeenLastCalledWith("save_diagnostic_report", {
+      report,
+    });
+    await user.click(screen.getByRole("button", { name: "Save as .txt" }));
+    expect(await screen.findByText("Report saved.")).toBeVisible();
+    expect(invoke).toHaveBeenLastCalledWith("save_diagnostic_report", {
+      report,
+    });
+    await user.click(screen.getByRole("button", { name: "Copy report" }));
+    expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(report);
+  });
+
   it("does not record in browser mode and exposes only a fixed event code on desktop", () => {
     isTauri.mockReturnValue(false);
     render(<DiagnosticsSection />);

@@ -8,6 +8,7 @@ import "@/features/pulls/review-workbench.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMrChatStore } from "@/features/pulls/mr-chat/store";
+import { DetachedReviewWindow } from "@/features/review-windows/DetachedReviewWindow";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
 import {
   branchRulesOptions,
@@ -27,6 +28,9 @@ import { commitTheme } from "@/lib/theme";
 import { installTransport } from "@/lib/transport";
 import { conversationReads } from "../conversation-fixture-data";
 
+const detached =
+  new URLSearchParams(location.search).get("window") === "detached";
+const label = "mr-review-fixture";
 const identity = {
   host: "git.example.test",
   repoFullName: "team/mr-sections",
@@ -148,16 +152,67 @@ const stores = new Map<
   number,
   { name: string; data: Record<string, unknown> }
 >();
-mockWindows("main");
+const initialDoc = {
+  ...identity,
+  title: "Immutable media fixture",
+  repoPath,
+  repoName: "mr-sections",
+  url,
+  section: "files" as const,
+  selectedPath: "modified.ts",
+  selectedCommitOid: "b".repeat(40),
+};
+const privateNote = "Exact detached private draft";
+const snapshot = {
+  document: initialDoc,
+  drafts: { [documentId(identity) + "|comment"]: privateNote },
+  chatSessions: [],
+  uploads: [],
+  chatCollapsed: true,
+  selectedChat: null,
+  scroll: { diff: { top: 0, left: 0 } },
+};
+if (detached)
+  Object.defineProperty(globalThis, "isTauri", {
+    value: true,
+    configurable: true,
+  });
+mockWindows(detached ? label : "main");
 mockIPC(
   (command, raw) => {
     const args = (raw ?? {}) as Record<string, unknown>;
+    if (detached && command === "review_window_boot") {
+      record(command, args);
+      return structuredClone(snapshot);
+    }
+    if (
+      detached &&
+      [
+        "review_window_ready",
+        "review_window_set_parked",
+        "plugin:window|set_title",
+        "record_diagnostic_event",
+      ].includes(command)
+    ) {
+      record(command, args);
+      return;
+    }
+    if (detached && command === "review_window_return") {
+      record(command, args);
+      expect(args.dock === true, "unexpected close instead of dock");
+      root.dataset.returnedSnapshot = JSON.stringify(args.snapshot);
+      return;
+    }
+    if (detached && command === "plugin:app|identifier")
+      return "io.github.flowforever.gitdesktop";
+    if (detached && command === "plugin:app|version") return "0.15.111";
     if (command === "plugin:store|load") {
       const name = String(args.path);
       expect(
         /^(settings|pr-reviews|notifications|notification-overrides|analytics|pr-review-drafts|jira-links|repo-lens|mr-chat|agent-sessions)\.json$/.test(
           name,
-        ),
+        ) ||
+          (detached && /^(local-prs|scripts|automations)\.json$/.test(name)),
         "unexpected store " + name,
       );
       const existing = [...stores].find(([, s]) => s.name === name);
@@ -325,6 +380,97 @@ installTransport({
     if (command === "git_objects_present") return false as T;
     if (command === "agent_progress_settings")
       return { scopeRoots: [], autoTrackRegistered: false } as T;
+    if (detached && command === "forge_repo_visibility") {
+      expect(args?.repoPath === repoPath, "unexpected visibility lookup");
+      return { visibility: "private", isFork: false, parent: null } as T;
+    }
+    if (detached && command === "app_store_lock_acquire") {
+      expect(args?.store === "settings.json", "unexpected store lock target");
+      return "synthetic-settings-lock" as T;
+    }
+    if (detached && command === "app_store_lock_release") {
+      expect(args?.id === "synthetic-settings-lock", "unexpected lock release");
+      return undefined as T;
+    }
+    // RepositoryView runs local stale-operation sweeps at startup. This
+    // disposable synthetic checkout contains no worktrees/abandoned updates;
+    // assert exact target + empty preserve set, simulate no-op only.
+    if (detached && command === "git_cleanup_orphaned_resolve_worktrees") {
+      expect(
+        args?.repoPath === repoPath && JSON.stringify(args?.keepPaths) === "[]",
+        "unexpected local cleanup scope",
+      );
+      return undefined as T;
+    }
+    if (detached && command === "git_close_abandoned_local_pr_updates") {
+      expect(
+        args?.repoPath === repoPath && JSON.stringify(args?.keepOpIds) === "[]",
+        "unexpected local update sweep scope",
+      );
+      return 0 as T;
+    }
+    if (detached && command === "git_repo_owners") {
+      expect(
+        JSON.stringify(args?.repoPaths) === JSON.stringify([repoPath]),
+        "unexpected owner lookup",
+      );
+      return [
+        {
+          path: repoPath,
+          owner: "team",
+          host: identity.host,
+          provider: "gitlab",
+        },
+      ] as T;
+    }
+    if (
+      detached &&
+      [
+        "git_op_state",
+        "git_oplog_check",
+        "git_worktree_list_user",
+        "git_remote_branches",
+        "git_stash_count",
+        "git_log",
+        "git_refs_stamp",
+        "forge_session_health",
+        "forge_pr_poll",
+        "forge_ci_run_list",
+      ].includes(command)
+    ) {
+      expect(args?.repoPath === repoPath, "unexpected repository read");
+      const known: Record<string, unknown> = {
+        git_op_state: {
+          merging: false,
+          rebasing: false,
+          cherryPicking: false,
+          reverting: false,
+          editPaused: false,
+          rebaseStop: null,
+        },
+        git_oplog_check: [],
+        git_worktree_list_user: [],
+        git_remote_branches: [],
+        git_stash_count: 0,
+        git_log: [],
+        git_refs_stamp: "synthetic-stable-refs",
+        forge_session_health: {
+          provider: "gitlab",
+          host: identity.host,
+          state: "healthy",
+          login: "alex.lee",
+          active: null,
+          detail: null,
+          method: null,
+          expiresAt: null,
+          daysLeft: null,
+          resetAt: null,
+        },
+        forge_pr_poll: [],
+        forge_ci_run_list: [],
+      };
+      return known[command] as T;
+    }
     if (reads.has(command)) return structuredClone(reads.get(command)) as T;
     return violation("unexpected fixture command " + command);
   },
@@ -358,35 +504,37 @@ function Fixture() {
   );
 }
 async function startFixture() {
-  await new Promise<void>((onApplied) =>
-    useUiStore
-      .getState()
-      .openRepo({ root: repoPath, name: "mr-sections" }, { onApplied }),
-  );
-  await new Promise<void>((onApplied) =>
-    useUiStore.getState().openPr({
-      kind: "remote",
-      ref: String(identity.number),
-      repoPath,
-      repoName: "mr-sections",
-      section: "conversation",
-      document: {
-        ...identity,
-        title: "Immutable media fixture",
+  if (!detached)
+    await new Promise<void>((onApplied) =>
+      useUiStore
+        .getState()
+        .openRepo({ root: repoPath, name: "mr-sections" }, { onApplied }),
+    );
+  if (!detached)
+    await new Promise<void>((onApplied) =>
+      useUiStore.getState().openPr({
+        kind: "remote",
+        ref: String(identity.number),
         repoPath,
         repoName: "mr-sections",
-        url,
-      },
-      onApplied,
-    }),
-  );
+        section: "conversation",
+        document: {
+          ...identity,
+          title: "Immutable media fixture",
+          repoPath,
+          repoName: "mr-sections",
+          url,
+        },
+        onApplied,
+      }),
+    );
   const mount = document.getElementById("root");
   if (!mount) throw Error("missing mount");
   createRoot(mount).render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <PanelPortalBoundary>
-          <Fixture />
+          {detached ? <DetachedReviewWindow /> : <Fixture />}
         </PanelPortalBoundary>
       </TooltipProvider>
     </QueryClientProvider>,

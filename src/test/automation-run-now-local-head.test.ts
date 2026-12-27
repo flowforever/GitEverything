@@ -67,7 +67,7 @@ describe("runAutomationNow on a local pull request", () => {
     vi.mocked(toast.error).mockClear();
     vi.mocked(toast.info).mockClear();
     vi.mocked(gitBranchTips).mockReset();
-    ask.mockClear();
+    ask.mockReset().mockResolvedValue(false);
     useConfirm.setState({ ask });
   });
 
@@ -81,6 +81,42 @@ describe("runAutomationNow on a local pull request", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("names exact local target and enabled review action in confirmation, Cancel never rechecks or starts it", async () => {
+    h.prs = [pr("feat/a")];
+    vi.mocked(gitBranchTips).mockResolvedValue({ "feat/a": "a".repeat(40) });
+    runAutomationNow(REPO, { kind: "local", id: "lp-1" });
+    await vi.waitFor(() =>
+      expect(ask).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          title: "Run automations on this pull request?",
+          body: expect.stringMatching(
+            /Local PR[\s\S]*The result is posted as a comment on the pull request\./,
+          ),
+          confirmLabel: "Run",
+        }),
+      ),
+    );
+    expect(vi.mocked(gitBranchTips)).toHaveBeenCalledExactlyOnceWith(REPO, [
+      "feat/a",
+    ]);
+  });
+  it("revalidates the exact confirmed local PR before execution and refuses a deleted target", async () => {
+    h.prs = [pr("feat/a")];
+    vi.mocked(gitBranchTips).mockResolvedValue({ "feat/a": "a".repeat(40) });
+    ask.mockImplementationOnce(async () => {
+      h.prs = [];
+      return true;
+    });
+    runAutomationNow(REPO, { kind: "local", id: "lp-1" });
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "This pull request no longer exists.",
+      ),
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(gitBranchTips)).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
   it("reports a failed tips read as the run's own failure, not an unresolved head", async () => {
     h.prs = [pr("feat/a")];
     vi.mocked(gitBranchTips).mockRejectedValue({

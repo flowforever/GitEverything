@@ -15,6 +15,14 @@ SEMANTIC = "GE-DIF-011"
 REFERENCE = "GE-DIF-012"
 TOOLBAR = "GE-DIF-014"
 DIFF_RENDERER_POLICY = {
+    "GE-DIF-001": {
+        "diff-media": markers(("added-deleted-modified-renamed-mr-diff-exact-comparison-lines-path-and-counts","added-deleted-full-file-absent-side-exact-base-head-provenance-persisted"),("split/light",),"GE-DIF-001"),
+        "repo": markers(('repo-added-deleted-modified-renamed-exact-index-worktree-lines-counts-hunk', 'commit-added-deleted-modified-renamed-exact-parent-head-lines-counts-hunk'),("vertical/light",),"GE-DIF-001"),
+    },
+    "GE-DIF-015": {
+        "preferences": markers(("over100-files-bounded-mount-and-comparison-reads",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-015"),
+        "diff-media": markers(("112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom",),("light/1440",),"GE-DIF-015"),
+    },
     "GE-DIF-006": {
         "preferences": markers(("distant-real-wheel-hydration-anchor-and-exact-tree-jump",),("vertical/light","compact/dark","horizontal/light"),"GE-DIF-006"),
         "diff-concurrency": markers(("single-file-late-immutable-snapshot-cannot-replace-selected-file-and-cache-isolated",),("light/1440",),"GE-DIF-006"),

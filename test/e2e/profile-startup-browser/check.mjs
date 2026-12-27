@@ -9,6 +9,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createServer } from "vite";
 import { verifyShellOpenJourney } from "./shell-open-journey.mjs";
+import { verifyWorkspaceTabJourney } from "./workspace-tab-journey.mjs";
 
 // Emit only after the corresponding real Chromium assertions complete.
 const evidence = (id, check, variant) =>
@@ -257,6 +258,18 @@ try {
       clickCount: 1,
     });
   };
+  await verifyWorkspaceTabJourney({
+    fixture,
+    send,
+    evaluate,
+    until,
+    click,
+    evidence,
+    repos,
+    read,
+    calls,
+    safe,
+  });
   await verifyShellOpenJourney({
     fixture,
     send,

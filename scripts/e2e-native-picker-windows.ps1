@@ -3,6 +3,19 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Hosted Windows CI only' }
 $expected = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureCheckout'))
 if ([IO.Path]::GetFullPath($env:GE_NATIVE_REPO) -ne $expected -or !(Test-Path (Join-Path $expected '.git'))) { throw 'Invalid isolated checkout' }
+$mode = $env:GE_NATIVE_PICKER_GAP_MODE
+if (!$mode) { $mode = 'valid' }
+if ($mode -cnotin @('valid','invalid','cancel')) { throw 'Unknown fixture picker mode' }
+$prefix = if ($env:GE_NATIVE_PICKER_GAP_MODE) { 'native-picker-' + $mode } else { 'native-picker' }
+$chosen = $expected
+if ($mode -eq 'invalid') {
+  $chosen = [IO.Path]::GetFullPath((Join-Path $env:GE_NATIVE_DIR 'home\FixtureNonRepository'))
+  $entryInfo = Get-Item -LiteralPath $chosen
+  if (!$entryInfo.PSIsContainer -or ($entryInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Test-Path -LiteralPath (Join-Path $chosen '.git'))) { throw 'Not exact isolated invalid fixture' }
+  $children = @(Get-ChildItem -LiteralPath $chosen -Force)
+  if ($children.Count -ne 1 -or $children[0].Name -cne 'sentinel.txt' -or ($children[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected invalid fixture contents' }
+  if ([IO.File]::ReadAllText($children[0].FullName) -cne "protected non-repository fixture`n") { throw 'Invalid fixture sentinel changed' }
+}
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
@@ -72,6 +85,11 @@ public static class FixturePickerWindows {
         // the dialog may destroy the button HWND during its normal response.
         if(!PostMessage(button,0x00F5,IntPtr.Zero,IntPtr.Zero)) throw new InvalidOperationException("Native button click failed");
     }
+    public static void CancelFolder(IntPtr dialog, IntPtr button, uint pid) {
+        if(!IsExactChild(dialog,button,pid,2,"Button","Cancel"))
+            throw new InvalidOperationException("Not the verified Cancel button");
+        if(!PostMessage(button,0x00F5,IntPtr.Zero,IntPtr.Zero)) throw new InvalidOperationException("Native Cancel click failed");
+    }
     public static string Title(IntPtr hwnd) { var b = new StringBuilder(1024); GetWindowText(hwnd,b,b.Capacity); return b.ToString(); }
     public static string ClassName(IntPtr hwnd) { var b = new StringBuilder(256); GetClassName(hwnd,b,b.Capacity); return b.ToString(); }
     public static IntPtr[] VisibleOwnedWindows(uint pid) {
@@ -140,22 +158,29 @@ try {
   $picker = Wait-For { Get-Picker } 'visible fixture app folder picker'
   $dialog = $picker.Element
   Write-Output ('Verified native dialog HWND ' + $picker.Handle + ' PID ' + $fixturePid)
-  Capture 'native-picker-open.png'
+  Capture ($prefix + '-open.png')
+  if ($mode -eq 'cancel') {
+    $cancel = Wait-For { Get-ExactControl $picker 2 'Button' 'Cancel' } 'verified native Cancel button'
+    [FixturePickerWindows]::CancelFolder($picker.Handle,$cancel,[uint32]$fixturePid)
+    [void](Wait-For { if (![FixturePickerWindows]::IsWindow($picker.Handle) -or ![FixturePickerWindows]::IsWindowVisible($picker.Handle)) { return $true } } 'native picker closed after Cancel')
+    Write-Output 'Windows native folder picker cancelled exact fixture dialog'
+    return
+  }
   $entry = Wait-For { Get-ExactControl $picker 1152 'Edit' $null } 'verified native Folder edit'
-  [FixturePickerWindows]::SetFolderText($picker.Handle,$entry,[uint32]$fixturePid,$expected)
+  [FixturePickerWindows]::SetFolderText($picker.Handle,$entry,[uint32]$fixturePid,$chosen)
   $actual = [FixturePickerWindows]::ReadFolderText($picker.Handle,$entry,[uint32]$fixturePid)
-  if ([IO.Path]::GetFullPath($actual) -ne $expected) { throw 'Native folder location did not match fixture' }
+  if ([IO.Path]::GetFullPath($actual) -ne $chosen) { throw 'Native folder location did not match fixture' }
   Write-Output ('Verified native Folder edit ID=1152 HWND=' + $entry)
-  Capture 'native-picker-path.png'
+  Capture ($prefix + '-path.png')
   $button = Wait-For { Get-ExactControl $picker 1 'Button' 'Select Folder' } 'verified native Select Folder button'
   # Verify one more time that the native control still contains exact checkout.
-  if ([IO.Path]::GetFullPath([FixturePickerWindows]::ReadFolderText($picker.Handle,$entry,[uint32]$fixturePid)) -ne $expected) { throw 'Fixture folder changed before accept' }
+  if ([IO.Path]::GetFullPath([FixturePickerWindows]::ReadFolderText($picker.Handle,$entry,[uint32]$fixturePid)) -ne $chosen) { throw 'Fixture folder changed before accept' }
   Write-Output ('Verified native Select Folder ID=1 HWND=' + $button)
   [FixturePickerWindows]::AcceptFolder($picker.Handle,$button,[uint32]$fixturePid)
   [void](Wait-For { if (![FixturePickerWindows]::IsWindow($picker.Handle) -or ![FixturePickerWindows]::IsWindowVisible($picker.Handle)) { return $true } } 'native picker closed after exact path')
   Write-Output 'Windows native folder picker accepted exact fixture path'
 } catch {
-  Capture 'native-picker-failure.png'
+  Capture ($prefix + '-failure.png')
   [FixturePickerWindows]::VisibleOwnedWindows([uint32]$fixturePid) | ForEach-Object {
     Write-Output ('Fixture HWND ' + $_ + ' id=' + [FixturePickerWindows]::GetDlgCtrlID($_) + ' class=' + [FixturePickerWindows]::ClassName($_) + ' title=' + [FixturePickerWindows]::Title($_))
   }

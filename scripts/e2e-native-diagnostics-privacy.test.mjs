@@ -50,26 +50,40 @@ test('exact inside-range event and canary negative checks never pass a blank or 
 });
 
 import { revealDiagnosticAbout, DIAGNOSTIC_RAIL_SNAPSHOT } from './e2e-native-diagnostics-privacy.mjs';
-test('diagnostic About waits for real visible rail target and only exact guarded wheel input may reveal clipped target',async()=>{
+test('diagnostic About waits for actual wheel progress and settles before sending another input',async()=>{
   const calls=[];
-  const rows=[{ready:false,canScrollDown:true,x:130,y:450},{ready:false,canScrollDown:true,x:130,y:450},{ready:true,canScrollDown:false}];
+  const clipped=(scrollTop)=>({ready:false,canScrollDown:true,x:130,y:450,scrollTop});
+  // Original tenth observed failure: wheel had not landed when runner
+  // checked again. Stale geometry must not consume another wheel.
+  const rows=[clipped(0),clipped(0),clipped(0),clipped(20),clipped(40),clipped(40),clipped(40),{ready:true,canScrollDown:false,scrollTop:82}];
   await revealDiagnosticAbout({
     dom:async(script)=>{assert.equal(script,DIAGNOSTIC_RAIL_SNAPSHOT);assert.ok(!script.includes('.scrollIntoView('));return rows.shift();},
-    until:async(fn)=>{const value=await fn();assert.ok(value);return value;},
+    until:async(fn)=>{for(let i=0;i<20;i++){const value=await fn();if(value)return value;}throw new Error('no observed progress');},
     guard:()=>calls.push('guard'),
     wheel:(x,y)=>calls.push([x,y]),
   });
   assert.deepEqual(calls,['guard',[130,450],'guard',[130,450]]);
+  assert.equal(rows.length,0);
 });
-test('diagnostic About fails closed on hidden or blocked rail, bad point, or exhausted wheel budget',async()=>{
-  for(const entry of [null,{ready:false,canScrollDown:false},{ready:false,canScrollDown:true,x:-1,y:3},{ready:false,canScrollDown:true,x:130,y:450}]){
-    let calls=0;
+test('diagnostic About fails closed on hidden, blocked, no movement, wrong direction or bad point',async()=>{
+  for(const entry of [null,{ready:false,canScrollDown:false},{ready:false,canScrollDown:true,x:-1,y:3,scrollTop:0},{ready:false,canScrollDown:true,x:130,y:450,scrollTop:10}]){
+    let calls=0,reads=0;
     await assert.rejects(revealDiagnosticAbout({
-      dom:async()=>entry,
-      until:async(fn)=>{const v=await fn();assert.ok(v);return v;},
+      dom:async()=>entry&&{...entry,scrollTop:reads++===0?entry.scrollTop:entry.scrollTop-1},
+      until:async(fn)=>{for(let i=0;i<12;i++){const v=await fn();if(v)return v;}throw new Error('no observed progress');},
       guard:()=>{},
       wheel:()=>calls++,
     }));
-    assert.equal(calls,entry?.x===130?3:0);
+    assert.equal(calls,entry?.x===130?1:0);
   }
+});
+test('diagnostic About wheel budget remains bounded even when rail scrolls but hit never arrives',async()=>{
+  let top=0,calls=0;
+  await assert.rejects(revealDiagnosticAbout({
+    dom:async()=>({ready:false,canScrollDown:true,x:130,y:450,scrollTop:top}),
+    until:async(fn)=>{for(let i=0;i<20;i++){const v=await fn();if(v)return v;}throw new Error('no progress');},
+    guard:()=>{},
+    wheel:()=>{calls++;top+=12;},
+  }),/bounded rail scroll/);
+  assert.equal(calls,8);
 });

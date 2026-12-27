@@ -66,6 +66,15 @@ assert _nat_renderer_spec and _nat_renderer_spec.loader
 _nat_renderer = importlib.util.module_from_spec(_nat_renderer_spec)
 _nat_renderer_spec.loader.exec_module(_nat_renderer)
 
+_nat007_spec=importlib.util.spec_from_file_location("e2e_nat_contract_policy",pathlib.Path(__file__).with_name("e2e-nat-contract-policy.py"))
+assert _nat007_spec and _nat007_spec.loader
+_nat007=importlib.util.module_from_spec(_nat007_spec)
+_nat007_spec.loader.exec_module(_nat007)
+_sec001_spec=importlib.util.spec_from_file_location("e2e_sec_contract_policy",pathlib.Path(__file__).with_name("e2e-sec-contract-policy.py"))
+assert _sec001_spec and _sec001_spec.loader
+_sec001=importlib.util.module_from_spec(_sec001_spec)
+_sec001_spec.loader.exec_module(_sec001)
+
 def package_policy(env):
     return _package_policy.classify(env["caseId"],env["level"],env["platform"])
 
@@ -78,7 +87,7 @@ _wt_native_spec.loader.exec_module(_wt_native)
 REPO = "flowforever/GitEverything"
 REPO_ID = 1460836179
 CAT = "test/e2e/catalog/cases.json"
-EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
+EVIDENCE = re.compile(r"docs/quality/baseline/evidence/(GE-WT-00[12]/native-linux|GE-NAT-001/packaged-windows|GE-GIT-001/native-(linux|windows|macos)|(GE-SEC-001|GE-NAT-001|GE-NAT-007|GE-DIF-009|GE-GIT-001|GE-REP-003|GE-REP-004|GE-REP-005|GE-REP-006|GE-REP-007|GE-MY-004|GE-MY-005|GE-MR-006|GE-MY-001|GE-MY-002|GE-MY-003|GE-MY-006|GE-MY-007|GE-MR-001|GE-MR-002|GE-MR-003|GE-MR-004|GE-MR-007|GE-MR-008|GE-REP-001|GE-REP-002|GE-GIT-003|GE-GIT-005|GE-WT-001|GE-WT-003|GE-WT-002|GE-AI-001|GE-AI-002|GE-AI-004|GE-AI-006|GE-INT-001|GE-INT-002|GE-INT-003|GE-DIF-001|GE-DIF-015|GE-DIF-006|GE-DIF-005|GE-DIF-010|GE-DIF-002|GE-DIF-003|GE-DIF-008|GE-DIF-011|GE-DIF-012|GE-DIF-013|GE-DIF-014|GE-APP-001|GE-APP-002|GE-APP-003|GE-APP-004|GE-APP-005|GE-APP-006|GE-APP-007|GE-APP-009|GE-APP-010)/(renderer-e2e|contract)-linux)-\d+\.json")
 MARKDOWN_CHECKS = {"default-markdown-diff-and-slow-tree-anchor", "actual-markdown-four-modes-exact-synthetic-sides-and-reload"}
 MARKDOWN_VARIANTS = {"vertical/light", "compact/dark", "horizontal/light"}
 
@@ -125,6 +134,13 @@ MR_LOCAL_CONTRACT = {
 
 # Fixed reviewed cross-case/suite prerequisite maps (mirrored by JS admission).
 WORK_RENDERER_POLICY = {
+    "GE-MR-007": {
+        "review": {("GE-MR-007","actual-large-conversation-image-aspect-fit-100-percent-and-return",v) for v in ("vertical/light","compact/dark","horizontal/dark")},
+        "mr-metadata": {("GE-MR-007","actual-description-code-link-markdown-copy-collapse-focus-discussion",v) for v in ("light","dark")},
+    },
+    "GE-MR-008": {
+        "mr-sections": {("GE-MR-008",c,"split/light") for c in ("commit-exact-revision-review-changes-retains-selected-file-and-minimized-mr-search","actual-detached-review-boot-toolbar-and-dock-exact-context")},
+    },
     "GE-MR-004": {
         "mr-actions": {("GE-MR-004",c,"split/light") for c in ("lgtm-plain-comment-approval-refusal-rollback-approve-withdraw","actual-close-merge-confirm-cancel-exact-sha-and-state","actual-permission-missing-head-and-server-stale-merge-guards")},
     },
@@ -196,6 +212,30 @@ WORK_RENDERER_POLICY = {
     },
 }
 WORK_CONTRACT_POLICY = {
+    "GE-MR-007": {
+        ("src/test/conversation-code-highlighting.test.tsx", "colors anchored TSX excerpts without losing markers or escaping"),
+        ("src/test/conversation-code-highlighting.test.tsx", "leaves unknown file types as readable plain text"),
+        ("src/test/conversation-code-highlighting.test.tsx", "colors suggested changes and language-tagged Markdown fences"),
+        ("src/test/pr-conversation-description.test.tsx", "collapses the full-width description without hiding its toolbar or losing selection"),
+        ("src/test/pr-conversation-description.test.tsx", "copies exact Description Markdown including link and image when collapsed and expanded"),
+        ("src/test/pr-conversation-description.test.tsx", "opens a loaded large Conversation image by keyboard with dimensions and toggles fit and actual view"),
+        ("src/test/attachment-pr-feed-quote.test.tsx", "filters Conversation to discussions without losing comments and restores all activity with focus"),
+        ("src/test/attachment-pr-feed-quote.test.tsx", "puts a GitLab-style line thread and its diff above later events, and hides only system rows"),
+        ("src/test/attachment-pr-feed-quote.test.tsx", "copies the specific posted GitLab Conversation comment, not the MR"),
+    },
+    "GE-MR-008": {
+        ("src/test/detached-review-navigation.test.ts", "focuses the registered owner and waits for its exact applied receipt"),
+        ("src/test/detached-review-navigation.test.ts", "applies both hints atomically to the focused detached Review without replacing its document"),
+        ("src/test/detached-review-navigation.test.ts", "refuses a wrong document or expired request without acknowledging it"),
+        ("src/test/mr-section-context-contract.test.tsx", "routes exact earlier commit while retaining selected MR file and head search across Review and Changes"),
+        ("src/test/attachment-pr-view.test.tsx", "starts with page search and switches scope without losing the query"),
+        ("src/test/attachment-pr-view.test.tsx", "keeps minimized terms across Review sections and clears them when accepting a new head"),
+        ("src/test/pr-diff-search.test.tsx", "uses the MR shortcut and searches removed, added and context lines across files"),
+        ("src/test/review-window-handoff.test.ts", "transfers only the chosen review's draft, file, scroll, and selected chat"),
+        ("src/test/review-window-handoff.test.ts", "docks the exact selected MR revision and file with its draft and native session"),
+        ("src/test/review-window-handoff.test.ts", "closing the detached MR returns its private draft and selected session without moving the active sibling"),
+        ("src/test/detached-window-chrome.test.tsx", "places the real document controls in the only toolbar and keeps the dock action accessible"),
+    },
     "GE-MR-004": {
         ("src/test/local-pr-merge-strip.test.tsx", "names the Approve-then-Merge route and renders no action"),
         ("src/test/local-pr-merge-strip.test.tsx", "drops the Approve step once the PR is approved"),
@@ -308,6 +348,10 @@ def renderer_policy(env):
 def contract_policy(env):
     if env["level"] != "contract" or env["platform"] != "linux":
         return None
+    nat007=_nat007.nat007_contract_policy(env)
+    if nat007 is not None:return nat007
+    sec001=_sec001.sec001_contract_policy(env)
+    if sec001 is not None:return sec001
     git003 = _git003_policy.git003_contract_policy(env)
     if git003 is not None: return git003
     wt001 = _wt001_policy.wt001_contract_policy(env)
@@ -465,8 +509,37 @@ BROWSER_HANDOFF_BACKEND = {
     'forge::gitlab_work::tests::clipboard_only_exposes_a_bounded_configured_mr_link',
 }
 
+TOOLS_BACKEND = {
+    'pty::tests::resolve_script_relative_path_joins_cwd',
+    'pty::tests::resolve_script_absolute_path_ignores_cwd',
+    'pty::tests::resolve_script_command_reports_existing_and_missing_file',
+    'pty::tests::task_interp_maps_every_key_the_frontend_offers',
+    'pty::tests::task_interp_rejects_unknown_keys',
+    'pty::tests::deno_prepends_run_then_the_file',
+    'pty::tests::powershell_runs_the_script_file_not_a_command_string',
+    'pty::tests::interpreters_pass_the_file_as_a_discrete_arg',
+    'research::tests::slug_neutralizes_path_traversal',
+    'research::tests::slug_rejects_all_unsafe',
+    'research::tests::subdir_defaults_and_accepts_nested_relative',
+    'research::tests::subdir_rejects_escape_and_absolute',
+    'agent::tests::claude_read_only_web_adds_web_tools_but_no_write_tools',
+    'agent::tests::codex_initial_turn_preserves_its_sandbox_and_stdin',
+    'agent::tests::opencode_permission_pins_deny_the_write_surface',
+    'agent::tests::opencode_session_env_pins_read_only_sessions',
+    'agent::tests::copilot_explicit_permissions_keep_denies_or_select_native_all_paths',
+}
+
 def backend_tests(env):
-    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002")
+    assert env["caseId"] in ("GE-MY-005", "GE-MY-006", "GE-INT-002", "GE-NAT-007", "GE-SEC-001", "GE-INT-003")
+    if env["caseId"] == "GE-NAT-007":
+        assert env["level"]=="contract"
+        return _nat007.NAT007_BACKEND_NAMES
+    if env["caseId"] == "GE-SEC-001":
+        assert env["level"]=="contract"
+        return _sec001.SEC001_BACKEND_NAMES
+    if env["caseId"] == "GE-INT-003":
+        assert env["level"] == "contract"
+        return TOOLS_BACKEND
     if env["caseId"] == "GE-INT-002":
         assert env["level"] == "contract"
         return BROWSER_HANDOFF_BACKEND
@@ -632,11 +705,15 @@ def validate_archive(env, archive):
             summary = json.loads(report)
             assert hashlib.sha256(raw).hexdigest() == summary["reportSha256"]
             actual = json.loads(raw)
-            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010"):
+            if env["caseId"] in ("GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001"):
                 # A failed file can register zero tests while every registered
                 # test passes (observed in the first local shared-cache run).
                 # These new policies require the raw Vitest suite conclusion.
                 assert actual["success"] is True and actual["numFailedTestSuites"] == 0
+            if _nat007.nat007_contract_policy(env) is not None:
+                _nat007.verify_raw_assertions(actual)
+            if _sec001.sec001_contract_policy(env) is not None:
+                _sec001.verify_raw_assertions(actual)
             if _git003_policy.git003_contract_policy(env) is not None:
                 _git003_policy.verify_raw_assertions(actual)
             if _wt001_policy.wt001_contract_policy(env) is not None:
@@ -666,6 +743,9 @@ def validate_watched_backend_api(env, run, job, artifact):
     assert run["status"] == "completed" and run["conclusion"] == "success"
     assert run["path"].split("@")[0] == ".github/workflows/e2e-regression.yml"
     assert 0 < b["attempt"] <= run["run_attempt"]
+    if env["caseId"] in ("GE-NAT-007","GE-SEC-001","GE-INT-003"):
+        assert env["level"]=="contract" and env["platform"]=="linux"
+        assert b["attempt"]==env["attempt"]==run["run_attempt"]
     assert job["id"] == b["jobId"] and job["run_id"] == b["runId"] and job["run_attempt"] == b["attempt"]
     assert job["name"] == "backend-contract" and job["status"] == "completed" and job["conclusion"] == "success"
     assert job.get("started_at") and job.get("completed_at")
@@ -760,7 +840,7 @@ def main():
             producer = json.loads(gh(f"contents/{producer_path}?ref={env['testedSourceSha']}"))
             subprocess.run(["git","merge-base","--is-ancestor",env["landedSourceSha"],base],check=True)
             _wt_native.verify_landed_source(env,producer,pathlib.Path.cwd())
-        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"]=="GE-INT-002" and env["level"]=="contract"):
+        if (env["caseId"]=="GE-MY-005" and env["level"]=="contract") or env["caseId"]=="GE-MY-006" or (env["caseId"] in ("GE-INT-002","GE-NAT-007","GE-SEC-001","GE-INT-003") and env["level"]=="contract"):
             b=env["backendProof"]
             backend_attempt=json.loads(gh(f"actions/runs/{b['runId']}/attempts/{b['attempt']}/jobs?per_page=100"))
             backend_matches=[j for j in backend_attempt["jobs"] if j["id"]==b["jobId"]]

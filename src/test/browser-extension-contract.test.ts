@@ -46,8 +46,7 @@ async function sender(browser: "chrome" | "edge") {
   });
   // Import the shipped extension module; only browser API and host boundary are synthetic.
   // This side-effect-only module is shipped as plain JavaScript, outside the TS app.
-  const entry = "../../browser-extension/background.js";
-  await import(entry);
+  await import("../../browser-extension/background.js");
   return {
     wire,
     fire: (name: string, ...args: unknown[]) => {

@@ -57,7 +57,9 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
     "GE-APP-001",
     "GE-APP-002",
     "GE-APP-003",
+    "GE-APP-004",
     "GE-APP-005",
+    "GE-APP-010",
     "GE-REP-001",
   ]);
   assert.deepEqual(Object.keys(APP_LAYER_CONTRACT_POLICIES), [
@@ -85,7 +87,7 @@ test("renderer and contract admit only the explicitly reviewed App layers", () =
   ]) {
     assert.equal(
       Object.hasOwn(APP_LAYER_RENDERER_POLICIES, id),
-      id === "GE-APP-005",
+      id === "GE-APP-004" || id === "GE-APP-005" || id === "GE-APP-010",
     );
     assert.equal(
       Object.hasOwn(APP_LAYER_CONTRACT_POLICIES, id),
@@ -116,7 +118,7 @@ test("renderer denies missing, duplicate, failed, invented, wrong variant/suite 
         checks: [
           ...r.checks,
           {
-            id: "GE-APP-010",
+            id: "GE-SEC-003",
             suite: "global-workspace",
             check: "untargeted",
             variant: "light",
@@ -131,7 +133,7 @@ test("renderer denies missing, duplicate, failed, invented, wrong variant/suite 
     for (const mutate of [
       (r) => r.checks.pop(),
       (r) => r.checks.push(r.checks[0]),
-      (r) => (r.checks[0].id = "GE-APP-010"),
+      (r) => (r.checks[0].id = "GE-SEC-003"),
       (r) => (r.checks[0].suite = "wrong"),
       (r) => (r.checks[0].variant = "wrong"),
       (r) => (r.checks[0].result = "suite-failed"),

@@ -43,15 +43,23 @@ test("registered backend test names exist in the checked-in actual Rust module",
     assert.equal(new Set(checks).size, checks.length, id);
   }
   for (const n of names) {
-    const rust = readFileSync(
-      new URL(
-        n.startsWith("browser_integration::")
-          ? "../src-tauri/src/browser_integration.rs"
-          : "../src-tauri/src/forge/gitlab_work.rs",
-        import.meta.url,
-      ),
-      "utf8",
-    );
+    const module = n.split("::tests::")[0];
+    const sources = {
+      "browser_integration": "browser_integration.rs",
+      "forge::gitlab_work": "forge/gitlab_work.rs",
+      "diagnostics": "diagnostics.rs",
+      "pty": "pty.rs",
+      "research": "research.rs",
+      "agent": "agent.rs",
+      "git::diff": "git/diff.rs",
+      "git::blob_sizes": "git/blob_sizes.rs",
+      "git::ops": "git/ops.rs",
+      "mcp_server::read_git": "mcp_server/read_git.rs",
+      "mcp_server::write_git": "mcp_server/write_git.rs",
+      "github::pr": "github/pr.rs",
+    };
+    assert.ok(Object.hasOwn(sources,module),n);
+    const rust = readFileSync(new URL("../src-tauri/src/"+sources[module],import.meta.url),"utf8");
     const suffix = n.split("::").at(-1);
     assert.equal(
       [...rust.matchAll(new RegExp("\\bfn\\s+" + suffix + "\\s*\\(", "g"))]

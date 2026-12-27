@@ -623,6 +623,17 @@ const conversationData = productionReview
     })
   : new Map<string, unknown>();
 
+if (conversation && query.has("image-demo")) {
+  const detail = conversationData.get(
+    "forge_pr_view",
+  ) as import("@/lib/git/types").PrDetails;
+  const localImage = new URL(
+    "./large-conversation-fixture.png",
+    import.meta.url,
+  ).href;
+  detail.body += "\n\n![Synthetic large image](" + localImage + ")";
+}
+
 // Documentation mode mounts the same real desktop shell components as the
 // desktop layout fixture. Ordinary geometry cases retain their size-only rail.
 function DocumentationFrame({

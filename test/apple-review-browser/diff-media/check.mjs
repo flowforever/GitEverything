@@ -655,6 +655,153 @@ try {
     "large-text-source-virtualized-readonly-exact-last-line",
     "split/light",
   );
+  // A second actual MR journey, with no carried fixture query-cache state:
+  // 112 changed files, one 1800-line real Full File and one 6000-line fallback.
+  await send("Page.navigate", { url: fixture + "?large-collection=1" });
+  await until(
+    () =>
+      evaluate(
+        'document.body?.innerText.includes("Immutable media fixture overview")',
+      ),
+    "large collection actual MR",
+  );
+  await section("files");
+  await until(
+    () =>
+      evaluate(
+        `!!document.querySelector('button[aria-label="Continuous files"]')`,
+      ),
+    "large collection file controls",
+  );
+  if (
+    !(await evaluate(
+      '!!document.querySelector(".review-continuous-flow[data-follow-content=true]")',
+    ))
+  )
+    await clickButton("Continuous files");
+  await until(
+    () =>
+      evaluate(
+        '!!document.querySelector(".review-continuous-flow[data-follow-content=true]")',
+      ),
+    "actual continuous mode",
+  );
+  if (
+    !(await evaluate(
+      `document.querySelector('button[aria-label="Full file"]')?.getAttribute("aria-pressed")==="true"`,
+    ))
+  )
+    await clickButton("Full file");
+  const active = `document.querySelector('[data-flow-current="true"]')`;
+  const choose = async (path) => {
+    await mouse(
+      await hitElement(
+        `document.querySelector('input[aria-label="Filter files by path"]')`,
+        "actual tree search",
+      ),
+    );
+    await key("keyDown", "a", "KeyA", 65, 2);
+    await key("keyUp", "a", "KeyA", 65, 2);
+    await send("Input.insertText", { text: path });
+    await select(path);
+    await until(
+      () =>
+        evaluate(
+          `(${active})?.dataset.reviewFlowPath===${JSON.stringify(path)}`,
+        ),
+      "selected continuous " + path,
+    );
+  };
+  const measure = async () => {
+    const result = await evaluate(
+      `({files:document.querySelectorAll("[data-review-flow-path]").length,mounted:document.querySelectorAll('[data-review-flow-body="true"]').length,rows:document.querySelectorAll('[data-mr-review-flow] tr[data-line]').length,sourceRows:document.querySelectorAll('[data-mr-review-flow] .cm-line').length})`,
+    );
+    assert.equal(result.files, 112);
+    assert.ok(result.mounted <= 10, JSON.stringify(result));
+    assert.ok(
+      result.rows <= 2500 && result.sourceRows < 500,
+      JSON.stringify(result),
+    );
+    const calls = (await getTrace()).filter(
+      (r) => r.command === "git_pr_snapshot_comparison",
+    );
+    assert.ok(calls.length <= 24, JSON.stringify(calls));
+    assert.ok(
+      calls.every(
+        (r) =>
+          r.args.headSha === head &&
+          r.args.repoPath === "/fixture/diff-media" &&
+          r.args.lens === "origin" &&
+          r.args.number === 7,
+      ),
+    );
+    return { ...result, reads: calls.length };
+  };
+  const fullPath = "mass/file-080.txt";
+  await choose(fullPath);
+  await until(
+    () =>
+      evaluate(
+        `(() => {const c=${active};const m=c?.querySelector('[data-diff-file-path="${fullPath}"][data-diff-before-revision="${base}"][data-diff-after-revision="${head}"]');return m?.innerText.includes("OLD file-80 marker")&&m?.innerText.includes("NEW file-80 marker")&&m?.innerText.includes("line-1800 file-80 unchanged")&&m.querySelectorAll("tr[data-line]").length>=1800})()`,
+      ),
+    "verified full 1800-line paired comparison",
+    30000,
+  );
+  const largeMeasure = await measure();
+  // Wheel within the large Continuous card, not programmatic scrollTop.
+  const wheel = await evaluate(
+    `(() => {const host=document.querySelector("[data-mr-review-flow]");const card=${active};const row=[...card.querySelectorAll("tr[data-line]")].find(r=>r.innerText.includes("line-1800 file-80 unchanged"));const h=host.getBoundingClientRect();const r=row.getBoundingClientRect();return {x:h.left+h.width/2,y:h.top+h.height/2,deltaX:0,deltaY:r.top-h.bottom+35}})()`,
+  );
+  assert.ok(wheel.deltaY > 1000);
+  await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheel });
+  await until(
+    () =>
+      evaluate(
+        `(() => {const c=${active};const h=document.querySelector("[data-mr-review-flow]").getBoundingClientRect();const row=[...c.querySelectorAll("tr[data-line]")].find(r=>r.innerText.includes("line-1800 file-80 unchanged"));const r=row?.getBoundingClientRect();return c?.dataset.reviewFlowPath===${JSON.stringify(fullPath)}&&r&&r.top>=h.top&&r.bottom<=h.bottom})()`,
+      ),
+    "physical wheel displays exact last full row",
+    30000,
+  );
+  await measure();
+  const hugePath = "mass/file-081.txt";
+  await choose(hugePath);
+  await until(
+    () =>
+      evaluate(
+        `(() => {const c=${active};return c?.innerText.includes("Full comparison is too large. Showing one version at a time.")&&c?.querySelector('.cm-content[contenteditable="false"]')?.innerText.includes("NEW file-81 marker")&&!c.querySelector("tr[data-line]")})()`,
+      ),
+    "safe 6000-line Full File fallback",
+    30000,
+  );
+  const fallbackMeasure = await measure();
+  await clickButton("Before source");
+  await until(
+    () =>
+      evaluate(
+        `(${active})?.querySelector('.cm-content[contenteditable="false"]')?.innerText.includes("OLD file-81 marker")`,
+      ),
+    "exact before source fallback",
+  );
+  await measure();
+  await choose("mass/file-100.txt");
+  await until(
+    () =>
+      evaluate(
+        `(${active})?.innerText.includes("NEW file-100 marker")&&(${active})?.innerText.includes("OLD file-100 marker")`,
+      ),
+    "next far comparison still Full file",
+  );
+  const finalMeasure = await measure();
+  await noWrite();
+  console.log(
+    "Large collection real DOM/reads",
+    JSON.stringify({ largeMeasure, fallbackMeasure, finalMeasure }),
+  );
+  evidence(
+    "GE-DIF-015",
+    "112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom",
+    "light/1440",
+  );
 } catch (error) {
   console.error(error);
   if (socket?.readyState === WebSocket.OPEN) {

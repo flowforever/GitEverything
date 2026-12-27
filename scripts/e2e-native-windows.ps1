@@ -65,8 +65,33 @@ try {
   git -C $env:GE_NATIVE_REPO commit -m 'fixture baseline'
   if ($LASTEXITCODE -ne 0) { throw 'Git fixture commit failed' }
   [IO.File]::AppendAllText((Join-Path $env:GE_NATIVE_REPO 'e2e-file.txt'),"changed`n",[Text.UTF8Encoding]::new($false))
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -eq 'desktop-worktree-cross-repo') {
+    node scripts/e2e-native-desktop-cross-worktree-fixtures.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated second fixture seed failed' }
+  }
   # Preserve the hosted OS account's special-folder environment; isolated
   # fixture paths are bound by the build config and independently read back.
+  if ($env:GE_NATIVE_DESKTOP_GIT_SCENARIO -ceq 'desktop-picker-clone') {
+    # The actual Clone dialog may initialize a provider CLI before URL mode.
+    # Isolate its configs/tokens and deny external traffic through inherited
+    # loopback-denial proxies. This is not an OS-level network sandbox.
+    $env:GH_CONFIG_DIR=Join-Path $env:GE_NATIVE_DIR 'gh-config'
+    $env:GLAB_CONFIG_DIR=Join-Path $env:GE_NATIVE_DIR 'glab-config'
+    New-Item -ItemType Directory -Path $env:GH_CONFIG_DIR,$env:GLAB_CONFIG_DIR | Out-Null
+    foreach ($name in @('GH_TOKEN','GITHUB_TOKEN','GH_ENTERPRISE_TOKEN','GITHUB_ENTERPRISE_TOKEN','GITLAB_TOKEN','GLAB_TOKEN','GITLAB_ACCESS_TOKEN','GLAB_ACCESS_TOKEN','GITHUB_PAT','GH_HOST','GH_REPO','GH_DEBUG','GITLAB_HOST','GL_HOST','GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY','GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_CONFIG','GIT_CONFIG_PARAMETERS','GIT_CONFIG_COUNT')) {
+      Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
+    }
+    $env:GIT_TERMINAL_PROMPT='0'
+    $env:GCM_INTERACTIVE='never'
+    $env:GH_PROMPT_DISABLED='1'
+    $env:GH_NO_UPDATE_NOTIFIER='1'
+    $env:GH_NO_EXTENSION_UPDATE_NOTIFIER='1'
+    $env:GLAB_CHECK_UPDATE='false'
+    $env:HTTP_PROXY='http://127.0.0.1:1'
+    $env:HTTPS_PROXY=$env:HTTP_PROXY
+    $env:ALL_PROXY=$env:HTTP_PROXY
+    $env:NO_PROXY='127.0.0.1,localhost'
+  }
   $env:GD_SETTINGS_DIR=$env:GE_NATIVE_PROFILE
   $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:GE_NATIVE_DIR 'webview2'
   $env:RUST_BACKTRACE='1'

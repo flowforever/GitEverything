@@ -53,6 +53,38 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
     ],
     "light/1440-to-900",
   ),
+  // Actual App workspace open/switch/restore/close, real selected panels
+  // and transparent inactive wrappers/single glass layer in all three layouts.
+  // Intrinsic horizontal content fit and narrow overflow across existing
+  // desktop light/dark variants; exact Settings/Help keyboard identity.
+  "GE-APP-004": Object.freeze([
+    ...[
+      "horizontal/light/1440",
+      "horizontal/dark/1440",
+      "horizontal/light/640",
+      "vertical/light/1440",
+      "compact/dark/1440",
+    ].flatMap((variant) =>
+      rows(
+        "GE-APP-004",
+        "desktop",
+        ["active-content-fit-close-and-narrow-layout"],
+        variant,
+      ),
+    ),
+    ...rows(
+      "GE-APP-004",
+      "global-workspace",
+      ["real-settings-help-tab-dedupe-close-and-selection"],
+      "light/1440-to-900",
+    ),
+    ...rows(
+      "GE-APP-004",
+      "profile-startup",
+      ["actual-app-workspace-tabs-open-restore-dedup-close-inactive-glass"],
+      "light/horizontal-compact-vertical",
+    ),
+  ]),
   // Real queue hover, keyboard focus/escape/End+Enter and precise selection;
   // real nested modal dismissal; actual MR tree hover, Escape focus restore,
   // Pin, same filter node and content geometry. Not Command Palette focus.
@@ -86,6 +118,26 @@ export const APP_LAYER_RENDERER_POLICIES = Object.freeze({
         ["review-file-tree-hover-escape-focus-pin-retained-panel"],
         variant,
       ),
+    ),
+  ]),
+  // Actual locale controls and persisted settings, localized Help label search,
+  // same supported shared guide body, compact minimum-width viewport and both
+  // locale-aware Online manual native requests. No translated in-app body,
+  // live external website or actual native WebView zoom proof.
+  "GE-APP-010": Object.freeze([
+    ...rows(
+      "GE-APP-010",
+      "global-workspace",
+      ["real-language-persistence-localized-help-search-narrow-and-return"],
+      "light/1440-to-900",
+    ),
+    ...rows(
+      "GE-APP-010",
+      "global-workspace",
+      [
+        "real-bilingual-online-manual-boundary-localized-topic-and-minimum-width",
+      ],
+      "zh-CN/en-900-to-640",
     ),
   ]),
   // Real picker/clone UI and exact synthetic API requests, valid branch

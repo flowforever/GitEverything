@@ -604,6 +604,67 @@ try {
       ),
     "clear localized help query",
   );
+  // The supported in-app guide has localized topic labels but shares a single
+  // English Markdown body. Search by a real Chinese label and verify the exact
+  // topic, then compare that same body after returning to English. The actual
+  // Online manual menu uses the separate locale-aware external documentation.
+  async function readRepoGuide(searchLabel, queryText, topicLabel) {
+    await clickSelector('input[aria-label="' + searchLabel + '"]');
+    await type(queryText);
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const e=document.querySelector('[data-rail-item=repositories]');return !!e&&e.textContent.trim()===${JSON.stringify(topicLabel)}})()`,
+        ),
+      "localized exact Repositories topic",
+    );
+    await clickSelector("[data-rail-item=repositories]");
+    await until(
+      () =>
+        evaluate(
+          "document.querySelector('.gd-help-surface main h1')?.textContent.trim()==='Repositories'",
+        ),
+      "exact production repository guide body",
+    );
+    const article = await evaluate(
+      `(()=>{const m=document.querySelector('.gd-help-surface main');return {heading:m.querySelector('h1').textContent.trim(),body:[...m.querySelectorAll('h1,h2,h3,p,li')].map(e=>e.textContent.trim()).filter(Boolean)}})()`,
+    );
+    assert.equal(article.heading, "Repositories");
+    assert.ok(
+      article.body.length > 10,
+      "guide content is not merely a heading",
+    );
+    await assertVisibleBounds('input[aria-label="' + searchLabel + '"]');
+    await assertVisibleBounds(".gd-help-surface");
+    return article;
+  }
+  async function onlineGuide(label, expectedUrl) {
+    await clickSelector("[data-work-tab=repositories]");
+    await until(
+      () => has(".repositories-workbench"),
+      "real Repositories screen",
+    );
+    const before = (await calls()).filter(
+      (c) => c.command === "plugin:opener|open_url",
+    ).length;
+    await clickSelector('button[aria-label="More repository actions"]');
+    await click("[role=menuitem]", label);
+    await until(
+      async () =>
+        (await calls()).filter((c) => c.command === "plugin:opener|open_url")
+          .length ===
+        before + 1,
+      "locale-specific native online manual request",
+    );
+    const row = (await calls())
+      .filter((c) => c.command === "plugin:opener|open_url")
+      .at(-1);
+    assert.equal(row.args.url, expectedUrl);
+    assert.equal(await selected(), "repositories");
+    assert.deepEqual(blocked, []);
+  }
+  const chineseRepoGuide = await readRepoGuide("搜索帮助", "仓库", "仓库");
+  await onlineGuide("在线手册", "https://flowforever.github.io/GitEverything/");
   await clickSelector("[data-work-tab=settings]");
   await until(() => hasText("界面语言"), "settings returned");
   await clickLanguage("English");
@@ -630,6 +691,90 @@ try {
     "GE-APP-010",
     "real-language-persistence-localized-help-search-narrow-and-return",
     variant,
+  );
+  await onlineGuide(
+    "Online manual",
+    "https://flowforever.github.io/GitEverything/en/",
+  );
+  assert.deepEqual(
+    (await calls())
+      .filter((c) => c.command === "plugin:opener|open_url")
+      .map((c) => c.args.url),
+    [
+      "https://flowforever.github.io/GitEverything/",
+      "https://flowforever.github.io/GitEverything/en/",
+    ],
+  );
+  await clickSelector("[data-work-tab=settings]");
+  await until(() => inputChecked("vertical"), "real Settings restored");
+  await clickSelector("input[type=radio][value=compact]");
+  await assertMode("compact");
+  await clickSelector('button[aria-label="Zoom in"]');
+  await until(
+    async () => (await settings())?.zoom === 1.1,
+    "real configured zoom",
+  );
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 640,
+    height: 600,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await key("F1");
+  await until(
+    () => has('input[aria-label="Search help"]'),
+    "minimum-width English Help",
+  );
+  // Help is remounted by the workspace and may retain its query. Clear it
+  // through the actual input before testing the English topic selection.
+  await clickSelector('input[aria-label="Search help"]');
+  await key("Escape");
+  const englishRepoGuide = await readRepoGuide(
+    "Search help",
+    "Repositories",
+    "Repositories",
+  );
+  assert.deepEqual(
+    englishRepoGuide,
+    chineseRepoGuide,
+    "same exact guide content, localized topic labels",
+  );
+  const viewport = await evaluate(
+    `(()=>{const root=document.querySelector('.gd-help-surface'),main=root.querySelector('main'),heading=main.querySelector('h1');const r=root.getBoundingClientRect(),h=heading.getBoundingClientRect();return {viewport:innerWidth,bodyWidth:document.body.scrollWidth,rootWidth:r.width,headingLeft:h.left,headingRight:h.right,rootLeft:r.left,rootRight:r.right,visibleHeight:r.height,mainScroll:main.scrollWidth,mainWidth:main.clientWidth}})()`,
+  );
+  assert.ok(
+    viewport.bodyWidth <= viewport.viewport + 1 &&
+      viewport.rootWidth >= 150 &&
+      viewport.visibleHeight > 100 &&
+      viewport.headingLeft >= viewport.rootLeft - 1 &&
+      viewport.headingRight <= viewport.rootRight + 1,
+    JSON.stringify(viewport),
+  );
+  assert.ok(
+    viewport.mainScroll <= viewport.mainWidth + 1,
+    JSON.stringify(viewport),
+  );
+  await clickSelector("[data-work-tab=settings]");
+  await until(() => inputChecked("compact"), "real Settings at minimum width");
+  await clickSelector('button[aria-label="Reset zoom"]');
+  await until(async () => (await settings())?.zoom === 1, "restored 100% zoom");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 900,
+    height: 700,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await clickSelector("input[type=radio][value=vertical]");
+  await assertMode("vertical");
+  assert.deepEqual(blocked, []);
+  assert.equal(
+    await evaluate("document.documentElement.dataset.fixtureUnexpected||'[]'"),
+    "[]",
+  );
+  evidence(
+    "GE-APP-010",
+    "real-bilingual-online-manual-boundary-localized-topic-and-minimum-width",
+    "zh-CN/en-900-to-640",
   );
   // Change the actual Settings scheme and verify the corresponding native
   // store preference, applied dark surface and accessible selected control.

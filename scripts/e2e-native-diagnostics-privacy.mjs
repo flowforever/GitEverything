@@ -104,18 +104,34 @@ export const DIAGNOSTIC_RAIL_SNAPSHOT=`const rail=document.querySelector('nav[ar
   const targetHit=document.elementFromPoint(tx,ty);
   return {ready:t.width>0&&t.height>0&&ty>=Math.max(0,r.top)&&ty<Math.min(r.bottom,innerHeight)&&!!targetHit&&target.contains(targetHit),
     canScrollDown:!!hit&&rail.contains(hit)&&r.width>0&&r.height>0&&t.top+t.height/2>=Math.min(r.bottom,innerHeight)&&rail.scrollHeight-rail.clientHeight-rail.scrollTop>1,
-    x,y};`;
+    scrollTop:rail.scrollTop,x,y};`;
 
 // At smaller real window heights About can sit just below the settings rail.
 // Scroll via actual input only, with a verified visible rail hit and a bounded
 // number of wheel steps; a blocked/absent control never counts as revealed.
 export async function revealDiagnosticAbout({dom,until,guard,wheel}){
-  for(let step=0;step<4;step++){
-    const row=await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);return v&&(v.ready||v.canScrollDown)&&v;},'actual settings rail/About hit target');
+  let row=await until(async()=>{const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);return v&&(v.ready||v.canScrollDown)&&v;},'actual settings rail/About hit target');
+  // Real WebKit wheel input is asynchronous. Previously the loop consumed
+  // all three attempts on the same stale geometry, reporting failure while
+  // the final screenshot visibly showed About. Require actual scroll progress
+  // and two stable observations before another input. No DOM scroll or click.
+  for(let step=0;step<=8;step++){
     if(row.ready)return;
-    assert.ok(step<3,'About did not become visible after bounded rail scroll');
+    assert.ok(step<8,'About did not become visible after bounded rail scroll');
+    assert.ok(row.canScrollDown&&Number.isFinite(row.scrollTop));
     assert.ok(Number.isInteger(row.x)&&row.x>=0&&Number.isInteger(row.y)&&row.y>=0);
     guard();wheel(row.x,row.y);
+    const before=row.scrollTop;
+    let last=null;
+    row=await until(async()=>{
+      const v=await dom(DIAGNOSTIC_RAIL_SNAPSHOT);
+      if(!v||!Number.isFinite(v.scrollTop)){last=null;return false;}
+      if(v.ready)return v;
+      if(!v.canScrollDown||v.scrollTop<=before+1){last=null;return false;}
+      const settled=last!==null&&Math.abs(last-v.scrollTop)<0.5;
+      last=v.scrollTop;
+      return settled&&v;
+    },'actual About rail wheel progress and stable hit geometry',6000);
   }
 }
 function actualRailWheel(x,y){

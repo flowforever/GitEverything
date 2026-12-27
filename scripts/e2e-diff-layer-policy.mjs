@@ -8,6 +8,126 @@ import assert from "node:assert/strict";
 
 const gesture = "src/test/pr-file-edge-gesture.test.ts";
 export const DIFF_LAYER_CONTRACT_POLICIES = Object.freeze({
+  "GE-DIF-001": [
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "preserves the exact before/after paths and commits in normal Diff context",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "retains version metadata with the verified model while a line composer is open",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "shows the complete real before version for a deleted file with an absent after side",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "does not guess a patch when comparison belongs to an older revision",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "verifies the null side and exact commits of a added file in normal Diff",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "verifies the null side and exact commits of a deleted file in normal Diff",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "marks both authoritative revisions for a added full comparison",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "marks both authoritative revisions for a deleted full comparison",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "marks both authoritative revisions for a modified full comparison",
+    ],
+    [
+      "src/test/diff-file-versions.test.tsx",
+      "marks both authoritative revisions for a renamed full comparison",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "prepares the exact MR head before opening Full file and reuses its selected pair",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "navigates separate real change blocks inside one complete unified hunk",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "navigates separate real change blocks inside one complete split hunk",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints added Repo index/worktree with exact path counts hunk rows and revision reads",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints deleted Repo index/worktree with exact path counts hunk rows and revision reads",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints modified Repo index/worktree with exact path counts hunk rows and revision reads",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints renamed Repo index/worktree with exact path counts hunk rows and revision reads",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints added Commit Detail with exact parent and commit path counts hunk rows",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints deleted Commit Detail with exact parent and commit path counts hunk rows",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints modified Commit Detail with exact parent and commit path counts hunk rows",
+    ],
+    [
+      "src/test/repo-commit-diff-exact.test.tsx",
+      "paints renamed Commit Detail with exact parent and commit path counts hunk rows",
+    ],
+  ],
+  "GE-DIF-015": [
+    [
+      "src/test/pr-continuous-files.test.tsx",
+      "in continuous mode draws only the active file until a near-viewport card is observed",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "restores the global mode when reopening, without reading every offscreen file",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "bounds active Full file and reads among 112 files with 1800 real source lines",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "bounds active Full file and reads among 112 files with 6000 real source lines",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "recovers a late patch beyond the aggregate cap without loading other files",
+    ],
+    [
+      "src/test/pr-full-file-view.test.tsx",
+      "applies shared mode through continuous scroll and lazy remount",
+    ],
+    [
+      "src/test/pr-full-file-loading.test.tsx",
+      "opens either pinned source for a +1/-1 patch over the full comparison row budget",
+    ],
+    [
+      "src/test/pr-files-tree.test.tsx",
+      "bounds mounted rows for a large tree and focuses an unmounted keyboard target",
+    ],
+  ],
   // Exact immutable unchanged rows, lazy/late comparison isolation, and safe preview fallbacks.
   "GE-DIF-006": [
     [

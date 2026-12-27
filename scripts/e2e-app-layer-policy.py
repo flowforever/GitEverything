@@ -24,11 +24,22 @@ APP_LAYER_RENDERER_POLICY = MappingProxyType({
         "real-layout-picker-titlebar-pointer-keyboard-and-reload",
         "real-interface-zoom-persist-reload-native-boundary-reset",
     ), "light/1440-to-900")}),
+    "GE-APP-004": MappingProxyType({
+        "desktop": frozenset(("GE-APP-004", "active-content-fit-close-and-narrow-layout", variant) for variant in (
+            "horizontal/light/1440", "horizontal/dark/1440", "horizontal/light/640", "vertical/light/1440", "compact/dark/1440",
+        )),
+        "global-workspace": _markers("GE-APP-004", ("real-settings-help-tab-dedupe-close-and-selection",), "light/1440-to-900"),
+        "profile-startup": _markers("GE-APP-004", ("actual-app-workspace-tabs-open-restore-dedup-close-inactive-glass",), "light/horizontal-compact-vertical"),
+    }),
     "GE-APP-005": MappingProxyType({
         "desktop": frozenset(("GE-APP-005", "queue-hover-pointer-keyboard-and-selection", variant) for variant in ("vertical/light", "compact/light", "vertical/dark", "compact/dark")),
         "repo": frozenset(("GE-APP-005", "nested-dialog-select-escape-pointer-release", variant) for variant in ("vertical/light", "compact/dark", "horizontal/dark")),
         "review": frozenset(("GE-APP-005", "review-file-tree-hover-escape-focus-pin-retained-panel", variant) for variant in ("vertical", "compact", "horizontal")),
     }),
+    "GE-APP-010": MappingProxyType({"global-workspace": frozenset((
+        ("GE-APP-010", "real-language-persistence-localized-help-search-narrow-and-return", "light/1440-to-900"),
+        ("GE-APP-010", "real-bilingual-online-manual-boundary-localized-topic-and-minimum-width", "zh-CN/en-900-to-640"),
+    ))}),
     "GE-REP-001": MappingProxyType({
         "desktop": frozenset(("GE-REP-001", check, variant) for check in (
             "real-picker-cancel-invalid-no-row-then-exact-open",

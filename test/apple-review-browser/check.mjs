@@ -46,6 +46,7 @@ const mime = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
 };
 try {
   if (process.env.GE_REVIEW_REUSE === "1") {
@@ -172,7 +173,8 @@ try {
     ["horizontal", "dark", 1440],
   ]) {
     const url =
-      fixture + `?docs=1&mode=conversation&layout=${layout}&theme=${theme}`;
+      fixture +
+      `?docs=1&mode=conversation&layout=${layout}&theme=${theme}&image-demo=1`;
     await send("Emulation.setDeviceMetricsOverride", {
       width,
       height: 900,
@@ -187,6 +189,111 @@ try {
         ),
       "MR glass fixture",
       30000,
+    );
+    const img = `document.querySelector('[aria-label="Description"] img[alt="Synthetic large image"]')`;
+    const geometry = await until(
+      () =>
+        evaluate(
+          `(() => {const e=${img};if(!e||!e.complete||e.naturalWidth!==1600||!e.hasAttribute("data-lightbox"))return null;const r=e.getBoundingClientRect(),p=e.closest('[aria-label="Description"]').getBoundingClientRect();return {w:r.width,h:r.height,nw:e.naturalWidth,nh:e.naturalHeight,pw:p.width}})()`,
+        ),
+      "loaded intrinsic large image " + layout,
+    );
+    assert.equal(geometry.nh, 900);
+    assert.ok(
+      geometry.w > 0 &&
+        geometry.h > 0 &&
+        geometry.w <= geometry.pw &&
+        geometry.w <= 672.5 &&
+        geometry.h <= 288.5,
+    );
+    assert.ok(Math.abs(geometry.w / geometry.h - 1600 / 900) < 0.02);
+    // Real pointer and keyboard interaction; no forced DOM/viewer state.
+    await evaluate(`${img}.scrollIntoView({block:"center",inline:"center"})`);
+    const point = await until(
+      () =>
+        evaluate(
+          `(() => {const e=${img},r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "visible image hit target",
+    );
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...point,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...point,
+    });
+    const viewer = `document.querySelector('[role="dialog"][data-open] img[alt="Synthetic large image"]')`;
+    const fit = await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer};if(!i||i.naturalWidth!==1600)return null;const r=i.getBoundingClientRect(),p=i.closest('[role="dialog"]').getBoundingClientRect();return {w:r.width,h:r.height,pw:p.width,ph:p.height,text:i.closest('[role="dialog"]').innerText}})()`,
+        ),
+      "actual viewer fit " + layout,
+    );
+    assert.ok(
+      fit.w <= fit.pw + 1 &&
+        fit.h < fit.ph &&
+        fit.w > geometry.w &&
+        fit.h > geometry.h &&
+        fit.text.includes("1600 × 900"),
+    );
+    assert.ok(Math.abs(fit.w / fit.h - 1600 / 900) < 0.02);
+    const zoomPoint = await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer};const r=i.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return i.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,
+        ),
+      "viewer zoom hit target",
+    );
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button: "left",
+      clickCount: 1,
+      ...zoomPoint,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button: "left",
+      clickCount: 1,
+      ...zoomPoint,
+    });
+    await until(
+      () =>
+        evaluate(
+          `(() => {const i=${viewer},r=i?.getBoundingClientRect();return r&&Math.abs(r.width-1600)<1&&Math.abs(r.height-900)<1})()`,
+        ),
+      "viewer actual 100 percent",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    });
+    await until(
+      () =>
+        evaluate(
+          `!${viewer} && !!${img} && ${img}.getBoundingClientRect().height>0`,
+        ),
+      "close viewer returns to inline image",
+    );
+    evidence(
+      "GE-MR-007",
+      "actual-large-conversation-image-aspect-fit-100-percent-and-return",
+      layout + "/" + theme,
     );
     await verifyGlassMove({
       evaluate,

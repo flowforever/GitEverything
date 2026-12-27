@@ -25,6 +25,7 @@ const syncDemo = params.has("sync-e2e");
 const syncPhase = params.get("sync-e2e");
 const historyDemo = params.has("history-e2e");
 const compareDemo = params.has("compare-e2e");
+const exactDiffDemo = params.has("diff-exact-e2e");
 const loadingGate = loadingDemo
   ? new Promise<void>((resolve) =>
       window.addEventListener("fixture-release-loading", () => resolve(), {
@@ -50,6 +51,13 @@ export const repo =
 export const settings = {
   ...DEFAULT_SETTINGS,
   autoCheckUpdates: false,
+  ...(exactDiffDemo
+    ? {
+        diffViewMode: "split" as const,
+        autoFetch: false,
+        diffFileListCollapsed: false,
+      }
+    : {}),
   ...(syncDemo ? { autoFetch: false, autoStashOnPull: false } : {}),
   ...(branchStashDemo ? { autoFetch: false, reapplyStashOnSwitch: false } : {}),
   theme:
@@ -117,6 +125,117 @@ const historyRecords = historyDemo
       parents: records[index + 1] ? [records[index + 1].hash] : [],
     }))
   : commits;
+// Strict synthetic snapshot rows for all four change kinds. Deliberately
+// different working/index and older commit/parent bytes prevent a cached
+// working-tree answer from satisfying the Commit Detail test by accident.
+const exactCommit = hashes[1];
+const exactDiffRows = [
+  {
+    path: "diff-added.txt",
+    oldPath: null,
+    kind: "added" as const,
+    staged: true,
+    added: 2,
+    deleted: 0,
+  },
+  {
+    path: "diff-deleted.txt",
+    oldPath: "diff-deleted.txt",
+    kind: "deleted" as const,
+    staged: true,
+    added: 0,
+    deleted: 1,
+  },
+  {
+    path: "diff-modified.txt",
+    oldPath: "diff-modified.txt",
+    kind: "modified" as const,
+    staged: false,
+    added: 2,
+    deleted: 2,
+  },
+  {
+    path: "diff-renamed.txt",
+    oldPath: "diff-before.txt",
+    kind: "renamed" as const,
+    staged: true,
+    added: 2,
+    deleted: 2,
+  },
+];
+const exactDiffStats = exactDiffRows.map(({ path, added, deleted }) => ({
+  path,
+  added,
+  deleted,
+  isBinary: false,
+  binaryKind: null,
+}));
+type ExactDiffRow = (typeof exactDiffRows)[number];
+const exactReadLog: Array<{ command: string; payload: unknown }> = [];
+const exactDiffViolation = (message: string): never => {
+  document.documentElement.dataset.fixtureExactDiffViolation = [
+    document.documentElement.dataset.fixtureExactDiffViolation,
+    message,
+  ]
+    .filter(Boolean)
+    .join("; ");
+  throw new Error(message);
+};
+function exactRead(command: string, payload: unknown) {
+  if ((payload as { repoPath?: string })?.repoPath !== repo)
+    return exactDiffViolation("wrong exact repo " + command);
+  exactReadLog.push({ command, payload });
+  document.documentElement.dataset.fixtureExactDiffReads =
+    JSON.stringify(exactReadLog);
+}
+function exactText(
+  row: ExactDiffRow,
+  side: "old" | "new",
+  scope: "working" | "commit",
+) {
+  if (row.kind === "added")
+    return side === "old"
+      ? null
+      : `${scope} created one\n${scope} created two\n`;
+  if (row.kind === "deleted")
+    return side === "new" ? null : `${scope} removed one\n`;
+  return (
+    Array.from({ length: 12 }, (_, i) =>
+      i === 1 || i === 10
+        ? `${scope} ${side} ${row.kind} line-${i + 1}`
+        : `${scope} shared ${row.kind} line-${i + 1}`,
+    ).join("\n") + "\n"
+  );
+}
+function exactFileDiff(row: ExactDiffRow, scope: "working" | "commit") {
+  const before = exactText(row, "old", scope),
+    after = exactText(row, "new", scope);
+  const oldPath = row.oldPath ?? row.path;
+  const rename =
+    row.kind === "renamed"
+      ? `similarity index 61%\nrename from ${oldPath}\nrename to ${row.path}\n`
+      : "";
+  const mode =
+    row.kind === "added"
+      ? "new file mode 100644\n"
+      : row.kind === "deleted"
+        ? "deleted file mode 100644\n"
+        : "";
+  const hunk =
+    row.kind === "added"
+      ? `@@ -0,0 +1,2 @@\n+${scope} created one\n+${scope} created two\n`
+      : row.kind === "deleted"
+        ? `@@ -1 +0,0 @@\n-${scope} removed one\n`
+        : `@@ -1,3 +1,3 @@\n ${scope} shared ${row.kind} line-1\n-${scope} old ${row.kind} line-2\n+${scope} new ${row.kind} line-2\n ${scope} shared ${row.kind} line-3\n@@ -10,3 +10,3 @@\n ${scope} shared ${row.kind} line-10\n-${scope} old ${row.kind} line-11\n+${scope} new ${row.kind} line-11\n ${scope} shared ${row.kind} line-12\n`;
+  return {
+    filePath: row.path,
+    ...(row.kind === "renamed" ? { oldPath } : {}),
+    isBinary: false,
+    isTruncated: false,
+    undecodable: false,
+    text: `diff --git a/${oldPath} b/${row.path}\n${mode}${rename}--- ${before === null ? "/dev/null" : "a/" + oldPath}\n+++ ${after === null ? "/dev/null" : "b/" + row.path}\n${hunk}`,
+  };
+}
 const historyReads: Array<{ command: string; payload: unknown }> = [];
 function recordHistoryRead(command: string, payload: unknown) {
   if (!historyDemo) return;
@@ -285,10 +404,9 @@ const prs: PrInfo[] = subjects.map((title, i) => ({
   updatedAt: new Date(now - (i + 1) * 60000).toISOString(),
   headSha: hashes[i],
 }));
-export const demoPaths = [
-  "src/navigation/resolve.ts",
-  "src/navigation/source-map.ts",
-] as const;
+export const demoPaths = exactDiffDemo
+  ? (["diff-added.txt", "diff-modified.txt"] as const)
+  : (["src/navigation/resolve.ts", "src/navigation/source-map.ts"] as const);
 const followExtraPath = "src/navigation/follow-extra.ts";
 const files = [
   { path: demoPaths[0], added: 4, deleted: 2, isBinary: false },
@@ -324,6 +442,13 @@ const status = {
       ? entries
       : [],
 };
+if (exactDiffDemo)
+  status.entries = exactDiffRows.map((r) => ({
+    path: r.path,
+    ...(r.kind === "renamed" ? { origPath: r.oldPath! } : {}),
+    staged: r.staged ? r.kind : null,
+    unstaged: r.staged ? null : r.kind,
+  }));
 // Independent main-workspace fixture, not the production Git state. A dirty
 // checkout first refuses carry-over, then only the exact explicit compound
 // switch can land. Stash records retain their commit identity and file data.
@@ -706,6 +831,13 @@ installTransport({
       pop?: boolean;
       sha?: string;
     };
+    if (
+      exactDiffDemo &&
+      /^(?:forge_(?:pr_(?:comment|approve|unapprove|merge|close)|commit_comment)|git_(?:checkout|switch|reset|restore|stage|unstage|apply|commit$|commit_amend|fetch|pull|push|create|delete|worktree_(?:add|remove|move)|merge(?!_base)|rebase|cherry_pick|revert|discard|stash_(?:all|paths|pop|apply|drop)))/.test(
+        command,
+      )
+    )
+      return exactDiffViolation("unexpected Git/Forge write " + command);
     // Local comparison is read-only. Fail closed on any attempted Git write;
     // retain the trace even if its rejected promise is handled by the UI.
     if (
@@ -790,6 +922,7 @@ installTransport({
         if (branchStashDemo) noteBranchStashRead(command, payload);
         return structuredClone(trees) as T;
       case "git_status":
+        if (exactDiffDemo) exactRead(command, payload);
         if (worktreeCreateDemo) {
           const tree = worktreeAt(args.repoPath);
           return {
@@ -910,6 +1043,13 @@ installTransport({
           .filter((commit) => commit.hash.startsWith(args.prefix!))
           .map((commit) => ({ commit, onBranch: true })) as T;
       case "git_working_line_stats":
+        if (exactDiffDemo) {
+          exactRead(command, payload);
+          return {
+            staged: exactDiffStats.filter((_, i) => exactDiffRows[i].staged),
+            unstaged: exactDiffStats.filter((_, i) => !exactDiffRows[i].staged),
+          } as T;
+        }
         return (
           mutationDemo || followDemo || branchStashDemo
             ? {
@@ -923,6 +1063,25 @@ installTransport({
             : { staged: [], unstaged: files }
         ) as T;
       case "git_diff_file":
+        if (exactDiffDemo) {
+          exactRead(command, payload);
+          const r = exactDiffRows.find((r) => r.path === args.filePath);
+          const p = payload as {
+            staged: boolean;
+            untracked: boolean;
+            ignoreWhitespace: boolean;
+          };
+          if (
+            !r ||
+            p.staged !== r.staged ||
+            p.untracked !== false ||
+            p.ignoreWhitespace !== false
+          )
+            return exactDiffViolation(
+              "wrong working diff " + JSON.stringify(payload),
+            );
+          return exactFileDiff(r, "working") as T;
+        }
         return fileDiff(args.filePath ?? demoPaths[0]) as T;
       case "git_blame":
         if (
@@ -951,6 +1110,20 @@ installTransport({
           },
         ] as T;
       case "git_commit_file_diff": {
+        if (exactDiffDemo) {
+          exactRead(command, payload);
+          const r = exactDiffRows.find((r) => r.path === args.filePath);
+          if (
+            !r ||
+            args.hash !== exactCommit ||
+            (payload as { ignoreWhitespace: boolean }).ignoreWhitespace !==
+              false
+          )
+            return exactDiffViolation(
+              "wrong pinned commit diff " + JSON.stringify(payload),
+            );
+          return exactFileDiff(r, "commit") as T;
+        }
         recordHistoryRead(command, payload);
         if (historyDemo) exactHistoryCommit(args.hash);
         const diff = fileDiff(args.filePath ?? demoPaths[0]);
@@ -969,6 +1142,41 @@ installTransport({
         ) as T;
       }
       case "git_file_base64": {
+        if (exactDiffDemo) {
+          exactRead(command, payload);
+          const scope =
+            args.rev === exactCommit || args.rev === exactCommit + "~1"
+              ? "commit"
+              : "working";
+          const r = exactDiffRows.find((r) =>
+            [r.path, r.oldPath].includes(args.filePath ?? ""),
+          );
+          if (!r) return exactDiffViolation("unknown exact source path");
+          const oldRev =
+            scope === "commit" ? exactCommit + "~1" : r.staged ? "HEAD" : ":0";
+          const newRev =
+            scope === "commit" ? exactCommit : r.staged ? ":0" : null;
+          const side =
+            args.rev === oldRev ? "old" : args.rev === newRev ? "new" : null;
+          if (
+            !side ||
+            args.filePath !== (side === "old" ? (r.oldPath ?? r.path) : r.path)
+          )
+            return exactDiffViolation(
+              "wrong exact source revision/path " + JSON.stringify(payload),
+            );
+          const text = exactText(r, side, scope);
+          return (
+            text === null
+              ? null
+              : {
+                  base64: btoa(text),
+                  mime: null,
+                  size: text.length,
+                  tooLarge: false,
+                }
+          ) as T;
+        }
         const file = args.filePath ?? demoPaths[0];
         const content =
           (args.rev === null ? updatedSource(file) : sourceLines(file)).join(
@@ -982,6 +1190,7 @@ installTransport({
         } as T;
       }
       case "git_commit_details": {
+        if (exactDiffDemo) exactRead(command, payload);
         recordHistoryRead(command, payload);
         const commit = exactHistoryCommit(args.hash);
         return {
@@ -1002,6 +1211,12 @@ installTransport({
           subject: historyRecords.find((c) => c.hash === hash)?.subject ?? "",
         })) as T;
       case "git_commit_files":
+        if (exactDiffDemo) {
+          exactRead(command, payload);
+          if (args.hash !== exactCommit)
+            return exactDiffViolation("wrong pinned commit inventory");
+          return exactDiffStats as T;
+        }
         recordHistoryRead(command, payload);
         if (historyDemo) exactHistoryCommit(args.hash);
         return files as T;

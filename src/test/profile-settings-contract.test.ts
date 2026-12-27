@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { storeLoadOptions } from "@/lib/plugin-store";
 import {
   loadSettings,
   setRepoAlias,
@@ -16,28 +18,51 @@ const native = vi.hoisted(() => ({
   reloadError: undefined as Error | undefined,
   saveError: undefined as Error | undefined,
 }));
-vi.mock("@tauri-apps/plugin-store", () => ({
-  load: async (file: string, options: unknown) => {
-    expect(file).toBe("settings.json");
-    expect(options).toEqual({ autoSave: false, defaults: {} });
-    return {
-      get: async (key: string) => structuredClone(native.cache[key]),
-      entries: async () => Object.entries(structuredClone(native.cache)),
-      set: async (key: string, value: unknown) => {
-        native.calls.push("set:" + key);
-        native.cache[key] = structuredClone(value);
-      },
-      clear: async () => {
+// Exercise the real JS plugin and its invoke calls. The only fake is the
+// isolated native store's resource handle and disk/cache data; the production
+// opener and its storeLoadOptions still own all plugin configuration.
+function mockStoreIpc() {
+  mockIPC((command, payload) => {
+    const args = (payload ?? {}) as {
+      path?: string;
+      rid?: number;
+      key?: string;
+      value?: unknown;
+      options?: unknown;
+      ignoreDefaults?: boolean;
+    };
+    if (command === "plugin:store|load") {
+      expect(args.path).toBe("settings.json");
+      expect(args.options).toEqual(storeLoadOptions("settings.json"));
+      return 1;
+    }
+    expect(args.rid).toBe(1);
+    switch (command) {
+      case "plugin:store|get": {
+        const key = args.key ?? "";
+        return [
+          structuredClone(native.cache[key]),
+          Object.hasOwn(native.cache, key),
+        ];
+      }
+      case "plugin:store|entries":
+        return Object.entries(structuredClone(native.cache));
+      case "plugin:store|set":
+        expect(args.key).toBe("settings");
+        native.calls.push("set:" + args.key);
+        native.cache[args.key!] = structuredClone(args.value);
+        return;
+      case "plugin:store|clear":
         native.calls.push("clear");
         native.cache = {};
-      },
-      reload: async (options: unknown) => {
+        return;
+      case "plugin:store|reload":
         native.calls.push("reload");
-        expect(options).toEqual({ ignoreDefaults: true });
+        expect(args.ignoreDefaults).toBe(true);
         if (native.reloadError) throw native.reloadError;
         native.cache = structuredClone(native.disk);
-      },
-      save: async () => {
+        return;
+      case "plugin:store|save":
         native.calls.push("save");
         if (native.saveError) {
           const error = native.saveError;
@@ -45,10 +70,12 @@ vi.mock("@tauri-apps/plugin-store", () => ({
           throw error;
         }
         native.disk = structuredClone(native.cache);
-      },
-    };
-  },
-}));
+        return;
+      default:
+        throw new Error("unexpected fixture store command " + command);
+    }
+  });
+}
 vi.mock("@/lib/tauri/invoke", () => ({
   invoke: async (command: string, args: unknown) => {
     native.calls.push(command);
@@ -98,7 +125,9 @@ beforeEach(() => {
   native.calls = [];
   native.reloadError = undefined;
   native.saveError = undefined;
+  mockStoreIpc();
 });
+afterEach(clearMocks);
 describe("legacy settings preservation contract", () => {
   it("heals missing preferences and malformed optional list entries without rewriting the legacy settings or altering exact saved repositories", async () => {
     const original = structuredClone(native.disk);

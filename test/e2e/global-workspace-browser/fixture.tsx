@@ -16,6 +16,7 @@ import { useWorkTabLayout } from "@/features/mywork/work-tab-layout";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
 import { CommandPalette } from "@/features/shortcuts/CommandPalette";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
+import { WelcomeScreen } from "@/features/welcome/WelcomeScreen";
 import {
   useEffectiveBindings,
   useHotkeyAction,
@@ -68,24 +69,39 @@ mockIPC(
     const a = args as Record<string, unknown>;
     switch (command) {
       case "plugin:store|load":
+        if (a.path === "last-checkout.json") return 2;
         if (a.path !== "settings.json") return reject(command + ":" + a.path);
         return 1;
       case "plugin:store|get":
+        if (a.rid === 2) return [null, false];
         if (a.key !== "settings") return reject(command + ":" + a.key);
         return [staged, true];
       case "plugin:store|entries":
+        if (a.rid === 2) return [];
         return [["settings", staged]];
       case "plugin:store|reload":
+        if (a.rid === 2)
+          throw new Error("No such file or directory (os error 2)");
         staged = JSON.parse(
           sessionStorage.getItem(key) || JSON.stringify(initial),
         );
         return;
       case "plugin:store|set":
+        if (a.rid === 2) return reject(command + ":last-checkout-write");
         if (a.key !== "settings") return reject(command + ":" + a.key);
         staged = structuredClone(a.value);
         return;
       case "plugin:store|save":
+        if (a.rid === 2) return reject(command + ":last-checkout-write");
         sessionStorage.setItem(key, JSON.stringify(staged));
+        return;
+      case "plugin:opener|open_url":
+        // Actual Welcome action reaches only this synthetic native boundary.
+        if (
+          a.url !== "https://flowforever.github.io/GitEverything/" &&
+          a.url !== "https://flowforever.github.io/GitEverything/en/"
+        )
+          return reject(command);
         return;
       case "plugin:app|identifier":
         return "io.github.flowforever.gitdesktop";
@@ -181,7 +197,13 @@ function Workspace() {
               native={false}
               collapsed={layout.railCollapsed}
               title=""
-              workspaceHeaderKey={view === "help" ? "help" : null}
+              workspaceHeaderKey={
+                view === "help"
+                  ? "help"
+                  : view === "welcome"
+                    ? "repositories"
+                    : null
+              }
               onWorkspaceHeaderHost={setTitlebarHost}
               bindings={bindings}
               onSwitchLayout={layout.cycleLayout}
@@ -216,6 +238,10 @@ function Workspace() {
                 />
               ) : view === "help" ? (
                 <HelpScreen
+                  titlebarHost={layout.vertical ? titlebarHost : null}
+                />
+              ) : view === "welcome" ? (
+                <WelcomeScreen
                   titlebarHost={layout.vertical ? titlebarHost : null}
                 />
               ) : (

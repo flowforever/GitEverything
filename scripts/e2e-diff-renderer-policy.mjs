@@ -16,6 +16,43 @@ const semantic = "GE-DIF-011";
 const reference = "GE-DIF-012";
 const toolbar = "GE-DIF-014";
 export const DIFF_RENDERER_POLICIES = Object.freeze({
+  // The three actual entry points are required, never MR-only evidence.
+  "GE-DIF-001": Object.freeze([
+    ...rows(
+      "diff-media",
+      [
+        "added-deleted-modified-renamed-mr-diff-exact-comparison-lines-path-and-counts",
+        "added-deleted-full-file-absent-side-exact-base-head-provenance-persisted",
+      ],
+      ["split/light"],
+      "GE-DIF-001",
+    ),
+    ...rows(
+      "repo",
+      [
+        "repo-added-deleted-modified-renamed-exact-index-worktree-lines-counts-hunk",
+        "commit-added-deleted-modified-renamed-exact-parent-head-lines-counts-hunk",
+      ],
+      ["vertical/light"],
+      "GE-DIF-001",
+    ),
+  ]),
+  // Large full comparison respects the existing safety row budget. Verify
+  // actual bounded mounted DOM and reads, not an invented timing SLO.
+  "GE-DIF-015": Object.freeze([
+    ...rows(
+      "preferences",
+      ["over100-files-bounded-mount-and-comparison-reads"],
+      ["vertical/light", "compact/dark", "horizontal/light"],
+      "GE-DIF-015",
+    ),
+    ...rows(
+      "diff-media",
+      ["112-files-full-1800-row-wheel-6000-row-fallback-and-bounded-reads-dom"],
+      ["light/1440"],
+      "GE-DIF-015",
+    ),
+  ]),
   // Viewport-priority hydration and stable anchor across layouts, plus a
   // genuinely late immutable response that cannot replace Single File selection.
   "GE-DIF-006": Object.freeze([

@@ -1779,7 +1779,8 @@ test("reviewed App renderer envelope reaches exact source and Case checks", () =
     const verify = (c = { id }, r = result) =>
       verifyCaseAdmission(c, r, x.baseline, x.root);
     assert.equal(verify(), true);
-    assert.throws(() => verify({ id: "GE-APP-004" }), /not implemented/);
+    assert.throws(() => verify({ id: "GE-APP-008" }), /not implemented/);
+    assert.throws(() => verify({ id: "GE-APP-004" }), /caseId|Expected values/);
     assert.throws(
       () => verify({ id }, { ...result, level: "contract" }),
       /not implemented/,
@@ -1875,7 +1876,7 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
     persist();
     const verify = (c = { id }, r = result) =>
       verifyCaseAdmission(c, r, x.baseline, x.root);
-    if(id==="GE-INT-002") {
+    if(["GE-INT-002", "GE-INT-003"].includes(id)) {
       // Even all nine frontend assertions must fail without independently bound Rust proof.
       assert.throws(()=>verify());
       const names=BACKEND_CHECKS[id];
@@ -1913,7 +1914,7 @@ test("Reviewed AI and Jira contract admissions verify exact landed identity and 
 
 // Synthetic validator fixtures, not admitted reports or executed Case evidence.
 test("reviewed view, inventory and reference contract envelopes enforce exact full fixed requirements", () => {
-  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010"]) withRepo((x)=>{
+  for (const id of ["GE-DIF-002", "GE-DIF-003", "GE-DIF-012", "GE-DIF-006", "GE-DIF-005", "GE-DIF-010", "GE-DIF-015", "GE-DIF-001"]) withRepo((x)=>{
     const rows=DIFF_LAYER_CONTRACT_POLICIES[id];
     const result={...x.result,level:"contract",evidence_file:`docs/quality/baseline/evidence/${id}/contract-linux-123.json`};
     const envelope={...x.envelope,caseId:id,level:"contract"};

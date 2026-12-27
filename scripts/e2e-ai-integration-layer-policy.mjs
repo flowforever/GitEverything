@@ -456,6 +456,62 @@ export const AI_INTEGRATION_CONTRACT_POLICIES = Object.freeze({
       ],
     ].map((row) => Object.freeze(row)),
   ),
+  "GE-INT-003": Object.freeze(
+    [
+      [
+        "src/test/automation-delivery-outcome.test.ts",
+        "records a vanished local PR as failed, naming why",
+      ],
+      [
+        "src/test/automation-delivery-outcome.test.ts",
+        "never carries a result id onto the failed outcome",
+      ],
+      [
+        "src/test/automation-delivery-outcome.test.ts",
+        "records a delivered run as delivered, with its result id when present",
+      ],
+      [
+        "src/test/automation-run-now-local-head.test.ts",
+        "refuses a head named like an Object.prototype key that the tips read omitted",
+      ],
+      [
+        "src/test/automation-run-now-local-head.test.ts",
+        "reports a failed tips read as the run's own failure, not an unresolved head",
+      ],
+      [
+        "src/test/automation-run-now-local-head.test.ts",
+        "names exact local target and enabled review action in confirmation, Cancel never rechecks or starts it",
+      ],
+      [
+        "src/test/automation-run-now-local-head.test.ts",
+        "revalidates the exact confirmed local PR before execution and refuses a deleted target",
+      ],
+      [
+        "src/test/tools-script-contract.test.tsx",
+        "scopes task registration, confirms first file run, retains defaults, and sends exact argv only to synthetic PTY",
+      ],
+      [
+        "src/test/tools-script-contract.test.tsx",
+        "opens terminal only on explicit exact checkout call without interpolating a command",
+      ],
+      [
+        "src/test/tools-research-contract.test.tsx",
+        "starts Research only on explicit submit in read-only repo scope and saves the cited report only on request",
+      ],
+      [
+        "src/test/tools-research-contract.test.tsx",
+        "preserves failed research partial without a report, and cancels only the exact active research session",
+      ],
+      [
+        "src/test/ai-automation-refusal.test.ts",
+        "fails a refused run and delivers or persists nothing",
+      ],
+      [
+        "src/test/ai-automation-refusal.test.ts",
+        "delivers a normal stop",
+      ],
+    ].map((row) => Object.freeze(row)),
+  ),
 });
 
 export function verifyAiIntegrationContractCase(report, platform, id) {

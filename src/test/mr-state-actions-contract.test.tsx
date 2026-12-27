@@ -11,13 +11,19 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { RemotePrView } from "@/features/pulls/RemotePrView";
-import type { PrDetails } from "@/lib/git/types";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useConfirm } from "@/lib/stores/confirm";
 import { useUiStore } from "@/lib/stores/ui";
 import { getTransport, installTransport } from "@/lib/transport";
-import { conversationReads } from "../../test/apple-review-browser/conversation-fixture-data";
+import {
+  createMrStateActionFixture,
+  mergeArgs,
+  repoPath,
+  source,
+  stateActionWire,
+  target,
+} from "../../test/apple-review-browser/mr-state-actions-fixture";
 
 vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
@@ -28,183 +34,21 @@ vi.mock("@tauri-apps/api/window", async (original) => ({
   getCurrentWindow: () => ({ setTitle: async () => undefined }),
 }));
 
-const repoPath = "/fixture/actions";
-const origin = {
-  host: "git.example.test",
-  repoFullName: "team/actions",
-  number: 7,
-};
-const url = `https://${origin.host}/${origin.repoFullName}/-/merge_requests/7`;
-const headSha = "a".repeat(40);
-const source = "feat/review-actions";
-const target = { repoPath, number: 7, lens: "origin" };
-const mergeArgs = {
-  ...target,
-  strategy: "squash",
-  deleteBranch: false,
-  sha: headSha,
-};
-type Call = { command: string; args?: Record<string, unknown> };
 const previous = getTransport();
 let client: QueryClient;
-let calls: Call[];
-let forbidden: string[];
-let details: PrDetails;
-let approved: boolean;
-let failApproval: boolean;
-let failClose: boolean;
-let currentHead: string;
-let writeAllowed: boolean;
-let triageAllowed: boolean;
-let reads: Map<string, unknown>;
-const mutations = () =>
-  calls.filter((c) =>
-    /^(forge_pr_(comment|approve|unapprove|close|reopen|merge|review_submit|thread_create|thread_reply|edit_review_comment)|git_(fetch|push|pull|reset|checkout|switch|commit))$/.test(
-      c.command,
-    ),
-  );
-
+let fixture: ReturnType<typeof createMrStateActionFixture>;
+const mutations = () => fixture.mutations();
 beforeEach(() => {
-  calls = [];
-  forbidden = [];
-  approved = false;
-  failApproval = false;
-  failClose = false;
-  currentHead = headSha;
-  writeAllowed = true;
-  triageAllowed = true;
   useUiStore.setState(useUiStore.getInitialState(), true);
   useUiStore.setState({ repoPath });
   useConfirm.setState({ request: null, requestHold: null });
-  reads = conversationReads({
-    ...origin,
-    source,
-    url,
-    headSha,
-    files: [{ path: "src/main.ts", additions: 1, deletions: 1 }],
-    diff: "",
-    reviewCenter: true,
-  });
-  details = reads.get("forge_pr_view") as PrDetails;
-  details.author = "maya.chen";
-  installTransport({
-    async invoke<T>(
-      command: string,
-      args?: Record<string, unknown>,
-    ): Promise<T> {
-      calls.push({ command, args });
-      const exact = () => expect(args).toMatchObject({ repoPath, number: 7 });
-      switch (command) {
-        case "validate_repo":
-          return { root: repoPath, name: "actions" } as T;
-        case "repo_origin_path":
-          return {
-            host: origin.host,
-            authority: origin.host,
-            path: origin.repoFullName,
-            provider: "gitlab",
-          } as T;
-        case "git_repo_identity":
-          return (repoPath + "/.git") as T;
-        case "record_diagnostic_event":
-          return undefined as T;
-        case "forge_repo_write_access":
-          return {
-            canPush: writeAllowed,
-            canTriage: triageAllowed,
-            role: writeAllowed ? "Developer" : "Guest",
-            repo: origin.repoFullName,
-            unknownReason: null,
-          } as T;
-        case "forge_pr_view":
-          exact();
-          return structuredClone(details) as T;
-        case "forge_pr_approvals":
-          exact();
-          return {
-            viewerHasApproved: approved,
-            approvedBy: approved ? ["alex.lee"] : [],
-            approvalsRequired: 1,
-            approvalsLeft: approved ? 0 : 1,
-            viewerRequestedChanges: false,
-          } as T;
-        case "forge_pr_comment":
-          exact();
-          expect(args).toEqual({
-            ...target,
-            body: "LGTM",
-            asBot: null,
-            attachments: null,
-          });
-          details.comments.push({
-            ...details.comments[0],
-            id: "900",
-            author: "alex.lee",
-            body: "LGTM",
-            viewerDidAuthor: true,
-          });
-          return { failedAttachments: [] } as T;
-        case "forge_pr_approve":
-          exact();
-          expect(args).toEqual(target);
-          if (failApproval) {
-            failApproval = false;
-            throw Error("Synthetic approval denied");
-          }
-          approved = true;
-          return undefined as T;
-        case "forge_pr_unapprove":
-          exact();
-          expect(args).toEqual({ repoPath, number: 7 });
-          approved = false;
-          return undefined as T;
-        case "forge_pr_close":
-          exact();
-          expect(args).toEqual(target);
-          expect(triageAllowed).toBe(true);
-          if (failClose) {
-            failClose = false;
-            throw Error("Synthetic close denied");
-          }
-          details.state = "CLOSED";
-          return undefined as T;
-        case "forge_pr_reopen":
-          exact();
-          expect(args).toEqual(target);
-          expect(triageAllowed).toBe(true);
-          details.state = "OPEN";
-          return undefined as T;
-        case "forge_pr_merge":
-          exact();
-          expect(args).toEqual(mergeArgs);
-          expect(writeAllowed).toBe(true);
-          if (args?.sha !== currentHead)
-            throw Error("Synthetic 409: head revision moved");
-          details.state = "MERGED";
-          return { queued: false, cleanupWarning: null } as T;
-        case "git_fetch":
-          expect(args).toEqual({ repoPath });
-          expect(details.state).toBe("MERGED");
-          return undefined as T;
-        default:
-          if (reads.has(command))
-            return structuredClone(reads.get(command)) as T;
-          if (
-            /^(forge_pr_(comment|approve|unapprove|close|reopen|merge|review_submit|thread_create|thread_reply|edit_review_comment)|git_(fetch|push|pull|reset|checkout|switch|commit))$/.test(
-              command,
-            )
-          )
-            forbidden.push(command);
-          throw Error("Unexpected synthetic command " + command);
-      }
-    },
-  });
+  fixture = createMrStateActionFixture();
 });
 afterEach(() => {
   cleanup();
   client?.clear();
   installTransport(previous);
-  expect(forbidden).toEqual([]);
+  expect(fixture.forbidden).toEqual([]);
 });
 function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -242,7 +86,7 @@ describe("MR state action wire contracts", () => {
     await userEvent.click(btn("LGTM"));
     await screen.findByText("LGTM", { selector: "p" });
     expect(btn("Approve")).toHaveAttribute("aria-pressed", "false");
-    failApproval = true;
+    fixture.state.failApproval = true;
     await userEvent.click(btn("Approve"));
     await waitFor(() =>
       expect(
@@ -279,27 +123,27 @@ describe("MR state action wire contracts", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await visible("Close");
     expect(mutations()).toEqual([]);
-    failClose = true;
+    fixture.state.failClose = true;
     await userEvent.click(btn("Close"));
     await confirm("Close merge request");
     await waitFor(() =>
       expect(mutations()).toEqual([
-        { command: "forge_pr_close", args: target },
+        { command: stateActionWire.close, args: target },
       ]),
     );
     await visible("Close");
-    expect(details.state).toBe("OPEN");
+    expect(fixture.details.state).toBe("OPEN");
     await userEvent.click(btn("Close"));
     await confirm("Close merge request");
     await visible("Reopen");
-    expect(details.state).toBe("CLOSED");
+    expect(fixture.details.state).toBe("CLOSED");
     await userEvent.click(btn("Reopen"));
     await visible("Close");
-    expect(details.state).toBe("OPEN");
+    expect(fixture.details.state).toBe("OPEN");
     expect(mutations()).toEqual([
-      { command: "forge_pr_close", args: target },
-      { command: "forge_pr_close", args: target },
-      { command: "forge_pr_reopen", args: target },
+      { command: stateActionWire.close, args: target },
+      { command: stateActionWire.close, args: target },
+      { command: stateActionWire.reopen, args: target },
     ]);
   });
   it("cancels Merge then sends one exact displayed revision strategy and marks only confirmed merge as merged", async () => {
@@ -314,16 +158,16 @@ describe("MR state action wire contracts", () => {
       expect(screen.getByText("Merged", { exact: true })).toBeVisible(),
     );
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
-    expect(details.state).toBe("MERGED");
+    expect(fixture.details.state).toBe("MERGED");
     expect(mutations()).toEqual([
-      { command: "forge_pr_merge", args: mergeArgs },
+      { command: stateActionWire.merge, args: mergeArgs },
       { command: "git_fetch", args: { repoPath } },
     ]);
   });
   it("denies explicit no push or triage and missing head without sending a write", async () => {
-    writeAllowed = false;
-    triageAllowed = false;
-    details.headSha = null;
+    fixture.state.writeAllowed = false;
+    fixture.state.triageAllowed = false;
+    fixture.details.headSha = null;
     mount();
     await waitFor(() =>
       expect(btn("Close")).toHaveAttribute("aria-disabled", "true"),
@@ -338,9 +182,9 @@ describe("MR state action wire contracts", () => {
     expect(mutations()).toEqual([]);
   });
   it("holds merge when the head cannot be read even with push permission", async () => {
-    details.headSha = null;
-    details.commits = [];
-    delete details.gitlabDiffRefs;
+    fixture.details.headSha = null;
+    fixture.details.commits = [];
+    delete fixture.details.gitlabDiffRefs;
     mount();
     await waitFor(() =>
       expect(btn("Merge")).toHaveAttribute("aria-disabled", "true"),
@@ -353,20 +197,20 @@ describe("MR state action wire contracts", () => {
     expect(mutations()).toEqual([]);
   });
   it("refuses a server moved head without retry fetch or false merged state", async () => {
-    currentHead = "c".repeat(40);
+    fixture.state.currentHead = "c".repeat(40);
     mount();
     await openMerge();
     await confirm("Squash and merge");
     await waitFor(() =>
       expect(mutations()).toEqual([
-        { command: "forge_pr_merge", args: mergeArgs },
+        { command: stateActionWire.merge, args: mergeArgs },
       ]),
     );
     await visible("Merge");
-    expect(details.state).toBe("OPEN");
+    expect(fixture.details.state).toBe("OPEN");
     expect(screen.queryByText("Merged", { exact: true })).toBeNull();
     expect(mutations()).toEqual([
-      { command: "forge_pr_merge", args: mergeArgs },
+      { command: stateActionWire.merge, args: mergeArgs },
     ]);
   });
 });

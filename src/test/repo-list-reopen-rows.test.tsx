@@ -872,6 +872,30 @@ describe("filter and navigation", () => {
 });
 
 describe("Repositories workbench review defaults", () => {
+  it("renders hostile repo aliases and names only as text and opens only their exact explicit checkout", async () => {
+    const path = "/fixture/repo-quoted-[name]";
+    const alias = '<img src=x onerror="document.body.dataset.executed=1">';
+    const name = "<script>document.body.dataset.executed=1</script>";
+    const { user } = renderList(null, false, [
+      { ...record(path, "octo", alias), repoName: name },
+    ]);
+    const row = rowOf(path);
+    expect(within(row).getByText(alias)).toBeVisible();
+    expect(
+      row.querySelector("script,img[onerror],[onclick],iframe,form"),
+    ).toBeNull();
+    expect(document.body.dataset.executed).toBeUndefined();
+    expect(openMock).not.toHaveBeenCalled();
+    await user.click(optionOf(path));
+    expect(openMock).toHaveBeenCalledExactlyOnceWith(
+      path,
+      "recent",
+      undefined,
+      { preferMain: false },
+    );
+    expect(document.body.dataset.executed).toBeUndefined();
+  });
+
   it("sorts owner groups by name and path without a recently opened section", () => {
     localStorage.setItem(
       "gitdesktop:repositories-layout-v1",
