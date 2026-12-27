@@ -243,7 +243,8 @@
         "test/apple-review-browser/check.mjs",
         "src/test/detached-review-navigation.test.ts",
         "src/test/repo-window-lifecycle.test.tsx",
-        "src/test/review-window-handoff.test.ts"
+        "src/test/review-window-handoff.test.ts",
+        "test/e2e/repo-window-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -849,7 +850,8 @@
       "candidate_evidence": [
         "src/test/branch-push-hold.test.tsx",
         "src/test/create-pr-keep-local.test.tsx",
-        "src/test/branch-switcher-start-point.test.tsx"
+        "src/test/branch-switcher-start-point.test.tsx",
+        "test/apple-repo-browser/sync-journey.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1419,7 +1421,8 @@
         "src/test/clipboard-mr-open.test.tsx",
         "src/test/mywork-watch-dialog.test.tsx",
         "src-tauri/src/forge/gitlab_work.rs",
-        "scripts/e2e-backend-contract.mjs"
+        "scripts/e2e-backend-contract.mjs",
+        "test/e2e/clipboard-mr-browser/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1658,7 +1661,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/watch-pr-heads.test.tsx",
-        "src/test/pr-file-history.test.tsx"
+        "src/test/pr-file-history.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1821,7 +1825,8 @@
         "src/test/pr-diff-context.test.tsx",
         "src/test/myworks-home.test.tsx",
         "src-tauri/src/forge/gitlab_work.rs",
-        "scripts/e2e-backend-contract.mjs"
+        "scripts/e2e-backend-contract.mjs",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2995,7 +3000,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/jira-connections.test.tsx",
-        "src/test/linked-issue-extraction-prs.test.tsx"
+        "src/test/linked-issue-extraction-prs.test.tsx",
+        "test/apple-review-browser/jira-journey-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3414,7 +3420,8 @@
         ".github/workflows/preview-updater-windows.yml",
         "src/test/preview-update.test.tsx",
         "src/test/app-update-removal.test.tsx",
-        "test/e2e/stable-updater-browser/check.mjs"
+        "test/e2e/stable-updater-browser/check.mjs",
+        "src/test/release-history.test.ts"
       ],
       "verified_results": [],
       "gaps": [

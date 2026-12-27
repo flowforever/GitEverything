@@ -17,6 +17,7 @@ import {
 import { verifyLocalCompareJourney } from "./compare-journey.mjs";
 import { verifyFollowJourney } from "./follow-journey.mjs";
 import { verifyGitHistoryJourney } from "./history-journey.mjs";
+import { verifySyncJourney } from "./sync-journey.mjs";
 
 // Partial evidence only, emitted after actual renderer assertions settle.
 const evidence = (id, check, variant) =>
@@ -826,6 +827,7 @@ try {
   await verifyFollowJourney({ fixture, send, evaluate, until, evidence });
   await verifyGitHistoryJourney({ fixture, send, evaluate, until, evidence });
   await verifyLocalCompareJourney({ fixture, send, evaluate, until, evidence });
+  await verifySyncJourney({ fixture, send, evaluate, until, evidence });
   const docsOutput = process.env.APPLE_REPO_DOCS_DIR;
   if (docsOutput) {
     await mkdir(docsOutput, { recursive: true });

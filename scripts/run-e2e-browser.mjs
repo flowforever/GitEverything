@@ -75,6 +75,10 @@ const fixtures = [
   ["mywork", "test/e2e/mywork-browser/check.mjs"],
   ["global-workspace", "test/e2e/global-workspace-browser/check.mjs"],
   ["agent-activity", "test/apple-repo-browser/agent-activity-journey-check.mjs"],
+  ["clipboard-mr", "test/e2e/clipboard-mr-browser/check.mjs"],
+  ["jira-review", "test/apple-review-browser/jira-journey-check.mjs"],
+  ["mr-refresh", "test/apple-review-browser/mr-refresh/check.mjs"],
+  ["repo-window", "test/e2e/repo-window-browser/check.mjs"],
 ];
 if (browserAvailable) {
   step("modal", process.execPath, [fixtures[0][1]], 180000);

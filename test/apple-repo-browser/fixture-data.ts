@@ -18,6 +18,8 @@ export const params = new URLSearchParams(location.search);
 const loadingDemo = params.has("loading");
 const mutationDemo = params.has("git-mutation");
 const followDemo = params.has("follow-e2e");
+const syncDemo = params.has("sync-e2e");
+const syncPhase = params.get("sync-e2e");
 const historyDemo = params.has("history-e2e");
 const compareDemo = params.has("compare-e2e");
 const loadingGate = loadingDemo
@@ -42,6 +44,7 @@ const mainRepo = "/synthetic/orbit-ui";
 export const settings = {
   ...DEFAULT_SETTINGS,
   autoCheckUpdates: false,
+  ...(syncDemo ? { autoFetch: false, autoStashOnPull: false } : {}),
   theme:
     THEME_ORDER.find((t) => t === params.get("palette")) ??
     DEFAULT_SETTINGS.theme,
@@ -285,6 +288,77 @@ const status = {
       ? entries
       : [],
 };
+// Strict synthetic sync boundary. Returned status (not a UI store override)
+// represents HEAD, the local tracking ref, and a remote ref. Local modifications
+// stay intact; success and refusal paths change only the specified refs.
+const syncRemoteTip = "f00dbabe".padEnd(40, "2");
+const syncLocalTip = "cafe9876".padEnd(40, "3");
+let syncTrackingTip = hashes[0];
+let syncActualRemoteTip = syncRemoteTip;
+let fetchAttempts = 0;
+let pushAttempts = 0;
+let syncStashRuns = 0;
+const syncCalls: unknown[] = [];
+if (syncDemo && syncPhase !== "pull") {
+  status.branch = {
+    ...status.branch,
+    oid: syncLocalTip,
+    ahead: 1,
+    behind: syncPhase === "diverged" ? 1 : 0,
+    ...(syncPhase === "push"
+      ? {
+          upstream: "origin/review-nav",
+          upstreamRemote: "origin",
+          upstreamBranch: "review-nav",
+          pushNameMismatch: true,
+          pushRemote: "origin",
+          pushBranch: "review-nav",
+        }
+      : {}),
+  };
+  syncActualRemoteTip = syncPhase === "diverged" ? syncRemoteTip : hashes[0];
+  syncTrackingTip = syncActualRemoteTip;
+}
+function syncSnapshot() {
+  return {
+    head: status.branch,
+    trackingTip: syncTrackingTip,
+    remoteTip: syncActualRemoteTip,
+    entries: status.entries,
+    stashRuns: syncStashRuns,
+  };
+}
+function recordSync(command: string, payload: unknown, outcome: string) {
+  syncCalls.push({
+    command,
+    payload,
+    outcome,
+    state: structuredClone(syncSnapshot()),
+  });
+  document.documentElement.dataset.fixtureSyncCalls = JSON.stringify(syncCalls);
+}
+function requireSyncRepo(payload: { repoPath?: string }) {
+  if (!syncDemo || payload?.repoPath !== repo)
+    throw new Error("Unexpected sync checkout");
+}
+function syncBranchRows(): Branch[] {
+  return [
+    {
+      name: status.branch.name,
+      isCurrent: true,
+      upstream: status.branch.upstream,
+      lastCommitDate: new Date(now).toISOString(),
+      archived: false,
+      upstreamAhead: status.branch.ahead,
+      upstreamBehind: status.branch.behind,
+      upstreamGone: false,
+      upstreamRemote: status.branch.upstreamRemote,
+      upstreamRemoteRef: "refs/heads/" + status.branch.upstreamBranch,
+      keepLocal: false,
+      upstreamIsRemoteDefault: false,
+    },
+  ];
+}
 // A separate, explicitly opted-in synthetic backend for mutation journeys.
 // It accepts only the exact fixture checkout and one exact path, and models
 // only the wire boundary; native E2E independently proves real Git behavior.
@@ -307,24 +381,25 @@ const codex = {
   status: "pending" as const,
   timestamp: now,
 };
-let events: AgentFileEvent[] = mutationDemo
-  ? []
-  : params.has("docs") && initialTab === "changes"
-    ? [codex]
-    : [
-        { ...codex, paths: [demoPaths[0]] },
-        ...(params.has("docs") && initialTab === "worktrees"
-          ? [
-              {
-                ...codex,
-                provider: "claude" as const,
-                sessionId: "synthetic-claude",
-                worktreePath: trees[1].path,
-                paths: ["src/search/index.ts"],
-              },
-            ]
-          : []),
-      ];
+let events: AgentFileEvent[] =
+  mutationDemo || syncDemo
+    ? []
+    : params.has("docs") && initialTab === "changes"
+      ? [codex]
+      : [
+          { ...codex, paths: [demoPaths[0]] },
+          ...(params.has("docs") && initialTab === "worktrees"
+            ? [
+                {
+                  ...codex,
+                  provider: "claude" as const,
+                  sessionId: "synthetic-claude",
+                  worktreePath: trees[1].path,
+                  paths: ["src/search/index.ts"],
+                },
+              ]
+            : []),
+        ];
 export function confirmDemoEdit(path: string) {
   if (!params.has("docs") || !demoPaths.some((candidate) => candidate === path))
     throw new Error("Unknown documentation edit");
@@ -515,6 +590,13 @@ installTransport({
       path?: string;
       base?: string;
       compare?: string;
+      mode?: string;
+      branch?: string | null;
+      setUpstream?: boolean;
+      force?: boolean;
+      remote?: string | null;
+      remoteBranch?: string | null;
+      name?: string;
     };
     // Local comparison is read-only. Fail closed on any attempted Git write;
     // retain the trace even if its rejected promise is handled by the UI.
@@ -560,6 +642,12 @@ installTransport({
           recordCompareRead(command, payload);
           document.documentElement.dataset.fixtureCompareHead = JSON.stringify(
             status.branch,
+          );
+        }
+        if (syncDemo) {
+          requireSyncRepo(args);
+          document.documentElement.dataset.fixtureSyncRead = JSON.stringify(
+            syncSnapshot(),
           );
         }
         if (followDemo) {
@@ -769,15 +857,136 @@ installTransport({
           defaultBranch: "master",
           headOid: hashes[0],
         } as T;
+      case "git_fetch":
+        requireSyncRepo(args);
+        if (syncPhase !== "pull")
+          throw new Error("Unexpected sync fetch phase");
+        fetchAttempts += 1;
+        if (fetchAttempts === 1) {
+          recordSync(command, payload, "network-refused");
+          throw {
+            kind: "git",
+            message: "Fetch failed: could not resolve host git.example.test",
+            stderr: "fatal: Could not resolve host: git.example.test",
+          };
+        }
+        if (fetchAttempts !== 2) throw new Error("Unexpected sync fetch retry");
+        syncTrackingTip = syncActualRemoteTip;
+        status.branch = { ...status.branch, behind: 1 };
+        recordSync(command, payload, "fetched");
+        return undefined as T;
+      case "git_pull":
+        requireSyncRepo(args);
+        if (
+          syncPhase !== "pull" ||
+          args.mode !== "ffOnly" ||
+          status.branch.behind !== 1
+        )
+          throw new Error("Unexpected fast-forward pull request");
+        recordSync(command, payload, "dirty-refused");
+        throw {
+          kind: "git",
+          message: "git pull refused",
+          stderr:
+            "error: Your local changes to the following files would be overwritten by merge:\n  src/navigation/resolve.ts\nPlease commit your changes or stash them before you merge.\nAborting",
+        };
+      case "git_pull_autostash":
+        requireSyncRepo(args);
+        if (
+          syncPhase !== "pull" ||
+          args.mode !== "ffOnly" ||
+          status.branch.behind !== 1 ||
+          syncStashRuns !== 0
+        )
+          throw new Error("Unexpected compound pull");
+        syncStashRuns += 1;
+        status.branch = { ...status.branch, oid: syncTrackingTip, behind: 0 };
+        recordSync(command, payload, "reapplied");
+        return { kind: "reapplied" } as T;
+      case "git_push":
+        requireSyncRepo(args);
+        if (
+          syncPhase !== "push" ||
+          args.branch !== "feat/nav" ||
+          args.remote !== "origin" ||
+          args.remoteBranch !== "review-nav" ||
+          args.setUpstream !== false ||
+          args.force !== false
+        ) {
+          recordSync(command, payload, "unexpected-refused");
+          throw new Error("Unexpected exact named push destination");
+        }
+        pushAttempts += 1;
+        if (pushAttempts === 1) {
+          recordSync(command, payload, "remote-refused");
+          throw {
+            kind: "git",
+            message: "Push refused: remote branch advanced",
+            stderr: "! [rejected] feat/nav -> review-nav (fetch first)",
+          };
+        }
+        if (pushAttempts !== 2) throw new Error("Unexpected push retry");
+        syncActualRemoteTip = syncTrackingTip = status.branch.oid;
+        status.branch = { ...status.branch, ahead: 0 };
+        recordSync(command, payload, "pushed");
+        return "leaseAndIncludes" as T;
+      case "git_op_state":
+        if (!syncDemo) throw new Error("Unsupported fixture op-state");
+        requireSyncRepo(args);
+        return {
+          merging: false,
+          rebasing: false,
+          cherryPicking: false,
+          reverting: false,
+          editPaused: false,
+          rebaseStop: null,
+        } as T;
+      case "git_branch_rewrite_status":
+        requireSyncRepo(args);
+        if (syncPhase !== "diverged" || args.branch !== "feat/nav")
+          throw new Error("Unexpected branch rewrite probe");
+        return {
+          remoteRewritten: false,
+          localOnly: 1,
+          remoteOnly: 1,
+          patchEqual: 0,
+          upstream: status.branch.upstream,
+          upstreamTip: syncTrackingTip,
+          localTip: status.branch.oid,
+        } as T;
+      case "git_remote_url":
+      case "git_remote_push_url":
+        requireSyncRepo(args);
+        if (!["origin", "upstream"].includes(args.name ?? ""))
+          throw new Error("Unexpected sync remote");
+        return `https://git.example.test/${args.name}/orbit-ui.git` as T;
       case "git_repo_identity":
         return mainRepo as T;
       case "git_branches":
         recordCompareRead(command, payload);
-        return (compareDemo ? compareBranches : []) as T;
+        return (
+          compareDemo ? compareBranches : syncDemo ? syncBranchRows() : []
+        ) as T;
       case "git_remote_branches":
+        return (
+          syncDemo
+            ? [
+                {
+                  name: status.branch.upstreamBranch,
+                  remote: "origin",
+                  lastCommitDate: new Date(now).toISOString(),
+                },
+                {
+                  name: "feat/nav",
+                  remote: "upstream",
+                  lastCommitDate: new Date(now).toISOString(),
+                },
+              ]
+            : []
+        ) as T;
       case "git_remotes":
         recordCompareRead(command, payload);
-        return [] as T;
+        return (syncDemo ? ["origin", "upstream"] : []) as T;
       case "git_stash_count":
         if (!compareDemo)
           throw new Error("Unsupported fixture stash count query");

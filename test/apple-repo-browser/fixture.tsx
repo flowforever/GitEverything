@@ -16,6 +16,7 @@ import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import "@/features/repository/repo-workbench.css";
 import { PanelPortalBoundary } from "@/components/panel-portal";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityDock } from "@/features/activity/ActivityDock";
 import type { AgentFollowHighlight } from "@/features/agent-progress/use-follow-latest";
@@ -297,6 +298,13 @@ function DetachedRepoFixture() {
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
     <TooltipProvider>
+      {params.has("sync-e2e") && (
+        <Toaster
+          position="bottom-right"
+          closeButton
+          theme={params.get("palette") === "dark" ? "dark" : "light"}
+        />
+      )}
       {detached ? <DetachedRepoFixture /> : docs ? <DocsShell /> : <Fixture />}
     </TooltipProvider>
   </QueryClientProvider>,
