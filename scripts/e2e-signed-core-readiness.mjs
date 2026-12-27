@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import path from "node:path";
-import {verifyHistoricalSigned,expectedRecord,ROOT as HISTORICAL_ROOT} from "./e2e-historical-admissions.mjs";
+import {verifyHistoricalSigned,signedAdmissionPolicy,ROOT as HISTORICAL_ROOT} from "./e2e-historical-admissions.mjs";
 
 export const RELEASE = {version:"0.15.111",tag:"fork-v0.15.111",sourceSha:"12e765ef63790bd41900bcd0164e088ae2a8b520",sourceTree:"bdaa0a50a89c8b4f76e02c0655bef056438c1043"};
 export const PLATFORMS = ["linux","windows","macos"];
@@ -47,7 +47,7 @@ export function validate(catalog, cases, root=HISTORICAL_ROOT) {
     if(cases) for(const id of c.functionalCases) assert.ok(cases.some(x=>x.id===id&&x.scope==="existing-product"),"Unknown existing functional Case: "+id);
     assert.ok(Array.isArray(c.verifiedResults));
     if(c.verifiedResults.length){
-      assert.equal(c.admissionPolicy,expectedRecord("signed",c.id,c.verifiedResults[0].platform).policy);
+      assert.equal(c.admissionPolicy,signedAdmissionPolicy(c.id,c.verifiedResults,root));
       admitted.set(c.id,new Set(verifyHistoricalSigned(c.id,c.verifiedResults,root)));
     } else assert.equal(c.admissionPolicy,"not-implemented");
   }

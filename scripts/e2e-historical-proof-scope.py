@@ -51,10 +51,16 @@ def exact_context(root,env):
 SUPPLEMENTAL_BASE='4ca15e66d6b4682a839b8c20665fc9afe94b2095'
 SUPPLEMENTAL_HELPER='scripts/e2e-historical-supplemental-proof-scope.py'
 SUPPLEMENTAL_HELPER_SHA='248b3258ce900d44f3219be416a35f757b503936781f2343cdeac641462a71de'
+NEXT_SUPPLEMENTAL_BASE='204600a4a746b5ecba14f99c3cd3947d9ed7399b'
+NEXT_SUPPLEMENTAL_HELPER='scripts/e2e-historical-next-proof-scope.py'
+NEXT_SUPPLEMENTAL_HELPER_SHA='2e8a0a738f24ac48887aa545d5ca91410dd1e94adf18ee1946424453b556447e'
+
 def supplemental_skip(root,changed,base,tree,same,tied,product,event):
-    if base!=SUPPLEMENTAL_BASE:return False
-    file=root/SUPPLEMENTAL_HELPER
-    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=SUPPLEMENTAL_HELPER_SHA:return False
+    if base==SUPPLEMENTAL_BASE:name,digest=SUPPLEMENTAL_HELPER,SUPPLEMENTAL_HELPER_SHA
+    elif base==NEXT_SUPPLEMENTAL_BASE:name,digest=NEXT_SUPPLEMENTAL_HELPER,NEXT_SUPPLEMENTAL_HELPER_SHA
+    else:return False
+    file=root/name
+    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:return False
     spec=importlib.util.spec_from_file_location('supplemental_scope',file)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module.should_skip(changed,base,tree,module.hashes_match(root),same,tied,product,event)
@@ -85,13 +91,13 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
-    if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE):return False
+    if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
     if supplemental_skip(root,changed,base,tree,same,tied,product_equal(root,base,head),event_name):return True
     return should_skip_preview(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head),event_name)
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
-    if base==SUPPLEMENTAL_BASE and {CATALOG,REGRESSION}<=changed and product_equal(root,base,head):
+    if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE) and {CATALOG,REGRESSION}<=changed and product_equal(root,base,head):
         tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
         if supplemental_skip(root,changed,base,tree,same,tied,True,"pull_request"):return
         # Wrong exact scope is not eligible for exemption; ordinary mixed/test

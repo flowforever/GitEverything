@@ -43,7 +43,7 @@ class Guards(unittest.TestCase):
         for k,v in [('id','GE-SEC-001'),('platform','macos'),('proofSha256','0'*64),('runAttempt',2),('testedSourceSha','0'*40),('conclusion','failed')]:
             q=copy.deepcopy(x);q['verifiedResults'][0][k]=v
             with self.subTest(k=k),self.assertRaises(ValueError):p.records('native',q)
-        with self.assertRaises(ValueError):p.expected('signed','delivery-install-launch-remove','linux')
+        with self.assertRaises(ValueError):p.expected('signed','delivery-install-launch-remove','macos')
     def test_duplicate_and_changed_admission_rejected(self):
         x=self.native();r=p.expected('native','GE-WT-003','linux');x['verifiedResults']=[r,r]
         with self.assertRaises(ValueError):p.records('native',x)
@@ -54,10 +54,10 @@ class Guards(unittest.TestCase):
         for c in d['cells']:
             if c['id'] in p.SIGNED_PLATFORMS:
                 c['admissionPolicy']='signed-prior-delivery-v1';c['verifiedResults']=[p.expected('signed',c['id'],platform) for platform in p.SIGNED_PLATFORMS[c['id']]]
-            if c['id'] in p.SIGNED_EXTRA:
+            if c['id'] in p.SIGNED_EXTRA and c['id']!='delivery-install-launch-remove':
                 c['verifiedResults']=[p.expected('signed',c['id'],'linux')];c['admissionPolicy']=c['verifiedResults'][0]['policy']
         rows=p.records('signed',d);self.assertEqual(len(rows),10)
-        for c in p.SIGNED_EXTRA:
+        for c in (c for c in p.SIGNED_EXTRA if c!='delivery-install-launch-remove'):
             a=p.signed_extra_proof(c,p.ROOT);self.assertIs(a['caseAdmitted'],False)
             calls=[]
             def good(*args):calls.append(args);return copy.deepcopy(a)
@@ -98,4 +98,27 @@ class Guards(unittest.TestCase):
                 with self.assertRaises(ValueError):p.expected('native',case,foreign)
             q=copy.deepcopy(x);next(r for r in q['verifiedResults'] if r['id']==case)['proofSha256']='0'*64
             with self.assertRaises(ValueError):p.records('native',q)
+    def test_signed_portable_mixed_policy_preserves_old_windows(self):
+        c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
+        windows=rows[(c,'windows')];linux=rows[(c,'linux')]
+        self.assertEqual(len(rows),11);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
+        self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
+        self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
+        with self.assertRaises(ValueError):p.expected('signed',c,'macos')
+        for mutation in (lambda x:x.update(admissionPolicy='signed-prior-delivery-v1'),lambda x:x['verifiedResults'][0].update(policy=linux['policy']),lambda x:x['verifiedResults'][1].update(platform='macos'),lambda x:x['verifiedResults'][1].update(proofSha256='0'*64),lambda x:x['verifiedResults'].append(x['verifiedResults'][1])):
+            q=copy.deepcopy(doc);mutation(next(x for x in q['cells'] if x['id']==c))
+            with self.assertRaises(ValueError):p.records('signed',q)
+        a=p.signed_extra_proof(c,p.ROOT);calls=[]
+        def good(*args):calls.append(args);return copy.deepcopy(a)
+        old={(c,'windows'):windows};current={**old,(c,'linux'):linux}
+        self.assertTrue(p.verify_signed_extra(c,p.ROOT,old,current,set(),good));self.assertEqual(len(calls),1)
+        self.assertFalse(p.verify_signed_extra(c,p.ROOT,current,current,{'README.md'},good));self.assertEqual(len(calls),1)
+        with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,old,current,set(),lambda *_:{**a,'caseAdmitted':True})
+        with self.assertRaises(ValueError):p.select(current,{(c,'linux'):linux},set(),'signed')
+        with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,current,old,set(),good)
+        self.assertTrue(p.verify_signed_extra(c,p.ROOT,old,current,{'scripts/e2e-historical-ledger-audit.py'},good,skip_unchanged=True))
+        self.assertFalse(p.verify_signed_extra(c,p.ROOT,current,current,{'scripts/e2e-historical-ledger-audit.py'},good,skip_unchanged=True))
+        with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,current,old,set(),good,skip_unchanged=True)
+
 if __name__=='__main__':unittest.main()
