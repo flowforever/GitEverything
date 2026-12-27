@@ -2823,7 +2823,20 @@ export function DiffContent({
           </span>
         )}
         {canSwitchSvg && (
-          <SvgViewToggle image={svgImage} onChange={setSvgImage} />
+          <SvgViewToggle
+            image={svgImage}
+            scope={[
+              repoPath,
+              filePath,
+              anchorCommit,
+              imageRevs?.old,
+              imageRevs?.new,
+              data?.oldPath,
+              data?.text,
+            ]}
+            protectComposer
+            onChange={setSvgImage}
+          />
         )}
         {/* The picker and the options sheet configure the raw diff, so they
             leave the cluster while Preview is up (the same swap this row

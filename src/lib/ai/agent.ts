@@ -1,32 +1,27 @@
 import { Channel } from "@tauri-apps/api/core";
 import type { NativeBuiltinHarnessRoute } from "@/lib/extensions/agent-harness-native-route";
+import {
+  AGENT_PROVIDERS_ID,
+  type AgentKind,
+  hostAgentProviders,
+} from "@/lib/extensions/agent-provider-adapter";
 import type { RemoteLens } from "@/lib/git/types/remote-lens";
-import type {
-  AgentRunDefaults,
-  AppSettings,
-  McpServer,
-} from "@/lib/settings/api";
-import { healAgentRunDefaults } from "@/lib/settings/heal";
+import type { McpServer } from "@/lib/settings/api";
 import { invoke } from "@/lib/tauri/invoke";
 import type { AgentPermissionMode } from "./agent-permissions";
 import { type ChannelGate, createChannelGate } from "./stream-settle";
-import type { AiProviderId } from "./types";
 
-const AGENT_KINDS = ["claude", "codex", "copilot", "opencode"] as const;
+// Existing callers keep their public Core imports; the fixed host selection
+// contribution is the single provider/default catalog. Native transport below
+// remains unchanged.
+export type { AgentKind } from "@/lib/extensions/agent-provider-adapter";
 
-/** Which agent CLI the Rust backend should drive. Derived from the list so a new
- *  entry widens the type and `isAgentKind` together. */
-export type AgentKind = (typeof AGENT_KINDS)[number];
-
-/** Whether a raw value names an agent CLI — a picker hands back its select's
- *  own value (`string | null`), and an unrecognized one falls back to a
- *  default. */
-export function isAgentKind(value: unknown): value is AgentKind {
-  return (
-    typeof value === "string" &&
-    (AGENT_KINDS as readonly string[]).includes(value)
-  );
-}
+const providerContribution = hostAgentProviders.resolve(AGENT_PROVIDERS_ID);
+export const agentDefaultsFor = providerContribution.agentDefaultsFor;
+export const defaultAgentKind = providerContribution.defaultAgentKind;
+export const isAgentKind = providerContribution.isAgentKind;
+export const kindProvider = providerContribution.kindProvider;
+export const providerKind = providerContribution.providerKind;
 
 /** Mirrors the Rust `AuthStatus`. `unreachable` = the sign-in check never got an
  *  answer on the credential (an outage); only About's gh/glab rows produce it. */
@@ -176,51 +171,6 @@ export type ReviewEvent =
       turnScope: boolean;
     }
   | { kind: "approvalResolved"; id: string };
-
-/** The provider id each agent kind belongs to — a total map, so a new kind can't
- *  silently lose its provider. Both directions read it, so the relation has a
- *  single definition. */
-const KIND_PROVIDERS: Record<AgentKind, AiProviderId> = {
-  claude: "claude-cli",
-  codex: "codex-cli",
-  copilot: "copilot-cli",
-  opencode: "opencode-cli",
-};
-
-/** Maps a review provider id to its backend agent kind, or null if not a CLI. */
-export function providerKind(provider: AiProviderId): AgentKind | null {
-  return (
-    (Object.keys(KIND_PROVIDERS) as AgentKind[]).find(
-      (k) => KIND_PROVIDERS[k] === provider,
-    ) ?? null
-  );
-}
-
-/** The inverse of {@link providerKind}: the review provider id an agent kind is
- *  configured under. */
-export function kindProvider(kind: AgentKind): AiProviderId {
-  return KIND_PROVIDERS[kind];
-}
-
-/** The agent a NEW session, plan, research run, or MR chat starts on: the explicit
- *  Settings → AI default when set, else the main AI provider when it's an
- *  agent CLI, else Claude — including while settings are still loading. */
-export function defaultAgentKind(
-  settings?: Pick<AppSettings, "defaultAgent" | "ai">,
-): AgentKind {
-  if (!settings) return "claude";
-  return (
-    settings.defaultAgent ?? providerKind(settings.ai.provider) ?? "claude"
-  );
-}
-
-/** Defaults for a new conversation using this harness; callers retain overrides. */
-export function agentDefaultsFor(
-  settings: Pick<AppSettings, "agentDefaults"> | null | undefined,
-  agent: AgentKind,
-): AgentRunDefaults {
-  return healAgentRunDefaults(settings?.agentDefaults?.[agent]);
-}
 
 /** Resolves the CLI binary and reports version + login status for Settings. */
 export const detectAgentCli = (kind: AgentKind, path?: string) =>

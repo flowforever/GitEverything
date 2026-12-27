@@ -47,6 +47,7 @@ import {
 import {
   type AgentKind,
   agentDefaultsFor,
+  defaultAgentKind,
   detectAgentCli,
   providerKind,
 } from "@/lib/ai/agent";
@@ -81,10 +82,13 @@ import {
 import { REVIEW_TIMEOUTS, type ReviewTimeout } from "@/lib/ai/review-timeout";
 import type { AiProviderId, AiSettings } from "@/lib/ai/types";
 import { presentError } from "@/lib/error-summary";
+import {
+  AGENT_PROVIDERS_ID,
+  hostAgentProviders,
+} from "@/lib/extensions/agent-provider-adapter";
 import { required, useAppForm, withForm } from "@/lib/form";
 import { deleteSecret, setSecret } from "@/lib/git/api";
 import { useT } from "@/lib/i18n/runtime";
-import type { DEFAULT_AGENT_IDS } from "@/lib/settings/api";
 import { settingsKeys, useSecretPreview } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 import { toastError } from "@/lib/toast";
@@ -381,21 +385,9 @@ const REVIEW_EFFORT_ITEMS: Record<ReviewEffort, string> = {
   ...EFFORT_LEVEL_LABELS,
 };
 
-type DefaultAgentId = (typeof DEFAULT_AGENT_IDS)[number];
-type DefaultAgentChoice = "auto" | DefaultAgentId;
-
-/** Default-agent labels — same `items` contract as the maps above. "auto" is the
- *  UI stand-in for an absent `defaultAgent` (follow the AI provider), so it is a
- *  key here but not a member of DEFAULT_AGENT_IDS. Tied to BOTH lists: `AgentKind`
- *  is what the backend can actually run, DEFAULT_AGENT_IDS is what `loadSettings`
- *  heals against, and a new agent must reach this picker through both. */
-const DEFAULT_AGENT_ITEMS: Record<"auto" | AgentKind, string> = {
-  auto: "Auto — follow the AI provider",
-  claude: "Claude",
-  codex: "Codex",
-  copilot: "GitHub Copilot",
-  opencode: "opencode",
-} satisfies Record<DefaultAgentChoice, string>;
+type DefaultAgentChoice = "auto" | AgentKind;
+const providerContribution = hostAgentProviders.resolve(AGENT_PROVIDERS_ID);
+const DEFAULT_AGENT_ITEMS = providerContribution.defaultItems;
 
 /** Ollama base-URL field — the URL the local/LAN Ollama server is reached at. */
 function OllamaConfig({
@@ -723,8 +715,7 @@ export const AiProviderSection = withForm({
       form.store,
       (s) => s.values.agentDefaults,
     );
-    const defaultHarness =
-      defaultAgent ?? providerKind(ai.provider) ?? "claude";
+    const defaultHarness = defaultAgentKind({ defaultAgent, ai });
     const runDefaults = agentDefaultsFor({ agentDefaults }, defaultHarness);
     const panelActive = usePanelActive();
     function setRunDefault(field: "model" | "effort", value: string) {
@@ -1255,13 +1246,10 @@ export const AiProviderSection = withForm({
               items={DEFAULT_AGENT_ITEMS}
               value={defaultAgent ?? "auto"}
               onValueChange={(v) => {
-                if (!v) return;
-                // Clear to undefined (not an "auto" sentinel) so the field is
-                // truly absent and the resolver falls through to the provider.
-                form.setFieldValue(
-                  "defaultAgent",
-                  v === "auto" ? undefined : (v as DefaultAgentId),
-                );
+                const choice = providerContribution.selectDefault(v);
+                if (!choice.accepted) return;
+                // Clear to undefined (not an "auto" sentinel).
+                form.setFieldValue("defaultAgent", choice.agent);
               }}
             >
               <SelectTrigger id="default-agent" className="w-full">

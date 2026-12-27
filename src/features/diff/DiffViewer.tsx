@@ -1829,7 +1829,19 @@ function WorkingTreeDiff({
                 />
               )}
               {svgMode && (
-                <SvgViewToggle image={svgImage} onChange={setSvgImage} />
+                <SvgViewToggle
+                  image={svgImage}
+                  scope={[
+                    repoPath,
+                    file.path,
+                    file.staged,
+                    shownView?.oldPath,
+                    diff.data?.text,
+                  ]}
+                  disabled={discard !== null || selection !== null}
+                  protectComposer
+                  onChange={setSvgImage}
+                />
               )}
               {/* The picker and the Diff options sheet configure the raw diff,
                 so they leave the cluster while Preview is up — the same swap
