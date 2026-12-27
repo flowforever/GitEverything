@@ -35,8 +35,8 @@ test("real shell-observed receipt requires exact provider/session/checkout/call/
 
 test("Save and close requires exact fixture-only Settings leave prompt and no active repository",()=>{
  const providerHome="/fixture/owned-codex-home";
- const dialog={title:"Unsaved changes",text:"You have changes that haven't been saved yet.",buttons:["Keep editing","Discard and close","Save and close"]};
+ const dialog={title:"Unsaved changes",text:"You have changes that haven't been saved yet.",buttons:["Keep editing","Discard and close","Save and close"],close:["Close"],totalButtons:4};
  const valid={settingsActive:true,repoActive:false,input:providerHome,dialogs:[dialog]};
  assert.equal(exactFollowSavePrompt(valid,providerHome),true);
- for(const invalid of [{settingsActive:false},{repoActive:true},{input:"/foreign"},{dialogs:[]},{dialogs:[dialog,dialog]},{dialogs:[{...dialog,title:"Other"}]},{dialogs:[{...dialog,text:"Other"}]},{dialogs:[{...dialog,buttons:["Discard and close","Save and close"]}]}])assert.equal(exactFollowSavePrompt({...valid,...invalid},providerHome),false);
+ for(const invalid of [{settingsActive:false},{repoActive:true},{input:"/foreign"},{dialogs:[]},{dialogs:[dialog,dialog]},{dialogs:[{...dialog,title:"Other"}]},{dialogs:[{...dialog,text:"Other"}]},{dialogs:[{...dialog,buttons:["Discard and close","Save and close"]}]}, {dialogs:[{...dialog,close:[]}]}, {dialogs:[{...dialog,close:["Close","Close"]}]}, {dialogs:[{...dialog,totalButtons:5}]}, {dialogs:[{...dialog,buttons:["Keep editing","Discard and close","Save and close","Close"]}]}])assert.equal(exactFollowSavePrompt({...valid,...invalid},providerHome),false);
 });

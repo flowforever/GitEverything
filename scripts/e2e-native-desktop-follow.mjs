@@ -13,6 +13,7 @@ import { assertHostedDesktopGit, normalizeFixturePath } from "./e2e-native-deskt
 import { createNativeClick } from "./e2e-native-click.mjs";
 import { fixtureSnapshot } from "./e2e-native-git-gap-fixtures.mjs";
 import { assertHookSilent } from "./e2e-native-agent-progress.mjs";
+import { assertFollowHookConfig } from "./e2e-native-follow-hook-config.mjs";
 import { exactFollowStatus, followFiles } from "./e2e-native-worktree-follow.mjs";
 const session="00000000-0000-4000-8000-000000000093";
 const names=["io.github.flowforever.gitdesktop","com.thebguy.gitdesktop"];
@@ -68,15 +69,8 @@ function progressBase(root){
   for(const d of [lib,base]){if(!existsSync(d))mkdirSync(d,{mode:0o700});plain(d)}
   return base;
 }
-// The real Settings leave guard may intercept tab navigation after hook install.
-// Verify the unique actual prompt and fixture-only draft before saving.
-export function exactFollowSavePrompt(value,providerHome) {
-  return value?.settingsActive===true && value?.repoActive===false && value?.input===providerHome &&
-    Array.isArray(value?.dialogs) && value.dialogs.length===1 &&
-    value.dialogs[0].title==="Unsaved changes" &&
-    value.dialogs[0].text.includes("You have changes that haven't been saved yet.") &&
-    JSON.stringify(value.dialogs[0].buttons)===JSON.stringify(["Keep editing","Discard and close","Save and close"]);
-}
+import { readFollowLeaveState, exactFollowSavePrompt } from "./e2e-native-follow-leave-state.mjs";
+export { exactFollowSavePrompt } from "./e2e-native-follow-leave-state.mjs";
 export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   assert.equal(process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO,"desktop-worktree-follow");
   assert.equal(process.env.GE_FROZEN_DESKTOP_RUNTIME,"1");
@@ -146,21 +140,27 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   await click("xpath",'//p[normalize-space(.)="Codex"]/ancestor::div[.//button[normalize-space(.)="Connect"]][1]//button[normalize-space(.)="Connect"]');
   await until(()=>dom("return [...document.querySelectorAll('[role=dialog]')].some(n=>n.innerText.includes('Install local hooks')&&n.innerText.includes("+JSON.stringify(hookfile)+"))"),"exact synthetic hook install preview");
   await text("Install hooks");
-  await until(()=>existsSync(hookfile)&&readFileSync(hookfile,"utf8").includes("giteverything-agent-progress-v1"),"actual synthetic hook installed");
+  await until(()=>existsSync(hookfile)&&!!readPrefs().installed.codex,"actual synthetic hook installed and ownership persisted");
   plain(hookfile,false);const installed=readPrefs().installed;assert.deepEqual(Object.keys(installed),["codex"]);
-  assert.equal(norm(installed.codex.configPath),norm(hookfile));assert.ok(installed.codex.command.includes("giteverything-agent-progress-v1"));
+  assert.equal(norm(installed.codex.configPath),norm(hookfile));
+  const verifyInstalled=()=>{plain(hookfile,false);assert.ok(lstatSync(hookfile).size<65536);plain(process.env.GE_NATIVE_BIN,false);
+    assertFollowHookConfig({doc:JSON.parse(readFileSync(hookfile,"utf8")),command:installed.codex.command,binary:process.env.GE_NATIVE_BIN});};
+  verifyInstalled();
   const hookBytes=readFileSync(hookfile);
   const repoActive=()=>dom("return document.querySelector("+JSON.stringify(repoTab)+")?.getAttribute('aria-selected')==='true'");
-  const leaveState=()=>dom(`const shown=n=>n.getClientRects().length>0&&!n.closest('[hidden]');
-    const dialogs=[...document.querySelectorAll('[role=dialog]')].filter(shown).map(n=>({title:n.querySelector('h2')?.textContent?.trim()??'',text:n.innerText,buttons:[...n.querySelectorAll('button')].filter(b=>shown(b)&&b.innerText.trim()).map(b=>b.innerText.trim())}));
-    return {settingsActive:document.querySelector('[data-work-tab=settings]')?.getAttribute('aria-selected')==='true',repoActive:document.querySelector(${JSON.stringify(repoTab)})?.getAttribute('aria-selected')==='true',input:document.querySelector(${JSON.stringify(input)})?.value??null,dialogs};`);
+  const leaveState=()=>dom(`return (${readFollowLeaveState.toString()})(document,${JSON.stringify(repoTab)},${JSON.stringify(input)})`);
   await css(repoTab);
   // A healthy direct switch is allowed only with the exact original active
   // checkout. If Settings holds the move, use its actual Save and close.
-  const leaving=await until(async()=>{const v=await leaveState();return exactFollowSavePrompt(v,providerHome)||v.repoActive&&v.dialogs.length===0?v:false},"exact repo switch or Settings unsaved prompt");
+  let lastLeaveState;
+  const leaving=await until(async()=>{const v=await leaveState();lastLeaveState=v;return exactFollowSavePrompt(v,providerHome)||v.repoActive&&v.dialogs.length===0?v:false},"exact repo switch or Settings unsaved prompt").catch(error=>{
+    // Retain exact fixture-only state at the failure boundary instead of
+    // another blind selector retry. No UI write or product API invocation.
+    writeFileSync(path.join(out,"desktop-follow-leave-state.json"),JSON.stringify(lastLeaveState??null,null,2),{flag:"wx"});throw error;
+  });
   if(exactFollowSavePrompt(leaving,providerHome)){
     guard();assert.deepEqual(readPrefs().installed,installed);assert.deepEqual(readFileSync(hookfile),hookBytes);
-    await click("xpath",'//*[@role="dialog"][.//h2[normalize-space(.)="Unsaved changes"]]//button[normalize-space(.)="Save and close"]');
+    await click("xpath",'//*[@role="dialog"][.//*[@data-slot="dialog-title"][normalize-space(.)="Unsaved changes"]]//*[@data-slot="dialog-footer"]//button[normalize-space(.)="Save and close"]');
   }
   await until(async()=>await repoActive()&&(await leaveState()).dialogs.length===0,"exact repository active after Settings leave");
   guard();plain(hookfile,false);assert.deepEqual(readFileSync(hookfile),hookBytes);assert.deepEqual(readPrefs().installed,installed);
@@ -168,7 +168,7 @@ export async function testNativeDesktopFollow({api,dom,until,repo,out,record}){
   // No fake event; the binary's actual shell snapshot detects changes made by
   // the external fixture process between PreToolUse and PostToolUse.
   const hook=(event,call)=>{
-    guard();plain(process.env.GE_NATIVE_BIN,false);assert.ok(readPrefs().installed.codex);
+    guard();verifyInstalled();assert.deepEqual(readPrefs().installed,installed);
     const result=spawnSync(process.env.GE_NATIVE_BIN,["agent-progress","codex","giteverything-agent-progress-v1"],{
       cwd:repo,env:process.env,input:JSON.stringify({cwd:repo,session_id:session,tool_use_id:call,hook_event_name:event,tool_name:"Bash",tool_input:{command:"synthetic owned external fixture writer"},tool_response:{}}),encoding:"utf8",timeout:12000,maxBuffer:65536,windowsHide:true
     });assertHookSilent(result);

@@ -35,12 +35,16 @@ public static class FixtureDiagnosticSaveWindows {
     [DllImport("user32.dll", EntryPoint="PostMessageW", SetLastError=true)]
     private static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
     public static uint ProcessId(IntPtr hwnd) { uint pid; GetWindowThreadProcessId(hwnd,out pid); return pid; }
-    public static bool IsExactChild(IntPtr dialog, IntPtr child, uint pid, int id, string className, string title) {
+    public static bool IsOwnedChild(IntPtr dialog, IntPtr child, uint pid, string className) {
         return IsWindow(dialog) && IsWindow(child) && ProcessId(dialog)==pid && ProcessId(child)==pid &&
             IsChild(dialog,child) && IsWindowVisible(dialog) && IsWindowVisible(child) &&
             IsWindowEnabled(dialog) && IsWindowEnabled(child) &&
             ClassName(dialog)=="#32770" && Title(dialog)=="Save As" &&
-            GetDlgCtrlID(child)==id && ClassName(child)==className && (title==null || Title(child)==title);
+            ClassName(child)==className;
+    }
+    public static bool IsExactChild(IntPtr dialog, IntPtr child, uint pid, int id, string className, string title) {
+        return IsOwnedChild(dialog,child,pid,className) && GetDlgCtrlID(child)==id &&
+            (title==null || Title(child)==title);
     }
     public static IntPtr ExactChild(IntPtr dialog, uint pid, int id, string className, string title) {
         var matches = new List<IntPtr>();
@@ -51,18 +55,54 @@ public static class FixtureDiagnosticSaveWindows {
         if(matches.Count>1) throw new InvalidOperationException("Ambiguous fixture child control");
         return matches.Count==1 ? matches[0] : IntPtr.Zero;
     }
+    // #129 actual Save As existed, but the folder picker's Edit ID 1152
+    // was not exposed. The exact filename supplied by the application is the
+    // stable discriminator; do not guess another numeric child ID or click
+    // an arbitrary Edit. Only a unique owned visible enabled Edit whose
+    // actual readback exactly matches the supplied filename is eligible.
+    public static IntPtr ExactFilenameEdit(IntPtr dialog, uint pid, string expected) {
+        var matches = new List<IntPtr>(); var candidates = new List<IntPtr>();
+        EnumChildWindows(dialog,(hwnd,param) => {
+            if(IsOwnedChild(dialog,hwnd,pid,"Edit")) candidates.Add(hwnd);
+            return true;
+        },IntPtr.Zero);
+        if(candidates.Count>32) throw new InvalidOperationException("Too many owned Save Edit controls");
+        foreach(var entry in candidates) {
+            if(ReadFileText(dialog,entry,pid)==expected) matches.Add(entry);
+        }
+        if(matches.Count>1) throw new InvalidOperationException("Ambiguous exact default filename Edit");
+        return matches.Count==1 ? matches[0] : IntPtr.Zero;
+    }
     public static void SetFileText(IntPtr dialog, IntPtr entry, uint pid, string value) {
-        if(!IsExactChild(dialog,entry,pid,1152,"Edit",null)) throw new InvalidOperationException("Not the verified Folder edit");
+        if(entry==IntPtr.Zero || ExactFilenameEdit(dialog,pid,"GitEverything-diagnostics.txt")!=entry)
+            throw new InvalidOperationException("Not the unique verified default filename Edit");
         UIntPtr result;
         if(SendText(entry,0x000C,UIntPtr.Zero,value,2,5000,out result)==IntPtr.Zero || result==UIntPtr.Zero)
             throw new InvalidOperationException("Native WM_SETTEXT failed");
     }
     public static string ReadFileText(IntPtr dialog, IntPtr entry, uint pid) {
-        if(!IsExactChild(dialog,entry,pid,1152,"Edit",null)) throw new InvalidOperationException("Not the verified Folder edit");
+        if(!IsOwnedChild(dialog,entry,pid,"Edit")) throw new InvalidOperationException("Not the verified owned Save Edit");
         var b = new StringBuilder(32768); UIntPtr result;
         if(ReadText(entry,0x000D,new UIntPtr((uint)b.Capacity),b,2,5000,out result)==IntPtr.Zero)
             throw new InvalidOperationException("Native WM_GETTEXT failed");
         return b.ToString();
+    }
+    // Never dump arbitrary control text. Record only bounded owned native
+    // class/ID and whether the Edit matches the known synthetic filename.
+    public static string[] DescribeOwnedChildren(IntPtr dialog,uint pid) {
+        var rows=new List<string>();
+        EnumChildWindows(dialog,(hwnd,param)=>{
+            if(rows.Count>=64)return false;
+            string cls=ClassName(hwnd);
+            if(!IsOwnedChild(dialog,hwnd,pid,cls))return true;
+            string marker="";
+            if(cls=="Edit"){
+                try {string value=ReadFileText(dialog,hwnd,pid);marker=value=="GitEverything-diagnostics.txt"?" defaultExact=true":" defaultExact=false";}
+                catch {marker=" readbackUnavailable=true";}
+            }
+            rows.Add("class="+cls+" id="+GetDlgCtrlID(hwnd)+marker);return true;
+        },IntPtr.Zero);
+        return rows.ToArray();
     }
     public static void AcceptFile(IntPtr dialog, IntPtr button, uint pid) {
         if(!IsExactChild(dialog,button,pid,1,"Button","Save"))
@@ -119,20 +159,30 @@ function Get-Exact([int]$id,[string]$class,[AllowNull()][string]$title){
  $h=[FixtureDiagnosticSaveWindows]::ExactChild($dialog,[uint32]$fixturePid,$id,$class,$t)
  if($h -ne [IntPtr]::Zero){return $h}
 }
-$edit=Wait-For {Get-Exact 1152 'Edit' $null} 'exact native filename Edit'
-$save=Wait-For {Get-Exact 1 'Button' 'Save'} 'exact Save button'
-$cancel=Wait-For {Get-Exact 2 'Button' 'Cancel'} 'exact Cancel button'
-$default=[FixtureDiagnosticSaveWindows]::ReadFileText($dialog,$edit,[uint32]$fixturePid)
-if($default -cne 'GitEverything-diagnostics.txt'){throw 'Unexpected default filename'}
-Verify-App
-if($Mode -ceq 'save'){
- [FixtureDiagnosticSaveWindows]::SetFileText($dialog,$edit,[uint32]$fixturePid,$target)
- if([FixtureDiagnosticSaveWindows]::ReadFileText($dialog,$edit,[uint32]$fixturePid) -cne $target){throw 'Exact target did not read back'}
+try {
+ $cancel=Wait-For {Get-Exact 2 'Button' 'Cancel'} 'exact Cancel button'
  Verify-App
- if(Test-Path -LiteralPath $target){throw 'Target appeared before save'}
- [FixtureDiagnosticSaveWindows]::AcceptFile($dialog,$save,[uint32]$fixturePid)
-}else{
- [FixtureDiagnosticSaveWindows]::CancelFile($dialog,$cancel,[uint32]$fixturePid)
+ if($Mode -ceq 'save'){
+  $edit=Wait-For {
+   $h=[FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,'GitEverything-diagnostics.txt')
+   if($h -ne [IntPtr]::Zero){return $h}
+  } 'unique exact default filename Edit'
+  $save=Wait-For {Get-Exact 1 'Button' 'Save'} 'exact Save button'
+  [FixtureDiagnosticSaveWindows]::SetFileText($dialog,$edit,[uint32]$fixturePid,$target)
+  if([FixtureDiagnosticSaveWindows]::ReadFileText($dialog,$edit,[uint32]$fixturePid) -cne $target){throw 'Exact target did not read back'}
+  Verify-App
+  if(Test-Path -LiteralPath $target){throw 'Target appeared before save'}
+  if([FixtureDiagnosticSaveWindows]::ExactFilenameEdit($dialog,[uint32]$fixturePid,$target) -ne $edit){throw 'Exact unique target changed before Save'}
+  [FixtureDiagnosticSaveWindows]::AcceptFile($dialog,$save,[uint32]$fixturePid)
+ }else{
+  # Cancel acts only on the authenticated owned Save As dialog; it never
+  # changes a filename or writes anything. The caller proves absence of file.
+  [FixtureDiagnosticSaveWindows]::CancelFile($dialog,$cancel,[uint32]$fixturePid)
+ }
+} catch {
+ Verify-App
+ [FixtureDiagnosticSaveWindows]::DescribeOwnedChildren($dialog,[uint32]$fixturePid) | ForEach-Object { [Console]::Error.WriteLine($_) }
+ throw
 }
 [void](Wait-For {if(![FixtureDiagnosticSaveWindows]::IsWindow($dialog) -or ![FixtureDiagnosticSaveWindows]::IsWindowVisible($dialog)){return $true}} 'exact native dialog closed')
 Write-Output ('ACTUAL_OWNED_SAVE_DIALOG_'+$Mode.ToUpperInvariant())

@@ -34,6 +34,18 @@ function privateContext(){
  return {root,repo,out};
 }
 function absent(p){try{lstatSync(p);return false;}catch(e){if(e.code==='ENOENT')return true;throw e;}}
+// Match the released repositoryDocumentId contract: normalize Windows path
+// BEFORE JSON serialization, not the escaped JSON string itself. POSIX case
+// remains significant. Runtime privateContext has already proved the path.
+export function exactDesktopRepoTabKey(repo){
+ assert.equal(typeof repo,'string');assert.ok(repo.length>0);
+ const windows=/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(repo);
+ const normalized=(windows?repo.replace(/\\/g,'/').toLowerCase():repo).replace(/\/+$/,'');
+ return JSON.stringify(['repository',normalized]);
+}
+export function verifyExactSelectedRepoTabs(selected,repo){
+ return Array.isArray(selected)&&selected.length===1&&selected[0]===exactDesktopRepoTabKey(repo);
+}
 export function verifyDesktopSecureRefusal(view,secret){
  assert.equal(view.content,false);assert.equal(view.retry,false);assert.equal(view.find,false);
  assert.ok(view.previewText.includes('Couldn’t read this file.'));
@@ -69,8 +81,7 @@ export async function testDesktopSecurePreview({api,dom,until,repo:activeRepo,ou
  assert.deepEqual(git(repo,'ls-files').split(/\r?\n/).sort(),['e2e-file.txt',...FILES].sort());
  assert.ok(initial.index.split(/\r?\n/).some(l=>l.startsWith('120000 ')&&l.endsWith('\t'+FILES[1])));
  const bytes=readFileSync(out),secret=bytes.toString('utf8').trim();assert.match(secret,/^GE-SYNTHETIC-PRIVATE-[0-9a-f]{32}$/);
- const key=JSON.stringify(['repository',repo]);
- const active=()=>dom(`const key=${JSON.stringify(key)},norm=s=>s.replaceAll('\\\\','/').toLowerCase();return [...document.querySelectorAll('[data-work-tab][aria-selected=true]')].some(e=>${process.platform==='win32'?'norm(e.getAttribute("data-work-tab"))===norm(key)':'e.getAttribute("data-work-tab")===key'});`);
+ const active=async()=>verifyExactSelectedRepoTabs(await dom('return [...document.querySelectorAll("[data-work-tab][aria-selected=true]")].filter(e=>e.getClientRects().length>0).map(e=>e.getAttribute("data-work-tab"));'),repo);
  await until(active,'exact private desktop repo active');
  const click=createNativeClick({api,dom,until,guard,label:'desktop-security-preview'});
  const view=()=>dom(`const p=document.querySelector('section[aria-label="Read-only file preview"]');return p?{previewText:p.innerText,bodyText:document.body.innerText,content:!!p.querySelector('pre,.cm-content,img'),retry:[...p.querySelectorAll('button')].some(b=>b.innerText.trim()==='Retry'),find:!!p.querySelector('[aria-label="Find in file"]')}:null;`);

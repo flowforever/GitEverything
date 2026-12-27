@@ -9,7 +9,7 @@ test "${GE_MAC_RUNTIME_REUSE_PILOT:-}" = true
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
 test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
 test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
-case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview) ;; *) exit 1;; esac
+case "${GE_FROZEN_DESKTOP_SCENARIO:-}" in core|desktop-branch-history|desktop-stash-complete|desktop-worktree-cross-repo|desktop-global-worktrees|desktop-diagnostics|desktop-sync-failure|desktop-worktree-follow|desktop-repo-menu|desktop-diagnostics-export|desktop-security-preview|desktop-repo-external) ;; *) exit 1;; esac
 umask 077
 export GE_NATIVE_DIR
 GE_NATIVE_DIR=$(mktemp -d "$RUNNER_TEMP/ge-native-mac.XXXXXX")
@@ -93,7 +93,7 @@ start_app() {
   done
   test "$listener" = 'n127.0.0.1:4444' || { echo "Embedded server not exclusively loopback"; return 1; }
   test "$(ps -p "$app_pid" -o comm=)" = "$GE_NATIVE_BIN" || { echo "Unexpected child executable"; return 1; }
-  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu; then
+  if test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-stash-complete || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-global-worktrees || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-diagnostics-export || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-menu || test "${GE_NATIVE_DESKTOP_GIT_SCENARIO:-}" = desktop-repo-external; then
     # Bind scoped native input helper to this exact app process; only this
     # hosted case will consume the PID, never other desktop scenarios.
     export GE_NATIVE_PID="$app_pid"
@@ -110,6 +110,13 @@ case "$GE_NATIVE_DESKTOP_GIT_SCENARIO" in
     node scripts/e2e-native-desktop-repo-menu.mjs seed
     start_app seeded
     node scripts/e2e-native-desktop-repo-menu.mjs run
+    stop_app
+    exit 0 ;;
+  desktop-repo-external)
+    unset GIT_CONFIG_SYSTEM
+    node scripts/e2e-native-desktop-external-dispatch.mjs seed
+    start_app seeded
+    node scripts/e2e-native-desktop-external-dispatch.mjs run
     stop_app
     exit 0 ;;
   desktop-security-preview)
