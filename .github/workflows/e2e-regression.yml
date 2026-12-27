@@ -416,20 +416,21 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact peer native parent and pinned offline Harness SDK frontend/test paths"
+        name: "Attest exact SDK parent and two focused native fixture corrections"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-harness-sdk-scope.mjs
+          node scripts/plugin-native-focused-retry-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=frontend-only" >> "$GITHUB_OUTPUT"
-          echo 'Exact direct peer parent native source and dependency objects unchanged; current Harness SDK scope is frontend only, no native compile or application/worker build.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=focused-native-retry" >> "$GITHUB_OUTPUT"
+          echo 'Exact latest SDK/frontend and dependency objects unchanged; focused Win/Mac peer and Linux synthetic diagnostic retry only.' >> "$GITHUB_STEP_SUMMARY"
 
-  # Offline Harness SDK is frontend-only. Historical native roster retained below.
+  # SDK source unchanged. No frontend repeat or app bundle.
   plugin-platform-forward-frontend:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -519,9 +520,8 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-native:
-    # Historical native roster retained intact. This exact reviewed SDK increment
-    # is frontend-only; the final gate requires this job to be skipped.
-    if: ${{ false }}
+    # Only two failed Win/Mac peer journeys + strengthened auth negative, and
+    # one Linux synthetic fixture diagnostic. Earlier successes remain separate.
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -529,13 +529,13 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
-            expected: 90
+            expected: 1
           - os: windows-2025
             platform: windows
-            expected: 80
+            expected: 3
           - os: macos-26-intel
             platform: macos-intel
-            expected: 86
+            expected: 3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -558,8 +558,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
           mkdir -p "$RUNNER_TEMP/plugin-native-proof"
-          PROFILE=refactor-baseline node scripts/plugin-harness-peer-scope.mjs > "$RUNNER_TEMP/plugin-native-proof/source-scope.json"
-          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-harness-peer-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
+          PROFILE=refactor-baseline node scripts/plugin-native-focused-retry-scope.mjs > "$RUNNER_TEMP/plugin-native-proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-native-focused-retry-scope.test.mjs 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           grep -Fx 'ℹ tests 10' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           grep -Fx 'ℹ pass 10' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
           grep -Fx 'ℹ fail 0' "$RUNNER_TEMP/plugin-native-proof/scope-guard.log"
@@ -583,224 +583,39 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
-      - name: Cargo locked native broker, private peer fixtures, confinement diagnostics and exact cold/LocalPR tests
+      - name: Focus only failed Windows/macOS peer and Linux synthetic confinement fixtures
         shell: bash
         env:
-          EXPECTED_COUNT: ${{ matrix.expected }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_COUNT: ${{ matrix.expected }}
         run: |
           set -euo pipefail
           test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
-          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
           test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
           test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ROOT+x}"
           test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_ID+x}"
           mkdir -p dist
-          printf '<!doctype html><title>Native plugin unit tests only</title>\n' > dist/index.html
-          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib extensions:: --jobs 2 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/native-tests.log"
-          tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/native-tests.log" > "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::broker::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::broker::git_read::tests::actual_git_object_frame_identity_digest_length_and_raw_tree_path_are_fail_closed \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::broker::git_read::tests::real_linked_checkout_exact_approved_blob_and_diff_sides_ignore_dirty_bytes_and_replace_refs \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::.* \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -E '^test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated \.\.\. ok$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::worker_readiness::tests::worker_contract_metadata_never_conveys_runtime_authority ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::registry::tests::worker_readiness_tracks_exact_registry_lifecycle_and_never_activates ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::nonce_collision_and_duplicate_session_never_alias_native_generation ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::unknown_foreign_wrong_scope_never_create_tombstones ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::steer_checks_exact_turn_capability_consent_and_draft ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::expiry_and_capability_rechecked_at_use_and_event_boundary ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::terminal_revoke_and_old_raii_cannot_remove_successor ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::threaded_cancel_completion_linearize_without_cross_generation_signal ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::native_run::tests::entries_and_counter_bounded_fail_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::git_identity::tests::replaced_same_path_directory_is_not_original_identity ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::git_read::tests::same_objects_same_path_replacement_of_checkout_or_common_dir_is_refused ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::git_read::tests::cancellation_drops_inflight_wait_future_and_never_returns_late_value ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          if [ "$EXPECTED_PLATFORM" = windows ]; then
-            grep -Fx 'test extensions::broker::git_identity::tests::mapped_remote_unknown_and_optical_volumes_fail_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          else
-            grep -Fx 'test extensions::broker::git_identity::tests::redirected_ancestor_is_refused_even_if_final_dir_and_original_id_match ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          fi
-          grep -Fx 'test extensions::broker::native_run::tests::passive_generation_grants_no_native_control_and_never_crosses_provider ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::passive_session::tests::passive_fixture_exact_install_consent_scope_sequence_and_terminal ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::passive_session::tests::passive_registry_replacement_revokes_even_identical_digest_and_reenable ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::passive_session::tests::passive_fixture_expiry_aggregate_budget_and_app_update_are_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::passive_session::tests::passive_foreign_identity_bounds_and_concurrent_terminal_isolation ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::production_provenance_always_denied_without_authenticated_platform_deployment ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::synthetic_exact_metadata_header_digest_path_and_retained_file_verify_without_execution ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::manifest_digest_and_all_version_identity_protocol_target_bindings_fail_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::metadata_cannot_select_traversal_absolute_paths_or_another_worker_or_wrong_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::actual_header_arch_and_platform_cannot_be_overridden_by_matching_synthetic_hash ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::retained_file_identity_rejects_same_path_same_bytes_replacement ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::worker_provenance::tests::retained_file_recheck_rejects_in_place_mutation_and_hardlinks ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          if [ "$EXPECTED_PLATFORM" = windows ]; then
-            grep -Fx 'test extensions::broker::worker_provenance::tests::reparse_attribute_policy_refuses_even_regular_looking_file ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          else
-            grep -Fx 'test extensions::broker::worker_provenance::tests::final_symlink_and_redirected_worker_parent_are_denied_even_for_exact_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          fi
-          grep -Fx 'test extensions::broker::component_snapshot::tests::production_unavailable_and_current_declarative_manifest_schema_unchanged ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::exact_immutable_snapshot_retains_owned_bytes_but_worker_validation_remains_pending ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::ambiguous_entries_extra_native_traversal_duplicates_and_nonregular_modes_refused ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::independently_pinned_manifest_component_package_and_lock_detect_tamper ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::versions_exact_identity_world_abi_and_manifest_declarations_cannot_expand_scope ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::manifest_unknown_duplicate_and_omitted_import_fields_are_not_ambiguous ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::independently_pinned_source_lock_cannot_claim_other_origin_material_version_or_package ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::broker::component_snapshot::tests::bounded_length_digest_header_reject_native_core_wasm_wat_and_truncated_bytes ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::registry::tests::passive_epoch_preserves_no_sidecar_registry_schema_and_rotates_noop_unrelated ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::registry::tests::passive_epoch_preinvalidate_persist_failure_and_write_failure_are_closed ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::registry::tests::passive_epoch_busy_linked_missing_and_new_explicit_admission ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          grep -Fx 'test extensions::registry::tests::passive_epoch_observation_and_mutation_serialize_with_real_store_lock ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          if [ "$EXPECTED_PLATFORM" != windows ]; then
-            grep -Fx 'test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          fi
-          if [ "$EXPECTED_PLATFORM" != windows ]; then
-            grep -Fx 'test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          fi
-          # Exact #132 authenticated roster (74 Linux/69 Win/74 Mac) plus
-          # four selection readiness tests, and five on Unix. The
-          # fixture_child_entry marker is only a dispatcher, not substantive.
-          # Roster only, not transferred proof. Every name must actually pass.
-          cat > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
-          test extensions::broker::harness_process::peer::tests::private_peer_exact_profile_authentication_cancel_terminal_and_close ... ok
-          test extensions::broker::harness_process::peer::tests::private_peer_wrong_secret_version_profile_capabilities_and_scope_deny ... ok
-          test extensions::broker::harness_process::peer::tests::private_peer_authenticated_foreign_session_and_timeout_never_terminal ... ok
-          test extensions::broker::harness_process::peer::tests::private_peer_replay_direction_transcript_and_bounded_wire_refuse ... ok
-          test extensions::broker::harness_process::peer::tests::private_peer_exact_hmac_interoperability_vector ... ok
-          test extensions::confinement_probe::tests::even_best_case_kernel_capability_never_removes_launch_blockers ... ok
-          test extensions::confinement_probe::tests::unsupported_platform_reports_no_capability_success_and_denies ... ok
-          test extensions::broker::harness_selection::tests::harness_selection_exact_scope_consent_only_proves_readiness_never_launch ... ok
-          test extensions::broker::harness_selection::tests::harness_selection_missing_expired_or_mismatched_review_consent_denies ... ok
-          test extensions::broker::harness_selection::tests::harness_selection_same_bytes_replacement_and_hardlink_alias_deny ... ok
-          test extensions::broker::harness_selection::tests::harness_selection_content_and_checkout_replacement_expiry_latch_closed ... ok
-          test extensions::broker::harness_process::tests::fixture_child_entry ... ok
-          test extensions::broker::harness_process::tests::real_synthetic_harness_process_cancel_receipt_then_terminal_same_session_followup ... ok
-          test extensions::broker::harness_process::tests::real_synthetic_harness_two_processes_foreign_events_and_unsupported_capabilities ... ok
-          test extensions::broker::harness_process::tests::real_synthetic_harness_stall_timeout_kills_reaps_without_terminal ... ok
-          test extensions::broker::harness_process::tests::harness_frame_exact_interoperability_and_run_data_budgets ... ok
-          test extensions::broker::harness_process::tests::harness_frame_bounds_exact_sequence_and_no_fabricated_terminal ... ok
-          test extensions::acquisition::tests::actual_host_preview_cancel_clear_and_late_result_are_isolated ... ok
-          test extensions::acquisition::tests::actual_host_preview_token_binds_exact_source_window_action_and_single_use ... ok
-          test extensions::acquisition::tests::archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_trailing ... ok
-          test extensions::acquisition::tests::github_bad_tree_blob_and_unapproved_network_fail_before_install ... ok
-          test extensions::acquisition::tests::github_exact_tree_blob_framing_and_source_lock_consent ... ok
-          test extensions::acquisition::tests::github_release_asset_exact_id_archive_integrity_and_lock ... ok
-          test extensions::acquisition::tests::npm_pinned_tarball_sri_identity_and_no_lifecycle_execution ... ok
-          test extensions::acquisition::tests::sources_reject_untrusted_hosts_ambiguous_refs_and_unsafe_names ... ok
-          test extensions::acquisition::transport::tests::exact_hosts_and_public_addresses_only ... ok
-          test extensions::broker::component_snapshot::tests::ambiguous_entries_extra_native_traversal_duplicates_and_nonregular_modes_refused ... ok
-          test extensions::broker::component_snapshot::tests::bounded_length_digest_header_reject_native_core_wasm_wat_and_truncated_bytes ... ok
-          test extensions::broker::component_snapshot::tests::exact_immutable_snapshot_retains_owned_bytes_but_worker_validation_remains_pending ... ok
-          test extensions::broker::component_snapshot::tests::independently_pinned_manifest_component_package_and_lock_detect_tamper ... ok
-          test extensions::broker::component_snapshot::tests::independently_pinned_source_lock_cannot_claim_other_origin_material_version_or_package ... ok
-          test extensions::broker::component_snapshot::tests::manifest_unknown_duplicate_and_omitted_import_fields_are_not_ambiguous ... ok
-          test extensions::broker::component_snapshot::tests::production_unavailable_and_current_declarative_manifest_schema_unchanged ... ok
-          test extensions::broker::component_snapshot::tests::versions_exact_identity_world_abi_and_manifest_declarations_cannot_expand_scope ... ok
-          test extensions::broker::git_identity::tests::replaced_same_path_directory_is_not_original_identity ... ok
-          test extensions::broker::git_read::tests::actual_git_object_frame_identity_digest_length_and_raw_tree_path_are_fail_closed ... ok
-          test extensions::broker::git_read::tests::cancellation_drops_inflight_wait_future_and_never_returns_late_value ... ok
-          test extensions::broker::git_read::tests::real_linked_checkout_exact_approved_blob_and_diff_sides_ignore_dirty_bytes_and_replace_refs ... ok
-          test extensions::broker::git_read::tests::same_objects_same_path_replacement_of_checkout_or_common_dir_is_refused ... ok
-          test extensions::broker::native_run::tests::entries_and_counter_bounded_fail_closed ... ok
-          test extensions::broker::native_run::tests::expiry_and_capability_rechecked_at_use_and_event_boundary ... ok
-          test extensions::broker::native_run::tests::nonce_collision_and_duplicate_session_never_alias_native_generation ... ok
-          test extensions::broker::native_run::tests::passive_generation_grants_no_native_control_and_never_crosses_provider ... ok
-          test extensions::broker::native_run::tests::steer_checks_exact_turn_capability_consent_and_draft ... ok
-          test extensions::broker::native_run::tests::terminal_revoke_and_old_raii_cannot_remove_successor ... ok
-          test extensions::broker::native_run::tests::threaded_cancel_completion_linearize_without_cross_generation_signal ... ok
-          test extensions::broker::native_run::tests::unknown_foreign_wrong_scope_never_create_tombstones ... ok
-          test extensions::broker::passive_session::tests::passive_fixture_exact_install_consent_scope_sequence_and_terminal ... ok
-          test extensions::broker::passive_session::tests::passive_fixture_expiry_aggregate_budget_and_app_update_are_closed ... ok
-          test extensions::broker::passive_session::tests::passive_foreign_identity_bounds_and_concurrent_terminal_isolation ... ok
-          test extensions::broker::passive_session::tests::passive_registry_replacement_revokes_even_identical_digest_and_reenable ... ok
-          test extensions::broker::storage::tests::aggregate_quota_overflow_preserves_last_committed_document ... ok
-          test extensions::broker::storage::tests::quota_bad_values_and_schema_do_not_modify_previous_bytes ... ok
-          test extensions::broker::tests::cancellation_revocation_context_change_and_deactivate_reject_late_results ... ok
-          test extensions::broker::tests::denied_undeclared_wrong_scope_grant_and_instance ... ok
-          test extensions::broker::tests::own_storage_is_exact_package_scoped_persistent_and_revocation_safe ... ok
-          test extensions::broker::tests::timeout_result_budget_and_one_inflight_per_instance ... ok
-          test extensions::broker::worker_provenance::tests::actual_header_arch_and_platform_cannot_be_overridden_by_matching_synthetic_hash ... ok
-          test extensions::broker::worker_provenance::tests::manifest_digest_and_all_version_identity_protocol_target_bindings_fail_closed ... ok
-          test extensions::broker::worker_provenance::tests::metadata_cannot_select_traversal_absolute_paths_or_another_worker_or_wrong_bytes ... ok
-          test extensions::broker::worker_provenance::tests::production_provenance_always_denied_without_authenticated_platform_deployment ... ok
-          test extensions::broker::worker_provenance::tests::retained_file_identity_rejects_same_path_same_bytes_replacement ... ok
-          test extensions::broker::worker_provenance::tests::retained_file_recheck_rejects_in_place_mutation_and_hardlinks ... ok
-          test extensions::broker::worker_provenance::tests::signed_deployment_context_replay_and_mutated_worker_still_fail_closed ... ok
-          test extensions::broker::worker_provenance::tests::signed_deployment_domain_interoperability_vector_is_exact ... ok
-          test extensions::broker::worker_provenance::tests::signed_deployment_exact_synthetic_receipt_and_held_bytes_never_activate ... ok
-          test extensions::broker::worker_provenance::tests::signed_deployment_valid_signature_cannot_expand_context_or_inject_schema ... ok
-          test extensions::broker::worker_provenance::tests::signed_deployment_wrong_key_tampered_bytes_domain_and_signature_size_deny ... ok
-          test extensions::broker::worker_provenance::tests::synthetic_exact_metadata_header_digest_path_and_retained_file_verify_without_execution ... ok
-          test extensions::manifest::tests::manifest_v1_support_and_bounds ... ok
-          test extensions::registry::tests::dev_directory_snapshot_enable_revoke_uninstall ... ok
-          test extensions::registry::tests::passive_epoch_busy_linked_missing_and_new_explicit_admission ... ok
-          test extensions::registry::tests::passive_epoch_observation_and_mutation_serialize_with_real_store_lock ... ok
-          test extensions::registry::tests::passive_epoch_preinvalidate_persist_failure_and_write_failure_are_closed ... ok
-          test extensions::registry::tests::passive_epoch_preserves_no_sidecar_registry_schema_and_rotates_noop_unrelated ... ok
-          test extensions::registry::tests::permissions_and_untrusted_files_fail_closed ... ok
-          test extensions::registry::tests::worker_readiness_tracks_exact_registry_lifecycle_and_never_activates ... ok
-          test extensions::worker_readiness::tests::worker_contract_metadata_never_conveys_runtime_authority ... ok
-          ROSTER
-          if [ "$EXPECTED_PLATFORM" = windows ]; then
-            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
-          test extensions::broker::git_identity::tests::mapped_remote_unknown_and_optical_volumes_fail_closed ... ok
-          test extensions::broker::worker_provenance::tests::reparse_attribute_policy_refuses_even_regular_looking_file ... ok
-          ROSTER
-          else
-            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
-          test extensions::broker::harness_selection::tests::harness_selection_symlink_and_redirected_parent_deny ... ok
-          test extensions::broker::component_snapshot::tests::real_synthetic_link_and_executable_metadata_cannot_be_mislabeled_regular ... ok
-          test extensions::broker::git_identity::tests::redirected_ancestor_is_refused_even_if_final_dir_and_original_id_match ... ok
-          test extensions::broker::storage::tests::private_storage_refuses_linked_store_without_touching_target ... ok
-          test extensions::broker::worker_provenance::tests::final_symlink_and_redirected_worker_parent_are_denied_even_for_exact_bytes ... ok
-          test extensions::package::ancestor_tests::opened_directory_rejects_intermediate_symlink_even_after_prior_validation ... ok
-          test extensions::registry::tests::denied_symlink_hardlink_exec_and_changed_digest ... ok
-          test extensions::registry::tests::passive_epoch_unlocks_transaction_even_with_inherited_open_description ... ok
-          ROSTER
-          fi
-          if [ "$EXPECTED_PLATFORM" = linux ]; then
-            cat >> "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" <<'ROSTER'
-          test extensions::confinement_probe::linux::tests::candidate_abi_threshold_never_attempts_unsupported_allocation ... ok
-          test extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation ... ok
-          test extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps ... ok
-          test extensions::confinement_fixture::fixed_filter_is_fail_closed_and_cannot_allow_network_or_exec ... ok
-          ROSTER
-          fi
-          test "$(wc -l < "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" | tr -d ' ')" = "$EXPECTED_COUNT"
-          LC_ALL=C sort "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.txt" > "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted"
-          grep -E '^test extensions::.* \.\.\. (ok|FAILED|ignored)$' "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized" | LC_ALL=C sort > "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
-          diff -u "$RUNNER_TEMP/plugin-native-proof/expected-native-tests.sorted" "$RUNNER_TEMP/plugin-native-proof/actual-native-tests.sorted"
-          grep -E "^test result: ok\. ${EXPECTED_COUNT} passed; 0 failed; 0 ignored" "$RUNNER_TEMP/plugin-native-proof/native-tests.log.normalized"
-          # Preserve a bounded actual diagnostic receipt separately. The
-          # native test launches only its exact trusted libtest child.
-          if [ "$EXPECTED_PLATFORM" = linux ]; then
-            probe=extensions::confinement_probe::linux::tests::actual_query_preserves_current_thread_security_observation
-            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$probe" --jobs 2 -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log"
-            tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log" > "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
-            test "$(grep -c 'CONFINEMENT_PROBE_DENIED .*; enforcement=false$' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized")" = 1
-            grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/confinement-probe.log.normalized"
-            # The roster test may report unavailable; independent exact
-            # positive Landlock+seccomp TSYNC receipt is mandatory here.
+          printf '<!doctype html><title>Native plugin focused tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-native-proof"
+          if [ "$EXPECTED_PLATFORM" = windows ] || [ "$EXPECTED_PLATFORM" = macos-intel ]; then
+            test "$EXPECTED_COUNT" = 3
+            for name in extensions::broker::harness_process::peer::tests::private_peer_exact_profile_authentication_cancel_terminal_and_close extensions::broker::harness_process::peer::tests::private_peer_authenticated_foreign_session_and_timeout_never_terminal extensions::broker::harness_process::peer::tests::private_peer_wrong_secret_version_profile_capabilities_and_scope_deny; do
+              log="$proof/${name##*::}.log"
+              cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$name" --jobs 2 -- --exact --nocapture 2>&1 | tee "$log"
+              tr -d '\r' < "$log" > "$log.normalized"
+              node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validatePeerFocusedLog} from "./scripts/plugin-native-focused-retry-scope.mjs"; console.log(validatePeerFocusedLog(process.argv[1],readFileSync(process.argv[2],"utf8")));' "$name" "$log.normalized" | tee -a "$proof/focused-receipts.txt"
+            done
+            test "$(wc -l < "$proof/focused-receipts.txt" | tr -d ' ')" = 3
+          elif [ "$EXPECTED_PLATFORM" = linux ]; then
+            test "$EXPECTED_COUNT" = 1
             fixture=extensions::confinement_fixture::trusted_synthetic_child_only_confines_fixture_and_reaps
-            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$fixture" --jobs 2 -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log"
-            tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log" > "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log.normalized"
-            node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateConfinementFixtureReceipt} from "./scripts/plugin-harness-peer-scope.mjs"; console.log(validateConfinementFixtureReceipt(readFileSync(process.argv[1],"utf8")));' "$RUNNER_TEMP/plugin-native-proof/confinement-fixture.log.normalized" | tee "$RUNNER_TEMP/plugin-native-proof/confinement-fixture-receipt-check.log"
-            grep -Fx 'synthetic-only' "$RUNNER_TEMP/plugin-native-proof/confinement-fixture-receipt-check.log"
+            cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$fixture" --jobs 2 -- --exact --nocapture 2>&1 | tee "$proof/confinement-fixture.log"
+            tr -d '\r' < "$proof/confinement-fixture.log" > "$proof/confinement-fixture.log.normalized"
+            node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateConfinementFixtureReceipt} from "./scripts/plugin-harness-peer-scope.mjs"; console.log(validateConfinementFixtureReceipt(readFileSync(process.argv[1],"utf8")));' "$proof/confinement-fixture.log.normalized" | tee "$proof/confinement-fixture-receipt-check.log"
+            grep -Fx 'synthetic-only' "$proof/confinement-fixture-receipt-check.log"
+          else
+            exit 1
           fi
-          # This test is intentionally outside extensions::. Run separately
-          # against the same already-compiled locked lib test binary.
-          cold=git::runner::broker_cache_tests::private_broker_cache_never_resolves_or_launches_a_cold_or_relative_git
-          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$cold" --jobs 2 -- --exact 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log"
-          tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log" > "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
-          grep -Fx "test $cold ... ok" "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
-          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/cold-resolver.log.normalized"
-          # LocalPR's real Git exact branch/replace-ref/moved-tip test is not
-          # in extensions::. Execute it separately, with exact test identity.
-          local_review=git::compare::tests::local_review_comparison_uses_exact_branches_and_rejects_moved_tips
-          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib "$local_review" --jobs 2 -- --exact 2>&1 | tee "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log"
-          tr -d '\r' < "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log" > "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
-          grep -Fx "test $local_review ... ok" "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
-          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored' "$RUNNER_TEMP/plugin-native-proof/local-pr-review.log.normalized"
           git diff --exit-code -- src-tauri/Cargo.lock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -816,7 +631,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current frontend proof and intentional native skip
+      - name: Require exact focused native retry and intentional frontend skip
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -826,9 +641,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = frontend-only
-          test "$FRONTEND" = success
-          test "$NATIVE" = skipped
-          echo 'Current source: exact offline JS/Python Harness reference and Core compatibility tests; no live provider or production execution.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Native/Core and dependency identities unchanged from direct parent; #146 frontend evidence remains separate. Native job intentionally skipped, no native evidence admitted.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Scoped SDK frontend-only gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SCOPE" = focused-native-retry
+          test "$FRONTEND" = skipped
+          test "$NATIVE" = success
+          echo 'Current source: focused Windows/macOS three peer fixtures each and one Linux synthetic confinement proof, no production execution.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Other native #150 results and latest SDK/frontend proof remain separate; no full native roster or frontend rerun.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Focused native retry gate passed; no app/worker build, external runtime activation, formal E2E admission or stable release.' >> "$GITHUB_STEP_SUMMARY"

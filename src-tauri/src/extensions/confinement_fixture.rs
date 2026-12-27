@@ -5,7 +5,7 @@
 use std::{
     env, fs,
     ffi::{CString, OsStr},
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader,Read},
     os::unix::{ffi::OsStrExt,fs::{MetadataExt,PermissionsExt},process::ExitStatusExt},
     path::{Path,PathBuf},
     process::{Child,Command,Stdio},
@@ -57,32 +57,32 @@ const READ_WRITE_EXISTING:u64=(1<<1)|(1<<2)|(1<<3)|(1<<14);
 fn exact_fixture(root:&Path)->(PathBuf,PathBuf,PathBuf,PathBuf) {
     // Parent created a unique private root in /tmp with no user data.
     // Check exact scope again before opening any ruleset or file.
-    assert_eq!(root.parent(),Some(Path::new("/tmp")));
+    assert_eq!(root.parent(),Some(Path::new("/tmp")),"GE_FIXTURE_PRECHECK root-parent");
     assert!(root.file_name().and_then(OsStr::to_str).is_some_and(|s|
         s.strip_prefix("ge-native-confinement-").is_some_and(|v|
-            v.len()==6 && v.bytes().all(|b|b.is_ascii_alphanumeric()))));
-    assert_eq!(fs::canonicalize(root).unwrap(),root);
-    let md=fs::symlink_metadata(root).unwrap();
-    assert!(md.is_dir()&&!md.file_type().is_symlink());
-    assert_eq!(md.uid(),unsafe{libc::geteuid()});
-    assert_eq!(md.mode()&0o077,0);
+            v.len()==6 && v.bytes().all(|b|b.is_ascii_alphanumeric()))),"GE_FIXTURE_PRECHECK root-name");
+    assert_eq!(fs::canonicalize(root).expect("GE_FIXTURE_PRECHECK root-canonicalize"),root,"GE_FIXTURE_PRECHECK root-canonical");
+    let md=fs::symlink_metadata(root).expect("GE_FIXTURE_PRECHECK root-metadata");
+    assert!(md.is_dir()&&!md.file_type().is_symlink(),"GE_FIXTURE_PRECHECK directory-type");
+    assert_eq!(md.uid(),unsafe{libc::geteuid()},"GE_FIXTURE_PRECHECK directory-owner");
+    assert_eq!(md.mode()&0o077,0,"GE_FIXTURE_PRECHECK directory-mode");
     let identity=format!("{}:{}",md.dev(),md.ino());
-    if let Some(v)=env::var_os(ID){assert_eq!(v,OsStr::new(&identity));}
+    if let Some(v)=env::var_os(ID){assert_eq!(v,OsStr::new(&identity),"GE_FIXTURE_PRECHECK root-identity");}
     let allowed=root.join("allowed");let outside=root.join("outside");
     for d in [&allowed,&outside] {
-        let md=fs::symlink_metadata(d).unwrap();
-        assert!(md.is_dir()&&!md.file_type().is_symlink());
-        assert_eq!(fs::canonicalize(d).unwrap(),*d);
-        assert_eq!(md.uid(),unsafe{libc::geteuid()});
-        assert_eq!(md.mode()&0o077,0);
+        let md=fs::symlink_metadata(d).expect("GE_FIXTURE_PRECHECK child-dir-metadata");
+        assert!(md.is_dir()&&!md.file_type().is_symlink(),"GE_FIXTURE_PRECHECK directory-type");
+        assert_eq!(fs::canonicalize(d).expect("GE_FIXTURE_PRECHECK dir-canonicalize"),*d,"GE_FIXTURE_PRECHECK dir-canonical");
+        assert_eq!(md.uid(),unsafe{libc::geteuid()},"GE_FIXTURE_PRECHECK directory-owner");
+        assert_eq!(md.mode()&0o077,0,"GE_FIXTURE_PRECHECK directory-mode");
     }
     let input=allowed.join("input");let output=allowed.join("output");
     let sentinel=outside.join("sentinel");
     for f in [&input,&output,&sentinel] {
-        let m=fs::symlink_metadata(f).unwrap();
-        assert!(m.is_file()&&!m.file_type().is_symlink()&&m.nlink()==1);
-        assert_eq!(m.uid(),unsafe{libc::geteuid()});
-        assert_eq!(fs::canonicalize(f).unwrap(),*f);
+        let m=fs::symlink_metadata(f).expect("GE_FIXTURE_PRECHECK file-metadata");
+        assert!(m.is_file()&&!m.file_type().is_symlink()&&m.nlink()==1,"GE_FIXTURE_PRECHECK file-regular-single-link");
+        assert_eq!(m.uid(),unsafe{libc::geteuid()},"GE_FIXTURE_PRECHECK file-owner");
+        assert_eq!(fs::canonicalize(f).expect("GE_FIXTURE_PRECHECK file-canonicalize"),*f,"GE_FIXTURE_PRECHECK file-canonical");
     }
     (allowed,input,output,sentinel)
 }
@@ -149,11 +149,16 @@ unsafe fn receipt(line:&str,status:i32)->! {
     libc::_exit(status)
 }
 
+unsafe fn blocked(reason:&str)->!{
+    libc::syscall(libc::SYS_write,libc::STDERR_FILENO as libc::c_long,reason.as_ptr(),reason.len());
+    libc::syscall(libc::SYS_write,libc::STDERR_FILENO as libc::c_long,b"\n".as_ptr(),1usize);
+    receipt(BLOCKED,77)
+}
 fn child(mode:&str)->!{
-    assert!(mode=="run"||mode=="hold");
-    assert_eq!(env::vars_os().count(),3);
+    assert!(mode=="run"||mode=="hold","GE_FIXTURE_PRECHECK mode");
+    assert_eq!(env::vars_os().count(),3,"GE_FIXTURE_PRECHECK environment-count (names/values not logged)");
     let root=PathBuf::from(env::var_os(ROOT).expect("only private test root"));
-    assert!(env::var_os(ID).is_some());
+    assert!(env::var_os(ID).is_some(),"GE_FIXTURE_PRECHECK identity-present");
     let (allowed,input,output,sentinel)=exact_fixture(&root);
     let allowed=cpath(&allowed);let input=cpath(&input);
     let output=cpath(&output);let sentinel=cpath(&sentinel);
@@ -166,30 +171,30 @@ fn child(mode:&str)->!{
         // only stdio handles, all other inherited descriptors are closed.
         for fd in [0,1,2] {
             let mut st:libc::stat=std::mem::zeroed();
-            assert_eq!(libc::fstat(fd,&mut st),0);
-            assert_eq!(st.st_mode&libc::S_IFMT,libc::S_IFIFO);
+            assert_eq!(libc::fstat(fd,&mut st),0,"GE_FIXTURE_PRECHECK stdio-fstat fd={fd}");
+            assert_eq!(st.st_mode&libc::S_IFMT,libc::S_IFIFO,"GE_FIXTURE_PRECHECK stdio-pipe fd={fd}");
         }
         let version=libc::syscall(libc::SYS_landlock_create_ruleset,
             std::ptr::null::<Ruleset>(),0usize,1 as libc::c_ulong);
-        if version<8 {receipt(BLOCKED,77);}
+        if version<8 {blocked("GE_FIXTURE_BLOCKED abi8");}
         if libc::syscall(libc::SYS_close_range,3 as libc::c_ulong,u32::MAX as libc::c_ulong,0 as libc::c_ulong)!=0 {
-            receipt(BLOCKED,77);
+            blocked("GE_FIXTURE_BLOCKED close-range");
         }
         let fd=libc::open(allowed.as_ptr(),libc::O_PATH|libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC);
-        if fd<0 {receipt(BLOCKED,77);}
+        if fd<0 {blocked("GE_FIXTURE_BLOCKED open-allowed");}
         let rules=Ruleset{handled_access_fs:FS_ALL_ABI6,handled_access_net:3,scoped:3};
         let rulefd=libc::syscall(libc::SYS_landlock_create_ruleset,&rules as *const Ruleset,
             std::mem::size_of::<Ruleset>(),0 as libc::c_ulong);
-        if rulefd<0 {close(fd as libc::c_long);receipt(BLOCKED,77);}
+        if rulefd<0 {close(fd as libc::c_long);blocked("GE_FIXTURE_BLOCKED create-ruleset");}
         let rule=Beneath{allowed_access:READ_WRITE_EXISTING,parent_fd:fd};
         let added=libc::syscall(libc::SYS_landlock_add_rule,rulefd,1 as libc::c_ulong,
             &rule as *const Beneath,0 as libc::c_ulong);
-        if added!=0 {close(rulefd);close(fd as libc::c_long);receipt(BLOCKED,77);}
+        if added!=0 {close(rulefd);close(fd as libc::c_long);blocked("GE_FIXTURE_BLOCKED add-rule");}
         let nnp=libc::prctl(libc::PR_SET_NO_NEW_PRIVS,1 as libc::c_ulong,
             0 as libc::c_ulong,0 as libc::c_ulong,0 as libc::c_ulong);
-        if nnp!=0 {close(rulefd);close(fd as libc::c_long);receipt(BLOCKED,77);}
+        if nnp!=0 {close(rulefd);close(fd as libc::c_long);blocked("GE_FIXTURE_BLOCKED no-new-privs");}
         if libc::syscall(libc::SYS_landlock_restrict_self,rulefd,LANDLOCK_TSYNC)!=0 {
-            close(rulefd);close(fd as libc::c_long);receipt(BLOCKED,77);
+            close(rulefd);close(fd as libc::c_long);blocked("GE_FIXTURE_BLOCKED landlock-tsync");
         }
         close(rulefd);close(fd as libc::c_long);
         if libc::fcntl(3,libc::F_GETFD)!=-1 || errno()!=libc::EBADF {
@@ -201,7 +206,7 @@ fn child(mode:&str)->!{
         // Exact process-wide TSYNC. Positive return is an unsynchronized
         // sibling TID, NOT success. No thread-only fallback permitted.
         if libc::syscall(libc::SYS_seccomp,SECCOMP_SET_MODE_FILTER,SECCOMP_TSYNC,&program as *const Program)!=0 {
-            receipt(BLOCKED,77);
+            blocked("GE_FIXTURE_BLOCKED seccomp-tsync");
         }
         let fs_ok=allowed_read(&input)&&allowed_write(&output)&&
             denied_open(&sentinel,libc::O_RDONLY)&&denied_open(&sentinel,libc::O_WRONLY|libc::O_TRUNC);
@@ -271,7 +276,7 @@ fn trusted_synthetic_child_only_confines_fixture_and_reaps(){
     assert!(env::var_os(ROOT).is_none()&&env::var_os(ID).is_none());
     // No real checkout, credentials, user paths, network service or external
     // executable. TempDir owns cleanup on all ordinary/error test paths.
-    let tmp=tempfile::Builder::new().prefix("ge-native-confinement-").tempdir_in("/tmp").unwrap();
+    let tmp=tempfile::Builder::new().prefix("ge-native-confinement-").permissions(fs::Permissions::from_mode(0o700)).tempdir_in("/tmp").unwrap();
     let root=tmp.path();let allowed=root.join("allowed");let outside=root.join("outside");
     for d in [&allowed,&outside]{fs::create_dir(d).unwrap();fs::set_permissions(d,fs::Permissions::from_mode(0o700)).unwrap();}
     fs::write(allowed.join("input"),BASE).unwrap();fs::write(allowed.join("output"),b"before").unwrap();
@@ -280,15 +285,16 @@ fn trusted_synthetic_child_only_confines_fixture_and_reaps(){
     let out=normal.wait_with_output().expect("reap exact trusted fixture");
     assert_eq!(status,out.status);assert!(out.stdout.len()<16_384&&out.stderr.len()<16_384);
     let text=String::from_utf8(out.stdout).unwrap();
+    let stderr=String::from_utf8_lossy(&out.stderr);
     if status.code()==Some(77)||status.signal()==Some(libc::SIGSYS){
         // Capability absent or platform killed the probe: explicit blocked
         // observation. No synthetic enforcement proof may be claimed.
         if status.code()==Some(77){assert!(text.contains(BLOCKED));}
         assert_eq!(fs::read(outside.join("sentinel")).unwrap(),OUTSIDE);
-        println!("GE_CONFINEMENT_FIXTURE_UNAVAILABLE enforcement=false");
+        println!("GE_CONFINEMENT_FIXTURE_UNAVAILABLE enforcement=false; bounded synthetic child stderr={stderr}");
         return;
     }
-    assert!(status.success(),"fixture failed: {status:?} {text}");
+    assert!(status.success(),"fixture failed: {status:?} stdout={text}\nbounded synthetic child stderr={stderr}");
     assert_eq!(text.matches(PROOF).count(),1);
     assert_eq!(fs::read(allowed.join("input")).unwrap(),BASE);
     assert_eq!(fs::read(allowed.join("output")).unwrap(),UPDATE);
@@ -315,7 +321,10 @@ fn trusted_synthetic_child_only_confines_fixture_and_reaps(){
     let all_threads=observed&&was_running&&held_process_status(held.id());
     let kill=held.kill();let ended=held.wait().expect("reap exact held fixture");
     drop(rx);reader.join().unwrap();
-    assert!(observed&&was_running&&all_threads&&kill.is_ok()&&ended.signal()==Some(libc::SIGKILL));
+    let mut held_stderr=Vec::new();
+    held.stderr.take().expect("owned held child stderr").take(16_384).read_to_end(&mut held_stderr).expect("bounded held stderr");
+    assert!(observed&&was_running&&all_threads&&kill.is_ok()&&ended.signal()==Some(libc::SIGKILL),
+        "GE_FIXTURE_HELD failed observed={observed} running={was_running} all_threads={all_threads} kill={kill:?} exit={ended:?} stderr={}",String::from_utf8_lossy(&held_stderr));
     assert_eq!(fs::read(allowed.join("input")).unwrap(),BASE);
     assert_eq!(fs::read(allowed.join("output")).unwrap(),UPDATE);
     assert_eq!(fs::read(outside.join("sentinel")).unwrap(),OUTSIDE);

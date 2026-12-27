@@ -174,18 +174,37 @@ mod tests{
     /// turn a per-read timeout into unlimited connection lifetime.
     struct Timed{stream:TcpStream,deadline:Instant}
     impl Timed{
-        fn new(stream:TcpStream,deadline:Instant)->Self{Self{stream,deadline}}
+        fn new(stream:TcpStream,deadline:Instant)->Self{
+            // Winsock accept inherits the listener's properties; the
+            // bounded accept loop must not leave an accepted endpoint in
+            // nonblocking mode (Linux does not inherit this setting).
+            // Deadlines still cap every blocking read/write below.
+            stream.set_nonblocking(false).expect("synthetic endpoint blocking mode");
+            Self{stream,deadline}
+        }
         fn remaining(&self)->std::io::Result<Duration>{
             let remaining=self.deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero(){Err(std::io::ErrorKind::TimedOut.into())}else{Ok(remaining)}
         }
     }
+    fn fixture_io<T>(operation:&str,result:std::io::Result<T>)->std::io::Result<T>{
+        if let Err(ref error)=result{
+            eprintln!("synthetic peer {operation}: kind={:?} os={:?}",error.kind(),error.raw_os_error());
+        }
+        result
+    }
     impl Read for Timed{
-        fn read(&mut self,buf:&mut[u8])->std::io::Result<usize>{self.stream.set_read_timeout(Some(self.remaining()?))?;self.stream.read(buf)}
+        fn read(&mut self,buf:&mut[u8])->std::io::Result<usize>{
+            fixture_io("set-read-timeout",self.stream.set_read_timeout(Some(self.remaining()?)))?;
+            fixture_io("read",self.stream.read(buf))
+        }
     }
     impl Write for Timed{
-        fn write(&mut self,buf:&[u8])->std::io::Result<usize>{self.stream.set_write_timeout(Some(self.remaining()?))?;self.stream.write(buf)}
-        fn flush(&mut self)->std::io::Result<()>{self.remaining()?;self.stream.flush()}
+        fn write(&mut self,buf:&[u8])->std::io::Result<usize>{
+            fixture_io("set-write-timeout",self.stream.set_write_timeout(Some(self.remaining()?)))?;
+            fixture_io("write",self.stream.write(buf))
+        }
+        fn flush(&mut self)->std::io::Result<()>{self.remaining()?;fixture_io("flush",self.stream.flush())}
     }
     /// Exact explicit socket, bound by this fixture only. No DNS, arbitrary
     /// endpoint, scanning, external connection, or OS command.
@@ -251,9 +270,19 @@ mod tests{
                 2=>peer_pin.profile.profile_id="other-profile".into(),3=>peer_pin.profile.capabilities.pop().map(|_|()).unwrap(),
                 _=>peer_pin.binding.worktree_id="other-worktree".into(),
             }
-            let join=thread::spawn(move||authenticate_peer(peer,peer_pin,nonce()).is_err());
-            assert!(authenticate_host(host,pin(bind,secret),nonce()).is_err());
-            assert!(join.join().unwrap());
+            let join=thread::spawn(move||authenticate_peer(peer,peer_pin,nonce()).err());
+            let host_error=authenticate_host(host,pin(bind,secret),nonce()).err();
+            let peer_error=join.join().unwrap();
+            // Do not let a broken transport make authentication negatives
+            // pass vacuously. The rejecting side must be the precise policy
+            // denial; the other observes that no handshake completed.
+            if mode==0{
+                assert_eq!(host_error,Some(Error::Denied));
+                assert_eq!(peer_error,Some(Error::Closed));
+            }else{
+                assert_eq!(peer_error,Some(Error::Denied));
+                assert_eq!(host_error,Some(Error::Closed));
+            }
         }
     }
     #[test]
@@ -269,8 +298,12 @@ mod tests{
         let mut wire=authenticate_host(host,pin(bind.clone(),secret),nonce()).unwrap();
         let mut session=HostSession::new(bind).unwrap();wire.send(&session.attach()).unwrap();
         assert_eq!(session.accept(wire.receive().unwrap()),Err(Error::Denied));assert_eq!(session.phase,Phase::AwaitHello);
-        wire.io.deadline=Instant::now()+Duration::from_millis(100);
-        assert_eq!(wire.receive::<Response>(),Err(Error::Timeout));assert_eq!(wire.receive::<Response>(),Err(Error::Closed));
+        let start=Instant::now();
+        wire.io.deadline=start+Duration::from_millis(100);
+        assert_eq!(wire.receive::<Response>(),Err(Error::Timeout));
+        // The peer is held open until the release below: an immediate
+        // WouldBlock is not a bounded blocking timeout proof.
+        assert!(start.elapsed()>=Duration::from_millis(50));assert_eq!(wire.receive::<Response>(),Err(Error::Closed));
         assert_eq!(session.phase,Phase::AwaitHello);release.send(()).unwrap();join.join().unwrap();
     }
     #[test]
