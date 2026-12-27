@@ -183,8 +183,11 @@ test('actual exact Issue fixture detail, 200+ paging and single explicit synthet
  const parent=mkdtempSync(path.join(os.tmpdir(),'signed-forge-issue-integration-')),g=createSignedForgeGitFixture(parent);
  let f;
  try {
-  f=await startSignedForgeFixture({git:g,allowSyntheticWrites:true});
+  f=await startSignedForgeFixture({git:g,allowIssueCreate:true});
   const before=g.snapshot(),route=root+'/issues';
+  assert.equal((await req(f,root+'/merge_requests/4/notes',{method:'POST',body:{body:'LGTM'}})).status,404);
+  assert.equal((await req(f,root+'/merge_requests/4/approve',{method:'POST',body:{}})).status,404);
+  await assert.rejects(startSignedForgeFixture({git:g,allowIssueCreate:true,allowSyntheticWrites:true}));
   const detail=await req(f,route+'/2');assert.equal(detail.status,200);assert.equal(detail.body.web_url,'https://'+GL+'/team/project/-/issues/2');
   assert.equal(detail.body.description,'Synthetic exact issue detail 2');
   assert.equal((await req(f,route+'/2/notes')).body[0].body,'Synthetic issue note 2');

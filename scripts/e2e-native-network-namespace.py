@@ -225,14 +225,12 @@ def child_env(env,fixture,uid,name,extra_paths):
     if env["GE_NATIVE_SCENARIO"]!="forge":
         output["GE_NATIVE_BIN"]=env["GE_NATIVE_BIN"]
     # Only this exact test-only diagnostic flag crosses the scrub boundary.
-    # Require it on the targeted Issue branch and reject it anywhere else;
-    # no missing flag can silently restore a mutation-capable Issue journey.
+    # The ordinary targeted lane has no flag; explicit diagnostic remains
+    # read-only and is accepted only for the exact Issues scenario.
     diagnostic=env.get("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY")
-    if env["GE_NATIVE_SCENARIO"]=="forge-gui-issues":
-        require(diagnostic=="1","exact Issue diagnostic-only flag required")
+    if diagnostic is not None:
+        require(env["GE_NATIVE_SCENARIO"]=="forge-gui-issues" and diagnostic=="1","invalid Issue diagnostic flag")
         output["GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY"]="1"
-    else:
-        require(diagnostic is None,"Issue diagnostic flag outside exact scenario")
     # This helper deliberately needs no tokens, secret or proxy even if present
     # in the runner environment. Do not log the incoming environment.
     return output

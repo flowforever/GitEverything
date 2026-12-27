@@ -9,10 +9,9 @@ case "${GE_NATIVE_SCENARIO:-}:$journey" in
   forge-gui:authored|forge-gui-watch:watch|forge-gui-mr:mr|forge-gui-clipboard:clipboard|forge-gui-edge:edge|forge-gui-mr-chat:mr-chat|forge-gui-mr-detach:mr-detach|forge-gui-queues:queues|forge-gui-issues:issues|forge-gui-mr-local:mr-local|forge-gui-mr-local-missing:mr-local-missing|forge-gui-mr-local-ambiguous:mr-local-ambiguous|forge-gui-mr-ai-review:mr-ai-review ) ;;
   *) exit 1;;
 esac
-if test "$journey" = issues; then
-  test "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY:-}" = 1
-else
-  test -z "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY:-}"
+if test "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY+x}" = x; then
+  test "$journey" = issues
+  test "$GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY" = 1
 fi
 xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- bash -c '
   set -euo pipefail

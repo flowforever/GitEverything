@@ -74,6 +74,55 @@ export async function observeIssueNewCandidates({dom,guard,repoTab}){
    foregroundOwnershipVerifiedBeforeAfter:true,selector:ISSUE_NEW_TRIGGER,candidateCount:result.candidateCount,
    truncated:result.truncated,context:result.context,candidates:result.candidates};
 }
+// #114 actual native diagnostic: four exact candidates, only one owned hit.
+// Never pick by fixed index: reject any additional ready candidate, hidden or
+// incomplete ancestry, non-menu trigger, missing exact Issue/Repo context.
+export function uniqueIssueNewIndex(proof){
+ const {context,candidates,candidateCount,truncated}=proof??{};
+ if(!context||!['focused','exactRepoSelected','issueBodyVisible','issueNoteVisible'].every(k=>context[k]===true)||
+   truncated!==false||!Array.isArray(candidates)||candidateCount!==candidates.length||candidateCount<1||candidateCount>16)return null;
+ const ready=candidates.filter(r=>r.ready===true);
+ if(ready.length!==1)return null;
+ const r=ready[0];
+ if(!Number.isSafeInteger(r.index)||candidates[r.index]!==r||r.tag!=='BUTTON'||r.labelNew!==true||
+   r.ariaLabelNew!==false||r.slot!=='dropdown-menu-trigger'||r.hasPopup!=='menu'||r.role!==null||
+   r.disabled!==false||r.hiddenAncestor!==false||r.ancestorTruncated!==false||r.ownsHit!==true||
+   r.inViewport!==true||r.visibility!=='visible'||r.pointerEvents==='none'||r.display==='none'||r.hitTag!=='BUTTON'||
+   r.clientRects!==1||!Array.isArray(r.rect)||r.rect.length!==4||!r.rect.every(Number.isFinite)||r.rect[2]<=0||r.rect[3]<=0||
+   !Array.isArray(r.center)||r.center.length!==2||!r.center.every(Number.isFinite)||!Array.isArray(r.ancestors)||
+   !r.ancestors.some(a=>a.tag==='ASIDE')||!r.ancestors.some(a=>a.role==='tabpanel')||
+   r.ancestors.some(a=>a.hidden!==false||a.ariaHidden==='true'||a.display==='none'||a.visibility!=='visible'))return null;
+ return r.index;
+}
+// Resolve the actually observed exact element in the SAME read-only script,
+// preserving its W3C identity rather than re-querying a stale index or XPath.
+// No DOM click, label fallback, coordinate injection, or selector retry.
+export const ISSUE_NEW_NATIVE_ELEMENT=ISSUE_NEW_CANDIDATE_DIAGNOSTIC.replace(
+ 'return {candidateCount:count,truncated:false,context,candidates};',
+ `const proof={candidateCount:count,truncated:false,context,candidates};
+ const index=(${uniqueIssueNewIndex.toString()})(proof);
+ return {...proof,element:index===null?null:result.snapshotItem(index)};`);
+const ELEMENT='element-6066-11e4-a52e-4f735466cecf';
+export async function clickUniqueIssueNew({dom,api,guard,repoTab,until,observeSelection=()=>{}}){
+ assert.equal(typeof api,'function');assert.equal(typeof guard,'function');
+ let selected;
+ await until(async()=>{
+  await guard();
+  const proof=await dom(ISSUE_NEW_NATIVE_ELEMENT,[ISSUE_NEW_TRIGGER,repoTab]);
+  await guard();
+  const index=uniqueIssueNewIndex(proof);
+  const id=proof?.element?.[ELEMENT];
+  if(index===null||typeof id!=='string'||!id||!/^[-a-zA-Z0-9_.:]+$/.test(id))return false;
+  selected={id,proof:{candidateCount:proof.candidateCount,context:proof.context,candidates:proof.candidates,selectedIndex:index,
+   foregroundOwnershipVerifiedBeforeAfter:true}};
+  return true;
+ },'unique visible exact Issue New owned native menu trigger');
+ await guard();
+ // Native WebDriver element click; failure is terminal, never retried.
+ await api('POST','/element/'+selected.id+'/click',{});
+ await guard();
+ await observeSelection(selected.proof);
+}
 export const ISSUE_MARKERS=[
  'actual My Work exact Issue routes to matching native Repo tab and remote detail',
  'actual Repo issue create dialog Cancel creates nothing',
@@ -86,7 +135,7 @@ export function verifyIssueEvidence(checks,journal,before,after){
  const writes=journal.filter(r=>r.method!=='GET'&&r.path!=='/api/graphql');
  assert.deepEqual(writes.map(r=>({host:r.host,path:r.path,method:r.method,status:r.status,mutation:r.mutation,target:r.target})),[{host:GL,path:'/api/v4/projects/team%2Fproject/issues',method:'POST',status:201,mutation:'issue-create',target:300}]);
 }
-export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal,guard,observeDiagnostic,diagnosticOnly=false}){
+export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until,screenshot,comparison,journal,guard,api,observeSelection,observeDiagnostic,diagnosticOnly=false}){
  const checks=[],before=comparison.snapshot(),repoTab=JSON.stringify(['repository',comparison.repo]);
  const record=async(index,details={})=>{await screenshot('forge-issues-'+(index+1)+'.png');checks.push({name:ISSUE_MARKERS[index],result:'passed',...details});};
  const visible=selector=>dom('return [...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0).length===1;',[selector]);
@@ -126,7 +175,7 @@ export async function runNativeIssuesJourney({dom,click,typeText,actualKey,until
   throw new Error('Issue New diagnostic-only: no create action attempted; native Case remains unverified');
  }
  const openCreate=async()=>{
-  try{await click('xpath',ISSUE_NEW_TRIGGER);}
+  try{await clickUniqueIssueNew({dom,api,guard,repoTab,until,observeSelection});}
   catch(error){
    // Never retry an uncertain click, change the original failed result, or
    // attempt another action. Capture read-only diagnostics only when no

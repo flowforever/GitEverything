@@ -168,7 +168,7 @@ export function runBoundedCli(binary,args,{cwd,env,timeout=15000,maxBytes=2*1024
  });
 }
 
-export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest,comparison,writeComparison=false,aiReviewOnly=false}={}){
+export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest,comparison,writeComparison=false,aiReviewOnly=false,issueCreateOnly=false}={}){
  assert.equal(process.platform,'linux');assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(env.RUNNER_OS,'Linux');assert.equal(env.GITHUB_REPOSITORY,'flowforever/GitEverything');
  assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(['forge','forge-gui','forge-gui-watch','forge-gui-mr','forge-gui-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review'].includes(env.GE_NATIVE_SCENARIO));
  const root=realpathSync(env.GE_NATIVE_DIR),rootStat=lstatSync(root);
@@ -198,7 +198,8 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
   if(comparison){
    assert.ok(['forge-gui-mr','forge-gui-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review'].includes(env.GE_NATIVE_SCENARIO));
    assert.ok(comparison.repo.startsWith(root+'/')&&comparison.linked.startsWith(root+'/'));
-   f=await startSignedForgeFixture({git:comparison,port:443,tls:cert.tls,standardPortIsolation:true,allowSyntheticWrites:writeComparison,allowAiReviewNote:aiReviewOnly,observeRequest});
+   assert.ok(!issueCreateOnly||env.GE_NATIVE_SCENARIO==='forge-gui-issues');
+   f=await startSignedForgeFixture({git:comparison,port:443,tls:cert.tls,standardPortIsolation:true,allowSyntheticWrites:writeComparison,allowAiReviewNote:aiReviewOnly,allowIssueCreate:issueCreateOnly,observeRequest});
   }else f=await startForgeFixture({port:443,tls:cert.tls,observeRequest});
   await tlsProbe(cert.ca,GL,443);await tlsProbe(cert.ca,GH,443);
   const checks=[];

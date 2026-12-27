@@ -1,0 +1,725 @@
+{
+  "schemaVersion": 1,
+  "scope": "actual native Issue New candidates read-only diagnostic; non-admission",
+  "foregroundOwnershipVerifiedBeforeAfter": true,
+  "selector": "//button[(normalize-space(.)=\"New\" or @aria-label=\"New\")]",
+  "candidateCount": 4,
+  "truncated": false,
+  "context": {
+    "issueBodyVisible": true,
+    "exactRepoSelected": true,
+    "issueNoteVisible": true,
+    "focused": true
+  },
+  "candidates": [
+    {
+      "hitTag": null,
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "index": 0,
+      "ancestorTruncated": false,
+      "slot": "dropdown-menu-trigger",
+      "role": null,
+      "hasPopup": "menu",
+      "hiddenAncestor": false,
+      "disabled": false,
+      "display": "flex",
+      "visibility": "visible",
+      "ariaLabelNew": true,
+      "center": null,
+      "ready": false,
+      "clientRects": 0,
+      "ancestors": [
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "none",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "ASIDE"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": "tabpanel",
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "BODY"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "HTML"
+        }
+      ],
+      "pointerEvents": "auto",
+      "ownsHit": false,
+      "inViewport": false,
+      "labelNew": true,
+      "tag": "BUTTON"
+    },
+    {
+      "hitTag": "BUTTON",
+      "rect": [
+        280,
+        118,
+        72,
+        24
+      ],
+      "index": 1,
+      "ancestorTruncated": false,
+      "slot": "dropdown-menu-trigger",
+      "role": null,
+      "hasPopup": "menu",
+      "hiddenAncestor": false,
+      "disabled": false,
+      "display": "flex",
+      "visibility": "visible",
+      "ariaLabelNew": false,
+      "center": [
+        316,
+        130
+      ],
+      "ready": true,
+      "clientRects": 1,
+      "ancestors": [
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "ASIDE"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": "tabpanel",
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "BODY"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "HTML"
+        }
+      ],
+      "pointerEvents": "auto",
+      "ownsHit": true,
+      "inViewport": true,
+      "labelNew": true,
+      "tag": "BUTTON"
+    },
+    {
+      "hitTag": null,
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "index": 2,
+      "ancestorTruncated": false,
+      "slot": "button",
+      "role": null,
+      "hasPopup": null,
+      "hiddenAncestor": false,
+      "disabled": true,
+      "display": "flex",
+      "visibility": "visible",
+      "ariaLabelNew": false,
+      "center": null,
+      "ready": false,
+      "clientRects": 0,
+      "ancestors": [
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "SPAN"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "none",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "ASIDE"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": "tabpanel",
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "BODY"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "HTML"
+        }
+      ],
+      "pointerEvents": "none",
+      "ownsHit": false,
+      "inViewport": false,
+      "labelNew": true,
+      "tag": "BUTTON"
+    },
+    {
+      "hitTag": null,
+      "rect": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "index": 3,
+      "ancestorTruncated": false,
+      "slot": "dropdown-menu-trigger",
+      "role": null,
+      "hasPopup": "menu",
+      "hiddenAncestor": false,
+      "disabled": false,
+      "display": "flex",
+      "visibility": "visible",
+      "ariaLabelNew": false,
+      "center": null,
+      "ready": false,
+      "clientRects": 0,
+      "ancestors": [
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "none",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "ASIDE"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": "tabpanel",
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "contents",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "flex",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "DIV"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "BODY"
+        },
+        {
+          "ariaHidden": null,
+          "panelPortal": false,
+          "slot": null,
+          "hidden": false,
+          "role": null,
+          "visibility": "visible",
+          "display": "block",
+          "tag": "HTML"
+        }
+      ],
+      "pointerEvents": "auto",
+      "ownsHit": false,
+      "inViewport": false,
+      "labelNew": true,
+      "tag": "BUTTON"
+    }
+  ]
+}

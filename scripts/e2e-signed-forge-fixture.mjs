@@ -81,7 +81,7 @@ export function createSignedForgeGitFixture(parent,{includeEdge=false,localMode=
 }
 // Only literal generated private origin state is exposed. App-facing API calls
 // arrive over actual HTTP(S); test controls are function calls, never routes.
-export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolation=false,allowSyntheticWrites=false,allowAiReviewNote=false,observeRequest}={}){
+export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolation=false,allowSyntheticWrites=false,allowAiReviewNote=false,allowIssueCreate=false,observeRequest}={}){
   assert.ok(git&&OID.test(git.base)&&OID.test(git.head)&&git.base!==git.head&&git.sourceBranch===BRANCH&&git.file===FILE);
   assert.equal(git.hunk,'@@ -1 +1 @@\n-before\n+after\n');assert.equal(git.rawBase,'before\n');assert.equal(git.rawHead,'after\n');
   assert.ok(port===0||port===443,'fixture only ephemeral or genuine default https');
@@ -92,7 +92,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
   }
   const delegate=new Map(),journal=[],outcomes=new Map(),holds=new Map();
   let viewer='fixture-user',server,closed=false;
-  assert.ok(typeof allowSyntheticWrites==='boolean'&&typeof allowAiReviewNote==='boolean'&&!(allowSyntheticWrites&&allowAiReviewNote));
+  assert.ok([allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].every(v=>typeof v==='boolean')&&[allowSyntheticWrites,allowAiReviewNote,allowIssueCreate].filter(Boolean).length<=1);
   const completedTodos=new Map(),notes=[],approvals=new Set();
   let mrState='opened',createdIssue=null;
   const issueRow=(iid,account,state='opened',title='Synthetic change '+iid,description='Synthetic exact issue detail '+iid)=>({iid,id:5000+iid,title,description,state,web_url:'https://'+GL+'/team/project/-/issues/'+iid,author:{id:3,username:'fixture-other',name:'fixture-other'},assignees:iid===2?[{id:ID[account],username:account,name:account}]:[],labels:['Synthetic'],created_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-01T00:00:00Z',discussion_locked:false,confidential:false});
@@ -141,7 +141,8 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
         const readable=req.method==='GET'&&allowedGet(host,url);
         const graph=req.method==='POST'&&url.pathname==='/api/graphql'&&!url.search;
         const exactAiNote=allowAiReviewNote&&host===GL&&!url.search&&req.method==='POST'&&url.pathname===PROJECT+'/merge_requests/4/notes';
-        const mutation=exactAiNote||allowSyntheticWrites&&host===GL&&!url.search&&(
+        const exactIssueCreate=allowIssueCreate&&host===GL&&!url.search&&req.method==='POST'&&url.pathname===PROJECT+'/issues';
+        const mutation=exactAiNote||exactIssueCreate||allowSyntheticWrites&&host===GL&&!url.search&&(
           (req.method==='POST'&&(/^\/api\/v4\/todos\/(1004|1008)\/mark_as_done$/.test(url.pathname)||[PROJECT+'/merge_requests/4/notes',PROJECT+'/merge_requests/4/approve',PROJECT+'/merge_requests/4/unapprove',PROJECT+'/issues'].includes(url.pathname)))||
           (req.method==='PUT'&&(/^\/api\/v4\/projects\/team%2Fproject\/merge_requests\/4\/notes\/900[1-8]$/.test(url.pathname)||[PROJECT+'/merge_requests/4',PROJECT+'/merge_requests/4/merge'].includes(url.pathname))));
         if(!readable&&!graph&&!mutation)return safeReply(res,404,{message:'Unsupported synthetic read'});
@@ -195,7 +196,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
             entry.mutation='todo-done';entry.target=id;return finish(200,{id,state:'done'});
           }
           const note=PROJECT+'/merge_requests/4/notes';
-          if(req.method==='POST'&&url.pathname===PROJECT+'/issues'&&keys==='description,title'&&fields.title==='Synthetic native issue'&&fields.description==='Synthetic exact issue body'&&!createdIssue){
+          if(req.method==='POST'&&url.pathname===PROJECT+'/issues'&&keys==='description,title'&&(!exactIssueCreate||account==='fixture-user')&&fields.title==='Synthetic native issue'&&fields.description==='Synthetic exact issue body'&&!createdIssue){
             createdIssue=issueRow(300,account,'opened',fields.title,fields.description);
             createdIssue.author=person;entry.mutation='issue-create';entry.target=300;return finish(201,createdIssue);
           }
@@ -241,7 +242,7 @@ export async function startSignedForgeFixture({git,port=0,tls,standardPortIsolat
           }
           return finish(200,rows,{'X-Next-Page':''});
         }
-        if(allowSyntheticWrites&&host===GL&&readable&&!url.search&&account==='fixture-user'&&url.pathname===PROJECT+'/members/all/1'){
+        if((allowSyntheticWrites||allowIssueCreate)&&host===GL&&readable&&!url.search&&account==='fixture-user'&&url.pathname===PROJECT+'/members/all/1'){
           return finish(200,{...person,access_level:40});
         }
         if(host===GL&&url.pathname===PROJECT+'/issues'){

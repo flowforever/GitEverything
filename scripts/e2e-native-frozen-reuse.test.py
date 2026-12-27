@@ -24,8 +24,8 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Diagnostic-only Issues preserves full roster and prior successes.
-        # Exactly one isolated lane can execute, without a create action.
+        # Targeted Issues preserves full roster and prior successes.
+        # Exactly one isolated synthetic lane can execute.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
@@ -37,9 +37,9 @@ class Guards(unittest.TestCase):
                 job=w.split(f'  desktop-{kind}-{platform}:\n',1)[1]
                 first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
                 self.assertTrue(first_if.startswith('if: ${{ false'))
-        self.assertEqual(w.count('GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY: "1"'),1)
-        invocation=linux.split('      - name: Actual new native WebDriver Issue read-only candidate diagnostic (non-admission)\n',1)[1].split('      - name:',1)[0]
-        self.assertIn('GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY: "1"',invocation)
+        self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
+        invocation=linux.split('      - name: Actual native WebDriver Issue cancel and synthetic create (non-admission)\n',1)[1].split('      - name:',1)[0]
+        self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('run: bash scripts/e2e-native-linux-frozen.sh',invocation)
         scope=w.split('  native-functional:\n',1)[0]
         self.assertIn('python3 -B scripts/e2e-native-frozen-reuse.test.py',scope)
