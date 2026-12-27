@@ -119,7 +119,8 @@ export async function testNativeBranch({
     const trigger = [...document.querySelectorAll('button[aria-expanded]')].filter(visible).find(n=>n.textContent.trim()===${JSON.stringify(name)});
     const pane = [...document.querySelectorAll('[data-repo-tab="changes"]')].find(visible);
     const rows = [...(pane?.querySelectorAll('[data-row]')??[])].filter(visible).map(n=>({key:n.getAttribute('data-row'),text:n.innerText?.slice(0,100)}));
-    return {focused:document.hasFocus(),visibility:document.visibilityState,tabActive:tab?.getAttribute('aria-selected')==='true',branchReady:!!trigger && trigger.getAttribute('aria-expanded')==='false' && !trigger.disabled && trigger.getAttribute('aria-disabled')!=='true',changesVisible:!!pane,clean:!!pane && pane.innerText.includes('No local changes'),rows};`);
+    const scope = [...(pane?.querySelectorAll('[role="switch"][aria-label="All files"]')??[])].filter(visible);
+    return {focused:document.hasFocus(),visibility:document.visibilityState,tabActive:tab?.getAttribute('aria-selected')==='true',branchReady:!!trigger && trigger.getAttribute('aria-expanded')==='false' && !trigger.disabled && trigger.getAttribute('aria-disabled')!=='true',changesVisible:!!pane,scopeAllFiles:scope.length===1?scope[0].getAttribute('aria-checked'):null,clean:!!pane && pane.innerText.includes('No local changes'),rows};`);
   const ready = (o) =>
     o?.visibility === "visible" &&
     o.tabActive &&
@@ -145,8 +146,34 @@ export async function testNativeBranch({
     // Some embedded WebDriver sessions leave focus at the closing branch
     // popover. One physical click on the already-selected Changes tab is
     // permitted before seeding an edit, never after an edit to force a poll.
-    const initial = await readState("before-clean-ui", name);
-    if (ready(initial) && !initial.focused) await textButton("Changes");
+    let initial = await until(
+      async () => {
+        const state = await readState("before-clean-ui", name);
+        return ready(state) && state.scopeAllFiles !== null ? state : false;
+      },
+      "actual visible scope switch before edit " + name,
+      30000,
+    );
+    if (initial.scopeAllFiles === "true") {
+      // Worktree entry can retain All Files and render ordinary inventory
+      // rows instead of Changes-only data-row keys. Select the actual scope
+      // for this watcher journey before creating any working-file change.
+      await click(
+        "css selector",
+        '[data-repo-tab="changes"] [role="switch"][aria-label="All files"][aria-checked="true"]',
+      );
+      initial = await until(
+        async () => {
+          const state = await readState("changes-only-scope", name);
+          return ready(state) && state.scopeAllFiles === "false"
+            ? state
+            : false;
+        },
+        "actual Changes-only file scope " + name,
+        30000,
+      );
+    }
+    if (!initial.focused) await textButton("Changes");
     let stableSince = 0;
     await until(
       async () => {
@@ -154,6 +181,7 @@ export async function testNativeBranch({
         if (
           !ready(o) ||
           !o.focused ||
+          o.scopeAllFiles !== "false" ||
           !o.clean ||
           o.rows.some(
             (r) =>
@@ -177,6 +205,7 @@ export async function testNativeBranch({
         const o = await readState("wait-dirty-row", name);
         return (
           ready(o) &&
+          o.scopeAllFiles === "false" &&
           o.rows.filter((r) => r.key === "unstaged:e2e-file.txt").length === 1
         );
       },
