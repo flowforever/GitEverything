@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createNativeClick } from "./e2e-native-click.mjs";
 import { pathToFileURL } from "node:url";
 
 const gitAt = (dir, ...args) => {
@@ -109,16 +110,8 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
     own = path.join(repo, "sync-local.txt");
   const initialFile = readFileSync(path.join(repo, "e2e-file.txt"), "utf8");
   const startIndex = g("write-tree");
-  const clickSelector = async (selector) => {
-    const id = await until(async () => {
-      const result = await api("POST", "/element", {
-        using: "css selector",
-        value: selector,
-      });
-      return result?.["element-6066-11e4-a52e-4f735466cecf"];
-    }, "actual workspace control " + selector);
-    await api("POST", "/element/" + id + "/click", {});
-  };
+  const click = createNativeClick({ api, dom, until, guard, label: "sync" });
+  const clickSelector = (selector) => click("css selector", selector);
   // Origin was added by fixture setup after the prior remote-free tests.
   // Reopen through real workspace controls so the stale remotes query reads
   // the new fixture; no direct renderer state or query-cache mutation.
@@ -157,15 +150,7 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
       "enabled actual sync " + label,
       60000,
     );
-    const id = await until(async () => {
-      const b = await api("POST", "/element", {
-        using: "css selector",
-        value: selector,
-      });
-      return b?.["element-6066-11e4-a52e-4f735466cecf"];
-    }, "actual sync control " + label);
-    guard();
-    await api("POST", "/element/" + id + "/click", {});
+    await clickSelector(selector);
   };
   const shot = async (name) => {
     const png = Buffer.from(await api("GET", "/screenshot"), "base64");
@@ -300,15 +285,10 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
     60000,
   );
   await shot("native-sync-dirty-refusal.png");
-  const id = await until(async () => {
-    const d = await api("POST", "/element", {
-      using: "xpath",
-      value:
-        "//*[@data-slot='dialog-content']//button[normalize-space(.)='Cancel']",
-    });
-    return d?.["element-6066-11e4-a52e-4f735466cecf"];
-  }, "actual dirty Pull Cancel");
-  await api("POST", "/element/" + id + "/click", {});
+  await click(
+    "xpath",
+    "//*[@data-slot='dialog-content' and @data-open]//button[normalize-space(.)='Cancel']",
+  );
   await until(
     () => dom(`return !document.querySelector(${JSON.stringify(dialog)})`),
     "dirty Pull cancellation",

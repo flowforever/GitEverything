@@ -135,7 +135,7 @@ jobs:
           cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
       - name: Verify native synthetic Git operation fixture guards
-        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs
+        run: node --test scripts/e2e-native-sync.test.mjs scripts/e2e-native-stash.test.mjs scripts/e2e-native-click.test.mjs
       - name: Actual Tauri GUI + native folder picker and isolated Git index
         run: bash scripts/e2e-native-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

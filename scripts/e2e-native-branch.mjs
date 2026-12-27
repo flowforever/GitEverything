@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createNativeClick } from "./e2e-native-click.mjs";
 
 export async function testNativeBranch({
   api,
@@ -53,14 +54,7 @@ export async function testNativeBranch({
     assert.equal(git("status", "--porcelain"), dirty ? "M e2e-file.txt" : "");
     assert.equal(readFileSync(file, "utf8"), dirty ? dirtyBytes : cleanBytes);
   };
-  const click = async (using, value) => {
-    const id = await until(async () => {
-      const e = await api("POST", "/element", { using, value });
-      return e?.["element-6066-11e4-a52e-4f735466cecf"];
-    }, "actual branch switch control " + value);
-    guard();
-    await api("POST", "/element/" + id + "/click", {});
-  };
+  const click = createNativeClick({ api, dom, until, guard, label: "branch" });
   const textButton = (name, scope = "") =>
     click(
       "xpath",

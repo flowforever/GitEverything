@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { createNativeClick } from "./e2e-native-click.mjs";
 
 const norm = (p) =>
   /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(p)
@@ -30,6 +31,8 @@ async function testOneNativeWorktree(
   );
   const linkedName = clean ? "FixtureLinkedClean" : "FixtureLinked";
   const linked = path.join(root, linkedName);
+  const expectedRepo = norm(path.join(realpathSync(root), "FixtureCheckout"));
+  const expectedLinked = norm(path.join(realpathSync(root), linkedName));
   const branch = clean ? "e2e-native-linked-clean" : "e2e-native-linked";
   const dirty = path.join(linked, "e2e-dirty.txt");
   const dirtyText = "fixture dirty changes; removal confirmation test\n";
@@ -52,25 +55,83 @@ async function testOneNativeWorktree(
       const e = await api("POST", "/element", { using, value });
       return e?.["element-6066-11e4-a52e-4f735466cecf"];
     }, "exact Worktree control " + value);
-  const click = async (using, value) => {
-    const id = await element(using, value);
-    await api("POST", "/element/" + id + "/click", {});
+  // Every real click still acts only inside the original disposable fixture;
+  // verify the main checkout remains clean and one allowed linked path exists
+  // at most, even when a closing dialog makes the first click intercepted.
+  const guard = () => {
+    assert.equal(
+      realpathSync(repo),
+      realpathSync(path.join(root, "FixtureCheckout")),
+    );
+    assert.equal(git("remote"), "");
+    assert.equal(git("branch", "--show-current"), "main");
+    assert.equal(git("rev-parse", "HEAD"), head);
+    assert.equal(git("write-tree"), tree);
+    assert.equal(git("status", "--porcelain"), "");
+    const paths = git("worktree", "list", "--porcelain")
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("worktree "))
+      .map((l) => norm(realpathSync(l.slice(9))));
+    assert.ok(paths.length === 1 || paths.length === 2);
+    assert.ok(paths.includes(expectedRepo));
+    assert.ok(paths.every((p) => p === expectedRepo || p === expectedLinked));
+    if (paths.includes(expectedLinked)) {
+      assert.equal(norm(realpathSync(linked)), expectedLinked);
+      const r = spawnSync("git", ["-C", linked, "rev-parse", "HEAD"], {
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.trim(), head);
+      const b = spawnSync("git", ["-C", linked, "branch", "--show-current"], {
+        encoding: "utf8",
+      });
+      assert.equal(b.status, 0, b.stderr);
+      assert.equal(b.stdout.trim(), branch);
+      const st = spawnSync("git", ["-C", linked, "status", "--porcelain"], {
+        encoding: "utf8",
+      });
+      assert.equal(st.status, 0, st.stderr);
+      assert.ok(
+        clean
+          ? st.stdout.trim() === ""
+          : ["", "?? e2e-dirty.txt"].includes(st.stdout.trim()),
+      );
+      if (st.stdout.trim() === "?? e2e-dirty.txt") {
+        assert.equal(
+          norm(realpathSync(dirty)),
+          norm(path.join(expectedLinked, "e2e-dirty.txt")),
+        );
+        assert.equal(readFileSync(dirty, "utf8"), dirtyText);
+      }
+    }
   };
+  const click = createNativeClick({
+    api,
+    dom,
+    until,
+    guard,
+    label: "worktree",
+  });
   const textButton = (text, scope = "") =>
     click(
       "xpath",
-      (scope || "") + "//button[normalize-space(.)='" + text + "']",
+      (scope || "") +
+        "//button[normalize-space(.)=" +
+        JSON.stringify(text) +
+        " and not(@disabled) and not(@aria-disabled='true')]",
     );
   const type = async (selector, value) => {
     const id = await element("css selector", selector);
+    guard();
     if (
       (await dom(
         "return document.querySelector(" + JSON.stringify(selector) + ").value",
       )) !== ""
     )
       await api("POST", "/element/" + id + "/clear", {});
-    await api("POST", "/element/" + id + "/click", {});
-    await api("POST", "/element/" + id + "/value", {
+    const clicked = await click("css selector", selector);
+    guard();
+    await api("POST", "/element/" + clicked + "/value", {
       text: value,
       value: [...value],
     });
@@ -175,7 +236,10 @@ async function testOneNativeWorktree(
   await shot("native-worktree-create.png");
   assert.equal(git("rev-parse", "HEAD"), head);
   assert.equal(git("worktree", "list", "--porcelain"), before);
-  await textButton("Create worktree", "//*[@data-slot='dialog-content']");
+  await textButton(
+    "Create worktree",
+    "//*[@data-slot='dialog-content' and @data-open]",
+  );
   await until(
     () =>
       existsSync(path.join(linked, ".git")) &&
@@ -243,6 +307,7 @@ async function testOneNativeWorktree(
       "no phantom Worktree matches",
     );
     const searchId = await element("css selector", search);
+    guard();
     await api("POST", "/element/" + searchId + "/clear", {});
     await until(
       () =>
@@ -287,7 +352,7 @@ async function testOneNativeWorktree(
     rowPath +
     "']]";
   const remove = () => textButton("Remove", rowXPath);
-  const dialog = "//*[@data-slot='dialog-content']";
+  const dialog = "//*[@data-slot='dialog-content' and @data-open]";
   const preview = () =>
     until(
       () =>
