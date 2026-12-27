@@ -42,7 +42,10 @@ import { useShellOpenFolder } from "@/features/repository/useShellOpenFolder";
 import { ReviewDocumentPanels } from "@/features/review-windows/ReviewDocumentPanels";
 import { useReviewWindows } from "@/features/review-windows/useReviewWindows";
 import { SettingsScreen } from "@/features/settings/SettingsScreen";
-import { CommandPalette } from "@/features/shortcuts/CommandPalette";
+import {
+  CommandPalette,
+  useCommandPalette,
+} from "@/features/shortcuts/CommandPalette";
 import { ShortcutsDialog } from "@/features/shortcuts/ShortcutsDialog";
 import { PreviewUpdateNotice } from "@/features/updates/PreviewUpdateNotice";
 import { WhatsNew } from "@/features/updates/WhatsNew";
@@ -176,7 +179,8 @@ function App() {
   const saveSettings = useSaveSettings();
   const applyTheme = useApplyTheme();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const palette = useCommandPalette();
+  const paletteOpen = palette.open;
   const pickAndOpen = usePickAndOpenRepo();
   const [cloneOpen, setCloneOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -451,7 +455,7 @@ function App() {
   );
   useHotkeyAction("toggle-notifications", toggleActivity);
   useHotkeyAction("show-shortcuts", () => setShortcutsOpen(true));
-  useHotkeyAction("command-palette", () => setPaletteOpen(true));
+  useHotkeyAction("command-palette", palette.show);
   useHotkeyAction("cycle-theme", () => {
     const current = settingsRef.current;
     if (!current) return;
@@ -732,7 +736,11 @@ function App() {
       <ReconnectDialog />
       <WhatsNew />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={palette.onOpenChange}
+        origin={palette.origin}
+      />
       {COLD_START && (
         <div className="pointer-events-none fixed right-2 bottom-2 z-50 flex items-center gap-1.5 border border-warning/40 bg-warning/10 px-2 py-1 text-[11px] font-medium text-warning">
           <span className="size-1.5 rounded-full bg-warning" />

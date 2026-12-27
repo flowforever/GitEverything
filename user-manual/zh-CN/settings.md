@@ -50,7 +50,7 @@
 
 ![Keyboard 页面：查看和修改绑定](../assets/screenshots/core-settings-keyboard.webp)
 
-在 **Settings → Keyboard** 看当前绑定；默认键在不同平台可能不同，也允许重绑定。macOS 用 **⌘W**、Windows/Linux 用 **Ctrl+W** 关闭当前仓库、Review 或设置标签。打开命令面板搜索可用操作时，优先看应用展示的绑定。
+在 **Settings → Keyboard** 看当前绑定；默认键在不同平台可能不同，也允许重绑定。macOS 用 **⌘W**、Windows/Linux 用 **Ctrl+W** 关闭当前仓库、Review 或设置标签。打开命令面板搜索可用操作时，优先看应用展示的绑定。按 **Esc** 关闭命令面板后，如果原控件仍可用，键盘焦点会回到此前的文件改动行或输入框等控件。
 
 **About** 显示应用版本和工具链安装/登录状态。打开此页时，GitEverything 会立即检查更新；如果已有检查在进行，会等待同一次检查的结果。也可以点 **检查更新** 重试。
 

@@ -1,94 +1,30 @@
-# Manual-only controlled functional E2E track; NEVER merge this pilot workflow into master.
-# UT = unit/Contract; IT = renderer fixed/mock fixtures; native WebDriver E2E =
-# actual instrumented frozen app with fresh profiles; signed core E2E = separate release track.
-name: NON-ADMISSION frozen native WebDriver functional E2E pilot
+# Isolated APP008 product-fix validation. NOT the frozen baseline; never merge
+# this branch's workflow or admit its result as pre-refactor baseline evidence.
+name: NON-ADMISSION APP008 actual native product-fix regression
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = frozen functional E2E only; other choices refused
+        description: Explicit candidate-only Linux native validation
         type: choice
         required: true
         default: daily
-        options: [daily, weekly, refactor-baseline]
+        options: [daily]
 permissions:
   contents: read
 concurrency:
-  group: nonadmission-frozen-functional-targeted-${{ github.ref }}
+  group: app008-native-product-fix-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  scope:
-    name: NON-ADMISSION frozen functional exact scope
+  candidate:
+    if: ${{ github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/app008-focus-native-private' && github.event_name == 'workflow_dispatch' && inputs.profile == 'daily' }}
+    name: NON-ADMISSION APP008 actual Linux native focus restoration
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      windows_build: ${{ steps.desktop-plan.outputs.windows_build }}
-      macos_build: ${{ steps.desktop-plan.outputs.macos_build }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: Refuse wrong branch, profile, current product source
-        run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Exact explicit initial build or immutable previous artifact plan
-        id: desktop-plan
-        run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
-  native-functional:
-    name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
-    needs: [scope]
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 41
-      matrix:
-        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task]
-        # Targeted retry after run 52113413746; keep each prior verified raw success.
-        # APP008 is a genuine product focus defect, NOT admitted or retried unchanged.
-        exclude:
-          - scenario: preferences
-          - scenario: agent
-          - scenario: core
-          - scenario: clone
-          - scenario: global-worktrees
-          - scenario: app-lifecycle
-          - scenario: profile-restart
-          - scenario: cross-repo-create
-          - scenario: stash-pop-gap
-          - scenario: branch-gap
-          - scenario: stash-refusal
-          - scenario: picker-refusal
-          - scenario: diff
-          - scenario: app-legacy-profile
-          - scenario: diagnostics
-          - scenario: sync-failure
-          - scenario: worktree-follow
-          - scenario: security-preview
-          - scenario: repo-layout-restart
-          - scenario: repo-library
-          - scenario: forge-gui-watch
-          - scenario: agent-hook-candidate
-          - scenario: app-window-handoff
-          - scenario: tools-task
-          - scenario: app-keyboard-focus
-          - scenario: forge-gui
-          - scenario: repo-auto-scan
-          - scenario: forge-gui-clipboard
-          - scenario: repo-external-actions
-          - scenario: forge-gui-mr-local-missing
-          - scenario: forge-gui-mr-local
-          - scenario: forge-gui-mr-local-ambiguous
-          - scenario: forge-gui-mr-chat
+    timeout-minutes: 60
     env:
-      GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
+      GE_NATIVE_SCENARIO: app-keyboard-focus
+      VITE_POSTHOG_KEY: ""
+      VITE_POSTHOG_HOST: ""
     steps:
       - uses: actions/checkout@v7
         with:
@@ -100,302 +36,70 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: Set fresh private evidence and input directories
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          save-if: false
+      - name: Fresh candidate output; require genuinely changed product
         run: |
-          mkdir "$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
-          echo "GE_NATIVE_SHADOW_BUILD_DIR=$RUNNER_TEMP/ge-native-shadow-build-input" >> "$GITHUB_ENV"
-      - name: Install only exact-compatible runtime and driver dependencies
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet
+          git diff --cached --quiet
+          mkdir "$RUNNER_TEMP/ge-app008-focus-candidate"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-app008-focus-candidate" >> "$GITHUB_ENV"
+          node --input-type=module - <<'JS'
+          import { sourceIdentity } from './scripts/e2e-source-identity.mjs';
+          import assert from 'node:assert/strict';
+          const r=sourceIdentity();
+          assert.equal(r.productEquivalent,false);
+          assert.equal(r.sourceRelation,'unproven-or-product-changed');
+          assert.ok(r.nonTestChanges.includes('src/features/shortcuts/CommandPalette.tsx'));
+          JS
+      - name: Install native desktop dependencies and exact controlled driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux openssl dpkg curl git python3 libglib2.0-bin xterm
-          test -d "$HOME/.cargo/bin" || mkdir -p "$HOME/.cargo/bin"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 webkit2gtk-driver xvfb xauth dbus-x11 xdotool at-spi2-core python3-pyatspi imagemagick openbox xclip x11-utils tesseract-ocr iproute2 util-linux
+          cargo install tauri-driver --version 2.1.0 --locked
       - run: pnpm install --frozen-lockfile
-      - name: Verify current fixture guards (UT, not E2E)
-        env:
-          GE_NATIVE_FROZEN_POLICY: "1"
+      - name: Candidate guards and genuine product regression (UT, not native proof)
         run: |
-          python3 -B scripts/e2e-native-frozen-reuse.test.py
-          python3 -B scripts/e2e-native-build-shadow.test.py
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-app-global.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-supplemental.test.mjs
           python3 -B scripts/e2e-native-network-namespace.test.py
-          python3 -B scripts/e2e-native-diff-picker-linux.test.py
-          python3 -B scripts/e2e-native-picker-ocr.test.py
-          python3 -B scripts/e2e-native-private-target-monitor.test.py
-          python3 -B scripts/e2e-native-process-tree-performance.test.py
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-app-global.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-native-agent-progress.test.mjs scripts/e2e-native-agent-progress-candidate.test.mjs scripts/e2e-native-auto-scan.test.mjs scripts/e2e-native-repo-library.test.mjs scripts/e2e-native-history-metadata.test.mjs scripts/e2e-native-repo-identity.test.mjs scripts/e2e-native-repo-layout-restart.test.mjs scripts/e2e-native-security-preview.test.mjs scripts/e2e-native-worktree-follow.test.mjs scripts/e2e-native-repo-external-actions.test.mjs
-      - name: Forge-only genuine pinned private fixture tools
-        if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
+          pnpm exec vitest run src/test/command-palette-focus.test.tsx
+      - name: Build this changed product once and execute unchanged actual native focus assertion
+        run: bash scripts/e2e-native-linux.sh
+      - name: Require exact candidate native check, record build identity; no baseline admission
         run: |
-          python3 -B scripts/e2e-native-forge-provision.test.py
-          python3 -B scripts/e2e-native-mr-chat-fixture.test.py
-          node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs
-          mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
-          archive="$RUNNER_TEMP/ge-forge-cli-archives"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
-          curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E105%2E0/glab_1.105.0_linux_amd64%2Edeb' -o "$archive/glab_1.105.0_linux_amd64.deb"
-          python3 -B scripts/e2e-native-forge-provision.py
-      - name: Authenticate immutable prior raw binary and current frozen test source, no build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual new native WebDriver E2E in exact fresh isolated fixture
-        run: bash scripts/e2e-native-linux-frozen.sh
-      - name: Verify unadmitted Hook actual raw observations
-        if: matrix.scenario == 'agent-hook-candidate'
-        run: node scripts/e2e-native-agent-progress-candidate.mjs
+          set -euo pipefail
+          sha256sum src-tauri/target/release/gitdesktop > "$GE_E2E_OUTPUT_DIR/candidate-binary.sha256"
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const out=process.env.GE_E2E_OUTPUT_DIR;
+          const r=JSON.parse(readFileSync(`${out}/native-case-evidence.json`));
+          assert.equal(r.sourceSha,process.env.GITHUB_SHA);
+          assert.equal(r.githubRunId,process.env.GITHUB_RUN_ID);
+          assert.equal(r.sourceIdentity.productEquivalent,false);
+          assert.equal(r.scenario,'app-keyboard-focus');
+          const checks=r.checks.filter(c=>c.id==='GE-APP-008');
+          assert.equal(checks.length,1);
+          assert.equal(checks[0].name,'actual native command palette Escape restores exact prior visible file focus');
+          assert.equal(checks[0].result,'passed');
+          assert.equal(checks[0].details.partial,true);
+          const proof=JSON.parse(readFileSync(`${out}/native-palette-focus-restore.json`));
+          assert.equal(proof.before.row,'unstaged:e2e-file.txt');
+          assert.equal(proof.after.row,proof.before.row);
+          assert.equal(proof.after.active,proof.before.active);
+          assert.equal(proof.after.documentFocused,true);
+          assert.equal(proof.after.palette,0);
+          writeFileSync(`${out}/product-fix-validation.json`,JSON.stringify({schemaVersion:1,sourceSha:r.sourceSha,sourceTree:r.sourceTree,scope:'APP008 Linux product-fix candidate; no baseline admission',nativeCheck:checks[0],binarySha256:readFileSync(`${out}/candidate-binary.sha256`,'utf8').split(/\s+/)[0]},null,2),{flag:'wx'});
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: nonadmission-frozen-native-functional-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  desktop-build-windows:
-    name: NON-ADMISSION frozen desktop producer (windows)
-    needs: [scope]
-    if: needs.scope.outputs.windows_build == 'true'
-    runs-on: windows-2025
-    timeout-minutes: 75
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GE_WIN_NATIVE_BUILD_ONCE: "true"
-      VITE_POSTHOG_KEY: ""
-      VITE_POSTHOG_HOST: ""
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Refuse any prior successful unpinned producer before app compilation
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/e2e-native-frozen-desktop.py first-build-guard windows
-      - name: Initial frozen instrumented app build only when explicit producer plan permits
-        shell: pwsh
-        run: scripts/e2e-native-windows-frozen-build.ps1
-      - name: Independently bind actual builder job and exact overlay, frontend, binary manifest
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $overlay=(Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-overlay-windows-path.txt')).Trim()
-          python scripts/e2e-native-frozen-desktop.py finalize windows $overlay (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-build-windows')
-          if ($LASTEXITCODE -ne 0) {throw 'Manifest verification failed'}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-frozen-desktop-build-windows-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ge-frozen-desktop-build-windows
-          if-no-files-found: error
-          retention-days: 30
-  desktop-functional-windows:
-    name: NON-ADMISSION native WebDriver functional E2E (windows / ${{ matrix.scenario }})
-    needs: [scope, desktop-build-windows]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.windows_build == 'true' && needs.desktop-build-windows.result == 'success') || (needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped')) }}
-    runs-on: windows-2025
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-picker-clone, desktop-global-worktrees, desktop-diagnostics]
-        exclude:
-          - scenario: core
-          - scenario: desktop-branch-history
-          - scenario: desktop-stash-complete
-          - scenario: desktop-worktree-cross-repo
-          - scenario: desktop-picker-clone
-          - scenario: desktop-global-worktrees
-    env:
-      GE_WIN_NATIVE_BUILD_ONCE: "true"
-      GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Set current scenario and fresh evidence directory
-        shell: pwsh
-        run: |
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-frozen-windows-${{ matrix.scenario }}-evidence" >> $env:GITHUB_ENV
-          if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'core') {"GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> $env:GITHUB_ENV}
-          else {"GE_NATIVE_DESKTOP_GIT_SCENARIO=$env:GE_FROZEN_DESKTOP_SCENARIO" >> $env:GITHUB_ENV}
-      - name: Local desktop fixture guards (UT only, no native admission)
-        shell: pwsh
-        run: |
-          python scripts/e2e-native-frozen-desktop.test.py
-          if ($LASTEXITCODE -ne 0) { throw 'Desktop artifact guard tests failed' }
-          if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='required' }
-          else { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='not-applicable' }
-          $diagnosticToken=$null
-          $diagnosticUT=$null
-          try {
-            if ($env:GE_FROZEN_DESKTOP_SCENARIO -ceq 'desktop-diagnostics') {
-              . ./scripts/e2e-native-windows-diagnostic-owner.ps1
-              $diagnosticToken=Enter-HostedDiagnosticOwner
-              $diagnosticUT=Join-Path $env:RUNNER_TEMP ('ge-native-diag-ut-'+[Guid]::NewGuid().ToString('n'))
-              New-HostedDiagnosticPrivateRoot $diagnosticUT $diagnosticToken
-              $env:GE_DIAGNOSTIC_UT_PARENT=$diagnosticUT
-            }
-            node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
-            if ($LASTEXITCODE -ne 0) {throw 'Desktop fixture guard tests failed'}
-          } finally {
-            try {
-              if ($diagnosticUT -and (Test-Path -LiteralPath $diagnosticUT)) {
-                # The owned Node test must remove its own nested fixture.
-                if (@(Get-ChildItem -LiteralPath $diagnosticUT -Force).Count -ne 0) {throw 'Diagnostic UT fixture cleanup incomplete'}
-                [IO.Directory]::Delete($diagnosticUT,$false)
-              }
-              Remove-Item Env:GE_DIAGNOSTIC_UT_PARENT -ErrorAction SilentlyContinue
-            } finally {
-              if ($null -ne $diagnosticToken) {Restore-HostedDiagnosticOwner $diagnosticToken}
-            }
-          }
-      - name: Independently authenticate exact current or pinned historical raw build artifact
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python scripts/e2e-native-frozen-desktop.py fetch windows (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-input-windows')
-          if ($LASTEXITCODE -ne 0) {throw 'Historical artifact authentication failed'}
-      - name: Actual immutable native WebDriver application in fresh private profile
-        shell: pwsh
-        run: scripts/e2e-native-windows-frozen.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: nonadmission-frozen-desktop-functional-windows-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
-          if-no-files-found: error
-          retention-days: 14
-  desktop-build-macos:
-    name: NON-ADMISSION frozen desktop producer (macos)
-    needs: [scope]
-    # Both platforms have verified immutable reuse pins, no rebuild permitted.
-    if: ${{ false && needs.scope.outputs.macos_build == 'true' }}
-    runs-on: macos-26-intel
-    timeout-minutes: 75
-    permissions:
-      contents: read
-      actions: read
-    env:
-      GE_MAC_RUNTIME_REUSE_PILOT: "true"
-      VITE_POSTHOG_KEY: ""
-      VITE_POSTHOG_HOST: ""
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Refuse any prior successful unpinned producer before app compilation
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/e2e-native-frozen-desktop.py first-build-guard macos
-      - name: Initial frozen instrumented app build only when explicit producer plan permits
-        shell: bash
-        run: bash scripts/e2e-native-macos-frozen-build.sh
-      - name: Independently bind actual builder job and exact overlay, frontend, binary manifest
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          overlay=$(cat "$RUNNER_TEMP/ge-frozen-desktop-overlay-macos-path.txt")
-          python3 scripts/e2e-native-frozen-desktop.py finalize macos "$overlay" "$RUNNER_TEMP/ge-frozen-desktop-build-macos"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: nonadmission-frozen-desktop-build-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/ge-frozen-desktop-build-macos
-          if-no-files-found: error
-          retention-days: 30
-  desktop-functional-macos:
-    name: NON-ADMISSION native WebDriver functional E2E (macos / ${{ matrix.scenario }})
-    needs: [scope, desktop-build-macos]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && ((needs.scope.outputs.macos_build == 'true' && needs.desktop-build-macos.result == 'success') || (needs.scope.outputs.macos_build == 'false' && needs.desktop-build-macos.result == 'skipped')) }}
-    runs-on: macos-26-intel
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics]
-        exclude:
-          - scenario: core
-          - scenario: desktop-branch-history
-          - scenario: desktop-worktree-cross-repo
-    env:
-      GE_MAC_RUNTIME_REUSE_PILOT: "true"
-      GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Set current scenario and fresh evidence directory
-        shell: bash
-        run: |
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
-          if test "$GE_FROZEN_DESKTOP_SCENARIO" = core; then echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> "$GITHUB_ENV"; else echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=$GE_FROZEN_DESKTOP_SCENARIO" >> "$GITHUB_ENV"; fi
-      - name: Local desktop fixture guards (UT only, no native admission)
-        shell: bash
-        run: |
-          python scripts/e2e-native-frozen-desktop.test.py
-          if test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-diagnostics; then export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=required; else export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=not-applicable; fi
-          node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs
-      - name: Independently authenticate exact current or pinned historical raw build artifact
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
-      - name: Actual immutable native WebDriver application in fresh private profile
-        shell: bash
-        run: bash scripts/e2e-native-macos-frozen.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: nonadmission-frozen-desktop-functional-macos-${{ matrix.scenario }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          name: nonadmission-app008-product-fix-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: ${{ env.GE_E2E_OUTPUT_DIR }}
           if-no-files-found: error
           retention-days: 14
