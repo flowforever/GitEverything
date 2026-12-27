@@ -142,11 +142,36 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
       '[aria-label="Sync actions"] button[aria-label=' +
       JSON.stringify(label) +
       "]";
+    const observations = [];
     await until(
-      () =>
-        dom(
-          `const b=document.querySelector(${JSON.stringify(selector)}); return !!b && !b.disabled && b.getAttribute("aria-disabled") !== "true" && !b.querySelector('[role="status"]')`,
-        ),
+      async () => {
+        const sample = await dom(
+          `const toolbar=document.querySelector('[aria-label="Sync actions"]');const b=document.querySelector(${JSON.stringify(selector)});return {ready:!!b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&!b.querySelector('[role="status"]'),buttons:[...(toolbar?.querySelectorAll('button')??[])].map(x=>({label:x.getAttribute('aria-label'),disabled:x.disabled||x.getAttribute('aria-disabled')==='true',title:x.getAttribute('title')}))}`,
+        );
+        const state = {
+          ...sample,
+          head: g("rev-parse", "HEAD"),
+          tracking: g("rev-parse", "refs/remotes/origin/main"),
+          remote: b("rev-parse", "refs/heads/main"),
+          status: g("status", "--porcelain"),
+        };
+        if (
+          !observations.length ||
+          JSON.stringify(observations.at(-1).state) !== JSON.stringify(state)
+        ) {
+          observations.push({ at: new Date().toISOString(), state });
+          writeFileSync(
+            path.join(
+              out,
+              "native-sync-" +
+                label.split(" ")[0].toLowerCase() +
+                "-observations.json",
+            ),
+            JSON.stringify(observations, null, 2) + "\n",
+          );
+        }
+        return sample.ready;
+      },
       "enabled actual sync " + label,
       60000,
     );
@@ -226,16 +251,112 @@ export async function testNativeSync({ api, dom, until, repo, out, record }) {
     { remoteHead, cleanIndex: true, unrelatedFilePreserved: true },
   );
 
-  // Seed the next local commit; only the Push itself is tested here. The prior
-  // native Commit journey already exercises actual GitEverything Commit.
+  // Prepare the next commit using the same actual app workflow as a user.
+  // A CLI-created commit is valid fixture setup but the native app can still
+  // display an older ahead/behind snapshot. Real Stage and Commit remove
+  // that test dependency while strengthening exact parent/tree assertions.
+  const scope =
+    '[data-repo-tab="changes"] [role="switch"][aria-label="All files"]';
+  await until(
+    () =>
+      dom(
+        `return document.querySelector(${JSON.stringify(scope)})?.getAttribute('aria-checked')!==null && !!document.querySelector(${JSON.stringify(scope)})`,
+      ),
+    "actual Changes scope switch before sync commit",
+  );
+  if (
+    await dom(
+      `return document.querySelector(${JSON.stringify(scope)}).getAttribute('aria-checked')==='true'`,
+    )
+  )
+    await clickSelector(scope + '[aria-checked="true"]');
+  await until(
+    () =>
+      dom(
+        `return document.querySelector(${JSON.stringify(scope)})?.getAttribute('aria-checked')==='false' && document.querySelector('[data-repo-tab="changes"]')?.innerText.includes('No local changes')`,
+      ),
+    "actual Changes-only clean state before sync commit",
+  );
   guard();
   assert.ok(!existsSync(own));
+  assert.equal(g("status", "--porcelain"), "");
+  assert.equal(g("rev-parse", "HEAD"), remoteHead);
   write(own, "synthetic local publish\n");
-  g("add", "--", "sync-local.txt");
-  g("commit", "-m", "fixture local commit to push");
+  assert.equal(g("status", "--porcelain"), "?? sync-local.txt");
+  const row = '[data-row="unstaged:sync-local.txt"]';
+  await until(
+    () => dom(`return !!document.querySelector(${JSON.stringify(row)})`),
+    "real watched untracked sync file",
+    45000,
+  );
+  await clickSelector(row);
+  await clickSelector('button[aria-label="Stage sync-local.txt"]');
+  await until(
+    () => g("diff", "--cached", "--name-only") === "sync-local.txt",
+    "actual staged sync file",
+  );
+  assert.equal(g("show", ":sync-local.txt"), "synthetic local publish");
+  const stagedTree = g("write-tree");
+  const form = 'section[aria-label="Commit form"]';
+  const toggle = form + ' button[aria-label="Commit"]';
+  await until(
+    () => dom(`return !!document.querySelector(${JSON.stringify(toggle)})`),
+    "actual sync Commit form",
+  );
+  if (
+    await dom(
+      `return document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded')==='false'`,
+    )
+  )
+    await clickSelector(toggle);
+  const title = form + ' input[placeholder="Commit title"]';
+  await until(
+    () =>
+      dom(
+        `return document.querySelector(${JSON.stringify(title)})?.value===''`,
+      ),
+    "empty sync Commit title",
+  );
+  const field = await clickSelector(title);
+  const message = "fixture local commit to push";
+  guard();
+  await api("POST", "/element/" + field + "/value", {
+    text: message,
+    value: [...message],
+  });
+  await until(
+    () =>
+      dom(
+        `return document.querySelector(${JSON.stringify(title)})?.value===${JSON.stringify(message)}`,
+      ),
+    "exact typed sync Commit title",
+  );
+  assert.equal(g("write-tree"), stagedTree);
+  assert.equal(g("rev-parse", "HEAD"), remoteHead);
+  assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
+  await click(
+    "xpath",
+    '//section[@aria-label="Commit form"]//button[normalize-space(.)="Commit (1) to main" and not(@disabled) and not(@aria-disabled="true")]',
+  );
+  await until(
+    () => g("rev-parse", "HEAD") !== remoteHead,
+    "actual sync Commit landed",
+  );
   const newHead = g("rev-parse", "HEAD");
+  assert.deepEqual(g("rev-list", "--parents", "-n1", newHead).split(" "), [
+    newHead,
+    remoteHead,
+  ]);
+  assert.equal(g("log", "-1", "--format=%s"), message);
+  assert.equal(
+    g("diff-tree", "--no-commit-id", "--name-only", "-r", newHead),
+    "sync-local.txt",
+  );
+  assert.equal(g("rev-parse", newHead + "^{tree}"), stagedTree);
+  assert.equal(g("status", "--porcelain"), "");
   assert.equal(b("rev-parse", "refs/heads/main"), remoteHead);
   assert.notEqual(newHead, remoteHead);
+  await shot("native-sync-local-commit.png");
   await syncButton("Push — 1 commit to push to origin/main");
   await until(
     () => b("rev-parse", "refs/heads/main") === newHead,
