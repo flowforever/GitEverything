@@ -29,6 +29,18 @@ class Guards(unittest.TestCase):
                     with self.assertRaises(ValueError):m.validate_registry(dict(state,packages=[bad]),{id:enabled},raws)
                 with self.assertRaises(ValueError):m.validate_registry(dict(state,packages=[r,r]),{id:enabled},raws)
         both={id:True for id in raws};m.validate_registry(dict(state,packages=[row(id,True) for id in raws]),both,raws)
+    def test_exact_native_clipboard_readback_and_uploadable_synthetic_evidence(self):
+        folder=Path('/tmp/ge-packaged-ui.fixture/ReviewSkillFixture');sentinel=b'not the target'
+        m.exact_chooser_clipboard(str(folder).encode(),folder,sentinel)
+        for invalid in [sentinel,str(folder).lower().encode(),str(folder).encode()+b'\n',b'/tmp/other']:
+            with self.assertRaises(ValueError):m.exact_chooser_clipboard(invalid,folder,sentinel)
+        source=(HERE/'e2e-refactor-preview-plugin-ui.py').read_text()
+        self.assertIn('evidence.chmod(0o755)',source)
+        picker=source.split('def native_extension_picker(',1)[1].split('def install(',1)[0]
+        self.assertIn("getwindowpid",picker);self.assertIn("getactivewindow",picker)
+        self.assertIn("key('ctrl+a','ctrl+c')",picker)
+        self.assertLess(picker.index('exact_chooser_clipboard(actual,folder,sentinel)'),picker.index("key('Return')"))
+        self.assertNotIn("ctrl+v",picker)
     def test_workflow_only_exact_single_ui_job_no_build_or_stable_install(self):
         s=(ROOT/'.github/workflows/e2e-regression.yml').read_text()
         self.assertIn("refs/heads/test/e2e-refactor-preview-v2-plugin-ui",s)

@@ -96,7 +96,7 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec);sys.modules[name]=m;spec.loader.exec_module(m);return m
 def driver(out,phase):
     from ui_driver import ExternalUIDriver
-    evidence=out/phase;evidence.mkdir(mode=0o700)
+    evidence=out/phase;evidence.mkdir(mode=0o755);evidence.chmod(0o755) # synthetic evidence only; hosted uploader must read
     return ExternalUIDriver(os.environ['GE_UI_WINDOW_ID'],os.environ['GE_UI_PID'],os.environ['GE_UI_EXE'],evidence,'preview-v2-plugin-ui')
 def settings_ext(d):
     d.keys('ctrl+comma')
@@ -117,11 +117,64 @@ def click_developer(d):
         w,h=d.geometry();d.click_text('Developer mode',region=(w//6,0,w,h))
         return {'modality':'actual visible associated label + X11 click; no AX assertion','axUnavailable':str(e)}
     return {'modality':'actual AX exact control + X11', 'target':a.click('Developer mode',roles)}
+def exact_chooser_clipboard(actual,folder,sentinel):
+    need(isinstance(actual,bytes) and actual!=sentinel and actual==str(folder).encode('utf8'),'native chooser selection does not equal exact private fixture path')
+def native_extension_picker(d,root,folder):
+    """Exact active owned GTK dialog; actual native selection clipboard readback.
+    No injected UI state/DOM, clipboard paste or fuzzy OCR.
+    """
+    def cmd(*args):return subprocess.check_output(args,text=True,timeout=15).strip()
+    title='Choose extension directory';dialog=None;deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        active=int(cmd('xdotool','getactivewindow'))
+        if active!=d.window_id:dialog=active;break
+        time.sleep(.2)
+    need(dialog is not None,'Native chooser did not become active')
+    def verify():
+        need(Path(f'/proc/{d.pid}/exe').resolve(strict=True)==d.exe and int(cmd('xdotool','getactivewindow'))==dialog and int(cmd('xdotool','getwindowpid',str(dialog)))==d.pid and cmd('xdotool','getwindowname',str(dialog))==title,'Native chooser exact owner, foreground or title changed')
+    def key(*keys):
+        verify();subprocess.run(['xdotool','key','--clearmodifiers',*keys],check=True,timeout=15)
+    def capture(suffix):
+        verify();p=d.evidence/f'{d.index:04d}-native-dialog-{dialog}-{suffix}.png';need(not p.exists(),'duplicate actual chooser evidence')
+        subprocess.run(['import','-window',str(dialog),str(p)],check=True,timeout=15)
+        need(p.is_file() and p.stat().st_size>0,'no actual dialog screenshot')
+        ocr=subprocess.check_output(['tesseract',str(p),'stdout','--psm','11'],text=True,stderr=subprocess.DEVNULL,timeout=15)
+        p.with_suffix('.txt').write_text(ocr)
+        return {'name':p.name,'sha256':filehash(p),'ocr':p.with_suffix('.txt').name},ocr
+    initial,text=capture('initial')
+    need('Cancel' in text.split() and any(x in text.split() for x in ('Open','Select','Choose')),'Exact owned GTK native chooser controls not observed')
+    need(folder.resolve(strict=True)==folder and root in folder.parents and folder.is_dir(),'private folder outside fixture')
+    # Prime clipboard with a DIFFERENT inert sentinel, never with the desired
+    # path. Ctrl+C must replace it via the actual native focused entry.
+    sentinel=('GE_PRIVATE_CHOOSER_SENTINEL_'+str(d.pid)+'_'+str(d.index)).encode('utf8')
+    verify();subprocess.run(['xclip','-selection','clipboard','-in'],input=sentinel,check=True,timeout=15)
+    need(subprocess.check_output(['xclip','-selection','clipboard','-out'],timeout=15)==sentinel,'clipboard sentinel not established')
+    key('ctrl+l');verify()
+    subprocess.run(['xdotool','type','--clearmodifiers','--',str(folder)],check=True,timeout=15)
+    typed,_=capture('typed');key('ctrl+a','ctrl+c');verify()
+    deadline=time.monotonic()+4;actual=sentinel
+    while time.monotonic()<deadline:
+        verify();actual=subprocess.check_output(['xclip','-selection','clipboard','-out'],timeout=15)
+        if actual!=sentinel:break
+        time.sleep(.1)
+    selected,_=capture('selected')
+    write(d.evidence/f'{d.index:04d}-native-dialog-{dialog}-readback.json',{'exactPath':str(folder),'actualSelectedTextSha256':hashbytes(actual),'actualSelectedTextBytes':len(actual),'matchesExactPath':actual==str(folder).encode('utf8'),'differentFromSentinel':actual!=sentinel,'dialog':dialog,'ownerPid':d.pid,'actualSource':'native Ctrl+A Ctrl+C; read clipboard only'})
+    exact_chooser_clipboard(actual,folder,sentinel)
+    key('Return');time.sleep(.7);receipts=[initial,typed,selected]
+    if int(cmd('xdotool','getactivewindow'))==dialog:
+        entered,ocr=capture('entered');receipts.append(entered)
+        need(folder.name in ocr.split(),'Second chooser confirmation lacks exact visible folder')
+        key('Return')
+    deadline=time.monotonic()+15
+    while time.monotonic()<deadline:
+        if int(cmd('xdotool','getactivewindow'))==d.window_id:break
+        time.sleep(.2)
+    d.verify()
+    return {'screenshots':receipts,'exactReadbackSha256':hashbytes(actual),'exactReadbackBytes':len(actual),'ownerPid':d.pid,'dialog':dialog}
 def install(d,id,root,profile,out,current):
     name=FIXTURES[id][0]
     d.click_text('Install from folder')
-    picker=load('owned_gtk_picker','/git-case.py')
-    receipt=picker.native_dialog(d,'Choose extension directory',root,root/name)
+    receipt=native_extension_picker(d,root,root/name)
     d.expect_text('Review extension before installing')
     d.click_text('Install disabled')
     current[id]=False;wait_state(current,name+'-disabled',root,profile,out)

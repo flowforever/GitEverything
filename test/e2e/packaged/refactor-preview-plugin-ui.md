@@ -8,8 +8,12 @@ mutation. One actual offline Linux AppImage extraction, fresh synthetic profile,
 local Git repository, real X11 input and screenshot evidence. A failed native AX
 locator is never treated as success; for Developer mode the visible HTML label
 is an actual fallback click and the exact persisted registry is the oracle.
-Other buttons use exact visible OCR and the pre-existing owned GTK chooser
-helper. If focus, label, picker, actual window ownership or durable semantic
+Other buttons use exact visible OCR. The owned GTK chooser checks exact
+active XID/PID/executable/title and visible controls, then reads actual native
+Ctrl+A/Ctrl+C selection clipboard bytes (a distinct sentinel must be replaced),
+not fuzzy full-path OCR; no paste, no blind confirmation. Synthetic output
+subdirectories are readable by hosted uploader on failure; private profile
+remains mode0700. If focus, label, picker, actual window ownership or durable semantic
 state is unavailable, fail and preserve screenshots without synthetic bypass.
 AppImage extraction launch is not physical/FUSE evidence.
 
