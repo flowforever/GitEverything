@@ -148,20 +148,29 @@ fn npm_replies(bytes:Vec<u8>,integrity:String)->Vec<Reply>{
     vec![json_reply("https://registry.npmjs.org/fixture-plugin/latest",
         json!({"name":"fixture-plugin","version":"1.0.0","dist":{"tarball":url,"integrity":integrity}})),binary(url,bytes,false)]
 }
-#[tokio::test]
-async fn github_harness_descriptor_exact_source_token_and_install() {
-    let manifest=include_bytes!("../../../../examples/plugins/harness-descriptor/manifest.json");
+// Model the immutable GitHub Git blob, not the platform's checkout EOL policy.
+// This conversion belongs only to the synthetic test fixture. Live acquisition
+// must hash the exact remote bytes, including CRLF and whitespace.
+fn github_descriptor_fixture_lf()->String {
+    include_str!("../../../../examples/plugins/harness-descriptor/manifest.json").replace("\r\n","\n")
+}
+fn github_descriptor_transport(manifest:&[u8])->Synthetic {
     let blob=git_hash("blob",manifest);
     let mut raw=b"100644 manifest.json\0".to_vec();raw.extend(decode_hex(&blob).unwrap());
     let tree=git_hash("tree",&raw);
-    let transport=Synthetic::new(vec![
+    Synthetic::new(vec![
         json_reply(gh(""),json!({"full_name":"Example/Plugin","default_branch":"main"})),
         json_reply(gh("/commits/main"),json!({"sha":"a".repeat(40),"commit":{"tree":{"sha":tree}}})),
         json_reply(gh(&format!("/git/trees/{tree}")),json!({"sha":tree,"truncated":false,"tree":[
             {"path":"manifest.json","mode":"100644","type":"blob","sha":blob,"size":manifest.len()}
         ]})),
         json_reply(gh(&format!("/git/blobs/{blob}")),json!({"encoding":"base64","sha":blob,"size":manifest.len(),"content":STANDARD.encode(manifest)})),
-    ]);
+    ])
+}
+#[tokio::test]
+async fn github_harness_descriptor_exact_source_token_and_install() {
+    let manifest=github_descriptor_fixture_lf();
+    let transport=github_descriptor_transport(manifest.as_bytes());
     let p=acquire_with("https://github.com/example/plugin","0.14.0",&transport).await.unwrap();
     transport.done();
     let r=p.receipt().unwrap();assert!(!r.enable_eligible);
@@ -181,6 +190,27 @@ async fn github_harness_descriptor_exact_source_token_and_install() {
     assert_eq!(result["harnessDescriptors"][0]["lockDigest"],r.lock_digest);
     assert_eq!(result["harnessDescriptors"][0]["source"],"github-directory");
     assert_eq!(std::fs::read(&legacy).unwrap(),prior);
+}
+#[tokio::test]
+async fn github_harness_descriptor_crlf_bytes_are_not_lf_approval() {
+    let lf=github_descriptor_fixture_lf();
+    let crlf=lf.replace('\n',"\r\n");
+    assert_eq!(lf.len(),711);
+    assert_eq!(crlf.len(),733);
+    let lt=github_descriptor_transport(lf.as_bytes());
+    let ct=github_descriptor_transport(crlf.as_bytes());
+    let l=acquire_with("https://github.com/example/plugin","0.14.0",&lt).await.unwrap();
+    let c=acquire_with("https://github.com/example/plugin","0.14.0",&ct).await.unwrap();
+    lt.done();ct.done();
+    let lr=l.receipt().unwrap();let cr=c.receipt().unwrap();
+    assert_eq!(lr.source_lock.package_digest,"c70282ed8dfedca4559551830b3f6109454ea9e91c4f49cfd9c6f5297a1387ff");
+    assert_eq!(cr.source_lock.package_digest,"24d31eaf179c92426dfca5978ea03a86d33a0ac4b873fc7408f495c1cf4457e0");
+    assert_ne!(lr.lock_digest,cr.lock_digest);
+    assert!(!lr.enable_eligible&&!cr.enable_eligible);
+    // Real native Preview authorization rejects a different exact blob even when
+    // JSON semantics match; no accepted token or installed snapshot is produced.
+    assert!(c.approve(true,&lr.lock_digest,&lr.source_lock.package_digest).is_err());
+    assert!(l.approve(true,&lr.lock_digest,&lr.source_lock.package_digest).is_ok());
 }
 #[tokio::test]
 async fn npm_harness_descriptor_exact_preview_consent_and_separate_install() {
