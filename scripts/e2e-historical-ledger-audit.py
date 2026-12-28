@@ -25,6 +25,15 @@ SIGNED_EXTRA={
  'core-worktree-repo':('worktree','4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc',load_signed('worktree')),
  'core-git-local-sync':('git-sync','62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2',load_signed('git-sync')),
 }
+SIGNED_MAC_KEY=('delivery-install-launch-remove','macos')
+SIGNED_MAC_FILE='test/e2e/catalog/historical-signed-macos-delivery-proof.json'
+SIGNED_MAC_SHA='92ad3eecccb376901f7769540a3f5e565115b3e68ddc379dfe0cb85e86735602'
+signed_mac=load_signed('macos-delivery')
+def signed_mac_proof(root):
+    b=(root/SIGNED_MAC_FILE).read_bytes();req(hashlib.sha256(b).hexdigest()==SIGNED_MAC_SHA,'exact Mac signed proof bytes changed')
+    a=h.parse(b);req((a['policy'],a['run'],a['attempt'],a['source'],a['tree'],a['caseAdmitted'])==(signed_mac.POLICY,signed_mac.RUN,1,signed_mac.HEAD,signed_mac.TREE,False),'Mac signed proof scope')
+    req(a['signedCoreDenominator']==27 and a['functionalCoverageSeparate'] is True and len(a['eligible'])==1 and a['eligible'][0]['coreId']==SIGNED_MAC_KEY[0] and a['eligible'][0]['platform']=='macos','exact Mac delivery proof cell')
+    return a
 def signed_extra_key(key):
     return key[0] in SIGNED_EXTRA and key[1]=='linux'
 def signed_extra_pin(c):
@@ -79,6 +88,9 @@ def proof(kind,root):
         req({(c,x['platform']) for x in a['eligible'] for c in x['eligibleCoreIds']}=={(c,p) for c,pp in SIGNED_PLATFORMS.items() for p in pp},'manifest signed scope')
     return m
 def expected(kind,c,platform,root=ROOT):
+    if kind=='signed' and (c,platform)==SIGNED_MAC_KEY:
+        a=signed_mac_proof(root)
+        return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_MAC_FILE,'proofSha256':SIGNED_MAC_SHA}
     if kind=="native" and (c,platform) in v3.CELLS:return v3.expected(root,c,platform)
     if kind=="native" and (c,platform) in supp.CELLS:return supp.expected(root,c,platform)
     if kind=='native' and (c,platform) in NATIVE_AI:
@@ -96,6 +108,9 @@ def signed_policy(c,rows,root=ROOT):
     if not rows:return 'not-implemented'
     policies={expected('signed',c,r['platform'],root)['policy'] for r in rows}
     if len(policies)==1:return next(iter(policies))
+    if c=='delivery-install-launch-remove' and len(rows)==3:
+        req({r['platform'] for r in rows}=={'windows','linux','macos'} and policies=={'signed-prior-delivery-v1','signed-portable-linux-delivery-historical-v1','signed-portable-macos-delivery-historical-v1'},'unreviewed signed triple')
+        return 'signed-portable-linux-macos-and-prior-windows-v1'
     req(c=='delivery-install-launch-remove' and len(rows)==2 and {r['platform'] for r in rows}=={'windows','linux'} and policies=={'signed-prior-delivery-v1','signed-portable-linux-delivery-historical-v1'},'unreviewed mixed signed policy')
     return 'signed-portable-linux-and-prior-windows-v1'
 def records(kind,doc,root=ROOT):
@@ -146,7 +161,14 @@ def verify_signed_extra(c,root,old,new,changed,runner,skip_unchanged=False):
     actual=runner(root,root/PRIOR)
     req(actual==a and actual['caseAdmitted'] is False,'independently regenerated signed core proof differs')
     return True
-def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None,git_wt_native=v3.audit):
+def verify_signed_mac(root,old,new,changed,runner):
+    a=signed_mac_proof(root)
+    before={k:v for k,v in old.items() if k==SIGNED_MAC_KEY};after={k:v for k,v in new.items() if k==SIGNED_MAC_KEY}
+    relevant={SIGNED_MAC_FILE,'scripts/e2e-signed-macos-delivery-historical.py','scripts/e2e-signed-macos-delivery-historical.test.py'}
+    if not (select(before,after,changed,'signed') or bool(after and relevant&changed)):return False
+    actual=runner(root,root/PRIOR);req(actual==a and actual['caseAdmitted'] is False,'independently regenerated Mac signed delivery proof differs')
+    return True
+def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None,git_wt_native=v3.audit,signed_mac_runner=signed_mac.audit):
     req(re.fullmatch('[a-f0-9]{40}',base),'bad admission PR base')
     subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',h.B,base],check=True)
     changed=set(subprocess.check_output(['git','-C',str(root),'diff','--name-only','-z',base,'HEAD']).decode().split('\0'))-{''}
@@ -160,6 +182,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     v3_exact=exact_supp and base==scope_guard.GIT_DIFF_BASE
+    batch_exact=exact_supp and base==scope_guard.FROZEN_BATCH_BASE
     if exact_supp:
         # In addition to exact path and new-byte pins, independently compare
         # all old proof inputs with the fixed merged parent. Shared dispatcher
@@ -181,6 +204,11 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         for key,(name,_) in NATIVE_AI.items():prior_inputs|={f'test/e2e/catalog/historical-{name}-proof.json',f'scripts/e2e-historical-{name}-audit.py'}
         for c,(name,_,_) in SIGNED_EXTRA.items():prior_inputs|={signed_extra_pin(c)[0],f'scripts/e2e-signed-{name}-historical.py'}
         req(all((root/n).read_bytes()==scope_guard.git(root,'show',base+':'+n) for n in prior_inputs),'older native/signed proof bytes differ')
+    if batch_exact:
+        prior_inputs={supp.FILE,'scripts/e2e-historical-native-supplemental.py','scripts/e2e-historical-native-supplemental.mjs','scripts/e2e-next-native-git-repo-audit.py','scripts/e2e-next-native-linux-rep-audit.py','scripts/e2e-next-native-win-rep-audit.py',NATIVE_LEDGER,v3.FILE,'scripts/e2e-historical-native-git-worktree-proof.py','scripts/e2e-historical-native-git-worktree-proof.test.py'}
+        for key,(name,_) in NATIVE_AI.items():prior_inputs|={f'test/e2e/catalog/historical-{name}-proof.json',f'scripts/e2e-historical-{name}-audit.py'}
+        for c,(name,_,_) in SIGNED_EXTRA.items():prior_inputs|={signed_extra_pin(c)[0],f'scripts/e2e-signed-{name}-historical.py'}
+        req(all((root/n).read_bytes()==scope_guard.git(root,'show',base+':'+n) for n in prior_inputs),'prior historical native/signed evidence changed')
     results={}
     for kind,name in [('native',NATIVE_LEDGER),('signed',SIGNED_LEDGER)]:
         m=proof(kind,root)
@@ -193,6 +221,9 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if v3_exact:
             if kind=='native':req(len(old)==20 and len(current)==25 and set(current)-set(old)==set(v3.CELLS),'v3 exact scope must append only five fixed native rows')
             else:req(len(old)==len(current)==11 and old==current,'v3 exact scope cannot change signed evidence')
+        if batch_exact:
+            if kind=='native':req(len(old)==len(current)==25 and old==current,'frozen layer batch cannot change native evidence')
+            else:req(len(old)==11 and len(current)==12 and set(current)-set(old)=={SIGNED_MAC_KEY},'frozen layer batch must append only exact Mac signed delivery')
         if kind=='native':
             dm=desktop.proof(root)
             supp_old={k:v for k,v in old.items() if k in supp.CELLS};supp_current={k:v for k,v in current.items() if k in supp.CELLS}
@@ -208,7 +239,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
             sm=supp.proof(root)
             supp_relevant={supp.FILE,'scripts/e2e-historical-native-supplemental.py','scripts/e2e-next-native-git-repo-audit.py','scripts/e2e-next-native-linux-rep-audit.py','scripts/e2e-next-native-win-rep-audit.py'}
             supp_need=select(supp_old,supp_current,changed,kind) or bool(supp_current and supp_relevant&changed)
-            if supp_need and not((next_exact or v3_exact) and supp_old==supp_current):
+            if supp_need and not((next_exact or v3_exact or batch_exact) and supp_old==supp_current):
                 actual=supplemental_native(root)
                 req(actual==sm and actual['caseAdmitted'] is False,'independently regenerated supplemental native proof differs')
                 performed=True
@@ -217,23 +248,24 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                 before={k:v for k,v in old.items() if k==key};after={k:v for k,v in current.items() if k==key}
                 relevant={f'test/e2e/catalog/historical-{name}-proof.json',f'scripts/e2e-historical-{name}-audit.py',f'scripts/e2e-historical-{name}-audit.test.py'}
                 ai_need=select(before,after,changed,kind) or bool(after and relevant&changed)
-                if ai_need and not((next_exact or v3_exact) and before==after):
+                if ai_need and not((next_exact or v3_exact or batch_exact) and before==after):
                     runner=module.audit if native_ai is None else native_ai[key]
                     actual=runner(root)
                     req(actual==am['audit'] and actual['caseAdmitted'] is False,'independently regenerated MR/clipboard proof differs')
                     performed=True
             v3_old={k:v for k,v in old.items() if k in v3.CELLS};v3_current={k:v for k,v in current.items() if k in v3.CELLS}
             v3_relevant={v3.FILE,'scripts/e2e-historical-native-git-worktree-proof.py','scripts/e2e-historical-native-git-worktree-proof.test.py'}
-            if select(v3_old,v3_current,changed,kind) or bool(v3_current and v3_relevant&changed):
+            if (select(v3_old,v3_current,changed,kind) or bool(v3_current and v3_relevant&changed)) and not(batch_exact and v3_old==v3_current):
                 actual=git_wt_native(root)
                 req(actual==v3.proof(root) and actual['caseAdmitted'] is False,'independently regenerated v3 native proof differs')
                 performed=True
         else:
-            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k)};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k)}
+            legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY}
             performed=verify_live(kind,root,m,legacy_should_replay(legacy_old,legacy_current,changed,kind,exact_supp),native,signed)
             for c,(_,_,module) in SIGNED_EXTRA.items():
                 runner=module.audit if signed_extra is None else signed_extra[c]
-                performed=verify_signed_extra(c,root,old,current,changed,runner,skip_unchanged=next_exact or v3_exact) or performed
+                performed=verify_signed_extra(c,root,old,current,changed,runner,skip_unchanged=next_exact or v3_exact or batch_exact) or performed
+            performed=verify_signed_mac(root,old,current,changed,signed_mac_runner) or performed
         results[kind]={'newOrChangedAuditPerformed':performed,'newRows':len(set(current)-set(old)),'verifiedLedgerRows':len(current)}
     return results
 if __name__=='__main__':

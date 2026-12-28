@@ -42,3 +42,25 @@ The exact signed Linux AppImage portable-runtime row is separate from the previo
 Five whole historical instrumented Native cells (Linux REP002, Windows WT002, macOS WT001, Windows/macOS WT003) use seven exact consumer archives and three immutable producer archives. The v3 policy pins each ordered source union; user-provider execution, native macOS picker and the previously unresolved Mac Stash/Global native UI interactions are not claimed. The separate 25 incremental historical Diff Contract/Renderer layer candidates remain candidate-only, retain the original failed full workflow outcome, and do not add canonical or native credit. Previous scheduled IT three candidates, signed eleven and native twenty rows remain unchanged; if the independent new PR audits and review complete, historical Native becomes 25/96 while signed remains 11/27 and canonical stays 15/288.
 
 The exact reviewed one-time scope pins the actual merged #356 parent, product equality, all changed paths, all non-guard bytes and current three workflow hashes. Only the five new native cells enter the historical ledger; Diff layer receipts require independent exact raw replay and remain candidates, not admissions. Mandatory live audits precede any canonical native-build exemption. Normal, mixed, missing/mismatched proof, manual and scheduled jobs retain their original safety behavior. Prior unchanged proof inputs are independently checked against the fixed merged parent, so no need to retransfer older historical archives.
+
+### Exact frozen layer batch and signed macOS delivery
+
+The 89 new non-overlapping historical frozen Contract/Renderer layer candidates
+replay the original frozen producer policies, backend where required, and all
+eight exact archives. The original workflow conclusion remains failure and the
+129 policy-complete historical layer count includes 40 previously represented
+keys. This batch never changes any canonical or Native ledger. The separate
+Mac signed historical delivery policy requires actual signed DMG read-only
+mount/private copy, owned visible window, targeted native normal Quit with wait
+status zero and private removal, independently authenticated prior release proof.
+The existing Linux portable and Windows signed install records remain exact.
+If separately approved and live audits pass, historical signed-core becomes
+12/27; Native remains 25/96 and canonical 15/288. No physical, updater install,
+Gatekeeper or notarization credit from this Mac cell.
+
+One-time exact proof-only scope requires the fixed approved parent and tree,
+complete path and non-guard byte pins, exact workflow hashes and unchanged product
+inputs. New live Mac and frozen batch evidence audits remain mandatory before
+any native build exemption. Prior verified ledger/candidate bytes must match
+the exact parent before avoiding redundant transfers. No normal/mixed/manual/
+scheduled job exemption is expanded.

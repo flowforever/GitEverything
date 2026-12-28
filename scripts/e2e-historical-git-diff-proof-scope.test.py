@@ -4,7 +4,14 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 s=importlib.util.spec_from_file_location('m',ROOT/'scripts/e2e-historical-git-diff-proof-scope.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class Guard(unittest.TestCase):
     def test_exact_scope_and_mixed_no_exemption(self):
-        self.assertTrue(m.hashes_match(ROOT))
+        merged='768dd76349ed400cb1b118c763726d58927fe814'
+        self.assertEqual(subprocess.check_output(['git','-C',str(ROOT),'rev-parse',merged+'^{tree}']).decode().strip(),'2ada9f32fac2a9ab65c331d0fc76e26e1c72db95')
+        with tempfile.TemporaryDirectory() as td:
+            prior=pathlib.Path(td)
+            for n in set(m.WORKFLOW_HASHES)|set(m.SOURCE_HASHES):
+                f=prior/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show',merged+':'+n]))
+            self.assertTrue(m.hashes_match(prior))
+        self.assertFalse(m.hashes_match(ROOT))
         for event in ('push','pull_request'):self.assertTrue(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
         for path in m.PATHS:self.assertFalse(m.should_skip(m.PATHS-{path},m.BASE,m.TREE,True,True,True,True,'pull_request'))
         for path in ('src/App.tsx','src/test/repo-window-lifecycle.test.tsx','src-tauri/src/lib.rs','scripts/e2e-native-linux.sh','Cargo.lock','test/e2e/catalog/cases.json'):
@@ -18,7 +25,7 @@ class Guard(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r=pathlib.Path(t)
             for n in m.WORKFLOW_HASHES|m.SOURCE_HASHES:
-                f=r/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes((ROOT/n).read_bytes())
+                f=r/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show','768dd76349ed400cb1b118c763726d58927fe814:'+n]))
             self.assertTrue(m.hashes_match(r));n=next(iter(m.SOURCE_HASHES));(r/n).write_text('changed');self.assertFalse(m.hashes_match(r))
         with patch.object(m,'exact_new',return_value=(m.BASE,m.PATHS,True,True,True)):
             exact=lambda mod,root:mod.h.parse(mod.CANDIDATES.read_bytes())

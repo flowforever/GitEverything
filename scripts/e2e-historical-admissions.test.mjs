@@ -28,7 +28,7 @@ test("only exact seven signed delivery records; separate 27 denominator",()=>{
  for(const mut of [r=>r.platform="unknown",r=>r.proofFile="fake.json",r=>r.testedTree="0".repeat(40),r=>r.policy="native-frozen-historical-v1",r=>r.runId=1,r=>r.id="core-git-index-commit"]){
   const q=structuredClone(b);mut(q.cells[0].verifiedResults[0]);assert.throws(()=>validate(q));
  }
- assert.throws(()=>expectedRecord("signed","delivery-install-launch-remove","macos"));
+ assert.equal(expectedRecord("signed","delivery-install-launch-remove","macos").policy,"signed-portable-macos-delivery-historical-v1");
  assert.throws(()=>expectedRecord("signed","core-git-index-commit","windows"));
  const q=structuredClone(b);q.cells[0].verifiedResults.push(q.cells[0].verifiedResults[0]);assert.throws(()=>validate(q));
 });
@@ -74,18 +74,22 @@ test("exact Linux MR local and clipboard union add only two separate historical 
 
 test("one additional signed Linux portable row preserves exact Windows install and rejects cross-platform scope",()=>{
  const id="delivery-install-launch-remove",b=JSON.parse(readFileSync(path.join(ROOT,"test/e2e/catalog/signed-core.json")));
- const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,11);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
- assert.equal(signedProof(id).caseAdmitted,false);assert.equal(c.admissionPolicy,"signed-portable-linux-and-prior-windows-v1");
- assert.deepEqual(c.verifiedResults,[expectedRecord("signed",id,"windows"),expectedRecord("signed",id,"linux")]);
+ const c=b.cells.find(x=>x.id===id);assert.equal(validate(b).verified,12);assert.equal(validate(b).required,27);assert.equal(validate(b).complete,false);
+ assert.equal(signedProof(id).caseAdmitted,false);assert.equal(c.admissionPolicy,"signed-portable-linux-macos-and-prior-windows-v1");
+ assert.deepEqual(c.verifiedResults,[expectedRecord("signed",id,"windows"),expectedRecord("signed",id,"linux"),expectedRecord("signed",id,"macos")]);
  assert.equal(c.verifiedResults[0].policy,"signed-prior-delivery-v1");
  assert.equal(c.verifiedResults[1].policy,"signed-portable-linux-delivery-historical-v1");
- assert.deepEqual(verifyHistoricalSigned(id,c.verifiedResults),["windows","linux"]);
- assert.throws(()=>expectedRecord("signed",id,"macos"));
+ assert.deepEqual(verifyHistoricalSigned(id,c.verifiedResults),["windows","linux","macos"]);
+ assert.equal(expectedRecord("signed",id,"macos").policy,"signed-portable-macos-delivery-historical-v1");
  for(const mutate of [x=>x.admissionPolicy="signed-prior-delivery-v1",x=>x.admissionPolicy="signed-portable-linux-delivery-historical-v1",x=>x.verifiedResults[1].platform="macos",x=>x.verifiedResults[1].policy=x.verifiedResults[0].policy,x=>x.verifiedResults[0].policy=x.verifiedResults[1].policy,x=>x.verifiedResults[1].proofSha256="0".repeat(64),x=>x.verifiedResults.push(x.verifiedResults[1])]){
   const q=structuredClone(b);mutate(q.cells.find(x=>x.id===id));assert.throws(()=>validate(q));
  }
  assert.equal(signedAdmissionPolicy(id,[c.verifiedResults[0]]),"signed-prior-delivery-v1");
  assert.equal(signedAdmissionPolicy(id,[c.verifiedResults[1]]),"signed-portable-linux-delivery-historical-v1");
+ assert.equal(signedAdmissionPolicy(id,c.verifiedResults.slice(0,2)),"signed-portable-linux-and-prior-windows-v1");
+ assert.equal(signedAdmissionPolicy(id,[c.verifiedResults[2]]),"signed-portable-macos-delivery-historical-v1");
+ assert.throws(()=>signedAdmissionPolicy(id,[c.verifiedResults[0],c.verifiedResults[2]]));
+ assert.throws(()=>signedAdmissionPolicy(id,[c.verifiedResults[1],c.verifiedResults[2]]));
  assert.throws(()=>signedProof(id,path.join(ROOT,"missing-proof-test-only")));
 });
 
