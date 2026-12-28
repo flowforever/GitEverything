@@ -118,3 +118,53 @@ test("palette regression reuses the existing Tools fixture with exact real light
   for (const bad of [lines.slice(1), [...lines, lines[0]], [...lines, lines[0].replace('"light"','"other"')]]) assert.equal(evaluate(bad).outcome,"failed");
   assert.equal(evaluate(lines,"failed").outcome,"failed");
 });
+
+test("WT004 reuses both shared fixtures and separately proves Tray recovery and observation scope", () => {
+  const read=(p)=>readFileSync(new URL(p,import.meta.url),"utf8");
+  const runner=read("./run-e2e-browser.mjs");
+  const build=read("../test/desktop-layout-browser/build-all.mjs");
+  assert.equal((runner.match(/\["tray-activity-semantic", "test\/apple-repo-browser\/tray-activity-semantic-check\.mjs"\]/g)??[]).length,1);
+  assert.match(runner,/APPLE_REPO_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(runner,/APPLE_REPO_REUSE: "1"/);
+  for(const path of ["tray-activity-semantic.html","agent-observation-scope-fixture.html"])
+    assert.equal(build.split('path.resolve("test/apple-repo-browser/'+path+'")').length-1,1);
+  const tray=read("../test/apple-repo-browser/tray-activity-semantic-check.mjs");
+  assert.match(tray,/await verifyObservationScope\(/);
+  const source=tray+"\n"+read("../test/apple-repo-browser/agent-observation-scope-journey.mjs");
+  const markers=[...source.matchAll(/evidence\(\s*"GE-WT-004",\s*"([^"]+)",\s*"([^"]+)"/g)].map(m=>({id:"GE-WT-004",check:m[1],variant:m[2]}));
+  assert.equal(markers.length,2);
+  const entries=JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks.filter(x=>x.suite==="tray-activity-semantic");
+  assert.deepEqual(entries.flatMap(x=>x.variants.map(variant=>({id:x.id,check:x.check,variant}))),markers);
+  const cases=JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const reg={schema_version:1,checks:entries};
+  const lines=markers.map(x=>"GE_RENDERER_CHECK "+JSON.stringify(x));
+  const evaluate=(log,conclusion="passed")=>evaluateRenderer(reg,cases,{"tray-activity-semantic":{log:log.join("\n"),conclusion}});
+  assert.equal(evaluate(lines).outcome,"subchecks-passed");
+  assert.equal(evaluate(lines).coverage,"partial-subchecks");
+  for(const bad of [lines.slice(1),[...lines,lines[0]],[...lines,lines[1].replace("synthetic-IPC-real-Chromium","other")]]) assert.equal(evaluate(bad).outcome,"failed");
+  assert.equal(evaluate(lines,"failed").outcome,"failed");
+});
+
+test("DIF007 distinct code hunk reverse reuses the existing review fixture and requires both actual variants", () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const runner = read("./run-e2e-browser.mjs");
+  const build = read("../test/desktop-layout-browser/build-all.mjs");
+  const source = read("../test/apple-review-browser/two-code-hunks-journey.mjs");
+  const child = read("../test/apple-review-browser/two-code-hunks-check.mjs");
+  assert.equal((runner.match(/\["two-code-hunks", "test\/apple-review-browser\/two-code-hunks-check\.mjs"\]/g) ?? []).length, 1);
+  assert.match(runner, /GE_TWO_CODE_HUNKS_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(runner, /GE_TWO_CODE_HUNKS_REUSE: "1"/);
+  assert.equal((build.match(/path\.resolve\("test\/apple-review-browser\/fixture\.html"\)/g) ?? []).length, 1);
+  assert.match(child, /GE_TWO_CODE_HUNKS_REUSE === "1"/);
+  assert.match(source, /"GE_RENDERER_CHECK "[\s\S]*id: "GE-DIF-007",[\s\S]*check: "actual-code-two-distinct-hunks-space-shift-space",/);
+  const entries = JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks.filter(x => x.suite === "two-code-hunks");
+  assert.deepEqual(entries, [{id:"GE-DIF-007",check:"actual-code-two-distinct-hunks-space-shift-space",suite:"two-code-hunks",variants:["vertical/light","compact/dark"]}]);
+  const cases = JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const reg = {schema_version:1,checks:entries};
+  const lines = entries.flatMap(x=>x.variants.map(variant=>"GE_RENDERER_CHECK "+JSON.stringify({id:x.id,check:x.check,variant})));
+  const evaluate=(log,conclusion="passed")=>evaluateRenderer(reg,cases,{"two-code-hunks":{log:log.join("\n"),conclusion}});
+  assert.equal(evaluate(lines).outcome,"subchecks-passed");
+  assert.equal(evaluate(lines).coverage,"partial-subchecks");
+  for(const bad of [lines.slice(1),[...lines,lines[0]],[...lines,lines[1].replace("compact/dark","other")]]) assert.equal(evaluate(bad).outcome,"failed");
+  assert.equal(evaluate(lines,"failed").outcome,"failed");
+});

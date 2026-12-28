@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "base": "a005f610b14ff1d3afe0f501bdf67b56d5bc3951",
+  "branch": "test/e2e-current-mr-wt-diff-maintenance",
+  "run": 52312487471,
+  "attempt": 1,
+  "head": "8b3dd0e84426b51929d914abd39e8bdbdba8d50a",
+  "source": "dd4289fac3b111c38632e111d16d74f0f466e07e",
+  "tree": "67909d9214391424c2f5fffd7ec6cc2a0d32262c",
+  "priorBase": "f47453c72a499c6abba8c74979ade7cf51e90cc8",
+  "entries": {
+    "linux": {
+      "artifactId": 18057457526,
+      "name": "unpublished-pr-candidate-linux-52312487471-attempt-1",
+      "metadataSize": 105630909,
+      "sha256": "fde12e3e14c82446a7e248f1b61939898aa93160f2399ad30ea0a122270a0305"
+    },
+    "windows": {
+      "artifactId": 18058042962,
+      "name": "unpublished-pr-candidate-windows-52312487471-attempt-1",
+      "metadataSize": 20643267,
+      "sha256": "39233fc9d0c64e2ae7447074ce9d2a277bd6be3665e76831a1542e70c76cc5a5"
+    },
+    "macos": {
+      "artifactId": 18063695826,
+      "name": "unpublished-pr-candidate-macos-52312487471-attempt-1",
+      "metadataSize": 54452350,
+      "sha256": "ad74acf334a0f4a03f2a461b4d8c6f238ecd7a3afe7bcb10bd175123434a1590"
+    }
+  },
+  "consumers": {
+    "linux": {
+      "artifactId": 18058670829,
+      "name": "e2e-packaged-linux-52312487471-attempt-1",
+      "metadataSize": 905172,
+      "sha256": "6d370315aac4d3e6f251df7ec350ae510933ae0484758138eac15ade5ac30891",
+      "members": 42,
+      "checks": 3
+    },
+    "windows": {
+      "artifactId": 18057629043,
+      "name": "e2e-packaged-windows-52312487471-attempt-1",
+      "metadataSize": 131433,
+      "sha256": "777dd4eca97b7e36e3d7d0826756f44c5b58d05c446ff77dfdca4ac509633c5d",
+      "members": 19,
+      "checks": 5
+    },
+    "macos": {
+      "artifactId": 18062222652,
+      "name": "e2e-packaged-macos-52312487471-attempt-1",
+      "metadataSize": 345721,
+      "sha256": "e074b7ec4194f4c467f6917f1e7f3899845ac57fbf17d180625ee6175deeacfd",
+      "members": 30,
+      "checks": 3
+    }
+  },
+  "native": {
+    "linux": {
+      "artifactId": 18057272838,
+      "name": "e2e-native-linux-52312487471-attempt-1",
+      "metadataSize": 1425158,
+      "sha256": "04227000983edb2c20cac72b11effb9ca196a422bf5d03d21c91d92b3935a9c0",
+      "members": 42,
+      "step": "Actual Tauri GUI + native folder picker and isolated Git index",
+      "reportSha256": "51111358bacff6b76e86d8f0d9f3d24e3b9d99ee2aa0f21b398ef88b312d2c94",
+      "jobHash": "277818539075c640ac97cbb114be19fceae86ead958d67b5b17e6251ed3d34ee"
+    },
+    "windows": {
+      "artifactId": 18059145619,
+      "name": "e2e-native-windows-52312487471-attempt-1",
+      "metadataSize": 1226238,
+      "sha256": "c00db7e8528c3f7ae255622d43f2a3396e3f647bb9d6d2c66cbc8a102a90b3ea",
+      "members": 43,
+      "step": "Actual WebView2 GUI plus isolated Git index",
+      "reportSha256": "bacab59808020f2789b433e3b3f994c35534ea783d8749d2b49ad2beaed1322d",
+      "jobHash": "96af3a3a8c27686d014ed91ffe71069268a13f5115e24e575b80dc308dbcc93e"
+    },
+    "macos": {
+      "artifactId": 18060163918,
+      "name": "e2e-native-macos-52312487471-attempt-1",
+      "metadataSize": 1820284,
+      "sha256": "d44df1d4d43ba8a580c2a06cf141976d4a670fdaa446901466deb510eaf3146e",
+      "members": 45,
+      "step": "Actual WKWebView GUI with isolated fixture and Git index",
+      "reportSha256": {
+        "fresh": "a06a1e314ad4c32f482e435eaf0642d9f307077380e880124c017dc85e695cdf",
+        "seeded": "316f02d8a69d8326cc4a3e5c3ca7df94a32257220fcfb210a899fdcbc2c9a68a"
+      },
+      "jobHash": "bbf8f34d3033ba0420c643c59f039fc5d84c00dfa69a3001ba4559c1d2d90120"
+    }
+  }
+}

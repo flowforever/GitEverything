@@ -217,7 +217,154 @@ export function post363Selected(ctx,event=null) {
   for(const side of [pr.base,pr.head]){assert.equal(side.repo.id,1460836179);assert.equal(side.repo.full_name,repo);}
   return true;
 }
+const POST365_BASE="a005f610b14ff1d3afe0f501bdf67b56d5bc3951",POST365_BRANCH="test/e2e-current-mr-wt-diff-maintenance",POST365_PINS="test/e2e/packaged/post365-evidence-reuse.json";
+const POST365_POLICY="post365-exact-current-test-maintenance-package-reuse";
+const POST365_SOURCE={sourceSha:"dd4289fac3b111c38632e111d16d74f0f466e07e",sourceTree:"67909d9214391424c2f5fffd7ec6cc2a0d32262c",baseSha:"f47453c72a499c6abba8c74979ade7cf51e90cc8",headSha:"8b3dd0e84426b51929d914abd39e8bdbdba8d50a",prNumber:365,runId:"52312487471",attempt:"1"};
+// Exact #365 successful consumer receipts, independently replayed against raw archive bytes.
+const POST365_RECEIPTS={
+  "linux": {
+    "producerJobId": 161786301765,
+    "artifact": {
+      "artifactId": 18057457526,
+      "name": "unpublished-pr-candidate-linux-52312487471-attempt-1",
+      "metadataSize": 105630909,
+      "sha256": "fde12e3e14c82446a7e248f1b61939898aa93160f2399ad30ea0a122270a0305"
+    },
+    "consumer": {
+      "artifactId": 18058670829,
+      "name": "e2e-packaged-linux-52312487471-attempt-1",
+      "metadataSize": 905172,
+      "sha256": "6d370315aac4d3e6f251df7ec350ae510933ae0484758138eac15ade5ac30891"
+    },
+    "checks": 3,
+    "priorPairSha256": "dee26dbde0d41e7d8c9acc483afce20637db23976d91abbed071c92d519af008",
+    "candidateAsset": {
+      "name": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+      "bytes": 106306040,
+      "sha256": "e782dc6be50a31ba26f6eeb4d7afe6c17462fde8b219efd172cc7ec4203093b7",
+      "signatureSha256": "1493387a472a238225608343bf0e4962291a7f35b42cccb7d13f8305cc0125e4"
+    },
+    "oldAsset": {
+      "name": "GitDesktop-Flowforever-linux-x86_64.AppImage",
+      "bytes": 106289656,
+      "sha256": "cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2",
+      "signatureSha256": "cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f"
+    },
+    "signing": {
+      "oldStableSignatureVerified": true,
+      "ephemeralCandidateSignatureVerified": true,
+      "candidatePublicKeySha256": "52ef6158fce5263373fd8584686c38b077069e09ab63297ee886ab7dc15e9879",
+      "candidateConfigSha256": "9cd5b731be4c438799eb8f09794948df57da7b565b6188dacf9996949e4cbc59"
+    }
+  },
+  "windows": {
+    "producerJobId": 161786301376,
+    "artifact": {
+      "artifactId": 18058042962,
+      "name": "unpublished-pr-candidate-windows-52312487471-attempt-1",
+      "metadataSize": 20643267,
+      "sha256": "39233fc9d0c64e2ae7447074ce9d2a277bd6be3665e76831a1542e70c76cc5a5"
+    },
+    "consumer": {
+      "artifactId": 18057629043,
+      "name": "e2e-packaged-windows-52312487471-attempt-1",
+      "metadataSize": 131433,
+      "sha256": "777dd4eca97b7e36e3d7d0826756f44c5b58d05c446ff77dfdca4ac509633c5d"
+    },
+    "checks": 5,
+    "priorPairSha256": "6d179b0572bd4174d20d8fb62d31b47233508c913fce88e6c88fc18859db4b42",
+    "candidateAsset": {
+      "name": "GitDesktop-Flowforever-windows-x86_64.exe",
+      "bytes": 20653187,
+      "sha256": "a095bf7e6e9bfcc2ff794808b706de090201ce15951497ddf20dc4ed549b9ec5",
+      "signatureSha256": "175e05b85bc0c695353e1756ec93c72594e2aed93d8ffaee8e9cdf11f0d5533f"
+    },
+    "oldAsset": {
+      "name": "GitDesktop-Flowforever-windows-x86_64.exe",
+      "bytes": 20805855,
+      "sha256": "c2a39084d1592c0a514ec2c2b710b895c1e2caebdc625547d8ee2e2bde3325ea",
+      "signatureSha256": "9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719"
+    },
+    "signing": {
+      "oldStableSignatureVerified": true,
+      "ephemeralCandidateSignatureVerified": true,
+      "candidatePublicKeySha256": "502a969aeccd5aa15e63cb6af836b8151c1b42dbfeed30781513d3d45060ee72",
+      "candidateConfigSha256": "95a50a4dc3a8e58bab64e6445275f68e98ca3996c1e957402181f3e0cc2ed2df"
+    }
+  },
+  "macos": {
+    "producerJobId": 161786301664,
+    "artifact": {
+      "artifactId": 18063695826,
+      "name": "unpublished-pr-candidate-macos-52312487471-attempt-1",
+      "metadataSize": 54452350,
+      "sha256": "ad74acf334a0f4a03f2a461b4d8c6f238ecd7a3afe7bcb10bd175123434a1590"
+    },
+    "consumer": {
+      "artifactId": 18062222652,
+      "name": "e2e-packaged-macos-52312487471-attempt-1",
+      "metadataSize": 345721,
+      "sha256": "e074b7ec4194f4c467f6917f1e7f3899845ac57fbf17d180625ee6175deeacfd"
+    },
+    "checks": 3,
+    "priorPairSha256": "4c14669f6f5703ad524eb140bfa88978c1507b87f01b3963b5658e20f15dc728",
+    "candidateAsset": {
+      "name": "GitDesktop-Flowforever-macos-universal.dmg",
+      "bytes": 54888635,
+      "sha256": "6b02f4444de341b05b233f2d213d4944499f7062ffa304e4696b944043eff3ea",
+      "signatureSha256": "64f2938823945c1f83aa492191b5296f28b95acd29af2f5293b833b9972babf4"
+    },
+    "oldAsset": {
+      "name": "GitDesktop-Flowforever-macos-universal.dmg",
+      "bytes": 54890104,
+      "sha256": "5051a476ff35929b09aca12c2ddecd91b7780d84319fb026abc2ded2fdef0d83",
+      "signatureSha256": "0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c"
+    },
+    "signing": {
+      "oldStableSignatureVerified": true,
+      "ephemeralCandidateSignatureVerified": true,
+      "candidatePublicKeySha256": "15a3deebba4c3746b06e6bf28675a830108ad2a0857a6a7511bbe25376165689",
+      "candidateConfigSha256": "32eeb4c6c972eec60922e9955b94a2b05d900fc01a07e84e8e9688c0a895f48e"
+    }
+  }
+};
+export function post365Selected(ctx,event=null) {
+  const pr=event?.pull_request;
+  if(pr?.head?.ref!==POST365_BRANCH)return false;
+  assert.equal(ctx.baseSha,POST365_BASE,"wrong exact post365 evidence base");
+  assert.equal(pr.base.sha,POST365_BASE);assert.equal(pr.base.ref,"master");assert.equal(pr.head.sha,ctx.headSha);
+  assert.equal(ctx.prNumber,event.number);assert.ok(Number.isSafeInteger(event.number)&&event.number>365);
+  for(const side of [pr.base,pr.head]){assert.equal(side.repo.id,1460836179);assert.equal(side.repo.full_name,repo);}
+  return true;
+}
+export function verifyPost365Proof(ctx,slot,proof,prior,priorPairSha256) {
+  const pin=POST365_RECEIPTS[slot];assert.ok(pin&&ctx.job==="packaged-"+slot);
+  assert.equal(ctx.baseSha,POST365_BASE);assert.ok(Number.isSafeInteger(ctx.prNumber)&&ctx.prNumber>365);
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,POST365_POLICY);
+  assert.equal(proof.producerRunId,Number(POST365_SOURCE.runId));assert.equal(proof.producerAttempt,1);
+  assert.equal(proof.producerHeadSha,POST365_SOURCE.headSha);assert.equal(proof.producerSourceSha,POST365_SOURCE.sourceSha);assert.equal(proof.producerSourceTree,POST365_SOURCE.sourceTree);
+  assert.equal(proof.producerJobId,pin.producerJobId);assert.deepEqual(proof.artifact,pin.artifact);
+  assert.equal(proof.priorPairSha256,pin.priorPairSha256);assert.equal(priorPairSha256,pin.priorPairSha256);
+  const source={...POST365_SOURCE,job:ctx.job};
+  for(const [k,v] of Object.entries(source))assert.equal(prior[k],v);
+  assert.deepEqual(prior.candidateAsset,pin.candidateAsset);assert.deepEqual(prior.oldAsset,pin.oldAsset);assert.deepEqual(prior.signing,pin.signing);
+  assert.deepEqual(proof.priorCandidateAsset,pin.candidateAsset);
+  assert.deepEqual(proof.priorConsumer,{historicalOnly:true,source,artifact:pin.consumer,checks:pin.checks,originalProducer:pin.artifact,candidateAsset:pin.candidateAsset});
+  for(const k of ["caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted"])assert.equal(proof[k],false);
+  for(const k of ["sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt"])assert.equal(proof.currentSource[k],ctx[k]);
+  assert.match(proof.currentSource.inputFingerprint,D);assert.equal(proof.currentSource.inputFingerprint,proof.currentSource.priorInputFingerprint);
+}
 export function reuseSelected(ctx,event=null) {
+  if(post365Selected(ctx,event)){
+    const pins=json(POST365_PINS),slot=ctx.job.replace(/^packaged-/,""),pin=POST365_RECEIPTS[slot];
+    assert.equal(pins.base,POST365_BASE);assert.equal(pins.branch,POST365_BRANCH);
+    assert.ok(pin,"missing exact post365 seal/consumer pin");
+    assert.deepEqual(pins.entries[slot],pin.artifact);
+    const c=pins.consumers[slot];
+    assert.deepEqual({artifactId:c.artifactId,name:c.name,metadataSize:c.metadataSize,sha256:c.sha256},pin.consumer);
+    assert.equal(c.checks,pin.checks);
+    return true;
+  }
   if(post363Selected(ctx,event)){
     const pins=json(POST363_PINS),slot=ctx.job.replace(/^packaged-/,"");assert.equal(pins.base,POST363_BASE);assert.equal(pins.branch,POST363_BRANCH);assert.ok(Object.hasOwn(pins.entries,slot)&&Object.hasOwn(pins.consumers,slot),"missing exact post363 seal/consumer pin");return true;
   }
@@ -240,10 +387,10 @@ async function reuse(slot,dir) {
   const name=installers[slot],receipt=path.join(stage,"reuse-provenance.json"),originalPair=path.join(stage,"pr-candidate-pair.json");
   assert.deepEqual(readdirSync(stage).sort(),[name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json","reuse-provenance.json"].sort());
   for(const file of readdirSync(stage))hash(path.join(stage,file));
-  const post363=post363Selected(ctx,event),post362=post362Selected(ctx,event),exact362=ctx.prNumber===362||post362||post363;
-  const proof=json(receipt),prior=json(originalPair),pins=json(exact362?REUSE_PINS_362:REUSE_PINS);
-  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,post363?"post363-exact-evidence-maintenance-package-reuse":post362?"post362-exact-evidence-only-package-reuse":exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
-  const producer=slot==="windows"&&!exact362?pins.windowsProducer:pins;
+  const post365=post365Selected(ctx,event),post363=post363Selected(ctx,event),post362=post362Selected(ctx,event),exact362=ctx.prNumber===362||post362||post363;
+  const proof=json(receipt),prior=json(originalPair),pins=json(post365?POST365_PINS:exact362?REUSE_PINS_362:REUSE_PINS);
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,post365?POST365_POLICY:post363?"post363-exact-evidence-maintenance-package-reuse":post362?"post362-exact-evidence-only-package-reuse":exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
+  const producer=slot==="windows"&&!exact362&&!post365?pins.windowsProducer:pins;
   assert.equal(proof.producerRunId,producer.run);assert.equal(proof.producerAttempt,producer.attempt);
   assert.equal(proof.producerHeadSha,producer.head);assert.equal(proof.producerSourceSha,producer.source);assert.equal(proof.producerSourceTree,producer.tree);
   assert.deepEqual(proof.artifact,pins.entries[slot]);assert.equal(proof.priorPairSha256,hash(originalPair).sha256);
@@ -252,7 +399,9 @@ async function reuse(slot,dir) {
   for(const k of ["sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt"])assert.equal(now[k],ctx[k]);
   assert.match(now.inputFingerprint,D);assert.equal(now.inputFingerprint,now.priorInputFingerprint);
   assert.deepEqual(prior.candidateAsset,proof.priorCandidateAsset);
-  if(ctx.prNumber===361){
+  if(post365){
+    verifyPost365Proof(ctx,slot,proof,prior,hash(originalPair).sha256);
+  }else if(ctx.prNumber===361){
     const c=proof.priorConsumer;
     assert.ok(c&&c.historicalOnly===true);
     assert.equal(c.source.sourceSha,"f3d10d67807fa7d07dd10f0da013e18a3325f18f");

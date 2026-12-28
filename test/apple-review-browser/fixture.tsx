@@ -66,6 +66,7 @@ const mode = query.get("mode") ?? "mr";
 const layout = query.get("layout") ?? "vertical";
 const docked = mode === "docked";
 const preferenceDemo = query.has("prefs-demo");
+const codeHunkDemo = query.has("code-hunk-demo");
 const railDemo = query.has("rail-demo") || preferenceDemo;
 const loadingDemo = query.has("loading");
 const loadingGate = loadingDemo
@@ -479,7 +480,11 @@ if (documentation) {
   );
 }
 const files = [
-  { path: "src/navigation/resolve.ts", additions: 1, deletions: 1 },
+  {
+    path: "src/navigation/resolve.ts",
+    additions: codeHunkDemo ? 2 : 1,
+    deletions: codeHunkDemo ? 2 : 1,
+  },
   { path: "src/navigation/snapshot.ts", additions: 1, deletions: 1 },
   { path: "src/components/FileHeader.tsx", additions: 1, deletions: 1 },
   { path: "README.md", additions: 1, deletions: 1 },
@@ -491,7 +496,30 @@ const files = [
       }))
     : []),
 ];
+const twoHunkPath = "src/navigation/resolve.ts";
+const twoHunkSource = (side: "old" | "new") =>
+  Array.from({ length: 64 }, (_, i) =>
+    i === 12
+      ? `const firstHunk = ${side === "old" ? "baseOne" : "targetOne"};`
+      : i === 44
+        ? `const secondHunk = ${side === "old" ? "baseTwo" : "targetTwo"};`
+        : `const entry${i + 1} = source.get("package-${i + 1}");`,
+  );
 function patch(path: string) {
+  if (codeHunkDemo && path === twoHunkPath) {
+    const old = twoHunkSource("old");
+    const next = twoHunkSource("new");
+    const hunks = [12, 44].map((changed) => {
+      const start = changed - 3;
+      const lines = old.slice(start, changed).map((row) => " " + row);
+      lines.push("-" + old[changed], "+" + next[changed]);
+      lines.push(
+        ...old.slice(changed + 1, changed + 4).map((row) => " " + row),
+      );
+      return `@@ -${start + 1},7 +${start + 1},7 @@\n${lines.join("\n")}\n`;
+    });
+    return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n${hunks.join("")}`;
+  }
   if (preferenceDemo && path === "README.md") {
     return `diff --git a/${path} b/${path}\nindex 1111aaa..2222bbb 100644\n--- a/${path}\n+++ b/${path}\n@@ -1,9 +1,9 @@\n # Overview\n \n-Old first paragraph\n+New first paragraph\n \n Shared paragraph\n \n-Old second paragraph\n+New second paragraph\n \n Final paragraph\n`;
   }
@@ -509,10 +537,10 @@ function fixtureSnapshotComparison(path: string): PrSnapshotComparison {
   const rows = displayed.split("\n").slice(5, -1);
   const bytes = (excluded: "+" | "-") => {
     const text =
-      rows
-        .filter((row) => row[0] !== excluded)
-        .map((row) => row.slice(1))
-        .join("\n") + "\n";
+      (codeHunkDemo && path === twoHunkPath
+        ? twoHunkSource(excluded === "+" ? "old" : "new")
+        : rows.filter((row) => row[0] !== excluded).map((row) => row.slice(1))
+      ).join("\n") + "\n";
     return {
       base64: btoa(text),
       size: new TextEncoder().encode(text).length,

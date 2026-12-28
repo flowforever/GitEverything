@@ -23,6 +23,8 @@ await build({
         reviewFixture: path.resolve("test/apple-review-browser/fixture.html"),
         mrRefreshFixture: path.resolve("test/apple-review-browser/mr-refresh/fixture.html"),
         toolsIntegrationsFixture: path.resolve("test/apple-repo-browser/tools-integrations-journey-fixture.html"),
+        trayActivitySemantic: path.resolve("test/apple-repo-browser/tray-activity-semantic.html"),
+        agentObservationScope: path.resolve("test/apple-repo-browser/agent-observation-scope-fixture.html"),
         findingsProviderFixture: path.resolve("test/apple-repo-browser/findings-provider-fixture.html"),
         historyDetachedSemantic: path.resolve("test/apple-repo-browser/history-detached-semantic.html"),
         syncConflictSemantic: path.resolve("test/apple-repo-browser/sync-conflict-semantic.html"),

@@ -69,6 +69,9 @@ POST362_PREVIEW_HELPER_SHA='7cc2e24130b25c1941d24a06970d63b3502ec350dc8f47dbdbaf
 POST363_SCOPE_BASE='fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
 POST363_SCOPE_HELPER='scripts/e2e-post363-scope.py'
 POST363_SCOPE_HELPER_SHA='3faa585b92d3fd2565f896500cb0187ae6151f3d8146b76dfbc714bd9d7fb7ee'
+POST365_SCOPE_BASE='a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+POST365_SCOPE_HELPER='scripts/e2e-post365-scope.py'
+POST365_SCOPE_HELPER_SHA='cf49ddc032c94da57897e22b5c78e4678ece0e80c187a95fe3f53a9a682bad13'
 SEMANTIC_BASE='3895a259b68868ea022f16444bbf29db9c7981f0'
 SEMANTIC_HELPER='scripts/e2e-semantic-batch-scope.py'
 SEMANTIC_HELPER_SHA='ba30b3ad4f3c47ae692e38fa93904eb5badee63b8a37c211a388e9af7205026a'
@@ -115,6 +118,12 @@ def load_post363_scope(root):
     spec=importlib.util.spec_from_file_location('post363_scope',file)
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
+def load_post365_scope(root):
+    file=root/POST365_SCOPE_HELPER
+    req(file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest()==POST365_SCOPE_HELPER_SHA,'wrong exact post365 scope helper')
+    spec=importlib.util.spec_from_file_location('post365_scope',file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
 def classify_preview(root,env):
     event_name=env.get('GITHUB_EVENT_NAME')
     if event_name not in ('pull_request','push'):return False
@@ -132,6 +141,8 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
+    if base==POST365_SCOPE_BASE:
+        return load_post365_scope(root).classify(root,env,base,head,changed,same,tied)
     if base==POST363_SCOPE_BASE:
         return load_post363_scope(root).classify(root,env,base,head,changed,same,tied)
     if base==POST362_PREVIEW_BASE:
@@ -151,6 +162,10 @@ def classify_preview(root,env):
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
     event=json.loads(pathlib.Path(env['GITHUB_EVENT_PATH']).read_text())
+    if event['pull_request']['head']['ref']=='test/e2e-current-mr-wt-diff-maintenance':
+        req(base==POST365_SCOPE_BASE and load_post365_scope(root).classify(root,env,base,head,changed,same,tied),'wrong exact post365 Catalog scope')
+        # All normal current Contract/Renderer and old historical audit stages remain independent.
+        return
     if event['pull_request']['head']['ref']=='test/e2e-historical-diagnostics-restart-maintenance':
         req(base==POST363_SCOPE_BASE and load_post363_scope(root).classify(root,env,base,head,changed,same,tied),'wrong exact post363 Catalog scope')
         # Ledger and historical verifier stages run independently as before.

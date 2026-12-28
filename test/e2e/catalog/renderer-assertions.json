@@ -640,6 +640,31 @@
         "light",
         "dark"
       ]
+    },
+    {
+      "id": "GE-WT-004",
+      "check": "actual-tray-disconnect-no-false-edit-recover-time-filter-exact-route",
+      "suite": "tray-activity-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-WT-004",
+      "check": "actual-observation-scope-stop-resume-distinct-from-follow-switch",
+      "suite": "tray-activity-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "actual-code-two-distinct-hunks-space-shift-space",
+      "suite": "two-code-hunks",
+      "variants": [
+        "vertical/light",
+        "compact/dark"
+      ]
     }
   ]
 }

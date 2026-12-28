@@ -103,10 +103,25 @@ jobs:
           test "$ACTUAL_BASE" = 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
           test "$SCOPE_OUTCOME" = success
           test "$NO_BUILD" = true
+      - name: Require exact preview no-build proof on current MR/WT/Diff test maintenance branch
+        if: always() && (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          SCOPE_OUTCOME: ${{ steps.scope.outcome }}
+          NO_BUILD: ${{ steps.scope.outputs.skip_preview_bundle }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-current-mr-wt-diff-maintenance'
+          test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+          test "$SCOPE_OUTCOME" = success
+          test "$NO_BUILD" = true
   bundle:
     needs: [proof_scope]
     # A failed/missing scope never suppresses the original eligible bundle.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || needs.proof_scope.result == 'success') && (!(github.event_name == 'push' && github.event.before == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -169,7 +184,7 @@ jobs:
         run: node .github/scripts/preview-config.mjs
       - name: Build preview installer
         run: |
-          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ]; then
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ]; then
             echo 'Historical evidence branch forbids preview installer compilation' >&2
             exit 1
           fi

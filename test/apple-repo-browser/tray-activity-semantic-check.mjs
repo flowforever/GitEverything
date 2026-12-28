@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { verifyObservationScope } from "./agent-observation-scope-journey.mjs";
 
 // Partial evidence only, emitted after actual renderer assertions settle.
 const evidence = (id, check, variant) =>
@@ -48,6 +49,12 @@ try {
     await readFile(
       path.join(dist, "test/apple-repo-browser/tray-activity-semantic.html"),
     );
+    await readFile(
+      path.join(
+        dist,
+        "test/apple-repo-browser/agent-observation-scope-fixture.html",
+      ),
+    );
   } else {
     await build({
       base: "./",
@@ -56,9 +63,14 @@ try {
         emptyOutDir: !savedDist,
         copyPublicDir: false,
         rolldownOptions: {
-          input: path.resolve(
-            "test/apple-repo-browser/tray-activity-semantic.html",
-          ),
+          input: {
+            trayActivity: path.resolve(
+              "test/apple-repo-browser/tray-activity-semantic.html",
+            ),
+            observationScope: path.resolve(
+              "test/apple-repo-browser/agent-observation-scope-fixture.html",
+            ),
+          },
         },
       },
     });
@@ -257,6 +269,14 @@ try {
     "actual-tray-disconnect-no-false-edit-recover-time-filter-exact-route",
     "synthetic-IPC-real-Chromium",
   );
+  await verifyObservationScope({
+    fixture,
+    send,
+    evaluate,
+    until,
+    click,
+    evidence,
+  });
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode === null) {

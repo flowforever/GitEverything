@@ -58,6 +58,28 @@ class PairTest(unittest.TestCase):
         for key,val in [("checks",2),("historicalOnly",False),("artifact",artifact)]:
             bad=copy.deepcopy(d);bad["reuse"]["priorConsumer"][key]=val;self.write(bad)
             with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+    def test_post365_exact_current_product_pair_for_all_platforms(self):
+        for slot in ("linux","windows","macos"):
+            with tempfile.TemporaryDirectory() as td:
+                self.root=pathlib.Path(td)
+                d,e=self.fixture(slot);d["prNumber"]=999;d["baseSha"]=pair.POST365_BASE
+                pin=pair.POST365_RECEIPTS[slot]
+                d.update(candidateAsset=pin["candidateAsset"],oldAsset=pin["oldAsset"],signing=pin["signing"])
+                source={**pair.POST365_SOURCE,"job":d["job"]}
+                now={k:d[k] for k in ("sourceSha","sourceTree","baseSha","headSha","prNumber","job","runId","attempt")}
+                now.update(inputFingerprint="a"*64,priorInputFingerprint="a"*64)
+                d["reuse"]=dict(schemaVersion=1,policy=pair.POST365_POLICY,producerRunId=52312487471,producerAttempt=1,producerHeadSha=source["headSha"],producerSourceSha=source["sourceSha"],producerSourceTree=source["sourceTree"],producerJobId=pin["producerJobId"],artifact=pin["artifact"],priorPairSha256=pin["priorPairSha256"],priorCandidateAsset=pin["candidateAsset"],currentSource=now,priorConsumer=dict(historicalOnly=True,source=source,artifact=pin["consumer"],checks=pin["checks"],originalProducer=pin["artifact"],candidateAsset=pin["candidateAsset"]),caseResultsReused=False,releaseVerified=False,stableUpdaterContinuity=False,caseAdmitted=False)
+                self.write(d)
+                # This unit fixture has metadata, not the actual installer bytes.
+                self.assertEqual(pair.read_pair(self.root,slot,e,verify_files=False)["pair"],d)
+                for key,val in [("producerRunId",52231993987),("producerAttempt",True),("producerJobId",123),("priorPairSha256","f"*64),("caseResultsReused",True),("releaseVerified",True),("stableUpdaterContinuity",True),("caseAdmitted",True)]:
+                    bad=copy.deepcopy(d);bad["reuse"][key]=val;self.write(bad)
+                    with self.assertRaises(ValueError):pair.read_pair(self.root,slot,e,verify_files=False)
+                for key,val in [("historicalOnly",1),("checks",2),("artifact",pin["artifact"]),("source",{**source,"attempt":"2"})]:
+                    bad=copy.deepcopy(d);bad["reuse"]["priorConsumer"][key]=val;self.write(bad)
+                    with self.assertRaises(ValueError):pair.read_pair(self.root,slot,e,verify_files=False)
+                bad=copy.deepcopy(d);bad["signing"]["candidatePublicKeySha256"]="f"*64;self.write(bad)
+                with self.assertRaises(ValueError):pair.read_pair(self.root,slot,e,verify_files=False)
     def test_frozen_fixed_versions_only(self):
         for v in ("0.15.110","0.15.111"):(self.root/v).mkdir()
         self.assertEqual(pair.read_pair(self.root,"linux",{"GE_PACKAGED_ROUTE":"frozen"})["layer"],"packaged")

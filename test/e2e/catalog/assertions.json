@@ -835,6 +835,26 @@
         {
           "path": "src/test/repository-activity.test.ts",
           "title": "returns an expired pinned checkout without duplicating a row"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "title": "keeps the exact new generation, ends an edit, remembers the range, and routes the original index"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "title": "does not invent an active edit when the first refresh fails, then reconnects to an ended snapshot"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "title": "clears an unverified editing pulse during disconnection, not merely after a later snapshot"
+        },
+        {
+          "path": "src/test/tray-activity-generation-lifecycle.test.tsx",
+          "title": "hides uncertain active rows without renumbering last-known destinations, and recovers only a newer verified snapshot"
+        },
+        {
+          "path": "src/test/agent-observation-scope.test.tsx",
+          "title": "keeps Follow pause distinct from exact observation scope withdrawal, rejects late pending read and resumes with only fresh linked-checkout activity"
         }
       ]
     },
@@ -1067,6 +1087,34 @@
         {
           "path": "src/test/pr-continuous-widget.test.tsx",
           "title": "gives a simultaneously mounted second file its own patch and old-side composer"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through new source head (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through new source head (Fit file height: true)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through same-head retarget (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through same-head retarget (Fit file height: true)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through same-head updated base (Fit file height: false)"
+        },
+        {
+          "path": "src/test/attachment-pr-view.test.tsx",
+          "title": "keeps the Review tab and draft through same-head updated base (Fit file height: true)"
+        },
+        {
+          "path": "src/test/mr-refresh-retained-comparison.test.tsx",
+          "title": "keeps the exact old selected file and unsent line draft read-only until explicit adoption of the next comparison, then never rebinds old text to the shifted line"
         }
       ]
     },
