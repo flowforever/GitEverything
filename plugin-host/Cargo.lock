@@ -412,8 +412,11 @@ name = "ge-plugin-host"
 version = "0.1.0"
 dependencies = [
  "ring",
+ "wasmparser",
  "wasmtime",
  "wat",
+ "wit-component",
+ "wit-parser",
 ]
 
 [[package]]

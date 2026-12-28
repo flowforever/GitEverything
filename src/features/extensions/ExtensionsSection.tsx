@@ -43,6 +43,7 @@ import { CuratedHarnessPanel } from "./CuratedHarnessPanel";
 import { installPreviewDisposition } from "./install-preview";
 import { LocalCompanionContextPanel } from "./LocalCompanionContextPanel";
 import { useExtensionRegistry } from "./registry";
+import { StructuredViewContent } from "./StructuredViewContent";
 
 type PickedExtension =
   | { kind: "directory"; path: string; manifest: ExtensionSummary }
@@ -354,6 +355,7 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
                   {view.location === "myWork.queue"
                     ? t("My Work dashboard")
                     : t("Repository dashboard")}
+                  {view.kind === "structured" && ` · ${t("Structured view")}`}
                 </span>
                 {view.description && (
                   <p className="mt-1 break-words text-muted-foreground">
@@ -361,31 +363,35 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
                   </p>
                 )}
                 <div className="mt-2 max-h-52 space-y-2 overflow-auto">
-                  {view.sections.map((section, index) => (
-                    <section
-                      key={`${section.title}:${index}`}
-                      className="rounded-md bg-muted/40 p-2"
-                    >
-                      <h5 className="break-words font-medium">
-                        {section.title}
-                      </h5>
-                      <dl className="mt-1 space-y-1">
-                        {section.items.map((item, itemIndex) => (
-                          <div
-                            key={`${item.label}:${itemIndex}`}
-                            className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"
-                          >
-                            <dt className="break-words text-muted-foreground">
-                              {item.label}
-                            </dt>
-                            <dd className="break-words text-right font-medium">
-                              {item.value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-                  ))}
+                  {view.kind === "structured" ? (
+                    <StructuredViewContent view={view} />
+                  ) : (
+                    view.sections.map((section, index) => (
+                      <section
+                        key={`${section.title}:${index}`}
+                        className="rounded-md bg-muted/40 p-2"
+                      >
+                        <h5 className="break-words font-medium">
+                          {section.title}
+                        </h5>
+                        <dl className="mt-1 space-y-1">
+                          {section.items.map((item, itemIndex) => (
+                            <div
+                              key={`${item.label}:${itemIndex}`}
+                              className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"
+                            >
+                              <dt className="break-words text-muted-foreground">
+                                {item.label}
+                              </dt>
+                              <dd className="break-words text-right font-medium">
+                                {item.value}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    ))
+                  )}
                 </div>
               </li>
             ))}

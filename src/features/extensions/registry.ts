@@ -14,6 +14,7 @@ import {
   extensionKey,
   listExtensions,
 } from "./api";
+import { validStructuredView } from "./structured-view";
 
 export interface ContributionIdentity {
   pluginId: string;
@@ -128,22 +129,23 @@ export function deriveContributions(
     }
     for (const view of views) {
       if (
-        typeof view.id === "string" &&
-        view.id &&
-        typeof view.title === "string" &&
-        view.kind === "dashboard" &&
-        (view.location === "repo.tab" || view.location === "myWork.queue") &&
-        Array.isArray(view.sections) &&
-        view.sections.every(
-          (section) =>
-            typeof section.title === "string" &&
-            Array.isArray(section.items) &&
-            section.items.every(
-              (item) =>
-                typeof item.label === "string" &&
-                typeof item.value === "string",
-            ),
-        )
+        validStructuredView(view) ||
+        (typeof view.id === "string" &&
+          view.id &&
+          typeof view.title === "string" &&
+          view.kind === "dashboard" &&
+          (view.location === "repo.tab" || view.location === "myWork.queue") &&
+          Array.isArray(view.sections) &&
+          view.sections.every(
+            (section) =>
+              typeof section.title === "string" &&
+              Array.isArray(section.items) &&
+              section.items.every(
+                (item) =>
+                  typeof item.label === "string" &&
+                  typeof item.value === "string",
+              ),
+          ))
       ) {
         const target =
           view.location === "repo.tab" ? dashboards : workDashboards;

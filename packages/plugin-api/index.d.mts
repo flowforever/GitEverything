@@ -9,7 +9,14 @@ export interface ReviewProfile { id: string; title: string; prompt: string; desc
 export interface DashboardItem { label: string; value: string }
 export interface DashboardSection { title: string; items: DashboardItem[] }
 export interface DashboardView { id: string; title: string; location: "repo.tab" | "myWork.queue"; kind: "dashboard"; description?: string; sections: DashboardSection[] }
-export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: DashboardView[]; agentAdapters?: never }
+export type ViewRoute = "repo.changes" | "repo.history" | "repo.worktrees" | "myWork.mine" | "myWork.mentioned" | "myWork.watched" | "myWork.issues" | "myWork.todos";
+export type ViewNode =
+  | { type:"table"; id:string; label:string; columns:{id:string;label:string}[]; rows:{id:string;cells:string[]}[] }
+  | { type:"progress"; id:string; label:string; value:number }
+  | { type:"button"; id:string; label:string; commandId:ViewRoute; enabled:boolean };
+export interface StructuredView { id:string; title:string; location:"repo.tab"|"myWork.queue"; kind:"structured"; description?:string; nodes:ViewNode[] }
+export type ExtensionView = DashboardView | StructuredView;
+export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: ExtensionView[]; agentAdapters?: never }
 export type DeclaredHarnessCapability = "discoverExternalSessions" | "startSession" | "openExistingSession" | "readExistingSession" | "reconnectSession" | "subscribeEvents" | "editActivity" | "sendMessage" | "steerActiveRun" | "queueFollowUp" | "cancelRun" | "review" | "skills" | "usage" | "subAgentUsage";
 /** A declaration only, never an available capability, pairing or grant. */
 export interface AgentAdapterDescriptor {
@@ -33,7 +40,7 @@ export interface DeclarativeManifest {
 export interface ExtensionSummary {
   id: string; displayName: string; version: string; publisher: string;
   runtimeKind: "declarative"; enabled: boolean; builtIn: false; source: "local-directory";
-  digest: string; permissions: Permission[]; contributes: { reviewProfiles: ReviewProfile[]; views: DashboardView[] }; manifestSchemaVersion?: 1;
+  digest: string; permissions: Permission[]; contributes: { reviewProfiles: ReviewProfile[]; views: ExtensionView[] }; manifestSchemaVersion?: 1;
 }
 export interface HarnessDescriptorSummary {
   id: string; displayName: string; version: string; publisher: string;

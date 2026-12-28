@@ -206,6 +206,9 @@
       }
     },
     "view": {
+      "oneOf": [{"$ref":"#/$defs/dashboardView"},{"$ref":"#/$defs/structuredView"}]
+    },
+    "dashboardView": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -239,6 +242,59 @@
             "$ref": "#/$defs/section"
           }
         }
+      }
+    },
+    "structuredView": {
+      "type":"object", "additionalProperties":false,
+      "required":["id","title","location","kind","nodes"],
+      "properties":{
+        "id":{"$ref":"#/$defs/itemId"},
+        "title":{"$ref":"#/$defs/title"},
+        "location":{"enum":["repo.tab","myWork.queue"]},
+        "kind":{"const":"structured"},
+        "description":{"$ref":"#/$defs/description"},
+        "nodes":{"type":"array","minItems":1,"maxItems":16,"items":{"$ref":"#/$defs/viewNode"}}
+      }
+    },
+    "viewNode": {
+      "oneOf":[{"$ref":"#/$defs/viewTable"},{"$ref":"#/$defs/viewProgress"},{"$ref":"#/$defs/viewButton"}]
+    },
+    "viewTable": {
+      "type":"object","additionalProperties":false,
+      "required":["type","id","label","columns","rows"],
+      "properties":{
+        "type":{"const":"table"},
+        "id":{"$ref":"#/$defs/itemId"},
+        "label":{"$ref":"#/$defs/title"},
+        "columns":{"type":"array","minItems":1,"maxItems":8,"items":{"$ref":"#/$defs/viewColumn"}},
+        "rows":{"type":"array","maxItems":64,"items":{"$ref":"#/$defs/viewRow"}}
+      }
+    },
+    "viewColumn":{
+      "type":"object","additionalProperties":false,"required":["id","label"],
+      "properties":{"id":{"$ref":"#/$defs/itemId"},"label":{"$ref":"#/$defs/title"}}
+    },
+    "viewRow":{
+      "type":"object","additionalProperties":false,"required":["id","cells"],
+      "properties":{
+        "id":{"$ref":"#/$defs/itemId"},
+        "cells":{"type":"array","minItems":1,"maxItems":8,"items":{"$ref":"#/$defs/viewCell"}}
+      }
+    },
+    "viewCell":{
+      "type":"string","minLength":1,"maxLength":512,
+      "pattern":"^[^\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]*$"
+    },
+    "viewProgress":{
+      "type":"object","additionalProperties":false,"required":["type","id","label","value"],
+      "properties":{"type":{"const":"progress"},"id":{"$ref":"#/$defs/itemId"},"label":{"$ref":"#/$defs/title"},"value":{"type":"integer","minimum":0,"maximum":100}}
+    },
+    "viewButton":{
+      "type":"object","additionalProperties":false,"required":["type","id","label","commandId","enabled"],
+      "properties":{
+        "type":{"const":"button"},"id":{"$ref":"#/$defs/itemId"},"label":{"$ref":"#/$defs/title"},
+        "commandId":{"enum":["repo.changes","repo.history","repo.worktrees","myWork.mine","myWork.mentioned","myWork.watched","myWork.issues","myWork.todos"]},
+        "enabled":{"type":"boolean"}
       }
     },
     "section": {

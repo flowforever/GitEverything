@@ -40,3 +40,29 @@ digest, provider version and capability labels do not prove availability,
 authentication, pairing or execution authorization.
 
 **Preview downgrade:** An older Preview using the same extension profile cannot validate an installed `myWork.queue` manifest. Its v1 registry validates all installed snapshots and may make the entire declarative extension list unavailable. This fails closed; it is not supported rollback compatibility. Use an isolated profile for older Preview versions, or explicitly uninstall new-slot packages in the newer Preview before downgrading. Stable and experimental Preview profiles remain separate. Shared-profile downgrade preserving existing extensions is a separate stable-release prerequisite.
+
+## Bounded structured view
+
+The same two locations now optionally accept `kind: "structured"` instead
+of `kind: "dashboard"`. A structured view has `nodes` (1–16 flat nodes),
+and must not include `sections`. The legacy dashboard still requires
+`sections` and must not include `nodes`. Supported node types:
+
+- `table`: stable node/column/row IDs, 1–8 columns, up to 64 rows, exact
+  cell counts, bounded plain-text values. Search and sort are local Host UI
+  state and never exposed to a plugin or provider.
+- `progress`: stable ID, label, integer 0–100, explicitly package-provided.
+- `button`: stable ID, label, boolean enable flag and a closed `commandId`.
+  Repo routes: `repo.changes`, `repo.history`, `repo.worktrees`.
+  My Work routes: `myWork.mine`, `myWork.mentioned`, `myWork.watched`,
+  `myWork.issues`, `myWork.todos`. No other commands. Install-preview buttons
+  are disabled; installed buttons need an explicit user click and a fresh
+  exact immutable source + current Host context check before opening the
+  displayed Host destination.
+
+This is a static package ViewModel with local interactive components, not
+worker-generated updates, a guest event bridge, live-data access, arbitrary
+commands, HTML/CSS/script, or a capability grant. Any requested permission
+continues to prevent enablement. Forms, charts, additional nodes and broker
+dispatch are unsupported. Older Preview hosts cannot validate the new kind;
+same-profile downgrade has the same fail-closed limitation described above.

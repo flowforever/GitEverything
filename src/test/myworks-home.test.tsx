@@ -27,6 +27,7 @@ import type { WorkTodo } from "@/lib/git/types/gitlab-work";
 import { type AppSettings, DEFAULT_SETTINGS } from "@/lib/settings/api";
 import { useUiStore } from "@/lib/stores/ui";
 import { installTransport } from "@/lib/transport";
+import { structuredPlugin } from "./structured-view-fixture";
 
 let settings: AppSettings;
 let calls: { command: string; args: Record<string, unknown> | undefined }[];
@@ -597,4 +598,93 @@ describe("declarative My Work static dashboard host", () => {
       await screen.findByRole("button", { name: "Extension dashboards" }),
     ).toHaveAttribute("aria-expanded", "false");
   });
+});
+
+it("opens the exact existing My Work queue only through an explicit structured button and a fresh native declaration", async () => {
+  extensions = {
+    developerMode: true,
+    plugins: [structuredPlugin("myWork.queue")],
+  };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  expect(screen.getByRole("table", { name: "Fixture records" })).toBeVisible();
+  expect(useUiStore.getState().workCategory).toBe("mine");
+  const reads = calls.filter(
+    ({ command }) => command === "extension_list",
+  ).length;
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  await waitFor(() =>
+    expect(useUiStore.getState().workCategory).toBe("mentioned"),
+  );
+  expect(
+    screen.queryByRole("article", { name: "Fixture structured view" }),
+  ).toBeNull();
+  expect(
+    calls.filter(({ command }) => command === "extension_list"),
+  ).toHaveLength(reads + 1);
+  expect(
+    calls
+      .filter(({ command }) => command === "extension_list")
+      .every(({ args }) => args === undefined),
+  ).toBe(true);
+});
+
+it("rejects a late structured My Work click after the user selected a different queue", async () => {
+  const plugin = structuredPlugin("myWork.queue");
+  extensions = { developerMode: true, plugins: [plugin] };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  let finish!: (state: ExtensionState) => void;
+  extensionRead = new Promise((resolve) => {
+    finish = resolve;
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  ).toBeDisabled();
+  act(() => useUiStore.getState().setWorkCategory("watched"));
+  await act(async () => finish(extensions));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().workCategory).toBe("watched");
+});
+
+it("retiring a pending structured action is irreversible when the work queue changes away and back", async () => {
+  const plugin = structuredPlugin("myWork.queue");
+  extensions = { developerMode: true, plugins: [plugin] };
+  showExtensionWork();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Extension dashboards" }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  let finish!: (state: ExtensionState) => void;
+  extensionRead = new Promise((resolve) => {
+    finish = resolve;
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Open fixture Mentioned" }),
+  ).toBeDisabled();
+  act(() => {
+    useUiStore.getState().setWorkCategory("watched");
+    useUiStore.getState().setWorkCategory("mine");
+  });
+  await act(async () => finish(extensions));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().workCategory).toBe("mine");
 });

@@ -1168,6 +1168,11 @@ export function RepositoryView({
               key={repoPath}
               dashboards={extensions.dashboards}
               verifying={extensionVerifying}
+              actionContext={
+                repoPath && !detailOnly && !actionsOnly
+                  ? { kind: "repo", repoPath, navigate: changeTab }
+                  : undefined
+              }
               selection={{
                 key:
                   dashboardSelection?.repo === repoPath

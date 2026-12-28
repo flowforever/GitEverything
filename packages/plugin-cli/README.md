@@ -8,6 +8,8 @@ node packages/plugin-cli/cli.mjs validate ./company-review --app-version 0.15.11
 node packages/plugin-cli/cli.mjs validate examples/plugins/repo-dashboard --app-version 0.15.111
 node packages/plugin-cli/cli.mjs init company.work --template mywork-dashboard --directory ./company-work
 node packages/plugin-cli/cli.mjs validate examples/plugins/mywork-dashboard --app-version 0.15.111
+node packages/plugin-cli/cli.mjs init company.structure --template structured-dashboard --directory ./company-structure
+node packages/plugin-cli/cli.mjs validate examples/plugins/structured-dashboard --app-version 0.15.111
 node --test packages/plugin-cli/cli.test.mjs
 ```
 

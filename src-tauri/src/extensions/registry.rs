@@ -1242,6 +1242,35 @@ mod tests {
         assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),next.to_string());
     }
     #[test]
+    fn structured_views_preserve_exact_immutable_snapshot_and_do_not_grant_authority() {
+        let (_temp,source,store)=fixture();
+        let sample=include_str!("../../../examples/plugins/structured-dashboard/manifest.json");
+        fs::write(source.join("manifest.json"),sample).unwrap();
+        store.set_dev_mode(true).unwrap();
+        let preview=store.preview(&source).unwrap();
+        assert!(preview.permissions.is_empty()&&!preview.enabled);
+        assert_eq!(preview.contributes.views[0].kind,"structured");
+        assert_eq!(preview.contributes.views[0].nodes.as_ref().unwrap().len(),4);
+        let identity=exact_identity(&preview);
+        let disabled=store.install(&source,Some(&preview.digest)).unwrap();
+        assert!(!disabled.plugins[0].enabled);
+        let enabled=store.set_enabled_exact(&identity,true).unwrap();
+        assert!(enabled.plugins[0].enabled);
+        assert_eq!(enabled.plugins[0].contributes,preview.contributes);
+        assert!(enabled.plugins[0].permissions.is_empty());
+        assert!(!store.set_enabled_exact(&identity,false).unwrap().plugins[0].enabled);
+        store.uninstall_exact(&identity).unwrap();
+        assert!(store.list().unwrap().plugins.is_empty());
+        assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),sample);
+        let mut requested:Value=serde_json::from_str(sample).unwrap();
+        requested["permissions"]=json!([{"capability":"command.register","scope":"activeRepo"}]);
+        fs::write(source.join("manifest.json"),requested.to_string()).unwrap();
+        let requested=store.preview(&source).unwrap();
+        store.install(&source,Some(&requested.digest)).unwrap();
+        assert!(store.set_enabled_exact(&exact_identity(&requested),true).is_err());
+        assert!(!store.list().unwrap().plugins[0].enabled);
+    }
+    #[test]
     fn mywork_static_dashboard_installs_disabled_and_revokes_exact_snapshot() {
         let (_temp,source,store)=fixture();
         let sample=include_str!("../../../examples/plugins/mywork-dashboard/manifest.json");

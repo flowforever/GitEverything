@@ -9,6 +9,11 @@ const stableVersion = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-
 function validateSchema(value, rule, path, issues) {
   const fail = code => issues.push({path,code});
   if (rule.$ref) return validateSchema(value, schema.$defs[rule.$ref.split("/").at(-1)], path, issues);
+  if (rule.oneOf) {
+    const matched=rule.oneOf.filter(branch=>{const branchIssues=[];validateSchema(value,branch,path,branchIssues);return branchIssues.length===0;});
+    if(matched.length!==1)fail("invalid-union");
+    return;
+  }
   if (rule.const !== undefined && value !== rule.const) return fail("invalid-literal");
   if (rule.enum && !rule.enum.includes(value)) return fail("invalid-enum");
   if (rule.type === "object") {
@@ -23,6 +28,10 @@ function validateSchema(value, rule, path, issues) {
     if (value.length < (rule.minItems??0) || value.length > (rule.maxItems??Infinity)) return fail("array-size");
     if (rule.uniqueItems && value.some((x,i)=>value.slice(0,i).some(y=>same(x,y)))) fail("duplicate-item");
     value.forEach((item,i)=>validateSchema(item,rule.items??{},path+"["+i+"]",issues));
+  } else if (rule.type === "boolean") {
+    if(typeof value!=="boolean")fail("expected-boolean");
+  } else if (rule.type === "integer") {
+    if(!Number.isSafeInteger(value)||value<(rule.minimum??-Infinity)||value>(rule.maximum??Infinity))fail("invalid-integer");
   } else if (rule.type === "string") {
     if (typeof value !== "string") return fail("expected-string");
     if (utf8Length(value) > (rule.maxLength??Infinity) || value.length < (rule.minLength??0) ||
@@ -113,6 +122,28 @@ export function validateManifestText(source, options) {
       if(reservedSegment.test(item.id))issues.push({path:"$.contributes."+key,code:"reserved-identity"});
       if(seen.has(item.id))issues.push({path:"$.contributes."+key,code:"duplicate-id"});
       seen.add(item.id);
+    }
+  }
+  const routeAllowed=(location,command)=>location==="repo.tab"
+    ? ["repo.changes","repo.history","repo.worktrees"].includes(command)
+    : ["myWork.mine","myWork.mentioned","myWork.watched","myWork.issues","myWork.todos"].includes(command);
+  function uniqueNodeIds(items,path){
+    const seen=new Set();
+    for(const item of items){
+      if(reservedSegment.test(item.id)||seen.has(item.id))issues.push({path,code:"invalid-node-id"});
+      seen.add(item.id);
+    }
+  }
+  for(const view of manifest.contributes.views??[]){
+    if(view.kind!=="structured")continue;
+    const path="$.contributes.views.nodes";
+    uniqueNodeIds(view.nodes,path);
+    for(const node of view.nodes){
+      if(node.type==="button"&&!routeAllowed(view.location,node.commandId))issues.push({path,code:"unsupported-view-route"});
+      if(node.type==="table"){
+        uniqueNodeIds(node.columns,path);uniqueNodeIds(node.rows,path);
+        if(node.rows.some(row=>row.cells.length!==node.columns.length))issues.push({path,code:"table-cell-count"});
+      }
     }
   }
   const permissionKeys=new Set();

@@ -20,6 +20,7 @@ import {
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 import { installPreviewDisposition } from "@/features/extensions/install-preview";
 import { deriveContributions } from "@/features/extensions/registry";
+import { structuredPlugin } from "./structured-view-fixture";
 
 const { invoke, open, recordDiagnostic } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -1245,4 +1246,36 @@ describe("Versioned separate Harness descriptors in actual Extensions Settings",
     ])
       expect(validExtensionSource(bad as ExtensionSummary)).toBe(false);
   });
+});
+
+it("previews a structured view with native controls but all package navigation buttons disabled before installation", async () => {
+  invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+  const user = setup();
+  await screen.findByText("No extensions installed");
+  open.mockResolvedValueOnce("/synthetic/structured");
+  invoke.mockResolvedValueOnce({ ...structuredPlugin(), enabled: false });
+  await user.click(screen.getByRole("button", { name: "Install from folder" }));
+  const preview = within(
+    await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    }),
+  );
+  expect(preview.getByText("Fixture structured view")).toBeVisible();
+  expect(preview.getByRole("table", { name: "Fixture records" })).toBeVisible();
+  expect(
+    preview.getByRole("progressbar", { name: "Fixture progress" }),
+  ).toHaveValue(45);
+  expect(
+    preview.getByRole("button", { name: "Open fixture History" }),
+  ).toBeDisabled();
+  expect(
+    preview.getByRole("button", { name: "Disabled fixture action" }),
+  ).toBeDisabled();
+  expect(
+    preview.getByRole("button", { name: "Install disabled" }),
+  ).toBeEnabled();
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "extension_list",
+    "extension_preview_directory",
+  ]);
 });

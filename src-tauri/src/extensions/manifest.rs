@@ -90,7 +90,68 @@ pub struct View {
     pub kind: String,
     #[serde(default, deserialize_with = "optional_text", skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    pub sections: Vec<Section>,
+    #[serde(default, deserialize_with = "optional_items", skip_serializing_if = "Option::is_none")]
+    pub sections: Option<Vec<Section>>,
+    #[serde(default, deserialize_with = "optional_items", skip_serializing_if = "Option::is_none")]
+    pub nodes: Option<Vec<ViewNode>>,
+}
+fn optional_items<'de,D:serde::Deserializer<'de>,T:Deserialize<'de>>(d:D)->std::result::Result<Option<Vec<T>>,D::Error>{
+    Vec::<T>::deserialize(d).map(Some)
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag="type", rename_all="camelCase", deny_unknown_fields)]
+pub enum ViewNode {
+    Table { id:String, label:String, columns:Vec<ViewColumn>, rows:Vec<ViewRow> },
+    Progress { id:String, label:String, #[serde(deserialize_with="progress_value")] value:u8 },
+    Button { id:String, label:String, #[serde(rename="commandId")] command_id:String, enabled:bool },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ViewColumn { pub id:String, pub label:String }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ViewRow { pub id:String, pub cells:Vec<String> }
+fn progress_value<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<u8,D::Error>{
+    let value=f64::deserialize(d)?;
+    if !value.is_finite()||value.fract()!=0.0||!(0.0..=100.0).contains(&value){
+        return Err(serde::de::Error::custom("Expected integer progress from zero to one hundred."));
+    }
+    Ok(value as u8)
+}
+fn route_allowed(location:&str,command:&str)->bool{
+    match location {
+        "repo.tab"=>matches!(command,"repo.changes"|"repo.history"|"repo.worktrees"),
+        "myWork.queue"=>matches!(command,"myWork.mine"|"myWork.mentioned"|"myWork.watched"|"myWork.issues"|"myWork.todos"),
+        _=>false,
+    }
+}
+fn validate_nodes(nodes:&[ViewNode],location:&str)->Result<()>{
+    if nodes.is_empty()||nodes.len()>16{return Err(invalid("Invalid structured view size."));}
+    let mut ids=HashSet::new();
+    for node in nodes {
+        let (id,label)=match node {
+            ViewNode::Table{id,label,columns,rows}=>{
+                if columns.is_empty()||columns.len()>8||rows.len()>64 {
+                    return Err(invalid("Invalid structured table size."));
+                }
+                let mut columns_seen=HashSet::new();
+                let mut rows_seen=HashSet::new();
+                if columns.iter().any(|c|!segment(&c.id)||!columns_seen.insert(&c.id)||!text(&c.label,120,false))
+                    ||rows.iter().any(|r|!segment(&r.id)||!rows_seen.insert(&r.id)||r.cells.len()!=columns.len()||
+                      r.cells.iter().any(|cell|!text(cell,512,false))) {
+                    return Err(invalid("Invalid structured table cell or identity."));
+                }
+                (id,label)
+            }
+            ViewNode::Progress{id,label,..}=>(id,label),
+            ViewNode::Button{id,label,command_id,..}=>{
+                if !route_allowed(location,command_id){return Err(invalid("Unsupported structured view action."));}
+                (id,label)
+            }
+        };
+        if !segment(id)||!ids.insert(id)||!text(label,120,false){return Err(invalid("Invalid structured view node."));}
+    }
+    Ok(())
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -267,15 +328,20 @@ pub fn parse(input: &str) -> Result<Manifest> {
     for v in &c.views {
         if !segment(&v.id) || !ids.insert(("view",v.id.as_str()))
             || !text(&v.title,120,false) || !description(v.description.as_deref())
-            || !matches!(v.location.as_str(),"repo.tab"|"myWork.queue") || v.kind!="dashboard"
-            || v.sections.is_empty() || v.sections.len()>8 {
-            return Err(invalid("Invalid or unsupported declarative dashboard."));
+            || !matches!(v.location.as_str(),"repo.tab"|"myWork.queue") {
+            return Err(invalid("Invalid or unsupported declarative view."));
         }
-        for section in &v.sections {
-            if !text(&section.title,120,false) || section.items.is_empty() || section.items.len()>16
-                || section.items.iter().any(|item| !text(&item.label,120,false) || !text(&item.value,512,false)) {
-                return Err(invalid("Invalid dashboard text or size."));
+        match (v.kind.as_str(),&v.sections,&v.nodes) {
+            ("dashboard",Some(sections),None) if !sections.is_empty()&&sections.len()<=8=>{
+                for section in sections {
+                    if !text(&section.title,120,false)||section.items.is_empty()||section.items.len()>16
+                       ||section.items.iter().any(|item|!text(&item.label,120,false)||!text(&item.value,512,false)){
+                        return Err(invalid("Invalid dashboard text or size."));
+                    }
+                }
             }
+            ("structured",None,Some(nodes))=>validate_nodes(nodes,&v.location)?,
+            _=>return Err(invalid("Invalid or unsupported declarative view fields.")),
         }
     }
     if c.review_profiles.is_empty() && c.views.is_empty() {
@@ -352,6 +418,44 @@ pub(super) mod tests {
         assert!(parse(&duplicate.to_string()).is_err());
         let mut descriptor=descriptor_manifest();descriptor["contributes"]["views"]=json!([work]);
         assert!(parse(&descriptor.to_string()).is_err());
+    }
+    #[test] fn structured_view_nodes_and_routes_are_exact_and_bounded() {
+        let source=include_str!("../../../examples/plugins/structured-dashboard/manifest.json");
+        let m:Value=serde_json::from_str(source).unwrap();
+        let parsed=parse(source).unwrap();
+        assert!(parsed.permissions.is_empty()&&parsed.activation_events.is_empty());
+        assert_eq!(parsed.contributes.views.len(),2);
+        assert_eq!(parsed.contributes.views[0].nodes.as_ref().unwrap().len(),4);
+        assert!(parsed.contributes.views[0].sections.is_none());
+        assert!(parse(&valid_manifest().to_string()).is_ok());
+        let original=serde_json::to_value(&parse(&valid_manifest().to_string()).unwrap()).unwrap();
+        assert!(original["contributes"]["views"][0].get("nodes").is_none());
+        for (path,value) in [
+            ("/contributes/views/0/nodes/0/type",json!("html")),
+            ("/contributes/views/0/nodes/0/rows/0/cells",json!(["wrong"])),
+            ("/contributes/views/0/nodes/0/rows/0/cells/0",json!("é".repeat(257))),
+            ("/contributes/views/0/nodes/1/value",json!(101)),
+            ("/contributes/views/0/nodes/1/value",json!(0.5)),
+            ("/contributes/views/0/nodes/1/value",json!("50")),
+            ("/contributes/views/0/nodes/2/enabled",json!("true")),
+            ("/contributes/views/0/nodes/2/commandId",json!("myWork.mine")),
+            ("/contributes/views/0/nodes/2/commandId",json!("https://example.invalid")),
+            ("/contributes/views/1/nodes/1/commandId",json!("repo.history"))]{
+            let mut bad=m.clone();*bad.pointer_mut(path).unwrap()=value;
+            assert!(parse(&bad.to_string()).is_err(),"{path}");
+        }
+        let mut bad=m.clone();bad["contributes"]["views"][0]["nodes"][2]["handler"]=json!("execute");
+        assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["views"][0]["sections"]=Value::Null;
+        assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["views"][0]["sections"]=json!([]);
+        assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["views"][0]["nodes"][1]["id"]=json!("steps");
+        assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();let row=bad["contributes"]["views"][0]["nodes"][0]["rows"][0].clone();
+        bad["contributes"]["views"][0]["nodes"][0]["rows"].as_array_mut().unwrap().push(row);
+        assert!(parse(&bad.to_string()).is_err());
+        assert!(compatible(&parsed,"0.14.0").is_ok());
     }
     #[test] fn manifest_v1_support_and_bounds() {
         let v=valid_manifest(); let m=parse(&v.to_string()).unwrap();

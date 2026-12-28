@@ -1598,6 +1598,19 @@ export function MyWorkScreen({
               surface="myWork"
               dashboards={extensions.workDashboards}
               verifying={workDashboardVerifying}
+              actionContext={
+                active
+                  ? {
+                      kind: "myWork",
+                      queue: category,
+                      navigate: (queue) => {
+                        setWorkDashboardOpen(false);
+                        setCategory(queue);
+                        requestAnimationFrame(() => filterRef.current?.focus());
+                      },
+                    }
+                  : undefined
+              }
             />
           </div>
         )}

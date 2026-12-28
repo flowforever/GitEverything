@@ -19,6 +19,10 @@ ring = "=0.17.14"
 # Match Wasmtime's exact tagged wasm-tools dependency line. WAT is for
 # compiled synthetic fixtures only, not accepted by the worker protocol.
 wat = "=1.264.0"
+# Existing exact wasm-tools lock packages, fixture-only Component encoding.
+wit-component = "=0.264.0"
+wit-parser = "=0.264.0"
+wasmparser = "=0.264.0"
 
 [profile.dev]
 debug = 0

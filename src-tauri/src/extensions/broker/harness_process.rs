@@ -303,8 +303,49 @@ mod tests{
             for name in ["SYSTEMROOT","WINDIR"]{
                 if let Some(value)=std::env::var_os(name).filter(|v|std::path::Path::new(v).is_absolute()){cmd.env(name,value);}
             }
+            Self::spawn_fixed(cmd,root,true)
+        }
+        #[cfg(target_os="linux")]
+        fn spawn_python()->Result<Self>{
+            use std::os::unix::fs::{MetadataExt,OpenOptionsExt,PermissionsExt};
+            // Only the Linux opt-in synthetic test may launch this fixed,
+            // root-owned hosted interpreter. No PATH/user executable lookup.
+            let executable=fs::canonicalize("/usr/bin/python3").map_err(|_|Error::Io)?;
+            let metadata=fs::metadata(&executable).map_err(|_|Error::Io)?;
+            if executable.parent()!=Some(std::path::Path::new("/usr/bin"))||
+                !metadata.is_file()||metadata.uid()!=0||metadata.permissions().mode()&0o022!=0{
+                return Err(Error::Denied);
+            }
+            let root=tempfile::Builder::new().prefix("ge-python-native-fixture-")
+                .permissions(fs::Permissions::from_mode(0o700)).tempdir_in("/tmp").map_err(|_|Error::Io)?;
+            if fs::symlink_metadata(root.path()).map_err(|_|Error::Io)?.permissions().mode()&0o777!=0o700{
+                return Err(Error::Denied);
+            }
+            // Exact reviewed fixture bytes from this test binary's source
+            // checkout; runtime cannot replace them through env or a path.
+            let script=root.path().join("python-native-reference.py");
+            let mut file=fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
+                .open(&script).map_err(|_|Error::Io)?;
+            let file_metadata=file.metadata().map_err(|_|Error::Io)?;
+            if file_metadata.permissions().mode()&0o777!=0o600||file_metadata.nlink()!=1{
+                return Err(Error::Denied);
+            }
+            file.write_all(include_bytes!("../../../../packages/plugin-sdk/python-native-reference.py")).map_err(|_|Error::Io)?;
+            drop(file);
+            let mut cmd=Command::new(executable);
+            cmd.args(["-I","-B"]).arg(&script).arg("--synthetic-native-fixture")
+                .current_dir(root.path()).env_clear().stdin(Stdio::piped())
+                .stdout(Stdio::piped()).stderr(Stdio::null());
+            Self::spawn_fixed(cmd,root,false)
+        }
+        fn spawn_fixed(mut cmd:Command,root:tempfile::TempDir,response_stderr:bool)->Result<Self>{
             let mut child=cmd.spawn().map_err(|_|Error::Io)?;
-            let (Some(mut stdin),Some(mut stderr))=(child.stdin.take(),child.stderr.take())else{
+            let output:Option<Box<dyn Read+Send>>=if response_stderr{
+                child.stderr.take().map(|pipe|Box::new(pipe) as Box<dyn Read+Send>)
+            }else{
+                child.stdout.take().map(|pipe|Box::new(pipe) as Box<dyn Read+Send>)
+            };
+            let (Some(mut stdin),Some(mut output))=(child.stdin.take(),output)else{
                 let _=child.kill();let _=child.wait();return Err(Error::Io);
             };
             let (input,commands)=mpsc::sync_channel::<WriteJob>(1);
@@ -320,7 +361,7 @@ mod tests{
             let (tx,frames)=mpsc::sync_channel(MAX_FIXTURE_FRAMES+1);
             let reader=match thread::Builder::new().name("synthetic-harness-output".into()).spawn(move||{
                 for _ in 0..MAX_FIXTURE_FRAMES{
-                    let frame=read_frame::<Response>(&mut stderr);
+                    let frame=read_frame::<Response>(&mut output);
                     let stop=!matches!(&frame,Ok(Some(_)));
                     if tx.send(frame).is_err()||stop{return;}
                 }
@@ -444,6 +485,82 @@ mod tests{
         assert_eq!(process.recv(),Err(Error::Timeout));assert!(process.reaped);
         assert!(process.child.try_wait().unwrap().is_some());assert_eq!(host.phase,Phase::Working);
         // Process timeout is not a provider terminal or successful cancellation.
+    }
+    #[cfg(target_os="linux")]
+    fn attached_python()->(FixtureProcess,HostSession){
+        let mut process=FixtureProcess::spawn_python().unwrap();
+        let mut host=HostSession::new(binding(ProviderFamily::Python)).unwrap();
+        process.send(&host.attach()).unwrap();
+        let hello=process.receive().unwrap();
+        assert!(matches!(&hello,Response::Hello{version:VERSION,capabilities,..} if capabilities.as_slice()==FIXTURE_CAPABILITIES.as_slice()));
+        host.accept(hello).unwrap();
+        assert_eq!(host.phase,Phase::Idle);
+        assert_ne!(process.child.id(),std::process::id());
+        (process,host)
+    }
+    #[cfg(target_os="linux")]
+    #[test]
+    #[ignore="explicit hosted Linux fixed Python fixture; not provider approval"]
+    fn real_python_native_fixture_cancel_terminal_and_same_session_followup(){
+        assert!(!external_harness_available());
+        let (mut process,mut host)=attached_python();
+        let first=run_id();begin(&mut process,&mut host,&first);
+        process.send(&Request::Cancel{binding:host.binding.clone(),run_id:run_id(),request_id:run_id()}).unwrap();
+        let denied=process.receive().unwrap();
+        assert!(matches!(&denied,Response::Rejected{..}));host.accept(denied).unwrap();
+        let cancel=host.cancel(&first).unwrap();process.send(&cancel).unwrap();
+        let receipt=process.receive().unwrap();assert!(matches!(&receipt,Response::CancelReceived{..}));
+        host.accept(receipt.clone()).unwrap();assert!(host.cancel_ack);assert_eq!(host.phase,Phase::Working);
+        assert_eq!(host.accept(receipt),Err(Error::WrongPhase));assert_eq!(host.sequence,2);
+        let old=process.receive().unwrap();assert!(matches!(&old,Response::Terminal{outcome:Outcome::Cancelled,..}));
+        host.accept(old.clone()).unwrap();assert_eq!(host.phase,Phase::Terminal(Outcome::Cancelled));
+        let second=run_id();begin(&mut process,&mut host,&second);
+        assert_eq!(host.accept(old),Err(Error::WrongScope));assert_eq!(host.phase,Phase::Working);assert_eq!(host.sequence,2);
+        process.send(&Request::CompleteFixture{binding:host.binding.clone(),run_id:second}).unwrap();
+        host.accept(process.receive().unwrap()).unwrap();assert_eq!(host.phase,Phase::Terminal(Outcome::Completed));
+        assert!(host.begin(&first,"duplicate run").is_err());
+        for cap in [Unsupported::DiscoverExternalSessions,Unsupported::OpenOriginalSession,Unsupported::ReconnectTransport,
+            Unsupported::SteerActiveRun,Unsupported::QueueFollowUp,Unsupported::Review,Unsupported::Skills,Unsupported::EditActivity,
+            Unsupported::Usage,Unsupported::SubAgentUsage,Unsupported::HostCommand]{
+            process.send(&host.probe(cap).unwrap()).unwrap();
+            let actual=process.receive().unwrap();assert!(matches!(&actual,Response::Unsupported{capability,..} if *capability==cap));
+            host.accept(actual).unwrap();
+        }
+        shutdown(process,&mut host);
+    }
+    #[cfg(target_os="linux")]
+    #[test]
+    #[ignore="explicit hosted Linux fixed Python fixture; not provider approval"]
+    fn real_python_native_fixture_delayed_old_terminal_cannot_settle_new_scope(){
+        let (mut left,mut old)=attached_python();
+        let run=run_id();begin(&mut left,&mut old,&run);
+        left.send(&old.cancel(&run).unwrap()).unwrap();
+        old.accept(left.receive().unwrap()).unwrap();assert!(old.cancel_ack);assert_eq!(old.phase,Phase::Working);
+        let (mut right,mut new)=attached_python();
+        assert_ne!(left.child.id(),right.child.id());assert_ne!(old.binding.generation,new.binding.generation);
+        assert_ne!(old.binding.session_id,new.binding.session_id);
+        begin(&mut right,&mut new,&run);
+        // Exact old-child terminal received only after the new child is live.
+        let late=left.receive().unwrap();assert!(matches!(&late,Response::Terminal{outcome:Outcome::Cancelled,..}));
+        assert_eq!(new.accept(late.clone()),Err(Error::WrongScope));assert_eq!(new.phase,Phase::Working);
+        assert_eq!(new.sequence,2);assert!(!new.cancel_ack);
+        old.accept(late).unwrap();assert_eq!(old.phase,Phase::Terminal(Outcome::Cancelled));
+        right.send(&Request::Cancel{binding:old.binding.clone(),run_id:run.clone(),request_id:run_id()}).unwrap();
+        let denied=right.receive().unwrap();assert!(matches!(&denied,Response::Rejected{..}));new.accept(denied).unwrap();
+        right.send(&Request::CompleteFixture{binding:new.binding.clone(),run_id:run}).unwrap();
+        new.accept(right.receive().unwrap()).unwrap();assert_eq!(new.phase,Phase::Terminal(Outcome::Completed));
+        shutdown(left,&mut old);shutdown(right,&mut new);
+    }
+    #[cfg(target_os="linux")]
+    #[test]
+    #[ignore="explicit hosted Linux fixed Python fixture; not provider approval"]
+    fn real_python_native_fixture_stall_kills_reaps_without_terminal(){
+        let (mut process,mut host)=attached_python();let run=run_id();begin(&mut process,&mut host,&run);
+        process.send(&Request::StallFixture{binding:host.binding.clone()}).unwrap();
+        process.deadline=Instant::now()+Duration::from_millis(250);
+        assert_eq!(process.recv(),Err(Error::Timeout));assert!(process.reaped);
+        assert!(process.child.try_wait().unwrap().is_some());
+        assert_eq!(host.phase,Phase::Working);assert_eq!(host.sequence,2);assert!(!host.cancel_ack);
     }
     #[test]
     fn harness_frame_exact_interoperability_and_run_data_budgets(){

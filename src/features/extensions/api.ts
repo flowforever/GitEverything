@@ -4,6 +4,7 @@ import {
   type HarnessCapability,
 } from "@/lib/extensions/agent-harness-contract";
 import { invoke } from "@/lib/tauri/invoke";
+import type { ExtensionView } from "../../../packages/plugin-api/index.mjs";
 
 export interface ExtensionPermission {
   capability: string;
@@ -17,14 +18,12 @@ export interface ExtensionReviewProfile {
   description?: string;
 }
 
-export interface ExtensionView {
-  id: string;
-  title: string;
-  location: "repo.tab" | "myWork.queue";
-  kind: "dashboard";
-  description?: string;
-  sections: { title: string; items: { label: string; value: string }[] }[];
-}
+export type {
+  ExtensionView,
+  StructuredView,
+  ViewNode,
+  ViewRoute,
+} from "../../../packages/plugin-api/index.mjs";
 
 export interface AgentAdapterDescriptor {
   id: string;

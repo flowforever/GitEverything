@@ -1,0 +1,158 @@
+import type { StructuredView, ViewNode, ViewRoute } from "./api";
+
+export type RepoViewRoute = "repo.changes" | "repo.history" | "repo.worktrees";
+export type WorkViewRoute = Exclude<ViewRoute, RepoViewRoute>;
+export function repoRoute(route: unknown): route is RepoViewRoute {
+  return (
+    route === "repo.changes" ||
+    route === "repo.history" ||
+    route === "repo.worktrees"
+  );
+}
+export function workRoute(route: unknown): route is WorkViewRoute {
+  return (
+    route === "myWork.mine" ||
+    route === "myWork.mentioned" ||
+    route === "myWork.watched" ||
+    route === "myWork.issues" ||
+    route === "myWork.todos"
+  );
+}
+function text(value: unknown, max: number): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    Array.from(value).every((ch) => {
+      const code = ch.codePointAt(0)!;
+      return !(
+        code <= 31 ||
+        (code >= 127 && code <= 159) ||
+        (code >= 0x202a && code <= 0x202e) ||
+        (code >= 0x2066 && code <= 0x2069) ||
+        (code >= 0xd800 && code <= 0xdfff)
+      );
+    }) &&
+    new TextEncoder().encode(value).length <= max
+  );
+}
+function id(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() === value &&
+    /^[a-z0-9][a-z0-9-]{0,62}$/.test(value) &&
+    !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(value)
+  );
+}
+type RecordValue = Record<string, unknown>;
+function shape(
+  value: unknown,
+  required: string[],
+  optional: string[] = [],
+): value is RecordValue {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      required.every((k) => Object.hasOwn(value, k)) &&
+      Object.keys(value).every(
+        (k) => required.includes(k) || optional.includes(k),
+      ),
+  );
+}
+function unique(
+  items: unknown[],
+  check: (value: unknown) => value is { id: string },
+) {
+  return (
+    items.every(check) &&
+    new Set((items as { id: string }[]).map((item) => item.id)).size ===
+      items.length
+  );
+}
+const nodeId = (v: unknown): v is { id: string } =>
+  Boolean(v && typeof v === "object" && "id" in v && id(v.id));
+
+/** Native is the install authority; the actual renderer repeats the limited
+ * structural checks before mounting any structured declaration. No callbacks,
+ * arbitrary URLs, host data reads, HTML or component names beyond this set. */
+export function validStructuredView(value: unknown): value is StructuredView {
+  if (
+    !shape(
+      value,
+      ["id", "title", "location", "kind", "nodes"],
+      ["description"],
+    ) ||
+    !id(value.id) ||
+    !text(value.title, 120) ||
+    value.kind !== "structured" ||
+    (value.location !== "repo.tab" && value.location !== "myWork.queue") ||
+    (Object.hasOwn(value, "description") &&
+      value.description !== "" &&
+      !text(value.description, 512)) ||
+    !Array.isArray(value.nodes) ||
+    value.nodes.length < 1 ||
+    value.nodes.length > 16 ||
+    !unique(value.nodes, nodeId)
+  )
+    return false;
+  return value.nodes.every((node) => {
+    if (
+      !shape(
+        node,
+        ["id", "type", "label"],
+        ["columns", "rows", "value", "commandId", "enabled"],
+      ) ||
+      !text(node.label, 120)
+    )
+      return false;
+    switch (node.type) {
+      case "progress":
+        return (
+          shape(node, ["id", "type", "label", "value"]) &&
+          typeof node.value === "number" &&
+          Number.isInteger(node.value) &&
+          node.value >= 0 &&
+          node.value <= 100
+        );
+      case "button":
+        return (
+          shape(node, ["id", "type", "label", "commandId", "enabled"]) &&
+          typeof node.enabled === "boolean" &&
+          (value.location === "repo.tab"
+            ? repoRoute(node.commandId)
+            : workRoute(node.commandId))
+        );
+      case "table": {
+        if (!shape(node, ["id", "type", "label", "columns", "rows"]))
+          return false;
+        const columns = node.columns,
+          rows = node.rows;
+        if (
+          !Array.isArray(columns) ||
+          columns.length < 1 ||
+          columns.length > 8 ||
+          !unique(columns, nodeId) ||
+          !Array.isArray(rows) ||
+          rows.length > 64 ||
+          !unique(rows, nodeId)
+        )
+          return false;
+        return (
+          columns.every(
+            (c) => shape(c, ["id", "label"]) && text(c.label, 120),
+          ) &&
+          rows.every(
+            (r) =>
+              shape(r, ["id", "cells"]) &&
+              Array.isArray(r.cells) &&
+              r.cells.length === columns.length &&
+              r.cells.every((cell) => text(cell, 512)),
+          )
+        );
+      }
+      default:
+        return false;
+    }
+  });
+}
+export type ViewButton = Extract<ViewNode, { type: "button" }>;

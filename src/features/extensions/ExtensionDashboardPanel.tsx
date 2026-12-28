@@ -5,6 +5,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
 import { contributionKey, type RegisteredDashboard } from "./registry";
+import {
+  type StructuredHostContext,
+  StructuredViewHost,
+} from "./StructuredViewHost";
 
 /** Host-owned rendering of only supported plain-text dashboard declarations.
  * Plugin data cannot create a component, action, URL, or executable context. */
@@ -13,11 +17,13 @@ export function ExtensionDashboardPanel({
   verifying,
   selection,
   surface = "repo",
+  actionContext,
 }: {
   dashboards: readonly RegisteredDashboard[];
   verifying: boolean;
   selection?: { key: string | null; onSelect: (key: string) => void };
   surface?: "repo" | "myWork";
+  actionContext?: StructuredHostContext;
 }) {
   const t = useT();
   const heading =
@@ -129,33 +135,37 @@ export function ExtensionDashboardPanel({
             </p>
           )}
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          {active.view.sections.map((section, index) => (
-            <section
-              key={`${section.title}:${index}`}
-              className="min-w-0 space-y-2 rounded-lg border bg-background/50 p-3"
-            >
-              <h4 className="break-words text-xs font-semibold">
-                {section.title}
-              </h4>
-              <dl className="divide-y">
-                {section.items.map((item, itemIndex) => (
-                  <div
-                    key={`${item.label}:${itemIndex}`}
-                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 py-2 text-sm"
-                  >
-                    <dt className="break-words text-muted-foreground">
-                      {item.label}
-                    </dt>
-                    <dd className="break-words text-right font-medium">
-                      {item.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
+        {active.view.kind === "structured" ? (
+          <StructuredViewHost entry={active} context={actionContext} />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {active.view.sections.map((section, index) => (
+              <section
+                key={`${section.title}:${index}`}
+                className="min-w-0 space-y-2 rounded-lg border bg-background/50 p-3"
+              >
+                <h4 className="break-words text-xs font-semibold">
+                  {section.title}
+                </h4>
+                <dl className="divide-y">
+                  {section.items.map((item, itemIndex) => (
+                    <div
+                      key={`${item.label}:${itemIndex}`}
+                      className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 py-2 text-sm"
+                    >
+                      <dt className="break-words text-muted-foreground">
+                        {item.label}
+                      </dt>
+                      <dd className="break-words text-right font-medium">
+                        {item.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        )}
       </article>
     </section>
   );

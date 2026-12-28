@@ -41,6 +41,7 @@ import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { settingsKeys } from "@/lib/settings/queries";
 import { useUiStore } from "@/lib/stores/ui";
 import { stubCanvas } from "./canvas-stub";
+import { structuredPlugin } from "./structured-view-fixture";
 
 vi.mock("@/lib/git/api", async (original) => ({
   ...(await original<typeof import("@/lib/git/api")>()),
@@ -514,12 +515,16 @@ function PaletteRepository({
     </>
   );
 }
-function renderPalette(onClose?: () => void, detailOnly = false) {
+function renderPalette(
+  onClose?: () => void,
+  detailOnly = false,
+  plugins = palettePlugins,
+) {
   const client = fresh();
   client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
   vi.mocked(listExtensions).mockResolvedValue({
     developerMode: true,
-    plugins: palettePlugins,
+    plugins,
   });
   const view = render(
     <QueryClientProvider client={client}>
@@ -690,4 +695,120 @@ it("keeps dashboard selection scoped to a mounted checkout without reviving the 
   act(() => useUiStore.setState({ repoPath: REPO, repoName: "example" }));
   await screen.findByText("Alpha declaration");
   expect(screen.queryByText("Beta declaration")).toBeNull();
+});
+
+async function openStructuredRepo() {
+  const plugin = structuredPlugin();
+  const result = renderPalette(undefined, false, [plugin]);
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Command palette" }),
+  );
+  fireEvent.change(dialog.getByRole("textbox", { name: "Search commands" }), {
+    target: { value: "Fixture structured view" },
+  });
+  fireEvent.click(
+    await dialog.findByRole("button", {
+      name: /Fixture structured view.*fixture.structured/,
+    }),
+  );
+  await screen.findByRole("article", { name: "Fixture structured view" });
+  return { ...result, plugin };
+}
+it("opens the real structured Repo view, searches/sorts local cells and uses a fresh exact explicit host navigation", async () => {
+  const { container } = await openStructuredRepo();
+  const table = screen.getByRole("table", { name: "Fixture records" });
+  expect(
+    screen.getByRole("progressbar", { name: "Fixture progress" }),
+  ).toHaveValue(45);
+  expect(within(table).getByText("<img src=x onerror=alert(1)>")).toBeVisible();
+  expect(container.querySelector("img[src=x]")).toBeNull();
+  expect(
+    screen.getByText("Host destination: Repository History"),
+  ).toBeVisible();
+  const before = vi.mocked(listExtensions).mock.calls.length;
+  fireEvent.click(within(table).getByRole("button", { name: "Name" }));
+  expect(
+    within(table).getByRole("columnheader", { name: "Name" }),
+  ).toHaveAttribute("aria-sort", "ascending");
+  expect(within(table).getAllByRole("row")[1]).toHaveTextContent(
+    "<img src=x onerror=alert(1)>",
+  );
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Search table: Fixture records" }),
+    { target: { value: "Pending" } },
+  );
+  expect(within(table).getByText("Alpha")).toBeVisible();
+  expect(within(table).queryByText("Zeta")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Disabled fixture action" }),
+  ).toBeDisabled();
+  expect(vi.mocked(listExtensions).mock.calls.length).toBe(before);
+  fireEvent.click(screen.getByRole("button", { name: "Open fixture History" }));
+  await waitFor(() => expect(useUiStore.getState().repoTab).toBe("history"));
+  expect(vi.mocked(listExtensions).mock.calls.length).toBe(before + 1);
+});
+it("rejects a structured action after native fresh same-package origin replacement or read failure without navigating", async () => {
+  const { plugin } = await openStructuredRepo();
+  const remote: ExtensionSummary = {
+    ...plugin,
+    source: "github-directory",
+    lockDigest: "b".repeat(64),
+    sourceLock: {
+      schemaVersion: 1,
+      kind: "github-directory",
+      canonicalURL: `https://github.com/fixture/tools/tree/${"c".repeat(40)}`,
+      signatureState: "unverified",
+      pluginId: plugin.id,
+      publisher: plugin.publisher,
+      pluginVersion: plugin.version,
+      pluginApiVersion: "1.0.0",
+      packageDigest: plugin.digest,
+      integrity: plugin.digest,
+      integrityAlgorithm: "sha256-package",
+      resolvedCommit: "c".repeat(40),
+    },
+  };
+  vi.mocked(listExtensions).mockResolvedValueOnce({
+    developerMode: true,
+    plugins: [remote],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Open fixture History" }));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().repoTab).toBe("extensions");
+  vi.mocked(listExtensions).mockRejectedValueOnce(
+    new Error("fixture read failure"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open fixture History" }));
+  await screen.findByText(
+    "Extension action is no longer available. Refresh and try again.",
+  );
+  expect(useUiStore.getState().repoTab).toBe("extensions");
+});
+it("denies an in-flight structured Repo route after actual checkout changes", async () => {
+  const { plugin } = await openStructuredRepo();
+  let resolve!: (value: {
+    developerMode: boolean;
+    plugins: ExtensionSummary[];
+  }) => void;
+  vi.mocked(listExtensions).mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open fixture History" }));
+  expect(
+    screen.getByRole("button", { name: "Open fixture History" }),
+  ).toBeDisabled();
+  act(() =>
+    useUiStore.setState({
+      repoPath: "/repos/replacement",
+      repoName: "replacement",
+      repoTab: "changes",
+    }),
+  );
+  await act(async () => resolve({ developerMode: true, plugins: [plugin] }));
+  expect(useUiStore.getState().repoPath).toBe("/repos/replacement");
+  expect(useUiStore.getState().repoTab).toBe("changes");
 });

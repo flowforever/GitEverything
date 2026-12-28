@@ -48,6 +48,20 @@ export const zhCN = {
   "Allow network and preview": "允许联网并预览",
   "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.":
     "仅删除已安装快照，原始来源与现有 GitEverything 设置不受影响。",
+  "Host destination": "宿主目标",
+  "To-dos": "待办",
+  "My merge requests": "我的合并请求",
+  "Repository Worktrees": "仓库 Worktree",
+  "Repository History": "仓库历史",
+  "Repository Changes": "仓库改动",
+  "Structured view": "结构化视图",
+  "Search table": "搜索表格",
+  "No matching rows.": "没有匹配的行。",
+  "Unsupported extension view.": "不支持的扩展视图。",
+  "Package-provided data. Search and sort locally; buttons can only open permitted host views.":
+    "数据由插件包提供。搜索和排序仅在本地进行；按钮只能打开允许的宿主视图。",
+  "Extension action is no longer available. Refresh and try again.":
+    "扩展操作已不可用。请刷新后重试。",
   "My Work dashboard": "我的工作仪表板",
   "My Work extension dashboards": "我的工作扩展仪表板",
   "No enabled My Work dashboards.": "没有已启用的我的工作仪表板。",

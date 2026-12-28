@@ -20,7 +20,7 @@ async function fixture(fn){
   try {await fn(root);} finally{await rm(root,{recursive:true,force:true});}
 }
 test("all committed declarative example directories pass the actual CLI",()=>{
-  for(const name of ["review-skill-pack","repo-dashboard","mywork-dashboard"]){
+  for(const name of ["review-skill-pack","repo-dashboard","mywork-dashboard","structured-dashboard"]){
     const path=fileURLToPath(new URL("../../examples/plugins/"+name,import.meta.url));
     const result=run("validate",path,"--app-version",appVersion);
     assert.equal(result.status,0,result.stderr);
@@ -159,4 +159,34 @@ test("My Work dashboard template and exact contribution slot stay inert",()=>fix
   assert.equal(check(requested).ok,true);assert.equal(check(requested).enableEligible,false);
   const descriptor=JSON.parse(await readFile(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url),"utf8"));
   descriptor.contributes.views=manifest.contributes.views;assert.equal(check(descriptor).ok,false);
+}));
+
+test("structured view template validates exact host nodes, bounds, surface routes and refuses executable/ambiguous input",()=>fixture(async root=>{
+  const dir=join(root,"structured");const result=run("init","example.structured","--template","structured-dashboard","--directory",dir);
+  assert.equal(result.status,0,result.stderr);
+  const manifest=JSON.parse(await readFile(join(dir,"manifest.json"),"utf8"));
+  assert.equal(check(manifest).enableEligible,true);assert.deepEqual(manifest.permissions,[]);
+  assert.equal(run("validate",dir,"--app-version","0.14.0").status,0);
+  for(const mutate of [
+    m=>m.contributes.views[0].sections=[],
+    m=>m.contributes.views[0].nodes=null,
+    m=>m.contributes.views[0].nodes=[],
+    m=>m.contributes.views[0].nodes.push(...Array.from({length:17},(_,i)=>({type:"progress",id:"p"+i,label:"Progress",value:1}))),
+    m=>m.contributes.views[0].nodes[0].type="html",
+    m=>m.contributes.views[0].nodes[0].rows[0].cells=["wrong"],
+    m=>m.contributes.views[0].nodes[0].rows.push(m.contributes.views[0].nodes[0].rows[0]),
+    m=>m.contributes.views[0].nodes[0].columns.push(m.contributes.views[0].nodes[0].columns[0]),
+    m=>m.contributes.views[0].nodes[0].rows[0].cells[0]="é".repeat(257),
+    m=>m.contributes.views[0].nodes[0].rows[0].cells[0]="x\u0000",
+    m=>m.contributes.views[0].nodes[1].id=m.contributes.views[0].nodes[0].id,
+    m=>m.contributes.views[0].nodes[1].value=101,
+    m=>m.contributes.views[0].nodes[1].value=0.5,
+    m=>m.contributes.views[0].nodes[1].value="50",
+    m=>m.contributes.views[0].nodes[2].enabled="true",
+    m=>m.contributes.views[0].nodes[2].commandId="https://example.invalid",
+    m=>m.contributes.views[0].nodes[2].commandId="myWork.mine",
+    m=>m.contributes.views[0].nodes[2].handler="execute",
+    m=>m.contributes.views[1].nodes[1].commandId="repo.history",
+  ]){const bad=structuredClone(manifest);mutate(bad);assert.equal(check(bad).ok,false,JSON.stringify(bad).slice(0,200));}
+  const requested=structuredClone(manifest);requested.permissions=[{capability:"command.register",scope:"activeRepo"}];assert.equal(check(requested).enableEligible,false);
 }));
