@@ -1,0 +1,35 @@
+# INACTIVE PROPOSAL outside .github/workflows. Only copy the exact bytes to
+# .github/workflows/plugin-worker-static-closure.yml after independent review
+# and authorization on the exact dedicated branch. No App build/publication.
+name: Standalone unsigned static Worker closure
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-static-worker:
+    if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/plugin-worker-static-closure' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact recipe guard and offline negative tests
+        run: python -B plugin-host/ci/standalone_static_worker.test.py
+      - name: Install Ubuntu archive musl tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y musl-tools
+      - name: Reproduce strict static worker twice without launching
+        run: python -B plugin-host/ci/standalone_static_worker.py --run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-static-worker-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ge-static-worker-evidence
+          if-no-files-found: error
+          retention-days: 14
