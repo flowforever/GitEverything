@@ -13,6 +13,11 @@ $binary=Join-Path $install 'gitdesktop-flowforever.exe'
 $uninstaller=Join-Path $install 'uninstall.exe'
 $repo=Join-Path $root 'FixtureRepo'
 $rollback=Join-Path $root 'rollback-old'
+$pair=python (Join-Path $PSScriptRoot 'e2e-packaged-pair.py') $inputDir windows
+if ($LASTEXITCODE -ne 0) { throw 'Verified package pair failed' }
+$env:GE_PACKAGE_PAIR=$pair
+$env:GE_PACKAGED_PAIR_ROOT=$inputDir
+$packagePair=$pair | ConvertFrom-Json
 $profileHelper=Join-Path $PSScriptRoot 'e2e-packaged-profile.py'
 $perfHelper=Join-Path $PSScriptRoot 'e2e-packaged-performance.py'
 $profile=Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'io.github.flowforever.gitdesktop'
@@ -74,8 +79,8 @@ try {
   python $profileHelper seed $root $profile $repo $out
   if ($LASTEXITCODE -ne 0) { throw 'Synthetic profile seed failed' }
   foreach ($phase in @('old','upgrade','rollback')) {
-    $version=if ($phase -eq 'upgrade') { '0.15.111' } else { '0.15.110' }
-    $label=if ($phase -eq 'rollback') { 'rollback-0.15.110' } else { $version }
+    $version=if ($phase -eq 'upgrade') { $packagePair.candidateVersion } else { $packagePair.oldVersion }
+    $label=if ($phase -eq 'rollback') { 'rollback-'+$packagePair.oldVersion } else { $version }
     $appBinary=$binary
     if ($phase -eq 'rollback') {
       $appBinary=Join-Path $rollback 'gitdesktop-flowforever.exe'
@@ -151,10 +156,13 @@ try {
   if (Test-Path -LiteralPath $binary) { throw 'Fixture executable remains after bounded uninstall wait' }
   if (@($verbs | Where-Object { Test-Path -LiteralPath $_ }).Count -ne 0) { throw 'Fixture native shell verb remains after bounded uninstall wait' }
   $checks += @{id='GE-NAT-001';name='actual NSIS native shell verb and exact open-folder target, removed on uninstall';result='passed'}
-  $report=@{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall, copied old binary rollback launch and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
+  $report=@{schemaVersion=1;platform='windows';layer=$packagePair.layer;sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;scope='Actual NSIS install/in-place upgrade/uninstall, copied old binary rollback launch and registry/real window; synthetic profile only, no physical Explorer menu or updater install proof';outcome='subchecks-passed';checks=$checks}
+  if ($packagePair.candidate) { $report.packagePair=$packagePair }
   $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
 } catch {
-  @{schemaVersion=1;platform='windows';layer='packaged';sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;outcome='failed';error=$_.Exception.Message;checks=$checks} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
+  $failure=@{schemaVersion=1;platform='windows';layer=$packagePair.layer;sourceSha=$env:GITHUB_SHA;githubRunId=$env:GITHUB_RUN_ID;outcome='failed';error=$_.Exception.Message;checks=$checks}
+  if ($packagePair.candidate) { $failure.packagePair=$packagePair }
+  $failure | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $out 'packaged-windows-evidence.json')
   Capture 'installed-failure.png'
   throw
 } finally {

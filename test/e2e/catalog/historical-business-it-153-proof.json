@@ -1,0 +1,257 @@
+{
+  "policy": "historical-business-it-scheduled-153-v1",
+  "sourceSha": "4ca15e66d6b4682a839b8c20665fc9afe94b2095",
+  "sourceTree": "87b7908485a2e555ad3f26f3f2f7e60232fff156",
+  "runId": 52180099630,
+  "runAttempt": 1,
+  "wholeWorkflowConclusion": "failure",
+  "baselineReadinessConclusion": "failure",
+  "canonicalAdmissionChanged": false,
+  "nativeCredit": false,
+  "signedCredit": false,
+  "rendererCredit": false,
+  "caseAdmitted": false,
+  "contractArtifact": {
+    "jobId": 161355236594,
+    "artifactId": 18003364027,
+    "size": 267116,
+    "sha256": "687c117f74ee459552b72bdbd95b2fffca491b7d9dae5bae70d2f46e706bba94"
+  },
+  "rendererArtifact": {
+    "jobId": 161355236474,
+    "artifactId": 18005050307,
+    "size": 15434916,
+    "sha256": "099f7ff9e9b5c1c0c88794cd550aaf6626a550815df2eef4cccfa92af7cd87f2"
+  },
+  "eligibleBusinessContractCandidates": [
+    {
+      "caseId": "GE-MY-004",
+      "platform": "linux",
+      "layer": "contract",
+      "classification": "business-contract-IT",
+      "candidateOnly": true,
+      "assertions": [
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens a new Repo tab for the exact issue without probing MR branches",
+          "fullName": "My Works issue routing opens a new Repo tab for the exact issue without probing MR branches",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "reuses an already-open matching Repo tab even when that checkout is absent from recents",
+          "fullName": "My Works issue routing reuses an already-open matching Repo tab even when that checkout is absent from recents",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "uses the explicit default when there are multiple verified clones",
+          "fullName": "My Works issue routing uses the explicit default when there are multiple verified clones",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "refuses the same repo name on a different host and uses browser fallback without cloning",
+          "fullName": "My Works issue routing refuses the same repo name on a different host and uses browser fallback without cloning",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "opens remote-only issues in the browser when no local checkout is known",
+          "fullName": "My Works issue routing opens remote-only issues in the browser when no local checkout is known",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/mywork-existing-checkout.test.tsx",
+          "title": "a late origin proof cannot replace a newer issue selection",
+          "fullName": "My Works issue routing a late origin proof cannot replace a newer issue selection",
+          "result": "passed",
+          "registeredHistoricalName": false
+        }
+      ]
+    },
+    {
+      "caseId": "GE-WT-002",
+      "platform": "linux",
+      "layer": "contract",
+      "classification": "business-contract-IT",
+      "candidateOnly": true,
+      "assertions": [
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "lists all unique local worktrees across repositories by HEAD commit, excluding main checkouts and internal sessions",
+          "fullName": "All worktrees panel lists all unique local worktrees across repositories by HEAD commit, excluding main checkouts and internal sessions",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "uses linked-only passive reads, filters by repository, branch and path, and sorts known HEAD times",
+          "fullName": "All Worktrees management uses linked-only passive reads, filters by repository, branch and path, and sorts known HEAD times",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "filters status across unloaded rows, protects current and locked checkouts, and previews dirty removal",
+          "fullName": "All Worktrees management filters status across unloaded rows, protects current and locked checkouts, and previews dirty removal",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens the exact selected checkout and refreshes the inventory",
+          "fullName": "All Worktrees management opens the exact selected checkout and refreshes the inventory",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "shows the empty state when only primary checkouts exist",
+          "fullName": "All worktrees panel shows the empty state when only primary checkouts exist",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "refreshes the worktree list without hiding its existing rows or counting main checkouts",
+          "fullName": "All worktrees panel refreshes the worktree list without hiding its existing rows or counting main checkouts",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "keeps timestamp ties stable and puts unknown commit times last without inventing dates",
+          "fullName": "All worktrees panel keeps timestamp ties stable and puts unknown commit times last without inventing dates",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens the exact worktree path via click",
+          "fullName": "All worktrees panel opens the exact worktree path via click",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "opens the exact worktree path via keyboard",
+          "fullName": "All worktrees panel opens the exact worktree path via keyboard",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/recent-worktrees-panel.test.tsx",
+          "title": "retains loaded rows when one repository fails and offers a retry",
+          "fullName": "All worktrees panel retains loaded rows when one repository fails and offers a retry",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "shows both statuses of a renamed file and untracked files, then explicitly forces removal",
+          "fullName": "Worktrees tab removal preview shows both statuses of a renamed file and untracked files, then explicitly forces removal",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "requires a new confirmation when a new path appears",
+          "fullName": "Worktrees tab removal preview requires a new confirmation when a new path appears",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "does not force a clean worktree",
+          "fullName": "Worktrees tab removal preview does not force a clean worktree",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "prevents removal if the status read fails",
+          "fullName": "Worktrees tab removal preview prevents removal if the status read fails",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/delete-worktree-preview.test.tsx",
+          "title": "keeps locked worktrees protected even with a known list",
+          "fullName": "Worktrees tab removal preview keeps locked worktrees protected even with a known list",
+          "result": "passed",
+          "registeredHistoricalName": true
+        }
+      ]
+    },
+    {
+      "caseId": "GE-DIF-003",
+      "platform": "linux",
+      "layer": "contract",
+      "classification": "business-contract-IT",
+      "candidateOnly": true,
+      "assertions": [
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "defaults All files to collapsed folders except the selected path; retains expansion across scope changes and filtering",
+          "fullName": "All files context actions defaults All files to collapsed folders except the selected path; retains expansion across scope changes and filtering",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "marks collapsed All Files ancestor folders with unique local changed-file counts",
+          "fullName": "marks collapsed All Files ancestor folders with unique local changed-file counts",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "shares compact icons, directory order, collapse/expand and reveal controls with MR files",
+          "fullName": "All files context actions shares compact icons, directory order, collapse/expand and reveal controls with MR files",
+          "result": "passed",
+          "registeredHistoricalName": true
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals an externally opened unchanged file without expanding unrelated folders",
+          "fullName": "All files context actions reveals an externally opened unchanged file without expanding unrelated folders",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "reveals only the selected unchanged commit file after the inventory arrives",
+          "fullName": "All files context actions reveals only the selected unchanged commit file after the inventory arrives",
+          "result": "passed",
+          "registeredHistoricalName": false
+        },
+        {
+          "path": "src/test/all-files-context-menus.test.tsx",
+          "title": "lists the exact commit and uses the shared tree and context menu",
+          "fullName": "All files context actions lists the exact commit and uses the shared tree and context menu",
+          "result": "passed",
+          "registeredHistoricalName": false
+        }
+      ]
+    }
+  ],
+  "rendererGapAudit": {
+    "namedSubchecks": 132,
+    "newWholeRendererCases": 0,
+    "candidateCredit": false,
+    "gaps": {
+      "GE-MY-004": "Renderer only exact on/off-first-page selection; browser fallback/no clone not exercised there.",
+      "GE-WT-002": "Renderer only scroll batch; real linked-only search/sort/open/clean/dirty removal and Cancel remain separate.",
+      "GE-DIF-003": "Renderer checks positive folder count, not exact recursive count, collapsed/filter state or only-target ancestor reveal.",
+      "GE-DIF-013": "Actual 13 pure gesture UTs are strong, but renderer only changed file identity, not exact adjacent/once after release; physical hardware remains separate.",
+      "GE-MY-005": "Renderer watches/reload/unwatch but merged/closed queue transition not exercised; named contract merged limit is not successful merged list admission.",
+      "GE-MR-006": "Contract association read-only resolver is covered, but actual remote Diff retention belongs to separate native/renderer proof."
+    }
+  }
+}

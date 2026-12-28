@@ -68,7 +68,7 @@ export function checkDownloadUrl(url) {
   );
   return u;
 }
-async function fetchAsset(release, asset, dest) {
+export async function fetchAsset(release, asset, dest) {
   let url = checkDownloadUrl(
     "https://github.com/flowforever/GitEverything/releases/download/" +
       release.tag +

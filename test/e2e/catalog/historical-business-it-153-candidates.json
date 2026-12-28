@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "scope": "historical-business-contract-IT-candidates-only",
+  "canonicalAdmissionChanged": false,
+  "nativeCredit": false,
+  "rendererCredit": false,
+  "signedCredit": false,
+  "records": [
+    {
+      "caseId": "GE-MY-004",
+      "platform": "linux",
+      "layer": "contract",
+      "status": "candidate-verified",
+      "runId": 52180099630,
+      "attempt": 1,
+      "sourceSha": "4ca15e66d6b4682a839b8c20665fc9afe94b2095",
+      "sourceTree": "87b7908485a2e555ad3f26f3f2f7e60232fff156",
+      "proofFile": "test/e2e/catalog/historical-business-it-153-proof.json",
+      "proofSha256": "1619ba3d9eb927cbff8fb2fcec0afdc64de839e0d5f0a1a4e67d38e970927755",
+      "assertionCount": 6
+    },
+    {
+      "caseId": "GE-WT-002",
+      "platform": "linux",
+      "layer": "contract",
+      "status": "candidate-verified",
+      "runId": 52180099630,
+      "attempt": 1,
+      "sourceSha": "4ca15e66d6b4682a839b8c20665fc9afe94b2095",
+      "sourceTree": "87b7908485a2e555ad3f26f3f2f7e60232fff156",
+      "proofFile": "test/e2e/catalog/historical-business-it-153-proof.json",
+      "proofSha256": "1619ba3d9eb927cbff8fb2fcec0afdc64de839e0d5f0a1a4e67d38e970927755",
+      "assertionCount": 15
+    },
+    {
+      "caseId": "GE-DIF-003",
+      "platform": "linux",
+      "layer": "contract",
+      "status": "candidate-verified",
+      "runId": 52180099630,
+      "attempt": 1,
+      "sourceSha": "4ca15e66d6b4682a839b8c20665fc9afe94b2095",
+      "sourceTree": "87b7908485a2e555ad3f26f3f2f7e60232fff156",
+      "proofFile": "test/e2e/catalog/historical-business-it-153-proof.json",
+      "proofSha256": "1619ba3d9eb927cbff8fb2fcec0afdc64de839e0d5f0a1a4e67d38e970927755",
+      "assertionCount": 6
+    }
+  ]
+}

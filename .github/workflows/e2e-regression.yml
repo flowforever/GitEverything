@@ -114,6 +114,12 @@ jobs:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-ledger-audit.py
+      - name: Independently verify staged business IT candidates before any native-build exemption
+        if: steps.scope.outputs.skip_native_build == 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-historical-next-proof-scope.py audit-business-it
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
@@ -311,7 +317,7 @@ jobs:
           retention-days: 14
   packaged-linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
         with:
@@ -330,22 +336,57 @@ jobs:
           node --test scripts/e2e-packaged-download.test.mjs
           python3 scripts/e2e-packaged-profile.test.py
           python3 scripts/e2e-packaged-performance.test.py
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+          node --test scripts/e2e-pr-package-candidate.test.mjs
+          python3 -B scripts/e2e-packaged-pair.test.py
+      - name: Classify exact source without relabeling the frozen release
+        id: package-source
+        run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Verify frozen stable pair
+        if: steps.package-source.outputs.mode == 'frozen'
+        run: |
+          node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
+      - uses: pnpm/action-setup@v6.1.1
+        if: steps.package-source.outputs.mode == 'candidate'
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.package-source.outputs.mode == 'candidate'
+      - name: Install candidate Linux bundling dependencies
+        if: steps.package-source.outputs.mode == 'candidate'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
+      - uses: ./.github/actions/pin-linuxdeploy
+        if: steps.package-source.outputs.mode == 'candidate'
+      - name: Install locked candidate dependencies
+        if: steps.package-source.outputs.mode == 'candidate'
+        run: pnpm install --frozen-lockfile
+      - name: Build and verify one disposable candidate installer (linux)
+        if: steps.package-source.outputs.mode == 'candidate'
+        id: candidate-build
+        shell: bash
+        run: bash scripts/e2e-pr-package-candidate.sh linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.candidate-build.outcome == 'success'
+        with:
+          name: unpublished-pr-candidate-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ steps.candidate-build.outputs.sealed_directory }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Build runtime dependency container
         run: |
           docker build -t ge-e2e-package-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
           docker image inspect ge-e2e-package-linux --format '{{.Id}}' > "$GE_E2E_OUTPUT_DIR/container-image.txt"
       - name: Launch both actual pinned AppImages offline
+        env:
+          GE_PACKAGED_ROUTE: ${{ steps.package-source.outputs.mode }}
         run: |
           docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture \
-            -e GITHUB_SHA -e GITHUB_RUN_ID \
+            -e GE_PACKAGED_CONTAINER=offline-fixture -e GE_PACKAGED_ROUTE \
+            -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_EVENT_NAME -e GITHUB_JOB \
             -v "$GE_PACKAGED_DIR:/packages:ro" \
             -v "$GE_E2E_OUTPUT_DIR:/evidence" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-linux.sh:/test.sh:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-profile.py:/profile-fixture.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-performance.py:/performance.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-pair.py:/package-pair.py:ro" \
             ge-e2e-package-linux bash /test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
@@ -356,7 +397,7 @@ jobs:
           retention-days: 14
   packaged-windows:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
         with:
@@ -383,11 +424,44 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Profile fixture guard failed' }
           python scripts/e2e-packaged-performance.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Package performance guard failed' }
-          node scripts/e2e-source-identity.mjs > "$env:GE_E2E_OUTPUT_DIR/source-identity.json"
+          node --test scripts/e2e-pr-package-candidate.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate source guard failed' }
+          python -B scripts/e2e-packaged-pair.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate pair guard failed' }
+      - name: Classify exact source without relabeling the frozen release
+        id: package-source
+        shell: bash
+        run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Verify frozen stable pair
+        if: steps.package-source.outputs.mode == 'frozen'
+        shell: pwsh
+        run: |
+          node scripts/e2e-source-identity.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Source identity failed' }
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
+      - uses: pnpm/action-setup@v6.1.1
+        if: steps.package-source.outputs.mode == 'candidate'
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.package-source.outputs.mode == 'candidate'
+      - name: Install locked candidate dependencies
+        if: steps.package-source.outputs.mode == 'candidate'
+        run: pnpm install --frozen-lockfile
+      - name: Build and verify one disposable candidate installer (windows)
+        if: steps.package-source.outputs.mode == 'candidate'
+        id: candidate-build
+        shell: bash
+        run: bash scripts/e2e-pr-package-candidate.sh windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.candidate-build.outcome == 'success'
+        with:
+          name: unpublished-pr-candidate-windows-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ steps.candidate-build.outputs.sealed_directory }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Actual NSIS install, in-place upgrade, launch and uninstall
+        env:
+          GE_PACKAGED_ROUTE: ${{ steps.package-source.outputs.mode }}
         shell: pwsh
         run: scripts/e2e-packaged-windows.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -400,7 +474,7 @@ jobs:
   packaged-macos:
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v7
         with:
@@ -419,9 +493,40 @@ jobs:
           node --test scripts/e2e-packaged-download.test.mjs
           python3 scripts/e2e-packaged-profile.test.py
           python3 scripts/e2e-packaged-performance.test.py
-          node scripts/e2e-source-identity.mjs > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+          node --test scripts/e2e-pr-package-candidate.test.mjs
+          python3 -B scripts/e2e-packaged-pair.test.py
+      - name: Classify exact source without relabeling the frozen release
+        id: package-source
+        run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Verify frozen stable pair
+        if: steps.package-source.outputs.mode == 'frozen'
+        run: |
+          node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
+      - uses: pnpm/action-setup@v6.1.1
+        if: steps.package-source.outputs.mode == 'candidate'
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.package-source.outputs.mode == 'candidate'
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Install locked candidate dependencies
+        if: steps.package-source.outputs.mode == 'candidate'
+        run: pnpm install --frozen-lockfile
+      - name: Build and verify one disposable candidate installer (macos)
+        if: steps.package-source.outputs.mode == 'candidate'
+        id: candidate-build
+        shell: bash
+        run: bash scripts/e2e-pr-package-candidate.sh macos
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.candidate-build.outcome == 'success'
+        with:
+          name: unpublished-pr-candidate-macos-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ steps.candidate-build.outputs.sealed_directory }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Actual DMG copy, replacement and visible bundle window
+        env:
+          GE_PACKAGED_ROUTE: ${{ steps.package-source.outputs.mode }}
         run: bash scripts/e2e-packaged-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

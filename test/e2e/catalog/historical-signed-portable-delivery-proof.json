@@ -1,0 +1,28 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "axObservations": 6,
+      "coreId": "delivery-install-launch-remove",
+      "gitUnchanged": true,
+      "markers": [
+        "actual signed 0.15.111 extracted portable AppImage launches real owned WebKit window",
+        "actual signed Linux portable AppImage exits normally from owned foreground native window",
+        "actual private portable AppImage and extraction removed after clean exit; no registration present"
+      ],
+      "noPrivateRegistrationPresent": true,
+      "normalWaitStatus": 0,
+      "platform": "linux",
+      "privatePortableRemoved": true,
+      "processGroupRetired": true
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-portable-linux-delivery-historical-v1",
+  "run": 52182979874,
+  "scope": "exact signed Linux portable delivery candidate; no OS installation/FUSE/physical claim",
+  "signedCoreDenominator": 27,
+  "source": "8ea4d7bfbbf4f38ef1d106ebaae4dcde44c4a079",
+  "tree": "3407a32c214802de4619c8fa01d12e28ce7920e1"
+}

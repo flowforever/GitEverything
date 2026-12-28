@@ -1,13 +1,23 @@
-import importlib.util,pathlib,unittest,tempfile,hashlib
+import importlib.util,pathlib,unittest,tempfile,hashlib,subprocess
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location('scope',ROOT/'scripts/e2e-historical-supplemental-proof-scope.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Scope(unittest.TestCase):
  def test_exact_reviewed_parent_paths_and_workflows(self):
-  self.assertTrue(m.workflow_hashes_match(ROOT))
-  # Until final integration, empty SOURCE_HASHES cannot classify anything.
-  if m.SOURCE_HASHES:self.assertTrue(m.hashes_match(ROOT))
-  else:self.assertFalse(m.hashes_match(ROOT))
+  # Recheck the immutable #354 merged candidate bytes, not later shared
+  # verifier/workflow revisions. The original pin and scope remain unchanged.
+  merged='204600a4a746b5ecba14f99c3cd3947d9ed7399b'
+  self.assertEqual(subprocess.check_output(['git','-C',str(ROOT),'rev-parse',merged+'^{tree}']).decode().strip(),'cec1baef0885d8cc218829c8c95c86d8c85e76ab')
+  with tempfile.TemporaryDirectory() as td:
+   old=pathlib.Path(td)
+   for n in set(m.WORKFLOW_HASHES)|set(m.SOURCE_HASHES):
+    destination=old/n;destination.parent.mkdir(parents=True,exist_ok=True)
+    destination.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show',merged+':'+n]))
+   self.assertTrue(m.workflow_hashes_match(old));self.assertTrue(m.hashes_match(old))
+   (old/".github/workflows/e2e-regression.yml").write_bytes(b"changed")
+   self.assertFalse(m.hashes_match(old))
+  self.assertFalse(m.hashes_match(ROOT))
+  self.assertFalse(m.should_skip(m.PATHS,m.BASE,m.TREE,False,True,True,True,"pull_request"))
   for event in ('pull_request','push'):
    self.assertTrue(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
   for field in ('scripts/e2e-native-macos-context-target.swift','src-tauri/src/lib.rs','src/App.tsx','scripts/e2e-native-desktop-git.mjs','package.json','Cargo.lock'):

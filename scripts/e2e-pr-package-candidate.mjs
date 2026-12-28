@@ -1,0 +1,205 @@
+// Test-only product-PR delivery. Never grants stable signing trust or admission.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, globSync, lstatSync, mkdirSync, readFileSync, realpathSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { configFor } from "../.github/scripts/fork-stable-release.mjs";
+import { sourceIdentity } from "./e2e-source-identity.mjs";
+import { installers, validateReleasePins, validateBuild, fetchAsset } from "./e2e-packaged-download.mjs";
+const SHA=/^[0-9a-f]{40}$/;
+const D=/^[0-9a-f]{64}$/;
+const repo="flowforever/GitEverything";
+const stableKeyPath="docs/quality/baseline/evidence/historical-signature-proof-015110-015111/fork-public-key.b64";
+const platformNames={linux:"Linux",windows:"Windows",macos:"macOS"};
+const globs={linux:"src-tauri/target/release/bundle/appimage/*.AppImage",windows:"src-tauri/target/release/bundle/nsis/*.exe",macos:"src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg"};
+const oldVersion="0.15.111", candidateVersion="0.15.112", oldSourceSha="12e765ef63790bd41900bcd0164e088ae2a8b520", oldSourceTree="bdaa0a50a89c8b4f76e02c0655bef056438c1043";
+// Exact reviewed public stable receipt, not mutable candidate-supplied trust.
+const PINNED={
+  [stableKeyPath]:"804874b40a7e36035f442a28f355f5a8bd7e5fc1c14083b5c40bfc40232a4d91",
+  "test/e2e/packaged/releases.json":"7d92e035ca406d38587de02d375469ff1fd4447b26e3b37e6820a9cfa98058c7",
+  "docs/quality/baseline/manifest.json":"3e3d30519c616a68e8af5a5a6d49159faa900432b629ca7c4e1b823188471a8f",
+};
+function pinned(file) {
+  const blob=execFileSync("git",["show","HEAD:"+file]);
+  assert.equal(createHash("sha256").update(blob).digest("hex"),PINNED[file],"Reviewed stable pair changed; re-review required");
+  assert.equal(readFileSync(file,"utf8").replace(/\r\n/g,"\n"),blob.toString("utf8"),"Stable pin working bytes changed");
+  return blob.toString("utf8");
+}
+const json=(file)=>JSON.parse(readFileSync(file,"utf8"));
+const write=(file,data)=>writeFileSync(file,JSON.stringify(data,null,2)+"\n",{flag:"wx"});
+const git=(...args)=>execFileSync("git",args,{encoding:"utf8"}).trim();
+const hash=(file)=>{
+  const s=lstatSync(file);assert.ok(s.isFile()&&!s.isSymbolicLink()&&s.size>0&&s.size<=200*1024*1024,"Invalid regular package input");
+  return {bytes:s.size,sha256:createHash("sha256").update(readFileSync(file)).digest("hex")};
+};
+// Both routes must be anchored to the independently approved original
+// frozen source, not whatever baseline a mutable PR catalog declares.
+export function packageSourceMode(env,identity,actualHead,actualTree,actualBaselineTree,trackedClean) {
+  assert.equal(env.GITHUB_ACTIONS,"true");
+  assert.equal(env.RUNNER_ENVIRONMENT,"github-hosted");
+  assert.equal(env.GITHUB_REPOSITORY,repo);
+  assert.equal(env.GITHUB_REPOSITORY_ID,"1460836179");
+  assert.match(env.GITHUB_JOB,/^packaged-(linux|windows|macos)$/);
+  assert.match(env.GITHUB_RUN_ID,/^[1-9]\d*$/);assert.match(env.GITHUB_RUN_ATTEMPT,/^[1-9]\d*$/);
+  assert.equal(trackedClean,true);
+  assert.match(actualHead,SHA);assert.match(actualTree,SHA);
+  assert.equal(actualHead,env.GITHUB_SHA);
+  assert.equal(identity.sourceSha,actualHead);assert.equal(identity.sourceTree,actualTree);
+  assert.equal(identity.baselineSha,oldSourceSha);assert.equal(identity.baselineTree,oldSourceTree);
+  assert.equal(identity.checkedBase,oldSourceSha);assert.equal(actualBaselineTree,oldSourceTree);
+  assert.equal(identity.releaseVerified,false);
+  assert.ok(Array.isArray(identity.nonTestChanges)&&identity.nonTestChanges.every(p=>typeof p==="string"&&p.length>0));
+  if(identity.productEquivalent===true){
+    assert.equal(identity.sourceRelation,"exact-product-test-only-delta");
+    assert.equal(identity.nonTestChanges.length,0);
+    return "frozen";
+  }
+  assert.equal(identity.productEquivalent,false);
+  assert.equal(identity.sourceRelation,"unproven-or-product-changed");
+  assert.ok(identity.nonTestChanges.length>0);
+  assert.equal(env.GITHUB_EVENT_NAME,"pull_request");
+  return "candidate";
+}
+export function candidateContext(env,event,identity,parents,trackedClean) {
+  assert.equal(env.GITHUB_ACTIONS,"true");
+  assert.equal(env.RUNNER_ENVIRONMENT,"github-hosted");
+  assert.equal(env.GITHUB_REPOSITORY,repo);
+  assert.equal(env.GITHUB_REPOSITORY_ID,"1460836179");
+  assert.equal(env.GITHUB_EVENT_NAME,"pull_request");
+  assert.ok(/^refs\/pull\/[1-9]\d*\/merge$/.test(env.GITHUB_REF??""));
+  assert.ok(event.pull_request?.head?.repo?.full_name===repo&&event.pull_request?.base?.repo?.full_name===repo);
+  assert.equal(event.pull_request.head.repo.id,1460836179);
+  assert.equal(event.pull_request.base.repo.id,1460836179);
+  assert.equal(event.pull_request.base.ref,"master");
+  assert.equal(env.GITHUB_REF,`refs/pull/${event.number}/merge`);
+  assert.equal(identity.sourceSha,env.GITHUB_SHA);
+  assert.match(identity.sourceSha,SHA);assert.match(identity.sourceTree,SHA);
+  assert.equal(identity.productEquivalent,false);
+  assert.ok(Array.isArray(identity.nonTestChanges)&&identity.nonTestChanges.length>0);
+  assert.equal(identity.releaseVerified,false);
+  assert.deepEqual(parents,[event.pull_request.base.sha,event.pull_request.head.sha]);
+  for(const p of parents) assert.match(p,SHA);
+  assert.equal(trackedClean,true);
+  assert.match(env.GITHUB_JOB,/^packaged-(linux|windows|macos)$/);
+  assert.match(env.GITHUB_RUN_ID,/^[1-9]\d*$/);assert.match(env.GITHUB_RUN_ATTEMPT,/^[1-9]\d*$/);
+  return {schemaVersion:1,sourceSha:identity.sourceSha,sourceTree:identity.sourceTree,baseSha:parents[0],headSha:parents[1],prNumber:event.number,job:env.GITHUB_JOB,runId:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,oldVersion,oldSourceSha,oldReleaseTag:"fork-v"+oldVersion,candidateVersion,channel:"unpublished-disposable-pr-candidate",releaseVerified:false,stableUpdaterContinuity:false,caseAdmitted:false};
+}
+function current() {
+  const identity=sourceIdentity();
+  const clean=git("status","--porcelain","--untracked-files=no")==="";
+  const mode=packageSourceMode(process.env,identity,git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}"),git("rev-parse",oldSourceSha+"^{tree}"),clean);
+  // Verify reviewed published key and pins before either frozen or candidate
+  // route, so changes to catalog/pins cannot route a product PR onto old bytes.
+  for(const file of Object.keys(PINNED))pinned(file);
+  if(mode==="frozen")return {identity,mode};
+  const event=json(process.env.GITHUB_EVENT_PATH);
+  const ctx=candidateContext(process.env,event,identity,git("show","-s","--format=%P","HEAD").split(" "),clean);
+  return {identity,mode,ctx};
+}
+export function canonicalRunnerChild(dir,runnerTemp,exists) {
+  assert.ok(path.isAbsolute(dir)&&path.isAbsolute(runnerTemp));
+  assert.ok(typeof exists==="boolean");
+  const parent=realpathSync(runnerTemp),full=path.resolve(dir);
+  // Accept a legitimate runner lexical alias (macOS /var -> /private/var),
+  // but require the exact direct canonical parent; never follow a child link.
+  assert.ok(lstatSync(parent).isDirectory()&&!lstatSync(parent).isSymbolicLink());
+  assert.equal(realpathSync(path.dirname(full)),parent);
+  const target=path.join(parent,path.basename(full));
+  if(exists){
+    const stat=lstatSync(target);
+    assert.ok(stat.isDirectory()&&!stat.isSymbolicLink());
+    assert.equal(realpathSync(target),target);
+  }else{
+    assert.throws(()=>lstatSync(target),{code:"ENOENT"});
+  }
+  return target;
+}
+function rootDir(dir,exists){return canonicalRunnerChild(dir,process.env.RUNNER_TEMP,exists);}
+function key(file){hash(file);const k=readFileSync(file,"utf8").trim();assert.equal(k,Buffer.from(k,"base64").toString("base64"));return k;}
+export function candidateConfig(slot,pubkey,stableKey) {
+  assert.ok(Object.hasOwn(platformNames,slot));assert.notEqual(pubkey,stableKey);
+  const cfg=configFor(candidateVersion,pubkey,slot);
+  cfg.plugins.updater.endpoints=["https://127.0.0.1:18443/latest.json"];
+  return cfg;
+}
+function verifySig(file,version,pubkey) {
+  execFileSync("cargo",["run","--locked","--quiet","--manifest-path",".github/test-fixtures/preview-signature/Cargo.toml","--","verify",file,file+".sig",version],{
+    stdio:"inherit",env:{...process.env,GITDESKTOP_PREVIEW_UPDATER_PUBKEY:pubkey}
+  });
+}
+function requireCandidate(slot) {
+  assert.equal(platformNames[slot],process.env.RUNNER_OS);
+  const r=current();assert.equal(r.mode,"candidate");assert.equal(r.ctx.job,"packaged-"+slot);return r.ctx;
+}
+function prep(slot,dir) {
+  const ctx=requireCandidate(slot);const build=rootDir(dir,true);
+  assert.deepEqual(readdirSync(build).sort(),["candidate.key","candidate.key.pub"]);
+  const pubkey=key(path.join(build,"candidate.key.pub"));
+  const stableKey=pinned(stableKeyPath).trim();
+  const cfg=candidateConfig(slot,pubkey,stableKey);
+  write(path.join(build,"config.json"),cfg);
+  write(path.join(build,"source.json"),{...ctx,platform:slot,configDigest:hash(path.join(build,"config.json")).sha256});
+}
+export function pairManifest(ctx,slot,oldAsset,candidateAsset,signing) {
+  assert.ok(Object.hasOwn(platformNames,slot));assert.equal(ctx.job,"packaged-"+slot);
+  for(const item of [oldAsset,candidateAsset]){
+    assert.equal(item.name,installers[slot]);assert.match(item.sha256,D);assert.match(item.signatureSha256,D);assert.ok(Number.isSafeInteger(item.bytes)&&item.bytes>0);}
+  assert.notEqual(oldAsset.sha256,candidateAsset.sha256);
+  assert.equal(signing.oldStableSignatureVerified,true);assert.equal(signing.ephemeralCandidateSignatureVerified,true);
+  assert.match(signing.candidatePublicKeySha256,D);assert.match(signing.candidateConfigSha256,D);
+  return {...ctx,platform:slot,oldAsset,candidateAsset,signing};
+}
+async function seal(slot,dir) {
+  const ctx=requireCandidate(slot),build=rootDir(dir,true),pkg=rootDir(process.env.GE_PACKAGED_DIR,false);
+  const source=json(path.join(build,"source.json"));
+  const configFile=path.join(build,"config.json"),cfg=json(configFile);
+  assert.deepEqual(source,{...ctx,platform:slot,configDigest:hash(configFile).sha256});
+  const pubkey=key(path.join(build,"candidate.key.pub")),stableKey=pinned(stableKeyPath).trim();
+  assert.deepEqual(cfg,candidateConfig(slot,pubkey,stableKey));
+  // Key must already be destroyed; only the exact public half survives.
+  assert.ok(!readdirSync(build).includes("candidate.key"));
+  const [asset,...extra]=globSync(globs[slot]);assert.ok(asset&&extra.length===0,"Exactly one candidate installer required");
+  const pins=JSON.parse(pinned("test/e2e/packaged/releases.json"));
+  validateReleasePins(pins,JSON.parse(pinned("docs/quality/baseline/manifest.json")));
+  assert.equal(pins.baseline.version,oldVersion);assert.equal(pins.baseline.commit,oldSourceSha);
+  mkdirSync(pkg);assert.equal(rootDir(pkg,true),pkg);const oldDir=path.join(pkg,oldVersion),newDir=path.join(pkg,candidateVersion);
+  mkdirSync(oldDir);mkdirSync(newDir);
+  const name=installers[slot];
+  for(const a of pins.baseline.assets.filter(a=>["BUILD.json","fork-stable.json",name,name+".sig"].includes(a.name))){
+    await fetchAsset(pins.baseline,a,path.join(oldDir,a.name));
+  }
+  validateBuild(json(path.join(oldDir,"BUILD.json")),pins.baseline);
+  const old=path.join(oldDir,name),candidate=path.join(newDir,name);
+  for(const suffix of ["",".sig"]){hash(asset+suffix);copyFileSync(asset+suffix,candidate+suffix);}
+  verifySig(old,oldVersion,stableKey);
+  verifySig(candidate,candidateVersion,pubkey);
+  const mk=(p)=>({name,...hash(p),signatureSha256:hash(p+".sig").sha256});
+  const pair=pairManifest(ctx,slot,mk(old),mk(candidate),{oldStableSignatureVerified:true,ephemeralCandidateSignatureVerified:true,candidatePublicKeySha256:hash(path.join(build,"candidate.key.pub")).sha256,candidateConfigSha256:hash(configFile).sha256});
+  write(path.join(pkg,"pr-candidate-pair.json"),pair);
+  const evidence=rootDir(process.env.GE_E2E_OUTPUT_DIR,true);
+  copyFileSync(path.join(pkg,"pr-candidate-pair.json"),path.join(evidence,"pr-candidate-pair.json"));
+  copyFileSync(path.join(build,"candidate.key.pub"),path.join(evidence,"candidate-public-key.b64"));
+  copyFileSync(configFile,path.join(evidence,"candidate-config.json"));
+  copyFileSync(candidate+".sig",path.join(evidence,"candidate-installer.sig"));
+  // Retain immutable candidate bytes for separate exact future replay audit.
+  // This is not a current stable release and contains no private signing key.
+  const archive=path.join(build,"sealed-candidate");
+  mkdirSync(archive);
+  for(const file of [candidate,candidate+".sig",path.join(pkg,"pr-candidate-pair.json"),path.join(build,"candidate.key.pub"),configFile,path.join(build,"source.json")]) {
+    copyFileSync(file,path.join(archive,path.basename(file)));
+  }
+  const {appendFileSync}=await import("node:fs");
+  appendFileSync(process.env.GITHUB_OUTPUT,`sealed_directory=${archive}\n`);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
+  const [command,slot,dir]=process.argv.slice(2);
+  if(command==="route"){
+    const r=current();console.log(JSON.stringify(r.identity,null,2));
+    assert.match(process.env.GITHUB_OUTPUT??"",/.+/);
+    const {appendFileSync}=await import("node:fs");appendFileSync(process.env.GITHUB_OUTPUT,`mode=${r.mode}\n`);
+  }else if(command==="configure")prep(slot,dir);
+  else if(command==="seal")await seal(slot,dir);
+  else throw new Error("Invalid candidate operation");
+}
