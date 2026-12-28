@@ -135,11 +135,13 @@ def main():
     before=checked(root/"windows-acl-before.json",8192);after=checked(root/"windows-acl-after.json",8192)
     verify_windows_acl(before,after)
     NEED(source_scope.get("producerParentSha")=="1b02ea865bf2599a94f2da8892f63db9d7ac1e02" and
-        source_scope.get("producerParentTree")=="31b7781043753f1a89d5daff4a02bf1e890bd616","wrong exact producer parent")
+        source_scope.get("producerParentTree")=="31b7781043753f1a89d5daff4a02bf1e890bd616" and
+        source_scope.get("repairParentSha")=="43195337c8fd0a11f0376f37b76172c84af2a3f2" and
+        source_scope.get("repairParentTree")=="9571b52d11b8e0e38e50d74b9c3556a1329f3404","wrong exact producer parent or prior failed repair")
     lock=proof.sha((REFERENCE/"Cargo.lock").read_bytes())
     result=validate_output(root,lane,source,tree,lock,hosts[0])
     result.update(workerLockSha256=proof.sha((REPO/"plugin-host/Cargo.lock").read_bytes()),workerWitSha256=proof.sha((REPO/"plugin-host/wit/isolated-transform.wit").read_bytes()))
-    result.update(producerParentSha=source_scope["producerParentSha"],producerParentTree=source_scope["producerParentTree"],windowsProofAclSha256=proof.sha(before))
+    result.update(producerParentSha=source_scope["producerParentSha"],producerParentTree=source_scope["producerParentTree"],repairParentSha=source_scope["repairParentSha"],repairParentTree=source_scope["repairParentTree"],windowsProofAclSha256=proof.sha(before))
     print(json.dumps(result,sort_keys=True))
 
 if __name__=="__main__":

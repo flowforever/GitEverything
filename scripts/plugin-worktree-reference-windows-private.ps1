@@ -11,17 +11,27 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 if ($env:RUNNER_TEMP -notmatch '^[A-Za-z]:\\[^\\]' -or $env:RUNNER_TEMP -match '(^|\\)\.\.?($|\\)') { throw 'wrong runner temp' }
 $root = [IO.Path]::GetFullPath($env:RUNNER_TEMP)
 if ($root -cne $env:RUNNER_TEMP) { throw 'noncanonical runner temp' }
-# Inspect every actual ancestor, no junction or reparse point, no network path.
-$node = Get-Item -LiteralPath $root -Force
+# DirectoryInfo.Parent returns a native DirectoryInfo (or null at the
+# drive root), not a PowerShell provider object with extended PS properties.
+# Refresh each actual directory before examining existence and native flags.
+function Assert-PlainDirectory([object]$node) {
+    if ($node -isnot [IO.DirectoryInfo]) { throw 'not native directory info' }
+    $node.Refresh()
+    if (-not $node.Exists) { throw 'missing runner directory' }
+    $attrs = $node.Attributes
+    if (($attrs -band [IO.FileAttributes]::Directory) -ne [IO.FileAttributes]::Directory -or
+        ($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'redirected runner directory' }
+}
+$node = [IO.DirectoryInfo]::new($root)
 while ($null -ne $node) {
-    if (-not $node.PSIsContainer -or ($node.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'redirected runner directory' }
+    Assert-PlainDirectory $node
     $node = $node.Parent
 }
 $name = 'ge-worktree-reference-producer-proof'
 $path = [IO.Path]::Combine($root,$name)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $sid = $identity.User
-if ($null -eq $sid) { throw 'no exact token user SID' }
+if ($sid -isnot [Security.Principal.SecurityIdentifier]) { throw 'no exact token user SID' }
 $inherit = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
 $none = [Security.AccessControl.PropagationFlags]::None
 $rights = [Security.AccessControl.FileSystemRights]::FullControl
@@ -64,23 +74,30 @@ $acl.SetOwner($sid)
 $acl.SetAccessRuleProtection($true,$false)
 $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid,$rights,$inherit,$none,$allow)
 $acl.AddAccessRule($rule)
-$descriptor = $acl.GetSecurityDescriptorBinaryForm()
+[byte[]]$descriptor = $acl.GetSecurityDescriptorBinaryForm()
 if ($Phase -ceq 'Create') {
     if (@([IO.Directory]::EnumerateFileSystemEntries($root) | Where-Object { [IO.Path]::GetFileName($_) -ieq $name }).Count -ne 0) { throw 'proof directory already exists' }
     $code = [GePrivateDirectory]::CreateExclusive($path,$descriptor)
     if ($code -ne 0) { throw ("exclusive proof directory creation failed: " + $code) }
 }
-$leaf = Get-Item -LiteralPath $path -Force
-if (-not $leaf.PSIsContainer -or ($leaf.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $leaf.FullName -cne $path) { throw 'proof directory identity differs' }
+$leaf = [IO.DirectoryInfo]::new($path)
+Assert-PlainDirectory $leaf
+if ($leaf.FullName -cne $path) { throw 'proof directory identity differs' }
 # Real native existing-path negative on the exact synthetic leaf. 183 is
 # ERROR_ALREADY_EXISTS; no reopen or mutation is allowed (and recheck follows).
 if ([GePrivateDirectory]::CreateExclusive($path,$descriptor) -ne 183) { throw 'existing proof path was not refused' }
-$actual = Get-Acl -LiteralPath $path
+Assert-PlainDirectory $leaf
+# Native .NET Framework DirectoryInfo.GetAccessControl returns DirectorySecurity
+# with exact requested Owner/Access sections, no provider-added properties.
+$sections = [Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
+$actual = $leaf.GetAccessControl($sections)
+if ($actual -isnot [Security.AccessControl.DirectorySecurity]) { throw 'not native directory ACL' }
+$owner = $actual.GetOwner([Security.Principal.SecurityIdentifier])
 $rules = @($actual.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
-if ($actual.GetOwner([Security.Principal.SecurityIdentifier]).Value -cne $sid.Value -or
+if ($owner -isnot [Security.Principal.SecurityIdentifier] -or $owner.Value -cne $sid.Value -or
     -not $actual.AreAccessRulesProtected -or -not $actual.AreAccessRulesCanonical -or $rules.Count -ne 1) { throw 'proof owner or protected canonical DACL differs' }
 $r = $rules[0]
-if ($r.IdentityReference.Value -cne $sid.Value -or $r.IsInherited -or $r.AccessControlType -ne $allow -or
+if ($r -isnot [Security.AccessControl.FileSystemAccessRule] -or $r.IdentityReference -isnot [Security.Principal.SecurityIdentifier] -or $r.IdentityReference.Value -cne $sid.Value -or $r.IsInherited -or $r.AccessControlType -ne $allow -or
     $r.FileSystemRights -ne $rights -or $r.InheritanceFlags -ne $inherit -or $r.PropagationFlags -ne $none) { throw 'proof exact owner-only DACL differs' }
-[ordered]@{schemaVersion=1;tokenUserSid=$sid.Value;ownerSid=$actual.GetOwner([Security.Principal.SecurityIdentifier]).Value;
+[ordered]@{schemaVersion=1;tokenUserSid=$sid.Value;ownerSid=$owner.Value;
     protectedDacl=$true;canonicalDacl=$true;ownerFullControl=$true;onlyOneRule=$true;childInheritance=$true;noReparse=$true;existingPathRefused=$true;syntheticOnly=$true} | ConvertTo-Json -Compress

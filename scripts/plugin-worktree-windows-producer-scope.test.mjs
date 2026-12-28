@@ -19,6 +19,7 @@ test("exact Windows matrix only, app frontend/native skipped and no compilation 
 test("private ACL created exclusively and atomically, exact current SID and protected canonical inheritance",()=>{
   const s=readFileSync("scripts/plugin-worktree-reference-windows-private.ps1","utf8");
   assert.match(s,/EntryPoint="CreateDirectoryW"/);assert.match(s,/CreateExclusive\(\$path,\$descriptor\) -ne 183/);assert.match(s,/Marshal.GetLastWin32Error/);assert.match(s,/Marshal.FreeHGlobal/);
+  assert.match(s,/\$node -isnot \[IO.DirectoryInfo\]/);assert.match(s,/\$node\.Refresh\(\)/);assert.match(s,/\$node\.Exists/);assert.match(s,/FileAttributes\]::Directory/);assert.match(s,/Assert-PlainDirectory \$leaf/);assert.match(s,/\$leaf\.GetAccessControl\(\$sections\)/);assert.doesNotMatch(s,/\.PSIsContainer\b/);
   assert.match(s,/SetOwner\(\$sid\)/);assert.match(s,/SetAccessRuleProtection\(\$true,\$false\)/);
   for(const token of ["ReparsePoint","FullControl","AreAccessRulesProtected","AreAccessRulesCanonical","GetAccessRules","GetOwner","IsInherited","EnumerateFileSystemEntries"])assert.ok(s.includes(token),token);
   assert.doesNotMatch(s,/\b(?:icacls|takeown|Set-Acl|ExecutionPolicy Bypass)\b/i);

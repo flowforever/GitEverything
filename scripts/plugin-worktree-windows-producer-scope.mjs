@@ -3,14 +3,13 @@
 // inputs inherit exact reviewed producer parent, no other lane dispatched.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-export const PARENT="1b02ea865bf2599a94f2da8892f63db9d7ac1e02";
-export const TREE="31b7781043753f1a89d5daff4a02bf1e890bd616";
+export const PARENT="43195337c8fd0a11f0376f37b76172c84af2a3f2";
+export const TREE="9571b52d11b8e0e38e50d74b9c3556a1329f3404";
+export const ORIGINAL="1b02ea865bf2599a94f2da8892f63db9d7ac1e02";
+export const ORIGINAL_TREE="31b7781043753f1a89d5daff4a02bf1e890bd616";
 export const PINS=Object.freeze({
-  ".github/workflows/e2e-regression.yml": "100644 blob 969640c87cc2f7d6b5a45dac486d5a31f477a05d\t.github/workflows/e2e-regression.yml",
-  "scripts/plugin-worktree-reference-producer.py": "100644 blob b5f1725540026f4dad5d61e7ed19121d02e40462\tscripts/plugin-worktree-reference-producer.py",
-  "scripts/plugin-worktree-reference-producer.sh": "100644 blob 5db420fcb7a3a4ddaf467b5b9cd4c05d102f85b5\tscripts/plugin-worktree-reference-producer.sh",
-  "scripts/plugin-worktree-reference-producer.test.py": "100644 blob 6796d7815e2356c4956e2357a936eeeb921249d4\tscripts/plugin-worktree-reference-producer.test.py",
-  "scripts/plugin-worktree-reference-windows-private.ps1": "100644 blob 0e065b8b4df3c8190718f8b5f6ae4611b635a2ce\tscripts/plugin-worktree-reference-windows-private.ps1"
+  "scripts/plugin-worktree-reference-producer.py": "100644 blob ee9553a13f1d170d22a4ce85ed5553d8506305b1\tscripts/plugin-worktree-reference-producer.py",
+  "scripts/plugin-worktree-reference-windows-private.ps1": "100644 blob 326639bb68917728e18c1ec4931fb0d695f7ba48\tscripts/plugin-worktree-reference-windows-private.ps1"
 });
 export const GUARDS=["scripts/plugin-worktree-windows-producer-scope.mjs","scripts/plugin-worktree-windows-producer-scope.test.mjs"];
 const keys=Object.keys(PINS).concat(GUARDS).sort();
@@ -22,7 +21,7 @@ export function validate(o,e){
   eq([...o.paths].sort(),keys,"exact scope");
   for(const [p,pin] of Object.entries(PINS))eq(o.entries[p],pin,p);
   for(const p of GUARDS)eq(/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")&&o.entries[p].split("\t")[1]===p,true,"guard mode");
-  return {scope:"worktree-windows-producer-repair",sourceSha:o.head,sourceTree:o.tree,producerParentSha:PARENT,producerParentTree:TREE,onlyWindowsProducer:true,expectedNativeRustTests:8,newAppBuilds:0,newSharedGuestBuilds:0,productionAuthority:false,providerExecution:false,actualConsumerParity:false};
+  return {scope:"worktree-windows-producer-repair",sourceSha:o.head,sourceTree:o.tree,producerParentSha:ORIGINAL,producerParentTree:ORIGINAL_TREE,repairParentSha:PARENT,repairParentTree:TREE,onlyWindowsProducer:true,expectedNativeRustTests:8,newAppBuilds:0,newSharedGuestBuilds:0,productionAuthority:false,providerExecution:false,actualConsumerParity:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
