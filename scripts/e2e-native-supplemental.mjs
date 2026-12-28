@@ -6,7 +6,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from
 import path from "node:path";
 
 export const NATIVE_SCENARIOS = Object.freeze([
-  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "diagnostics-export", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate", "app-window-handoff", "app-lifecycle", "app-legacy-profile", "app-keyboard-focus", "app-settings-damage", "repo-auto-scan", "repo-library", "history-metadata", "repo-identity", "repo-layout-restart", "worktree-follow", "repo-external-actions", "tools-task", "security-preview",
+  "preferences", "profile-restart", "clone", "diff", "agent", "diagnostics", "diagnostics-export", "global-worktrees", "stash-refusal", "cross-repo-create", "sync-failure", "branch-gap", "stash-pop-gap", "picker-refusal", "agent-hook-candidate", "app-window-handoff", "app-lifecycle", "app-legacy-profile", "app-keyboard-focus", "app-settings-damage", "app-optional-missing", "app-optional-empty", "app-optional-mixed", "repo-auto-scan", "repo-library", "history-metadata", "repo-identity", "repo-layout-restart", "worktree-follow", "repo-external-actions", "tools-task", "security-preview",
 ]);
 export function validateNativeScenario(value) {
   assert.ok(NATIVE_SCENARIOS.includes(value), "Unknown native supplemental scenario");
@@ -80,6 +80,9 @@ export async function runNativeSupplemental(scenario,args) {
   } else if (["app-window-handoff","app-lifecycle","app-legacy-profile","app-keyboard-focus","app-settings-damage"].includes(scenario)) {
     const {runNativeAppGlobal}=await import("./e2e-native-app-global.mjs");
     await runNativeAppGlobal(scenario,args);
+  } else if (["app-optional-missing","app-optional-empty","app-optional-mixed"].includes(scenario)) {
+    const {runNativeOptional}=await import("./e2e-native-app-optional.mjs");
+    await runNativeOptional(scenario,args);
   } else if (scenario==="repo-auto-scan") {
     const {testNativeAutoScan}=await import("./e2e-native-auto-scan.mjs");
     await testNativeAutoScan(args);

@@ -24,15 +24,15 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Only Linux settings damage; all prior scenarios and desktop jobs disabled.
+        # Only Linux optional-memory batch; all prior scenarios and desktop jobs disabled.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
         self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
         self.assertIn('    needs: [scope]',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
-        self.assertEqual(len(declared),44);self.assertEqual(len(set(declared)),44)
-        self.assertEqual(len(excluded),43);self.assertEqual(len(set(excluded)),43)
-        self.assertEqual(set(excluded),set(declared)-{'app-settings-damage'})
+        self.assertEqual(len(declared),47);self.assertEqual(len(set(declared)),47)
+        self.assertEqual(len(excluded),44);self.assertEqual(len(set(excluded)),44)
+        self.assertEqual(set(excluded),set(declared)-{'app-optional-missing','app-optional-empty','app-optional-mixed'})
         self.assertIn('GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,',linux)
         self.assertIn('e2e-native-forge-provision.py',linux)
         self.assertIn('e2e-native-frozen-reuse.py fetch',linux)
@@ -85,11 +85,11 @@ class Guards(unittest.TestCase):
         for forbidden in ('needs:','strategy:','matrix:','GH_TOKEN','frozen-desktop.py','frozen-reuse.py','pnpm','cargo','download-artifact','native-windows-frozen','native-macos-frozen','native-linux-frozen'):
             self.assertNotIn(forbidden,receipt)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
-        invocation=linux.split('      - name: Actual isolated native WebKitGTK damaged settings candidate (non-admission)\n',1)[1].split('      - name:',1)[0]
+        invocation=linux.split('      - name: Actual isolated native WebKitGTK legacy optional memory candidate (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('bash scripts/e2e-native-linux-frozen.sh',invocation)
-        self.assertIn('test "$GE_NATIVE_SCENARIO" = app-settings-damage',invocation)
-        self.assertIn('e2e-native-app-settings-damage-scope.py raw',invocation)
+        self.assertIn('case "$GE_NATIVE_SCENARIO" in app-optional-missing|app-optional-empty|app-optional-mixed)',invocation)
+        self.assertIn('e2e-native-app-optional-scope.py raw',invocation)
         self.assertNotIn('GE_NATIVE_CLIPBOARD_BRACKET_ONLY',w)
         self.assertIn("scripts/e2e-native-forge-account-bracket.test.mjs",linux)
         self.assertIn("scripts/e2e-native-mr-edge.test.mjs",linux)

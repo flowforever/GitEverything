@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact Linux native damaged settings only; other choices refused
+        description: daily = three exact Linux native legacy optional-memory scenarios only; other choices refused
         type: choice
         required: true
         default: daily
@@ -35,12 +35,12 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate sole Linux damaged settings scope and isolation before consumer
+      - name: Validate three Linux legacy optional-memory scopes and isolation before consumer
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
-          python3 -B scripts/e2e-native-app-settings-damage-scope.test.py
-          python3 -B scripts/e2e-native-app-settings-damage-scope.py source
+          python3 -B scripts/e2e-native-app-optional-scope.test.py
+          python3 -B scripts/e2e-native-app-optional-scope.py source
       - name: Exact explicit initial build or immutable previous artifact plan
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
@@ -57,8 +57,8 @@ jobs:
       fail-fast: false
       max-parallel: 41
       matrix:
-        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, app-settings-damage, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard]
-        # Full declared roster; only previously unverified app-settings-damage runs.
+        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, app-settings-damage, app-optional-missing, app-optional-empty, app-optional-mixed, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard]
+        # Full declared roster; only the three independent new optional-memory lanes run.
         exclude:
           - scenario: core
           - scenario: preferences
@@ -81,6 +81,7 @@ jobs:
           - scenario: app-lifecycle
           - scenario: app-legacy-profile
           - scenario: app-keyboard-focus
+          - scenario: app-settings-damage
           - scenario: forge-gui-edge
           - scenario: repo-auto-scan
           - scenario: repo-library
@@ -139,7 +140,7 @@ jobs:
           python3 -B scripts/e2e-native-picker-ocr.test.py
           python3 -B scripts/e2e-native-private-target-monitor.test.py
           python3 -B scripts/e2e-native-process-tree-performance.test.py
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-app-global.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-native-agent-progress.test.mjs scripts/e2e-native-agent-progress-candidate.test.mjs scripts/e2e-native-auto-scan.test.mjs scripts/e2e-native-repo-library.test.mjs scripts/e2e-native-history-metadata.test.mjs scripts/e2e-native-repo-identity.test.mjs scripts/e2e-native-repo-layout-restart.test.mjs scripts/e2e-native-security-preview.test.mjs scripts/e2e-native-worktree-follow.test.mjs scripts/e2e-native-repo-external-actions.test.mjs scripts/e2e-native-diagnostics-export.test.mjs
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-supplemental.test.mjs scripts/e2e-native-app-preferences.test.mjs scripts/e2e-native-app-global.test.mjs scripts/e2e-native-app-optional.test.mjs scripts/e2e-native-profile-restart.test.mjs scripts/e2e-native-clone.test.mjs scripts/e2e-native-diff.test.mjs scripts/e2e-native-agent-bridge.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-global-worktrees.test.mjs scripts/e2e-native-stash-refusal.test.mjs scripts/e2e-native-cross-repo-create.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-git-gap-fixtures.test.mjs scripts/e2e-native-agent-progress.test.mjs scripts/e2e-native-agent-progress-candidate.test.mjs scripts/e2e-native-auto-scan.test.mjs scripts/e2e-native-repo-library.test.mjs scripts/e2e-native-history-metadata.test.mjs scripts/e2e-native-repo-identity.test.mjs scripts/e2e-native-repo-layout-restart.test.mjs scripts/e2e-native-security-preview.test.mjs scripts/e2e-native-worktree-follow.test.mjs scripts/e2e-native-repo-external-actions.test.mjs scripts/e2e-native-diagnostics-export.test.mjs
       - name: Forge-only genuine pinned private fixture tools
         if: matrix.scenario == 'forge-gui' || startsWith(matrix.scenario, 'forge-gui-')
         run: |
@@ -155,12 +156,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual isolated native WebKitGTK damaged settings candidate (non-admission)
+      - name: Actual isolated native WebKitGTK legacy optional memory candidate (non-admission)
         run: |
-          test "$GE_NATIVE_SCENARIO" = app-settings-damage
-          python3 -B scripts/e2e-native-app-settings-damage-scope.py source
+          case "$GE_NATIVE_SCENARIO" in app-optional-missing|app-optional-empty|app-optional-mixed) ;; *) exit 1;; esac
+          python3 -B scripts/e2e-native-app-optional-scope.py source
           bash scripts/e2e-native-linux-frozen.sh
-          python3 -B scripts/e2e-native-app-settings-damage-scope.py raw "$GE_E2E_OUTPUT_DIR"
+          python3 -B scripts/e2e-native-app-optional-scope.py raw "$GE_E2E_OUTPUT_DIR"
       - name: Verify unadmitted Hook actual raw observations
         if: matrix.scenario == 'agent-hook-candidate'
         run: node scripts/e2e-native-agent-progress-candidate.mjs
