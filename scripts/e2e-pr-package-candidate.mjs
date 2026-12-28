@@ -207,7 +207,20 @@ export function post362Selected(ctx,event=null) {
   for(const side of [pr.base,pr.head]){assert.equal(side.repo.id,1460836179);assert.equal(side.repo.full_name,repo);}
   return true;
 }
+const POST363_BASE="fbfb7e081b4f180fd20bb7cbbcc634606b1d193e",POST363_BRANCH="test/e2e-historical-diagnostics-restart-maintenance",POST363_PINS="test/e2e/packaged/post363-evidence-reuse.json";
+export function post363Selected(ctx,event=null) {
+  const pr=event?.pull_request;
+  if(pr?.head?.ref!==POST363_BRANCH)return false;
+  assert.equal(ctx.baseSha,POST363_BASE,"wrong exact post363 evidence base");
+  assert.equal(pr.base.sha,POST363_BASE);assert.equal(pr.base.ref,"master");assert.equal(pr.head.sha,ctx.headSha);
+  assert.equal(ctx.prNumber,event.number);assert.ok(Number.isSafeInteger(event.number)&&event.number>363);
+  for(const side of [pr.base,pr.head]){assert.equal(side.repo.id,1460836179);assert.equal(side.repo.full_name,repo);}
+  return true;
+}
 export function reuseSelected(ctx,event=null) {
+  if(post363Selected(ctx,event)){
+    const pins=json(POST363_PINS),slot=ctx.job.replace(/^packaged-/,"");assert.equal(pins.base,POST363_BASE);assert.equal(pins.branch,POST363_BRANCH);assert.ok(Object.hasOwn(pins.entries,slot)&&Object.hasOwn(pins.consumers,slot),"missing exact post363 seal/consumer pin");return true;
+  }
   if(post362Selected(ctx,event)){
     const pins=json(POST362_PINS),slot=ctx.job.replace(/^packaged-/,"");assert.equal(pins.base,POST362_BASE);assert.equal(pins.branch,POST362_BRANCH);assert.ok(Object.hasOwn(pins.entries,slot)&&Object.hasOwn(pins.consumers,slot),"missing exact post362 seal/consumer pin");return true;
   }
@@ -227,9 +240,9 @@ async function reuse(slot,dir) {
   const name=installers[slot],receipt=path.join(stage,"reuse-provenance.json"),originalPair=path.join(stage,"pr-candidate-pair.json");
   assert.deepEqual(readdirSync(stage).sort(),[name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json","reuse-provenance.json"].sort());
   for(const file of readdirSync(stage))hash(path.join(stage,file));
-  const post362=post362Selected(ctx,event),exact362=ctx.prNumber===362||post362;
+  const post363=post363Selected(ctx,event),post362=post362Selected(ctx,event),exact362=ctx.prNumber===362||post362||post363;
   const proof=json(receipt),prior=json(originalPair),pins=json(exact362?REUSE_PINS_362:REUSE_PINS);
-  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,post362?"post362-exact-evidence-only-package-reuse":exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,post363?"post363-exact-evidence-maintenance-package-reuse":post362?"post362-exact-evidence-only-package-reuse":exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
   const producer=slot==="windows"&&!exact362?pins.windowsProducer:pins;
   assert.equal(proof.producerRunId,producer.run);assert.equal(proof.producerAttempt,producer.attempt);
   assert.equal(proof.producerHeadSha,producer.head);assert.equal(proof.producerSourceSha,producer.source);assert.equal(proof.producerSourceTree,producer.tree);
@@ -248,6 +261,10 @@ async function reuse(slot,dir) {
     assert.equal(c.source.runId,"52223607786");
     assert.equal(c.source.job,ctx.job);
     assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
+  }else if(post363){
+    const p=json(POST363_PINS),c=proof.priorConsumer,raw=p.consumers[slot];assert.ok(c&&c.historicalOnly===true);
+    assert.equal(c.source.prNumber,363);assert.equal(c.source.sourceSha,p.latestSource);assert.equal(c.source.sourceTree,p.tree);assert.equal(c.source.headSha,p.latestHead);assert.equal(c.source.baseSha,POST362_BASE);assert.equal(c.source.runId,String(p.latestRun));assert.equal(c.source.job,ctx.job);assert.equal(c.source.attempt,"1");
+    assert.deepEqual(c.artifact,{artifactId:raw.artifactId,name:raw.name,sha256:raw.sha256,metadataSize:raw.metadataSize});assert.equal(c.checks,raw.checks);assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
   }else if(post362){
     const p=json(POST362_PINS),c=proof.priorConsumer,raw=p.consumers[slot];assert.ok(c&&c.historicalOnly===true);
     assert.equal(c.source.prNumber,362);assert.equal(c.source.sourceSha,p.latestSource);assert.equal(c.source.sourceTree,p.tree);assert.equal(c.source.headSha,p.latestHead);assert.equal(c.source.baseSha,producer.base);assert.equal(c.source.runId,String(p.latestRun));assert.equal(c.source.job,ctx.job);assert.equal(c.source.attempt,"1");

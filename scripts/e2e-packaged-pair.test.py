@@ -44,6 +44,20 @@ class PairTest(unittest.TestCase):
         for key,val in [("checks",2),("historicalOnly",False),("artifact",artifact)]:
             bad=copy.deepcopy(d);bad["reuse"]["priorConsumer"][key]=val;self.write(bad)
             with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+    def test_post363_only_exact_latest_consumer_and_original_seal(self):
+        d,e=self.fixture("linux");d["prNumber"]=999;d["baseSha"]="fbfb7e081b4f180fd20bb7cbbcc634606b1d193e"
+        now={k:d[k] for k in ("sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt")};now.update(inputFingerprint="e"*64,priorInputFingerprint="e"*64)
+        artifact=dict(artifactId=18025915144,name="unpublished-pr-candidate-linux-52231993987-attempt-1",metadataSize=105634334,sha256="ee36bcbc138c6f6fea9de739553b8e3df4750e6a410f82c6c8f1f110c8be6773")
+        source=dict(sourceSha="4394dcf30003e019e0db1381c0a5b6656e751708",sourceTree="dc64ebc7c64ddebf52e99417c72a8111e4c700fc",baseSha="a3561f64e70c341bf88a2aac978aeb42d7605a43",headSha="c0f607f9b99e47c531635338a90ab20cd0de520a",prNumber=363,job="packaged-linux",runId="52256519069",attempt="1")
+        consumer=dict(historicalOnly=True,source=source,candidateAsset=d["candidateAsset"],checks=3,originalProducer=artifact,artifact=dict(artifactId=18033922535,name="e2e-packaged-linux-52256519069-attempt-1",metadataSize=908881,sha256="d7122c823e182bc72a8d1369af09c6dd0bf1fb2f766122481b98bf68658b9c10"))
+        d["reuse"]=dict(schemaVersion=1,policy="post363-exact-evidence-maintenance-package-reuse",producerRunId=52231993987,producerAttempt=1,producerHeadSha="e9a6eae19148210d71484924103cb2207b781aba",producerSourceSha="a4950a69748e15c73456f00a23b914665841f478",producerSourceTree="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d",producerJobId=161521733709,artifact=artifact,priorCandidateAsset=d["candidateAsset"],priorPairSha256="f"*64,currentSource=now,priorConsumer=consumer,caseResultsReused=False,releaseVerified=False,stableUpdaterContinuity=False,caseAdmitted=False)
+        self.write(d);self.assertEqual(pair.read_pair(self.root,"linux",e)["pair"],d)
+        for key,val in [("producerRunId",52223607786),("producerSourceSha","f"*40),("policy","post362-exact-evidence-only-package-reuse")]:
+            bad=copy.deepcopy(d);bad["reuse"][key]=val;self.write(bad)
+            with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+        for key,val in [("checks",2),("historicalOnly",False),("artifact",artifact)]:
+            bad=copy.deepcopy(d);bad["reuse"]["priorConsumer"][key]=val;self.write(bad)
+            with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
     def test_frozen_fixed_versions_only(self):
         for v in ("0.15.110","0.15.111"):(self.root/v).mkdir()
         self.assertEqual(pair.read_pair(self.root,"linux",{"GE_PACKAGED_ROUTE":"frozen"})["layer"],"packaged")

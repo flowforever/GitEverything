@@ -66,12 +66,17 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
             require(file.stat().st_size==asset["bytes"] and sha(file)==asset["sha256"] and sha(file.with_name(file.name+".sig"))==asset["signatureSha256"])
     require(d["oldAsset"]["sha256"]!=d["candidateAsset"]["sha256"])
     if "reuse" in d:
-        r=d["reuse"];post362=r["policy"]=="post362-exact-evidence-only-package-reuse";exact362=d["prNumber"]==362 or post362
-        require(r["schemaVersion"]==1 and r["policy"]==("post362-exact-evidence-only-package-reuse" if post362 else "pr362-exact-registry-only-package-reuse" if exact362 else "app008-one-time-reviewed-test-only-package-reuse"))
+        r=d["reuse"];post363=r["policy"]=="post363-exact-evidence-maintenance-package-reuse";post362=r["policy"]=="post362-exact-evidence-only-package-reuse";exact362=d["prNumber"]==362 or post362 or post363
+        require(r["schemaVersion"]==1 and r["policy"]==("post363-exact-evidence-maintenance-package-reuse" if post363 else "post362-exact-evidence-only-package-reuse" if post362 else "pr362-exact-registry-only-package-reuse" if exact362 else "app008-one-time-reviewed-test-only-package-reuse"))
         require(all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")))
         if exact362:
-            require(d["baseSha"]==("a3561f64e70c341bf88a2aac978aeb42d7605a43" if post362 else "e40b43774b5e29bbb8bbe375f2233ae5c8b0d407") and r["producerRunId"]==52231993987 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e9a6eae19148210d71484924103cb2207b781aba" and r["producerSourceSha"]=="a4950a69748e15c73456f00a23b914665841f478" and r["producerSourceTree"]=="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d" and r["producerJobId"]=={"linux":161521733709,"windows":161521733810,"macos":161521733430}[platform])
-            if post362:
+            require(d["baseSha"]==("fbfb7e081b4f180fd20bb7cbbcc634606b1d193e" if post363 else "a3561f64e70c341bf88a2aac978aeb42d7605a43" if post362 else "e40b43774b5e29bbb8bbe375f2233ae5c8b0d407") and r["producerRunId"]==52231993987 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e9a6eae19148210d71484924103cb2207b781aba" and r["producerSourceSha"]=="a4950a69748e15c73456f00a23b914665841f478" and r["producerSourceTree"]=="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d" and r["producerJobId"]=={"linux":161521733709,"windows":161521733810,"macos":161521733430}[platform])
+            if post363:
+                require(d["prNumber"]>363)
+                pins={"linux":(18033922535,908881,"d7122c823e182bc72a8d1369af09c6dd0bf1fb2f766122481b98bf68658b9c10",3),"windows":(18034665929,135139,"68eacf5c212e047be66019eed7fdd5b65a3aa148894343ebb29ce9380db3ffc4",5),"macos":(18034641610,349403,"5e0aa86f2d1dcad6d0245c5f2adfa5bd16c94cc8c2ec2b4a1ffb67bc81704c69",3)}
+                aid,size,digest,checks=pins[platform];c=r["priorConsumer"]
+                require(c["historicalOnly"] is True and c["source"]==dict(sourceSha="4394dcf30003e019e0db1381c0a5b6656e751708",sourceTree="dc64ebc7c64ddebf52e99417c72a8111e4c700fc",baseSha="a3561f64e70c341bf88a2aac978aeb42d7605a43",headSha="c0f607f9b99e47c531635338a90ab20cd0de520a",prNumber=363,job=d["job"],runId="52256519069",attempt="1") and c["artifact"]==dict(artifactId=aid,name=f"e2e-packaged-{platform}-52256519069-attempt-1",metadataSize=size,sha256=digest) and c["checks"]==checks and c["originalProducer"]==r["artifact"] and c["candidateAsset"]==d["candidateAsset"])
+            elif post362:
                 require(d["prNumber"]>362)
                 pins={"linux":(18027313510,908601,"b55ed5eeb4d677248f30f747d7d7ba7f996e21ce833790a6daeb7579b5443df2",3),"windows":(18029125142,134895,"d2f6e77214f797a87c42438f9c04eb554f415ceae307706553430e976f6fb0b2",5),"macos":(18027578242,349152,"60fd86a5b7f465c6f92555480b54534fefc2df4a9dcd3d515bb5c5ab149f9e13",3)}
                 aid,size,digest,checks=pins[platform];c=r["priorConsumer"]

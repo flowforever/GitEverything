@@ -21,6 +21,7 @@ await build({
         desktopFixture: path.resolve("test/desktop-layout-browser/fixture.html"),
         repoFixture: path.resolve("test/apple-repo-browser/fixture.html"),
         reviewFixture: path.resolve("test/apple-review-browser/fixture.html"),
+        mrRefreshFixture: path.resolve("test/apple-review-browser/mr-refresh/fixture.html"),
         toolsIntegrationsFixture: path.resolve("test/apple-repo-browser/tools-integrations-journey-fixture.html"),
         findingsProviderFixture: path.resolve("test/apple-repo-browser/findings-provider-fixture.html"),
         historyDetachedSemantic: path.resolve("test/apple-repo-browser/history-detached-semantic.html"),

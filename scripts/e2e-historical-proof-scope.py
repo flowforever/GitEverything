@@ -66,6 +66,9 @@ FROZEN_BATCH_HELPER_SHA='7288e2db572ec9d4e84524d740f1174af752192be95459e64772c09
 POST362_PREVIEW_BASE='a3561f64e70c341bf88a2aac978aeb42d7605a43'
 POST362_PREVIEW_HELPER='scripts/e2e-post362-preview-no-build.py'
 POST362_PREVIEW_HELPER_SHA='7cc2e24130b25c1941d24a06970d63b3502ec350dc8f47dbdbafd46d86cc1833'
+POST363_SCOPE_BASE='fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+POST363_SCOPE_HELPER='scripts/e2e-post363-scope.py'
+POST363_SCOPE_HELPER_SHA='76fa2ad6a2f5bd7f831910ce16edb419172103eb6049cd5b5408cf41b4de2b51'
 SEMANTIC_BASE='3895a259b68868ea022f16444bbf29db9c7981f0'
 SEMANTIC_HELPER='scripts/e2e-semantic-batch-scope.py'
 SEMANTIC_HELPER_SHA='ba30b3ad4f3c47ae692e38fa93904eb5badee63b8a37c211a388e9af7205026a'
@@ -106,6 +109,12 @@ def should_skip_preview(changed,base,tree,pinned_workflows,same_repo,checkout_ti
     # Bootstrap only. Later pure historical pushes are excluded by exact
     # filename patterns, not a claimed passing bundle.
     return bool(event in ('pull_request','push') and PREVIEW in changed and should_skip_native(changed,base,tree,pinned_workflows,same_repo,checkout_tied,exact_product))
+def load_post363_scope(root):
+    file=root/POST363_SCOPE_HELPER
+    req(file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest()==POST363_SCOPE_HELPER_SHA,'wrong exact post363 scope helper')
+    spec=importlib.util.spec_from_file_location('post363_scope',file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
 def classify_preview(root,env):
     event_name=env.get('GITHUB_EVENT_NAME')
     if event_name not in ('pull_request','push'):return False
@@ -123,6 +132,8 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
+    if base==POST363_SCOPE_BASE:
+        return load_post363_scope(root).classify(root,env,base,head,changed,same,tied)
     if base==POST362_PREVIEW_BASE:
         # Exact one-time post-#362 evidence-only proof. Any missing/changed
         # reviewed helper fails closed for this exact before-source; ordinary
@@ -139,6 +150,11 @@ def classify_preview(root,env):
     return should_skip_preview(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head),event_name)
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
+    event=json.loads(pathlib.Path(env['GITHUB_EVENT_PATH']).read_text())
+    if event['pull_request']['head']['ref']=='test/e2e-historical-diagnostics-restart-maintenance':
+        req(base==POST363_SCOPE_BASE and load_post363_scope(root).classify(root,env,base,head,changed,same,tied),'wrong exact post363 Catalog scope')
+        # Ledger and historical verifier stages run independently as before.
+        return
     if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE,GIT_DIFF_BASE,FROZEN_BATCH_BASE) and {CATALOG,REGRESSION}<=changed and supplemental_product_equal(root,base,head):
         tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
         if supplemental_skip(root,changed,base,tree,same,tied,True,"pull_request"):return

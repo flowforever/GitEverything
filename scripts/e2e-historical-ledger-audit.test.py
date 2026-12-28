@@ -102,7 +102,7 @@ class Guards(unittest.TestCase):
     def test_signed_portable_mixed_policy_preserves_old_windows(self):
         c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
         windows=rows[(c,'windows')];linux=rows[(c,'linux')]
-        self.assertEqual(len(rows),12);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(len(rows),13);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
         self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
         self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
         self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
@@ -145,7 +145,7 @@ class Guards(unittest.TestCase):
 
 class TwoNative(unittest.TestCase):
     def test_two_exact_rows_append_and_mandatory_regeneration(self):
-        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
+        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());current['verifiedResults']=current['verifiedResults'][:-1];before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
         p.require_two_append(before,current)
         old=p.records('native',before);new=p.records('native',current)
         self.assertEqual(len(old),25);self.assertEqual(len(new),27);self.assertEqual(set(new)-set(old),set(p.NATIVE_TWO))
@@ -160,5 +160,32 @@ class TwoNative(unittest.TestCase):
         for mut in (lambda x:x['verifiedResults'].pop(),lambda x:x['verifiedResults'].reverse(),lambda x:x['verifiedResults'][0].update(runId=1),lambda x:x.update(canonicalNativeDenominator=95)):
             x=copy.deepcopy(current);mut(x)
             with self.assertRaises(ValueError):p.require_two_append(before,x)
+
+class DiagnosticsRestart(unittest.TestCase):
+    def test_exact_new_append_mandatory_live_regeneration(self):
+        for kind,name,key,module in [('native',p.NATIVE_LEDGER,p.NATIVE_DIAGNOSTICS_KEY,p.diagnostics),('signed',p.SIGNED_LEDGER,p.SIGNED_RESTART_KEY,p.signed_restart)]:
+            current=json.loads((p.ROOT/name).read_text());before=copy.deepcopy(current)
+            if kind=='native':before['verifiedResults'].pop()
+            else:
+                old=next(c for c in before['cells'] if c['id']==key[0]);old['admissionPolicy']='not-implemented';old['verifiedResults']=[]
+            p.require_new_cell_append(kind,before,current)
+            old=p.records(kind,before);new=p.records(kind,current)
+            self.assertEqual(set(new)-set(old),{key});self.assertEqual(new[key],module.expected(p.ROOT,*key))
+            self.assertTrue(p.new_cell_need(kind,old,new,set()))
+            self.assertFalse(p.new_cell_need(kind,new,new,{'README.md'}))
+            self.assertTrue(p.new_cell_need(kind,new,new,{module.FILE}))
+            calls=[]
+            def good(*args):calls.append(args);return copy.deepcopy(module.proof(p.ROOT))
+            self.assertTrue(p.verify_new_cell(kind,p.ROOT,good));self.assertEqual(len(calls),1)
+            for mutated in ({'caseAdmitted':True},{'eligible':[]},{'policy':'foreign'}):
+                with self.assertRaises(ValueError):p.verify_new_cell(kind,p.ROOT,lambda *_:{**module.proof(p.ROOT),**mutated})
+            with self.assertRaises(ValueError):p.new_cell_need(kind,new,old,set())
+            for platform in ('windows','macos'):
+                with self.assertRaises(ValueError):p.expected(kind,key[0],platform)
+            if kind=='native':
+                bad=copy.deepcopy(current);bad['verifiedResults'][0]['runId']=1
+            else:
+                bad=copy.deepcopy(current);bad['cells'][0]['requiredEvidence'].pop()
+            with self.assertRaises(ValueError):p.require_new_cell_append(kind,before,bad)
 
 if __name__=="__main__":unittest.main()

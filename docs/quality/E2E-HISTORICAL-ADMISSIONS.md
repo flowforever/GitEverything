@@ -86,3 +86,16 @@ historical frozen instrumented behavior, not post-refactor compatibility,
 signed production package behavior, Linux/macOS file-edge gesture or a
 physical Mac trackpad. The temporary manual proof-only workflow replacement
 is not a mergeable source change and must never reach master.
+
+### Post-#363 Linux diagnostics and signed-package restart (independent candidate scopes)
+
+PR #363 retained 169 disjoint historical/canonical coverage cells out of 288, with 15 canonical admissions, 27 historical instrumented native cells out of 96, and 12 signed production core cells out of 27. This review proposes exactly two independently verified additions in separate ledgers:
+
+- **GE-NAT-007 Native/Linux**: the exact historical frozen native union of the two actual diagnostics and diagnostics-export scenario archives (runs 52113413746 and 52158014488) proves the real diagnostics report and explicit clipboard copy, exact custom range and retention rows, native Save cancellation, exact private UTF-8 export and unchanged clipboard. The original frozen binary/driver, source, scoped fixture and raw archives are bound independently. No Windows/macOS, SEC002, physical or current application claim.
+- **core-open-restart-identity/Linux (signed)**: actual unchanged 0.15.111 release payload with the authenticated producer and exact run 52250931343 raw archive, actual AT-SPI owned user entry, exact Git identity and registration, two independent normal native quits and reopened process, and duplicate-instance refusal. No native picker or automatic tab restore claim, no other platforms or canonical functional credit.
+
+The candidate manifests remain non-admission (caseAdmitted:false). Only the independent ordinary PR live audit and actual approved merge may advance the historical inventory to **170/288**, historical native to **28/96** and signed core to **13/27**; canonical remains **15/288**. New native and signed records are append-only under their separate fixed policies; all prior records and ordinary verification requirements remain unchanged.
+
+The MR refresh test-maintenance changes separately restore the six exact current-product renderer markers (four MR005 and two MR009) with a single shared fixture build and preserve their partial-subcheck classification. They add no frozen historical, signed, native or canonical coverage credit.
+
+For the exact reviewed evidence/maintenance PR, the new scoped no-build verifier requires the immutable reviewed current master base, same-repository actual merge source, exact complete mode/blob roster, and equality of every remaining Git source/build byte. The original already-exercised native receipts are independently authenticated and remain historical; all three package consumers still execute against the original sealed, reverified same-product installers. The same exact scope checks prevent preview packaging on the approved squash push. Missing or rejected evidence branch proof fails closed before any application/native installer compilation. Unrelated or mixed production changes retain their normal mandatory builds and checks; no generic historical proof or catalog exemption is added. Contract, Renderer, Catalog live replay, quality, and all ordinary required checks remain mandatory.

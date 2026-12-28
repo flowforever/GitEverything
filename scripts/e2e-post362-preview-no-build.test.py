@@ -1,5 +1,10 @@
 import importlib.util,json,os,pathlib,re,subprocess,tempfile,unittest
 H=pathlib.Path(__file__).resolve().parent;s=importlib.util.spec_from_file_location('preview',H/'e2e-post362-preview-no-build.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+MERGED='fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+MERGED_TREE='dc64ebc7c64ddebf52e99417c72a8111e4c700fc'
+def historical_file(path):
+ if m.text(H.parent,'rev-parse',MERGED+'^{tree}')!=MERGED_TREE:raise ValueError('wrong exact post362 historical tree')
+ return m.git(H.parent,'show',MERGED+':'+path)
 class StrictPreview(unittest.TestCase):
  def test_literal_complete_roster_and_exact_mode_blob_pins(self):
   self.assertEqual(len(m.PATHS),27);self.assertEqual(set(m.PINS),m.PATHS-{m.HELPER,m.DISPATCHER});self.assertEqual(len(m.PINS),25)
@@ -15,10 +20,10 @@ class StrictPreview(unittest.TestCase):
    self.assertFalse(m.classify(root,{'GITHUB_EVENT_NAME':'push'},m.BASE,m.BASE,paths,True,True))
   self.assertFalse(m.classify(root,{'GITHUB_EVENT_NAME':'workflow_dispatch'},m.BASE,m.BASE,m.PATHS,True,True))
  def test_dispatcher_normalization_exact(self):
-  b=(H/'e2e-historical-proof-scope.py').read_bytes();self.assertEqual(m.sha(m.normalized_dispatcher(b)),m.DISPATCHER_NORMALIZED_SHA)
+  b=historical_file('scripts/e2e-historical-proof-scope.py');self.assertEqual(m.sha(m.normalized_dispatcher(b)),m.DISPATCHER_NORMALIZED_SHA)
   self.assertNotEqual(m.sha(m.normalized_dispatcher(b+b'\n# changed')),m.DISPATCHER_NORMALIZED_SHA)
  def test_branch_fails_closed_and_master_before_guard(self):
-  workflow=(H.parent/'.github/workflows/push-preview.yml').read_text();self.assertIn('Require exact preview no-build proof on historical evidence branch',workflow);self.assertIn('test "$NO_BUILD" = true',workflow);self.assertIn(f"github.head_ref != '{m.BRANCH}' && github.ref_name != '{m.BRANCH}'",workflow);self.assertIn(f"(!(github.event_name == 'push' && github.event.before == '{m.BASE}') || needs.proof_scope.result == 'success')",workflow)
+  workflow=historical_file('.github/workflows/push-preview.yml').decode();self.assertIn('Require exact preview no-build proof on historical evidence branch',workflow);self.assertIn('test "$NO_BUILD" = true',workflow);self.assertIn(f"github.head_ref != '{m.BRANCH}' && github.ref_name != '{m.BRANCH}'",workflow);self.assertIn(f"(!(github.event_name == 'push' && github.event.before == '{m.BASE}') || needs.proof_scope.result == 'success')",workflow)
   # Evaluate exactly the inline refusal before the original pnpm build using
   # a harmless sentinel only, never invoke any product compiler in UT.
   text=workflow.split('      - name: Build preview installer\n',1)[1].split('        shell: bash',1)[0];body=text.split('        run: |\n',1)[1];body='\n'.join(x[10:] for x in body.splitlines());body=re.sub(r'pnpm tauri build .*','printf SENTINEL > marker',body)

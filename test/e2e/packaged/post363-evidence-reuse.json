@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "fbfb7e081b4f180fd20bb7cbbcc634606b1d193e",
+  "priorMerge": "fbfb7e081b4f180fd20bb7cbbcc634606b1d193e",
+  "tree": "dc64ebc7c64ddebf52e99417c72a8111e4c700fc",
+  "branch": "test/e2e-historical-diagnostics-restart-maintenance",
+  "latestRun": 52256519069,
+  "latestHead": "c0f607f9b99e47c531635338a90ab20cd0de520a",
+  "latestSource": "4394dcf30003e019e0db1381c0a5b6656e751708",
+  "entries": {
+    "linux": {
+      "artifactId": 18025915144,
+      "name": "unpublished-pr-candidate-linux-52231993987-attempt-1",
+      "metadataSize": 105634334,
+      "sha256": "ee36bcbc138c6f6fea9de739553b8e3df4750e6a410f82c6c8f1f110c8be6773"
+    },
+    "windows": {
+      "artifactId": 18024587775,
+      "name": "unpublished-pr-candidate-windows-52231993987-attempt-1",
+      "metadataSize": 20606604,
+      "sha256": "3bacbdc0f726ffecb3d28f5cdd73e24df610b14a804332be9e45bf4f434ad433"
+    },
+    "macos": {
+      "artifactId": 18027358248,
+      "name": "unpublished-pr-candidate-macos-52231993987-attempt-1",
+      "metadataSize": 54449612,
+      "sha256": "33f2610e860896de979b2faa471fca1bca9fc009252818709226540f89284f38"
+    }
+  },
+  "consumers": {
+    "linux": {
+      "artifactId": 18033922535,
+      "name": "e2e-packaged-linux-52256519069-attempt-1",
+      "metadataSize": 908881,
+      "sha256": "d7122c823e182bc72a8d1369af09c6dd0bf1fb2f766122481b98bf68658b9c10",
+      "members": 44,
+      "checks": 3
+    },
+    "windows": {
+      "artifactId": 18034665929,
+      "name": "e2e-packaged-windows-52256519069-attempt-1",
+      "metadataSize": 135139,
+      "sha256": "68eacf5c212e047be66019eed7fdd5b65a3aa148894343ebb29ce9380db3ffc4",
+      "members": 21,
+      "checks": 5
+    },
+    "macos": {
+      "artifactId": 18034641610,
+      "name": "e2e-packaged-macos-52256519069-attempt-1",
+      "metadataSize": 349403,
+      "sha256": "5e0aa86f2d1dcad6d0245c5f2adfa5bd16c94cc8c2ec2b4a1ffb67bc81704c69",
+      "members": 32,
+      "checks": 3
+    }
+  },
+  "native": {
+    "artifactId": 18033004684,
+    "name": "e2e-pr-native-repin-52256519069-attempt-1",
+    "metadataSize": 1445,
+    "sha256": "ec2a08b60ba43f776c3c20ee4ee4ac556b04a6d74d7f022f12b1ce9edcf0543e",
+    "members": 1
+  }
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { evaluateRenderer } from "./e2e-renderer-evidence.mjs";
 
 const registry = {
@@ -65,4 +66,29 @@ test("duplicate expected markers and invalid Case scope are rejected", () => {
     ),
   );
   assert.throws(() => evaluateRenderer(registry, [], {}));
+});
+
+
+test("MR refresh maintenance requires every exact authored marker and the shared fixture build", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const runner = read("./run-e2e-browser.mjs");
+  const build = read("../test/desktop-layout-browser/build-all.mjs");
+  assert.equal((runner.match(/\["mr-refresh", "test\/apple-review-browser\/mr-refresh\/check\.mjs"\]/g) ?? []).length, 1);
+  assert.match(runner, /GE_MR_REFRESH_FIXTURE_DIST: path\.join\(output, "fixtures"\)/);
+  assert.match(runner, /GE_MR_REFRESH_REUSE: "1"/);
+  assert.equal((build.match(/path\.resolve\("test\/apple-review-browser\/mr-refresh\/fixture\.html"\)/g) ?? []).length, 1);
+  const source = read("../test/apple-review-browser/mr-refresh/check.mjs");
+  const declared = [...source.matchAll(/evidence\(\s*"(GE-MR-00[59])",\s*"([^"]+)",\s*"([^"]+)",\s*\)/g)].map((m) => ({id:m[1],check:m[2],variant:m[3]}));
+  assert.equal(declared.length, 6);
+  assert.equal(declared.filter(x => x.id === "GE-MR-005").length, 4);
+  assert.equal(declared.filter(x => x.id === "GE-MR-009").length, 2);
+  const entries = JSON.parse(read("../test/e2e/catalog/renderer-assertions.json")).checks.filter(x => x.suite === "mr-refresh");
+  assert.deepEqual(entries.flatMap(x => x.variants.map(variant => ({id:x.id,check:x.check,variant}))), declared);
+  const cases = JSON.parse(read("../test/e2e/catalog/cases.json")).cases;
+  const reg = {schema_version:1,checks:entries};
+  const lines = declared.map(x => "GE_RENDERER_CHECK " + JSON.stringify(x));
+  const evaluate = (log, conclusion="passed") => evaluateRenderer(reg,cases,{"mr-refresh":{log:log.join("\n"),conclusion}});
+  assert.equal(evaluate(lines).outcome,"subchecks-passed");
+  for (const bad of [lines.slice(1), [...lines, lines[0]], [...lines, lines[0].replace("split/light","split/dark")]]) assert.equal(evaluate(bad).outcome,"failed");
+  assert.equal(evaluate(lines,"failed").outcome,"failed");
 });
