@@ -27,7 +27,7 @@ test("three isolated installer overlays, no updater endpoints/keys or stable reg
 test("build flags align Rust and frontend identities, reject accidental mixed Tauri profile",()=>{
   const rust=read("src-tauri/src/app_identity.rs");assert.ok(rust.includes(ID));assert.match(rust,/if REFACTOR_PREVIEW\s*\{\s*REFACTOR_PREVIEW_IDENTIFIER/);
   assert.match(read("src-tauri/build.rs"),/GITDESKTOP_REFACTOR_PREVIEW[\s\S]*Preview cannot use stable identity/);
-  assert.match(read("src-tauri/src/lib.rs"),/context.config_mut\(\).identifier == app_identity::REFACTOR_PREVIEW_IDENTIFIER/);
+  assert.match(read("src-tauri/src/lib.rs"),/app_identity::preview_bundle_matches\(&context.config_mut\(\).identifier\)/);
   assert.match(read("src-tauri/src/lib.rs"),/if !app_identity::REFACTOR_PREVIEW \{\s*app.handle\(\).plugin\(tauri_plugin_updater/);
   assert.ok(read("src/lib/app-display-name.ts").includes(NAME));
 });

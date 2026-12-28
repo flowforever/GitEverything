@@ -19,6 +19,14 @@ on:
         description: "Refactor preview only: package declarative plugin examples without any app build"
         type: boolean
         default: false
+      v4_expected_source:
+        description: "Exact reviewed V4 producer commit (manual V4 only)"
+        type: string
+        default: ""
+      v4_expected_tree:
+        description: "Exact reviewed V4 producer tree (manual V4 only)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -29,7 +37,7 @@ concurrency:
 
 jobs:
   bundle:
-    if: github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
+    if: github.ref != 'refs/heads/experiment/plugin-refactor-preview-v4' && github.head_ref != 'experiment/plugin-refactor-preview-v4' && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -189,3 +197,131 @@ jobs:
         run: |
           mkdir -p dist && echo '<!doctype html>' > dist/index.html
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib extensions::
+
+
+  v4-bundle:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/experiment/plugin-refactor-preview-v4' && inputs.refactor_samples_only != true
+    name: V4 private preview installer (Intel cross ARM64 only)
+    permissions:
+      contents: read
+      actions: read
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    env:
+      V4_EXPECTED_SOURCE: ${{ inputs.v4_expected_source }}
+      V4_EXPECTED_TREE: ${{ inputs.v4_expected_tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Require exact live grouped #233 success and single-use V4 producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          node .github/scripts/refactor-preview-v4-package.mjs verify
+          node --test .github/scripts/preview-config.test.mjs .github/scripts/refactor-preview-config.test.mjs .github/scripts/refactor-preview-v4-config.test.mjs .github/scripts/refactor-preview-v4-package.test.mjs
+      - name: Validate four exact declarative sample plugins (no app build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/refactor-preview-v4-samples.test.py
+          python3 -B - <<'PY_SAMPLE'
+          import importlib.util,json,os,pathlib
+          spec=importlib.util.spec_from_file_location("samples", ".github/scripts/refactor-preview-v4-samples.py")
+          samples=importlib.util.module_from_spec(spec);spec.loader.exec_module(samples)
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          result=samples.pack_samples(samples.SOURCE/"examples/plugins",root/"giteverything-refactor-v4-examples.zip")
+          with (root/"giteverything-refactor-v4-examples.json").open("x") as f:json.dump(result,f,indent=2);f.write("\n")
+          PY_SAMPLE
+      - uses: pnpm/action-setup@v6.1.1
+      - name: Prove exact ARM cross-toolchain on Intel without executing target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "${CI:-}" = true
+          test "${TAURI_BUNDLER_DMG_IGNORE_CI:-}" != true
+          test -z "${CARGO_FEATURE_NATIVE_COMPANION_FIXTURE+x}"
+          rustup toolchain install 1.98.0 --profile minimal --target aarch64-apple-darwin
+          rustc +1.98.0 -vV | tee "$RUNNER_TEMP/refactor-preview-cross-rust.txt"
+          grep -Fx 'host: x86_64-apple-darwin' "$RUNNER_TEMP/refactor-preview-cross-rust.txt"
+          grep -Fx 'release: 1.98.0' "$RUNNER_TEMP/refactor-preview-cross-rust.txt"
+          rustup target list --installed --toolchain 1.98.0 | grep -Fx aarch64-apple-darwin
+          xcodebuild -version
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          test -d "$sdk"
+          sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+          root=$(mktemp -d "$RUNNER_TEMP/refactor-cross-toolchain.XXXXXX")
+          trap 'rm -rf "$root"' EXIT
+          printf '%s\n' 'fn main() {}' > "$root/probe.rs"
+          SDKROOT="$sdk" rustc +1.98.0 --target aarch64-apple-darwin "$root/probe.rs" -o "$root/probe"
+          test "$(lipo -archs "$root/probe")" = arm64
+          xcrun --sdk macosx clang -arch arm64 -fobjc-arc -isysroot "$sdk" -c src-tauri/native/finder-service.m -o "$root/finder-service.o"
+          test "$(lipo -archs "$root/finder-service.o")" = arm64
+          SDK_VERSION="$sdk_version" node --input-type=module -e 'import {writeFileSync} from "node:fs"; import {join} from "node:path"; writeFileSync(join(process.env.RUNNER_TEMP,"refactor-preview-cross-toolchain.json"), JSON.stringify({hostArchitecture:"x86_64",targetArchitecture:"arm64",target:"aarch64-apple-darwin",rustVersion:"1.98.0",macosSdkVersion:process.env.SDK_VERSION,rustProbeMachO:"arm64",finderObjectiveCObjectMachO:"arm64",targetExecuted:false})+"\n");'
+          echo "RUSTUP_TOOLCHAIN=1.98.0" >> "$GITHUB_ENV"
+      - name: Compile exact V4 app identity Rust unit on Intel (error-type shim only, not Tauri integration)
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/refactor-v4-identity.XXXXXX")
+          trap 'rm -rf "$root"' EXIT
+          export V4_PROBE_ROOT="$root"
+          python3 - <<'PY_UNIT'
+          import json,os,pathlib
+          impl=pathlib.Path("src-tauri/src/app_identity.rs").resolve(strict=True)
+          root=pathlib.Path(os.environ["V4_PROBE_ROOT"])
+          (root/"identity_test.rs").write_text(
+            "mod error { pub enum AppError { Command(String) } pub type AppResult<T> = Result<T,AppError>; }\n"
+            +"#[path="+json.dumps(str(impl))+"] mod app_identity;\n"
+            +"#[test] fn exact_compiled_v4_profile() { assert_eq!(app_identity::APP_IDENTIFIER, app_identity::REFACTOR_PREVIEW_V4_IDENTIFIER); assert!(app_identity::preview_bundle_matches(app_identity::REFACTOR_PREVIEW_V4_IDENTIFIER)); assert!(!app_identity::preview_bundle_matches(app_identity::REFACTOR_PREVIEW_V3_IDENTIFIER)); assert!(!app_identity::preview_bundle_matches(app_identity::FORK_STABLE_IDENTIFIER)); assert!(app_identity::require_external_registration().is_err()); }\n")
+          PY_UNIT
+          GITDESKTOP_REFACTOR_PREVIEW=1 GITDESKTOP_REFACTOR_PREVIEW_V4=1 rustc +1.98.0 --edition=2021 --test "$root/identity_test.rs" -o "$root/identity_test"
+          "$root/identity_test" --test-threads=1 | tee "$RUNNER_TEMP/refactor-preview-v4-identity-unit.log"
+          grep -F '2 passed; 0 failed' "$RUNNER_TEMP/refactor-preview-v4-identity-unit.log"
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare exact isolated V4 config without updater or shared integrations
+        id: v4
+        run: node .github/scripts/refactor-preview-v4-package.mjs prepare
+      - name: Build V4 installer once
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$RUSTUP_TOOLCHAIN" = 1.98.0
+          test "${GITDESKTOP_REFACTOR_PREVIEW:-}" = 1 && test "${VITE_GITDESKTOP_REFACTOR_PREVIEW:-}" = 1
+          test "${GITDESKTOP_REFACTOR_PREVIEW_V4:-}" = 1 && test "${VITE_GITDESKTOP_REFACTOR_PREVIEW_V4:-}" = 1
+          test ! -d src-tauri/target/aarch64-apple-darwin/release
+          pnpm tauri build --bundles dmg --target aarch64-apple-darwin --config "$RUNNER_TEMP/refactor-preview-v4.json" -- --locked
+          git diff --exit-code HEAD
+      - name: Read-only mounted V4 app identity signature and ARM target inspection
+        run: node .github/scripts/refactor-preview-v4-package.mjs inspect
+      - name: Upload verified V4 private preview (not stable release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: GitEverything-Refactor-Preview-V4-${{ steps.v4.outputs.version }}-macos-26-intel-cross-arm64
+          path: |
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            ${{ runner.temp }}/refactor-preview-v4-build.json
+            ${{ runner.temp }}/refactor-preview-v4-receipt.json
+            ${{ runner.temp }}/refactor-preview-v4-identity-unit.log
+            ${{ runner.temp }}/refactor-preview-cross-toolchain.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload four reviewed V4 declarative sample plugins
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: GitEverything-Refactor-Preview-V4-Example-Plugins-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/giteverything-refactor-v4-examples.zip
+            ${{ runner.temp }}/giteverything-refactor-v4-examples.json
+          if-no-files-found: error
+          retention-days: 14
