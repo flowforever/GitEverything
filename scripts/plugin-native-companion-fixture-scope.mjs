@@ -4,24 +4,25 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {assertUniqueKeys} from "../packages/plugin-sdk/index.mjs";
-export const PARENT="6920ab1c1e683f1e2556bd30344f30b0e6d28efc";
-export const PARENT_TREE="a8543014de3a9df2b3543f7354e0ac5c39e164d5";
+export const PARENT="3e9d078c3d30aee79a8b6d78cef91dd5523e00c3";
+export const PARENT_TREE="2eb67d7561096e5e3d58363d1df85688d7036e86";
 export const MODE="native-companion-fixture-linux";
 export const SOURCE_BLOBS={
-  "scripts/e2e-native-companion-fixture-driver.py": "e6d6c5c123002a0d7675c00b6cade2d04b720fb5",
-  "scripts/e2e-native-companion-fixture-driver.test.py": "82bda482fa269c6b3a5df4929f4960b5990f5f21",
+  "src-tauri/src/extensions/broker/harness_selection/native_fixture.rs": "aab739a9d67e41c7dbeb259ccc410bed11295ed8",
+  "src-tauri/src/extensions/broker/linux_companion_identity.rs": "b653f71faa57e5c0479717b09c7a2cd6f2114180",
+  "src-tauri/src/extensions/broker/harness_process/peer/fixture_bridge.rs": "f132106b10268c3276f31ba6701a3b448287e7a9",
+  "scripts/plugin-native-companion-sealed.py": "65b14c0df9a10d11a8f1f9fd3dddbdea09522d9d",
+  "scripts/plugin-native-companion-sealed.test.py": "9ec73161b3ce1ebeb759a06bde087085cf2dfea6",
 };
 export const DELETED=[];
 export const UNCHANGED={
-  "src-tauri/src/extensions/broker/harness_selection/native_fixture.rs": "8ec76e743ed588bd1bea5e0919062b3064433d6f",
-  "src-tauri/src/extensions/broker/linux_companion_identity.rs": "cf31ecd93fef8459184edd44536a4646f94458ea",
-  "scripts/plugin-native-companion-sealed.py": "358d0ef20b6d239e38989b5ed68bc828fc621e2f",
+  "scripts/e2e-native-companion-fixture-driver.py": "e6d6c5c123002a0d7675c00b6cade2d04b720fb5",
+  "scripts/e2e-native-companion-fixture-driver.test.py": "82bda482fa269c6b3a5df4929f4960b5990f5f21",
   "src-tauri/native-companion-fixture/tauri.conf.json": "734fc68c812ecbcdbee77544d324c08e3d362f13",
-  "scripts/plugin-native-companion-sealed.test.py": "c34a98b19e2754308a8e5e0249d853e63161fd83",
   "scripts/e2e-native-companion-fixture-run-linux.sh": "6b63aff012a29260ecef27bfc6ac86c4e23d289a",
   "scripts/plugin-linux-companion-identity.test.py": "ee538b65a9599a45e38a4637949a808e05409ab0",
   "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "376a3ba4155055034dfd161eb29ab869ea723b25",
-  "src-tauri": "bf56713e3a1bca50d5356728ee47eb1ab848347c",
+  "src-tauri": "3fe39a129eaff107f7caf2bdec33ceb85c55e1df",
   "src-tauri/Cargo.toml": "7de104ddd7931bacb7498cfa389fe3c99333a016",
   "src-tauri/build.rs": "bd3821cd615a7247385e6ccea5f47a5597027915",
   "src-tauri/native-companion-fixture-assets/index.html": "58807c702e701e9a2a4894d164348d1226007701",
@@ -29,7 +30,6 @@ export const UNCHANGED={
   "src-tauri/src/bin/ge-native-companion-fixture.rs": "590adbc56e46aaacd1cc945f78ba13eae5194219",
   "src-tauri/src/extensions/broker/harness_process.rs": "b83fecaae70f1dbb618bd2fef9f043049d0dff11",
   "src-tauri/src/extensions/broker/harness_process/peer.rs": "394bd0824e40f3cebee57fa75014beb22e439cc5",
-  "src-tauri/src/extensions/broker/harness_process/peer/fixture_bridge.rs": "f4d3eee48b4df8ea43b2b8cf6dc436819fd721ce",
   "src-tauri/src/extensions/broker/harness_selection.rs": "5997b8cca5b790cfbfe96c444c1aa71161ac8fdb",
   "src-tauri/src/extensions/broker/harness_selection/external_trust.rs": "3b84b921e6767e1a420ec0d3fb4b0d26cb3fd65b",
   "src-tauri/src/extensions/broker/harness_selection/external_trust/developer_enrollment.rs": "d8dca4b0ee005647d49036cf184395cbabd63894",
@@ -90,7 +90,7 @@ export function validateScope(o,e){
   for(const p of DELETED)requireExact(o.entries[p],"","old sibling config must be deleted");
   for(const p of CI_PATHS)if(!/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")||o.entries[p].split("\t").length!==2||o.entries[p].split("\t")[1]!==p)throw new Error("Native companion fixture scope: CI file mode");
   for(const [p,v] of Object.entries(UNCHANGED))requireExact(o.unchanged[p],v,"unchanged "+p);
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52219951807,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:11,sealedArchiveGuardTests:0,fixtureBinaryBuilds:0,retainedPeerArtifact:18017027079,reusedSealArtifact:18017977951,reusedSealRun:52216610683,compiledContextPreflight:0,compiledEndpointPreflight:0,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52222253561,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:0,sealedArchiveGuardTests:6,fixtureBinaryBuilds:1,retainedPeerArtifact:18017027079,retainedPeerSourceSeal:18017977951,compiledContextPreflight:1,compiledEndpointPreflight:1,compiledClosePreflight:1,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
@@ -153,21 +153,23 @@ export function validateRuntimeData({receipt,build,netBefore,netAfter,lanes,runn
   }
   return {nativeCancel:1,nativeAllow:1,actualNativeModalCases:2,actualKernelPeerSyntheticProtocol:true,actualAuthenticatedEof:true,productionAuthority:false,providerExecution:false};
 }
-export const RETAINED_SEAL={artifactId:18017977951,archiveSha256:"6108cc44319fbb02e9907673d85caa4d4ac0206526a0a03d695e38f2463cb917",manifestSha256:"aa0a5d0481ef92a5576f4616ea791496a69c7db82c8a5401e31647712014bbdc",restoredExactBytes:true};
-export function validateRestoredSeal(build,seal){
-  for(const [k,v] of Object.entries(RETAINED_SEAL))requireExact(seal?.[k],v,"authenticated prior seal "+k);
-  requireValue(exactKeys(seal,Object.keys(RETAINED_SEAL)),"exact authenticated prior seal");
-  requireExact(build.hostSha256,"6dac38555000c4117008b646a4efc307670eddc2a03175a9fe731792f0ebc006","exact retained host");
-  requireExact(build.hostBytes,37373296,"exact retained host size");
+export function validateRestoredSeal(build,seal,artifact,source,run,attempt){
+  requireValue(exactKeys(seal,["artifactId","archiveSha256","manifestSha256","restoredExactBytes"])&&Number.isSafeInteger(seal.artifactId)&&seal.artifactId>0&&hex.test(seal.archiveSha256)&&hex.test(seal.manifestSha256)&&seal.restoredExactBytes===true,"exact authenticated current seal");
+  const w=artifact?.workflow_run;
+  requireValue(sha.test(source)&&Number.isSafeInteger(run)&&run>0&&Number.isSafeInteger(attempt)&&attempt>0&&artifact.id===seal.artifactId&&artifact.expired===false&&artifact.digest==="sha256:"+seal.archiveSha256&&artifact.name==="plugin-native-companion-sealed-"+run+"-attempt-"+attempt&&w?.id===run&&w.repository_id===1460836179&&w.head_repository_id===1460836179&&w.head_branch==="test/plugin-platform-v1.1-compile"&&w.head_sha===source,"exact current producer source");
+  requireValue(hex.test(build.hostSha256)&&Number.isSafeInteger(build.hostBytes)&&build.hostBytes>0&&build.hostBytes<=256*1024*1024,"exact current host");
   requireExact(build.peerSha256,"fbd1977ec51260845cd0ce6c3f28aef3e6d53567774faf92cd6e8c3b93c9758c","exact retained peer");
   requireExact(build.peerBytes,11688792,"exact retained peer size");
   requireExact(build.pinnedPeerSha256,build.peerSha256,"exact retained peer pin");
   requireExact(build.privateCopies,true,"exact private copies");
+  requireValue(build.hostSha256!==build.peerSha256,"distinct current host and original peer");
   return true;
 }
 export function validateRuntime(root){
   const raw=n=>readFileSync(join(root,n),"utf8"),obj=n=>json(raw(n));
-  validateRestoredSeal(obj("build-identities.json"),obj("sealed-consumer.json"));
+  const source=raw("source.txt").trim().split("\n");
+  requireValue(source.length===2&&source[0]===process.env.GITHUB_SHA&&sha.test(source[1]),"current source receipt");
+  validateRestoredSeal(obj("build-identities.json"),obj("sealed-consumer.json"),obj("producer-artifact.json"),source[0],Number(process.env.GITHUB_RUN_ID),Number(process.env.GITHUB_RUN_ATTEMPT));
   return validateRuntimeData({receipt:obj("native-consent-receipt.json"),build:obj("build-identities.json"),netBefore:obj("network-before.json"),netAfter:obj("network-after.json"),runnerLog:raw("fixture-run.log"),lanes:Object.fromEntries(["cancel","allow"].map(name=>[name,{hostOut:raw(name+"-host.stdout.log"),hostErr:raw(name+"-host.stderr.log"),peerOut:name==="allow"?raw("allow-peer.stdout.log"):null,screenshot:readFileSync(join(root,name+"-native-consent.png"))}]))});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)console.log(JSON.stringify(readScope(),null,2));

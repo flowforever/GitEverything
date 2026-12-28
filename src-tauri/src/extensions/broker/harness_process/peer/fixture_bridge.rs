@@ -130,7 +130,13 @@ pub(in crate::extensions::broker) fn fixture_host_exchange(
     send_checked(&mut wire,&shutdown,&mut consent,&mut revalidate)?;
     session.accept(receive_checked(&mut wire,&mut consent,&mut revalidate)?).map_err(no)?;
     if session.phase!=Phase::Closed{return Err("fixture peer close missing")}
-    drop(wire); // close authenticated endpoint before exposing receipt
+    // Retain the host process and its private listener path while the
+    // peer completes its final live send/flush checks. Then give the old
+    // fixed peer EOF without tearing the endpoint down underneath it.
+    revalidate(&mut consent)?;
+    wire.io.finish_host_after_closed()?;
+    revalidate(&mut consent)?;
+    drop(wire); // exact peer EOF verified before unlink and receipt
     drop(consent);
     Ok(FixtureSessionReceipt{authenticated:true,subscribed:true,started:true,received_delta:true,cancel_acknowledged:true,cancelled_terminal:true,unsupported_usage:true,closed:true,synthetic_fixture_only:true,production_authority:false})
 }

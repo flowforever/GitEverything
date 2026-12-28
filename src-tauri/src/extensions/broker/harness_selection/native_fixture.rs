@@ -197,6 +197,7 @@ pub(crate) fn run(pin:&str)->Result<()>{
         (None,None)=>0,
         (Some(arg),None) if arg=="--verify-fixture-context"=>1,
         (Some(arg),None) if arg=="--verify-fixture-endpoint"=>2,
+        (Some(arg),None) if arg=="--verify-fixture-close"=>3,
         _=>return Err("dedicated fixture scope required".into())
     };
     // Validate the actual compiled context before allocating any fixture
@@ -204,6 +205,11 @@ pub(crate) fn run(pin:&str)->Result<()>{
     let mut context=fixture_context()?;
     if verify_mode==1{
         println!("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only");
+        return Ok(())
+    }
+    if verify_mode==3{
+        linux_companion_identity::fixture::verify_terminal_close()?;
+        println!("GE_NATIVE_COMPANION_FIXTURE_CLOSE_VERIFIED half-close=true eof=true zero-record-denied=true trailing-denied=true rights-denied=true synthetic-only");
         return Ok(())
     }
     let plan=Plan::new(pin)?;

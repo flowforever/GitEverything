@@ -570,6 +570,119 @@ pub(in crate::extensions::broker) mod fixture {
             Error::Denied|Error::Changed|Error::Unsupported=>io::ErrorKind::PermissionDenied,_=>io::ErrorKind::Other};
         io::Error::new(kind,"fixture kernel channel closed or denied")
     }
+    // Host-only terminal operation, after authenticated Closed. A zero-length
+    // SEQPACKET record is NOT EOF, even if the peer subsequently half-closes.
+    // SO_PASSCRED and SO_PASSPIDFD attach ancillary data to every packet.
+    // Deliberately provide NO control buffer: Linux discards ancillary data,
+    // closes unreceived SCM_RIGHTS/PIDFD descriptors and sets MSG_CTRUNC.
+    // True EOF has no control message. Never parse or expose terminal bytes.
+    fn terminal_peer_eof(fd:RawFd,deadline:Instant)->std::result::Result<(),&'static str>{
+        if socket_option(fd,libc::SO_PASSCRED).map_err(mapped)?!=1||
+            socket_option(fd,SO_PASSPIDFD).map_err(mapped)?!=1{return Err("fixture terminal credential options unavailable")}
+        loop{
+            deadline_ok(deadline).map_err(mapped)?;
+            let remaining=deadline.saturating_duration_since(Instant::now()).as_millis().max(1).min(i32::MAX as u128) as i32;
+            let mut p=libc::pollfd{fd,events:libc::POLLIN|libc::POLLRDHUP|libc::POLLHUP,revents:0};
+            // SAFETY: exact held connected socket only.
+            let n=unsafe{libc::poll(&mut p,1,remaining)};
+            if n==0{return Err("fixture terminal peer EOF timeout")}
+            if n<0{if io::Error::last_os_error().raw_os_error()==Some(libc::EINTR){continue;}return Err("fixture terminal peer poll failed")}
+            if p.revents&(libc::POLLERR|libc::POLLNVAL)!=0{return Err("fixture terminal peer poll invalid")}
+            let mut byte=[0_u8;1];
+            let mut iov=libc::iovec{iov_base:byte.as_mut_ptr().cast(),iov_len:byte.len()};
+            // SAFETY: initialized header/writable byte, no control buffer;
+            // no received descriptor can be installed in the caller.
+            let mut msg:libc::msghdr=unsafe{mem::zeroed()};msg.msg_iov=&mut iov;msg.msg_iovlen=1;
+            let count=unsafe{libc::recvmsg(fd,&mut msg,libc::MSG_DONTWAIT|libc::MSG_CMSG_CLOEXEC)};
+            if count<0{
+                if matches!(io::Error::last_os_error().raw_os_error(),Some(libc::EINTR)|Some(libc::EAGAIN)){continue;}
+                return Err("fixture terminal peer recv failed")
+            }
+            if count!=0||msg.msg_controllen!=0||msg.msg_flags&(libc::MSG_TRUNC|libc::MSG_CTRUNC)!=0{
+                return Err("fixture trailing terminal packet or ancillary data")
+            }
+            if p.revents&(libc::POLLRDHUP|libc::POLLHUP)==0{return Err("fixture terminal zero without peer half-close")}
+            return Ok(())
+        }
+    }
+    fn shutdown_fixture_write(fd:RawFd)->std::result::Result<(),&'static str>{
+        // SAFETY: exact held connected socket, no new I/O path.
+        if unsafe{libc::shutdown(fd,libc::SHUT_WR)}!=0{return Err("fixture terminal write shutdown failed")}
+        Ok(())
+    }
+    // Dedicated fixed host binary preflight; no filesystem path, peer
+    // process, provider, secret, or authority. Exercises the SAME kernel
+    // EOF classifier used by the fixture exchange.
+    pub(in crate::extensions::broker) fn verify_terminal_close()->std::result::Result<(),&'static str>{
+        local_user().map_err(mapped)?;
+        fn pair()->std::result::Result<(OwnedFd,OwnedFd),&'static str>{
+            let mut fds=[-1;2];
+            // SAFETY: writable pair for fixed private AF_UNIX packet socket.
+            if unsafe{libc::socketpair(libc::AF_UNIX,libc::SOCK_SEQPACKET|libc::SOCK_CLOEXEC|libc::SOCK_NONBLOCK,0,fds.as_mut_ptr())}!=0{
+                return Err("fixture terminal preflight socketpair unavailable")
+            }
+            let a=owned(fds[0]).map_err(mapped)?;let b=owned(fds[1]).map_err(mapped)?;
+            for fd in [&a,&b]{set_option(fd.as_raw_fd(),libc::SO_PASSCRED).map_err(mapped)?;set_option(fd.as_raw_fd(),SO_PASSPIDFD).map_err(mapped)?;}
+            Ok((a,b))
+        }
+        let deadline=||Instant::now()+Duration::from_secs(2);
+        let (a,b)=pair()?;
+        shutdown_fixture_write(a.as_raw_fd())?;
+        terminal_peer_eof(b.as_raw_fd(),deadline())?;
+        shutdown_fixture_write(b.as_raw_fd())?;
+        terminal_peer_eof(a.as_raw_fd(),deadline())?;
+        for packet in [&b""[..],&b"trailing"[..]]{
+            let (a,b)=pair()?;
+            // SAFETY: bounded fixed synthetic packet, including zero-length.
+            let n=unsafe{libc::send(b.as_raw_fd(),packet.as_ptr().cast(),packet.len(),libc::MSG_NOSIGNAL)};
+            if n!=packet.len() as isize{return Err("fixture terminal preflight packet send unavailable")}
+            shutdown_fixture_write(b.as_raw_fd())?;
+            if terminal_peer_eof(a.as_raw_fd(),deadline())!=Err("fixture trailing terminal packet or ancillary data"){
+                return Err("fixture terminal preflight failed to reject trailing packet")
+            }
+        }
+        // Also check the actual descriptor-passing negative without using
+        // any file or process outside these private socketpairs. A zero-byte
+        // record with SCM_RIGHTS must be denied and leave the exact FD set
+        // unchanged; no ancillary descriptors are ever accepted.
+        fn fd_set()->std::result::Result<Vec<String>,&'static str>{
+            let mut fds=Vec::new();
+            for entry in fs::read_dir("/proc/self/fd").map_err(|_|"fixture terminal FD inventory unavailable")?{
+                let name=entry.map_err(|_|"fixture terminal FD inventory unavailable")?.file_name();
+                let name=name.into_string().map_err(|_|"fixture terminal FD inventory malformed")?;
+                if name.parse::<RawFd>().ok().filter(|v|*v>=0).is_none(){return Err("fixture terminal FD inventory malformed")}
+                fds.push(name);
+            }
+            fds.sort();Ok(fds)
+        }
+        let (a,b)=pair()?;
+        let before=fd_set()?;
+        let mut control=[0_usize;8];
+        let mut empty=[0_u8;1];
+        let mut iov=libc::iovec{iov_base:empty.as_mut_ptr().cast(),iov_len:0};
+        // SAFETY: aligned bounded control buffer; initialized socket FD
+        // and exact single SCM_RIGHTS header. No unrelated descriptor.
+        let sent=unsafe{
+            let mut msg:libc::msghdr=mem::zeroed();
+            msg.msg_iov=&mut iov;msg.msg_iovlen=1;
+            msg.msg_control=control.as_mut_ptr().cast();
+            msg.msg_controllen=libc::CMSG_SPACE(mem::size_of::<RawFd>() as u32) as usize;
+            if msg.msg_controllen>mem::size_of_val(&control){return Err("fixture terminal rights buffer unavailable")}
+            let c=libc::CMSG_FIRSTHDR(&msg);
+            if c.is_null(){return Err("fixture terminal rights header unavailable")}
+            (*c).cmsg_level=libc::SOL_SOCKET;(*c).cmsg_type=libc::SCM_RIGHTS;
+            (*c).cmsg_len=libc::CMSG_LEN(mem::size_of::<RawFd>() as u32) as usize;
+            std::ptr::write_unaligned(libc::CMSG_DATA(c).cast::<RawFd>(),a.as_raw_fd());
+            libc::sendmsg(b.as_raw_fd(),&msg,libc::MSG_NOSIGNAL)
+        };
+        if sent!=0{return Err("fixture terminal rights send unavailable")}
+        shutdown_fixture_write(b.as_raw_fd())?;
+        if terminal_peer_eof(a.as_raw_fd(),deadline())!=Err("fixture trailing terminal packet or ancillary data"){
+            return Err("fixture terminal preflight failed to reject descriptor passing")
+        }
+        if fd_set()?!=before{return Err("fixture terminal preflight descriptor inventory changed")}
+        Ok(())
+    }
     impl PacketIo{
         fn check(&mut self)->io::Result<()>{
             let result=deadline_ok(self.deadline).and_then(|_|self.channel.recheck());
@@ -577,6 +690,17 @@ pub(in crate::extensions::broker) mod fixture {
             Ok(())
         }
         fn erase(&mut self){self.buffer.zeroize();self.buffer.clear();self.cursor=0;}
+        /// Host retains its live identity/path until the old fixed peer
+        /// finishes its final send/flush and observes real write-half EOF.
+        /// All live identity and consent checks precede this terminal phase;
+        /// it issues no frame and accepts no subsequent data.
+        pub(in crate::extensions::broker) fn finish_host_after_closed(&mut self)->std::result::Result<(),&'static str>{
+            if self.cursor!=self.buffer.len(){return Err("fixture trailing buffered bytes")}
+            self.check().map_err(|_|"fixture terminal host identity denied")?;
+            let fd=self.channel.fd.as_raw_fd();
+            shutdown_fixture_write(fd)?;
+            terminal_peer_eof(fd,self.deadline)
+        }
         /// After the authenticated Closed frame only, require exact socket EOF.
         /// Host may already unlink its private listener node: path absence
         /// alone is NOT accepted or treated as a protocol result. No data or

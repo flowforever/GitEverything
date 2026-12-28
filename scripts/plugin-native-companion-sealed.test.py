@@ -52,4 +52,37 @@ class Sealed(unittest.TestCase):
         raw=json.dumps({**self.manifest,**identity}).encode()
         p,d,m=self.archive([(s.HOST,self.host),(s.PEER,self.peer),(s.MANIFEST,raw)])
         with self.assertRaises(ValueError):s.read_archive(p,d,s.sha(raw),identity,m,13)
+    def test_previous_host_seal_provenance_and_close_preflight_required(self):
+        old=s.PREVIOUS_HOST
+        identity=s.stamp(old["sourceSha"],old["sourceTree"],old["runId"],old["runAttempt"],True,True)
+        self.assertEqual(identity["schema"],2)
+        self.assertEqual(identity["nativeSourceTree"],old["nativeSourceTree"])
+        with self.assertRaises(ValueError):s.stamp("a"*40,old["sourceTree"],old["runId"],old["runAttempt"],True,True)
+        current=s.stamp("a"*40,"b"*40,7,1,True)
+        self.assertEqual(current["schema"],3)
+        self.assertEqual(current["retainedPeerSourceSeal"],old)
+        self.assertEqual(current["hostClosePreflightSha256"],s.sha(s.CLOSE_PREFLIGHT))
+        # Inject only the synthetic test peer digest; never alter the
+        # production verifier's fixed original peer trust in actual use.
+        from unittest.mock import patch
+        with patch.object(s,"RETAINED_PEER_SHA",s.sha(self.peer)):
+            for proof in (None,b"",b"not actual close preflight"):
+                with self.assertRaises(ValueError):s.build_manifest(self.built,current,s.sha(self.peer),proof)
+            m=s.build_manifest(self.built,current,s.sha(self.peer),s.CLOSE_PREFLIGHT)
+            self.assertEqual(m["retainedPeerSourceSeal"],old)
+            raw=json.dumps(m).encode()
+            rows=[(s.HOST,self.host),(s.PEER,self.peer),(s.MANIFEST,raw)]
+            archive,digest,meta=self.archive(rows)
+            got,host,peer=s.read_archive(archive,digest,s.sha(raw),current,meta,13)
+            self.assertEqual((got,host,peer),(m,self.host,self.peer))
+            for k,v in (("retainedPeerSourceSeal",{**old,"artifactId":42}),("hostClosePreflightSha256","0"*64),("retainedPeerProducer",{**s.ORIGINAL,"artifactId":42}),("nativeSourceTree","c"*40)):
+                wrong=json.dumps({**m,k:v}).encode()
+                archive,digest,meta=self.archive([(s.HOST,self.host),(s.PEER,self.peer),(s.MANIFEST,wrong)])
+                with self.assertRaises(ValueError):s.read_archive(archive,digest,s.sha(wrong),current,meta,13)
+            # Even a self-consistent altered peer manifest cannot substitute
+            # the original exact approved peer digest.
+            altered=b"\x7fELFotherpeer"
+            wrong=json.dumps({**m,"peerSha256":s.sha(altered),"pinnedPeerSha256":s.sha(altered),"peerBytes":len(altered)}).encode()
+            archive,digest,meta=self.archive([(s.HOST,self.host),(s.PEER,altered),(s.MANIFEST,wrong)])
+            with self.assertRaises(ValueError):s.read_archive(archive,digest,s.sha(wrong),current,meta,13)
 if __name__=="__main__":unittest.main()
