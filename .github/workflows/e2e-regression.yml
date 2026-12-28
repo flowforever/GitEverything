@@ -19,7 +19,7 @@ jobs:
   coexistence:
     if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-coexistence' && inputs.profile == 'daily'
     name: NON-ADMISSION cross-built ARM64 Preview + signed stable actual ARM runtime
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     permissions:
       contents: read
