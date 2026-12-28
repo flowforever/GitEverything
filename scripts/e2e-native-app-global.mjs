@@ -1,8 +1,9 @@
 // Actual native WebDriver + owned X11 windows on the immutable instrumented build.
-// No mocked product IPC or direct UI-state writes. Fixture seed exists before launch only.
+// No mocked product IPC or direct UI-state writes. Legacy seed exists before launch; explicit damaged-settings fixture writes are guarded.
 import assert from 'node:assert/strict';
-import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createNativeClick } from './e2e-native-click.mjs';
@@ -12,7 +13,7 @@ const PROFILE='io.github.flowforever.giteverything.e2e';
 const file='e2e-file.txt',draft='Native exact private unsubmitted draft',alias='Legacy Fixture Alias';
 const watch='https://gitlab.e2e.test/team/project/-/merge_requests/4';
 const damaged='{"damaged":';
-export const APP_SCENARIOS=['app-window-handoff','app-lifecycle','app-legacy-profile','app-keyboard-focus'];
+export const APP_SCENARIOS=['app-window-handoff','app-lifecycle','app-legacy-profile','app-keyboard-focus','app-settings-damage'];
 const tabId=repo=>JSON.stringify(['repository',repo]);
 const exact=(arr,wanted)=>JSON.stringify(arr)===JSON.stringify(wanted);
 const shaGit=git=>[git('--no-optional-locks','rev-parse','HEAD'),git('--no-optional-locks','diff','--cached','--binary'),git('--no-optional-locks','status','--porcelain'),git('--no-optional-locks','branch','--show-current')];
@@ -49,6 +50,27 @@ export function assertLegacyPreserved(raw,repo){
  assert.deepEqual(JSON.parse(raw['pr-review-drafts.json']),prior['pr-review-drafts.json']);
  assert.deepEqual(JSON.parse(raw['mr-chats.json']),prior['mr-chats.json']);
  assert.equal(raw['last-checkout.json'],damaged,'malformed optional store must not be cleared/replaced by another operation');
+}
+const damageBytes='{"settings":{"fixture-deliberately-truncated":';
+const digest=s=>createHash('sha256').update(s).digest('hex');
+export function replaceOwnedSettings(root,repo,profile,expected,replacement){
+ assertOwnedRoot(root,repo);assert.equal(realpathSync(profile),path.join(root,'data',PROFILE));
+ const file=path.join(profile,'settings.json'),st=lstatSync(file);
+ assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.uid===process.getuid()&&st.nlink===1&&st.size<1024*1024);
+ assert.equal(realpathSync(file),file);
+ assert.equal(readFileSync(file,'utf8'),expected,'exact synthetic settings bytes changed unexpectedly');
+ const temp=path.join(profile,'.fixture-settings-'+randomUUID());
+ writeFileSync(temp,replacement,{flag:'wx',mode:0o600});
+ renameSync(temp,file);
+ assert.equal(readFileSync(file,'utf8'),replacement);
+}
+export function assertOtherLegacyBytes(before,after){
+ for(const file of ['pr-review-drafts.json','mr-chats.json','last-checkout.json']){
+  assert.equal(after[file],before[file],'independent durable record changed: '+file);
+ }
+}
+export function settingsDamageState(s,checked,dirty){
+ return s?.labels===1&&s?.checked===String(checked)&&s?.active==='settings'&&s?.general===true&&s?.saveButtons===(dirty?1:0)&&s?.dirty===dirty;
 }
 export function uniqueNewHandle(before,after){
  if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
@@ -91,14 +113,57 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  const selected=()=>dom('return [...document.querySelectorAll("[data-row][aria-selected=true]")].filter(n=>n.getClientRects().length>0&&!n.closest("[hidden]")).map(n=>n.dataset.row)');
  const diffSelector=`[data-diff-file-path="${file}"]`;
  const row=`[data-row="unstaged:${file}"]`;
- if(scenario==='app-legacy-profile'){
+ if(['app-legacy-profile','app-settings-damage'].includes(scenario)){
    const profile=safeProfile(root,await api('POST','/execute/async',{script:"const done=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('plugin:path|resolve_directory',{directory:14}).then(done,e=>done({error:String(e)}))",args:[]}));
    assertLegacyPreserved(readLegacyProfile(root,repo,profile),repo);
    await css('[data-work-tab="repositories"]');await until(async()=>exact(await active(),['repositories']),'actual Repositories destination');
    await until(async()=>await dom('return [...document.querySelectorAll("[data-repo-path]")].filter(n=>n.dataset.repoPath===arguments[0]&&n.getClientRects().length>0&&n.innerText.includes(arguments[1])).length===1',[repo,alias]),'exact retained alias and repo registration');
    assertLegacyPreserved(readLegacyProfile(root,repo,profile),repo);guard();await shot('native-legacy-repository-preserved');
    record('GE-APP-002','actual old private profile startup retains registered repo, alias, watched links and optional damaged bytes',{partial:true,legacyProfile:true,visibleAlias:alias,damagedOptionalStorePreserved:true});
-   record('GE-NAT-006','actual old private profile preserves review draft and chat records while normal repo registration loads',{partial:true,exactDiskRecords:true,notConcurrentOrRollback:true});return;
+   record('GE-NAT-006','actual old private profile preserves review draft and chat records while normal repo registration loads',{partial:true,exactDiskRecords:true,notConcurrentOrRollback:true});
+   if(scenario==='app-legacy-profile')return;
+   // Real native keyboard opens Settings exactly as in preferences lane.
+   await key('ctrl+k');
+   const palette='[role="dialog"] input[aria-label="Search commands"]';
+   await until(async()=>await visible(palette)===1,'actual command palette');
+   for(const k of ['o','p','e','n','space','s','e','t','t','i','n','g','s'])await key(k);
+   await until(()=>dom(`return JSON.stringify([...document.querySelectorAll('[role="dialog"] [data-highlighted="true"]')].filter(n=>n.getClientRects().length>0).map(b=>b.querySelector("span")?.textContent.trim()))===JSON.stringify(["Open settings"])`),'exact Settings command');
+   await key('Return');await until(async()=>exact(await active(),['settings']),'actual Settings active');
+   const general='nav[aria-label="Settings sections"] button[data-rail-item="general"]';
+   await ownedForeground();await css(general);
+   const state=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');
+     const labels=[...document.querySelectorAll('label')].filter(n=>vis(n)&&n.textContent.trim()==='Hide AI features');
+     const footer=[...document.querySelectorAll('footer[role=status]')].filter(vis);
+     const saves=footer.flatMap(n=>[...n.querySelectorAll('button')]).filter(n=>vis(n)&&n.textContent.trim()==='Save changes');
+     return {labels:labels.length,checked:labels[0]?.control?.getAttribute('aria-checked'),active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis)[0]?.dataset.workTab,general:document.querySelector(arguments[0])?.getAttribute('aria-current')==='page',saveButtons:saves.length,dirty:footer.some(n=>n.textContent.includes('You have unsaved changes'))};`,[general]);
+   const button='//button[normalize-space(.)="Save changes"]';
+   const toggle='//label[normalize-space(.)="Hide AI features"]';
+   await until(async()=>settingsDamageState(await state(),false,false),'legacy draft initially clean and AI visible');
+   await ownedForeground();await click('xpath',toggle);
+   await until(async()=>settingsDamageState(await state(),true,true),'explicit local settings draft pending');
+   // Deliberately corrupt only this exact private test store after the real
+   // renderer has loaded it. No store IPC, no app state injection, no public data.
+   const before=readLegacyProfile(root,repo,profile);
+   assertLegacyPreserved(before,repo);
+   replaceOwnedSettings(root,repo,profile,before['settings.json'],damageBytes);
+   await ownedForeground();await click('xpath',button);
+   const error=await until(async()=>{
+    const msg=await dom(`const a=[...document.querySelectorAll('[data-sonner-toast]')].filter(n=>n.getClientRects().length>0).map(n=>n.textContent.trim());
+    return a.find(t=>t.startsWith("Couldn't save settings:")&&t.includes("Your changes are still here. Save again to retry."))??null;`);
+    return msg&&settingsDamageState(await state(),true,true)?msg:null;
+   },'visible actual settings persistence error; exact unsaved draft retained');
+   const failed=readLegacyProfile(root,repo,profile);assert.equal(failed['settings.json'],damageBytes);
+   assertOtherLegacyBytes(before,failed);guard();await shot('native-settings-damage-refused');
+   // The fixture author restores the original exact bytes. The user's actual
+   // Retry is still required; no post-failure rebaseline or product repair claim.
+   replaceOwnedSettings(root,repo,profile,damageBytes,before['settings.json']);
+   await ownedForeground();await click('xpath',button);
+   await until(async()=>{const raw=readLegacyProfile(root,repo,profile);return JSON.parse(raw['settings.json']).settings.hideAi===true&&settingsDamageState(await state(),true,false);},'actual retry saves original preserved profile with explicit change');
+   const after=readLegacyProfile(root,repo,profile);assertLegacyPreserved(after,repo);assertOtherLegacyBytes(before,after);
+   assert.equal(JSON.parse(after['settings.json']).settings.hideAi,true);
+   guard();await shot('native-settings-damage-retry');
+   writeFileSync(path.join(out,'native-settings-damage-receipt.json'),JSON.stringify({before:digest(before['settings.json']),deliberateDamage:digest(damageBytes),failed:digest(failed['settings.json']),after:digest(after['settings.json']),error,otherDurableBytesUnchanged:true,explicitFixtureRestore:true,explicitRetry:true},null,2),{flag:'wx'});
+   record('GE-APP-002','actual legacy profile remains intact; nonempty truncated whole settings refusal preserves bytes and unsaved draft, explicit restoration and Retry saves exact change',{partial:true,actualSettingsSaveError:true,bytePreservation:true,explicitFixtureRestore:true,explicitRetry:true,independentDraftChatWatchPreserved:true,notUpgradeInstaller:true});return;
  }
  await css(row);await until(async()=>exact(await selected(),[`unstaged:${file}`])&&await visible(diffSelector)>0,'exact selected changed file and actual diff');
  if(scenario==='app-keyboard-focus'){
@@ -137,5 +202,5 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
  record('GE-APP-006','actual detached repo native window Move to Main preserves exact checkout diff and unsubmitted commit draft',{partial:true,actualTwoWindows:true,mainWindow,detachedWindow,notMrSession:true,gitUnchanged:true});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1])){
- assert.equal(process.argv[2],'--seed');assert.equal(process.env.GE_NATIVE_SCENARIO,'app-legacy-profile');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');seedLegacy(process.env.GE_NATIVE_DIR,process.env.GE_NATIVE_REPO);
+ assert.equal(process.argv[2],'--seed');assert.ok(['app-legacy-profile','app-settings-damage'].includes(process.env.GE_NATIVE_SCENARIO));assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');seedLegacy(process.env.GE_NATIVE_DIR,process.env.GE_NATIVE_REPO);
 }

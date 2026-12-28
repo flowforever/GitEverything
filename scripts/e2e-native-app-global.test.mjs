@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import { mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,symlinkSync } from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady} from './e2e-native-app-global.mjs';
+import {seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady,replaceOwnedSettings,assertOtherLegacyBytes,settingsDamageState} from './e2e-native-app-global.mjs';
 test('real isolated legacy files, optional corruption retained, foreign or truncated data fails closed',()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));try{const repo=path.join(root,'home','FixtureCheckout');mkdirSync(repo,{recursive:true});mkdirSync(path.join(root,'data'));
  const profile=seedLegacy(root,repo);const before=readLegacyProfile(root,repo,profile);assertLegacyPreserved(before,repo);
@@ -25,4 +25,26 @@ test('handoff waits for actual distinct owned native focus; loading or wrong han
  const s={handle:'detached',sameProcess:true,owner:'22',documentFocused:true,window:'101',title:'FixtureCheckout'};
  assert.ok(handoffForegroundReady(s,expected));for(const bad of [{documentFocused:false},{sameProcess:false},{owner:'33'},{window:'100'},{title:'wrong'},{handle:'main'}])assert.equal(handoffForegroundReady({...s,...bad},expected),false);
  assert.ok(handoffForegroundReady({...s,handle:'main',window:'100'}, {...expected,handle:'main',detached:false}));
+});
+
+test('exact settings damage mutation refuses stale bytes and symlinks and preserves independent fixture records',()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));try{
+ const repo=path.join(root,'home','FixtureCheckout');mkdirSync(repo,{recursive:true});mkdirSync(path.join(root,'data'));
+ const profile=seedLegacy(root,repo),before=readLegacyProfile(root,repo,profile);
+ const corrupt='{"settings":';assert.throws(()=>replaceOwnedSettings(root,repo,profile,'wrong',corrupt));
+ replaceOwnedSettings(root,repo,profile,before['settings.json'],corrupt);
+ const failed=readLegacyProfile(root,repo,profile);
+ assert.equal(failed['settings.json'],corrupt);assertOtherLegacyBytes(before,failed);
+ assert.throws(()=>assertOtherLegacyBytes(before,{...failed,'mr-chats.json':'{}'}));
+ replaceOwnedSettings(root,repo,profile,corrupt,before['settings.json']);
+ assert.deepEqual(readLegacyProfile(root,repo,profile),before);
+ const file=path.join(profile,'settings.json');rmSync(file);symlinkSync(path.join(profile,'mr-chats.json'),file);
+ assert.throws(()=>replaceOwnedSettings(root,repo,profile,before['settings.json'],corrupt));
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('settings acceptance requires exact active section, checkbox, one save and unsaved state',()=>{
+ const s={labels:1,checked:'true',active:'settings',general:true,saveButtons:1,dirty:true};
+ assert.ok(settingsDamageState(s,true,true));
+ for(const bad of [{labels:2},{checked:'false'},{active:'repositories'},{general:false},{saveButtons:0},{dirty:false}])assert.equal(settingsDamageState({...s,...bad},true,true),false);
+ assert.ok(settingsDamageState({...s,saveButtons:0,dirty:false},true,false));
 });
