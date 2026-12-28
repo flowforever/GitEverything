@@ -1,11 +1,11 @@
-# Branch-local consumer-only capability check; never merge into master/#351.
-name: NON-ADMISSION Refactor Preview coexistence
-run-name: NON-ADMISSION exact preview and signed stable coexistence (${{ inputs.profile }})
+# Branch-local, consumer only: never merge into master/#351.
+name: NON-ADMISSION Cross-built ARM Preview coexistence
+run-name: NON-ADMISSION actual ARM runtime of pinned cross-built Preview (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = preview coexistence only
+        description: daily = exact ARM runtime only
         type: choice
         required: true
         default: daily
@@ -16,113 +16,60 @@ concurrency:
   group: nonadmission-refactor-coexistence-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  ready:
-    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-coexistence' && inputs.profile == 'daily'
-    name: NON-ADMISSION exact ready platform selection
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      matrix: ${{ steps.ready.outputs.matrix }}
-      notReady: ${{ steps.ready.outputs.notReady }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - run: |
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-      - name: Derive exact pinned ready platform matrix (no missing platforms admitted)
-        id: ready
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.py matrix >> "$GITHUB_OUTPUT"
-      - name: Report absent/unverified platforms explicitly
-        env:
-          NOT_READY: ${{ steps.ready.outputs.notReady }}
-        run: |
-          echo "Not ready / not tested: $NOT_READY"
   coexistence:
     if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/e2e-refactor-preview-coexistence' && inputs.profile == 'daily'
-    needs: [ready]
-    name: NON-ADMISSION exact stable + preview coexistence (${{ matrix.variant }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    name: NON-ADMISSION cross-built ARM64 Preview + signed stable actual ARM runtime
+    runs-on: macos-15
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.ready.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Require actual ARM64 disposable hosted runner
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$RUNNER_OS" = macOS
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Fresh output and exact staged paths (Unix)
-        if: runner.os != 'Windows'
+      - name: Exact source-only consumer and offline signature dependency
         run: |
-          mkdir "$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence"
-          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> "$GITHUB_ENV"
+          node scripts/e2e-source-identity.mjs
+          python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1
+      - name: Exact cross/native provenance negative guards
+        run: |
+          python -B scripts/e2e-local-context-cross-preview-artifacts.test.py
+          python -B scripts/e2e-local-context-preview-artifacts.test.py
+          python -B scripts/e2e-refactor-coexistence-artifacts.test.py
+      - name: Fresh hosted evidence and staging roots
+        run: |
+          mkdir "$RUNNER_TEMP/ge-packaged-macos-evidence"
+          echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-packaged-macos-evidence" >> "$GITHUB_ENV"
           echo "GE_PACKAGED_DIR=$RUNNER_TEMP/ge-packaged-input" >> "$GITHUB_ENV"
           echo "GE_PREVIEW_DIR=$RUNNER_TEMP/ge-preview-input" >> "$GITHUB_ENV"
-      - name: Fresh output and exact staged paths (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" | Out-Null
-          "GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-packaged-${{ matrix.platform }}-evidence" >> $env:GITHUB_ENV
-          "GE_PACKAGED_DIR=$env:RUNNER_TEMP/ge-packaged-input" >> $env:GITHUB_ENV
-          "GE_PREVIEW_DIR=$env:RUNNER_TEMP/ge-preview-input" >> $env:GITHUB_ENV
-      - name: Stable offline crypto dependency (Linux/Windows)
-        if: runner.os != 'macOS'
-        run: |
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
-      - name: Stable offline crypto dependency (Intel Mac)
-        if: runner.os == 'macOS'
-        run: |
-          python -m pip install --no-cache-dir --only-binary=:all: cryptography==48.0.1
-      - name: Exact artifact negative guards
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.test.py
-      - name: Authenticate exact producer archive and verify stable signatures independently (no product build)
+      - name: Authenticate exact cross-built producer and independently verify stable signatures
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/e2e-refactor-coexistence-artifacts.py ${{ matrix.variant }}
-      - name: Prepare Linux runtime packages only
-        if: runner.os == 'Linux'
-        run: docker build --build-arg GE_AX_DEPS=1 -t ge-coexist-linux -f test/e2e/packaged/Dockerfile test/e2e/packaged
-      - name: Actual simultaneous Linux AppImage launches, UI, restart and portable removal
-        if: runner.os == 'Linux'
-        run: |
-          docker run --rm --network none \
-            -e GE_PACKAGED_CONTAINER=offline-fixture -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT \
-            -v "$GE_PACKAGED_DIR:/packages:ro" -v "$GE_PREVIEW_DIR:/preview:ro" -v "$GE_E2E_OUTPUT_DIR:/evidence" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-linux.sh:/test.sh:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-linux-ui.py:/linux-ui.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-refactor-coexistence-profile.py:/profile.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-ui-driver.py:/ui_driver.py:ro" \
-            -v "$GITHUB_WORKSPACE/scripts/e2e-packaged-diff-ax.py:/diff_ax.py:ro" \
-            ge-coexist-linux bash /test.sh
-      - name: Actual simultaneous macOS DMG copies, native windows, UI, restart and removal
-        if: runner.os == 'macOS'
+        run: python -B scripts/e2e-local-context-cross-preview-artifacts.py
+      - name: Actual ARM owned native windows, coexistence, restart and removal
         env:
-          GE_COEXIST_MAC_ARCH: ${{ matrix.arch }}
-        run: bash scripts/e2e-refactor-coexistence-macos.sh
-      - name: Actual Windows NSIS dual installation, UI, restart and native uninstall
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/e2e-refactor-coexistence-windows.ps1
+          GE_COEXIST_MAC_ARCH: arm64
+        run: bash scripts/e2e-local-context-cross-preview-delivery-macos.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: nonadmission-refactor-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ matrix.variant }}
-          path: ${{ env.GE_E2E_OUTPUT_DIR }}
+          name: nonadmission-cross-preview-arm-runtime-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-packaged-macos-evidence
           if-no-files-found: error
           retention-days: 14

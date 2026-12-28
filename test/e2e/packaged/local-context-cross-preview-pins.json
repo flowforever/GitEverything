@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "status": "pinned-exact-cross-arm64-local-context-preview-v3",
+  "preview": {
+    "source": "03bd5e32de82d734df70d76e333aa895b4e2e44a",
+    "tree": "db6ea5a577e1aa4a9e3c797dfa05e5daa04ab8ae",
+    "run": 52237470393,
+    "attempt": 1,
+    "runNumber": 245,
+    "version": "3.44.1"
+  },
+  "platforms": {
+    "macos-arm64-cross-build": {
+      "jobId": 161539242656,
+      "artifactId": 18028591846,
+      "archiveSha256": "d3092480cf64091826dc76a39ce0b3b31013c0eb623ebe7ad65e5a530825a3ac",
+      "archiveBytes": 26570440,
+      "installerName": "GitEverything Refactor Preview_3.44.1_aarch64.dmg",
+      "installerSha256": "a03bfec05add2756d45809c23fd84bb35d702fa78e1401f6be764278f7f2220b",
+      "installerBytes": 26774665,
+      "manifestSha256": "eeea524ba7bf44eae24f6e645f9dc4de1265b50a3d891625c06cf2b43569a4d3",
+      "validationReceiptSha256": "44bdffd8a06c93501c2dd59bf7453e701435d89f571b37ec919031c633ea43aa"
+    }
+  }
+}
