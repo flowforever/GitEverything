@@ -3,7 +3,7 @@
 set -eu
 root="$1"; source="$2"; runtime="$3"; state="$4"; sdk="$5"
 shift 5
-case "$#" in 0) ;; 1) case "$1" in complete|cancel|denied) ;; *) exit 2;; esac;; *) exit 2;; esac
+case "$#" in 0) ;; 1) case "$1" in complete|cancel|denied|queue) ;; *) exit 2;; esac;; *) exit 2;; esac
 mount --make-rprivate /
 for pair in /usr:usr "$runtime":runtime "$source":install; do
   from=${pair%:*}; to=${pair##*:}; mount --bind "$from" "$root/$to"; mount -o remount,bind,ro "$root/$to"

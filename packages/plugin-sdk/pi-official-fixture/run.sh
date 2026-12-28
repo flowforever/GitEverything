@@ -5,7 +5,7 @@ umask 077
 dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 mode="${1:-idle}"
 test "$#" -le 1
-case "$mode" in idle|stream|all) ;; *) exit 2;; esac
+case "$mode" in idle|stream|all|session|queue) ;; *) exit 2;; esac
 test "$(uname -s)" = Linux
 node="$(realpath -- "$(command -v node)")"; npm="$(command -v npm)"
 test "$("$node" --version)" = v24.24.0
@@ -18,7 +18,7 @@ cp "$dir/package.json" "$dir/package-lock.json" "$p/"
   "$node" -e 'const l=require("./package-lock.json"); const a=Object.entries(l.packages); if(l.lockfileVersion!==3||a.length!==122||a.some(([k,v])=>k&&(!/^https:\/\/registry\.npmjs\.org\/[^?#]+$/.test(v.resolved)||!/^sha512-[A-Za-z0-9+/]{86}==$/.test(v.integrity)||v.link)))process.exit(1); if(l.packages["node_modules/@earendil-works/pi-coding-agent"].integrity!=="sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==")process.exit(1);'
   env -i PATH="$(dirname "$node"):/usr/bin:/bin" HOME="$p/home" HTTPS_PROXY="${HTTPS_PROXY:-}" HTTP_PROXY="${HTTP_PROXY:-}" NO_PROXY="${NO_PROXY:-}" NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}" npm_config_cache="$p/cache" npm_config_registry=https://registry.npmjs.org npm_config_userconfig="$p/user.npmrc" npm_config_globalconfig="$p/global.npmrc" npm_config_ignore_scripts=true npm_config_audit=false npm_config_fund=false "$npm" ci --ignore-scripts --no-audit --no-fund --fetch-retries=0 --fetch-timeout=30000 >&2
 )
-if [ "$mode" != idle ]; then
+if [ "$mode" = stream ] || [ "$mode" = all ] || [ "$mode" = queue ]; then
   cc -O2 -Wall -Wextra -Werror "$dir/loopback-up.c" -o "$p/loopback-up"
 fi
 run_one() (
@@ -33,6 +33,12 @@ run_one() (
   if [ "$scenario" = idle ]; then
     cp "$dir/probe.mjs" "$q/state/probe.mjs"
     printf 'synthetic checkout\n' > "$q/state/worktree/fixture.txt"
+  elif [ "$scenario" = session ]; then
+    cp "$dir/session-probe.mjs" "$q/state/probe.mjs"
+    printf 'synthetic checkout\n' > "$q/state/worktree/fixture.txt"
+  elif [ "$scenario" = queue ]; then
+    cp "$dir/queue-probe.mjs" "$q/state/probe.mjs"
+    printf 'synthetic checkout\n' > "$q/state/worktree/fixture.txt"
   else
     cp "$dir/stream-probe.mjs" "$q/state/probe.mjs"
     printf 'Synthetic fixture contents 中文\n' > "$q/state/worktree/fixture.txt"
@@ -43,19 +49,24 @@ run_one() (
   # Each case gets a separate network, PID, mount namespace and checkout.
   # Only the stream cases activate loopback; no external interface/routes.
   common=("$dir/ns-run.sh" "$q/root" "$p/node_modules" "$runtime" "$q/state" "$(cd "$dir/../.." && pwd -P)")
-  if [ "$scenario" = idle ]; then
+  if [ "$scenario" = idle ] || [ "$scenario" = session ]; then
     unshare -Urnmpf --kill-child /bin/sh "${common[@]}" > "$q/raw.json"
   else
-    unshare -Urnmpf --kill-child /bin/sh -ceu '"$1"; shift; exec /bin/sh "$@"' _ "$p/loopback-up" "${common[@]}" "$scenario" > "$q/raw.json"
+    unshare -Urnmpf --kill-child /bin/sh -ceu '"$1"; shift; exec /bin/sh "$@"' _ "$p/loopback-up" "${common[@]}" "$scenario" > "$q/raw.json" || { if [ "$scenario" = queue ] && [ -s "$q/raw.json" ]; then cat "$q/raw.json" >&2; fi; exit 1; }
   fi
   test -z "$(gitfixture status --porcelain)"
   test "$(gitfixture rev-parse HEAD)" = "$headBefore"
   test "$(sha256sum "$q/state/worktree/fixture.txt" | cut -d' ' -f1)" = "$hashBefore"
   test ! -e "$q/state/worktree/denied.txt"
+  if [ "$scenario" = session ]; then
+    test "$(find "$q/state/sessions" -maxdepth 1 -type f | wc -l)" -eq 2
+    "$node" -e 'const fs=require("node:fs"),a=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); const names=["a.jsonl","b.jsonl"];const sha=p=>require("node:crypto").createHash("sha256").update(fs.readFileSync(p)).digest("hex");if(JSON.stringify(names.map(n=>sha(process.argv[2]+"/"+n)))!==JSON.stringify(a.sessionSha256))process.exit(1);a.syntheticGitHead=process.argv[3];a.syntheticGitUnchanged=true;console.log(JSON.stringify(a,null,2));' "$q/raw.json" "$q/state/sessions" "$headBefore" > "$q/receipt.json"
+    exit
+  fi
   test -z "$(find "$q/state/sessions" -type f -print -quit)"
   "$node" -e 'const fs=require("node:fs"),a=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); a.syntheticGitHead=process.argv[2];a.syntheticFileSha256=process.argv[3];a.syntheticGitUnchanged=true;a.sessionFilesAbsent=true;a.deniedFileAbsent=true;a.packageLockSha256="ecdd9650ce2537e3fb54e2b1f0896e303468bc38210c32707e8c5079a7f9ca56"; console.log(JSON.stringify(a,null,2))' "$q/raw.json" "$headBefore" "$hashBefore" > "$q/receipt.json"
 )
-if [ "$mode" = idle ]; then run_one idle; cat "$p/idle/receipt.json"; exit; fi
+if [ "$mode" = idle ] || [ "$mode" = session ] || [ "$mode" = queue ]; then run_one "$mode"; cat "$p/$mode/receipt.json"; exit; fi
 scenarios=(complete cancel denied)
 if [ "$mode" = all ]; then scenarios+=(idle); fi
 pids=()

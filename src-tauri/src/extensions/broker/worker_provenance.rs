@@ -7,6 +7,9 @@ use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::{fs::{self, File}, io::{Read, Seek, SeekFrom}, path::Path, time::SystemTime};
 
+#[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+mod linux_image;
+
 const WORKER_VERSION: &str = "0.1.0";
 const MAX_MANIFEST: usize = 16 * 1024;
 const MAX_BINARY: u64 = 256 * 1024 * 1024;
@@ -24,6 +27,7 @@ pub(crate) enum ProvenanceError {
     FileIdentityMismatch,
     BinaryMismatch,
     InvalidHeader,
+    SealedImageUnavailable,
 }
 type Result<T> = std::result::Result<T, ProvenanceError>;
 
@@ -481,6 +485,44 @@ mod tests {
         let raw=serde_json::to_vec(receipt).unwrap();
         let signature=signer.sign(&deployment_message(&raw).unwrap()).as_ref().to_vec();
         (raw,signature)
+    }
+    #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+    #[test]
+    fn sealed_linux_authenticated_image_has_exact_bytes_and_kernel_write_denial(){
+        let (_temp,root,pins,receipt,manifest,signer,bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let verified=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        let mut sealed=linux_image::stage(verified).expect("mandatory kernel image seals on reviewed host");
+        sealed.recheck().unwrap();
+        sealed.test_mutation_denials(&bytes);
+        sealed.test_drop_closes();
+        // The held staged image does not become an execution grant.
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
+    }
+    #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+    #[test]
+    fn sealed_linux_stage_rejects_replacement_and_recheck_retires_stale_source(){
+        let (_temp,root,pins,receipt,manifest,signer,bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let old=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        let path=root.join("workers").join(pins.worker.target.filename());
+        fs::rename(&path,root.join("old-image")).unwrap();write_worker(&path,&bytes);
+        assert_eq!(linux_image::stage(old).err(),Some(ProvenanceError::FileIdentityMismatch));
+        let current=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        let mut sealed=linux_image::stage(current).unwrap();
+        let mut altered=bytes.clone();altered[127]^=1;write_worker(&path,&altered);
+        assert!(sealed.recheck().is_err());
+        // Anonymous image remains exact but may never be used after stale source.
+        sealed.test_mutation_denials(&bytes);
+        write_worker(&path,&bytes);
+        assert_eq!(sealed.recheck(),Err(ProvenanceError::FileIdentityMismatch));
+        sealed.test_drop_closes();
+    }
+    #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+    #[test]
+    fn sealed_linux_noexec_probe_denies_exec_bit_and_byte_mutation(){
+        linux_image::probe_noexec().expect("mandatory noexec seal proof on reviewed host");
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
     }
     #[test]
     fn signed_deployment_domain_interoperability_vector_is_exact(){

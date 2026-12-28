@@ -115,3 +115,61 @@ revoked events, and preserves no real authority. Actual external provider
 model quality/credential handling, real production permission dispatch,
 nonempty queued behavior, switch/resume, interrupted tool execution, and
 arbitrary third-party tool safety are outside this closed demonstration.
+
+## Actual private session switch/resume and nonempty queue (separate opt-in)
+
+These two independent developer fixtures run only the pinned official Pi
+1.12.0 executable and existing locked installation. They do not attach to any
+user's account, session history or repository, expose new product capabilities,
+or revise the four earlier proof cases. Run only these new cases:
+
+    bash packages/plugin-sdk/pi-official-fixture/run.sh session > actual-session.json
+    bash packages/plugin-sdk/pi-official-fixture/run.sh queue > actual-queue.json
+    node packages/plugin-sdk/pi-official-fixture/lifecycle-replay.mjs actual-session.json actual-queue.json
+
+The same disposable namespace, chroot, cleared environment, no external route,
+npm integrity and no-lifecycle-script checks remain in place. The session case
+does not activate loopback or run a model. It writes two fixed exclusive 0600
+synthetic JSONL v3 session files into the fixture's fresh private directory,
+with different known IDs and one synthetic user history entry each. Official
+Pi returns switch success with `cancelled:false`, exact A→B→A state and history;
+a separate fresh process explicitly resumes A. The original raw file prefix,
+exact history, entry IDs, current leaf, no extra files and unchanged synthetic
+Git are checked. **Resume is not read-only:** Pi opens a persisted session
+manager even after `--no-session` startup. In the first strict test attempt
+it appended a thinking-level record, rejecting the byte-equality assertion.
+The revised fixture validates only bounded append-only metadata of that exact
+type, off level, unique ID, exact previous parent, valid timestamp and no
+unknown fields, then retains both original and final file digests. Any changed
+history or other record fails. This is not authority to open a real session
+file. Primary implementation: [runtime switchSession](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/src/core/agent-session-runtime.ts)
+and [session format](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/src/core/session-manager.ts).
+
+The queue case uses a single deterministic private SSE response (read-only
+tool allowlist, no tool call) held open at a known text delta. The test driver
+explicitly sends one steering and one follow-up draft; actual Pi reports
+both queued and pending count two. Only then it sends clear_queue, verifies
+both exact returned drafts and an actual empty queue update, sends abort,
+waits for actual settlement and HTTP socket closure before fixture cleanup,
+and verifies the same session idle and neither draft in session messages.
+One request only; no replay or other execution. The prior no-tools diagnostic
+was rejected by the existing strict adapter at a system message omitting
+`toolsAdded`; it is not a positive queue proof. The fixture instead uses the
+previously verified read-only configuration, without broadening that parser.
+See [official RPC queue commands](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/docs/rpc-commands.md).
+
+The current closed SDK reference intentionally cannot issue steering, own
+a nonempty queue or switch an existing session. At the actual first nonempty
+queue event it disconnects and revokes; it emits no successful Core cancel
+receipt or terminal event. Subsequent queue cleanup belongs only to the fixed
+fixture driver. The offline replay independently decodes raw transcripts,
+reconciles exact prefix/session/command identity, validates the existing Core
+parser and ledger, and proves the old adapter cannot silently rebind or create
+a receipt: unsolicited successful or cancelled switch forms are rejected; the
+actual queue's four prior frames contain no cancel/terminal, and the working
+ledger is revoked. A real `cancelled:true` switch requires an extension hook;
+none is loaded, so actual cancelled-switch behavior remains unverified rather
+than simulated as a provider success. Existing-session authority and
+interactive queue/steering/cancel ownership require a separately reviewed
+host capability and fresh generation/transport binding before implementation.
+No external inference, production authority, native application or build.

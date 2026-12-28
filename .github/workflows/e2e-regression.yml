@@ -416,18 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact grouped invocation, context UI and declarative update source"
+        name: "Attest exact sealed image and official Pi lifecycle fixture source"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-invocation-context-update-scope.mjs
-          node --test scripts/plugin-invocation-context-update-scope.test.mjs
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs
+          node --test scripts/plugin-sealed-image-pi-lifecycle-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=invocation-context-update" >> "$GITHUB_OUTPUT"
-          echo 'Only reviewed invocation denial, host context projection and atomic declarative update; one native libtest per platform and focused UI, no app package, producer/consumer or Pi rerun.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=sealed-image-pi-lifecycle" >> "$GITHUB_OUTPUT"
+          echo 'Only reviewed Linux sealed image provenance and two official Pi lifecycle fixtures; one Linux app library test build, no app package, previous Pi cases or producers.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3465,13 +3465,165 @@ jobs:
           retention-days: 14
 
 
+  plugin-platform-forward-sealed-image-native:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'sealed-image-pi-lifecycle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-sealed-image-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: linux
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single scoped native libtest exact Linux sealed image and worker provenance contracts
+        shell: bash
+        env:
+          PLATFORM: linux
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Linux sealed worker image provenance tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-sealed-image-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-sealed-image-pi-lifecycle-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          test "$PLATFORM" = linux; test "${#tests[@]}" -eq 16
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-sealed-image-pi-lifecycle-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-sealed-image-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-sealed-image-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+
+  plugin-platform-forward-pi-lifecycle:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'sealed-image-pi-lifecycle'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PROFILE: ${{ inputs.profile }}
+      EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify exact source and actual private Linux namespace capability
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-pi-lifecycle-proof"
+          mkdir -m 700 "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs > "$proof/source-scope.json"
+          node --test scripts/plugin-sealed-image-pi-lifecycle-scope.test.mjs 2>&1 | tee "$proof/scope-guards.log"
+          test "$(node --version)" = v24.24.0
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$ID" = ubuntu; test "$VERSION_ID" = 22.04
+          printf 'OS=%s %s\nKernel=%s\n' "$ID" "$VERSION_ID" "$(uname -r)" > "$proof/host-os.log"
+          node scripts/plugin-pi-official-scope.mjs namespace 2>&1 | tee "$proof/namespace-preflight.log"
+          grep -Fx 'Exact Linux namespace capability: PASS' "$proof/namespace-preflight.log"
+      - name: Actual official Pi isolated session switch, resume and nonempty queue only
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-pi-lifecycle-proof"
+          test -z "${GH_TOKEN+x}"; test -z "${GITHUB_TOKEN+x}"
+          # Two already reviewed fixed commands; separate profiles/namespaces.
+          bash packages/plugin-sdk/pi-official-fixture/run.sh session > "$proof/session.json" 2> "$proof/session.log" &
+          sid=$!
+          bash packages/plugin-sdk/pi-official-fixture/run.sh queue > "$proof/queue.json" 2> "$proof/queue.log" &
+          qid=$!
+          failed=0; wait "$sid" || failed=1; wait "$qid" || failed=1; test "$failed" = 0
+          for log in "$proof/session.log" "$proof/queue.log"; do
+            grep -Fx 'package-lock.json: OK' "$log"
+            grep -E '^added 121 packages in [0-9]+(ms|s|m)( [0-9]+s)?$' "$log"
+          done
+          node packages/plugin-sdk/pi-official-fixture/lifecycle-replay.mjs "$proof/session.json" "$proof/queue.json" > "$proof/lifecycle-replayed.json"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs pi "$proof/session.json" "$proof/queue.json" "$proof/lifecycle-replayed.json" > "$proof/receipt.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; import {validatePi} from "./scripts/plugin-sealed-image-pi-lifecycle-scope.mjs"; const [s,q,r]=process.argv.slice(1).map(p=>JSON.parse(readFileSync(p))); for(const mutate of [a=>a[0].actualCancelledSwitch=true,a=>a[0].first.rawStdoutSha256="0".repeat(64),a=>a[1].requests=2,a=>a[1].remoteClosedBeforeCleanup=false,a=>a[2].coreCancellationReceipt=true,a=>a[2].coreTerminal=true]){const copy=structuredClone([s,q,r]);mutate(copy);assert.throws(()=>validatePi(...copy));}console.log("Six actual receipt tamper negatives: PASS");' "$proof/session.json" "$proof/queue.json" "$proof/lifecycle-replayed.json" > "$proof/raw-negatives.log"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.json *.log *.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-pi-lifecycle-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-pi-lifecycle-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require grouped focused frontend and three native libtest jobs only
+      - name: Require Linux sealed image native and two new official Pi lifecycle cases only
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3513,10 +3665,12 @@ jobs:
           PI_OFFICIAL: ${{ needs.plugin-platform-forward-pi-official.result }}
           INVOCATION_FRONTEND: ${{ needs.plugin-platform-forward-invocation-context-update-frontend.result }}
           INVOCATION_NATIVE: ${{ needs.plugin-platform-forward-invocation-context-update-native.result }}
+          SEALED_IMAGE: ${{ needs.plugin-platform-forward-sealed-image-native.result }}
+          PI_LIFECYCLE: ${{ needs.plugin-platform-forward-pi-lifecycle.result }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = invocation-context-update
+          test "$SCOPE" = sealed-image-pi-lifecycle
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3552,7 +3706,9 @@ jobs:
           test "$WORKTREE_PRODUCER" = skipped
           test "$WORKTREE_CONSUMER" = skipped
           test "$PI_OFFICIAL" = skipped
-          test "$INVOCATION_FRONTEND" = success
-          test "$INVOCATION_NATIVE" = success
-          echo 'Actual focused existing UI plus exact 80 Linux / 75 Windows / 80 Intel macOS native libtests; one Rust app library test build per platform. No app package, previous Pi/Worktree proof reruns, external inference or installed production authority.' >> "$GITHUB_STEP_SUMMARY"
+          test "$INVOCATION_FRONTEND" = skipped
+          test "$INVOCATION_NATIVE" = skipped
+          test "$SEALED_IMAGE" = success
+          test "$PI_LIFECYCLE" = success
+          echo 'Actual Linux worker provenance 16 libtests including fixed sealed-image kernel checks; two official Pi local session and queue fixtures plus independent Core denial replay. No app package, historical Pi/Worktree proof reruns, worker launch, external inference or production authority.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
