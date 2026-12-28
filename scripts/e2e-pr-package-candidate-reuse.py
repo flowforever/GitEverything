@@ -45,6 +45,11 @@ NEXT359_TEST_MERGE_EXCEPTIONS=NEXT358_TEST_MERGE_EXCEPTIONS
 # The exact APP008 product PR adds only its existing focused candidate path
 # to the #359 catalog; preserve every formal result and both candidate sets.
 NEXT359_COMBINED_CATALOG_BLOB="100644 blob d0ef923e0c10ed70e2cf5b2193a5af0aa4dc63f6"
+# Exact stale synthetic test-caller correction: APP008 requires the real
+# production hook/origin. No assertions, product source or general exception.
+TOOLS_FIXTURE_PATH="test/apple-repo-browser/tools-integrations-journey-fixture.tsx"
+NEXT359_COMBINED_TOOLS_FIXTURE_BLOB="100644 blob a9a84aa45734c37db4ecf8b5dc84da6307615a42"
+NEXT359_TOOLS_FIXTURE_PROOF_SHA="c013f672011651aa1225dde6ebdab900c650745c51a25b44e5c433d568666a5f"
 CATALOG_PATH="test/e2e/catalog/cases.json"
 LIMIT=300*1024*1024
 H40=re.compile(r"[0-9a-f]{40}\Z");H64=re.compile(r"[0-9a-f]{64}\Z")
@@ -90,6 +95,7 @@ def approved_base(base):
     allowed=DELTA|set(NEXT_EVIDENCE_PINS)|set(NEXT358_EVIDENCE_PINS)
     if base==NEXT358_MERGED_BASE:return allowed
     require(NEXT359_RENDERER_PROOF_SHA is not None and H64.fullmatch(NEXT359_RENDERER_PROOF_SHA),"missing corrected renderer byte-equivalence proof pin")
+    require(NEXT359_TOOLS_FIXTURE_PROOF_SHA is not None and H64.fullmatch(NEXT359_TOOLS_FIXTURE_PROOF_SHA),"missing exact Tools fixture renderer byte-equivalence proof pin")
     exact_evidence_delta(base,NEXT358_MERGED_BASE,NEXT359_BASE_TREE,NEXT359_EVIDENCE_PINS)
     return allowed|set(NEXT359_EVIDENCE_PINS)
 def current_evidence(base):
@@ -97,7 +103,12 @@ def current_evidence(base):
     if base==NEXT_MERGED_BASE:return NEXT_EVIDENCE_PINS,NEXT_TEST_MERGE_EXCEPTIONS
     if NEXT358_MERGED_BASE is not None and base==NEXT358_MERGED_BASE:return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS},NEXT358_TEST_MERGE_EXCEPTIONS
     require(NEXT359_MERGED_BASE is not None and base==NEXT359_MERGED_BASE,"not exact approved #359 base")
-    return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS,**NEXT359_EVIDENCE_PINS,CATALOG_PATH:NEXT359_COMBINED_CATALOG_BLOB},NEXT359_TEST_MERGE_EXCEPTIONS
+    return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS,**NEXT359_EVIDENCE_PINS,CATALOG_PATH:NEXT359_COMBINED_CATALOG_BLOB,TOOLS_FIXTURE_PATH:NEXT359_COMBINED_TOOLS_FIXTURE_BLOB},NEXT359_TEST_MERGE_EXCEPTIONS
+def verify_current_evidence(source,base):
+    evidence,exceptions=current_evidence(base)
+    for path,pin in evidence.items():
+        if path not in exceptions:
+            require(text("ls-tree",source,"--",path).split("\t")[0]==pin,"current source modified reviewed #357/#358/#359 evidence")
 def verify_reachable_producer(p,head,allowed,now):
     require(text("rev-parse",p["head"]+"^{tree}")==p["tree"] and subprocess.run(["git","merge-base","--is-ancestor",p["head"],head],timeout=15).returncode==0 and subprocess.run(["git","merge-base","--is-ancestor",p["base"],p["head"]],timeout=15).returncode==0,"Windows producer source ancestry changed")
     require(fingerprint_rows(git("ls-tree","-rz",p["head"]),allowed)==now,"Windows producer input mismatch")
@@ -123,10 +134,7 @@ def current(slot,env=os.environ,native_repin=False):
         # Every new evidence blob is retained exactly, except the original
         # reviewed workflow and two historical tests needing immutable source
         # fixture updates. No edits to ledgers, policies or product source.
-        evidence,exceptions=current_evidence(base)
-        for path,pin in evidence.items():
-            if path not in exceptions:
-                require(text("ls-tree",source,"--",path).split("\t")[0]==pin,"current source modified reviewed #357/#358/#359 evidence")
+        verify_current_evidence(source,base)
     if base==NEXT359_MERGED_BASE:
         original_catalog=json.loads(git("show",base+":"+CATALOG_PATH))
         combined_catalog=json.loads(git("show",source+":"+CATALOG_PATH))
@@ -204,7 +212,7 @@ NATIVE_PINS={
 
 NATIVE_MAC_MARKERS={'fresh': [('GE-APP-001', 'real isolated fresh-profile WKWebView starts')], 'seeded': [('GE-REP-001', 'real Repositories card opens seeded local checkout'), ('GE-GIT-001', 'real macOS GUI Stage changes only index'), ('GE-GIT-001', 'real macOS GUI Unstage preserves working file and HEAD'), ('GE-GIT-001', 'real GUI Commit writes only exact staged tree, parent and message'), ('GE-GIT-004', 'actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file'), ('GE-GIT-004', 'actual Apply restores tracked content and keeps exact stash object'), ('GE-GIT-004', 'actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash'), ('GE-GIT-004', 'actual Pop restores exact content and removes only intended stash'), ('GE-WT-001', 'real GUI creates worktree on exact branch, opens exact checkout tab'), ('GE-WT-002', 'real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch'), ('GE-WT-002', 'real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled'), ('GE-GIT-003', 'actual clean switch to exact retained branch and back; same-head checkout preserved'), ('GE-GIT-003', 'actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash'), ('GE-GIT-003', 'actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes'), ('GE-GIT-002', 'actual GUI Fetch changes exact remote-tracking ref only'), ('GE-GIT-002', 'actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file'), ('GE-GIT-002', 'actual GUI Push updates only isolated remote branch to exact local commit'), ('GE-GIT-002', 'actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash')]}
 NATIVE_GATE_ORIGINAL=b"    # An unavailable/failed scope check never suppresses a native build.\n    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
-NATIVE_GATE_REPIN=b"    # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.\n    if: ${{ always() && !(needs.proof_scope.result != 'success' && github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
+NATIVE_GATE_REPIN=b"    # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.\n    if: ${{ always() && (!(github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
 def native_job_section(workflow,slot):
     parts=workflow.replace("\r\n","\n").split("  native-"+slot+":\n")
     require(len(parts)==2,"missing or duplicate exact native workflow job")

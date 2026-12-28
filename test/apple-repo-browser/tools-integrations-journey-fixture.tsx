@@ -1,34 +1,38 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/App.css";
 import "@git-diff-view/react/styles/diff-view.css";
 import { ConfirmDialogHost } from "@/components/confirm-dialog-host";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { Toaster } from "@/components/ui/sonner";
-import { AutomationHistoryDialogHost } from "@/features/automations/AutomationHistoryDialog";
-import { CommandPalette } from "@/features/shortcuts/CommandPalette";
-import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
-import type { LocalPr } from "@/lib/pulls/local";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AutomationHistoryDialogHost } from "@/features/automations/AutomationHistoryDialog";
+import {
+  CommandPalette,
+  useCommandPalette,
+} from "@/features/shortcuts/CommandPalette";
+import type { ReviewEvent } from "@/lib/ai/agent";
 import type { BlameLine, ForgeStatus, TodoScanItem } from "@/lib/git/types";
 import type { RunDetail, RunJob, WorkflowRun } from "@/lib/github/actions";
 import type {
   GlFindingsOut,
   GlSecureFindingOut,
 } from "@/lib/gitlab/security-findings";
-import type { ReviewEvent } from "@/lib/ai/agent";
+import { useHotkeyAction, useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import type { PtyEvent } from "@/lib/pty";
-import type { TaskDef } from "@/lib/scripts/types";
+import type { LocalPr } from "@/lib/pulls/local";
 import { queryClient } from "@/lib/query-client";
+import type { TaskDef } from "@/lib/scripts/types";
 import { settingsKeys } from "@/lib/settings/queries";
 import { commitTheme } from "@/lib/theme";
 import { getTransport, installTransport } from "@/lib/transport";
 
 async function mount() {
-  const { repo, settings: baseSettings } = await import("./tools-integrations-journey-fixture-data");
+  const { repo, settings: baseSettings } = await import(
+    "./tools-integrations-journey-fixture-data"
+  );
   const baseTransport = getTransport();
   const root = document.documentElement;
   const query = new URLSearchParams(location.search);
@@ -879,10 +883,16 @@ async function mount() {
       ),
   );
   function FixturePalette() {
-    const [open, setOpen] = useState(false);
+    const palette = useCommandPalette();
     useHotkeysListener();
-    useHotkeyAction("command-palette", () => setOpen(true));
-    return <CommandPalette open={open} onOpenChange={setOpen} />;
+    useHotkeyAction("command-palette", palette.show);
+    return (
+      <CommandPalette
+        open={palette.open}
+        onOpenChange={palette.onOpenChange}
+        origin={palette.origin}
+      />
+    );
   }
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>

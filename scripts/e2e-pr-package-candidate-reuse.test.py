@@ -149,14 +149,28 @@ class Reuse(unittest.TestCase):
         with self.assertRaises(ValueError):m.approved_base(later)
         with patch.object(m,"NEXT359_MERGED_BASE",later),patch.object(m,"NEXT359_RENDERER_PROOF_SHA",None),patch.object(m,"exact_evidence_delta"):
             with self.assertRaisesRegex(ValueError,"renderer"):m.approved_base(later)
-        with patch.object(m,"NEXT359_MERGED_BASE",later),patch.object(m,"NEXT359_RENDERER_PROOF_SHA","a"*64),patch.object(m,"exact_evidence_delta") as verify:
+        with patch.object(m,"NEXT359_MERGED_BASE",later),patch.object(m,"NEXT359_RENDERER_PROOF_SHA","a"*64),patch.object(m,"NEXT359_TOOLS_FIXTURE_PROOF_SHA","b"*64),patch.object(m,"exact_evidence_delta") as verify:
             self.assertEqual(m.approved_base(later),m.DELTA|set(m.NEXT_EVIDENCE_PINS)|set(m.NEXT358_EVIDENCE_PINS)|set(m.NEXT359_EVIDENCE_PINS))
             self.assertEqual(verify.call_count,3)
             self.assertEqual(verify.call_args.args,(later,m.NEXT358_MERGED_BASE,m.NEXT359_BASE_TREE,m.NEXT359_EVIDENCE_PINS))
             pins,exceptions=m.current_evidence(later)
-            self.assertEqual(pins,{**m.NEXT_EVIDENCE_PINS,**m.NEXT358_EVIDENCE_PINS,**m.NEXT359_EVIDENCE_PINS,m.CATALOG_PATH:m.NEXT359_COMBINED_CATALOG_BLOB})
+            self.assertEqual(pins,{**m.NEXT_EVIDENCE_PINS,**m.NEXT358_EVIDENCE_PINS,**m.NEXT359_EVIDENCE_PINS,m.CATALOG_PATH:m.NEXT359_COMBINED_CATALOG_BLOB,m.TOOLS_FIXTURE_PATH:m.NEXT359_COMBINED_TOOLS_FIXTURE_BLOB})
             self.assertNotIn("src/App.tsx",exceptions)
         with self.assertRaises(ValueError):m.current_evidence(later)
+    def test_exact_tools_fixture_correction_requires_byte_proof_and_pinned_blob(self):
+        base=m.NEXT359_MERGED_BASE;source="d"*40
+        with patch.object(m,"NEXT359_TOOLS_FIXTURE_PROOF_SHA",None),patch.object(m,"exact_evidence_delta"):
+            with self.assertRaisesRegex(ValueError,"Tools fixture renderer"):m.approved_base(base)
+        self.assertIn(m.TOOLS_FIXTURE_PATH,m.NEXT359_EVIDENCE_PINS)
+        self.assertNotEqual(m.NEXT359_EVIDENCE_PINS[m.TOOLS_FIXTURE_PATH],m.NEXT359_COMBINED_TOOLS_FIXTURE_BLOB)
+        expected,exceptions=m.current_evidence(base)
+        self.assertNotIn(m.TOOLS_FIXTURE_PATH,exceptions)
+        def exact(*args):return expected[args[-1]]+"\t"+args[-1]
+        with patch.object(m,"text",side_effect=exact):m.verify_current_evidence(source,base)
+        for changed in (m.TOOLS_FIXTURE_PATH,"test/apple-repo-browser/tools-integrations-journey-check.mjs"):
+            def wrong(*args):return "100644 blob "+"f"*40 if args[-1]==changed else exact(*args)
+            with patch.object(m,"text",side_effect=wrong):
+                with self.assertRaisesRegex(ValueError,"modified reviewed"):m.verify_current_evidence(source,base)
     def test_reachable_head_only_when_prior_pr_merge_object_is_unavailable(self):
         p=m.producer("windows");head="e"*40
         row=b"100644 blob "+b"a"*40+b"\tsrc/App.tsx\0"
@@ -183,7 +197,9 @@ class Reuse(unittest.TestCase):
         previous=b"    needs: [proof_scope]\n"+m.NATIVE_GATE_ORIGINAL+b"\n    runs-on: ubuntu-24.04\n"
         current=previous.replace(m.NATIVE_GATE_ORIGINAL,m.NATIVE_GATE_REPIN)
         m.verified_native_recipe(previous,current,m.sha(previous))
-        self.assertIn(b"needs.proof_scope.result != 'success' && github.event_name == 'pull_request'",m.NATIVE_GATE_REPIN)
+        self.assertIn(b"!(github.event_name == 'pull_request'",m.NATIVE_GATE_REPIN)
+        self.assertIn(b"|| needs.proof_scope.result == 'success'",m.NATIVE_GATE_REPIN)
+        self.assertEqual(m.NATIVE_GATE_REPIN.count(b"needs.proof_scope.result != 'success'"),1)
         self.assertIn(b"github.event.pull_request.number == 355",m.NATIVE_GATE_REPIN)
         self.assertIn(m.NEXT359_MERGED_BASE.encode(),m.NATIVE_GATE_REPIN)
         for bad in (previous,current.replace(b"number == 355",b"number == 356"),current.replace(b"ubuntu-24.04",b"ubuntu-26.04"),current+m.NATIVE_GATE_REPIN):
