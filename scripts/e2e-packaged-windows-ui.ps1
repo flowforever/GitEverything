@@ -472,9 +472,13 @@ function Restart-Intersects($rect,$desktop) {
 }
 # Frozen Tao 0.37.1 / tauri-plugin-single-instance 2.5.5 CreateWindowEx:
 # exact message targets only (not a size heuristic). Unknown variants fail.
+# #245 actual signed 0.15.111, Windows-2025: both full styles were 0x94000000
+# (creation request 0x90000000 plus documented WS_CLIPSIBLINGS 0x04000000).
+# Accept ONLY the exact observed value, not a masked match or creation request.
+# https://learn.microsoft.com/en-us/windows/win32/winmsg/window-styles
 function Restart-ProvenHelper($row) {
   $kind=if ($row.windowClass -ceq 'io.github.flowforever.gitdesktop-sic' -and $row.title -ceq 'io.github.flowforever.gitdesktop-siw') {'single-instance'} elseif ($row.windowClass -ceq 'Tao Thread Event Target' -and $row.title -ceq '') {'tao-event-target'} else {return ''}
-  if (!$row.stableOwner -or !$row.visibleStyle -or $row.minimized -or !$row.cloakKnown -or $row.cloak -ne 0 -or $row.ownerHwnd -ne 0 -or !$row.fullKnown -or !$row.frameKnown -or !$row.clientKnown -or !$row.titleKnown -or !$row.styleKnown -or !$row.exStyleKnown -or $row.style -ne 2415919104 -or $row.exStyle -ne 134742176) {return ''}
+  if (!$row.stableOwner -or !$row.visibleStyle -or $row.minimized -or !$row.cloakKnown -or $row.cloak -ne 0 -or $row.ownerHwnd -ne 0 -or !$row.fullKnown -or !$row.frameKnown -or !$row.clientKnown -or !$row.titleKnown -or !$row.styleKnown -or !$row.exStyleKnown -or $row.style -ne 2483027968 -or $row.exStyle -ne 134742176) {return ''}
   foreach ($rect in @($row.full,$row.frame)) {
     if ($rect.left -ne 0 -or $rect.top -ne 0 -or $rect.right -ne 16 -or $rect.bottom -ne 16) {return ''}
   }

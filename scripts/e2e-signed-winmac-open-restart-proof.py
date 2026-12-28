@@ -113,10 +113,12 @@ def win_classify(row,desktop):
     f,v,c=(win_rect(row[k]) for k in ("full","frame","client"));win_rect(desktop);require(win_positive(desktop),"invalid actual desktop geometry")
     if not row["stableOwner"]:return "unknown"
     helpers={"io.github.flowforever.gitdesktop-sic":("io.github.flowforever.gitdesktop-siw","single-instance"),"Tao Thread Event Target":("","tao-event-target")}
+    # Exact full observed #245 runtime style (WS_CLIPSIBLINGS addition),
+    # not the upstream SetWindowLongPtr creation request or a bit mask.
     if row["windowClass"] in helpers:
         title,kind=helpers[row["windowClass"]]
         small={"left":0,"top":0,"right":16,"bottom":16};blank={"left":0,"top":0,"right":0,"bottom":0}
-        if (row["title"]==title and all(row[k] for k in ("visibleStyle","fullKnown","frameKnown","clientKnown","cloakKnown","titleKnown","styleKnown","exStyleKnown")) and not row["minimized"] and row["cloak"]==row["ownerHwnd"]==0 and row["style"]==0x90000000 and row["exStyle"]==0x080800A0 and f==v==small and c==blank):
+        if (row["title"]==title and all(row[k] for k in ("visibleStyle","fullKnown","frameKnown","clientKnown","cloakKnown","titleKnown","styleKnown","exStyleKnown")) and not row["minimized"] and row["cloak"]==row["ownerHwnd"]==0 and row["style"]==0x94000000 and row["exStyle"]==0x080800A0 and f==v==small and c==blank):
             return "proven-helper-"+kind
         return "unknown"
     if not row["visibleStyle"]:return "hidden-style"

@@ -1,7 +1,7 @@
 # BRANCH-LOCAL ONLY. NEVER MERGE INTO master OR #351.
 # Existing default-registered manual dispatch, no production builds or reruns.
 name: NON-ADMISSION signed production package pilot
-run-name: NON-ADMISSION signed Windows restart and Mac startup diagnostics (${{ inputs.profile }})
+run-name: NON-ADMISSION signed Windows and Mac actual core restart (${{ inputs.profile }})
 on:
   workflow_dispatch:
     inputs:
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   signed-pilot-scope:
-    name: NON-ADMISSION exact signed Windows restart and Mac diagnostic scope
+    name: NON-ADMISSION exact signed Windows and Mac actual core restart scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,12 +30,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows restart and Mac diagnostic-only non-build scope
+      - name: Exact reviewed source and Windows and Mac actual core restart non-build scope
         run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
       - name: Local offline receipt validation only
         run: |
           python -B scripts/e2e-signed-winmac-open-restart-proof.test.py
           python -B scripts/e2e-signed-mac-startup-diagnostic.test.py
+          python -B scripts/e2e-signed-macos-core-kernel-proof.test.py
+          python -B scripts/e2e-packaged-external-native-proof.test.py
   signed-package-consumer:
     name: NON-ADMISSION released package (${{ matrix.platform }} / ${{ matrix.scenario }})
     needs: [signed-pilot-scope]
@@ -45,7 +47,7 @@ jobs:
       matrix:
         include:
           - {platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}
-          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-diagnostic}
+          - {platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -63,7 +65,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Exact reviewed source and Windows restart and Mac diagnostic-only non-build scope
+      - name: Exact reviewed source and Windows and Mac actual core restart non-build scope
         run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
       - name: Prepare fresh isolated package and evidence paths (Unix)
         if: runner.os == 'macOS'
@@ -90,11 +92,11 @@ jobs:
         env:
           GE_SIGNED_NATIVE_UI: core-open-restart
         run: scripts/e2e-packaged-windows-ui.ps1
-      - name: Read-only native startup diagnostic on exact copied signed bundle
+      - name: Actual released Mac native shell ingress and restart on exact copied signed bundle
         if: matrix.platform == 'macos' && runner.os == 'macOS'
         env:
-          GE_SIGNED_NATIVE_UI: core-open-restart-diagnostic
-        run: python -B scripts/e2e-packaged-macos-startup-diagnostic.py
+          GE_SIGNED_NATIVE_UI: core-open-restart
+        run: python -B scripts/e2e-packaged-macos-open-restart.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

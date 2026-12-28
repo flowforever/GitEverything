@@ -12,7 +12,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(check(k),k)
         for change in ({"pid":"2997"},{"parentPid":"124"},{"uid":"0"},{"euid":"0"},{"startSeconds":"0"},{"startSeconds":"0"+"1"*65},{"startSeconds":"0001"},{"startMicroseconds":"1000000"},{"startMicroseconds":"-1"},{"binary":"/other"},{"extra":"bad"}):
             with self.subTest(change=change),self.assertRaises(ValueError):check({**k,**change})
-    def test_native_kernel_route_is_diagnostic_only(self):
+    def test_native_kernel_route_reuses_exact_diagnostic_bridge(self):
         header=(root/"test/e2e/packaged/signed-macos-diagnostic-identity.h").read_text()
         driver=(root/"scripts/e2e-packaged-macos-startup-diagnostic.py").read_text()
         swift=(root/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
@@ -55,10 +55,10 @@ class Tests(unittest.TestCase):
         source=(root/".github/workflows/e2e-regression.yml").read_text()
         self.assertIn('runner: macos-26-intel',source)
         self.assertIn("platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",source)
-        self.assertIn("platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-diagnostic}",source)
-        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart-diagnostic\n        run: python -B scripts/e2e-packaged-macos-startup-diagnostic.py",source)
-        self.assertNotIn("e2e-packaged-macos-open-restart.py",source)
+        self.assertIn("platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",source)
+        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",source)
+        self.assertNotIn("e2e-packaged-macos-startup-diagnostic.py",source)
         self.assertIn('download-prior',source)
-        self.assertIn('e2e-packaged-macos-startup-diagnostic.py',source)
+        self.assertIn('e2e-signed-macos-core-kernel-proof.test.py',source)
         self.assertNotIn('cargo',source)
 if __name__=="__main__":unittest.main()

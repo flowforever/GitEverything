@@ -1,5 +1,5 @@
 """Synthetic offline receipt-policy tests; never executes native/production app."""
-import hashlib, importlib.util, json, pathlib, random, struct, tempfile, unittest, zlib
+import base64, hashlib, importlib.util, json, os, pathlib, random, shutil, struct, subprocess, tempfile, unittest, zlib
 P=pathlib.Path
 spec=importlib.util.spec_from_file_location("proof",P(__file__).with_name("e2e-signed-winmac-open-restart-proof.py"))
 p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
@@ -81,15 +81,70 @@ class Guard(unittest.TestCase):
             root=P(t);self.fixture(root,"windows");rows=self.roster_fixture(root)
             small={"left":0,"top":0,"right":16,"bottom":16};blank={"left":0,"top":0,"right":0,"bottom":0}
             for i,(cls,title,kind) in enumerate((("Tao Thread Event Target","","tao-event-target"),("io.github.flowforever.gitdesktop-sic","io.github.flowforever.gitdesktop-siw","single-instance"))):
-                base={**rows[0]["windows"][0],"hwnd":7000+i,"windowClass":cls,"title":title,"style":0x90000000,"exStyle":0x080800A0,"full":small,"frame":small,"client":blank,"classification":"proven-helper-"+kind}
+                base={**rows[0]["windows"][0],"hwnd":7000+i,"windowClass":cls,"title":title,"style":0x94000000,"exStyle":0x080800A0,"full":small,"frame":small,"client":blank,"classification":"proven-helper-"+kind}
                 self.assertEqual(p.win_classify(base,rows[0]["desktop"]),base["classification"])
-                for edit in ({"title":"wrong"},{"titleKnown":False},{"styleKnown":False},{"exStyleKnown":False},{"style":0x90000001},{"exStyle":0x080800A1},{"ownerHwnd":1},{"visibleStyle":False},{"minimized":True},{"cloak":1},{"stableOwner":False},{"frameKnown":False},{"client":small},{"full":blank},{"frame":blank}):
+                for edit in ({"title":"wrong"},{"titleKnown":False},{"styleKnown":False},{"exStyleKnown":False},{"style":0x90000000},{"style":0x94000001},{"style":0x90000001},{"exStyle":0x080800A1},{"ownerHwnd":1},{"visibleStyle":False},{"minimized":True},{"cloak":1},{"stableOwner":False},{"frameKnown":False},{"client":small},{"full":blank},{"frame":blank}):
                     with self.subTest(edit=edit):self.assertEqual(p.win_classify({**base,**edit},rows[0]["desktop"]),"unknown")
                 rows[0]["windows"].append(base)
             self.write_rosters(root,rows);p.verify(root)
             rows[0]["windows"].append({**base,"hwnd":8000})
             self.write_rosters(root,rows)
             with self.assertRaises(ValueError):p.verify(root)
+    def actual_style_cases(self):
+        fixture=P(__file__).resolve().parents[1]/"test/e2e/packaged/signed-windows-roster-245.raw.json"
+        meta=json.loads(fixture.read_text())
+        raw=base64.b64decode(meta["memberBase64"],validate=True)
+        self.assertEqual((meta["artifactId"],meta["run"],meta["source"],meta["tree"]),(18096204629,52407187181,"290ce7b7b422b9bf7b32d0adc91079617db55158","04888f295610764652d2533ebf1e3381551479bc"))
+        self.assertEqual((len(raw),hashlib.sha256(raw).hexdigest()),(3255,"7fabef1558740815f843bdc02499ffe9eaeb0e1f7d6658f47f3ea46d12068653"))
+        self.assertEqual(meta["memberSha256"],hashlib.sha256(raw).hexdigest())
+        actual=json.loads(raw)
+        self.assertEqual((actual["stage"],actual["pid"],actual["expectedHwnd"],actual["possibleOnscreen"]),("pre-duplicate",7772,196640,[196640,328068,328072]))
+        cases=[]
+        expected={196640:"onscreen",328068:"proven-helper-single-instance",328072:"proven-helper-tao-event-target"}
+        for row in actual["windows"]:
+            want=expected.get(row["hwnd"],"hidden-style")
+            if want.startswith("proven-helper"):
+                self.assertEqual(row["classification"],"unknown") # Original raw failed, never rewrite admission evidence.
+                self.assertEqual((row["style"],row["exStyle"]),(0x94000000,0x080800A0))
+            cases.append({"row":row,"desktop":actual["desktop"],"expected":want})
+            if want.startswith("proven-helper"):
+                # Every variant is based on exact actual raw metadata; do
+                # not allow upstream creation style, extra flags or variants.
+                for edit in ({"style":0x90000000},{"style":0x94000001},{"style":0x90000001},{"style":0x95000000},{"style":0x14000000},{"exStyle":0x080800A1},{"titleKnown":False},{"styleKnown":False},{"exStyleKnown":False},{"title":"unexpected"},{"stableOwner":False},{"visibleStyle":False},{"minimized":True},{"ownerHwnd":1},{"cloak":1},{"client":{"left":0,"top":0,"right":1,"bottom":1}},{"full":{"left":0,"top":0,"right":15,"bottom":16}}):
+                    cases.append({"row":{**row,**edit},"desktop":actual["desktop"],"expected":"unknown"})
+                cases.append({"row":{**row,"windowClass":"unrelated auxiliary window"},"desktop":actual["desktop"],"expected":"onscreen"})
+        return cases
+    def test_actual_raw_style_python_replay_no_admission(self):
+        cases=self.actual_style_cases()
+        for case in cases:
+            self.assertEqual(p.win_classify(case["row"],case["desktop"]),case["expected"])
+        # Hypothetical corrected replay only, actual original test never
+        # launched duplicate: raw receipt stays unchanged and no E2E credit.
+        self.assertEqual([c["row"]["hwnd"] for c in cases if c["expected"]=="onscreen" and c["row"]["windowClass"]=="Tauri Window"],[196640])
+    def test_actual_raw_style_powershell_python_equivalence(self):
+        pwsh=shutil.which("pwsh")
+        if pwsh is None:
+            if os.environ.get("GITHUB_ACTIONS")=="true":self.fail("required hosted PowerShell classifier replay unavailable")
+            self.skipTest("local PowerShell runtime unavailable")
+        source=(P(__file__).resolve().parents[1]/"scripts/e2e-packaged-windows-ui.ps1").read_text()
+        # Evaluate the unchanged pure function bodies only, not the native
+        # script setup, Windows P/Invoke adapter or actual signed app.
+        pure=source[source.index("function Restart-RectPositive"):source.index("function Restart-WindowRoster")]
+        cases=self.actual_style_cases()
+        with tempfile.TemporaryDirectory() as d:
+            root=P(d);entry=root/"classify.ps1";payload=root/"cases.json"
+            payload.write_text(json.dumps(cases),encoding="utf8")
+            entry.write_text("$ErrorActionPreference = 'Stop'\n"+pure+"""
+$cases=Get-Content -LiteralPath $args[0] -Raw | ConvertFrom-Json -AsHashtable
+$result=@()
+foreach ($case in $cases) {
+  $result+=,(Restart-WindowClassification $case.row $case.desktop)
+}
+ConvertTo-Json -InputObject $result -Compress
+""",encoding="utf8")
+            result=subprocess.check_output([pwsh,"-NoLogo","-NoProfile","-NonInteractive","-File",str(entry),str(payload)],text=True,timeout=45)
+        self.assertEqual(json.loads(result),[c["expected"] for c in cases])
+        self.assertEqual(json.loads(result),[p.win_classify(c["row"],c["desktop"]) for c in cases])
     def test_native_window_roster_fail_closed(self):
         for failure in ("missing","foreign","wrong-stage","wrong-pid","new-visible","unknown","false-classification","duplicate-hwnd","child-visible","hidden-primary","missing-poll","invalid-desktop","wrong-hwnd"):
             with self.subTest(failure=failure),tempfile.TemporaryDirectory() as t:
@@ -126,19 +181,23 @@ class Guard(unittest.TestCase):
         self.assertIn("GetWindowTextW",text);self.assertIn("GetWindowLongPtrW",text)
         self.assertIn("return 'unknown'",text)
         self.assertIn("restart-window-rosters.jsonl",text)
+        self.assertIn("$row.style -ne 2483027968",text)
+        self.assertNotIn("$row.style -ne 2415919104",text)
+        self.assertIn("if ($matches.Count -gt 1) {foreach ($match in $matches) {$match.classification='unknown'}}",text)
         self.assertLess(text.index("Restart-OnlyPrimary $r 'pre-duplicate'"),text.index("$second=Start-Process -FilePath $binary"))
         self.assertIn("Restart-WindowRoster 'duplicate-poll-child' $second.Id",text)
         self.assertIn("Restart-OnlyPrimary $r 'post-duplicate'",text)
-    def test_actual_windows_correction_and_distinct_mac_diagnostic_recipe(self):
+    def test_actual_windows_correction_and_distinct_mac_core_recipe(self):
         text=(P(__file__).resolve().parents[1]/".github/workflows/e2e-regression.yml").read_text()
         self.assertEqual(text.count("- {platform:"),2)
         self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
-        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-diagnostic}",text)
+        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",text)
         self.assertIn("max-parallel: 2",text)
         self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),1)
-        self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart\n"),1)
+        self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart\n"),2)
         self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
-        self.assertNotIn("scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertNotIn("scripts/e2e-packaged-macos-startup-diagnostic.py",text)
         for denied in ("\n  pull_request:","\n  schedule:","baseline-readiness:","scripts/e2e-packaged-download.mjs","pnpm","cargo build","tauri build","docker build","producer-linux:", "producer-windows:", "producer-macos:"):
             self.assertNotIn(denied,text)
         self.assertIn("contents: read",text)

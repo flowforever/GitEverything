@@ -49,8 +49,8 @@ func appIdentity() -> NSRunningApplication {
     return app
 }
 #if GE_KERNEL_IDENTITY
-func diagnosticIdentity() -> [String: String] {
-    guard env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic",
+func kernelIdentityFor(_ target: Int32) -> [String: String] {
+    guard ["core-open-restart-diagnostic","core-open-restart"].contains(env["GE_SIGNED_NATIVE_UI"] ?? ""),
           let parentText = env["GE_MAC_DIAGNOSTIC_PARENT_PID"],
           let parent = Int32(parentText), parent > 1 && parent == getppid() else {
         need(false, "wrong exact diagnostic Python parent");exit(1)
@@ -59,15 +59,26 @@ func diagnosticIdentity() -> [String: String] {
     var uid: UInt32=0, euid: UInt32=0
     var path=[CChar](repeating:0,count:Int(GE_DIAGNOSTIC_PATH_CAP))
     let result=path.withUnsafeMutableBufferPointer { ptr in
-        ge_diagnostic_identity(pid,parent,&sec,&usec,&uid,&euid,ptr.baseAddress,UInt32(ptr.count))
+        ge_diagnostic_identity(target,parent,&sec,&usec,&uid,&euid,ptr.baseAddress,UInt32(ptr.count))
     }
     need(result==1 && sec>0 && usec<1000000,"exact native kernel process start unavailable")
     guard let raw=path.withUnsafeBufferPointer({ String(validatingUTF8:$0.baseAddress!) }), raw==binary && canonical(raw)==binary else {
         need(false,"exact native owned executable unavailable");exit(1)
     }
-    _ = appIdentity()
-    return ["pid":String(pid),"parentPid":String(parent),"uid":String(uid),"euid":String(euid),
+    return ["pid":String(target),"parentPid":String(parent),"uid":String(uid),"euid":String(euid),
             "startSeconds":String(sec),"startMicroseconds":String(usec),"binary":raw]
+}
+func diagnosticIdentity() -> [String: String] {
+    let identity=kernelIdentityFor(pid)
+    _ = appIdentity()
+    need(kernelIdentityFor(pid)==identity,"exact kernel identity changed during app lookup")
+    return identity
+}
+func exactCoreIdentity() -> [String: String] {
+    let identity=diagnosticIdentity()
+    need(identity["startSeconds"]==env["GE_MAC_DIAGNOSTIC_START_SEC"] &&
+         identity["startMicroseconds"]==env["GE_MAC_DIAGNOSTIC_START_USEC"],"exact primary kernel identity changed")
+    return identity
 }
 #endif
 func windows(_ onScreen: Bool) -> [[String: Any]] {
@@ -110,40 +121,81 @@ func bounds(_ node: AXUIElement) -> CGRect? {
           p.x.isFinite, p.y.isFinite, s.width > 0, s.height > 0 else { return nil }
     return CGRect(origin: p, size: s)
 }
-func actualReady(_ rect: CGRect) -> [String: Any] {
-    need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native grants unavailable")
-    let ax = AXUIElementCreateApplication(pid)
-    guard let aw = attr(ax,kAXWindowsAttribute as String) as? [AXUIElement], aw.count == 1 else {
-        need(false, "unique actual accessible window unavailable"); exit(1)
+struct OwnedAXNode {
+    let item: AXUIElement
+    let ancestors: [AXUIElement]
+}
+func walkOwnedAX(_ ax: AXUIElement) -> [OwnedAXNode] {
+    guard let aw=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement],aw.count==1 else {
+        need(false,"unique actual accessible window unavailable");exit(1)
     }
-    var queue = aw, seen = Set<CFHashCode>(), at = 0
-    var matches = [CGRect]()
-    while at < queue.count && at < 5000 {
-        let node = queue[at]; at += 1
-        if !seen.insert(CFHash(node)).inserted { continue }
-        var owner: pid_t = 0
-        guard AXUIElementGetPid(node, &owner) == .success && owner == pid else { continue }
-        let role = attr(node,kAXRoleAttribute as String) as? String
-        let names = [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute]
-            .compactMap { attr(node,$0 as String) as? String }
-        if role == kAXRadioButtonRole as String && names.contains("Repositories"),
-           let box = bounds(node), rect.contains(box) { matches.append(box) }
-        if let children = attr(node,kAXChildrenAttribute as String) as? [AXUIElement] {
-            queue.append(contentsOf: children)
+    var queue=aw.map{OwnedAXNode(item:$0,ancestors:[])}, visited=[AXUIElement](), result=[OwnedAXNode](), at=0
+    while at<queue.count && at<5000 {
+        let row=queue[at];at+=1
+        if visited.contains(where:{CFEqual($0,row.item)}){continue}
+        visited.append(row.item)
+        var owner:pid_t=0
+        need(AXUIElementGetPid(row.item,&owner) == .success && owner==pid,"foreign/unreadable accessibility owner")
+        result.append(row)
+        var value:CFTypeRef?
+        let status=AXUIElementCopyAttributeValue(row.item,kAXChildrenAttribute as CFString,&value)
+        if status == .success,let children=value as? [AXUIElement] {
+            need(queue.count+children.count<=5000 && row.ancestors.count<100,"bounded AX traversal exceeded")
+            queue.append(contentsOf:children.map{OwnedAXNode(item:$0,ancestors:row.ancestors+[row.item])})
+        } else {
+            need(status == .noValue || status == .attributeUnsupported,"incomplete owned AX traversal")
         }
     }
-    need(at == queue.count && at < 5000 && matches.count == 1,
-         "exact visible owned Repositories AXRadioButton missing/ambiguous")
-    let box = matches[0]
-    return ["label":"Repositories","role":"AXRadioButton",
-            "bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]
+    need(at==queue.count && at<5000,"bounded AX traversal incomplete")
+    return result
+}
+func repositoryControl(_ row:OwnedAXNode,_ rect:CGRect) -> Bool {
+    let item=row.item
+    let ids=["AXDOMIdentifier",kAXIdentifierAttribute as String].compactMap{attr(item,$0) as? String}.filter{ !$0.isEmpty }
+    guard attr(item,kAXRoleAttribute as String) as? String == "AXRadioButton",
+          attr(item,kAXTitleAttribute as String) as? String == "Repositories",
+          attr(item,"AXDOMIdentifier") as? String == "work-tab-repositories",ids.allSatisfy({$0=="work-tab-repositories"}),
+          attr(item,kAXEnabledAttribute as String) as? Bool == true,
+          let box=bounds(item),rect.contains(box) else{return false}
+    let groups=row.ancestors.filter { a in
+        attr(a,kAXRoleAttribute as String) as? String == "AXTabGroup" &&
+        attr(a,kAXTitleAttribute as String) as? String == "Work documents" &&
+        attr(a,kAXEnabledAttribute as String) as? Bool == true &&
+        bounds(a).map{rect.contains($0) && $0.contains(box)} == true
+    }
+    return groups.count==1
+}
+func actualReady(_ rect: CGRect) -> [String: Any] {
+    need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native grants unavailable")
+    let rows=walkOwnedAX(AXUIElementCreateApplication(pid))
+    let strict=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart"
+    let matches=rows.filter { row in
+        if strict{return repositoryControl(row,rect)}
+        let names=[kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute].compactMap{attr(row.item,$0 as String) as? String}
+        return attr(row.item,kAXRoleAttribute as String) as? String=="AXRadioButton" && names.contains("Repositories") && bounds(row.item).map{rect.contains($0)}==true
+    }
+    need(matches.count==1,"exact visible enabled owned Repositories control unavailable or ambiguous")
+    guard let box=bounds(matches[0].item) else {need(false,"missing exact repository control geometry");exit(1)}
+    var result:[String:Any]=["label":"Repositories","role":"AXRadioButton","bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]
+    if strict{result["domId"]="work-tab-repositories";result["group"]="Work documents";result["enabled"]=true}
+    return result
 }
 let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
+if operation == "restart-process" && args.count == 2 {
+    #if GE_KERNEL_IDENTITY
+    need(env["GE_SIGNED_NATIVE_UI"]=="core-open-restart","core process identity only")
+    let identity=kernelIdentityFor(pid)
+    need(kernelIdentityFor(pid)==identity,"kernel process identity changed")
+    emit(["pid":pid,"binary":binary,"kernelIdentity":identity]);exit(0)
+    #else
+    need(false,"core kernel identity helper unavailable");exit(1)
+    #endif
+}
 if operation == "window" && args.count == 2 {
     #if GE_KERNEL_IDENTITY
-    let identity=diagnosticIdentity()
+    let identity=env["GE_SIGNED_NATIVE_UI"]=="core-open-restart" ? exactCoreIdentity() : diagnosticIdentity()
     #endif
     let (id, rect) = ownedWindow()
     var receipt:[String:Any]=["pid": pid, "window": id, "binary": binary, "bundle": bundle,
@@ -275,12 +327,18 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
     }
 }
 if operation == "ready" {
+    #if GE_KERNEL_IDENTITY
+    let readyIdentity=exactCoreIdentity()
+    #endif
     let app = appIdentity()
     need(ownedWindow().0 == expected, "original owned window changed")
     need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native input grants unavailable")
     // Activate only the exact app before reading the actual WKWebView AX tree,
     // as the previously verified signed global Mac journey did.
     if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+        #if GE_KERNEL_IDENTITY
+        need(exactCoreIdentity()==readyIdentity,"kernel changed before exact activation")
+        #endif
         need(app.activate(options: []), "exact fixture activation refused")
         for _ in 0..<30 {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { break }
@@ -290,9 +348,16 @@ if operation == "ready" {
     let (id, rect) = ownedWindow()
     need(id == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
          "original owned foreground window changed before readiness")
-    emit(["pid": pid, "window": id, "binary": binary, "bundle": bundle,
-          "bundleId": bundleId, "width": rect.width, "height": rect.height,
-          "foregroundVerified": true, "ready": actualReady(rect)])
+    let readiness=actualReady(rect)
+    let post=ownedWindow()
+    need(post.0==id && post.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"window changed during readiness")
+    var receipt:[String:Any]=["pid":pid,"window":id,"binary":binary,"bundle":bundle,
+        "bundleId":bundleId,"width":rect.width,"height":rect.height,"foregroundVerified":true,"ready":readiness]
+    #if GE_KERNEL_IDENTITY
+    need(exactCoreIdentity()==readyIdentity,"kernel changed during readiness")
+    receipt["kernelIdentity"]=readyIdentity
+    #endif
+    emit(receipt)
     exit(0)
 }
 if operation == "quit" {
@@ -316,11 +381,14 @@ if operation == "quit" {
     #endif
     down.postToPid(pid)
     up.postToPid(pid)
-    emit(["pid": pid, "window": expected, "binary": binary, "bundle": bundle,
+    var quitReceipt:[String:Any]=["pid": pid, "window": expected, "binary": binary, "bundle": bundle,
           "operation": "targeted native Cmd+Q", "foregroundVerified": true,
           "accessibilityExistingGrant": true, "eventExistingGrant": true,
-          "permissionsChanged": false, "globalInputPosted": false, "signalSent": false])
-    exit(0)
+          "permissionsChanged": false, "globalInputPosted": false, "signalSent": false]
+    #if GE_KERNEL_IDENTITY
+    quitReceipt["kernelIdentity"]=identity
+    #endif
+    emit(quitReceipt);exit(0)
 }
 if operation == "retired" {
     // Run AFTER the launching parent has waited with actual status zero.
@@ -346,6 +414,10 @@ if operation == "retired" {
 
 // Restart-only user-level accessibility operations; fixed synthetic repo.
 if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
+    #if GE_KERNEL_IDENTITY
+    let coreIdentity=exactCoreIdentity()
+    func coreCheck(){need(exactCoreIdentity()==coreIdentity,"exact kernel identity changed")}
+    func coreEmit(_ raw:[String:Any]){coreCheck();var row=raw;row["kernelIdentity"]=coreIdentity;emit(row)}
     let repo = root + "/FixtureRepo"
     let safe = CharacterSet(charactersIn:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~!*'()")
     func encoded(_ value:String) -> String {
@@ -358,37 +430,52 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
           let identity = String(data:rawId,encoding:.utf8) else {need(false,"cannot derive exact repository tab");exit(1)}
     let tabId = "work-tab-" + encoded(identity), gridId = "repo-grid-" + encoded(repo)
     func ensureForeground() -> CGRect {
+        coreCheck()
         let current = ownedWindow()
         need(current.0 == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
              AXIsProcessTrusted() && CGPreflightPostEventAccess(),"original foreground/grants changed")
-        return current.1
+        coreCheck();return current.1
     }
-    if operation == "restart-duplicate" {
-        // Read-only actual CG/NSWorkspace roster; do not post events to a
-        // second instance or interpret an inaccessible window as success.
-        guard let duplicateText = env["GE_MAC_RESTART_DUP_PID"], let child = Int32(duplicateText), child > 1, child != pid else {need(false,"wrong exact duplicate process");exit(1)}
-        let (id,_) = ownedWindow()
+    if operation == "restart-duplicate" || operation == "restart-duplicate-initial" {
+        guard let duplicateText=env["GE_MAC_RESTART_DUP_PID"],let child=Int32(duplicateText),child>1,child != pid else {need(false,"wrong exact duplicate process");exit(1)}
+        let retired=env["GE_MAC_RESTART_DUP_RETIRED"]=="1",initial=operation=="restart-duplicate-initial"
+        need(!initial || !retired,"initial duplicate must be live")
+        var initialKernel:[String:String]?=nil
+        if !retired {
+            initialKernel=kernelIdentityFor(child)
+            if !initial {need(initialKernel?["startSeconds"]==env["GE_MAC_RESTART_DUP_START_SEC"] && initialKernel?["startMicroseconds"]==env["GE_MAC_RESTART_DUP_START_USEC"],"duplicate kernel identity changed")}
+        }
+        func duplicateCheck(){
+            if retired {errno=0;need(kill(child,0)==(-1) && errno==ESRCH,"retired duplicate PID still present")}
+            else {
+                need(kernelIdentityFor(child)==initialKernel,"duplicate kernel identity changed during roster")
+            }
+        }
+        duplicateCheck()
+        let (id,_)=ownedWindow()
         need(id==expected,"primary window changed during duplicate launch")
         let roster=windows(true)
-        let primaryWindows = roster.filter{ ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0}
-        let duplicateWindows = roster.filter{ ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == child }
-        let sameBundle=NSWorkspace.shared.runningApplications.filter{ !$0.isTerminated && ($0.bundleURL.map{canonical($0.path)} == bundle || $0.executableURL.map{canonical($0.path)} == binary) }
+        let primaryWindows=roster.filter{($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value==pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue==0}
+        let duplicateWindows=roster.filter{($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value==child}
+        let sameBundle=NSWorkspace.shared.runningApplications.filter{!$0.isTerminated && ($0.bundleURL.map{canonical($0.path)}==bundle || $0.executableURL.map{canonical($0.path)}==binary)}
         need(primaryWindows.count==1 && duplicateWindows.isEmpty && sameBundle.allSatisfy{[pid,child].contains($0.processIdentifier)} && sameBundle.filter{$0.processIdentifier==pid}.count==1,"unexpected duplicate visible app or foreign bundle")
-        guard let launch=appIdentity().launchDate else {need(false,"primary launch identity missing");exit(1)}
-        emit(["pid":pid,"window":id,"duplicatePid":child,"onlyPrimaryWindow":true,"primaryLaunch":String(launch.timeIntervalSince1970),"bundlePids":sameBundle.map{$0.processIdentifier}]);exit(0)
+        duplicateCheck()
+        let start=coreIdentity["startSeconds"]!+":"+coreIdentity["startMicroseconds"]!
+        var receipt:[String:Any]=["pid":pid,"window":id,"duplicatePid":child,"onlyPrimaryWindow":true,"primaryLaunch":start,"bundlePids":sameBundle.map{$0.processIdentifier},"duplicateRetired":retired]
+        if let k=initialKernel{receipt["duplicateKernelIdentity"]=k}
+        coreEmit(receipt);exit(0)
     }
     if operation == "restart-identity" {
         let _=ensureForeground()
-        guard let launch=appIdentity().launchDate else {need(false,"exact process start unavailable");exit(1)}
-        emit(["pid":pid,"window":expected,"start":String(launch.timeIntervalSince1970),"binary":binary,"bundle":bundle]);exit(0)
+        let start=coreIdentity["startSeconds"]!+":"+coreIdentity["startMicroseconds"]!
+        coreEmit(["pid":pid,"window":expected,"start":start,"binary":binary,"bundle":bundle]);exit(0)
     }
     let allowedOps:Set<String> = ["restart-repositories","restart-create","restart-field-name","restart-field-path","restart-confirm-create","restart-grid","restart-selected"]
     if allowedOps.contains(operation) {
         let rect=ensureForeground()
         let ax=AXUIElementCreateApplication(pid)
-        guard let aw=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement],aw.count==1 else {need(false,"unique owned accessible window missing");exit(1)}
         func nodeNames(_ item:AXUIElement)->[String] {
-            [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
+            [kAXTitleAttribute,kAXDescriptionAttribute,kAXPlaceholderValueAttribute].compactMap{attr(item,$0 as String) as? String}
         }
         func nodeRole(_ item:AXUIElement)->String {attr(item,kAXRoleAttribute as String) as? String ?? ""}
         func positive(_ item:AXUIElement)->Bool { (attr(item,kAXEnabledAttribute as String) as? Bool)==true }
@@ -410,18 +497,14 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
             return false
         }
         func locate()->(AXUIElement,CGRect,String) {
-            var queue=aw.map{($0,[AXUIElement]())}, visited=[AXUIElement](), at=0
+            coreCheck()
             var result=[(AXUIElement,CGRect,String)]()
-            while at<queue.count && at<5000 {
-                let (item,ancestors)=queue[at];at+=1
-                if visited.contains(where:{CFEqual($0,item)}){continue}
-                visited.append(item)
-                var owner:pid_t=0
-                need(AXUIElementGetPid(item,&owner) == .success && owner==pid,"foreign/unreadable accessibility owner")
+            for row in walkOwnedAX(ax) {
+                let item=row.item,ancestors=row.ancestors
                 let role=nodeRole(item),names=nodeNames(item)
                 var match=false
                 switch operation {
-                case "restart-repositories": match=role=="AXRadioButton" && names.contains("Repositories")
+                case "restart-repositories": match=repositoryControl(row,rect)
                 case "restart-create": match=role=="AXButton" && names.contains("Create") && !insideDialog(ancestors)
                 case "restart-field-name": match=role=="AXTextField" && (names.contains("Name") || names.contains("repository name")) && insideDialog(ancestors)
                 case "restart-field-path": match=role=="AXTextField" && (names.contains("Local path") || names.contains("Type, paste, or choose a folder…")) && insideDialog(ancestors)
@@ -431,20 +514,35 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 default: break
                 }
                 if match,let box=bounds(item),rect.contains(box),positive(item){result.append((item,box,role))}
-                if let children=attr(item,kAXChildrenAttribute as String) as? [AXUIElement]{queue.append(contentsOf:children.map{($0,ancestors+[item])})}
             }
-            need(at==queue.count && at<5000 && result.count==1,"exact owned visible restart control missing or ambiguous")
+            coreCheck()
+            need(result.count==1,"exact owned visible restart control missing or ambiguous")
             return result[0]
         }
         let (target,box,role)=locate()
+        coreCheck()
+        if env["GE_MAC_RESTART_LOCATE_ONLY"]=="1" {
+            need(ensureForeground()==rect,"foreground changed around read-only locator")
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"role":role,"bounds":[box.minX,box.minY,box.maxX,box.maxY],"locatorOnly":true]);exit(0)
+        }
+        if operation != "restart-selected" {
+            guard let raw=env["GE_MAC_RESTART_EXPECTED_CONTROL"],let data=raw.data(using:.utf8),
+                  let expectedControl=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
+                  Set(expectedControl.keys)==Set(["role","bounds"]),
+                  let expectedRole=expectedControl["role"] as? String,
+                  let expectedBounds=expectedControl["bounds"] as? [NSNumber] else {need(false,"missing exact read-only control receipt");exit(1)}
+            need(expectedRole==role && expectedBounds.map{$0.doubleValue}==[Double(box.minX),Double(box.minY),Double(box.maxX),Double(box.maxY)],"control identity geometry changed after readiness")
+        }
         if operation=="restart-field-name" || operation=="restart-field-path" {
             let targetValue=operation=="restart-field-name" ? "FixtureRepo":root
             need((attr(target,kAXValueAttribute as String) as? String) == "","fresh synthetic field must be empty")
             let (again,newBox,newRole)=locate()
             need(CFEqual(target,again) && newBox==box && newRole==role && ensureForeground()==rect,"field identity changed")
+            coreCheck()
             var settable=DarwinBoolean(false)
             need(AXUIElementIsAttributeSettable(target,kAXFocusedAttribute as CFString,&settable) == .success && settable.boolValue &&
                  AXUIElementSetAttributeValue(target,kAXFocusedAttribute as CFString,kCFBooleanTrue) == .success,"exact editable native focus unavailable")
+            coreCheck()
             guard let focused=attr(ax,kAXFocusedUIElementAttribute as String),CFGetTypeID(focused)==AXUIElementGetTypeID() else {need(false,"exact actual focused element absent");exit(1)}
             need(CFEqual(focused,target) && ensureForeground()==rect,"actual focused native field changed")
             guard let down=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:true),let up=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false) else {need(false,"cannot create targeted Unicode input");exit(1)}
@@ -453,26 +551,31 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart" {
                 down.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
                 up.keyboardSetUnicodeString(stringLength:data.count,unicodeString:data.baseAddress)
             }
-            down.postToPid(pid);up.postToPid(pid)
+            coreCheck();down.postToPid(pid);up.postToPid(pid);coreCheck()
             // Real native text-entry value must be observed before submit.
             for _ in 0..<30 {
                 if (attr(target,kAXValueAttribute as String) as? String)==targetValue {break}
                 usleep(100000)
             }
-            need((attr(target,kAXValueAttribute as String) as? String)==targetValue,"native text input did not become exact value")
-            emit(["pid":pid,"window":expected,"operation":operation,"nativeValue":targetValue,"globalInputPosted":false]);exit(0)
+            need((attr(target,kAXValueAttribute as String) as? String)==targetValue && ensureForeground()==rect,"native text input or foreground changed")
+            coreEmit(["pid":pid,"window":expected,"operation":operation,"nativeValue":targetValue,"globalInputPosted":false]);exit(0)
         }
         if operation=="restart-selected" {
-            need(actualSelected(target) && matchesId(target,tabId),"exact selected semantic tab unavailable")
-            emit(["pid":pid,"window":expected,"id":tabId,"role":role,"selected":true,"foregroundOwned":true,"nativeAccessibility":true,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]);exit(0)
+            need(actualSelected(target) && matchesId(target,tabId) && ensureForeground()==rect,"exact selected semantic tab unavailable")
+            coreEmit(["pid":pid,"window":expected,"id":tabId,"role":role,"selected":true,"foregroundOwned":true,"nativeAccessibility":true,"bounds":[box.minX,box.minY,box.maxX,box.maxY]]);exit(0)
         }
         let (again,newBox,newRole)=locate()
         need(CFEqual(target,again) && newBox==box && newRole==role && ensureForeground()==rect,"exact native control changed before press")
         var actions:CFArray?
         need(AXUIElementCopyActionNames(target,&actions) == .success && (actions as? [String])?.contains(kAXPressAction as String)==true,"actual native AXPress unavailable")
+        coreCheck()
         need(AXUIElementPerformAction(target,kAXPressAction as CFString) == .success,"actual native AXPress refused")
-        emit(["pid":pid,"window":expected,"operation":operation,"id":operation=="restart-grid" ? gridId:"","role":role,"globalInputPosted":false]);exit(0)
+        need(ensureForeground()==rect,"foreground changed after single native press")
+        coreEmit(["pid":pid,"window":expected,"operation":operation,"id":operation=="restart-grid" ? gridId:"","role":role,"globalInputPosted":false]);exit(0)
     }
+    #else
+    need(false,"core kernel identity helper unavailable");exit(1)
+    #endif
 }
 
 need(false, "unknown fixture operation")

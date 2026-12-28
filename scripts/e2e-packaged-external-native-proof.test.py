@@ -106,15 +106,16 @@ class Guard(unittest.TestCase):
         self.assertNotIn("Stop-Process -Name msedgewebview2",win)
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
-        win=text.split("  signed-package-consumer-windows:",1)[1].split("  signed-package-consumer-macos:",1)[0]
-        mac=text.split("  signed-package-consumer-macos:",1)[1]
-        self.assertIn("{platform: windows, runner: windows-2025, scenario: global-app-external}",win)
-        self.assertIn("scripts/e2e-packaged-windows-ui.ps1",win)
-        self.assertIn("if: ${{ false }}",win)
-        self.assertIn("{platform: macos, runner: macos-26-intel, scenario: portable-delivery}",mac)
-        self.assertIn("scripts/e2e-packaged-macos-portable-delivery.py",mac)
-        self.assertNotIn("scenario: global-app-external",mac)
-        self.assertNotIn("if: ${{ false }}",mac)
+        self.assertEqual(text.count("- {platform:"),2)
+        self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
+        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart}",text)
+        self.assertIn("needs: [signed-pilot-scope]",text)
+        self.assertIn("max-parallel: 2",text)
+        self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
+        self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertNotIn("scenario: global-app-external",text)
+        self.assertNotIn("scenario: portable-delivery",text)
+        self.assertNotIn("scenario: core-open-restart-diagnostic",text)
         self.assertNotIn("\n  baseline-readiness:",text)
 
 if __name__=="__main__":unittest.main()

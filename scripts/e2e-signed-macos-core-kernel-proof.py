@@ -1,0 +1,44 @@
+"""Exact Mac kernel/readiness receipt linkage; non-admitting external proof."""
+import json
+from pathlib import Path
+
+KEYS={"pid","parentPid","uid","euid","startSeconds","startMicroseconds","binary"}
+def require(condition,why):
+    if not condition:raise ValueError(why)
+def number(s):
+    require(isinstance(s,str) and s.isascii() and s.isdecimal() and 1<=len(s)<=20 and str(int(s))==s,"noncanonical kernel number")
+    return int(s)
+def kernel(k,pid,binary):
+    require(isinstance(k,dict) and set(k)==KEYS and k["pid"]==str(pid) and k["binary"]==binary,"wrong kernel tuple shape/owner")
+    require(number(k["pid"])>1 and number(k["parentPid"])>1 and k["pid"]!=k["parentPid"] and 0<=number(k["uid"])<2**32 and 0<=number(k["euid"])<2**32,"wrong kernel owner")
+    require(0<number(k["startSeconds"])<2**64 and 0<=number(k["startMicroseconds"])<1000000,"wrong exact process start")
+    return k
+def geometry(box):
+    return isinstance(box,list) and len(box)==4 and all(type(x) in (int,float) for x in box) and box[0]<box[2] and box[1]<box[3]
+def verify(root):
+    root=Path(root)
+    def read(file):return json.loads((root/file).read_bytes())
+    tuples=[]
+    for phase in ("first","restored"):
+        r=read("restart-"+phase+".json");w=r["runtime"];p=w["pid"];binary=w["exe"];k=kernel(w["kernelIdentity"],p,binary)
+        require(w["platform"]=="macos" and w["start"]==k["startSeconds"]+":"+k["startMicroseconds"],"wrong runtime start")
+        ready=read(phase+"-kernel-readiness.json");win=ready["window"];rid=ready["identity"];control=win["ready"]
+        require(ready["kernelIdentity"]==win["kernelIdentity"]==rid["kernelIdentity"]==k and win["window"]==rid["window"]==w["window"] and win["pid"]==rid["pid"]==p and win["binary"]==rid["binary"]==binary and win["foregroundVerified"] is True and rid["start"]==w["start"],"wrong readiness identity")
+        require(control["label"]=="Repositories" and control["role"]=="AXRadioButton" and control["domId"]=="work-tab-repositories" and control["group"]=="Work documents" and control["enabled"] is True and control["existingGrant"] is True and geometry(control["bounds"]),"wrong exact visible readiness")
+        require(r["selected"]["kernelIdentity"]==k and r["selected"]["pid"]==p and r["selected"]["window"]==w["window"],"wrong selected identity")
+        ex=read(phase+"-kernel-exit.json");quit=ex["request"];retired=ex["retired"]
+        require(ex["kernelIdentity"]==quit["kernelIdentity"]==k and ex["exitCode"]==0 and quit["pid"]==retired["pid"]==p and quit["window"]==retired["window"]==w["window"] and quit["binary"]==retired["binary"]==binary,"wrong native Quit retirement identity")
+        require(quit["operation"]=="targeted native Cmd+Q" and quit["permissionsChanged"] is False and quit["globalInputPosted"] is False and quit["signalSent"] is False and all(retired.get(x) is True for x in ("pidAbsent","runningApplicationAbsent","exactBundleNotRunning","windowAbsent","windowServerAvailable")),"not a normal exact retirement")
+        tuples.append(k)
+    a,b=tuples
+    require(a["pid"]!=b["pid"] and (a["startSeconds"],a["startMicroseconds"])!=(b["startSeconds"],b["startMicroseconds"]) and all(a[x]==b[x] for x in ("parentPid","uid","euid","binary")),"restart process start or owner unchanged")
+    d=read("restart-duplicate.json");dup=kernel(d["duplicateKernelIdentity"],d["duplicatePid"],a["binary"])
+    require(d["primaryKernelIdentity"]==a and d["primaryPid"]==int(a["pid"]) and dup["pid"] not in (a["pid"],b["pid"]) and all(dup[x]==a[x] for x in ("parentPid","uid","euid","binary")) and d["exitCode"]==0 and type(d["observations"]) is int and d["observations"]>0 and all(d[x] is True for x in ("onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent","sameProfile")),"duplicate direct child kernel or live roster not proved")
+    first_roster=read("duplicate-first-kernel-roster.json")
+    require(first_roster["kernelIdentity"]==a and first_roster["duplicateKernelIdentity"]==dup and first_roster["pid"]==int(a["pid"]) and first_roster["duplicatePid"]==int(dup["pid"]) and first_roster["onlyPrimaryWindow"] is True and first_roster["duplicateRetired"] is False,"exact first live duplicate roster absent")
+    final_roster=read("duplicate-final-kernel-roster.json")
+    absent=read("duplicate-final-pid-absence.json")
+    first_window=read("restart-first.json")["runtime"]["window"]
+    require(final_roster["kernelIdentity"]==a and final_roster["pid"]==int(a["pid"]) and final_roster["window"]==first_window and final_roster["duplicatePid"]==int(dup["pid"]) and final_roster["primaryLaunch"]==a["startSeconds"]+":"+a["startMicroseconds"] and final_roster["onlyPrimaryWindow"] is True and final_roster["duplicateRetired"] is True and final_roster["bundlePids"]==[int(a["pid"])] and "duplicateKernelIdentity" not in final_roster,"exact final retired duplicate roster absent")
+    require(absent["pid"]==int(dup["pid"]) and type(absent["returnCode"]) is int and absent["returnCode"]==1 and absent["stdoutEmpty"] is True and absent["stderrEmpty"] is True,"exact duplicate PID absence not proved")
+    return {"schema":"macos-core-kernel-proof-v1","primary":a,"duplicate":dup,"restored":b,"normalBothExits":True,"exactReadiness":True,"actualDuplicateObservations":d["observations"],"baselineAdmission":False}

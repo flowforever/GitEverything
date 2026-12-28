@@ -9,6 +9,8 @@ def load(name,filename):
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 b=load("delivery","e2e-packaged-macos-portable-delivery.py")
 prooflib=load("restartproof","e2e-signed-winmac-open-restart-proof.py")
+diagnostic=load("startupdiagnostic","e2e-packaged-macos-startup-diagnostic.py")
+macproof=load("macproof","e2e-signed-macos-core-kernel-proof.py")
 require=b.require
 def registration(profile,repo,*,required):
     p=profile/"settings.json"
@@ -44,7 +46,7 @@ def run():
     root=P(tempfile.mkdtemp(prefix="ge-signed-mac-delivery.",dir=temp)).resolve(strict=True)
     bundle=root/"install/GitEverything.app";binary=bundle/"Contents/MacOS/gitdesktop-flowforever"
     mount=root/"mount";repo=root/"FixtureRepo";helper=root/"observe";app=None;duplicate=None;profile_owned=False;succeeded=False
-    cleanup_signal=False
+    cleanup_signal=False; identities={}
     try:
         for p in (bundle.parent,mount,root/"gh-config",root/"glab-config",root/"home"):
             p.mkdir()
@@ -68,7 +70,28 @@ def run():
         b.emit(out,"restart-copied-package.json",{**mounted,"nativeCodeSignVerified":True,"exactExecutableSha256":exe_sha,"bundle":str(bundle),"version":b.VERSION})
         # Only the external helper is compiled; the exact signed app bytes
         # are never built or adapted. Existing grant unavailable => failure.
-        b.subprocess_run(["swiftc","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"restart-helper-build.log")
+        b.subprocess_run(["swiftc","-D","GE_KERNEL_IDENTITY","-import-objc-header","test/e2e/packaged/signed-macos-diagnostic-identity.h","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"restart-helper-build.log")
+        env["GE_MAC_DIAGNOSTIC_PARENT_PID"]=str(os.getpid())
+        def kernel(row,child):
+            return diagnostic.kernel_identity(row,child.pid,os.getpid(),os.getuid(),os.geteuid(),binary)
+        def process_env(child):
+            e=dict(env);e["GE_MAC_DELIVERY_PID"]=str(child.pid)
+            for field in ("GE_MAC_DIAGNOSTIC_START_SEC","GE_MAC_DIAGNOSTIC_START_USEC","GE_MAC_RESTART_LOCATE_ONLY"):
+                e.pop(field,None)
+            return e
+        def capture(child):
+            require(child.poll() is None,"direct fixture child retired before identity capture")
+            row=b.observe(helper,process_env(child),"restart-process",timeout=5)
+            require(child.poll() is None,"direct fixture child retired during identity capture")
+            k=kernel(row,child);identities[child.pid]=k;return k
+        def live(child):
+            require(child is not None and child.poll() is None and child.pid in identities,"exact direct fixture child unavailable")
+            k=kernel(b.observe(helper,process_env(child),"restart-process",timeout=5),child)
+            require(child.poll() is None and k==identities[child.pid],"exact kernel process identity changed")
+            return k
+        def checked(row,window):
+            require(app.poll() is None and row["pid"]==app.pid and row["window"]==window["window"] and kernel(row,app)==identities[app.pid],"native operation owner or kernel identity changed")
+            return row
         def launch(phase):
             nonlocal app
             require(app is None,"prior fixture child still active")
@@ -76,20 +99,34 @@ def run():
             with (out/(phase+"-actual-app.log")).open("xb") as log:
                 app=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
             env["GE_MAC_DELIVERY_PID"]=str(app.pid)
+            exact=wait(lambda:capture(app),"exact direct child start missing",timeout=5)
+            env["GE_MAC_DIAGNOSTIC_START_SEC"]=exact["startSeconds"]
+            env["GE_MAC_DIAGNOSTIC_START_USEC"]=exact["startMicroseconds"]
             init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
-            b.validate_window_identity(init,app.pid,bundle,binary)
-            window=b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+35,app)
-            b.validate_window(window,app.pid,bundle,binary);require(window["window"]==init["window"],"original actual window replaced")
-            identity=b.observe(helper,env,"restart-identity",str(window["window"]))
-            require(identity["pid"]==app.pid and identity["window"]==window["window"] and identity["binary"]==str(binary),"native process start identity mismatch")
-            return {"platform":"macos","pid":app.pid,"window":window["window"],"start":identity["start"],"exe":str(binary),"exeSha256":exe_sha,"sourceAssetSha256":asset_unchanged(source,proof,binary,exe_sha),"version":b.VERSION,"profile":str(profile),"packageUnchanged":True},window
+            b.validate_window_identity(init,app.pid,bundle,binary);checked(init,init)
+            window=b.wait_observe(helper,env,["ready",str(init["window"])],time.monotonic()+45,app)
+            b.validate_window(window,app.pid,bundle,binary);checked(window,init)
+            require(window["window"]==init["window"] and window["ready"]["domId"]=="work-tab-repositories" and
+                    window["ready"]["group"]=="Work documents" and window["ready"]["enabled"] is True,"original window or exact ready control changed")
+            identity=checked(b.observe(helper,env,"restart-identity",str(window["window"])),window)
+            require(identity["binary"]==str(binary) and identity["start"]==exact["startSeconds"]+":"+exact["startMicroseconds"],"native process start identity mismatch")
+            b.emit(out,phase+"-kernel-readiness.json",{"window":window,"kernelIdentity":exact,"identity":identity})
+            return {"platform":"macos","pid":app.pid,"window":window["window"],"start":identity["start"],"kernelIdentity":exact,"exe":str(binary),"exeSha256":exe_sha,"sourceAssetSha256":asset_unchanged(source,proof,binary,exe_sha),"version":b.VERSION,"profile":str(profile),"packageUnchanged":True},window
         def op(window,command,*,once=False):
             args=[command,str(window["window"])]
-            # Never automatically repeat an action after a timeout or failure;
-            # startup/read-only observations may poll, actions are single-shot.
-            row=b.observe(helper,env,*args) if once else b.wait_observe(helper,env,args,time.monotonic()+25,app)
-            require(row["pid"]==app.pid and row["window"]==window["window"],"native operation owner changed")
-            return row
+            live(app)
+            if once:
+                # Read-only, exact native locator may wait for the actual
+                # control. The only mutation is the subsequent single call.
+                locator_env=dict(env);locator_env["GE_MAC_RESTART_LOCATE_ONLY"]="1"
+                ready=checked(b.wait_observe(helper,locator_env,args,time.monotonic()+35,app),window)
+                require(ready["locatorOnly"] is True and ready["operation"]==command,"missing exact pre-action locator")
+                live(app)
+                action_env=dict(env);action_env["GE_MAC_RESTART_EXPECTED_CONTROL"]=json.dumps({"role":ready["role"],"bounds":ready["bounds"]},separators=(",",":"))
+                row=checked(b.observe(helper,action_env,*args),window)
+            else:
+                row=checked(b.wait_observe(helper,env,args,time.monotonic()+25,app),window)
+            live(app);return row
         def selection(phase,window):
             row=op(window,"restart-selected");require(row["id"]==prooflib.ids(str(repo),"macos")["tab"],"wrong exact selected tab")
             shot=out/(phase+"-selected.png");b.subprocess_run(["screencapture","-x","-l",str(window["window"]),shot]);p=b.png(shot)
@@ -108,27 +145,44 @@ def run():
         selected=selection("first",window)
         with (out/"duplicate-actual-app.log").open("xb") as log:
             duplicate=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
-        env["GE_MAC_RESTART_DUP_PID"]=str(duplicate.pid);observations=0
-        deadline=time.monotonic()+25
-        while time.monotonic()<deadline:
-            r=b.observe(helper,env,"restart-duplicate",str(window["window"]))
-            require(r["pid"]==first["pid"] and r["primaryLaunch"]==first["start"] and r["onlyPrimaryWindow"] is True and r["duplicatePid"]==duplicate.pid,"primary/duplicate actual identity changed")
-            observations+=1
-            if duplicate.poll() is not None:break
+        env["GE_MAC_RESTART_DUP_PID"]=str(duplicate.pid)
+        initial_duplicate=checked(b.observe(helper,env,"restart-duplicate-initial",str(window["window"])),window)
+        require(initial_duplicate["primaryLaunch"]==first["start"] and initial_duplicate["onlyPrimaryWindow"] is True and initial_duplicate["duplicatePid"]==duplicate.pid and initial_duplicate["duplicateRetired"] is False,"initial duplicate live roster missing")
+        duplicate_identity=diagnostic.kernel_identity({"kernelIdentity":initial_duplicate["duplicateKernelIdentity"]},duplicate.pid,os.getpid(),os.getuid(),os.geteuid(),binary)
+        identities[duplicate.pid]=duplicate_identity
+        require(duplicate_identity["pid"]!=first["kernelIdentity"]["pid"] and duplicate_identity["binary"]==first["kernelIdentity"]["binary"],"exact duplicate kernel identity mismatch")
+        env["GE_MAC_RESTART_DUP_START_SEC"]=duplicate_identity["startSeconds"]
+        env["GE_MAC_RESTART_DUP_START_USEC"]=duplicate_identity["startMicroseconds"]
+        observations=1;deadline=time.monotonic()+25
+        b.emit(out,"duplicate-first-kernel-roster.json",initial_duplicate)
+        # Additional live samples are bounded and read-only. If the exact
+        # child exited during a sample, fail rather than hide native errors.
+        while duplicate.poll() is None and time.monotonic()<deadline:
             time.sleep(.05)
-        require(duplicate.poll()==0 and duplicate.pid!=first["pid"],"duplicate actual app did not retire normally")
-        r=wait(lambda:(lambda x:x if x["bundlePids"]==[first["pid"]] and x["primaryLaunch"]==first["start"] else None)(b.observe(helper,env,"restart-duplicate",str(window["window"]))),"duplicate native bundle registration not retired",10)
+            if duplicate.poll() is not None:break
+            r=checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)
+            require(r["primaryLaunch"]==first["start"] and r["onlyPrimaryWindow"] is True and r["duplicatePid"]==duplicate.pid and r["duplicateRetired"] is False and r["duplicateKernelIdentity"]==duplicate_identity,"primary/duplicate actual identity changed")
+            observations+=1
+        require(duplicate.poll()==0 and duplicate.pid!=first["pid"] and observations>0,"duplicate actual app did not retire normally with live roster")
+        env["GE_MAC_RESTART_DUP_RETIRED"]="1"
+        r=wait(lambda:(lambda x:x if x["bundlePids"]==[first["pid"]] and x["primaryLaunch"]==first["start"] and x["duplicateRetired"] is True else None)(checked(b.observe(helper,env,"restart-duplicate",str(window["window"])),window)),"duplicate native bundle registration not retired",10)
         duplicate_pid=duplicate.pid
-        require(b.subprocess_run(["ps","-p",str(duplicate_pid),"-o","pid="],check=False).returncode==1,"duplicate actual PID retained")
-        duplicate=None;env.pop("GE_MAC_RESTART_DUP_PID")
+        absent=b.subprocess_run(["ps","-p",str(duplicate_pid),"-o","pid="],check=False)
+        require(absent.returncode==1 and not absent.stdout.strip(),"duplicate actual PID retained")
+        b.emit(out,"duplicate-final-kernel-roster.json",r)
+        b.emit(out,"duplicate-final-pid-absence.json",{"pid":duplicate_pid,"returnCode":absent.returncode,"stdoutEmpty":not absent.stdout.strip(),"stderrEmpty":not absent.stderr.strip()})
+        duplicate=None
+        for key in ("GE_MAC_RESTART_DUP_PID","GE_MAC_RESTART_DUP_START_SEC","GE_MAC_RESTART_DUP_START_USEC","GE_MAC_RESTART_DUP_RETIRED"):env.pop(key,None)
         post_duplicate=op(window,"restart-selected");require(post_duplicate["selected"] is True and post_duplicate["id"]==selected["id"],"selected checkout changed after duplicate")
-        b.emit(out,"restart-duplicate.json",{"primaryPid":first["pid"],"duplicatePid":duplicate_pid,"exitCode":0,"observations":observations,"sameProfile":True,"onlyPrimaryWindow":True,"primaryIdentityUnchanged":True,"duplicateAbsent":True,"selectedAfterDuplicate":post_duplicate["id"]})
+        b.emit(out,"restart-duplicate.json",{"primaryPid":first["pid"],"duplicatePid":duplicate_pid,"exitCode":0,"observations":observations,"sameProfile":True,"onlyPrimaryWindow":True,"primaryIdentityUnchanged":True,"duplicateAbsent":True,"selectedAfterDuplicate":post_duplicate["id"],"primaryKernelIdentity":first["kernelIdentity"],"duplicateKernelIdentity":duplicate_identity})
         require(oracle()==before and registration(profile,repo,required=True),"duplicate changed exact Git/registration")
         def close(window):
             nonlocal app
-            request=b.observe(helper,env,"quit",str(window["window"]));status=app.wait(timeout=30)
+            exact=live(app)
+            request=b.observe(helper,env,"quit",str(window["window"]));require(kernel(request,app)==exact,"normal Quit kernel identity changed");status=app.wait(timeout=30)
             retired=b.wait_observe(helper,env,["retired",str(window["window"])],time.monotonic()+10)
             b.validate_exit(window,request,retired,status,cleanup_signal_used=False)
+            b.emit(out,("first" if window["pid"]==first["pid"] else "restored")+"-kernel-exit.json",{"kernelIdentity":exact,"request":request,"retired":retired,"exitCode":status})
             app=None
             return {"pid":window["pid"],"window":window["window"],"normalRequest":b.QUIT_OPERATION,"exitCode":status,"exactPidAbsent":retired["pidAbsent"],"exactWindowAbsent":retired["windowAbsent"],"ownedInstanceAbsent":retired["exactBundleNotRunning"],"forcedTermination":False}
         ex=close(window)
@@ -151,6 +205,7 @@ def run():
         require(b.exact_absent(root) and b.exact_absent(profile),"owned fixture still present")
         b.no_existing_app(home);b.exact_payload(source,proof)
         b.emit(out,"restart-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"signedAssetUnchanged":True,"gitUnchanged":True,"noFixtureAppRunning":True,"forcedCleanup":False})
+        b.emit(out,"macos-kernel-proof.json",macproof.verify(out))
         prooflib.emit(out/"signed-core-open-restart.json",prooflib.verify(out))
         rows=[{"caseId":"GE-APP-001","check":"actual signed native create and clean restart exact persisted checkout","result":"observed-passed-subcheck"}]
         b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"subchecks-passed","checks":rows,"baselineAdmission":False})
@@ -158,13 +213,17 @@ def run():
     finally:
         # Failure-only exact direct child cleanup. Never convert signal-based
         # termination or cleanup into successful lifecycle evidence.
+        cleanup_blocked=[]
         for child in (duplicate,app):
             if child is not None and child.poll() is None:
+                try:live(child)
+                except (ValueError,KeyError,OSError,subprocess.SubprocessError,UnboundLocalError):
+                    cleanup_blocked.append(child.pid);continue
                 cleanup_signal=True;child.terminate()
                 try:child.wait(timeout=10)
-                except subprocess.TimeoutExpired:pass
+                except subprocess.TimeoutExpired:cleanup_blocked.append(child.pid)
         if not succeeded:
-            b.emit(out,"restart-failure-cleanup.json",{"cleanupSignalUsed":cleanup_signal,"baselineAdmission":False})
+            b.emit(out,"restart-failure-cleanup.json",{"cleanupSignalUsed":cleanup_signal,"cleanupIdentityBlocked":cleanup_blocked,"baselineAdmission":False})
             if b.exact_absent(out/"external-ui-report.json"):
                 b.emit(out,"external-ui-report.json",{"platform":"macos","version":b.VERSION,"sourceSha":os.environ["GITHUB_SHA"],"run":os.environ["GITHUB_RUN_ID"],"outcome":"failed","checks":[],"baselineAdmission":False})
         if str(mount) in b.actual_mounts():b.subprocess_run(["hdiutil","detach",mount],timeout=30)

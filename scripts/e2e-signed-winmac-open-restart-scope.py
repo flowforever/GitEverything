@@ -1,13 +1,13 @@
-"""Exact branch-local signed Windows restart correction and macOS startup diagnostic-only scope, no product build."""
+"""Exact branch-local signed Windows and macOS actual core restart scope, no product build."""
 import hashlib,importlib.util,json,os,pathlib,subprocess
-BASE="db6ab823a3956aff1d26be96de1f5716b3968209"
-TREE="323801633628868b89e0884e4ea8258463325f6d"
+BASE="290ce7b7b422b9bf7b32d0adc91079617db55158"
+TREE="04888f295610764652d2533ebf1e3381551479bc"
 SELF="scripts/e2e-signed-winmac-open-restart-scope.py"
-FILES={'scripts/e2e-packaged-macos-startup-diagnostic.py': 'fd0b20d340ae5a410d2fa5a1ce59a30304a7b3def1ce110596c34e66fdf96218', 'scripts/e2e-packaged-windows-ui.ps1': '2a276a720bce30d9f50a7a586773d84b54d495d00d56c10fa048e3b9929465a5', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': '26888ec7ee60a982248610d14f4d1134515ca32db6274e31a22e056c9fe0c39d', 'scripts/e2e-signed-winmac-open-restart-proof.py': 'e55ace9053f2f9c15990fa5ce8f0236acd9efaabb7841ef4ce76df85616d5bef', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '59f71368de789a0037269504cd8db2e0f7b8d114feee31434f4af315ee9555ea', 'test/e2e/packaged/signed-macos-diagnostic-identity.h': '5190d9cd0e07d376ffd1671e2b973824bc0404d414988d7d79c71d2240589d33', 'test/e2e/packaged/signed-macos-normal-quit.swift': 'df7b131905a3ce97a5bdc9c37276f18e17b156ea58735b6f51babe11d2546009'}
+FILES={'.github/workflows/e2e-regression.yml': '23bcf4eb93c0bb4b8f3ad9658c75b432c8077db7a0c9e6766c5ccb02fd358c65', 'scripts/e2e-packaged-external-native-proof.test.py': '07ed6170a8d3c2b63f3ab28acd2460be67faaaf311ee55b46bf785ea14602ec9', 'scripts/e2e-packaged-macos-open-restart.py': '060d043f21b640f10ab804b12bd3ab5221fb55783144a878a7e39462ce4aea1d', 'scripts/e2e-packaged-windows-ui.ps1': '7bbed94692a3b991d42564d8e576bbdd68a8e9e13201d46c35e64d411ca40ba9', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': 'a967c5f04929d537e85464195a62b74fc30aa1ab88d4bf0d9438941fa6a4d0ad', 'scripts/e2e-signed-macos-core-kernel-proof.py': 'fbb6bb36d24e2680799373cd9dd5d66855d09c0a254ded4ec455baffc20ce675', 'scripts/e2e-signed-macos-core-kernel-proof.test.py': '64048e1be84ff5425f61376687fd455e7dcfab7cc668b1e058191a012800dadd', 'scripts/e2e-signed-winmac-open-restart-proof.py': '94706e3a73647dec222ae0f821bcbc5becee62a512623c18f75c445a2266395e', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '20e67322a4aaec3dce9520fe47daedf428cf9b73b7412aabf24291f00282cf14', 'test/e2e/packaged/signed-macos-normal-quit.swift': '89cdc9fe63ffb9b5e5efb03c89b96ba83ac94f7fff34a1c59172886572527f85', 'test/e2e/packaged/signed-windows-roster-245.raw.json': '0ceb32ddaf025ea3786930ff4becb35a5b29a45d9c5fa7d908c717e22139bd51'}
 def require(ok,msg):
     if not ok:raise ValueError(msg)
 def validate_delta(paths):
-    require(set(paths)==set(FILES)|{SELF} and len(paths)==len(FILES)+1,"unexpected exact Windows correction / Mac diagnostic scope")
+    require(set(paths)==set(FILES)|{SELF} and len(paths)==len(FILES)+1,"unexpected exact Windows and Mac core correction scope")
 def verify(root,env):
     root=pathlib.Path(root).resolve(strict=True)
     def git(*args):return subprocess.check_output(["git","-C",str(root),*args])
@@ -21,5 +21,5 @@ def verify(root,env):
         path=root/name;require(path.resolve(strict=True)==path and path.is_file() and not path.is_symlink(),"aliased reviewed test source")
         canonical=git("cat-file","blob","HEAD:"+name);raw=path.read_bytes()
         require(hashlib.sha256(canonical).hexdigest()==pin and (raw==canonical or env.get("RUNNER_OS")=="Windows" and b"\r" not in canonical and raw==canonical.replace(b"\n",b"\r\n")),"reviewed test bytes differ "+name)
-    return {"sourceSha":context["source"],"sourceTree":g("rev-parse","HEAD^{tree}"),"parent":BASE,"parentTree":TREE,"scenarios":["windows/core-open-restart","macos/core-open-restart-diagnostic"],"productBuild":False,"caseAdmitted":False}
+    return {"sourceSha":context["source"],"sourceTree":g("rev-parse","HEAD^{tree}"),"parent":BASE,"parentTree":TREE,"scenarios":["windows/core-open-restart","macos/core-open-restart"],"productBuild":False,"caseAdmitted":False}
 if __name__=="__main__":print(json.dumps(verify(pathlib.Path(__file__).resolve().parent.parent,os.environ),indent=2))
