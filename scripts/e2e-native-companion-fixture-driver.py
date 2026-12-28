@@ -88,6 +88,7 @@ def command(args, timeout=7):
 
 
 DIALOG_TITLE = "Connect local companion"
+GTK_ALERT_NAME = "Warning"
 FIXTURE_MAIN_TITLE = "GitEverything Synthetic Companion Fixture"
 
 
@@ -169,10 +170,12 @@ def find_top_level_dialog(pid, Atspi, report):
             owner = node.get_process_id()
             assert len(report["hostTopLevel"]) < 128, "too many host top-level objects"
             report["hostTopLevel"].append({"role": str(role)[:100], "name": name[:160], "pid": owner})
-            if name == DIALOG_TITLE:
-                # A conflicting exact-title role, PID or extra candidate
-                # cannot be ignored merely because another match exists.
-                assert role in roles and owner == pid, "foreign or invalid exact-title AX modal"
+            if role == Atspi.Role.ALERT or name in (GTK_ALERT_NAME, DIALOG_TITLE):
+                # Actual GTK maps this warning message dialog to ALERT/name
+                # Warning while the owned X11 window retains the exact title.
+                # No alternative role/name, foreign or second alert is trusted.
+                assert role == Atspi.Role.ALERT and name == GTK_ALERT_NAME and owner == pid, \
+                    "foreign or invalid GTK warning AX modal"
                 candidates.append(node)
             elif name == FIXTURE_MAIN_TITLE and role in roles and owner == pid:
                 report["skippedKnownMain"] += 1
@@ -181,12 +184,47 @@ def find_top_level_dialog(pid, Atspi, report):
             # Other direct top-level windows are observed by title/role/PID
             # only. They are not candidates and no descendants are queried.
     report["exactModalCandidates"] = len(candidates)
-    assert len(candidates) <= 1, "native AX modal title is ambiguous"
+    assert len(candidates) <= 1, "native AX warning modal is ambiguous"
+    assert report["exactHostApplications"] <= 1, "native AX host application is ambiguous"
     if not candidates:
         return None
     target = candidates[0]
     assert active(target, Atspi), "exact native AX modal is not active"
     return target
+
+
+def verify_modal_geometry(target, Atspi, xid, report):
+    # X11 client bounds, not decoration/frame-relative coordinates.
+    # A target with no Component interface is explicitly recorded as such;
+    # never invent bounds. If advertised, exact screen/client bounds must agree.
+    component = target.get_component_iface()
+    if component is None:
+        report["geometry"] = {"componentSupported": False}
+        return
+    rect = component.get_extents(Atspi.CoordType.SCREEN)
+    ax = [rect.x, rect.y, rect.width, rect.height]
+    assert all(type(v) is int for v in ax) and ax[2] > 0 and ax[3] > 0, "invalid AX screen geometry"
+    raw = command(["xwininfo", "-id", xid])
+    labels = ["Absolute upper-left X", "Absolute upper-left Y", "Width", "Height"]
+    bounds = []
+    for label in labels:
+        matches = re.findall(r"^\s*" + re.escape(label) + r":\s*(-?\d+)\s*$", raw, re.M)
+        assert len(matches) == 1, "ambiguous X11 client geometry"
+        bounds.append(int(matches[0]))
+    report["geometry"] = {"componentSupported": True, "axScreen": ax, "x11Client": bounds}
+    assert ax == bounds, "native AX screen and owned X11 client geometry differ"
+
+
+def consent_identity(text, peer_sha):
+    assert HEX.fullmatch(peer_sha), "invalid expected peer SHA"
+    return {
+        "peerSha256": bool(re.search(r"Executable SHA-256:\s*" + re.escape(peer_sha) + r"(?![0-9a-fA-F])", text)),
+        "fixturePackage": "Package: fixture.companion 1.0.0" in text,
+        "fixtureAccount": "Account: synthetic fixture account only (" in text,
+        "question": "Connect to the exact already-started local companion once?" in text,
+        "checkout": "Checkout: private synthetic fixture checkout" in text,
+        "noLaunchNotice": bool(re.search(r"Expires within 2 minutes\. Approval does not launch a process or establish\s+peer identity\.", text)),
+    }
 
 
 def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
@@ -200,6 +238,8 @@ def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
         target = find_top_level_dialog(pid, Atspi, report)
         if target is None:
             return None
+        report["stage"] = "exact-target-modal-geometry"
+        verify_modal_geometry(target, Atspi, xid, report)
         report["stage"] = "exact-target-modal-tree"
         nodes = list(walk(target))
         visible = []
@@ -222,10 +262,7 @@ def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
                 buttons.append(n)
         text = "\n".join(visible)
         report["stage"] = "exact-visible-consent-identity"
-        report["identityChecks"] = {
-            "peerSha256": peer_sha in text, "fixturePackage": "fixture.companion" in text,
-            "fixtureAccount": "synthetic fixture account only" in text,
-        }
+        report["identityChecks"] = consent_identity(text, peer_sha)
         assert all(report["identityChecks"].values()), "native consent exact synthetic identity text unavailable"
         report["stage"] = "exact-native-button"
         report["buttonCandidates"] = len(buttons)

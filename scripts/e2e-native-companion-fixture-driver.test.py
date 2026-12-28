@@ -72,6 +72,9 @@ class FakeAtspi:
         FRAME = "frame"
         WINDOW = "window"
         PUSH_BUTTON = "button"
+        ALERT = "alert"
+    class CoordType:
+        SCREEN = "screen"
     class StateType:
         SHOWING = "showing"
         ENABLED = "enabled"
@@ -122,7 +125,7 @@ class NativeModalDiscoveryTests(unittest.TestCase):
     def desktop(self, *windows, foreign=()):
         FakeAtspi.desktop = FakeNode(children=[*foreign, FakeNode(children=windows)])
     def test_top_level_exact_modal_skips_known_main_webkit_descendants(self):
-        target = FakeNode(name=m.DIALOG_TITLE, role="dialog")
+        target = FakeNode(name=m.GTK_ALERT_NAME, role="alert")
         main = FakeNode(name=m.FIXTURE_MAIN_TITLE, role="frame", stale_children=True)
         foreign = FakeNode(pid=77, stale_children=True)
         self.desktop(main, target, foreign=[foreign])
@@ -134,12 +137,14 @@ class NativeModalDiscoveryTests(unittest.TestCase):
 
     def test_top_level_missing_ambiguous_foreign_and_stale_fail_closed(self):
         main = FakeNode(name=m.FIXTURE_MAIN_TITLE, role="frame", stale_children=True)
-        target = FakeNode(name=m.DIALOG_TITLE, role="dialog")
+        target = FakeNode(name=m.GTK_ALERT_NAME, role="alert")
         self.desktop(main)
         self.assertIsNone(m.find_top_level_dialog(42, FakeAtspi, {}))
-        for other in (FakeNode(name=m.DIALOG_TITLE, role="dialog", shown=False),
-                      FakeNode(name=m.DIALOG_TITLE, role="document"),
-                      FakeNode(pid=77, name=m.DIALOG_TITLE, role="dialog")):
+        for other in (FakeNode(name=m.GTK_ALERT_NAME, role="alert", shown=False),
+                      FakeNode(name=m.GTK_ALERT_NAME, role="document"),
+                      FakeNode(pid=77, name=m.GTK_ALERT_NAME, role="alert"),
+                      FakeNode(name="Other warning", role="alert"),
+                      FakeNode(name=m.DIALOG_TITLE, role="dialog")):
             self.desktop(main, target, other)
             with self.assertRaises(AssertionError):
                 m.find_top_level_dialog(42, FakeAtspi, {})
@@ -150,11 +155,52 @@ class NativeModalDiscoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "No such interface"):
             m.find_top_level_dialog(42, FakeAtspi, {})
         # Staleness in the actual selected modal must not be ignored.
-        self.desktop(main, FakeNode(name=m.DIALOG_TITLE, role="dialog", stale_identity=True))
+        self.desktop(main, FakeNode(name=m.GTK_ALERT_NAME, role="alert", stale_identity=True))
         with self.assertRaisesRegex(RuntimeError, "No such interface"):
             m.find_top_level_dialog(42, FakeAtspi, {})
         with self.assertRaisesRegex(RuntimeError, "No such interface"):
-            list(m.walk(FakeNode(name=m.DIALOG_TITLE, role="dialog", stale_children=True)))
+            list(m.walk(FakeNode(name=m.GTK_ALERT_NAME, role="alert", stale_children=True)))
+
+    def test_gtk_warning_exact_label_associated_identity(self):
+        sha = "a" * 64
+        body = ("Connect to the exact already-started local companion once?\n"
+                "Account: synthetic fixture account only (fixture-id)\n"
+                "Checkout: private synthetic fixture checkout\n"
+                "Package: fixture.companion 1.0.0\n"
+                "Executable SHA-256:\n" + sha + "\n"
+                "Expires within 2 minutes. Approval does not launch a process or establish\npeer identity.")
+        self.assertTrue(all(m.consent_identity(body, sha).values()))
+        for old, new in (("Executable SHA-256:", "Package SHA-256:"),
+                         (sha, sha + "f"), ("fixture.companion", "foreign.companion"),
+                         ("synthetic fixture account only", "foreign account"),
+                         ("private synthetic fixture checkout", "foreign checkout"),
+                         ("Connect to the exact", "Connect to an arbitrary"),
+                         ("does not launch", "will launch")):
+            self.assertFalse(all(m.consent_identity(body.replace(old, new), sha).values()))
+        with self.assertRaises(AssertionError):
+            m.consent_identity(body, "x")
+
+    def test_gtk_warning_geometry_exact_or_explicit_unsupported(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        node = FakeNode(name=m.GTK_ALERT_NAME, role="alert")
+        node.get_component_iface = lambda: None
+        report = {}
+        m.verify_modal_geometry(node, FakeAtspi, "123", report)
+        self.assertEqual(report["geometry"], {"componentSupported": False})
+        rect = SimpleNamespace(x=10, y=20, width=673, height=605)
+        node.get_component_iface = lambda: SimpleNamespace(get_extents=lambda coord: rect)
+        raw = "  Absolute upper-left X:  10\n  Absolute upper-left Y:  20\n  Width: 673\n  Height: 605"
+        with patch.object(m, "command", return_value=raw) as command:
+            m.verify_modal_geometry(node, FakeAtspi, "123", report)
+            command.assert_called_once_with(["xwininfo", "-id", "123"])
+        for altered in (raw.replace("673", "674"), raw + "\n  Width: 673",
+                        raw.replace("Height: 605", "Height: 0")):
+            with patch.object(m, "command", return_value=altered), self.assertRaises(AssertionError):
+                m.verify_modal_geometry(node, FakeAtspi, "123", {})
+        rect.width = 0
+        with self.assertRaises(AssertionError):
+            m.verify_modal_geometry(node, FakeAtspi, "123", {})
 
     def test_owned_x11_modal_exact_title_pid_focus_and_ambiguity(self):
         from unittest.mock import patch
