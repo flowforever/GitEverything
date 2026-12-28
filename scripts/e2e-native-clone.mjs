@@ -16,6 +16,7 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createNativeClick } from "./e2e-native-click.mjs";
+import { macWorktreeSelectedBackspace } from "./e2e-native-worktree-search.mjs";
 
 const gitAt = (dir, ...args) => {
   const r = spawnSync("git", ["-C", dir, ...args], {
@@ -275,7 +276,12 @@ export async function replaceNativeCloneInput({
     else if (platform === "win32") {
       assert.equal(typeof windowsBackspace, "function");
       windowsBackspace();
-    } else await wdKeys("\uE003");
+    } else {
+      assert.equal(platform,"darwin");
+      // Reuse the exact previously hosted Mac one-command selection/delete
+      // transport; prior separate /value reset the selected range.
+      await macWorktreeSelectedBackspace(api,id);
+    }
     await until(async () => {
       const s = await snapshot();
       return s.count === 1 && s.firstMatch && s.focused && s.value === "";

@@ -42,17 +42,21 @@ class Guards(unittest.TestCase):
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertEqual(first_if,"if: ${{ "+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertEqual(first_if,"if: ${{ "+("false && " if platform=="windows" else "")+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
             self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-app-restart'} if platform=='macos' else {'desktop-repo-edge-native'}
-            self.assertTrue(first_if.startswith('if: ${{ '+'always()'))
+            wanted={'desktop-repo-ingress-macos','desktop-global-worktrees'} if platform=='macos' else set()
+            self.assertTrue(first_if.startswith('if: ${{ '+('false && ' if platform=='windows' else '')+'always()'))
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
                 self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)
-                self.assertIn("GE_NATIVE_MAC_SORT_PASSIVE_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}",job)
+                self.assertIn("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}",job)
+                self.assertIn('e2e-native-macos-picker.test.mjs',job)
+                self.assertIn('scripts/e2e-native-frozen-desktop.py fetch macos',job)
+                self.assertIn('bash scripts/e2e-native-macos-frozen.sh',job)
+                self.assertNotIn('bash scripts/e2e-native-macos-app-restart.sh',job)
             else:self.assertNotIn('GE_NATIVE_MAC_SORT_PASSIVE_ONLY',job.split('  desktop-build-macos:\n',1)[0])
             if platform=='windows':
                 self.assertIn("node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs",job)
@@ -67,7 +71,8 @@ class Guards(unittest.TestCase):
             self.assertIn('scripts/e2e-native-desktop-file-manager.test.mjs',job)
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
-        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_PASSIVE_ONLY"),1)
+        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_PASSIVE_ONLY"),0)
+        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY"),1)
         # Receipt declaration remains unchanged except disabled; never repeat #143.
         import re
         self.assertEqual(set(re.findall(r'^  ([a-z-]+):$',w.split('jobs:\n',1)[1],re.M)),{'scope','native-functional','desktop-build-windows','desktop-functional-windows','desktop-build-macos','desktop-functional-macos','receipt'})

@@ -15,7 +15,7 @@ import { testNativeSync } from "./e2e-native-sync.mjs";
 import { sourceIdentity } from "./e2e-source-identity.mjs";
 import { runDesktopGitSupplemental } from "./e2e-native-desktop-git.mjs";
 const desktopGitScenario=process.env.GE_NATIVE_DESKTOP_GIT_SCENARIO??"";
-assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview"].includes(desktopGitScenario));
+assert.ok(["","desktop-branch-history","desktop-stash-complete","desktop-worktree-cross-repo","desktop-global-worktrees","desktop-diagnostics","desktop-sync-failure","desktop-worktree-follow","desktop-diagnostics-export","desktop-security-preview","desktop-repo-clone-macos","desktop-repo-ingress-macos"].includes(desktopGitScenario));
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_OS, "macOS");
@@ -39,11 +39,11 @@ const report = {
   layer: "native",
   phase,
   scope:
-    "actual WKWebView in test-instrumented binary; seeded repo in second phase; no native picker, signed-package or physical proof",
+    desktopGitScenario==="desktop-repo-ingress-macos" ? "actual fresh native owned Mac chooser, Auto Scan and local file Clone; instrumented binary only, no signed-package or physical proof" : "actual WKWebView in test-instrumented binary; seeded repo in second phase; no native picker, signed-package or physical proof",
   sourceSha: process.env.GITHUB_SHA,
   githubRunId: process.env.GITHUB_RUN_ID,
   instrumentation,
-  nativePicker: "not-tested",
+  nativePicker: desktopGitScenario==="desktop-repo-ingress-macos"?"pending-exact-owned-chooser":"not-tested",
   checks: [],
 };
 const sha = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" });
@@ -221,6 +221,12 @@ try {
       appDataIsolated: true,
       emptyRepoList: true,
     });
+    if(desktopGitScenario==="desktop-repo-ingress-macos"){
+      const {runMacIngress}=await import("./e2e-native-macos-ingress.mjs");
+      await runMacIngress({api,dom,until,repo,out,record});
+      report.nativePicker="exact-owned-chooser-and-selected-fixtures-verified";
+    }
+
   } else {
     const selector =
       "[data-repo-path=" + JSON.stringify(repo) + '] [role="option"]';
@@ -248,6 +254,14 @@ try {
       branch: baseline.branch,
       headUnchanged: true,
     });
+    if (desktopGitScenario === "desktop-repo-clone-macos") {
+      // The explicit new lane performs Clone only after actual seeded repo
+      // open; no repeated Stage/Commit/Stash workflows. Picker untested.
+      const {assertMacCloneLane}=await import("./e2e-native-macos-clone-scope.mjs");
+      assertMacCloneLane();
+      const {testNativeClone}=await import("./e2e-native-clone.mjs");
+      await testNativeClone({api,dom,until,repo,out,record});
+    } else {
     await click('[data-row="unstaged:e2e-file.txt"]');
     await click('button[aria-label="Stage e2e-file.txt"]');
     await until(
@@ -327,6 +341,7 @@ try {
     await testNativeSync({ api, dom, until, repo, out, record });
     }
   }
+  } // non-Clone seeded journey
   report.outcome = "subchecks-passed";
 } catch (e) {
   report.outcome = "failed";

@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { createNativeClick } from "./e2e-native-click.mjs";
 import { prepareMacSortPassive } from "./e2e-native-macos-sort-passive.mjs";
+import {selectMacOldestByKeyboard} from "./e2e-native-macos-sort-keyboard.mjs";
 import { prepareDesktopFixedInput } from "./e2e-native-desktop-fixed-input.mjs";
 import {
   SECOND_BYTES,
@@ -580,7 +581,13 @@ export async function testNativeDesktopGlobalWorktrees({
   // Compile only the small test input helper BEFORE opening the actual select.
   // No product build, DOM assignment or synthetic events.
   const passiveMac=process.platform==="darwin" && process.env.GE_NATIVE_MAC_SORT_PASSIVE_ONLY==="1";
+  const keyboardMac=process.platform==="darwin" && process.env.GE_NATIVE_MAC_SORT_KEYBOARD_ONLY==="1";
+  assert.ok(!(passiveMac&&keyboardMac),"exclusive Mac sort modes");
   const nativeSort=passiveMac?prepareMacSortPassive(f.root):prepareDesktopFixedInput(f.root,"desktop-global-worktrees");
+  if(keyboardMac){
+    await selectMacOldestByKeyboard({click,dom,until,guard:f.guard,active:()=>active(all),input:nativeSort,
+      diagnostic:proof=>writeFileSync(path.join(out,"native-desktop-global-sort-keyboard.json"),JSON.stringify(proof,null,2)+"\n")});
+  } else {
   f.guard();
   await click("css selector", sort);
   const sortTarget=await dom(`const controls=[...document.querySelectorAll(${JSON.stringify(sort)})].filter(n=>n.getClientRects().length>0&&getComputedStyle(n).visibility==="visible"&&!n.closest("[hidden]"));
@@ -597,6 +604,7 @@ export async function testNativeDesktopGlobalWorktrees({
   assert.equal(inputProof.pid,Number(process.env.GE_NATIVE_PID));
   assert.equal(inputProof.operation,"fixed native oldest sort keys");
   writeFileSync(path.join(out,"native-desktop-global-sort-input.json"),JSON.stringify({sortTarget,inputProof},null,2)+"\n");
+  }
   f.guard();
   const sorted = await expectRows([older, newer], "", "oldest");
   assert.deepEqual(sorted.dates.map(Date.parse), [

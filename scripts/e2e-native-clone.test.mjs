@@ -256,3 +256,18 @@ test("lost selection or partial native delete refuses typing any new path", asyn
   );
   assert.ok(!partial.events.includes("new exact value"));
 });
+
+test("Mac clone input verifies selection then exact hosted single Meta+A+Backspace chord before typing", async () => {
+  const field="old exact value";
+  const selected=state(field,0,field.length);
+  const f=inputTest([state(field),selected,selected,state(""),state("new exact value")],"darwin");
+  await f.run();
+  assert.equal(f.events.filter(x=>x==="\uE03Da\uE000").length,1);
+  assert.equal(f.events.filter(x=>x==="\uE03Da\uE000\uE003").length,1);
+  assert.ok(!f.events.includes("\uE003"));
+  assert.ok(f.events.includes("new exact value"));
+  const bad=inputTest([state(field),selected,state(field)],"darwin");
+  await assert.rejects(bad.run(),/Lost exact native selection/);
+  assert.ok(!bad.events.includes("\uE03Da\uE000\uE003"));
+  assert.ok(!bad.events.includes("new exact value"));
+});
