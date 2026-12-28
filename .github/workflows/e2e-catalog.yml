@@ -49,6 +49,9 @@ jobs:
       - run: python3 -B scripts/e2e-historical-native-git-worktree-proof.test.py
       - run: python3 -B scripts/e2e-historical-diff-layers-audit.test.py
       - run: python3 -B scripts/e2e-historical-git-diff-proof-scope.test.py
+      - run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.test.py
+      - run: python3 -B scripts/e2e-historical-frozen-layers-audit.test.py
+      - run: python3 -B scripts/e2e-signed-macos-delivery-historical.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs
       - run: node scripts/e2e-historical-admissions.mjs
       - name: Verify exact historical proof-only topology
@@ -71,7 +74,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py prepare
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
       - name: Independently verify new historical native and signed delivery admissions
         if: github.event_name == 'pull_request'
         env:
@@ -83,7 +86,7 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py audit-candidates
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
       - name: Coverage inventory (not a readiness verdict)
         run: |
           node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json

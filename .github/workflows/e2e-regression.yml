@@ -112,7 +112,7 @@ jobs:
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py prepare
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
       - name: Independently verify staged historical admissions before any native-build exemption
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
@@ -124,7 +124,7 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py audit-candidates
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60

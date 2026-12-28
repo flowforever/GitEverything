@@ -43,7 +43,7 @@ class Guards(unittest.TestCase):
         for k,v in [('id','GE-SEC-001'),('platform','macos'),('proofSha256','0'*64),('runAttempt',2),('testedSourceSha','0'*40),('conclusion','failed')]:
             q=copy.deepcopy(x);q['verifiedResults'][0][k]=v
             with self.subTest(k=k),self.assertRaises(ValueError):p.records('native',q)
-        with self.assertRaises(ValueError):p.expected('signed','delivery-install-launch-remove','macos')
+        with self.assertRaises(ValueError):p.expected('signed','core-mr-review-diff','macos')
     def test_duplicate_and_changed_admission_rejected(self):
         x=self.native();r=p.expected('native','GE-WT-003','linux');x['verifiedResults']=[r,r]
         with self.assertRaises(ValueError):p.records('native',x)
@@ -101,11 +101,14 @@ class Guards(unittest.TestCase):
     def test_signed_portable_mixed_policy_preserves_old_windows(self):
         c='delivery-install-launch-remove';doc=p.h.parse((p.ROOT/p.SIGNED_LEDGER).read_bytes());rows=p.records('signed',doc)
         windows=rows[(c,'windows')];linux=rows[(c,'linux')]
-        self.assertEqual(len(rows),11);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
+        self.assertEqual(len(rows),12);self.assertEqual(windows['policy'],'signed-prior-delivery-v1')
         self.assertEqual(linux['policy'],'signed-portable-linux-delivery-historical-v1')
         self.assertFalse(p.signed_extra_key((c,'windows')));self.assertTrue(p.signed_extra_key((c,'linux')))
         self.assertEqual(p.signed_policy(c,[windows,linux]),'signed-portable-linux-and-prior-windows-v1')
-        with self.assertRaises(ValueError):p.expected('signed',c,'macos')
+        mac=rows[(c,'macos')];self.assertEqual(mac,p.expected('signed',c,'macos'))
+        self.assertEqual(p.signed_policy(c,[windows,linux,mac]),'signed-portable-linux-macos-and-prior-windows-v1')
+        with self.assertRaises(ValueError):p.signed_policy(c,[windows,mac])
+        with self.assertRaises(ValueError):p.signed_policy(c,[linux,mac])
         for mutation in (lambda x:x.update(admissionPolicy='signed-prior-delivery-v1'),lambda x:x['verifiedResults'][0].update(policy=linux['policy']),lambda x:x['verifiedResults'][1].update(platform='macos'),lambda x:x['verifiedResults'][1].update(proofSha256='0'*64),lambda x:x['verifiedResults'].append(x['verifiedResults'][1])):
             q=copy.deepcopy(doc);mutation(next(x for x in q['cells'] if x['id']==c))
             with self.assertRaises(ValueError):p.records('signed',q)
@@ -129,4 +132,12 @@ class Guards(unittest.TestCase):
             with self.assertRaises(ValueError):p.records('native',q)
         for c,platform in [('GE-REP-002','macos'),('GE-WT-002','macos'),('GE-GIT-004','macos')]:
             with self.assertRaises(ValueError):p.expected('native',c,platform)
+    def test_signed_mac_exact_only_new_live_proof(self):
+        c=p.SIGNED_MAC_KEY[0];mac=p.expected('signed',c,'macos');a=p.signed_mac_proof(p.ROOT)
+        old={(c,'windows'):p.expected('signed',c,'windows'),(c,'linux'):p.expected('signed',c,'linux')};current={**old,p.SIGNED_MAC_KEY:mac};calls=[]
+        def good(*args):calls.append(args);return copy.deepcopy(a)
+        self.assertTrue(p.verify_signed_mac(p.ROOT,old,current,set(),good));self.assertEqual(len(calls),1)
+        self.assertFalse(p.verify_signed_mac(p.ROOT,current,current,{'README.md'},good))
+        with self.assertRaises(ValueError):p.verify_signed_mac(p.ROOT,old,current,set(),lambda *_:{**a,'caseAdmitted':True})
+        with self.assertRaises(ValueError):p.verify_signed_mac(p.ROOT,current,old,set(),good)
 if __name__=='__main__':unittest.main()
