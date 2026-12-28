@@ -89,7 +89,7 @@
         "actual-versioned-native-launch-clean-exit",
         "actual-removal-own-registration-if-present"
       ],
-      "admissionPolicy": "signed-prior-delivery-v1",
+      "admissionPolicy": "signed-portable-linux-and-prior-windows-v1",
       "verifiedResults": [
         {
           "id": "delivery-install-launch-remove",
@@ -105,6 +105,21 @@
           "testedTree": "26b35425cf22c51585f0449e1569716400f05898",
           "proofFile": "test/e2e/catalog/historical-signed-proof.json",
           "proofSha256": "033639e5e647c643f99f440198beef921ee6ee9bfc06ce0561b5d9696a586d6d"
+        },
+        {
+          "id": "delivery-install-launch-remove",
+          "platform": "linux",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-portable-linux-delivery-historical-v1",
+          "runId": 52182979874,
+          "runAttempt": 1,
+          "testedSourceSha": "8ea4d7bfbbf4f38ef1d106ebaae4dcde44c4a079",
+          "testedTree": "3407a32c214802de4619c8fa01d12e28ce7920e1",
+          "proofFile": "test/e2e/catalog/historical-signed-portable-delivery-proof.json",
+          "proofSha256": "aa370b6b2daab3d6e91d64abebc128a7c79705aede0bb5744137044ee541cca8"
         }
       ]
     },

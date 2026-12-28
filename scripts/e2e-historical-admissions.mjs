@@ -19,6 +19,7 @@ export const PROOFS={
 };
 // Each newly reviewed signed cell has its own exact proof, run, and policy.
 export const SIGNED_CELL_PROOFS={
+ "delivery-install-launch-remove":{file:"test/e2e/catalog/historical-signed-portable-delivery-proof.json",sha256:"aa370b6b2daab3d6e91d64abebc128a7c79705aede0bb5744137044ee541cca8",policy:"signed-portable-linux-delivery-historical-v1",run:52182979874,source:"8ea4d7bfbbf4f38ef1d106ebaae4dcde44c4a079",tree:"3407a32c214802de4619c8fa01d12e28ce7920e1",platform:"linux"},
  "core-git-index-commit":{file:"test/e2e/catalog/historical-signed-git-commit-proof.json",sha256:"b2ab0eb79d6d48e11b80f5083cfa89c79fcf07de0c4109beb39600736012abc0",policy:"signed-git-index-commit-linux-historical-v1",run:52118247195,source:"8a01b3cc47e1ea9939a5ce00bca1386716981f93",tree:"2c8973c5471bb6357319dffaa8c854462fe22e6a",platform:"linux"},
  "core-worktree-repo":{file:"test/e2e/catalog/historical-signed-worktree-proof.json",sha256:"4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc",policy:"signed-worktree-linux-historical-v1",run:52162751001,source:"bc1bf4936f4a839020cc98cd8823a6d8a0d6452a",tree:"8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2",platform:"linux"},
  "core-git-local-sync":{file:"test/e2e/catalog/historical-signed-git-sync-proof.json",sha256:"62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2",policy:"signed-git-local-sync-linux-historical-v1",run:52169766527,source:"5943c875c79b5cbb148dac0e44f90427ba1b88d5",tree:"a754f103f375cd5bf7d993da2b35cd2f08b3f4ff",platform:"linux"},
@@ -65,7 +66,7 @@ export function nativeAiProof(id,root=ROOT){
 export function expectedRecord(kind,id,platform,root=ROOT){
  if(kind==="native"&&isSupplementalCell(id,platform))return supplementalExpected(id,platform,root);
  if(kind==="native"&&NATIVE_AI_RECORDS[id]){assert.equal(platform,"linux");nativeAiProof(id,root);return structuredClone(NATIVE_AI_RECORDS[id]);}
- const extra=kind==="signed"?SIGNED_CELL_PROOFS[id]:undefined;
+ const extra=kind==="signed"&&SIGNED_CELL_PROOFS[id]?.platform===platform?SIGNED_CELL_PROOFS[id]:undefined;
  const p=extra||PROOFS[kind==="native"&&platform!=="linux"?"desktop":kind];assert.ok(p);
  if(kind==="native")assert.ok(platform==="linux"?NATIVE_IDS.includes(id):DESKTOP_CELLS.some(x=>x[0]===id&&x[1]===platform),"unreviewed historical native cell");
  else assert.ok(extra?extra.platform===platform:SIGNED_CORE_PLATFORMS[id]?.includes(platform),"unreviewed historical signed cell");
@@ -80,10 +81,25 @@ export function verifyHistoricalNative(ledger,cases,root=ROOT){
  for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
  return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
 }
+// The only reviewed mixed policy combines the preserved Windows installed
+// record and independently verified Linux portable runtime. Neither proves Mac.
+export function signedAdmissionPolicy(id,records,root=ROOT){
+ if(!records.length)return "not-implemented";
+ const policies=new Set(records.map(r=>expectedRecord("signed",id,r.platform,root).policy));
+ if(policies.size===1)return [...policies][0];
+ assert.equal(id,"delivery-install-launch-remove");
+ assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["windows","linux"]));
+ assert.equal(records.length,2);
+ assert.deepEqual(policies,new Set(["signed-prior-delivery-v1","signed-portable-linux-delivery-historical-v1"]));
+ return "signed-portable-linux-and-prior-windows-v1";
+}
 export function verifyHistoricalSigned(id,records,root=ROOT){
  assert.ok(Array.isArray(records));if(!records.length)return [];
- if(SIGNED_CELL_PROOFS[id])signedProof(id,root);else proof("signed",root);const seen=new Set();
- for(const r of records){assert.deepEqual(r,expectedRecord("signed",id,r.platform));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);}
+ const seen=new Set();
+ for(const r of records){
+  if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
+  assert.deepEqual(r,expectedRecord("signed",id,r.platform,root));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);
+ }
  return [...seen];
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){

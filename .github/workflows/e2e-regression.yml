@@ -114,6 +114,12 @@ jobs:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-ledger-audit.py
+      - name: Independently verify staged business IT candidates before any native-build exemption
+        if: steps.scope.outputs.skip_native_build == 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-historical-next-proof-scope.py audit-business-it
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60

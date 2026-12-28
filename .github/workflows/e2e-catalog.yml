@@ -43,6 +43,9 @@ jobs:
       - run: python3 -B scripts/e2e-signed-git-sync-historical.test.py
       - run: python3 -B scripts/e2e-historical-mr-local-audit.test.py
       - run: python3 -B scripts/e2e-historical-clipboard-audit.test.py
+      - run: python3 -B scripts/e2e-signed-portable-delivery-historical.test.py
+      - run: python3 -B scripts/e2e-scheduled-business-it-audit.test.py
+      - run: python3 -B scripts/e2e-historical-next-proof-scope.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs
       - run: node scripts/e2e-historical-admissions.mjs
       - name: Verify exact historical proof-only topology
@@ -67,6 +70,12 @@ jobs:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-historical-ledger-audit.py
+      - name: Independently replay new historical business contract IT candidates (not admission)
+        if: github.event_name == 'pull_request'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/e2e-historical-next-proof-scope.py audit-business-it
       - name: Coverage inventory (not a readiness verdict)
         run: |
           node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json
