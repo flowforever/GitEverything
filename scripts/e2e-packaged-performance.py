@@ -82,9 +82,18 @@ def main(argv):
     if len(argv) != 7 or argv[0] != 'measure':
         raise SystemExit('measure <pid> <launch ns> <visible identity file> <phase> <version> <out>')
     _, pid, launch, visible, phase, version, dest = argv
-    if phase not in ('old','upgrade','rollback') or version not in ('0.15.110','0.15.111'):
+    # Candidate phases use a previously validated, exact private pair. No
+    # arbitrary caller-selected version; runtime scripts verify bytes before launch.
+    pair=json.loads(os.environ.get('GE_PACKAGE_PAIR','{}'))
+    if pair.get('candidate') is True:
+        if pair.get('layer')!='packaged-pr-candidate' or pair.get('oldVersion')!='0.15.111' or pair.get('candidateVersion')!='0.15.112':
+            raise ValueError('Invalid candidate pair')
+        expected=pair['candidateVersion'] if phase=='upgrade' else pair['oldVersion']
+    else:
+        expected='0.15.111' if phase=='upgrade' else '0.15.110'
+    if phase not in ('old','upgrade','rollback') or version not in ('0.15.110','0.15.111','0.15.112'):
         raise ValueError('Only exact synthetic release phases allowed')
-    if version != ('0.15.111' if phase == 'upgrade' else '0.15.110'):
+    if version != expected:
         raise ValueError('Version mismatch')
     if os.getenv('GITHUB_ACTIONS') != 'true' and os.getenv('GE_PACKAGED_CONTAINER') != 'offline-fixture':
         raise ValueError('Hosted or isolated packaged runner only')
@@ -99,6 +108,8 @@ def main(argv):
     after = snapshot(pid)
     report = summarize(pid, int(launch), marker['visibleMonotonicNs'], before, after)
     report.update(phase=phase, version=version, atVisible=initial)
+    if pair.get('candidate') is True:
+        report.update(scope=report['scope'].replace('Existing exact released package', 'Unpublished exact candidate pair'), candidateDelivery=True)
     pathlib.Path(dest).write_text(json.dumps(report, indent=2)+'\n')
 
 

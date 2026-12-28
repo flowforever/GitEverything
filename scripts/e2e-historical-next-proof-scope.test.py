@@ -6,14 +6,23 @@ spec=importlib.util.spec_from_file_location("next_scope",ROOT/"scripts/e2e-histo
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Guard(unittest.TestCase):
  def test_exact_pinned_paths_and_parent_only(self):
-  merged='910d21fa1992e80c6c3b5dcaa28d9b84814e8175'
-  self.assertEqual(subprocess.check_output(['git','-C',str(ROOT),'rev-parse',merged+'^{tree}']).decode().strip(),'1eb653f5874eaebd2cc3955fba2030dfd7acea2e')
+  # The exact one-time evidence exemption remains pinned to the actually
+  # merged #356 source. Later legitimate workflow revisions cannot qualify;
+  # validate the original immutable source without repinning the exemption.
+  merged="910d21fa1992e80c6c3b5dcaa28d9b84814e8175"
+  def git(*args):
+   return subprocess.check_output(["git","-C",str(ROOT),*args],timeout=30)
+  self.assertEqual(git("rev-parse",merged+"^{tree}").decode().strip(),"1eb653f5874eaebd2cc3955fba2030dfd7acea2e")
   with tempfile.TemporaryDirectory() as td:
    old=pathlib.Path(td)
    for n in set(m.WORKFLOW_HASHES)|set(m.SOURCE_HASHES):
-    dest=old/n;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show',merged+':'+n]))
+    destination=old/n;destination.parent.mkdir(parents=True,exist_ok=True)
+    destination.write_bytes(git("show",merged+":"+n))
    self.assertTrue(m.hashes_match(old))
+   (old/".github/workflows/e2e-regression.yml").write_bytes(b"changed")
+   self.assertFalse(m.hashes_match(old))
   self.assertFalse(m.hashes_match(ROOT))
+  self.assertFalse(m.should_skip(m.PATHS,m.BASE,m.TREE,False,True,True,True,"pull_request"))
   for event in ("pull_request","push"):
    self.assertTrue(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
   for event in ("schedule","workflow_dispatch"):

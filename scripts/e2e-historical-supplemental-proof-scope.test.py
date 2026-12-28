@@ -14,7 +14,10 @@ class Scope(unittest.TestCase):
     destination=old/n;destination.parent.mkdir(parents=True,exist_ok=True)
     destination.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show',merged+':'+n]))
    self.assertTrue(m.workflow_hashes_match(old));self.assertTrue(m.hashes_match(old))
+   (old/".github/workflows/e2e-regression.yml").write_bytes(b"changed")
+   self.assertFalse(m.hashes_match(old))
   self.assertFalse(m.hashes_match(ROOT))
+  self.assertFalse(m.should_skip(m.PATHS,m.BASE,m.TREE,False,True,True,True,"pull_request"))
   for event in ('pull_request','push'):
    self.assertTrue(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
   for field in ('scripts/e2e-native-macos-context-target.swift','src-tauri/src/lib.rs','src/App.tsx','scripts/e2e-native-desktop-git.mjs','package.json','Cargo.lock'):

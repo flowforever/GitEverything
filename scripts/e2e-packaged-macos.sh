@@ -3,7 +3,10 @@
 # folder. No quarantine removal, Gatekeeper/TCC changes or developer profile.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true && test "${RUNNER_OS:-}" = macOS
-test -d "$GE_PACKAGED_DIR/0.15.110" && test -d "$GE_PACKAGED_DIR/0.15.111"
+pair=$(python3 scripts/e2e-packaged-pair.py "$GE_PACKAGED_DIR" macos)
+export GE_PACKAGE_PAIR="$pair" GE_PACKAGED_PAIR_ROOT="$GE_PACKAGED_DIR"
+export GE_PACKAGED_OLD_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["oldVersion"])')
+export GE_PACKAGED_NEW_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["candidateVersion"])')
 root=$(mktemp -d "$RUNNER_TEMP/ge-package-mac.XXXXXX")
 root=$(cd "$root" && pwd -P)
 profile="$HOME/Library/Application Support/io.github.flowforever.gitdesktop"
@@ -56,7 +59,7 @@ swiftc "$root/window.swift" -o "$root/window"
 { sw_vers; uname -m; } > "$out/runner-platform.txt"
 asset=GitDesktop-Flowforever-macos-universal.dmg
 for phase in old upgrade rollback; do
-  case "$phase" in old|rollback) version=0.15.110;; upgrade) version=0.15.111;; esac
+  case "$phase" in old|rollback) version="$GE_PACKAGED_OLD_VERSION";; upgrade) version="$GE_PACKAGED_NEW_VERSION";; esac
   label="$version"; test "$phase" != rollback || label="rollback-$version"
   launch_app="$app"
   if test "$phase" = rollback; then
@@ -117,5 +120,5 @@ test ! -e "$app"
 python3 - <<'PY'
 import json,os,pathlib
 p=pathlib.Path(os.environ["GE_E2E_OUTPUT_DIR"],"packaged-macos-evidence.json")
-p.write_text(json.dumps({"schemaVersion":1,"sourceSha":os.environ["GITHUB_SHA"],"githubRunId":os.environ["GITHUB_RUN_ID"],"platform":"macos","layer":"packaged","scope":"actual DMG mount/copy/replacement and native window startup; seeded profile retained across two versions and actual old bundle rollback launch. Local codesign integrity, not Gatekeeper/notarization, actual updater or physical proof.","checks":[{"id":"GE-NAT-004","name":"real published DMG versions copied/replaced, visible window and removal","result":"passed"},{"id":"GE-NAT-006","name":"seeded synthetic profile retained across copied bundle replacement","result":"passed"},{"id":"GE-NAT-006","name":"actual old bundle launches after upgrade with exact synthetic Watch, Review, Session and preference data preserved on disk","result":"passed"}]},indent=2))
+p.write_text(json.dumps({"schemaVersion":1,"sourceSha":os.environ["GITHUB_SHA"],"githubRunId":os.environ["GITHUB_RUN_ID"],"platform":"macos","layer":json.loads(os.environ["GE_PACKAGE_PAIR"])["layer"],**({"packagePair":json.loads(os.environ["GE_PACKAGE_PAIR"])} if json.loads(os.environ["GE_PACKAGE_PAIR"])["candidate"] else {}),"scope":"actual DMG mount/copy/replacement and native window startup; seeded profile retained across two versions and actual old bundle rollback launch. Local codesign integrity, not Gatekeeper/notarization, actual updater or physical proof.","checks":[{"id":"GE-NAT-004","name":"real old and candidate DMG copied/replaced, visible window and removal" if json.loads(os.environ["GE_PACKAGE_PAIR"])["candidate"] else "real published DMG versions copied/replaced, visible window and removal","result":"passed"},{"id":"GE-NAT-006","name":"seeded synthetic profile retained across copied bundle replacement","result":"passed"},{"id":"GE-NAT-006","name":"actual old bundle launches after upgrade with exact synthetic Watch, Review, Session and preference data preserved on disk","result":"passed"}]},indent=2))
 PY

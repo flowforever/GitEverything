@@ -4,7 +4,11 @@
 # hosted containers without FUSE: no claim of FUSE, physical, or OS install.
 set -euo pipefail
 test "${GE_PACKAGED_CONTAINER:-}" = 'offline-fixture'
-test -d /packages/0.15.110 && test -d /packages/0.15.111
+pair=$(python3 /package-pair.py /packages linux)
+export GE_PACKAGE_PAIR="$pair"
+export GE_PACKAGED_PAIR_ROOT=/packages
+export GE_PACKAGED_OLD_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["oldVersion"])')
+export GE_PACKAGED_NEW_VERSION=$(python3 -c 'import json,os; print(json.loads(os.environ["GE_PACKAGE_PAIR"])["candidateVersion"])')
 test -d /evidence && test -w /evidence
 test "$(id -u)" -eq 0
 # Abort if the isolated profile could collide with anything.
@@ -29,7 +33,7 @@ PY
 python3 /profile-fixture.py seed "$root" "$GD_SETTINGS_DIR" "$repo" /evidence
 # Extraction under an exact synthetic root; signed payload is not modified.
 asset=GitDesktop-Flowforever-linux-x86_64.AppImage
-for ver in 0.15.110 0.15.111; do
+for ver in "$GE_PACKAGED_OLD_VERSION" "$GE_PACKAGED_NEW_VERSION"; do
   dir="$root/$ver"; mkdir "$dir"
   cp "/packages/$ver/$asset" "$dir/app.AppImage"
   chmod u+x "$dir/app.AppImage"
@@ -51,7 +55,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
   }
   trap cleanup EXIT
   for phase in old upgrade rollback; do
-    case "$phase" in old|rollback) ver=0.15.110;; upgrade) ver=0.15.111;; esac
+    case "$phase" in old|rollback) ver="$GE_PACKAGED_OLD_VERSION";; upgrade) ver="$GE_PACKAGED_NEW_VERSION";; esac
     label="$ver"; test "$phase" != rollback || label="rollback-$ver"
     dir="$GE_PACKAGED_ROOT/$ver/squashfs-root"
     launch_stamp=$(python3 /performance.py stamp)
@@ -111,6 +115,6 @@ PY
 python3 - <<'PY'
 import json,os,pathlib
 p=pathlib.Path("/evidence/packaged-linux-evidence.json")
-p.write_text(json.dumps({"schemaVersion":1,"platform":"linux","layer":"packaged","githubRunId":os.environ["GITHUB_RUN_ID"],"sourceSha":os.environ["GITHUB_SHA"],"scope":"Actual signed-release AppImage extracted AppRun, offline; two versions and actual old AppImage rollback launch, seeded profile retained. No FUSE or physical proof; not updater installation.","checks":[{"id":"GE-NAT-004","name":"0.15.110 and 0.15.111 portable package launch with visible native window/WebKit","result":"passed"},{"id":"GE-NAT-006","name":"synthetic old profile remains visible in both actual packages","result":"passed"},{"id":"GE-NAT-006","name":"actual old AppImage runs after upgrade, repo visible and synthetic Watch Review Session preferences retained on disk","result":"passed"}]},indent=2))
+p.write_text(json.dumps({"schemaVersion":1,"platform":"linux","layer":json.loads(os.environ["GE_PACKAGE_PAIR"])["layer"],"githubRunId":os.environ["GITHUB_RUN_ID"],"sourceSha":os.environ["GITHUB_SHA"],"scope":"Actual pinned AppImage extracted AppRun, offline; two versions and actual old AppImage rollback launch, seeded profile retained. No FUSE or physical proof; not updater installation." if json.loads(os.environ["GE_PACKAGE_PAIR"])["candidate"] else "Actual signed-release AppImage extracted AppRun, offline; two versions and actual old AppImage rollback launch, seeded profile retained. No FUSE or physical proof; not updater installation.",**({"packagePair":json.loads(os.environ["GE_PACKAGE_PAIR"]),"runtimeVersionObserved":False,"versionProof":"Version-bound detached signature and exact build config; About/runtime version not independently read."} if json.loads(os.environ["GE_PACKAGE_PAIR"])["candidate"] else {}),"checks":[{"id":"GE-NAT-004","name":"Exact old and upgrade portable package launch with visible native window/WebKit" if json.loads(os.environ["GE_PACKAGE_PAIR"])["candidate"] else "0.15.110 and 0.15.111 portable package launch with visible native window/WebKit","result":"passed"},{"id":"GE-NAT-006","name":"synthetic old profile remains visible in both actual packages","result":"passed"},{"id":"GE-NAT-006","name":"actual old AppImage runs after upgrade, repo visible and synthetic Watch Review Session preferences retained on disk","result":"passed"}]},indent=2))
 PY
 rm -rf "$root"
