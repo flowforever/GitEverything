@@ -253,7 +253,7 @@ mod tests{
         // private synthetic companion itself; no external binary is launched.
         let i=consent.fixture_identity().unwrap();
         let provider=match i.provider{Provider::OpenCode=>ProviderFamily::OpenCode,
-            Provider::Pi=>ProviderFamily::Pi,Provider::Python=>ProviderFamily::Python,_=>panic!("unsupported")};
+            Provider::Pi=>ProviderFamily::Pi,_=>panic!("unsupported")};
         let bind=Binding{provider,adapter_id:i.contribution,connection_id:i.connection,account_id:i.account,
             repo_id:i.repository,worktree_id:i.worktree,generation:i.generation,session_id:i.session};
         let secret=nonce();let(host,peer)=pair();
@@ -290,7 +290,7 @@ mod tests{
     }
     #[test]
     fn private_peer_exact_profile_authentication_cancel_terminal_and_close(){
-        for provider in [ProviderFamily::OpenCode,ProviderFamily::Pi,ProviderFamily::Python]{
+        for provider in [ProviderFamily::OpenCode,ProviderFamily::Pi]{
             let bind=binding(provider);let secret=nonce();let(host,peer)=pair();
             let bp=bind.clone();let join=thread::spawn(move||synthetic_peer(authenticate_peer(peer,pin(bp.clone(),secret),nonce())?,bp));
             let mut wire=authenticate_host(host,pin(bind.clone(),secret),nonce()).unwrap();
@@ -356,7 +356,7 @@ mod tests{
     }
     #[test]
     fn private_peer_replay_direction_transcript_and_bounded_wire_refuse(){
-        let bind=binding(ProviderFamily::Python);let secret=nonce();
+        let bind=binding(ProviderFamily::Pi);let secret=nonce();
         let p=pin(bind.clone(),secret);let first=Offer{profile:p.profile.clone(),binding:bind.clone(),host_nonce:nonce()};
         let t1=transcript(&first,nonce()).unwrap();let second=Offer{host_nonce:nonce(),..first.clone()};let t2=transcript(&second,nonce()).unwrap();
         let proof=sign_proof(&p.key,t1,CHALLENGE);assert_eq!(verify_proof(&p.key,t1,CHALLENGE,&proof),Ok(()));

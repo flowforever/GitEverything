@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createPiRpcReference,createPiRpcReferenceDecoder,PI_RPC_REFERENCE_SCOPE,PI_RPC_REFERENCE_VERSION,PI_RPC_REFERENCE_COMMIT} from "@giteverything/plugin-sdk/pi-rpc-reference";
-import {fixtureBinding,runPiRpcReferenceFixture} from "./pi-rpc-reference-demo.mjs";
+import {fixtureBinding,runPiRpcReferenceFixture,runPiRpcReferenceConformanceFixture} from "./pi-rpc-reference-demo.mjs";
 const opts=()=>({scope:PI_RPC_REFERENCE_SCOPE,version:PI_RPC_REFERENCE_VERSION,sourceCommit:PI_RPC_REFERENCE_COMMIT,binding:fixtureBinding(),requestedCapabilities:["subscribeEvents","sendMessage","cancelRun"]});
 const rpc=(id,command,data)=>({id,type:"response",command,success:true,...(data===undefined?{}:{data})});
 const commands=a=>a.takeCommands().map(b=>JSON.parse(b.toString("utf8")));
@@ -75,4 +75,52 @@ test("LF decoder handles byte fragments, CRLF and Unicode separators; duplicate/
    const x=createPiRpcReferenceDecoder(()=>{});assert.throws(()=>x.push(raw));assert.throws(()=>x.push(Buffer.from("{}\n")),/stream-limit/);
  }
  const x=createPiRpcReferenceDecoder(()=>{});x.push(Buffer.from('{"type":"response"}'));assert.throws(()=>x.end(),/truncated/);
+});
+
+test("actual Pi-shaped child multi-turn tool lifecycle maps only scoped Core status, with no argument/result leakage",async()=>{
+ for(const scenario of ["tool-complete","tool-error","tool-cancel"]){
+   const r=await runPiRpcReferenceConformanceFixture(scenario);
+   assert.equal(r.childExit,0);assert.equal(r.terminal,scenario==="tool-cancel"?"cancelled":"completed");
+   assert.deepEqual(r.frames.filter(f=>f.kind?.startsWith("tool.")).map(f=>[f.kind,f.payload]),["tool.start","tool.progress","tool.end"].map(kind=>[kind,{toolId:"tool_fixture",category:"read"}]));
+   assert.equal(r.frames.some(f=>f.kind==="error"&&f.payload.code==="pi-tool-failed"),scenario==="tool-error");
+   assert.doesNotMatch(JSON.stringify(r.frames),/synthetic-private-input|synthetic-private-output|synthetic-private-detail/);
+   const events=r.frames.filter(f=>f.type==="event");assert.deepEqual(events.map(e=>e.seq),events.map((_,i)=>i+1));
+   assert.equal(r.frames[0].capabilities.includes("startSession"),true);
+   if(scenario==="tool-cancel")assert.equal(r.frames.at(-2).operation,"cancelRun");
+ }
+});
+test("actual Pi-shaped child denies foreign/misordered tool, mismatched arguments/result, late tool and dirty fresh session",async()=>{
+ for(const scenario of ["tool-foreign","tool-order","tool-args","tool-result","tool-late","dirty-session"])await assert.rejects(runPiRpcReferenceConformanceFixture(scenario),/pi-rpc-reference:/);
+});
+
+test("actual fixed child quarantines returned unsent text once, never aborts or replays an unapproved queue",async()=>{
+ const {runPiRpcRecoveryFixture}=await import("./pi-rpc-reference-demo.mjs");
+ const r=await runPiRpcRecoveryFixture();
+ assert.deepEqual(r.commands,["get_state","prompt","clear_queue"]);
+ assert.equal(r.childClosed,true);assert.equal(r.state,"disconnected");assert.equal(r.secondRecovery,null);
+ assert.deepEqual(r.recovery,{binding:fixtureBinding(),steering:["Synthetic unsent steer"],followUp:["Synthetic unsent follow-up"],status:"unverified-unsent"});
+ assert.equal(r.frames.some(f=>f.kind==="run.ended"||f.operation==="cancelRun"),false);
+ assert.doesNotMatch(JSON.stringify(r.frames),/Synthetic unsent/);
+});
+
+test("unsupported switch responses, including successful cancelled switch, never change a binding or admit a new run",async()=>{
+ for(const scenario of ["switch-cancelled","switch-completed"])await assert.rejects(runPiRpcReferenceFixture(scenario),/foreign-failed-or-duplicate-response/);
+ for(const cancelled of [true,false]){
+   const a=working(createPiRpcReference(opts()));
+   assert.equal(a.takeRecoveredDrafts(),null);
+   assert.throws(()=>a.accept(rpc("foreign-switch","switch_session",{cancelled})),/foreign-failed-or-duplicate-response/);
+   assert.equal(a.state(),"disconnected");assert.deepEqual(commands(a),[]);assert.deepEqual(a.takeFrames(),[]);assert.equal(a.takeRecoveredDrafts(),null);
+   assert.throws(()=>a.prompt("new binding"),/prompt-context/);
+ }
+});
+
+test("malformed and stale clear_queue replies never enable abort or expose a purported draft",()=>{
+ for(const data of [{steering:["safe"],followUp:[42]},{steering:["x".repeat(4097)],followUp:[]},{steering:Array(33).fill("x"),followUp:[]},{steering:Array(9).fill("x".repeat(4096)),followUp:[]}]){
+   const a=working(createPiRpcReference(opts()));a.cancel();commands(a);
+   assert.throws(()=>a.accept(rpc("pi-fixture-3","clear_queue",data)),/invalid-queue-response/);
+   assert.equal(a.state(),"disconnected");assert.equal(a.takeRecoveredDrafts(),null);assert.deepEqual(commands(a),[]);
+ }
+ const a=working(createPiRpcReference(opts()));a.cancel();commands(a);
+ assert.throws(()=>a.accept(rpc("foreign","clear_queue",{steering:["draft"],followUp:[]})),/foreign-failed-or-duplicate-response/);
+ assert.equal(a.takeRecoveredDrafts(),null);assert.deepEqual(commands(a),[]);
 });

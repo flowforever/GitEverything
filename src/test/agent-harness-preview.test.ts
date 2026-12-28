@@ -25,7 +25,7 @@ import {
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/lib/tauri/invoke", () => ({ invoke }));
 const scope: HarnessScope = {
-  adapterId: "fixture.python",
+  adapterId: "fixture.protocol",
   connectionId: "connection-A",
   accountId: "account-A",
   repoId: "repo-A",
@@ -555,15 +555,18 @@ describe("existing native Hook read-only adapter", () => {
     status: "pending",
     timestamp: 123,
   };
-  it("only claimed metadata supported; absent OpenCode/Pi/Python integration not misrepresented", () => {
+  it("only claimed metadata supported; absent OpenCode/Pi integration not misrepresented", () => {
     for (const provider of ["codex", "claude"] as const)
       expect(hookAdapterDescriptor(provider).supported).toEqual([
         "editActivity",
       ]);
-    for (const kind of ["opencode", "pi", "python", "custom"] as const)
+    for (const kind of ["opencode", "pi", "custom"] as const)
       expect(previewHarnessAvailability(kind).status).toBe(
         "not-integrated-or-version-verified",
       );
+    expect(() => previewHarnessAvailability("python" as never)).toThrow(
+      "unsupported-harness-provider",
+    );
   });
   it("normalizes exact native Hook snapshot, avoids usage/session state inference, rejects foreign checkout and ambiguous duplicate", () => {
     const g = hookGrant(),

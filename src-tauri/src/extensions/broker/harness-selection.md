@@ -5,7 +5,7 @@ Harness transport. A user's selected binary is neither a trusted provider nor
 an executable permission. The ordinary Codex and Claude routes stay unchanged.
 
 - Production readiness currently returns `NativeSelectionUnavailable` for
-  OpenCode, Pi and Python and `ExistingBuiltinUnaffected` for Codex/Claude.
+  OpenCode and Pi and `ExistingBuiltinUnaffected` for Codex/Claude.
   No native picker/consent mint is wired. Both private affine authority types
   contain an uninhabited production field, so a path setting, manifest,
   renderer, discovery result, or environment key cannot create them.
@@ -161,7 +161,9 @@ declaredProfileSha256 field removed. Frame the canonical UTF-8 bytes with
 domain `GitEverything Harness Descriptor Projection V2\\0` and 8-byte BE
 byte length. This is a projection (not full package hash); snapshot SHA still
 covers exact original manifest bytes and docs. The test independently pins
-a Python-generated projection vector and proves changes to the referenced
+an independently generated projection vector and proves changes to the referenced
 profile alone do not change it, while changes to descriptor content do.
 No V2 signature authority is represented by this projection or by an
 observation; a future signed package-binding verifier is a separate gate.
+
+Retired legacy descriptors retain exact immutable bytes only for disabled display and exact removal; new adapter selection, trust, enrollment and connection authority accept OpenCode/Pi only.

@@ -13,7 +13,7 @@ export interface HarnessTrustInputArgs {profileBody:string;files:Record<string,B
 export function inspectHarnessTrustInputs(args:HarnessTrustInputArgs):HarnessTrustInputs;
 export interface HarnessTrustPairArgs extends HarnessTrustInputArgs {
   profileSignature:string; bindingBody:string; bindingSignature:string; providerPin:HarnessTrustPin; packagePin:HarnessTrustPin; nowUnix:number;
-  expected:{profileId:string;publisher:string;provider:"opencode"|"pi"|"python";providerVersion:string;appRelease:string;os:"linux"|"windows"|"macos";arch:"x86_64"|"aarch64";executableSha256:string;requestedCapabilities:readonly HarnessTrustCapability[]};
+  expected:{profileId:string;publisher:string;provider:"opencode"|"pi";providerVersion:string;appRelease:string;os:"linux"|"windows"|"macos";arch:"x86_64"|"aarch64";executableSha256:string;requestedCapabilities:readonly HarnessTrustCapability[]};
 }
 export function inspectHarnessTrustArtifactPair(args:HarnessTrustPairArgs):HarnessTrustInputs & {
   readonly providerProfileEpoch:number;readonly packageBindingEpoch:number;readonly validFromUnix:number;readonly validUntilUnix:number;

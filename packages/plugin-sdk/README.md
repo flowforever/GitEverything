@@ -175,56 +175,34 @@ Harness v1 wire has no review-result/finding frame: the SDK cannot claim
 Review parity or submit a finding. Do not invent a wire event, execute a
 prompt or substitute the mutable current branch.
 
-Python or any other language can emit the same documented v1 JSONL
-envelope. The existing fixed synthetic Python trace/reference lives at
-`src/lib/extensions/agent-harness-reference.py` and the Core wire validator at
-`src/lib/extensions/agent-harness-contract.ts`. For OpenCode and Pi,
-provider-specific documented candidate mappings and explicit unavailable
-features remain in `src/lib/extensions/agent-harness-provider-mapping.ts`.
-These are not verified live integrations. A real adapter must implement
-actual pinned-provider observation/correlation, transport authentication,
-native isolation and user authorization independently before advertising
-capabilities; the SDK never silently offers Codex-equivalent support.
+The language-neutral v1 JSONL envelope is validated by the existing Core
+in `src/lib/extensions/agent-harness-contract.ts`. Provider-specific documented
+candidate mappings and explicit unavailable features remain in
+`src/lib/extensions/agent-harness-provider-mapping.ts`. A real adapter must
+independently verify the exact provider version, transport, session and
+checkout, native isolation, and host/user authorization before advertising
+capabilities. The [Pi Agent RPC reference](PI-RPC-REFERENCE.md) and
+[OpenCode V2 reference](OPENCODE-V2-REFERENCE.md) feed the same existing Core
+v1 protocol in [shared conformance tests](HARNESS-ADAPTER-CONFORMANCE.md).
+The existing Codex route remains unchanged.
 
-### Dependency-free Python adapter reference
+The fixed generic protocol vector can be generated and checked without any
+external provider or user data:
 
-The SDK also includes an independently implemented Python standard-library
-reference for the same bounded v1 JSONL encoder and request correlation:
-`harness-reference.py`. A fixed shared fixture supplies the exact scope,
-transport, run, capability declaration and ordered start/send/stream/cancel
-receipt/terminal steps. It includes Unicode and a newline in the text delta.
-Run locally from the checkout; no package install, credentials, service
-connection, arbitrary command or provider process is used:
-
-```bash
-python3 packages/plugin-sdk/harness-reference.py --emit-fixture
-python3 packages/plugin-sdk/harness-reference.py --emit-fixture | python3 packages/plugin-sdk/harness-reference.py --verify-fixture
-node --test packages/plugin-sdk/harness-reference-cross-language.test.mjs
-python3 -B packages/plugin-sdk/harness-reference-python.test.py
+```sh
+node packages/plugin-sdk/harness-reference-fixture.mjs --emit-fixture
+node packages/plugin-sdk/harness-reference-fixture.mjs --emit-fixture | node packages/plugin-sdk/harness-reference-fixture.mjs --verify-fixture
 ```
 
-The cross-language tests require an installed Python 3 interpreter (`python3`
-on Linux/macOS, `python` on Windows); absence is a test failure, not a skip.
-The actual Node test independently generates the same transcript through the
-JS SDK, checks exact byte equivalence with Python output, and tests the
-reverse direction (Python consumes the JS-produced fixture). Its decoder
-rejects stale sequence, different scope/generation, malformed/duplicate keys,
-invalid UTF-8, CRLF, truncation, extra frames and oversized lines. An actual
-Core test feeds the Python bytes into the existing strict JSONL decoder,
-negotiates host-granted capabilities, registers the fixed verified session,
-correlates the exact synthetic request, observes text, and checks that
-handled cancellation is still working until the explicit terminal event.
-
-`Reference` is a teaching API for an encoder, not a production transport,
-native origin/checkout verifier, or broker. The CLI accepts only the fixed
-fixture transcript, never real account data or a provider prompt.
-Review result remains explicitly unsupported; the separate comparison
-reference carries exact base/head OIDs but is not an event or permission.
+This vector is a teaching/test API only, not an external provider, production
+transport, native origin/checkout verifier, or broker. Receipt and terminal
+states remain distinct; Review result is explicitly unsupported by this
+reference.
 
 ## Installable inert Harness descriptor (manifest schema 2)
 
-A third-party developer can now describe a planned OpenCode, Pi, or Python
-local companion through **a dedicated metadata-only package**, for example
+A third-party developer can describe a planned OpenCode or Pi local companion
+through **a dedicated metadata-only package**. For example,
 [`examples/plugins/harness-descriptor/manifest.json`](../../examples/plugins/harness-descriptor/manifest.json).
 Use `HarnessDescriptorManifest` from the SDK. Keep the existing package file
 allowlist: only `manifest.json` and optional inert documentation/license.

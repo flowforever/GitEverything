@@ -243,6 +243,54 @@ fn verify_candidate(entries:Vec<Entry>,raw_lock:Vec<u8>,p:&Expected)->Result<Exe
     Ok(snapshot)
 }
 
+/// Immutable executable registry identity, independently bound to the exact
+/// package and its source lock. No raw path, plugin-controlled generation or
+/// executable authority is exposed; identities alone cannot construct bytes.
+#[derive(Debug,Clone,PartialEq,Eq)]
+pub(super) struct InstalledComponentIdentity {
+    pub(super) id:String,
+    pub(super) publisher:String,
+    pub(super) version:String,
+    pub(super) package_digest:[u8;32],
+    pub(super) component_digest:[u8;32],
+    pub(super) source_lock_digest:[u8;32],
+    pub(super) source_locator_digest:[u8;32],
+    pub(super) resolved_material_digest:[u8;32],
+    pub(super) app_source_version:String,
+    pub(super) app_bundle_version:String,
+}
+/// This owns the actual validated immutable bytes and independently approved
+/// digest pins. Production acquisition/consent cannot construct it yet. An
+/// installed snapshot never means the Component is actually valid executable
+/// code: the authenticated worker still validates the real type/import/ABI.
+pub(super) struct VerifiedExecutable {
+    expected:Expected,
+    snapshot:ExecutableSnapshot,
+}
+impl VerifiedExecutable{
+    pub(super) fn revalidate(&self)->Result<InstalledComponentIdentity>{
+        self.snapshot.verify_retained(&self.expected)?;
+        let p=&self.expected;
+        Ok(InstalledComponentIdentity{id:p.id.clone(),publisher:p.publisher.clone(),version:p.version.clone(),
+            package_digest:p.package_digest,component_digest:p.component_digest,source_lock_digest:p.source_lock_digest,
+            source_locator_digest:p.source_locator,resolved_material_digest:p.resolved_material,
+            app_source_version:p.app_source_version.clone(),app_bundle_version:p.app_bundle_version.clone()})
+    }
+    pub(super) fn component(&self)->&[u8]{&self.snapshot.component}
+}
+#[cfg(test)]
+pub(super) fn verified_executable_fixture(origin:u8,body:Vec<u8>)->VerifiedExecutable{
+    // Real immutable owned snapshot and independent origin pins; the caller
+    // supplies synthetic bytes only. Format-header fixture is NOT a runnable
+    // Wasm guest or production acquisition/approval.
+    let(mut p,mut m,_)=tests::fixture();
+    p.source_locator=[origin;32];p.resolved_material=[origin.wrapping_add(1);32];
+    tests::mutable_body(&mut m,&body);
+    let(entries,lock)=tests::seal(&mut p,&m,&body);
+    let snapshot=verify_candidate(entries,lock,&p).expect("verified synthetic immutable fixture");
+    VerifiedExecutable{expected:p,snapshot}
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -252,7 +300,7 @@ mod tests{
         // no Wasmtime type/import/loadability claim may follow.
         COMPONENT_MAGIC.to_vec()
     }
-    fn fixture()->(Expected,ExecutableManifest,Vec<u8>){
+    pub(super) fn fixture()->(Expected,ExecutableManifest,Vec<u8>){
         let bytes=component_fixture();
         let expected=Expected{source_kind:SourceKind::Github,source_locator:[1;32],resolved_material:[2;32],
             id:"fixture.transform".into(),publisher:"fixture".into(),version:"1.2.3".into(),
@@ -284,10 +332,10 @@ mod tests{
         let l=lock(p);let raw_lock=seal_lock(p,&l);
         (entries(raw,bytes),raw_lock)
     }
-    fn seal(p:&mut Expected,m:&ExecutableManifest,bytes:&[u8])->(Vec<Entry>,Vec<u8>){
+    pub(super) fn seal(p:&mut Expected,m:&ExecutableManifest,bytes:&[u8])->(Vec<Entry>,Vec<u8>){
         seal_raw(p,serde_json::to_vec(m).unwrap(),bytes.to_vec())
     }
-    fn mutable_body(m:&mut ExecutableManifest,bytes:&[u8]){
+    pub(super) fn mutable_body(m:&mut ExecutableManifest,bytes:&[u8]){
         m.runtime.component_bytes=bytes.len();m.runtime.component_sha256=hex(&sha(bytes));
     }
 
@@ -466,3 +514,6 @@ mod tests{
         assert_eq!(verify_candidate(e,l,&p).err(),Some(SnapshotError::EntryKind));
     }
 }
+
+#[cfg(test)]
+pub(super) mod acquisition_fixture;

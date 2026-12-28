@@ -2974,7 +2974,7 @@
       "id": "GE-AG-006",
       "priority": "P0",
       "area": "ag",
-      "journey": "插件平台新增 OpenCode、Pi、Python Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
+      "journey": "插件平台新增 OpenCode、Pi Agent 及通用协议 Adapter 对照 Codex：统一体验、能力不足明确降级、不改 Core",
       "required_levels": [
         "contract",
         "renderer-e2e",

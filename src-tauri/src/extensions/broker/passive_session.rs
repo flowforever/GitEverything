@@ -230,11 +230,11 @@ mod tests{
     #[test]
     fn passive_fixture_exact_install_consent_scope_sequence_and_terminal(){
         let (_temp,_source,store,digest)=fixture();let host=PassiveHost::new();
-        assert!(PassiveHost::approve_fixture(&store,ID,&digest,APP,scope(),Provider::Python,Duration::from_secs(60),false).is_err());
-        assert!(PassiveHost::approve_fixture(&store,ID,&"0".repeat(64),APP,scope(),Provider::Python,Duration::from_secs(60),true).is_err());
-        let mut closed=approved(&store,&digest,Provider::Python);closed.admission=Admission::InstalledCapability;
+        assert!(PassiveHost::approve_fixture(&store,ID,&digest,APP,scope(),Provider::Pi,Duration::from_secs(60),false).is_err());
+        assert!(PassiveHost::approve_fixture(&store,ID,&"0".repeat(64),APP,scope(),Provider::Pi,Duration::from_secs(60),true).is_err());
+        let mut closed=approved(&store,&digest,Provider::Pi);closed.admission=Admission::InstalledCapability;
         assert!(host.attach(&store,closed).is_err());
-        let session=host.attach(&store,approved(&store,&digest,Provider::Python)).unwrap();
+        let session=host.attach(&store,approved(&store,&digest,Provider::Pi)).unwrap();
         let start=frame(&session,1,Signal::Started);
         assert_eq!(session.ingest(start.clone()).unwrap(),Ingest::Accepted);
         assert_eq!(session.ingest(start).unwrap(),Ingest::Duplicate);
@@ -276,15 +276,15 @@ mod tests{
         assert_ne!(next_digest,&digest);
         store.install(&source,Some(next_digest)).unwrap();store.set_enabled(ID,true).unwrap();
         assert!(updated.ingest(frame(&updated,1,Signal::Started)).is_err());
-        let current=host.attach(&store,approved(&store,next_digest,Provider::Python)).unwrap();
+        let current=host.attach(&store,approved(&store,next_digest,Provider::Pi)).unwrap();
         assert_eq!(current.ingest(frame(&current,1,Signal::Started)).unwrap(),Ingest::Accepted);
     }
     #[test]
     fn passive_fixture_expiry_aggregate_budget_and_app_update_are_closed(){
         let (temp,_source,store,digest)=fixture();let host=PassiveHost::new();
-        let mut expired=approved(&store,&digest,Provider::Python);expired.expires=Instant::now();
+        let mut expired=approved(&store,&digest,Provider::Pi);expired.expires=Instant::now();
         assert!(host.attach(&store,expired).is_err());
-        let session=host.attach(&store,approved(&store,&digest,Provider::Python)).unwrap();
+        let session=host.attach(&store,approved(&store,&digest,Provider::Pi)).unwrap();
         session.ingest(frame(&session,1,Signal::Started)).unwrap();
         for seq in 2..=16{
             session.ingest(frame(&session,seq,Signal::Delta("x".repeat(MAX_DELTA)))).unwrap();

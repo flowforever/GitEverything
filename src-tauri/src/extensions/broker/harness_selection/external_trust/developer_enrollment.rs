@@ -44,7 +44,7 @@ impl Candidate{
     }
     fn catalog(&self)->Result<TrustedCatalog<'_>>{
         let provider=match self.p.provider.as_str(){
-            "opencode"=>Provider::OpenCode,"pi"=>Provider::Pi,"python"=>Provider::Python,_=>return Err(Error::Invalid)
+            "opencode"=>Provider::OpenCode,"pi"=>Provider::Pi,_=>return Err(Error::Invalid)
         };
         Ok(TrustedCatalog{
             provider:RolePins{signer:&self.p.signer,key:self.provider_key,raw_sha:sha(&self.profile),

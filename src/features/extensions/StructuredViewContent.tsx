@@ -9,7 +9,7 @@ function TableNode({ node }: { node: Extract<ViewNode, { type: "table" }> }) {
   const t = useT();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{
-    index: number;
+    columnId: string;
     descending: boolean;
   } | null>(null);
   const needle = search.trim().toLocaleLowerCase();
@@ -18,10 +18,13 @@ function TableNode({ node }: { node: Extract<ViewNode, { type: "table" }> }) {
       !needle ||
       row.cells.some((cell) => cell.toLocaleLowerCase().includes(needle)),
   );
-  if (sort)
+  const sortIndex = sort
+    ? node.columns.findIndex((column) => column.id === sort.columnId)
+    : -1;
+  if (sort && sortIndex >= 0)
     rows.sort((a, b) => {
-      const cmp = a.cells[sort.index]!.localeCompare(
-        b.cells[sort.index]!,
+      const cmp = a.cells[sortIndex]!.localeCompare(
+        b.cells[sortIndex]!,
         undefined,
         { numeric: true },
       );
@@ -41,12 +44,12 @@ function TableNode({ node }: { node: Extract<ViewNode, { type: "table" }> }) {
         <table className="w-full text-xs" aria-label={node.label}>
           <thead>
             <tr>
-              {node.columns.map((column, index) => (
+              {node.columns.map((column) => (
                 <th
                   scope="col"
                   key={column.id}
                   aria-sort={
-                    sort?.index === index
+                    sort?.columnId === column.id
                       ? sort.descending
                         ? "descending"
                         : "ascending"
@@ -59,9 +62,9 @@ function TableNode({ node }: { node: Extract<ViewNode, { type: "table" }> }) {
                     size="sm"
                     onClick={() =>
                       setSort((old) => ({
-                        index,
+                        columnId: column.id,
                         descending:
-                          old?.index === index ? !old.descending : false,
+                          old?.columnId === column.id ? !old.descending : false,
                       }))
                     }
                   >

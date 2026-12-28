@@ -15,7 +15,7 @@ import {
  * account credential or native permission is present. The host must validate
  * raw provider fields and bind exact identity BEFORE producing this record.
  * In particular, Pi's uncorrelated stream cannot supply a Core run identity. */
-export type PassiveProvider = "opencode" | "pi" | "python";
+export type PassiveProvider = "opencode" | "pi";
 type Terminal = "completed" | "cancelled" | "failed";
 export type PassiveSignal =
   | {
@@ -29,10 +29,9 @@ export type PassiveSignal =
         | "session.idle"
         | "agent_start"
         | "agent_end"
-        | "prompt_response"
-        | "run.started";
+        | "prompt_response";
     }
-  | { type: "agent_settled" | "run.ended"; outcome: Terminal }
+  | { type: "agent_settled"; outcome: Terminal }
   | { type: "assistant_text_delta"; text: string };
 
 export interface PassiveProviderBoundRun {
@@ -77,7 +76,6 @@ const fixtureSignals: Record<
     "prompt_response",
     "assistant_text_delta",
   ],
-  python: ["run.started", "run.ended", "assistant_text_delta"],
 });
 
 /** Nothing has been discovered from a real installed provider. A documented
@@ -143,7 +141,7 @@ export function projectPassiveProviderEvent(
     if (!exactFields(signal, ["type", "text"]))
       throw new HarnessProtocolError("invalid-passive-signal");
     event = { kind: "message.delta", payload: { text: signal.text } };
-  } else if (signal.type === "agent_settled" || signal.type === "run.ended") {
+  } else if (signal.type === "agent_settled") {
     if (!exactFields(signal, ["type", "outcome"]))
       throw new HarnessProtocolError("invalid-passive-signal");
     // This outcome is a host-verified projection, never inferred from the
@@ -154,8 +152,7 @@ export function projectPassiveProviderEvent(
       throw new HarnessProtocolError("invalid-passive-signal");
     if (
       signal.type === "session.execution.started" ||
-      signal.type === "agent_start" ||
-      signal.type === "run.started"
+      signal.type === "agent_start"
     ) {
       event = { kind: "run.started", payload: {} };
     } else if (Object.hasOwn(terminalTypes, signal.type)) {

@@ -1,6 +1,6 @@
 import type {Buffer} from "node:buffer";
 import type {HarnessTrustPairArgs,HarnessTrustCapability} from "./harness-trust.mjs";
-type Provider="opencode"|"pi"|"python";
+type Provider="opencode"|"pi";
 export interface HarnessReleaseBuildInputs {
   pair:HarnessTrustPairArgs;
   executable:Buffer;

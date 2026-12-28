@@ -9,7 +9,6 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {inspectHarnessTrustInputs} from "./harness-trust.mjs";
 
 const cli=fileURLToPath(new URL("./harness-release-cli.mjs",import.meta.url));
-const python=process.platform==="win32"?"python":"python3";
 const sha=b=>createHash("sha256").update(b).digest("hex");
 const key=()=>{const {privateKey,publicKey}=generateKeyPairSync("ed25519");return {privateKey,publicKey:publicKey.export({type:"spki",format:"der"}).subarray(-32).toString("hex")};};
 function signed(role,body,key){
@@ -26,13 +25,14 @@ function fixture(t,provider="opencode",expired=false){
   const parent=realpathSync(mkdtempSync(join(tmpdir(),"ge-reference-release-")));
   t.after(()=>rmSync(parent,{recursive:true,force:true}));
   const root=join(parent,"dossier"),stage=join(parent,"reference-stage");mkdirSync(root);mkdirSync(stage);mkdirSync(join(root,"package"));
-  // Execute actual exact copied Python reference adapter source. This is a
+  // Execute actual exact copied fixed generic reference source. This is a
   // synthetic script artifact, NOT an authenticated native executable image.
-  const ref=join(stage,"adapter.py");
-  copyFileSync(fileURLToPath(new URL("./harness-reference.py",import.meta.url)),ref);
+  const ref=join(stage,"adapter.mjs");
+  copyFileSync(fileURLToPath(new URL("./harness-reference-fixture.mjs",import.meta.url)),ref);
   copyFileSync(fileURLToPath(new URL("./harness-reference.fixture.json",import.meta.url)),join(stage,"harness-reference.fixture.json"));
-  const result=execFileSync(python,[ref,"--emit-fixture"],{timeout:5000,maxBuffer:4*1024*1024});
-  assert.equal(execFileSync(python,[ref,"--verify-fixture"],{input:result,timeout:5000,maxBuffer:1024}).toString().trim(),"synthetic-fixture-verified");
+  copyFileSync(fileURLToPath(new URL("./harness-reference.mjs",import.meta.url)),join(stage,"harness-reference.mjs"));
+  const result=execFileSync(process.execPath,[ref,"--emit-fixture"],{timeout:5000,maxBuffer:4*1024*1024});
+  assert.equal(execFileSync(process.execPath,[ref,"--verify-fixture"],{input:result,timeout:5000,maxBuffer:1024}).toString().trim(),"synthetic-fixture-verified");
   const executable=readFileSync(ref),now=Math.floor(Date.now()/1000),p=key(),b=key(),builder=key();
   const os=({win32:"windows",darwin:"macos",linux:"linux"})[process.platform],arch=({x64:"x86_64",arm64:"aarch64"})[process.arch];
   assert.ok(os&&arch);
@@ -54,7 +54,7 @@ function fixture(t,provider="opencode",expired=false){
   return {root,input,files,builder,prepare,externalSign};
 }
 test("actual local reference artifact bytes, real subprocess transcript and three external signatures through CLI prepare/verify across providers",t=>{
-  for(const provider of ["opencode","pi","python"]){
+  for(const provider of ["opencode","pi"]){
     const status=success(launch("status",provider,"1.2.3"));assert.equal(status.providerVersion,"1.2.3");assert.equal(status.releaseEligible,false);assert.equal(Object.values(status.capabilities).filter(c=>c.status==="unverified").length,15);
     const f=fixture(t,provider),before=readdirSync(f.root).sort(),request=f.prepare();
     assert.deepEqual(readdirSync(f.root).sort(),before);assert.equal(request.scope,"synthetic-reference-only");assert.equal(request.releaseEligible,false);
@@ -86,4 +86,4 @@ test("single-link regular inputs only, no symlink/hardlink path substitution",t=
   writeFileSync(target,f.files["executable.bin"]);assert.equal(f.prepare().releaseEligible,false);
 });
 
-test("currently expired correctly signed dual metadata cannot prepare a release request",t=>{const f=fixture(t,"python",true);deny(launch("prepare",f.root));});
+test("currently expired correctly signed dual metadata cannot prepare a release request",t=>{const f=fixture(t,"pi",true);deny(launch("prepare",f.root));});

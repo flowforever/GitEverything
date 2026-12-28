@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact structured ViewModel, worker and Python fixture mixed scope"
+        name: "Attest exact dynamic ViewModel, retired provider and first-party Worktree producer scope"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-structured-worker-python-scope.mjs
+          node scripts/plugin-dynamic-worktree-adapters-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=structured-worker-python-mixed" >> "$GITHUB_OUTPUT"
-          echo 'Exact structured ViewModel and synthetic worker/Python mixed scope; fresh SDK/API/CLI, one app libtest per platform, distinct Linux standalone test worker only. No provider/package or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=dynamic-worktree-adapters-producer" >> "$GITHUB_OUTPUT"
+          echo 'Exact dynamic Worktree view, Pi/OpenCode reference and first-party artifact producer scope. One app libtest per platform, one shared Linux WASM producer, native sidecar/worker/exporter per platform. No consumer parity, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -2724,7 +2724,7 @@ jobs:
 
   plugin-platform-forward-structured-worker-python-frontend-sdk:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'structured-worker-python-mixed'
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -2797,7 +2797,7 @@ jobs:
 
   plugin-platform-forward-structured-worker-python-native:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'structured-worker-python-mixed'
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
@@ -2876,14 +2876,6 @@ jobs:
           cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
           git diff --exit-code -- src-tauri/Cargo.lock
           (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
-      - name: Actual three fixed Linux Python native Harness exchanges using same verified libtest
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          PROFILE: ${{ inputs.profile }}
-          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
-          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
-        run: /bin/bash scripts/plugin-python-native-reference-hosted.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -2892,17 +2884,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && runner.os == 'Linux'
-        with:
-          name: plugin-python-native-reference-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/plugin-python-native-reference-proof/
-          if-no-files-found: error
-          retention-days: 14
 
   plugin-platform-forward-rust-confined-worker:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'structured-worker-python-mixed'
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -2958,13 +2943,218 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'dynamic-worktree-adapters-producer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact combined source and previous historical proof
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-frontend-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope.json"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact fresh SDK/CLI 66 and 135 dynamic ViewModel and adapter component/transport tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-frontend-proof"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-dynamic-worktree-adapters-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-harness-adapter-conformance.test.ts src/test/agent-harness-native-route.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/agent-harness-preview.test.ts src/test/dynamic-view-session.test.tsx src/test/extension-contribution-host.test.tsx src/test/extension-snapshot-lifecycle.test.tsx src/test/extensions-settings.test.tsx src/test/harness-reference-fixture-sdk.test.ts src/test/harness-reference-sdk.test.ts src/test/myworks-home.test.tsx src/test/repo-global-search.test.tsx src/test/structured-view-validator.test.tsx src/test/worktree-status-view.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec packages/plugin-sdk/*.test.mjs packages/plugin-cli/cli.test.mjs 2>&1 | tee "$proof/sdk-tests.log"
+          node scripts/check-dead-surface.mjs 2>&1 | tee "$proof/dead-surface.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateFrontend} from "./scripts/plugin-dynamic-worktree-adapters-scope.mjs"; console.log(JSON.stringify(validateFrontend(JSON.parse(readFileSync(process.argv[1],"utf8")),readFileSync(process.argv[2],"utf8"),readFileSync(process.argv[3],"utf8"))));' "$proof/component-tests.json" "$proof/dead-surface.log" "$proof/sdk-tests.log" > "$proof/receipt.json"
+      - name: SDK, application and test TypeScript and existing safety/static guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-frontend-proof"
+          { pnpm exec tsc --ignoreConfig --strict --noEmit --skipLibCheck --target es2022 --module nodenext packages/plugin-sdk/*.typecheck.mts packages/plugin-sdk/typecheck.mts && echo 'SDK TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-sdk.log"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/ExtensionsSection.tsx src/features/extensions/StructuredViewContent.tsx src/features/extensions/api.ts src/features/extensions/dynamic-view-session.ts src/features/extensions/install-preview.ts src/features/extensions/worktree-status-view.ts src/lib/extensions/agent-harness-builtin.ts src/lib/extensions/agent-harness-passive-adapter.ts src/lib/i18n/zh-CN.ts src/test/agent-harness-adapter-conformance.test.ts src/test/agent-harness-passive-adapter.test.ts src/test/agent-harness-preview.test.ts src/test/dynamic-view-session.test.tsx src/test/extensions-settings.test.tsx src/test/harness-reference-fixture-sdk.test.ts src/test/worktree-status-view.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+          node scripts/check-e2e-catalog.mjs 2>&1 | tee "$proof/catalog.log"
+      - name: Recheck tracked source and retain exact scoped evidence
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-frontend-proof"
+          node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-dynamic-worktree-adapters-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-dynamic-worktree-adapters-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-dynamic-worktree-adapters-native:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'dynamic-worktree-adapters-producer'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single scoped native libtest exact Core lifecycle, acquisition, retirement and affected peer contracts
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Dynamic Worktree adapter native tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-dynamic-worktree-adapters-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-dynamic-worktree-adapters-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          if [ "$PLATFORM" = windows ]; then test "${#tests[@]}" -eq 104; else test "${#tests[@]}" -eq 110; fi
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-dynamic-worktree-adapters-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-dynamic-worktree-adapters-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-dynamic-worktree-adapters-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+
+  plugin-platform-forward-worktree-reference-producer:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'dynamic-worktree-adapters-producer'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux, target: x86_64-unknown-linux-gnu}
+          - {os: windows-2025, platform: windows, target: x86_64-pc-windows-msvc}
+          - {os: macos-26-intel, platform: macos-intel, target: x86_64-apple-darwin}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Actual locked first-party native producer tests, fixed binaries and one shared Linux WASM Component
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+        run: /bin/bash scripts/plugin-worktree-reference-producer.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-worktree-reference-producer-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-worktree-reference-producer-proof/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact consolidated structured/worker/Python mixed scope, historical jobs skipped
+      - name: Require exact dynamic/adapter and first-party producer scope, historical jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -2998,11 +3188,14 @@ jobs:
           STRUCTURED_FRONTEND: ${{ needs.plugin-platform-forward-structured-worker-python-frontend-sdk.result }}
           STRUCTURED_NATIVE: ${{ needs.plugin-platform-forward-structured-worker-python-native.result }}
           RUST_CONFINED_WORKER: ${{ needs.plugin-platform-forward-rust-confined-worker.result }}
+          DYNAMIC_FRONTEND: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk.result }}
+          DYNAMIC_NATIVE: ${{ needs.plugin-platform-forward-dynamic-worktree-adapters-native.result }}
+          WORKTREE_PRODUCER: ${{ needs.plugin-platform-forward-worktree-reference-producer.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = structured-worker-python-mixed
+          test "$SCOPE" = dynamic-worktree-adapters-producer
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3030,8 +3223,11 @@ jobs:
           test "$DASHBOARD_PALETTE" = skipped
           test "$MYWORK_DASHBOARD_FRONTEND" = skipped
           test "$MYWORK_DASHBOARD_NATIVE" = skipped
-          test "$STRUCTURED_FRONTEND" = success
-          test "$STRUCTURED_NATIVE" = success
-          test "$RUST_CONFINED_WORKER" = success
-          echo 'Structured mixed: SDK/CLI60 (6 fixed Python), 121 component, normal native43/41/43 plus Linux3 same app libtest; standalone Linux fixed OCI worker 5 exact synthetic cases, two independent Rust guest builds. Older Preview downgrade unsupported; no actual provider or app package.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          test "$STRUCTURED_FRONTEND" = skipped
+          test "$STRUCTURED_NATIVE" = skipped
+          test "$RUST_CONFINED_WORKER" = skipped
+          test "$DYNAMIC_FRONTEND" = success
+          test "$DYNAMIC_NATIVE" = success
+          test "$WORKTREE_PRODUCER" = success
+          echo 'Dynamic and provider retirement scope: 135 exact component/transport, SDK/CLI66, native 110/104/110; one app libtest each platform. Exact first-party reference producer: 8 standalone Rust tests each, shared Linux Component, platform-specific binaries. No consumer parity or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Prior Python-specific Harness fixtures removed; Pi/OpenCode fixed protocol references only, existing Codex unchanged. No actual installed provider, new native modal, package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

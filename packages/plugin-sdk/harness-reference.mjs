@@ -70,7 +70,7 @@ export function createHarnessReference(binding, available) {
   const capabilitySupport = declareHarnessCapabilities(available);
   const supported = HARNESS_CAPABILITIES.filter(c => capabilitySupport[c].status === "declared");
   const scope = Object.fromEntries(fields.map(k=>[k,ref[k]]));
-  const requests = new Map();
+  const requests = new Map(), activeTools = new Map(), seenTools = new Set();
   let seq = 0, eventBytes = 0, phase = "idle", lastTime = "", revoked = false, announced = false;
   function checkedTarget(target) {
     exact(target,["ref","transportId","runId"]);
@@ -94,7 +94,7 @@ export function createHarnessReference(binding, available) {
       const observedAt=time(observation.observedAt);
       require(observedAt >= lastTime,"stale-observation");
       const {kind,payload}=observation;
-      let normalized;
+      let normalized,toolAction=null;
       let nextPhase=phase;
       if (kind === "run.started") {
         exact(payload,[]); require(phase === "idle","run-already-started"); normalized={}; nextPhase="working";
@@ -105,6 +105,15 @@ export function createHarnessReference(binding, available) {
             exact(payload,["text"]); normalized={text:text(payload.text,32768)};break;
           case "error":
             exact(payload,["code"]); normalized={code:id(payload.code)};break;
+          case "tool.start":
+          case "tool.progress":
+          case "tool.end": {
+            exact(payload,["toolId","category"]);
+            const toolId=id(payload.toolId),category=id(payload.category);
+            require(kind==="tool.start" ? !seenTools.has(toolId)&&seenTools.size<256 :
+              activeTools.get(toolId)===category,"tool-scope-or-order");
+            normalized={toolId,category};toolAction=()=>{if(kind==="tool.start"){seenTools.add(toolId);activeTools.set(toolId,category);}else if(kind==="tool.end"){activeTools.delete(toolId);}};break;
+          }
           case "heartbeat":
             exact(payload,[]); normalized={};break;
           case "run.ended":
@@ -120,6 +129,8 @@ export function createHarnessReference(binding, available) {
         seq:seq+1,observedAt,kind,payload:normalized});
       const bytes=JSON.stringify(frame).length*2;
       require(eventBytes+bytes<=4*1024*1024,"event-byte-limit");
+      if(toolAction)toolAction();
+      if(kind==="run.ended")activeTools.clear();
       seq++;eventBytes+=bytes;lastTime=observedAt;phase=nextPhase;
       return frame;
     },
@@ -147,7 +158,7 @@ export function createHarnessReference(binding, available) {
       return frame;
     },
     state() { return revoked?"disconnected":phase; },
-    revoke() { revoked=true;requests.clear(); },
+    revoke() { revoked=true;requests.clear();activeTools.clear();seenTools.clear(); },
   });
 }
 /** Immutable comparison reference for future review adapters. This is NOT

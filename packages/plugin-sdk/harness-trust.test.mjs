@@ -9,10 +9,10 @@ const sha=b=>createHash("sha256").update(b).digest("hex");
 const pin=(publicKey,bodySha256,signer,epoch)=>({publicKey,bodySha256,signer,epoch,minimumEpoch:epoch,revoked:false});
 const args=v=>({profileBody:v.profileBody,profileSignature:v.profileSignature,bindingBody:v.bindingBody,bindingSignature:v.bindingSignature,files:{"manifest.json":Buffer.from(v.manifestBody)},appVersion:"0.14.0",providerPin:pin(fixture.providerPublicKey,v.profileSha256,"synthetic-provider-fixture-only",17),packagePin:pin(fixture.packagePublicKey,v.bindingSha256,"synthetic-package-fixture-only",29),nowUnix:1800001000,expected:{profileId:"example.provider-profile",publisher:"example",provider:v.provider,providerVersion:"1.2.3",appRelease:"1.0.0-preview.1",os:v.os,arch:v.arch,executableSha256:sha("synthetic opaque executable bytes"),requestedCapabilities:["subscribe_events","cancel_run"]}});
 const first=fixture.vectors[0];
-test("independent 18 signed provider/package pairs bind exact inert package and remain authority-free",()=>{
+test("independent 12 signed provider/package pairs bind exact inert package and remain authority-free",()=>{
   assert.notEqual(fixture.providerPublicKey,fixture.packagePublicKey);
-  assert.equal(fixture.vectors.length,18);
-  assert.equal(new Set(fixture.vectors.map(v=>v.os+":"+v.arch+":"+v.provider)).size,18);
+  assert.equal(fixture.vectors.length,12);
+  assert.equal(new Set(fixture.vectors.map(v=>v.os+":"+v.arch+":"+v.provider)).size,12);
   for(const v of fixture.vectors){
     const a=args(v),i=inspectHarnessTrustInputs(a),r=inspectHarnessTrustArtifactPair(a);
     assert.equal(i.packageDigest,v.packageDigest);assert.equal(i.profileSha256,v.profileSha256);assert.equal(i.descriptorProjectionSha256,v.projectionSha256);

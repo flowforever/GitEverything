@@ -107,7 +107,7 @@ fn verify_signed(role:&RolePins<'_>,domain:&[u8],raw:&[u8],sig:&[u8])->Result<[u
     Ok(observed)
 }
 fn family(p:Provider)->Option<&'static str>{
-    match p{Provider::OpenCode=>Some("opencode"),Provider::Pi=>Some("pi"),Provider::Python=>Some("python"),_=>None}
+    match p{Provider::OpenCode=>Some("opencode"),Provider::Pi=>Some("pi"),_=>None}
 }
 fn correct_capabilities(wire:&[String],declared:&[String],requested:&[String])->bool{
     // Provider profile is package-independent. Narrower descriptor
@@ -276,7 +276,7 @@ mod tests{
     }
     #[test]
     fn external_trust_exact_two_artifact_registry_and_retained_executable_metadata_all_families(){
-        for provider in [Provider::OpenCode,Provider::Pi,Provider::Python]{
+        for provider in [Provider::OpenCode,Provider::Pi]{
             let mut f=Fixture::new(provider);
             let proof=f.verify(clock()).unwrap();
             assert_eq!(proof.profile_sha,decode::<32>(&f.v.profile_sha256));

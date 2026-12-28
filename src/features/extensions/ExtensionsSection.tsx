@@ -36,6 +36,7 @@ import {
   matchesDeclarativeSnapshot,
   previewExtensionDirectory,
   previewExtensionSource,
+  retiredHarnessDescriptor,
   validExtensionSource,
   validSourcePreview,
 } from "./api";
@@ -165,6 +166,33 @@ function InstallConflict({
 function HarnessDescriptorDetails({ plugin }: { plugin: ExtensionSummary }) {
   const t = useT();
   const adapter = agentAdapterDescriptor(plugin);
+  if (retiredHarnessDescriptor(plugin) && validExtensionSource(plugin)) {
+    return (
+      <div className="min-w-0 space-y-3">
+        <div>
+          <h3 className="break-words text-sm font-semibold">
+            {plugin.displayName}
+          </h3>
+          <p className="break-all text-xs text-muted-foreground">
+            {plugin.publisher} · {plugin.version} · {plugin.id}
+          </p>
+        </div>
+        <p role="status" className="text-xs font-medium">
+          {t("Retired Harness descriptor · removal only")}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "This legacy descriptor is no longer supported. It cannot be installed, paired or activated.",
+          )}
+        </p>
+        <dl className="text-xs">
+          <dt className="text-muted-foreground">{t("Package SHA-256")}</dt>
+          <dd className="break-all font-mono">{plugin.digest}</dd>
+        </dl>
+        <SourceDetails plugin={plugin} />
+      </div>
+    );
+  }
   if (!adapter || !validExtensionSource(plugin))
     return <p role="alert">{t("Harness descriptor status unavailable.")}</p>;
   return (
@@ -524,6 +552,7 @@ export function ExtensionsSection({
       if (!mounted.current) return;
       if (
         manifest.enabled !== false ||
+        manifest.descriptorRetired !== undefined ||
         manifest.builtIn !== false ||
         manifest.runtimeKind !== "declarative" ||
         manifest.source !== "local-directory" ||

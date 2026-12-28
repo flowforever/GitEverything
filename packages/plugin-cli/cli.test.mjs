@@ -107,7 +107,7 @@ test("documentation files inert and no live status claim in dashboard",()=>fixtu
 test("versioned inert Harness descriptor validates through actual CLI without enable eligibility",()=>fixture(async root=>{
   const manifest=JSON.parse(await readFile(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url),"utf8"));
   assert.deepEqual(schema.$defs.harnessDescriptor.properties.capabilities.items.enum,[...HARNESS_CAPABILITIES]);
-  for(const provider of ["opencode","pi","python"]){
+  for(const provider of ["opencode","pi"]){
     const m=structuredClone(manifest);m.contributes.agentAdapters[0].provider=provider;
     const valid=check(m);assert.equal(valid.ok,true);assert.equal(valid.enableEligible,false);
     await writeFile(join(root,"manifest.json"),JSON.stringify(m));
@@ -115,6 +115,7 @@ test("versioned inert Harness descriptor validates through actual CLI without en
     assert.deepEqual(JSON.parse(out.stdout),{ok:true,id:m.id,version:m.version,enableEligible:false,scope:"harness-descriptor-validation-only"});
   }
   for(const mutate of [
+    m=>m.contributes.agentAdapters[0].provider="python",
     m=>m.schemaVersion=1,m=>m.contributes.agentAdapters=null,m=>m.contributes.agentAdapters=[],
     m=>m.contributes.agentAdapters.push(m.contributes.agentAdapters[0]),
     m=>m.contributes.views=makeTemplate("example.test","repo-dashboard").contributes.views,

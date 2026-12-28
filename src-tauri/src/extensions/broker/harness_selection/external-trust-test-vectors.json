@@ -32,20 +32,6 @@
     },
     {
       "os": "linux",
-      "arch": "x86_64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"linux\",\"arch\":\"x86_64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "f47749908041cff522337670816a588e07a28c62d3cf57c855f1f9bca498ab74a03fd30ee6b01b305c0a79526d1b59252be1485a3c498acaf6e352607ca89700",
-      "profileSha256": "d1cef518f6ca6d59aa892217437fbf0fd40e7f18bd4732c9631d11e140a03603",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"d1cef518f6ca6d59aa892217437fbf0fd40e7f18bd4732c9631d11e140a03603\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "cb47e17cabc5561c13859e3c55b77ae25d017da2b5f0e33c715f76cdf1cdd526",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"cb47e17cabc5561c13859e3c55b77ae25d017da2b5f0e33c715f76cdf1cdd526\",\"contributionId\":\"adapter\",\"profileSha256\":\"d1cef518f6ca6d59aa892217437fbf0fd40e7f18bd4732c9631d11e140a03603\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "5504aa0074723fdd702de6cfd54b89782dfe0abbf202fbbe52c48611489b0f53b6fb4f4720f3b59217358b0463e5d1048f94ba81d351fb4e083275d5a22c2a0f",
-      "bindingSha256": "4234a0d56cfbf051b650e844911fd52d998abf92e83ba05edab581369ddc171b"
-    },
-    {
-      "os": "linux",
       "arch": "aarch64",
       "provider": "opencode",
       "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
@@ -71,20 +57,6 @@
       "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"9a151ff8e3075cd868b6659c1a9684a9bae03fc680eaa89d7a9630cbb3e0f3be\",\"contributionId\":\"adapter\",\"profileSha256\":\"74c523db2f4c7b5404fa326e3c701949d9878920fc88cae54c4d07c9a9406aa7\",\"descriptorProjectionSha256\":\"49abff5a59d2f0b635118da18cbf6b1186e28d25f1b44ec244e8f508db3d71f4\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
       "bindingSignature": "8517045a8c3f259fe0137ddf68e49c5e1a9cba711bf151662c0fb6e4769142d942885af3e69ebbd3933852b9618367f2707847a68a1a5f3a911da342bcdc040c",
       "bindingSha256": "9c7fbe8050484e4ab682e9a3590aa6f3a6daf314040cdaf377c9303d5c620b04"
-    },
-    {
-      "os": "linux",
-      "arch": "aarch64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"linux\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "2d329267bb5e64fdc86e7c727d2b0ff13c9e19214371b3fcb966781a0dd1a69ded1ce0110f221aeefd7d29807584fe3962c0b9b6cb392eba185f173ae5330a0e",
-      "profileSha256": "6140952b48dd2d7accd3bc2bd9e764e4d3ed1f07bc0d64856a5e4aadb613c835",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"6140952b48dd2d7accd3bc2bd9e764e4d3ed1f07bc0d64856a5e4aadb613c835\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "139632bc28faf49e1a91bf72cdde57ac9b9bbc4ea6b7d775a0c0af0083dcfd99",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"139632bc28faf49e1a91bf72cdde57ac9b9bbc4ea6b7d775a0c0af0083dcfd99\",\"contributionId\":\"adapter\",\"profileSha256\":\"6140952b48dd2d7accd3bc2bd9e764e4d3ed1f07bc0d64856a5e4aadb613c835\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "7d11ed743faba57fe3f664e331890723ab988f0174bc17b519d8c47e511f39c599831512e7e6618a113d2212940020cb7045f6c4e9ec696eeae8627f5df40c09",
-      "bindingSha256": "643be710e8e7945c91ed5afcf9db23bdb97374a4f38cf000151f983f87e10573"
     },
     {
       "os": "windows",
@@ -116,20 +88,6 @@
     },
     {
       "os": "windows",
-      "arch": "x86_64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"windows\",\"arch\":\"x86_64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "8d340db6c67f5c4ecb5013bee8f06c33d339cc8838fabf1ce3259034f95fb92e6901ebeb88a926f5e0251dd549e0c49f6ebca488a302b6fe323363b05ad43808",
-      "profileSha256": "c5130a72bb6831e1852c848b6aeaf1d44db52c1ce371a174c982d55123e6b02c",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"c5130a72bb6831e1852c848b6aeaf1d44db52c1ce371a174c982d55123e6b02c\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "2675e62fda7409818b5f5937b75206e22c7151d88ef596579b8261d9884409ec",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"2675e62fda7409818b5f5937b75206e22c7151d88ef596579b8261d9884409ec\",\"contributionId\":\"adapter\",\"profileSha256\":\"c5130a72bb6831e1852c848b6aeaf1d44db52c1ce371a174c982d55123e6b02c\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "f2b25a43fa728af0e7968b4bbf7fe86a7187d320c3b4662ea78246b0fa2383ef7e6565ad786b66e3751a6194e4e2b006edff13149486da32a628a07b6a3d9309",
-      "bindingSha256": "6f4ce29ef60b9007b46eaeb421772e365a68b245b91dd2194c22880d05a7d11e"
-    },
-    {
-      "os": "windows",
       "arch": "aarch64",
       "provider": "opencode",
       "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
@@ -155,20 +113,6 @@
       "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"169da964a798ea3ff9b791eaf24fd62292f51ca2b98e0ab8b19e8f5f246a31e6\",\"contributionId\":\"adapter\",\"profileSha256\":\"c24c4d99ff2f0bf5e2d756218d4d355584436276702e55dea9c2b35d8cb9a632\",\"descriptorProjectionSha256\":\"49abff5a59d2f0b635118da18cbf6b1186e28d25f1b44ec244e8f508db3d71f4\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
       "bindingSignature": "e834ae1bf5f0aea6e0dacff5038e1b05b0146fe44a7ac88ae838ab43755c6c33e8c1c875b435999a791aa4b6d5be7db444e2dc8159cb958fb1d41fb2a5226c01",
       "bindingSha256": "1514df275f19c9275fcc03ed778014dbb3865a5db7b8c30d94c71fa6670130cc"
-    },
-    {
-      "os": "windows",
-      "arch": "aarch64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"windows\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "eb7e18fc0bf5bdea99d12b22f6ca691ff05a88a387439ae45f7aef6c30a6436cd0f52fd315548473baf32fd55a40a4c0c6bd793ce170723e10800110924a8c00",
-      "profileSha256": "0de3ce1cbd1a181f48f3cc2501df210f44ccd8dc533283a870801d143fb7b755",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"0de3ce1cbd1a181f48f3cc2501df210f44ccd8dc533283a870801d143fb7b755\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "3280b6d42e45c722a654e50f92e32a7070ebc4096b37ebb71514668f8868906b",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"3280b6d42e45c722a654e50f92e32a7070ebc4096b37ebb71514668f8868906b\",\"contributionId\":\"adapter\",\"profileSha256\":\"0de3ce1cbd1a181f48f3cc2501df210f44ccd8dc533283a870801d143fb7b755\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "1a55069f236e3ed4e1f11ced542ef9ccac9450c05144fc7e8b4e6bafe42d738623b3060f4d7d4d10f8fa4b19ef97bce4cc4dfc6af159742006bfde9e3e02f600",
-      "bindingSha256": "fd5c2b544f22244f03d62ae12fbf0c458c1b5beaf126b0a332efaad674175509"
     },
     {
       "os": "macos",
@@ -200,20 +144,6 @@
     },
     {
       "os": "macos",
-      "arch": "x86_64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"macos\",\"arch\":\"x86_64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "a108f8d56086d49fbc67a530b4152c6d3907bea0b9cc52fdc7756b3c4a64dc64fc7e3c8be3c0e9b06cb974c93a48469356aa2fb02d05dbf6e3dd87fa5f915d03",
-      "profileSha256": "9b6f7ef9929146a8ae1337ae9d98603bc10d48d45b292fd4e9f34342dfc1fa44",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"9b6f7ef9929146a8ae1337ae9d98603bc10d48d45b292fd4e9f34342dfc1fa44\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "8374ecc0b14934a209293125024f0f123c072fa8983d4f1c7eba6706fa3a2583",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"8374ecc0b14934a209293125024f0f123c072fa8983d4f1c7eba6706fa3a2583\",\"contributionId\":\"adapter\",\"profileSha256\":\"9b6f7ef9929146a8ae1337ae9d98603bc10d48d45b292fd4e9f34342dfc1fa44\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "fbc2d632481713d2a05c629d2dea500d20d7ebec544f8c2465ee19303429d30184a2e5041552d4bef049777c646f15ea6be04db103ea75a93bbd1812b0b0bc0d",
-      "bindingSha256": "5c508856e64f35bd62335db4213db67d5c336264062eb8cd09cd665db85488e0"
-    },
-    {
-      "os": "macos",
       "arch": "aarch64",
       "provider": "opencode",
       "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"opencode\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
@@ -239,20 +169,6 @@
       "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"2a421674fc172b60b72331d91f280224247a15c90db67edaf01b86304b08105d\",\"contributionId\":\"adapter\",\"profileSha256\":\"3ecd34a33d468c9d32694b8adab511c02580a78c8336b3a1b89d8ec96a3a672b\",\"descriptorProjectionSha256\":\"49abff5a59d2f0b635118da18cbf6b1186e28d25f1b44ec244e8f508db3d71f4\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
       "bindingSignature": "a00a58b0e2f905fa9e1e83df001de22948c72e8144371d195b89caf623d01d39c93b660041ee22063b140943260e5db637e181fc4461e28a29e81b9461f1ed05",
       "bindingSha256": "0757a5224444a71111c48dfcd657e5db512c487673f03b840db001f7b330fedb"
-    },
-    {
-      "os": "macos",
-      "arch": "aarch64",
-      "provider": "python",
-      "profileBody": "{\"schemaVersion\":2,\"signer\":\"synthetic-provider-fixture-only\",\"catalogEpoch\":17,\"profileId\":\"example.provider-profile\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"appRelease\":\"1.0.0-preview.1\",\"os\":\"macos\",\"arch\":\"aarch64\",\"protocol\":1,\"transport\":\"local-companion\",\"capabilities\":[\"subscribe_events\",\"send_message\",\"cancel_run\"],\"executableSha256\":\"2969d8f3d468cdb876404e443c1f9ee92e2e2fe4afc9edea49caf4d21e65369f\",\"notBeforeUnix\":1800000000,\"notAfterUnix\":1800003000}",
-      "profileSignature": "bfaadf481333c4c1915f525687b454d3b675a3862fd45ef52f3fc03e71cb8c0050e13daa187e50c36a2e5468068a78479e7950905cc7fb2260c52542ddb15c02",
-      "profileSha256": "f7af375a4dc82f2bc66a9770e38dbbab0899d6fdc387d71303925978bdb44c49",
-      "manifestBody": "{\"schemaVersion\":2,\"id\":\"example.companion\",\"publisher\":\"example\",\"displayName\":\"Example Harness descriptor (unverified)\",\"version\":\"1.0.0\",\"engines\":{\"gitEverything\":\">=0.14.0 <1.0.0\",\"pluginApi\":\"^1.0.0\"},\"runtime\":{\"kind\":\"declarative\"},\"activationEvents\":[],\"permissions\":[],\"contributes\":{\"agentAdapters\":[{\"id\":\"adapter\",\"provider\":\"python\",\"providerVersion\":\"1.2.3\",\"protocolVersion\":1,\"transport\":\"local-companion\",\"declaredProfileSha256\":\"f7af375a4dc82f2bc66a9770e38dbbab0899d6fdc387d71303925978bdb44c49\",\"capabilities\":[\"subscribeEvents\",\"sendMessage\",\"cancelRun\"]}]}}",
-      "packageDigest": "8837f98a19f8cf455ecf7f5dcb129e2739397d8518e924f19fd0eca4eaa46ff1",
-      "projectionSha256": "5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943",
-      "bindingBody": "{\"schemaVersion\":1,\"signer\":\"synthetic-package-fixture-only\",\"catalogEpoch\":29,\"packageId\":\"example.companion\",\"publisher\":\"example\",\"packageVersion\":\"1.0.0\",\"packageDigest\":\"8837f98a19f8cf455ecf7f5dcb129e2739397d8518e924f19fd0eca4eaa46ff1\",\"contributionId\":\"adapter\",\"profileSha256\":\"f7af375a4dc82f2bc66a9770e38dbbab0899d6fdc387d71303925978bdb44c49\",\"descriptorProjectionSha256\":\"5156ce19a9926ee30b9a287ef079fa81defe57c30b2dd3ddcea0e16612b4a943\",\"appRelease\":\"1.0.0-preview.1\",\"notBeforeUnix\":1800000100,\"notAfterUnix\":1800002000}",
-      "bindingSignature": "0fe2676eb5d8b77489e9493663dd3869ca6a61903e3355ad15edd9f13369b531e7b56b924729a02b79414ab6ac771c75d0bd6d60cc373863032b001cdde2c508",
-      "bindingSha256": "17f188d175d879f33d9157e9317f6a38ed9cfb47290e0e25ff5f26de04c1a6fd"
     }
   ],
   "negativeVectors": [

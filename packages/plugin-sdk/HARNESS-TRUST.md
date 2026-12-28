@@ -130,9 +130,8 @@ Re-verify the full dossier before distributing any claims. This extra artifact
 is detached and does not change either existing native trust schema.
 
 The current conformance profile is deliberately **synthetic-reference-only**.
-The fixed Python reference executes locally, emits the JSONL transcript, and
-independently verifies its exact bytes against the JavaScript reference; the
-SDK checks the known vector digest, start/delta/request receipt/terminal
+The fixed generic protocol reference executes locally and emits the JSONL
+transcript; the SDK checks the independently pinned historical vector digest, start/delta/request receipt/terminal
 sequence by exact transcript identity. The three local-companion wire
 capabilities are subscribe_events, send_message and cancel_run. A send
 receipt is not completion; a cancellation receipt is not a terminal event.
@@ -141,7 +140,7 @@ the vector. The builder signature authenticates the claims with the supplied
 pin, not the truth of build execution, source ownership or provider behavior.
 The independently selected pins remain caller inputs and not trust roots.
 
-Actual OpenCode/Pi/Python release candidates must still provide a reviewed
+Actual OpenCode/Pi Agent release candidates must still provide a reviewed
 version-specific adapter implementation, pinned executable artifact (not the
 interpreter hash or script name), permitted endpoint and peer authentication,
 actual provider version and session identity, exact operation/terminal trace,
@@ -169,7 +168,6 @@ Check the exact provider version without pretending that it is supported:
 ```sh
 node packages/plugin-sdk/harness-release-cli.mjs status opencode 1.2.3
 node packages/plugin-sdk/harness-release-cli.mjs status pi 1.2.3
-node packages/plugin-sdk/harness-release-cli.mjs status python 1.2.3
 ```
 
 These version numbers are illustrative only, not tested actual provider
@@ -214,8 +212,8 @@ Generate the synthetic reference transcript from the fixed SDK, not a real
 user session:
 
 ```sh
-python3 packages/plugin-sdk/harness-reference.py --emit-fixture > dossier/reference.jsonl
-python3 packages/plugin-sdk/harness-reference.py --verify-fixture < dossier/reference.jsonl
+node packages/plugin-sdk/harness-reference-fixture.mjs --emit-fixture > dossier/reference.jsonl
+node packages/plugin-sdk/harness-reference-fixture.mjs --verify-fixture < dossier/reference.jsonl
 node packages/plugin-sdk/harness-release-cli.mjs prepare dossier > release-request.json
 ```
 
@@ -247,7 +245,7 @@ duplicate JSON keys and mismatched bytes. Successful output is only
 metadata/signature consistency for `synthetic-reference-only`; it is not
 a production provider release or independently verified build execution.
 
-The automated CLI test uses a real copied Python reference adapter script
+The automated CLI test uses a real copied fixed generic reference script
 and fixed transcript emitted/verified by the actual subprocess, exact
 script bytes, and three ephemeral independent Ed25519 keypairs. This is
 a synthetic script artifact, **not** a kernel-authenticated native

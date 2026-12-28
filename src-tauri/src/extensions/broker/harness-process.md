@@ -5,7 +5,7 @@ lifecycle are independent. This module tests a bounded bidirectional process
 transport and exact host state machine without introducing a production
 launcher, plugin grant, executable path selector, IPC, shell or external
 provider connection. `external_harness_available()` remains false. Actual
-OpenCode/Pi/Python version, credentials, session discovery/reopen, connection
+OpenCode/Pi Agent version, credentials, session discovery/reopen, connection
 or provider execution are not demonstrated.
 
 ## Protocol v1 and authority boundary
@@ -44,8 +44,7 @@ stall messages drive test behavior only, not real provider control APIs.
 
 Only Rust `#[cfg(test)]` starts a child. It launches the exact current Rust
 test executable, with the fixed exact child-test selection and fixed marker,
-never PATH, arbitrary executable/CLI arguments, user command, Python runtime,
-or external provider. Dedicated temporary cwd, cleared environment (only
+never PATH, arbitrary executable/CLI arguments, user command or external provider. Dedicated temporary cwd, cleared environment (only
 absolute Windows loader SYSTEMROOT/WINDIR retained when present), private
 bounded stdin/output pipes, and kill/reap cleanup. Libtest's stdout is
 discarded; its stderr is dedicated to raw fixture frame
@@ -68,15 +67,15 @@ The other five tests must actually run:
 - exact length-prefix interoperability vector, cumulative byte and run
   bounds, unsolicited shutdown denied.
 
-The exact attach vector was independently sent through an actual isolated
-synthetic Python child locally (179 bytes, exact echo, no provider, credentials
-or network). This proves the independent framing vector only. Rust host
-subprocess tests are authored and need actual three-platform native CI;
-static guards alone are not native behavior proof.
+The current exact framed attach vector uses Pi and rejects retired provider
+labels. Prior fixture receipts remain immutable historical evidence in their
+original source/run; they do not prove the current vector or any installed
+provider. Actual three-platform native CI must verify the changed Rust
+wire and process tests; static guards alone are not behavior proof.
 
 ## Real integration still gated
 
-Actual OpenCode/Pi/Python adapters need a version-pinned independently
+Actual OpenCode/Pi Agent adapters need a version-pinned independently
 verified provider executable or authenticated server/account transport,
 host-issued stable checkout/session/run identity, raw documented protocol
 normalization and actual discovery/reconnect/terminal/cancellation semantics.

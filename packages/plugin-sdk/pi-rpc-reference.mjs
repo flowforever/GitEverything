@@ -6,7 +6,9 @@ import {createHarnessReference,HARNESS_CAPABILITIES} from "./harness-reference.m
 export const PI_RPC_REFERENCE_VERSION="1.12.0";
 export const PI_RPC_REFERENCE_COMMIT="145f6b3a1f9239e82e587ad60a17290227ae1b55";
 export const PI_RPC_REFERENCE_SCOPE="synthetic-pi-rpc-fixture-v1";
-const CAPS=["subscribeEvents","sendMessage","cancelRun"];
+// startSession is an optional declaration for the independently host-launched
+// fresh synthetic fixture only; it never creates a real Pi session.
+const CAPS=["startSession","subscribeEvents","sendMessage","cancelRun"];
 const MAX_FRAME=65536,MAX_TOTAL=4*1024*1024;
 const check=(v,reason)=>{if(!v)throw Error("pi-rpc-reference:"+reason);};
 const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -56,8 +58,21 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
   check(id(sessionId),"synthetic-session");
   const core=createHarnessReference(target,requestedCapabilities);
   const commands=[],frames=[],pending=new Map();
+  // Unsolicited queued text is never trusted as a request; it can only be
+  // recovered once by the owner of this exact reference connection.
+  let recoveredDrafts=null;
   let seq=0,clock=0,phase="created",promptAck=false,agentStarted=false,agentEnded=false,settled=false,abortAck=false,cancelRequested=false;
-  let promptId,abortId,cancelId,streamText="",textOpened=false,textClosed=false,assistantStarted=false,assistantEnded=false,stopReason=null,requestHash,turnStarted=false,turnEnded=false,userStarted=false,userEnded=false;
+  let promptId,abortId,cancelId,assistantStarted=false,assistantEnded=false,stopReason=null,requestHash,turnStarted=false,turnEnded=false,userStarted=false,userEnded=false,turnCount=0,streamBytes=0,assistantDigest=null;
+  const blocks=[],calls=new Map(),turnCalls=new Map(),messageDigests=[],toolResults=new Map();
+  const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
+  function canonical(v){if(Array.isArray(v))return v.map(canonical);if(object(v))return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v;}
+  const digest=v=>sha(JSON.stringify(canonical(v)));
+  const toolDigest=m=>digest({content:m.content??[],details:m.details??null,isError:m.isError});
+  const remainingTool=()=>[...turnCalls.values()].every(c=>c.state==="ended"&&toolResults.get(c.id)?.ended===true);
+  function newTurn(){
+    check(++turnCount<=8,"turn-limit");blocks.length=0;turnCalls.clear();toolResults.clear();
+    assistantStarted=false;assistantEnded=false;assistantDigest=null;stopReason=null;turnStarted=true;turnEnded=false;
+  }
   const capabilities=Object.freeze(Object.fromEntries(HARNESS_CAPABILITIES.map(c=>[c,requestedCapabilities.includes(c)?"synthetic-reference-only":"unsupported"])));
   function command(type,extra={}){
     check(pending.size<3&&seq<8,"command-limit");
@@ -72,7 +87,16 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
   function idle(data){
     check(data&&typeof data==="object"&&data.sessionId===sessionId&&data.isStreaming===false&&data.isCompacting===false&&data.pendingMessageCount===0,"foreign-session-or-not-idle");
   }
-  function finalAssistant(m){return m&&m.role==="assistant"&&Array.isArray(m.content)&&m.content.length===1&&m.content[0]?.type==="text"&&m.content[0].text===streamText&&m.stopReason===stopReason;}
+  function finalAssistant(m){return m&&m.role==="assistant"&&digest(m)===assistantDigest;}
+  function finalMessage(m){
+    check(m&&m.role==="assistant"&&Array.isArray(m.content)&&m.content.length===blocks.length&&blocks.length>0&&["stop","error","aborted","toolUse"].includes(m.stopReason),"assistant-final-message");
+    for(const [i,b] of blocks.entries()){
+      const part=m.content[i];check(b.closed,"unfinished-content-block");
+      if(b.kind==="text")check(part?.type==="text"&&part.text===b.text,"text-final-mismatch");
+      else check(part?.type==="toolCall"&&part.id===b.id&&part.name===b.name&&object(part.arguments)&&digest(part.arguments)===b.argumentsHash,"tool-final-mismatch");
+    }
+    check(m.stopReason==="toolUse"?turnCalls.size>0:turnCalls.size===0,"tool-stop-reason");
+  }
   function rejected(){phase="disconnected";pending.clear();commands.length=0;frames.length=0;core.revoke();}
   function maybeFinalCheck(){
     // Wait for authoritative run boundary and both relevant responses. An
@@ -89,9 +113,10 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
     pending.delete(record.id);
     if(type==="get_state"){
       idle(record.data);
-      if(phase==="probing"){phase="ready";frames.push(core.hello());}
+      if(phase==="probing"){if(requestedCapabilities.includes("startSession"))check(record.data.messageCount===0&&!Object.hasOwn(record.data,"sessionFile"),"not-fresh-host-launched-session");phase="ready";frames.push(core.hello());}
       else if(phase==="verifying"){
         check(pending.size===0&&settled&&promptAck&&(!cancelRequested||abortAck),"terminal-pending");
+        if(requestedCapabilities.includes("startSession"))check(record.data.messageCount===messageDigests.length&&!Object.hasOwn(record.data,"sessionFile"),"final-session-message-count");
         const outcome=cancelRequested?"cancelled":stopReason==="error"?"failed":"completed";
         event("run.ended",{state:outcome});phase=outcome;
       }else throw Error("pi-rpc-reference:unexpected-state-response");
@@ -101,7 +126,17 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
       if(agentStarted)receipt(promptId,"sendMessage","started");
       maybeFinalCheck();
     }else if(type==="clear_queue"){
-      check(phase==="cancelling"&&exact(record.data,["steering","followUp"])&&Array.isArray(record.data.steering)&&record.data.steering.length===0&&Array.isArray(record.data.followUp)&&record.data.followUp.length===0,"foreign-queued-work");
+      check(phase==="cancelling"&&exact(record.data,["steering","followUp"]),"queue-response");
+      const {steering,followUp}=record.data;
+      check(Array.isArray(steering)&&Array.isArray(followUp)&&steering.length+followUp.length<=32&&[...steering,...followUp].every(v=>text(v,4096))&&[...steering,...followUp].reduce((n,v)=>n+Buffer.byteLength(v),0)<=32768,"invalid-queue-response");
+      // Pi has already removed these strings. Keep them quarantined for
+      // a private manual recovery UI, never publish them as Core events,
+      // resubmit them or mark cancellation complete. This reference has
+      // no queue/steering authorization, so ownership is unproved.
+      if(steering.length||followUp.length){
+        recoveredDrafts={binding:structuredClone(target),steering:[...steering],followUp:[...followUp],status:"unverified-unsent"};
+        throw Error("pi-rpc-reference:foreign-queued-work");
+      }
       abortId=command("abort");
     }else if(type==="abort"){
       check(phase==="cancelling"&&record.id===abortId&&!abortAck,"unexpected-abort-ack");
@@ -119,36 +154,77 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
     check(agentStarted&&!agentEnded,"event-outside-run");
     switch(r.type){
       case "turn_start":
-        check(exact(r,["type"])&&!turnStarted,"turn-order");turnStarted=true;break;
+        check(exact(r,["type"])&&(!turnStarted||(turnEnded&&stopReason==="toolUse"&&!cancelRequested)),"turn-order");newTurn();break;
       case "message_start":{
         check(exact(r,["type","message"])&&turnStarted&&r.message&&typeof r.message==="object","message-start");
         if(r.message.role==="user"){check(!userStarted&&!userEnded&&!assistantStarted&&typeof r.message.content==="string"&&sha(r.message.content)===requestHash,"foreign-user-message");userStarted=true;break;}
+        if(r.message.role==="toolResult"){
+          const call=turnCalls.get(r.message.toolCallId);
+          check(assistantEnded&&!turnEnded&&call?.state==="ended"&&r.message.toolName===call.name&&typeof r.message.isError==="boolean"&&toolDigest(r.message)===call.resultHash&&!toolResults.has(call.id),"tool-result-start");
+          toolResults.set(call.id,{hash:digest(r.message),ended:false});break;
+        }
         check(r.message.role==="assistant"&&userEnded&&!assistantStarted&&!assistantEnded,"assistant-start");assistantStarted=true;break;
       }
       case "message_update":{
         check(exact(r,["type","usage","assistantMessageEvent"])&&assistantStarted&&!assistantEnded,"message-update");
         const u=r.assistantMessageEvent;
-        check(u&&u.contentIndex===0,"content-index");
-        if(u.type==="text_start"){check(exact(u,["type","contentIndex"])&&!textOpened,"text-start");textOpened=true;}
+        check(u&&Number.isSafeInteger(u.contentIndex)&&u.contentIndex>=0&&u.contentIndex<64,"content-index");
+        const block=blocks[u.contentIndex];
+        if(u.type==="text_start"){check(exact(u,["type","contentIndex"])&&u.contentIndex===blocks.length,"text-start");blocks.push({kind:"text",text:"",closed:false});}
         else if(u.type==="text_delta"){
-          check(exact(u,["type","contentIndex","delta"])&&textOpened&&!textClosed&&text(u.delta,32768)&&u.delta.length>0&&Buffer.byteLength(streamText)+Buffer.byteLength(u.delta)<=65536,"delta");
-          streamText+=u.delta;event("message.delta",{text:u.delta});
-        }else if(u.type==="text_end"){check(exact(u,["type","contentIndex","content"])&&textOpened&&!textClosed&&u.content===streamText,"text-reconciliation");textClosed=true;}
-        else throw Error("pi-rpc-reference:unsupported-content");
+          check(exact(u,["type","contentIndex","delta"])&&block?.kind==="text"&&!block.closed&&text(u.delta,32768)&&u.delta.length>0&&streamBytes+Buffer.byteLength(u.delta)<=65536,"delta");
+          block.text+=u.delta;streamBytes+=Buffer.byteLength(u.delta);event("message.delta",{text:u.delta});
+        }else if(u.type==="text_end"){check(exact(u,["type","contentIndex","content"])&&block?.kind==="text"&&!block.closed&&u.content===block.text,"text-reconciliation");block.closed=true;}
+        else if(u.type==="toolcall_start"){
+          check(exact(u,["type","contentIndex","id","toolName"])&&u.contentIndex===blocks.length&&id(u.id)&&id(u.toolName)&&!calls.has(u.id)&&calls.size<64,"toolcall-start");
+          const call={kind:"tool",id:u.id,name:u.toolName,raw:"",closed:false,state:"declared"};blocks.push(call);calls.set(call.id,call);turnCalls.set(call.id,call);
+        }else if(u.type==="toolcall_delta"){
+          check(exact(u,["type","contentIndex","delta"])&&block?.kind==="tool"&&!block.closed&&text(u.delta,16384)&&Buffer.byteLength(block.raw)+Buffer.byteLength(u.delta)<=16384,"toolcall-delta");block.raw+=u.delta;
+        }else if(u.type==="toolcall_end"){
+          const t=u.toolCall;check(exact(u,["type","contentIndex","toolCall"])&&block?.kind==="tool"&&!block.closed&&object(t)&&t.type==="toolCall"&&t.id===block.id&&t.name===block.name&&object(t.arguments)&&!Object.hasOwn(t,"argumentsError"),"toolcall-end");
+          assertUniqueKeys(block.raw);const args=JSON.parse(block.raw);check(object(args)&&digest(args)===digest(t.arguments),"toolcall-arguments-reconcile");
+          block.argumentsHash=digest(t.arguments);block.raw="";block.closed=true;
+        }else throw Error("pi-rpc-reference:unsupported-content");
         break;
       }
       case "message_end":{
         check(exact(r,["type","message"])&&r.message&&typeof r.message==="object","message-end");
-        if(r.message.role==="user"){check(userStarted&&!userEnded&&!assistantStarted&&typeof r.message.content==="string"&&sha(r.message.content)===requestHash,"foreign-user-end");userEnded=true;break;}
-        check(r.message.role==="assistant"&&assistantStarted&&!assistantEnded&&Array.isArray(r.message.content)&&r.message.content.length===1&&r.message.content[0]?.type==="text"&&r.message.content[0].text===streamText&&textOpened&&textClosed&&["stop","error","aborted"].includes(r.message.stopReason),"assistant-final-message");
-        assistantEnded=true;stopReason=r.message.stopReason;break;
+        if(r.message.role==="user"){check(userStarted&&!userEnded&&!assistantStarted&&typeof r.message.content==="string"&&sha(r.message.content)===requestHash,"foreign-user-end");userEnded=true;messageDigests.push(digest(r.message));break;}
+        if(r.message.role==="toolResult"){
+          const result=toolResults.get(r.message.toolCallId);check(result&&!result.ended&&result.hash===digest(r.message),"tool-result-end");result.ended=true;messageDigests.push(result.hash);break;
+        }
+        check(assistantStarted&&!assistantEnded,"assistant-final-order");finalMessage(r.message);
+        assistantEnded=true;stopReason=r.message.stopReason;assistantDigest=digest(r.message);messageDigests.push(assistantDigest);break;
       }
-      case "turn_end":
-        check(exact(r,["type","message","toolResults"])&&assistantEnded&&!turnEnded&&finalAssistant(r.message)&&Array.isArray(r.toolResults)&&r.toolResults.length===0,"turn-end");turnEnded=true;break;
+      case "tool_execution_start":
+      case "tool_execution_update":
+      case "tool_execution_end":{
+        const c=turnCalls.get(r.toolCallId),base=["type","toolCallId","toolName"];
+        check(assistantEnded&&!turnEnded&&stopReason==="toolUse"&&c?.closed&&r.toolName===c.name,"foreign-tool");
+        if(r.type==="tool_execution_start"){
+          check(exact(r,[...base,"args"])&&c.state==="declared"&&object(r.args)&&digest(r.args)===c.argumentsHash,"tool-execution-start");
+          c.state="running";event("tool.start",{toolId:c.id,category:c.name});
+        }else if(r.type==="tool_execution_update"){
+          check(exact(r,[...base,"args","partialResult"])&&c.state==="running"&&object(r.args)&&digest(r.args)===c.argumentsHash&&object(r.partialResult),"tool-execution-update");
+          event("tool.progress",{toolId:c.id,category:c.name});
+        }else{
+          check((exact(r,[...base,"result","isError"])||exact(r,[...base,"result","isError","durationMs"]))&&c.state==="running"&&object(r.result)&&typeof r.isError==="boolean"&&(!Object.hasOwn(r,"durationMs")||(Number.isFinite(r.durationMs)&&r.durationMs>=0)),"tool-execution-end");
+          c.resultHash=toolDigest({...r.result,isError:r.isError});c.state="ended";
+          event("tool.end",{toolId:c.id,category:c.name});if(r.isError)event("error",{code:"pi-tool-failed"});
+        }
+        break;
+      }
+      case "turn_end":{
+        check(exact(r,["type","message","toolResults"])&&assistantEnded&&!turnEnded&&finalAssistant(r.message)&&Array.isArray(r.toolResults)&&remainingTool()&&r.toolResults.length===toolResults.size,"turn-end");
+        const ids=new Set();for(const m of r.toolResults){const t=toolResults.get(m.toolCallId);check(t?.ended&&t.hash===digest(m)&&!ids.has(m.toolCallId),"tool-result-turn-mismatch");ids.add(m.toolCallId);}
+        turnEnded=true;break;
+      }
       case "queue_update":
         check(exact(r,["type","steering","followUp"])&&Array.isArray(r.steering)&&r.steering.length===0&&Array.isArray(r.followUp)&&r.followUp.length===0,"foreign-queued-work");break;
       case "agent_end":
-        check(exact(r,["type","messages","willRetry"])&&turnEnded&&Array.isArray(r.messages)&&r.messages.length>=1&&r.messages.length<=2&&(r.messages.length===1||(r.messages[0]?.role==="user"&&typeof r.messages[0].content==="string"&&sha(r.messages[0].content)===requestHash))&&finalAssistant(r.messages.at(-1))&&r.willRetry===false,"agent-end-or-retry");
+        check(exact(r,["type","messages","willRetry"])&&turnEnded&&stopReason!=="toolUse"&&Array.isArray(r.messages)&&r.messages.length>0&&r.willRetry===false,"agent-end-or-retry");
+        const actual=r.messages.map(digest),expected=messageDigests;
+        check(JSON.stringify(actual)===JSON.stringify(expected)||JSON.stringify(actual)===JSON.stringify(expected.slice(1)),"agent-end-message-reconciliation");
         agentEnded=true;break;
       default: throw Error("pi-rpc-reference:unsupported-event");
     }
@@ -178,6 +254,7 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
     },
     takeCommands(){return commands.splice(0);},
     takeFrames(){return frames.splice(0);},
+    takeRecoveredDrafts(){const value=recoveredDrafts;recoveredDrafts=null;return value;},
     state(){return phase;},
     disconnect(){if(!["completed","failed","cancelled"].includes(phase))rejected();},
   });

@@ -18,7 +18,7 @@ const FIXTURE_DELTA:&str="synthetic delta from authenticated companion";
 type FixtureResult<T>=std::result::Result<T,&'static str>;
 fn no(_:Error)->&'static str{"synthetic fixture protocol rejected"}
 fn family(p:Provider)->FixtureResult<ProviderFamily>{
-    match p{Provider::OpenCode=>Ok(ProviderFamily::OpenCode),Provider::Pi=>Ok(ProviderFamily::Pi),Provider::Python=>Ok(ProviderFamily::Python),_=>Err("unsupported synthetic provider")}
+    match p{Provider::OpenCode=>Ok(ProviderFamily::OpenCode),Provider::Pi=>Ok(ProviderFamily::Pi),_=>Err("unsupported synthetic provider")}
 }
 fn binding(i:&FixtureBindingIdentity)->FixtureResult<Binding>{
     let b=Binding{provider:family(i.provider)?,adapter_id:i.contribution.clone(),connection_id:i.connection.clone(),account_id:i.account.clone(),

@@ -4,20 +4,16 @@ import { expect, it } from "vitest";
 import { HarnessJsonlReader } from "@/lib/extensions/agent-harness-contract";
 import { HarnessPreviewConnection } from "@/lib/extensions/agent-harness-preview";
 
-it("actual dependency-free Python fixture enters the Core v1 JSONL decoder and scoped host ledger", () => {
+it("actual fixed generic Node fixture enters the Core v1 JSONL decoder and scoped host ledger", () => {
   // Fixed test-only script, no provider, no app/worker/native process launch.
   const script = path.resolve(
     process.cwd(),
-    "packages/plugin-sdk/harness-reference.py",
+    "packages/plugin-sdk/harness-reference-fixture.mjs",
   );
-  const bytes = execFileSync(
-    process.platform === "win32" ? "python" : "python3",
-    [script, "--emit-fixture"],
-    {
-      timeout: 5000,
-      maxBuffer: 4 * 1024 * 1024,
-    },
-  );
+  const bytes = execFileSync(process.execPath, [script, "--emit-fixture"], {
+    timeout: 5000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
   const reader = new HarnessJsonlReader();
   const frames = [
     ...reader.push(bytes.subarray(0, 29)),

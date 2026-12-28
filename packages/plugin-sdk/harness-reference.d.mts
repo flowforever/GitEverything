@@ -18,6 +18,7 @@ export type ReferencePayload =
   | {kind:"run.started"|"heartbeat";payload:Record<string,never>}
   | {kind:"message.delta";payload:{text:string}}
   | {kind:"error";payload:{code:string}}
+  | {kind:"tool.start"|"tool.progress"|"tool.end";payload:{toolId:string;category:string}}
   | {kind:"run.ended";payload:{state:TerminalState}};
 export type ReferenceObservation=ReferencePayload & {observedAt:string};
 export type ReferenceFrame=ReferencePayload & HarnessRef & {type:"event";eventId:string;runId:string;seq:number;observedAt:string};

@@ -31,6 +31,8 @@ pub struct ExtensionSummary {
     manifest_schema_version: u32,
     #[serde(skip_serializing_if="Option::is_none")]
     descriptor_conflict: Option<bool>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    descriptor_retired: Option<bool>,
     enabled: bool,
     built_in: bool,
     source: String,
@@ -106,7 +108,7 @@ struct RemoteOrigin{
 }
 impl RemoteOrigin{
     fn validate(&self,snapshot:&package::Snapshot)->Result<()>{
-        self.source_lock.validate_snapshot(snapshot)?;
+        self.source_lock.validate_stored_snapshot(snapshot)?;
         if self.source_lock.digest()?!=self.lock_digest{
             return Err(invalid("Saved extension source lock digest mismatch."));
         }
@@ -120,13 +122,14 @@ impl Default for Registry {
 }
 impl Installed {
     fn summary(&self, dev:bool, current:&str, compatibility:&str)->Result<ExtensionSummary> {
-        let m=self.snapshot.validate()?;
+        let m=self.snapshot.validate_stored()?;
         if let Some(remote)=&self.remote_origin{remote.validate(&self.snapshot)?;}
         let enabled=!m.is_harness_descriptor() && dev && self.enabled_for_app_version.as_deref()==Some(current)
             && m.permissions.is_empty() && manifest::compatible(&m,compatibility).is_ok();
+        let descriptor_retired=manifest::retired_descriptor(&m).then_some(true);
         Ok(ExtensionSummary{
             id:m.id,display_name:m.display_name,version:m.version,publisher:m.publisher,
-            runtime_kind:m.runtime.kind,manifest_schema_version:m.schema_version,descriptor_conflict:None,enabled,built_in:false,
+            runtime_kind:m.runtime.kind,manifest_schema_version:m.schema_version,descriptor_conflict:None,descriptor_retired,enabled,built_in:false,
             source:self.remote_origin.as_ref().map_or("local-directory",|r|r.source_lock.kind()).into(),
             source_lock:self.remote_origin.as_ref().map(|r|r.source_lock.clone()),
             lock_digest:self.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
@@ -143,7 +146,7 @@ impl Registry {
         }
         let mut ids=HashSet::new();
         for installed in &self.packages {
-            let m=installed.snapshot.validate()?;
+            let m=installed.snapshot.validate_stored()?;
             if let Some(remote)=&installed.remote_origin{remote.validate(&installed.snapshot)?;}
             if m.is_harness_descriptor()!=(namespace==Namespace::HarnessDescriptor) ||
                 (namespace==Namespace::HarnessDescriptor&&installed.enabled_for_app_version.is_some()) ||
@@ -167,14 +170,14 @@ impl Registry {
     }
     fn contains_id(&self,id:&str)->Result<bool>{
         for installed in &self.packages {
-            if installed.snapshot.validate()?.id==id{return Ok(true);}
+            if installed.snapshot.validate_stored()?.id==id{return Ok(true);}
         }
         Ok(false)
     }
     fn find(&self,id:&str)->Result<usize> {
         if !manifest::valid_id(id) { return Err(invalid("Invalid extension ID.")); }
         for (i,p) in self.packages.iter().enumerate() {
-            if p.snapshot.validate()?.id==id {return Ok(i);}
+            if p.snapshot.validate_stored()?.id==id {return Ok(i);}
         }
         Err(invalid("Extension is not installed."))
     }
@@ -561,7 +564,7 @@ impl Store {
     pub(super) fn with_current_harness_descriptor<T>(&self,q:&DescriptorQuery<'_>,
         apply:impl FnOnce(DescriptorObservation)->Result<T>)->Result<T>{
         if self.namespace!=Namespace::Declarative||q.app_release!=self.app_version||
-            !manifest::valid_id(q.id)||!exact_lower_digest(q.package_digest)||
+            !matches!(q.provider,"opencode"|"pi")||!manifest::valid_id(q.id)||!exact_lower_digest(q.package_digest)||
             !exact_lower_digest(q.declared_profile_sha)||!self.directory(false)?{
             return Err(invalid("Harness descriptor unavailable."));
         }
@@ -776,7 +779,7 @@ impl Store {
         self.descriptor_store().mutate(|registry|{
             let index=registry.find(id)?;
             let installed=&registry.packages[index];
-            let m=installed.snapshot.validate()?;
+            let m=installed.snapshot.validate_stored()?;
             if !m.is_harness_descriptor()||m.version!=version||installed.snapshot.digest!=expected_digest {
                 return Err(invalid("Harness descriptor changed; refresh before uninstalling."));
             }
@@ -807,6 +810,7 @@ impl Store {
     }
     pub(super) fn require_developer_mode(&self)->Result<()> { self.read()?.require_dev() }
     pub(super) fn acquired_summary(snapshot:package::Snapshot, source_lock:acquisition::SourceLock)->Result<ExtensionSummary>{
+        source_lock.validate_snapshot(&snapshot)?;
         let lock_digest=source_lock.digest()?;
         Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock,lock_digest}),enabled_for_app_version:None}.summary(false,"",env!("CARGO_PKG_VERSION"))
     }
@@ -1051,6 +1055,57 @@ mod tests {
         assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_ok());
         fs::write(other.path(),b"corrupt descriptor").unwrap();
         assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+    }
+    #[test]
+    fn retired_harness_descriptor_is_removable_never_acquirable_or_authoritative(){
+        let (_temp,source,store)=fixture();store.set_dev_mode(true).unwrap();
+        let mut old=descriptor();old["contributes"]["agentAdapters"][0]["provider"]=json!("python");
+        let raw=old.to_string();
+        fs::write(source.join("manifest.json"),&raw).unwrap();
+        assert!(store.preview(&source).is_err());
+        let snapshot=package::Snapshot::retired_fixture(raw);
+        assert!(store.install(&source,Some(&snapshot.digest)).is_err());
+        assert!(snapshot.validate().is_err());assert!(snapshot.validate_stored().is_ok());
+        let digest=snapshot.digest.clone();
+        let installed=Installed{snapshot,enabled_for_app_version:None,remote_origin:None};
+        // Simulate the exact old version's persisted inert row, never use current install.
+        let other=store.descriptor_store();
+        other.mutate(|registry|{registry.packages.push(installed);Ok(())}).unwrap();
+        let legacy_bytes=fs::read(store.path()).unwrap();let descriptor_bytes=fs::read(other.path()).unwrap();
+        let listed=store.list().unwrap();
+        assert_eq!(listed.harness_descriptors.len(),1);
+        let row=&listed.harness_descriptors[0];assert!(!row.enabled);assert_eq!(row.descriptor_retired,Some(true));
+        assert_eq!(row.digest,digest);
+        let caps=vec!["subscribe_events".into()];let profile="a".repeat(64);
+        let mut q=descriptor_query(&digest,&caps,&profile);q.provider="python";
+        assert!(store.with_current_harness_descriptor::<()>(&q,|_|panic!("retired descriptor authority")).is_err());
+        q.provider="opencode";
+        assert!(store.with_current_harness_descriptor::<()>(&q,|_|panic!("foreign authority")).is_err());
+        assert!(store.set_enabled("example.companion",true).is_err());
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&"0".repeat(64)).is_err());
+        assert_eq!(fs::read(other.path()).unwrap(),descriptor_bytes);assert_eq!(fs::read(store.path()).unwrap(),legacy_bytes);
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&digest).unwrap().harness_descriptors.is_empty());
+        assert_eq!(fs::read(store.path()).unwrap(),legacy_bytes);
+    }
+    #[test]
+    fn retired_remote_descriptor_preserves_exact_source_lock_and_refuses_acquisition(){
+        let (_temp,_source,store)=fixture();store.set_dev_mode(true).unwrap();
+        let mut old=descriptor();old["contributes"]["agentAdapters"][0]["provider"]=json!("python");
+        let snapshot=package::Snapshot::retired_fixture(old.to_string());let digest=snapshot.digest.clone();
+        let source_lock=acquisition::retired_source_fixture(&snapshot).unwrap();
+        assert!(source_lock.validate_snapshot(&snapshot).is_err());
+        assert!(source_lock.validate_stored_snapshot(&snapshot).is_ok());
+        assert!(Store::acquired_summary(snapshot.clone(),source_lock.clone()).is_err());
+        let lock_digest=source_lock.digest().unwrap();
+        let other=store.descriptor_store();
+        let installed=Installed{snapshot,enabled_for_app_version:None,
+            remote_origin:Some(RemoteOrigin{source_lock,lock_digest:lock_digest.clone()})};
+        other.mutate(|registry|{registry.packages.push(installed);Ok(())}).unwrap();
+        let before=fs::read(other.path()).unwrap();
+        let state=store.list().unwrap();let row=&state.harness_descriptors[0];
+        assert!(!row.enabled);assert_eq!(row.descriptor_retired,Some(true));assert_eq!(row.lock_digest.as_deref(),Some(lock_digest.as_str()));
+        assert_eq!(fs::read(other.path()).unwrap(),before);
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&digest).unwrap().harness_descriptors.is_empty());
     }
     #[test]
     fn harness_descriptor_install_is_separate_downgrade_safe_and_exact_uninstall() {

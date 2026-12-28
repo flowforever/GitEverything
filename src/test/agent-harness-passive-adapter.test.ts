@@ -64,13 +64,23 @@ function connection(bound: PassiveProviderBoundRun) {
   return conn;
 }
 describe("offline passive provider projection (no real provider transport)", () => {
-  it("advertises no actual provider capability for OpenCode, Pi or Python", () => {
-    for (const provider of ["opencode", "pi", "python"] as const) {
+  it("advertises no actual provider capability for OpenCode or Pi; retired Python is rejected", () => {
+    for (const provider of ["opencode", "pi"] as const) {
       expect(passiveProviderAvailability(provider).available).toEqual([]);
       expect(passiveProviderAvailability(provider).reason).toBe(
         "installed-version-and-host-transport-unverified",
       );
     }
+    expect(() =>
+      passiveProviderAvailability("python" as PassiveProvider),
+    ).toThrow("unsupported-passive-provider");
+    const retired = fixture("python" as PassiveProvider);
+    expect(() =>
+      projectPassiveProviderEvent(
+        retired,
+        observed(retired, 1, { type: "agent_start" }),
+      ),
+    ).toThrow("unsupported-passive-provider");
   });
 
   it("OpenCode inbox/idle is not terminal; explicit same execution interruption is", () => {
@@ -122,12 +132,12 @@ describe("offline passive provider projection (no real provider transport)", () 
     expect(conn.read(bound.ref)?.session.state).toBe("completed");
   });
 
-  it("Python explicit fixture terminal is accepted, duplicate and foreign run are not new work", () => {
-    const bound = fixture("python"),
+  it("OpenCode explicit fixture terminal is accepted, duplicate and foreign run are not new work", () => {
+    const bound = fixture("opencode"),
       conn = connection(bound);
     const start = projectPassiveProviderEvent(
       bound,
-      observed(bound, 1, { type: "run.started" }),
+      observed(bound, 1, { type: "session.execution.started" }),
     );
     expect(conn.accept(start, bound.transportId)).toBe("accepted");
     expect(conn.accept(start, bound.transportId)).toBe("duplicate");
@@ -140,8 +150,7 @@ describe("offline passive provider projection (no real provider transport)", () 
     expect(gapConn.accept(gap, bound.transportId)).toBe("gap");
     expect(gapConn.read(bound.ref)?.session.state).not.toBe("completed");
     const foreign = observed(bound, 2, {
-      type: "run.ended",
-      outcome: "failed",
+      type: "session.execution.failed",
     });
     expect(() =>
       projectPassiveProviderEvent(bound, { ...foreign, runId: "run-B" }),

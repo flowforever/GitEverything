@@ -189,7 +189,7 @@ fn tar_member(output:&mut Vec<u8>,name:&str,data:&[u8],kind:u8,mode:u32){
     output.extend(header);output.extend_from_slice(data);
     output.resize(output.len().div_ceil(512)*512,0);
 }
-fn tgz(entries:&[(&str,&[u8],u8,u32)])->Vec<u8>{
+pub(super) fn tgz(entries:&[(&str,&[u8],u8,u32)])->Vec<u8>{
     let mut tar=Vec::new();
     for (name,data,kind,mode) in entries{tar_member(&mut tar,name,data,*kind,*mode);}
     tar.resize(tar.len()+1024,0);
@@ -318,7 +318,7 @@ async fn npm_pinned_tarball_sri_identity_and_no_lifecycle_execution(){
 }
 fn u16push(out:&mut Vec<u8>,n:u16){out.extend(n.to_le_bytes());}
 fn u32push(out:&mut Vec<u8>,n:u32){out.extend(n.to_le_bytes());}
-fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{
+pub(super) fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{
     let mut out=Vec::new();let mut central=Vec::new();
     for (name,data,mode,deflated) in entries{
         let offset=out.len() as u32;let crc=archive::crc32(data);

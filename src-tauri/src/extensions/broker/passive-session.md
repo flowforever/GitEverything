@@ -103,7 +103,7 @@ A real installed capability must first be supported by the reviewed manifest
 and permission broker. The native application resolves a vetted provider
 version, stable checkout/process/account/session/run identity and explicit
 per-operation user consent, then constructs an affine approved grant. The
-actual host transport normalizes documented OpenCode/Pi/Python/Codex events,
+actual host transport normalizes documented OpenCode/Pi/Codex events,
 including exact native process or server identity, into the typed contract.
 The existing offline TypeScript provider projection is not a source of
 native authority; raw provider parsing, exact host event correlation and

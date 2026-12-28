@@ -103,6 +103,10 @@ export const zhCN = {
   "Extension details": "扩展详情",
   "Harness descriptor status unavailable.": "无法确认 Harness 描述符状态。",
   "Not paired · activation unavailable": "未配对 · 暂不可激活",
+  "Retired Harness descriptor · removal only":
+    "已停用的 Harness 描述 · 仅可移除",
+  "This legacy descriptor is no longer supported. It cannot be installed, paired or activated.":
+    "此旧版描述已不再受支持，无法安装、配对或激活。",
   "This descriptor declares capabilities only. It cannot start a process, connect to a companion, send context or grant execution.":
     "描述符仅声明能力，无法启动进程、连接 Companion、发送上下文或授予执行权限。",
   "An existing extension has the same ID. This descriptor is isolated and cannot be activated.":

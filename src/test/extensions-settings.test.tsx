@@ -14,6 +14,7 @@ import {
   agentAdapterDescriptor,
   type ExtensionSummary,
   extensionKey,
+  retiredHarnessDescriptor,
   validExtensionSource,
   validSourcePreview,
 } from "@/features/extensions/api";
@@ -979,6 +980,151 @@ const descriptorState = (
 const descriptorRegion = () =>
   screen.getByRole("region", { name: "Installed Harness descriptors" });
 describe("Versioned separate Harness descriptors in actual Extensions Settings", () => {
+  it("preserves a native-marked retired descriptor for exact removal only, without exposing capabilities or blocking other installs", async () => {
+    const old: ExtensionSummary = {
+      ...descriptorInstalled,
+      descriptorRetired: true,
+      displayName: "Legacy fixture",
+      contributes: {
+        agentAdapters: [
+          { ...agentAdapterDescriptor(descriptorPreview)!, provider: "python" },
+        ],
+      },
+    };
+    const remoteOld: ExtensionSummary = {
+      ...old,
+      source: "github-directory",
+      lockDigest: "d".repeat(64),
+      sourceLock: {
+        ...remoteFixture.sourceLock!,
+        pluginId: old.id,
+        publisher: old.publisher,
+        packageDigest: old.digest,
+        pluginVersion: old.version,
+        integrity: old.digest,
+      },
+    };
+    expect(validExtensionSource(remoteOld)).toBe(true);
+    expect(validSourcePreview({ ...remotePreview, summary: remoteOld })).toBe(
+      false,
+    );
+    expect(retiredHarnessDescriptor(old)).toBe(true);
+    expect(agentAdapterDescriptor(old)).toBeNull();
+    expect(validExtensionSource(old)).toBe(true);
+    expect(
+      agentAdapterDescriptor({ ...old, descriptorRetired: undefined }),
+    ).toBeNull();
+    expect(validExtensionSource({ ...old, descriptorRetired: undefined })).toBe(
+      false,
+    );
+    expect(
+      retiredHarnessDescriptor({
+        ...descriptorInstalled,
+        descriptorRetired: true,
+      }),
+    ).toBe(false);
+    expect(installPreviewDisposition(descriptorState([old]), old).kind).toBe(
+      "unavailable",
+    );
+    expect(
+      installPreviewDisposition(descriptorState([old]), fixture).kind,
+    ).toBe("installable");
+    expect(
+      installPreviewDisposition(descriptorState([old]), descriptorPreview).kind,
+    ).toBe("conflicting");
+    expect(deriveContributions(descriptorState([old])).dashboards).toEqual([]);
+    invoke.mockResolvedValueOnce(
+      descriptorState(
+        [
+          old,
+          {
+            ...descriptorInstalled,
+            id: "fixture.other",
+            displayName: "Other fixture",
+          },
+        ],
+        false,
+      ),
+    );
+    const user = setup();
+    await within(descriptorRegion()).findByText(
+      "Retired Harness descriptor · removal only",
+    );
+    const card = within(descriptorRegion())
+      .getByRole("heading", { name: "Legacy fixture" })
+      .closest("article")!;
+    expect(within(card).queryByText("sendMessage")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Enable" })).toBeNull();
+    expect(
+      within(card).queryByText("Declared Harness capabilities (not granted)"),
+    ).toBeNull();
+    expect(
+      within(descriptorRegion()).getByRole("heading", {
+        name: "Other fixture",
+      }),
+    ).toBeVisible();
+    await user.click(
+      within(card).getByRole("button", { name: "Uninstall descriptor" }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "Uninstall extension?",
+    });
+    invoke.mockResolvedValueOnce(
+      descriptorState(
+        [
+          {
+            ...descriptorInstalled,
+            id: "fixture.other",
+            displayName: "Other fixture",
+          },
+        ],
+        false,
+      ),
+    );
+    await user.click(
+      within(confirm).getByRole("button", { name: "Uninstall" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Legacy fixture")).toBeNull(),
+    );
+    expect(invoke).toHaveBeenCalledWith(
+      "extension_uninstall_harness_descriptor",
+      { id: old.id, version: old.version, expectedDigest: old.digest },
+    );
+    expect(invoke.mock.calls.map(([name]) => name)).not.toContain(
+      "extension_set_enabled",
+    );
+  });
+  it("refuses a retired descriptor masquerading as a directory preview", async () => {
+    const old: ExtensionSummary = {
+      ...descriptorInstalled,
+      descriptorRetired: true,
+      contributes: {
+        agentAdapters: [
+          { ...agentAdapterDescriptor(descriptorPreview)!, provider: "python" },
+        ],
+      },
+    };
+    invoke.mockResolvedValueOnce(descriptorState());
+    const user = setup();
+    await screen.findByText(
+      "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.",
+    );
+    open.mockResolvedValueOnce("/synthetic/retired");
+    invoke.mockResolvedValueOnce(old);
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    await screen.findByText("Extension preview is no longer valid.");
+    expect(
+      screen.queryByRole("dialog", {
+        name: "Review extension before installing",
+      }),
+    ).toBeNull();
+    expect(invoke.mock.calls.map(([name]) => name)).not.toContain(
+      "extension_install_directory",
+    );
+  });
   it("installs an exact local v2 descriptor, stays disabled across Developer Mode off, and uninstalls exact version/digest", async () => {
     invoke.mockResolvedValueOnce(descriptorState());
     const user = setup();

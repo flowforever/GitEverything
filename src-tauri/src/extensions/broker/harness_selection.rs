@@ -30,7 +30,7 @@ pub(crate) enum ExternalReadiness{
 pub(crate) fn external_adapter_readiness(provider:Provider)->ExternalReadiness{
     match provider{
         Provider::Codex|Provider::Claude=>ExternalReadiness::ExistingBuiltinUnaffected,
-        Provider::OpenCode|Provider::Pi|Provider::Python=>ExternalReadiness::NativeSelectionUnavailable,
+        Provider::OpenCode|Provider::Pi=>ExternalReadiness::NativeSelectionUnavailable,
     }
 }
 
@@ -40,7 +40,7 @@ struct ExactScope{
 }
 impl ExactScope{
     fn valid(&self)->bool{
-        matches!(self.provider,Provider::OpenCode|Provider::Pi|Provider::Python)
+        matches!(self.provider,Provider::OpenCode|Provider::Pi)
             &&self.context.worktree().is_some()
     }
 }
@@ -240,7 +240,7 @@ mod tests{
     }
     #[test]
     fn harness_selection_exact_scope_consent_only_proves_readiness_never_launch(){
-        for provider in [Provider::OpenCode,Provider::Pi,Provider::Python]{
+        for provider in [Provider::OpenCode,Provider::Pi]{
             let (_temp,picker)=fixture(provider);let scope=picker.scope.clone();let chosen=SelectedExecutable::capture(picker).unwrap();
             let now=Instant::now();let c=consent(&chosen,now);let mut lease=chosen.approve(c,now).unwrap();
             assert_eq!(lease.check(&scope,now),Ok(ExternalReadiness::VersionProfileUnverified));
@@ -254,7 +254,7 @@ mod tests{
     #[test]
     fn harness_selection_missing_expired_or_mismatched_review_consent_denies(){
         for mode in 0..5{
-            let (_temp,picker)=fixture(Provider::Python);let chosen=SelectedExecutable::capture(picker).unwrap();let now=Instant::now();
+            let (_temp,picker)=fixture(Provider::Pi);let chosen=SelectedExecutable::capture(picker).unwrap();let now=Instant::now();
             let mut c=consent(&chosen,now);
             match mode{0=>c.explicit=false,1=>c.sha=[0;32],2=>c.id=Uuid::new_v4(),3=>c.expires=now,_=>c.expires=now+MAX_APPROVAL+Duration::from_secs(1)}
             assert!(chosen.approve(c,now).is_err());

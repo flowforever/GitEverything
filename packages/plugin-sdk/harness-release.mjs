@@ -20,12 +20,12 @@ const frame=body=>{const b=Buffer.from(body,"utf8");const n=Buffer.alloc(4);n.wr
 /** Version-specific provider release verification is intentionally unavailable.
  * These are explicit status rows, not guesses based on a provider name/version. */
 export function harnessReleaseCapabilityStatus(provider,providerVersion){
-  check(["opencode","pi","python"].includes(provider)&&typeof providerVersion==="string"&&/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(providerVersion)&&providerVersion.split(".").every(v=>Number(v)<=0xffffffff),"provider-version");
+  check(["opencode","pi"].includes(provider)&&typeof providerVersion==="string"&&/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(providerVersion)&&providerVersion.split(".").every(v=>Number(v)<=0xffffffff),"provider-version");
   return Object.freeze({provider,providerVersion,providerInteropVerified:false,releaseEligible:false,
     capabilities:Object.freeze(Object.fromEntries(HARNESS_CAPABILITIES.map(name=>[name,Object.freeze({status:"unverified",reason:"no-version-pinned-provider-conformance"})])))});
 }
 
-/** Actual reference trace bytes have a fixed cross-language vector. This proves
+/** Actual reference trace bytes have a fixed generic protocol vector. This proves
  * only vector identity; a signed builder is attesting execution, not proving it.
  * It must never be used as evidence of a real provider or native transport. */
 export function inspectHarnessReferenceReleaseTrace(trace){

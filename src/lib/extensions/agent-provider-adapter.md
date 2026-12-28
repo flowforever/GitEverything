@@ -29,6 +29,6 @@ Harness or imply provider/version/account verification.
 No new commands, native APIs, reviewed permissions, model discovery,
 or background tasks are introduced. Choosing a provider is UI state only;
 the existing Core user action and authentication boundary remain responsible
-for any actual run. External OpenCode/Pi/Python adapters still require their
+for any actual run. External OpenCode/Pi adapters still require their
 separately verified transport, identity, capability approval, and applicable
 OS confinement.

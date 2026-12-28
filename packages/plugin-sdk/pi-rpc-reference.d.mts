@@ -2,7 +2,7 @@ import type {Buffer} from "node:buffer";
 export const PI_RPC_REFERENCE_VERSION:"1.12.0";
 export const PI_RPC_REFERENCE_COMMIT:"145f6b3a1f9239e82e587ad60a17290227ae1b55";
 export const PI_RPC_REFERENCE_SCOPE:"synthetic-pi-rpc-fixture-v1";
-export type PiRpcReferenceCapability="subscribeEvents"|"sendMessage"|"cancelRun";
+export type PiRpcReferenceCapability="startSession"|"subscribeEvents"|"sendMessage"|"cancelRun";
 export interface PiRpcReferenceBinding {
   ref:{adapterId:string;connectionId:string;accountId:string;repoId:string;worktreeId:string;generation:string;sessionId:string};
   transportId:string;
@@ -15,5 +15,6 @@ export function createPiRpcReference(config:{scope:typeof PI_RPC_REFERENCE_SCOPE
   readonly capabilities:Readonly<Record<string,"synthetic-reference-only"|"unsupported">>;
   start():void;prompt(message:string):void;cancel():void;accept(record:Record<string,unknown>):void;
   takeCommands():Buffer[];takeFrames():Record<string,unknown>[];
+  takeRecoveredDrafts():{binding:PiRpcReferenceBinding;steering:string[];followUp:string[];status:"unverified-unsent"}|null;
   state():string;disconnect():void;
 };

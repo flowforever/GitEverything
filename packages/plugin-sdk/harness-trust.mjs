@@ -26,7 +26,7 @@ function parse(role,raw){
   const x=JSON.parse(raw);
   check(x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===fields[role].length&&fields[role].every(k=>Object.hasOwn(x,k)),"body-fields");
   check(ascii(x.signer)&&whole(x.catalogEpoch)&&x.catalogEpoch>0&&ascii(x.appRelease)&&whole(x.notBeforeUnix)&&whole(x.notAfterUnix)&&x.notAfterUnix>x.notBeforeUnix&&x.notAfterUnix-x.notBeforeUnix<=366*86400,"body-policy");
-  if(role==="profile")check(x.schemaVersion===2&&ascii(x.profileId)&&["opencode","pi","python"].includes(x.provider)&&version(x.providerVersion)&&["linux","windows","macos"].includes(x.os)&&["x86_64","aarch64"].includes(x.arch)&&x.protocol===1&&x.transport==="local-companion"&&canonCaps(x.capabilities)&&digest(x.executableSha256),"profile-policy");
+  if(role==="profile")check(x.schemaVersion===2&&ascii(x.profileId)&&["opencode","pi"].includes(x.provider)&&version(x.providerVersion)&&["linux","windows","macos"].includes(x.os)&&["x86_64","aarch64"].includes(x.arch)&&x.protocol===1&&x.transport==="local-companion"&&canonCaps(x.capabilities)&&digest(x.executableSha256),"profile-policy");
   else check(x.schemaVersion===1&&ascii(x.packageId)&&ascii(x.publisher)&&version(x.packageVersion)&&ascii(x.contributionId)&&digest(x.packageDigest)&&digest(x.profileSha256)&&digest(x.descriptorProjectionSha256),"binding-policy");
   return x;
 }

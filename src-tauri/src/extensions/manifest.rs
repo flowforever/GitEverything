@@ -263,7 +263,14 @@ const CAPABILITIES: &[&str] = &[
     "native.adapter", "background.events", "notification", "storage.own",
 ];
 
-pub fn parse(input: &str) -> Result<Manifest> {
+pub fn parse(input: &str) -> Result<Manifest> { parse_inner(input,false) }
+// Existing immutable snapshots may load the exact retired inert descriptor
+// ONLY for listing, collision detection and exact uninstall. No new preview.
+pub(super) fn parse_stored(input:&str)->Result<Manifest>{parse_inner(input,true)}
+pub(super) fn retired_descriptor(m:&Manifest)->bool{
+    m.is_harness_descriptor()&&m.contributes.agent_adapters.as_deref().is_some_and(|a|a.len()==1&&a[0].provider=="python")
+}
+fn parse_inner(input: &str, stored:bool) -> Result<Manifest> {
     if input.len() > MAX_MANIFEST { return Err(invalid("Manifest exceeds 128 KiB.")); }
     // serde's struct deserializer rejects duplicated known keys and unknown
     // fields; do not deserialize through Value, which silently overwrites keys.
@@ -303,7 +310,7 @@ pub fn parse(input: &str) -> Result<Manifest> {
             return Err(invalid("Declare exactly one Harness adapter."));
         };
         let mut capabilities=HashSet::new();
-        if !segment(&adapter.id)||!matches!(adapter.provider.as_str(),"opencode"|"pi"|"python")
+        if !segment(&adapter.id)||!(matches!(adapter.provider.as_str(),"opencode"|"pi")||(stored&&adapter.provider=="python"))
             ||version(&adapter.provider_version).is_err()||adapter.protocol_version!=1
             ||adapter.transport!="local-companion"||adapter.declared_profile_sha256.len()!=64
             ||!adapter.declared_profile_sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
@@ -373,10 +380,15 @@ pub(super) mod tests {
         let parsed=parse(&m.to_string()).unwrap();
         assert!(parsed.is_harness_descriptor());
         assert_eq!(parsed.contributes.agent_adapters.unwrap()[0].provider,"opencode");
-        for provider in ["pi","python"] {
+        for provider in ["pi"] {
             let mut p=m.clone();p["contributes"]["agentAdapters"][0]["provider"]=json!(provider);
             assert!(parse(&p.to_string()).is_ok());
         }
+        let mut retired=m.clone();retired["contributes"]["agentAdapters"][0]["provider"]=json!("python");
+        assert!(parse(&retired.to_string()).is_err());
+        assert!(retired_descriptor(&parse_stored(&retired.to_string()).unwrap()));
+        let mut unsafe_retired=retired.clone();unsafe_retired["contributes"]["agentAdapters"][0]["endpoint"]=json!("local");
+        assert!(parse_stored(&unsafe_retired.to_string()).is_err());
         let mut bad=m.clone();bad["schemaVersion"]=json!(1);assert!(parse(&bad.to_string()).is_err());
         let mut bad=m.clone();bad["contributes"]["agentAdapters"]=Value::Null;assert!(parse(&bad.to_string()).is_err());
         let mut bad=m.clone();bad["contributes"]["agentAdapters"]=json!([]);assert!(parse(&bad.to_string()).is_err());

@@ -237,16 +237,9 @@ export async function readBuiltinHookSnapshot(
   await verify();
   return normalizeBuiltinHookSnapshot(grant, raw, confirmedPaths);
 }
-type KnownHarness =
-  | "codex"
-  | "claude"
-  | "opencode"
-  | "pi"
-  | "python"
-  | "custom";
+type KnownHarness = "codex" | "claude" | "opencode" | "pi" | "custom";
 /** Discoverability is honest: existing built-ins can only read hook metadata
- * through this preview; a reference Python JSONL fixture does not certify an
- * external installed Python harness or any specific OpenCode/Pi version. */
+ * through this preview; neither OpenCode nor Pi is certified by offline fixtures. */
 export function previewHarnessAvailability(kind: KnownHarness) {
   if (kind === "codex" || kind === "claude")
     return {
@@ -254,6 +247,8 @@ export function previewHarnessAvailability(kind: KnownHarness) {
       status: "read-only-hook-metadata" as const,
       descriptor: hookAdapterDescriptor(kind),
     };
+  if (kind !== "opencode" && kind !== "pi" && kind !== "custom")
+    throw new HarnessProtocolError("unsupported-harness-provider");
   return {
     kind,
     status: "not-integrated-or-version-verified" as const,

@@ -82,7 +82,17 @@ a text-end or final-message proof are not covered by this reference and will
 be denied, not misrepresented as a successful cancellation.
 
 Explicit cancellation first sends `clear_queue` and requires both returned
-queues empty (foreign queued work is denied). Only then issue `abort`;
+queues empty (foreign queued work is denied). The pinned Pi v1.12.0
+`rpc-commands.md` explicitly requires clear-before-abort for interactive Esc,
+since abort may otherwise continue queued messages. The RPC handler returns
+`session.clearQueue()` and awaits `session.abort()`. Any bounded nonempty
+correlated response has already removed text; the reference quarantines it
+exactly once via `takeRecoveredDrafts()` with the unchanged synthetic
+binding and `unverified-unsent` status. It disconnects, does not issue abort
+under uncertain queue authority, does not emit drafts in Core frames, and
+never auto-replays. A production interactive adapter must first implement
+host-owned approved queue identities and recovery UI before claiming that
+capability. Only an empty correlated queue permits `abort`;
 the response confirms handling but is insufficient for terminal status.
 The low-level `agent_end` is also insufficient. Require the full
 `agent_settled` evidence with the matching aborted/final-message outcome,
@@ -90,7 +100,7 @@ the correlated prompt and abort responses, and a fresh correlated idle
 `get_state` for the same synthetic session. Only then emit normalized
 terminal completed/failed/cancelled. Late, foreign, duplicate, malformed or
 unreconciled events disconnect the reference. Actual provider error, queueing,
-partial streams, recovery, session switch and process isolation require
+partial streams, authorized recovery/queue submission, session switch and process isolation require
 independent version-specific protocol conformance.
 
 The fixture's actual local command/stream tests cover both confirmation and
@@ -100,3 +110,54 @@ our deterministic translation against a synthetic implementation shaped
 from documented protocol, **not actual Pi version/provider behavior**.
 The trust profile, native consent, signed release pipeline, and existing
 Codex/Claude/OpenCode behavior remain unchanged.
+
+## Shared Core v1 conformance
+
+The normal reference retains its previous subscribe/send/cancel declaration.
+The dedicated test-only conformance mode adds a synthetic startSession
+declaration only for the fixed newly spawned fixture process. It verifies its
+exact session via get_state before producing the hello. That declaration is not
+permission to launch a real Pi process and does not certify existing-session
+discovery/read/reconnect. Core still owns independent host grant and
+registration. See HARNESS-ADAPTER-CONFORMANCE.md.
+
+## Exact Pi Agent tool lifecycle (same Core adapter)
+
+Additional official source checked at the pinned **v1.12.0** release commit
+[145f6b3a](https://github.com/earendil-works/pi/commit/145f6b3a1f9239e82e587ad60a17290227ae1b55):
+
+- [RPC commands and session state](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/src/modes/rpc/rpc-types.ts)
+- [Actual RPC dispatch](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/src/modes/rpc/rpc-mode.ts)
+- [JSON event stream and tool event fields](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/coding-agent/docs/json.md)
+- [Agent loop with tool execution/result and subsequent turn](https://github.com/earendil-works/pi/blob/145f6b3a1f9239e82e587ad60a17290227ae1b55/packages/agent/src/agent-loop.ts)
+
+The same adapter now handles bounded multi-turn (at most eight) runs: exact
+assistant content-block and tool call declaration, argument delta reconciliation,
+tool start/progress/end and exact tool-result message/turn reconciliation,
+then the next assistant text response and authoritative agent settlement.
+The existing Core SDK encoder emits only the established tool.start,
+tool.progress and tool.end frames, with exact tool ID/category; a tool
+failure emits a fixed sanitized code and does not imply run failure.
+Raw argument, result and provider details are not forwarded to Core. No tool
+is executed by the adapter; no editActivity, host command, filesystem, usage
+or capability escalation is inferred.
+
+For the opt-in fresh host-launched synthetic fixture, get_state must confirm
+exact session, zero message count, absent session file and idle empty queue
+before registration. Terminal get_state must confirm same session, exact
+message count, absent session file and idle empty queue before settlement.
+An actual trusted host must independently validate an installed Pi process,
+executable and canonical checkout/cwd; RPC get_state does not contain a
+checkout authority. This test fixture proves only fixed local subprocess.
+Missing actual Pi executable/provider, real permissions, true native launch,
+arbitrary tool execution, user accounts, partial/truncated tool calls,
+thinking blocks, deferred responses, queued work, retries and reconnect
+remain unavailable. Cancellation is demonstrated in the subsequent streaming
+assistant turn after a settled tool result, not all possible provider/tool
+interrupt races.
+
+The same pinned handler wraps `switch_session` in outer success even when
+`data.cancelled` is true. This exclusive reference never sends a switch
+command: unsolicited successful responses with either cancelled outcome
+disconnect without changing the bound session or issuing a new command.
+This is a denied capability, not verified production switch support.

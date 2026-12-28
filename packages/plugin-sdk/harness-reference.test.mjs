@@ -85,3 +85,17 @@ test("immutable offline exact comparison, no review capability, no mutable branc
     assert.throws(()=>referenceReviewContext({...binding,comparison:{baseOid:"a".repeat(40),headOid:bad}}),/invalid-comparison/);
   assert.throws(()=>referenceReviewContext({...binding,comparison:{baseOid:"a".repeat(40),headOid:"b".repeat(40),path:"/private"}}),/unknown/);
 });
+test("existing Core tool lifecycle permits only exact scoped ID/category, no payload or replay authority",()=>{
+ const a=active(),tool={toolId:"tool-A",category:"read"};
+ assert.throws(()=>a.event(binding,obs("tool.progress",tool)),/tool-scope-or-order/);
+ assert.throws(()=>a.event(binding,obs("tool.start",{...tool,args:{path:"private"}})));
+ assert.equal(a.event(binding,obs("tool.start",tool)).seq,2);
+ for(const bad of [obs("tool.start",tool),obs("tool.progress",{...tool,category:"foreign"}),obs("tool.end",{...tool,toolId:"foreign"}),obs("tool.end",{...tool,result:"private"})])assert.throws(()=>a.event(binding,bad));
+ assert.equal(a.event(binding,obs("tool.progress",tool)).seq,3);
+ assert.equal(a.event(binding,obs("tool.end",tool)).seq,4);
+ assert.throws(()=>a.event(binding,obs("tool.start",tool)),/tool-scope-or-order/);
+ assert.throws(()=>a.event(binding,obs("tool.end",tool)),/tool-scope-or-order/);
+ assert.equal(a.state(),"working");assert.equal(a.capabilitySupport.editActivity.status,"unsupported");
+ assert.equal(a.event(binding,obs("run.ended",{state:"completed"})).seq,5);
+ assert.throws(()=>a.event(binding,obs("tool.start",{toolId:"new",category:"read"})),/run-not-active/);
+});

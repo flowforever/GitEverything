@@ -24,7 +24,7 @@ type Result<T> = std::result::Result<T, RunError>;
 pub(crate) struct RunHandle { registry: Uuid, sequence: u64, nonce: Uuid }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Provider { Codex, Claude, OpenCode, Pi, Python }
+pub(crate) enum Provider { Codex, Claude, OpenCode, Pi }
 
 /// Immutable trusted Core labels, NOT stable OS-file identity proof.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,7 +261,7 @@ mod tests {
         let registry=RunRegistry::new();
         let scope=VerifiedContext::verified("repo".into(),Some("checkout".into()),None,
             "a".repeat(40),"b".repeat(40),1).unwrap();
-        for provider in [Provider::OpenCode,Provider::Pi,Provider::Python]{
+        for provider in [Provider::OpenCode,Provider::Pi]{
             let binding=RunBinding::verified(InstanceId::mint(),ContextId::mint(),scope.clone(),
                 provider,"connection".into(),"session".into(),"run".into()).unwrap();
             assert!(registry.register(binding.clone(),BOTH,LIVE,true).is_err());

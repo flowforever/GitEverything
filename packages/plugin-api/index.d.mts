@@ -20,7 +20,7 @@ export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: Exten
 export type DeclaredHarnessCapability = "discoverExternalSessions" | "startSession" | "openExistingSession" | "readExistingSession" | "reconnectSession" | "subscribeEvents" | "editActivity" | "sendMessage" | "steerActiveRun" | "queueFollowUp" | "cancelRun" | "review" | "skills" | "usage" | "subAgentUsage";
 /** A declaration only, never an available capability, pairing or grant. */
 export interface AgentAdapterDescriptor {
-  id: string; provider: "opencode" | "pi" | "python"; providerVersion: string;
+  id: string; provider: "opencode" | "pi"; providerVersion: string;
   protocolVersion: 1; transport: "local-companion"; declaredProfileSha256: string;
   capabilities: DeclaredHarnessCapability[];
 }

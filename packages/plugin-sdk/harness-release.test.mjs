@@ -8,9 +8,8 @@ import {harnessReleaseCapabilityStatus,inspectHarnessReferenceReleaseTrace,prepa
 
 const sha=b=>createHash("sha256").update(b).digest("hex");
 const fixture=JSON.parse(readFileSync(new URL("../../src-tauri/src/extensions/broker/harness_selection/external-trust-test-vectors.json",import.meta.url),"utf8"));
-const script=fileURLToPath(new URL("./harness-reference.py",import.meta.url));
-const python=process.platform==="win32"?"python":"python3";
-const trace=execFileSync(python,[script,"--emit-fixture"],{timeout:5000,maxBuffer:4*1024*1024});
+const script=fileURLToPath(new URL("./harness-reference-fixture.mjs",import.meta.url));
+const trace=execFileSync(process.execPath,[script,"--emit-fixture"],{timeout:5000,maxBuffer:4*1024*1024});
 const pin=(publicKey,bodySha256,signer,epoch)=>({publicKey,bodySha256,signer,epoch,minimumEpoch:epoch,revoked:false});
 function material(provider="opencode"){
   const v=fixture.vectors.find(x=>x.provider===provider);
@@ -24,28 +23,28 @@ function material(provider="opencode"){
   const prepared=prepareHarnessReleaseBuild(inputs);
   return {inputs,prepared,privateKey,signed:{...inputs,body:prepared.body,signature:sign(null,prepared.signingMessage,privateKey).toString("hex")}};
 }
-test("actual isolated Python reference emits and verifies exact negotiated trace, all unsupported operations remain unavailable",()=>{
+test("actual fixed generic reference process emits and verifies exact negotiated trace, all unsupported operations remain unavailable",()=>{
   const proof=inspectHarnessReferenceReleaseTrace(trace);
-  assert.equal(execFileSync(python,[script,"--verify-fixture"],{input:trace,timeout:5000,maxBuffer:1024}).toString().trim(),"synthetic-fixture-verified");
+  assert.equal(execFileSync(process.execPath,[script,"--verify-fixture"],{input:trace,timeout:5000,maxBuffer:1024}).toString().trim(),"synthetic-fixture-verified");
   assert.equal(proof.frameCount,8);
   assert.deepEqual(proof.observedWireCapabilities,["subscribe_events","send_message","cancel_run"]);
   for(const cap of ["startSession","review","skills","usage","subAgentUsage","reconnectSession","steerActiveRun"])assert.ok(proof.unsupportedInReleaseProtocol.includes(cap));
   assert.equal(proof.providerInteropVerified,false);assert.equal(proof.nativeTransportVerified,false);
   for(const altered of [trace.subarray(0,-1),Buffer.from(trace.toString().replace('"state":"cancelled"','"state":"completed"')),Buffer.from(trace.toString().replace('"seq":2','"seq":1')),Buffer.from(trace.toString().replace('"sendMessage","cancelRun"','"usage","cancelRun"'))])assert.throws(()=>inspectHarnessReferenceReleaseTrace(altered),/reference-vector-mismatch/);
 });
-test("all three provider names preserve exact version but never imply actual provider support",()=>{
-  for(const provider of ["opencode","pi","python"]){
+test("both supported descriptor provider names preserve exact version but never imply actual provider support",()=>{
+  for(const provider of ["opencode","pi"]){
     const r=harnessReleaseCapabilityStatus(provider,"1.2.3");
     assert.equal(r.provider,provider);assert.equal(r.providerVersion,"1.2.3");
     assert.equal(r.providerInteropVerified,false);assert.equal(r.releaseEligible,false);
     assert.equal(Object.keys(r.capabilities).length,15);
     for(const c of Object.values(r.capabilities))assert.equal(c.status,"unverified");
   }
-  for(const p of ["codex","claude","unknown"])assert.throws(()=>harnessReleaseCapabilityStatus(p,"1.2.3"));
+  for(const p of ["codex","claude","python","unknown"])assert.throws(()=>harnessReleaseCapabilityStatus(p,"1.2.3"));
   for(const v of ["latest","1.2","01.2.3","99999999999.2.3"])assert.throws(()=>harnessReleaseCapabilityStatus("pi",v));
 });
 test("real Ed25519 third role signed dossier binds dual artifact, exact executable/source/recipe and synthetic proof across provider families",()=>{
-  for(const provider of ["opencode","pi","python"]){
+  for(const provider of ["opencode","pi"]){
     const {signed,prepared}=material(provider);const p=inspectHarnessReleaseBuild(signed),body=JSON.parse(signed.body);
     assert.equal(body.provider,provider);assert.equal(body.executableSha256,sha(signed.executable));assert.equal(body.packageBindingSha256,sha(signed.pair.bindingBody));assert.deepEqual(body.requestedWireCapabilities,["subscribe_events","cancel_run"]);assert.equal(body.scope,"synthetic-reference-only");assert.equal(body.sourceCommit,"a".repeat(40));assert.equal(body.buildRecipeSha256,sha(signed.buildRecipe));
     assert.equal(p.metadataConsistent,true);assert.equal(p.buildSignatureConsistent,true);assert.equal(p.buildBodySha256,prepared.bodySha256);

@@ -27,7 +27,7 @@ export type {
 
 export interface AgentAdapterDescriptor {
   id: string;
-  provider: "opencode" | "pi" | "python";
+  provider: "opencode" | "pi";
   providerVersion: string;
   protocolVersion: 1;
   transport: "local-companion";
@@ -43,6 +43,8 @@ export interface ExtensionSummary {
   runtimeKind: "declarative";
   manifestSchemaVersion?: 1 | 2;
   descriptorConflict?: boolean;
+  /** Native stored legacy row only, never a new preview or live adapter. */
+  descriptorRetired?: true;
   enabled: boolean;
   builtIn: boolean;
   source: "local-directory" | "github-directory" | "github-asset" | "npm";
@@ -105,9 +107,10 @@ const stableVersion = (v: unknown): v is string =>
   v.split(".").every((x) => Number(x) <= 0xffffffff);
 
 /** Decode only an inert descriptor, never a live capability or transport. */
-export function agentAdapterDescriptor(
-  plugin: ExtensionSummary,
-): AgentAdapterDescriptor | null {
+type StoredAdapter = Omit<AgentAdapterDescriptor, "provider"> & {
+  provider: AgentAdapterDescriptor["provider"] | "python";
+};
+function decodeStoredAdapter(plugin: ExtensionSummary): StoredAdapter | null {
   const identity = typeof plugin.id === "string" ? plugin.id.split(".") : [];
   if (
     identity.length !== 2 ||
@@ -194,15 +197,35 @@ export function agentAdapterDescriptor(
   };
 }
 
+/** Active descriptor decoder expressly excludes retired or unmarked Python. */
+export function agentAdapterDescriptor(
+  plugin: ExtensionSummary,
+): AgentAdapterDescriptor | null {
+  if (plugin.descriptorRetired !== undefined) return null;
+  const candidate = decodeStoredAdapter(plugin);
+  if (!candidate || candidate.provider === "python") return null;
+  return { ...candidate, provider: candidate.provider };
+}
+/** Inert exact legacy row recognition for display/removal only. */
+export function retiredHarnessDescriptor(plugin: ExtensionSummary): boolean {
+  return (
+    plugin.descriptorRetired === true &&
+    decodeStoredAdapter(plugin)?.provider === "python"
+  );
+}
+
 export function extensionKind(plugin: ExtensionSummary) {
   if (!plugin?.contributes) return null;
   if (plugin.manifestSchemaVersion === 2)
-    return agentAdapterDescriptor(plugin) ? "harness-descriptor" : null;
+    return agentAdapterDescriptor(plugin) || retiredHarnessDescriptor(plugin)
+      ? "harness-descriptor"
+      : null;
   if (
     (plugin.manifestSchemaVersion === 1 ||
       plugin.manifestSchemaVersion === undefined) &&
     !Object.hasOwn(plugin.contributes, "agentAdapters") &&
-    plugin.descriptorConflict === undefined
+    plugin.descriptorConflict === undefined &&
+    plugin.descriptorRetired === undefined
   )
     return "declarative";
   return null;
@@ -287,6 +310,7 @@ export function validSourcePreview(preview: ExtensionSourcePreview): boolean {
     preview.summary.enabled === false &&
     preview.summary.builtIn === false &&
     preview.summary.runtimeKind === "declarative" &&
+    preview.summary.descriptorRetired === undefined &&
     Array.isArray(preview.summary.permissions) &&
     !!preview.summary.contributes &&
     validExtensionSource(preview.summary)

@@ -156,14 +156,14 @@ fn verify_directory(path:&Path, directory:&File)->Result<()> {
     Ok(())
 }
 
-fn names(root:&Path,directory:&File)->Result<BTreeSet<String>> {
+fn names_allowed(root:&Path,directory:&File,allowed:&[&str])->Result<BTreeSet<String>> {
     verify_directory(root,directory)?;
     let mut result=BTreeSet::new();
     let entries=fs::read_dir(root).map_err(|_|invalid("Cannot list package directory."))?;
     for entry in entries {
         let entry=entry.map_err(|_|invalid("Cannot inspect package entry."))?;
         let name=entry.file_name().into_string().map_err(|_|invalid("Invalid file name."))?;
-        if !ALLOWED.contains(&name.as_str()) || !result.insert(name) {
+        if !allowed.contains(&name.as_str()) || !result.insert(name) {
             return Err(invalid("Preview packages may contain only manifest.json, README.md and LICENSE or LICENSE.txt."));
         }
         let meta=fs::symlink_metadata(entry.path()).map_err(|_|invalid("Cannot inspect package entry."))?;
@@ -176,8 +176,10 @@ fn names(root:&Path,directory:&File)->Result<BTreeSet<String>> {
     Ok(result)
 }
 
-fn read_text(root:&Path,directory:&File,name:&str,limit:usize)->Result<String> {
-    if !ALLOWED.contains(&name) { return Err(invalid("Unexpected package file.")); }
+fn names(root:&Path,directory:&File)->Result<BTreeSet<String>> {names_allowed(root,directory,ALLOWED)}
+
+fn read_bytes(root:&Path,directory:&File,name:&str,limit:usize,allowed:&[&str])->Result<Vec<u8>> {
+    if !allowed.contains(&name) { return Err(invalid("Unexpected package file.")); }
     verify_directory(root,directory)?;
     let path=root.join(name);
     let before=fs::symlink_metadata(&path).map_err(|_|invalid("Package file unavailable."))?;
@@ -226,7 +228,27 @@ fn read_text(root:&Path,directory:&File,name:&str,limit:usize)->Result<String> {
         return Err(invalid("Package file replaced while reading."));
     }
     verify_directory(root,directory)?;
-    String::from_utf8(data).map_err(|_|invalid("Package files must be UTF-8 text."))
+    Ok(data)
+}
+fn read_text(root:&Path,directory:&File,name:&str,limit:usize)->Result<String>{
+    String::from_utf8(read_bytes(root,directory,name,limit,ALLOWED)?).map_err(|_|invalid("Package files must be UTF-8 text."))
+}
+// Only a closed synthetic Unix package can use the existing descriptor-
+// anchored binary reader. Windows ancestor/reparse proof for this executable
+// path remains a separate activation gate; no fallback or production export.
+#[cfg(all(test,unix))]
+pub(crate) fn executable_directory_fixture(input:&Path,manifest_limit:usize,component_limit:usize)->Result<(PathBuf,BTreeMap<String,Vec<u8>>)>{
+    const NAMES:&[&str]=&["manifest.json","component.wasm"];
+    let root=source_path(input)?;
+    let directory=opened_directory(&root)?;
+    let files=names_allowed(&root,&directory,NAMES)?;
+    if files.len()!=2{return Err(invalid("Missing executable package entry."));}
+    let mut out=BTreeMap::new();
+    for (name,limit) in [("manifest.json",manifest_limit),("component.wasm",component_limit)]{
+        out.insert(name.to_owned(),read_bytes(&root,&directory,name,limit,NAMES)?);
+    }
+    if names_allowed(&root,&directory,NAMES)?!=files{return Err(invalid("Executable package entries changed."));}
+    Ok((root,out))
 }
 
 fn hash(manifest:&str,docs:&BTreeMap<String,String>)->String {
@@ -282,8 +304,15 @@ impl Snapshot {
         snapshot.validate()?;
         Ok(snapshot)
     }
-    pub fn validate(&self)->Result<manifest::Manifest> {
-        let m=manifest::parse(&self.manifest_json)?;
+    pub fn validate(&self)->Result<manifest::Manifest> {self.validate_inner(false)}
+    pub(super) fn validate_stored(&self)->Result<manifest::Manifest>{self.validate_inner(true)}
+    #[cfg(test)]
+    pub(super) fn retired_fixture(raw:String)->Self{
+        let docs=BTreeMap::new();let digest=hash(&raw,&docs);
+        Self{manifest_json:raw,docs,digest}
+    }
+    fn validate_inner(&self,stored:bool)->Result<manifest::Manifest>{
+        let m=if stored{manifest::parse_stored(&self.manifest_json)?}else{manifest::parse(&self.manifest_json)?};
         if self.docs.len()>2 || (self.docs.contains_key("LICENSE")&&self.docs.contains_key("LICENSE.txt"))
             || self.docs.iter().any(|(k,v)| k=="manifest.json" || !ALLOWED.contains(&k.as_str()) ||
                 v.len()>MAX_DOC || v.contains('\0')) {

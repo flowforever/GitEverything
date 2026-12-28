@@ -262,7 +262,13 @@ impl SourceLock{
         Ok(sha256(&bytes))
     }
     pub(super) fn validate_snapshot(&self,snapshot:&package::Snapshot)->Result<()>{
-        let m=snapshot.validate()?;
+        self.validate_snapshot_inner(snapshot,false)
+    }
+    pub(super) fn validate_stored_snapshot(&self,snapshot:&package::Snapshot)->Result<()>{
+        self.validate_snapshot_inner(snapshot,true)
+    }
+    fn validate_snapshot_inner(&self,snapshot:&package::Snapshot,stored:bool)->Result<()>{
+        let m=if stored{snapshot.validate_stored()?}else{snapshot.validate()?};
         if self.schema_version!=1||self.signature_state!="unverified"||self.plugin_api_version!=API_VERSION
             ||self.plugin_id!=m.id||self.publisher!=m.publisher||self.plugin_version!=m.version
             ||self.package_digest!=snapshot.digest||!exact_hex(&self.package_digest,64){
@@ -300,6 +306,18 @@ impl SourceLock{
         if !valid{return Err(invalid("Invalid or inconsistent source lock provenance."));}
         Ok(())
     }
+}
+
+#[cfg(test)]
+pub(super) fn retired_source_fixture(snapshot:&package::Snapshot)->Result<SourceLock>{
+    let m=snapshot.validate_stored()?;
+    if !manifest::retired_descriptor(&m){return Err(invalid("Retired descriptor fixture required."));}
+    let commit="a".repeat(40);
+    let mut lock=SourceLock::new("github-directory",format!("https://github.com/example/fixture/tree/{commit}"),
+        "sha256-package",snapshot.digest.clone(),&m,snapshot.digest.clone());
+    lock.resolved_commit=Some(commit);
+    lock.validate_stored_snapshot(snapshot)?;
+    Ok(lock)
 }
 
 /// In-memory package candidate, never deserializable from a plugin/renderer.
@@ -466,3 +484,41 @@ pub(crate) async fn acquire(input:&str,network_approved:bool,app_version:&str)->
 
 #[cfg(test)]
 mod tests;
+
+// Reuse the strict v1 byte decoders, never its declarative Snapshot or
+// registry. Only first-party synthetic acquisition fixtures can enter here.
+#[cfg(test)]
+pub(crate) mod executable_fixture {
+    use super::*;
+    const NAMES: &[&str]=&["manifest.json","component.wasm"];
+    pub(crate) fn github_zip(raw:&[u8],expected:[u8;32])->Result<BTreeMap<String,Vec<u8>>>{
+        if digest::digest(&digest::SHA256,raw).as_ref()!=expected.as_slice(){return Err(invalid("Executable asset digest mismatch."));}
+        selected(archive::read_zip(raw)?,"",false)
+    }
+    pub(crate) fn npm_tgz(raw:&[u8],expected:[u8;64],name:&str,version:&str)->Result<BTreeMap<String,Vec<u8>>>{
+        if !npm_name(name)||!stable_version(version)||digest::digest(&digest::SHA512,raw).as_ref()!=expected.as_slice(){
+            return Err(invalid("Executable npm integrity mismatch."));
+        }
+        let entries=archive::read_tgz(raw)?;
+        let pkg=entries.iter().find(|e|e.name=="package/package.json"&&!e.directory)
+            .filter(|e|e.data.len()<=MAX_DOC).ok_or_else(||invalid("Missing executable npm metadata."))?;
+        let value=metadata_bytes(&pkg.data)?;
+        // This closed fixture accepts only exact inert npm identity metadata.
+        // Do not run lifecycle scripts, resolve dependencies or use npm CLI.
+        if value.as_object().is_none_or(|m|m.len()!=2)||field(&value,"name")?!=name||field(&value,"version")?!=version{return Err(invalid("Executable npm identity mismatch."));}
+        selected(entries,"package/",true)
+    }
+    fn selected(entries:Vec<archive::Entry>,prefix:&str,npm:bool)->Result<BTreeMap<String,Vec<u8>>>{
+        let mut out=BTreeMap::new();
+        for e in entries{
+            if npm&&e.directory&&e.name=="package"{continue;}
+            if npm&&!e.directory&&e.name=="package/package.json"{continue;}
+            let name=e.name.strip_prefix(prefix).ok_or_else(||invalid("Foreign executable package path."))?;
+            if e.directory||!NAMES.contains(&name)||out.insert(name.to_owned(),e.data).is_some(){return Err(invalid("Unsafe executable package entry."));}
+        }
+        if out.len()!=2{return Err(invalid("Missing executable package entry."));}
+        Ok(out)
+    }
+    pub(crate) fn zip(entries:&[(&str,&[u8],u32,bool)])->Vec<u8>{tests::zip(entries)}
+    pub(crate) fn tgz(entries:&[(&str,&[u8],u8,u32)])->Vec<u8>{tests::tgz(entries)}
+}

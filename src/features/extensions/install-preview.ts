@@ -23,6 +23,7 @@ export function installPreviewDisposition(
     !Array.isArray(state.plugins) ||
     !preview.id ||
     preview.enabled !== false ||
+    preview.descriptorRetired !== undefined ||
     preview.builtIn !== false ||
     preview.runtimeKind !== "declarative" ||
     !validExtensionSource(preview)
@@ -54,6 +55,7 @@ export function installPreviewDisposition(
   const installed = matches[0];
   const sameSnapshot =
     installed.builtIn === false &&
+    installed.descriptorRetired === undefined &&
     installed.runtimeKind === "declarative" &&
     extensionKind(installed) === kind &&
     validExtensionSource(installed) &&

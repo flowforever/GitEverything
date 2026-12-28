@@ -7,11 +7,25 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {createPiRpcReference,createPiRpcReferenceDecoder,PI_RPC_REFERENCE_SCOPE,PI_RPC_REFERENCE_VERSION,PI_RPC_REFERENCE_COMMIT} from "./pi-rpc-reference.mjs";
-const allowed=["cancel","complete","error","foreign-session","queued","retry","late","bad-abort","foreign-queue"];
+const allowed=["cancel","complete","error","foreign-session","queued","retry","late","bad-abort","foreign-queue","switch-cancelled","switch-completed","tool-complete","tool-error","tool-run-failure","tool-cancel","tool-foreign","tool-order","tool-args","tool-result","tool-late","dirty-session"];
 export function fixtureBinding(){return {ref:{adapterId:"fixture.pi",connectionId:"synthetic-connection",accountId:"synthetic-account",repoId:"synthetic-repo",worktreeId:"synthetic-worktree",generation:"synthetic-generation",sessionId:"synthetic-pi-session"},transportId:"synthetic-transport",runId:"synthetic-run"};}
 export async function runPiRpcReferenceFixture(scenario){
+  return runFixedFixture(scenario,false);
+}
+/** The same fixed private newly spawned fixture; explicit registration
+ * declaration is not provider discovery, session resume or a grant. */
+export async function runPiRpcReferenceConformanceFixture(scenario){
+  return runFixedFixture(scenario,true);
+}
+// Recovery inspection is restricted to the exact checked-in synthetic
+// scenario; the normal driver still rejects foreign queued work.
+export async function runPiRpcRecoveryFixture(){
+  return runFixedFixture("foreign-queue",false,true);
+}
+async function runFixedFixture(scenario,registerFreshFixture,inspectRecovery=false){
+
   if(!allowed.includes(scenario))throw Error("synthetic-fixture-scenario");
-  const adapter=createPiRpcReference({scope:PI_RPC_REFERENCE_SCOPE,version:PI_RPC_REFERENCE_VERSION,sourceCommit:PI_RPC_REFERENCE_COMMIT,binding:fixtureBinding(),requestedCapabilities:["subscribeEvents","sendMessage","cancelRun"]});
+  const adapter=createPiRpcReference({scope:PI_RPC_REFERENCE_SCOPE,version:PI_RPC_REFERENCE_VERSION,sourceCommit:PI_RPC_REFERENCE_COMMIT,binding:fixtureBinding(),requestedCapabilities:[...(registerFreshFixture?["startSession"]:[]),"subscribeEvents","sendMessage","cancelRun"]});
   const cwd=mkdtempSync(join(tmpdir(),"ge-pi-rpc-reference-"));
   try{
     return await new Promise((resolve,reject)=>{
@@ -30,7 +44,7 @@ export async function runPiRpcReferenceFixture(scenario){
         adapter.accept(record);
         const frames=adapter.takeFrames();outputs.push(...frames);
         if(adapter.state()==="ready"&&!started){started=true;adapter.prompt("Synthetic reference prompt");}
-        if(["cancel","bad-abort","foreign-queue"].includes(scenario)&&!cancelled&&frames.some(f=>f.kind==="message.delta")){cancelled=true;adapter.cancel();}
+        if(["cancel","bad-abort","foreign-queue","tool-cancel"].includes(scenario)&&!cancelled&&frames.some(f=>f.kind==="message.delta")){cancelled=true;adapter.cancel();}
         write();
         if(["completed","failed","cancelled"].includes(adapter.state())&&!stdinClosed){stdinClosed=true;child.stdin.end();}
       });
@@ -40,7 +54,12 @@ export async function runPiRpcReferenceFixture(scenario){
       child.stdin.on("error",fail);child.stdout.on("error",fail);child.on("error",fail);
       child.on("close",(code,signal)=>{
         clearTimeout(timer);
-        if(failure)return reject(failure);
+        if(failure){
+          if(inspectRecovery&&failure.message==="pi-rpc-reference:foreign-queued-work"&&adapter.state()==="disconnected"){
+            return resolve({state:adapter.state(),commands,frames:outputs,recovery:adapter.takeRecoveredDrafts(),secondRecovery:adapter.takeRecoveredDrafts(),childClosed:true});
+          }
+          return reject(failure);
+        }
         if(code!==0||signal||!ended||!stdinClosed||stderrBytes!==0||!["completed","failed","cancelled"].includes(adapter.state()))return reject(Error("synthetic-fixture-incomplete"));
         resolve({scope:PI_RPC_REFERENCE_SCOPE,piProtocolVersion:PI_RPC_REFERENCE_VERSION,piProtocolCommit:PI_RPC_REFERENCE_COMMIT,syntheticSubprocess:true,providerInteropVerified:false,nativeAuthority:false,releaseEligible:false,childExit:code,commands,frames:outputs,terminal:adapter.state(),capabilities:adapter.capabilities});
       });

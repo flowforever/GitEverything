@@ -65,8 +65,7 @@
         "provider": {
           "enum": [
             "opencode",
-            "pi",
-            "python"
+            "pi"
           ]
         },
         "providerVersion": {

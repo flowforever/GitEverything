@@ -2,7 +2,7 @@
 
 This module is a reusable **projection**, not discovery of a real installed
 provider. `passiveProviderAvailability` returns zero usable capabilities for
-OpenCode, Pi and Python. The named signal list is a synthetic fixture contract,
+OpenCode and Pi. The named signal list is a synthetic fixture contract,
 not a detected version or raw upstream wire decoder. No transport, provider
 command, URL request, process launch, credential, native invocation, plugin
 activation, user UI or permission grant is added.
@@ -38,9 +38,6 @@ provider supplied exact raw correlation.
   terminal outcome for that exact run. Unknown outcome is not fabricated.
   The fixture's prompt response, agent-end and generic statements cannot
   establish terminal state. No Pi executable is run.
-- Python: the existing version-1 Harness contract supplies exact typed run
-  start/end and message observations. The synthetic reference is not Python
-  arbitrary execution or a promise that unknown harnesses can provide these.
 
 A provider-specific transport should implement raw schema validation,
 version/account/session identity, discovery and explicit attachment, event
