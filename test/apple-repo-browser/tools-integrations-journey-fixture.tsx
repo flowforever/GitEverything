@@ -36,6 +36,7 @@ async function mount() {
   const baseTransport = getTransport();
   const root = document.documentElement;
   const query = new URLSearchParams(location.search);
+  const paletteFocusDemo = query.has("palette-focus-demo");
   const settings = {
     ...baseSettings,
     theme:
@@ -172,6 +173,14 @@ async function mount() {
             return Object.entries(s.data);
           case "plugin:store|set":
             s.data[key] = structuredClone(args.value);
+            if (
+              paletteFocusDemo &&
+              s.name === "settings.json" &&
+              key === "settings"
+            )
+              entry("fixture_hotkey_settings_write", {
+                value: structuredClone(args.value),
+              });
             if (s.name === "local-prs.json")
               entry("fixture_local_pr_write", {
                 key,
@@ -460,6 +469,16 @@ async function mount() {
     ): Promise<T> {
       if (command.includes("diagnostic")) return undefined as T;
       switch (command) {
+        case "git_commit_authors":
+          if (paletteFocusDemo) {
+            expect(
+              args?.repoPath === repo,
+              "Unexpected commit author checkout",
+            );
+            entry("fixture_read_commit_authors", args);
+            return [] as T;
+          }
+          return reject("Unexpected fixture action: " + command);
         case "forge_status": {
           const value = await baseTransport.invoke<ForgeStatus>(command, args);
           return {
@@ -882,6 +901,23 @@ async function mount() {
         { tab: "changes", onApplied },
       ),
   );
+  const SettingsScreen = paletteFocusDemo
+    ? (await import("@/features/settings/SettingsScreen")).SettingsScreen
+    : null;
+  function FixtureWorkspace() {
+    const view = useUiStore((s) => s.view);
+    return paletteFocusDemo && view === "settings" && SettingsScreen ? (
+      <SettingsScreen />
+    ) : (
+      <RepositoryView />
+    );
+  }
+  function PaletteSettingsHotkey() {
+    useHotkeyAction("open-settings", () =>
+      useUiStore.getState().openSettings("keyboard"),
+    );
+    return null;
+  }
   function FixturePalette() {
     const palette = useCommandPalette();
     useHotkeysListener();
@@ -899,9 +935,10 @@ async function mount() {
       <TooltipProvider>
         <PanelPortalBoundary>
           <main className="gd-desktop-shell fixed inset-0 flex min-w-0 flex-col overflow-clip">
-            <RepositoryView />
+            {paletteFocusDemo ? <FixtureWorkspace /> : <RepositoryView />}
             <ConfirmDialogHost />
             <FixturePalette />
+            {paletteFocusDemo && <PaletteSettingsHotkey />}
             <AutomationHistoryDialogHost />
             <Toaster position="bottom-right" theme="light" />
           </main>

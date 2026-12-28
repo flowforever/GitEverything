@@ -604,6 +604,42 @@
       "variants": [
         "split/light"
       ]
+    },
+    {
+      "id": "GE-APP-008",
+      "check": "actual-settings-remap-conflict-palette-draft-and-row-focus",
+      "suite": "palette-focus",
+      "variants": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-APP-008",
+      "check": "actual-file-context-menu-key-precedence",
+      "suite": "palette-focus",
+      "variants": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-APP-008",
+      "check": "actual-code-backwards-selection-preserved",
+      "suite": "palette-focus",
+      "variants": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "id": "GE-APP-008",
+      "check": "actual-code-caret-preserved-by-remapped-palette",
+      "suite": "palette-focus",
+      "variants": [
+        "light",
+        "dark"
+      ]
     }
   ]
 }

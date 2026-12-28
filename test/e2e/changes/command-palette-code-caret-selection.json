@@ -1,0 +1,15 @@
+{
+  "kind": "fix",
+  "rationale": "Preserve the exact read-only rendered text caret and backwards selection when dismissing Command Palette, only if the original connected source and focused window remain valid. Real Settings remapping, input and context menu regressions verify current product behavior, not frozen release or native admission.",
+  "fragments": [
+    "changelog.d/fixed-command-palette-code-caret-selection.md"
+  ],
+  "cases": [
+    "GE-APP-008"
+  ],
+  "assertions": [
+    "src/test/palette-rendered-selection.test.ts",
+    "test/apple-repo-browser/palette-focus-journey.mjs",
+    "test/apple-repo-browser/palette-focus-regression.mjs"
+  ]
+}

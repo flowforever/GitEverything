@@ -335,7 +335,10 @@
         "src/test/keyboard-section-nav-defaults.test.tsx",
         "src/test/chorded-arrows.test.tsx",
         "src/test/go-back-forward.test.tsx",
-        "src/test/command-palette-focus.test.tsx"
+        "src/test/command-palette-focus.test.tsx",
+        "src/test/palette-rendered-selection.test.ts",
+        "test/apple-repo-browser/palette-focus-journey.mjs",
+        "test/apple-repo-browser/palette-focus-regression.mjs"
       ],
       "verified_results": [],
       "gaps": [
