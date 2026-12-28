@@ -24,7 +24,8 @@ class Guards(unittest.TestCase):
         self.assertEqual((m.ROOT/"plugin-host/Cargo.lock").stat().st_size,34071)
     def test_activation_exact_identity_and_negative_scope(self):
         current=scope.guard_activation()
-        self.assertEqual(current["reviewedRecipeSha"],scope.git("show","-s","--format=%P","HEAD"))
+        self.assertEqual(current["reviewedRecipeSha"],scope.git("show","-s","--format=%P",scope.PREVIOUS))
+        self.assertEqual(current["correctionParentSha"],scope.PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -44,6 +45,16 @@ class Guards(unittest.TestCase):
                           ("workflowExact",False)):
             changed=copy.deepcopy(original);changed[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):scope.validate(changed)
+    def test_exact_correction_scope_negatives(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.PREVIOUS,"parentTree":scope.PREVIOUS_TREE,
+                "delta":set(scope.CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                "currentEntries":dict(scope.CORRECTION),"guard":"100644 blob "+"3"*40,
+                "dirty":"","workflowExact":True}
+        scope.validate_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_correction(changed)
     def test_hosted_route_strict_fixed_profile_and_identity(self):
         sha="1"*40
         env={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_ACTIONS":"true",
@@ -114,9 +125,21 @@ class Guards(unittest.TestCase):
             finally:os.close(fd)
     def test_no_build_without_hosted_dispatch(self):
         with self.assertRaises(ValueError):m.known_host_context({})
-        proc=subprocess.run([sys.executable,"-B",str(Path(m.__file__)), "--run"],capture_output=True)
+        untrusted={"PATH":"/usr/bin:/bin","LC_ALL":"C"}
+        with mock.patch.dict(os.environ,untrusted,clear=True), \
+             mock.patch.object(m,"source_identity",side_effect=AssertionError("source/tool route entered")), \
+             mock.patch.object(m,"git",side_effect=AssertionError("git route entered")), \
+             mock.patch.object(m,"download",side_effect=AssertionError("network route entered")), \
+             mock.patch.object(m,"log_run",side_effect=AssertionError("tool route entered")), \
+             mock.patch.object(m.tempfile,"mkdtemp",side_effect=AssertionError("output route entered")):
+            with self.assertRaisesRegex(ValueError,"not exact hosted standalone manual route"):m.run()
+        proc=subprocess.run([sys.executable,"-B",str(Path(m.__file__)), "--run"],env=untrusted,capture_output=True,timeout=10)
         self.assertNotEqual(proc.returncode,0)
         self.assertIn(b"not exact hosted standalone manual route",proc.stderr)
+    def test_manager_is_not_compiler_and_never_updates_itself(self):
+        self.assertEqual(m.rustup_install_command("/home/runner/.cargo/bin/rustup"),
+            ["/home/runner/.cargo/bin/rustup","toolchain","install",m.TRIPLE,"--profile","minimal","--target",m.TARGET,"--no-self-update"])
+        self.assertEqual(m.TRIPLE,"1.98.0-x86_64-unknown-linux-gnu")
     def test_fixed_musl_only_reproduction_recipe(self):
         fetch,tree,build,flags,target=m.build_commands("/rust/cargo","/rust/rustc",Path("/private"))
         self.assertIn("--locked",fetch);self.assertIn("--offline",tree)

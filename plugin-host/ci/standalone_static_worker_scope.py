@@ -12,6 +12,8 @@ FROZEN = "91a91212eda85298bbeefa65e2b8047c587264b1"
 FROZEN_TREE = "a75d74bd3d71157ea4ce982f3e12ddc671759b51"
 REVIEWED = "351beae91a1f3374ade10f3986c229d64a3930f7"
 REVIEWED_TREE = "8d5d4be093a5f068c85d80978085c324bece8118"
+PREVIOUS = "8b738861a01793686d2c11ecf26be64c42491f9b"
+PREVIOUS_TREE = "dc6d1dbbbf95d821c1e45ccdb0944a2165693f49"
 BRANCH = "refs/heads/test/plugin-worker-static-closure"
 PROFILE = "unsigned-static-worker"
 WORKFLOW = ".github/workflows/e2e-regression.yml"
@@ -36,6 +38,8 @@ NEW = {
 }
 CHANGED = {WORKFLOW, GUARD,
            "plugin-host/ci/standalone_static_worker.py", "plugin-host/ci/standalone_static_worker.test.py"}
+CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 2f1efb23f22700ed934f9b73f8ddd43191735192', 'plugin-host/ci/standalone_static_worker.test.py': '100644 blob a6011bb63e930307828836428f5ff81f48d6ca53', '.github/workflows/e2e-regression.yml': '100644 blob 18b58aebc8ce7754fe8ab90b55dbc0f557a81f00'}
+CORRECTION_PATHS = set(CORRECTION)|{GUARD}
 GIT_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
 
 def require(condition, reason):
@@ -51,7 +55,7 @@ def entries(ref, paths):
 def changed(a,b):
     return set(git("diff", "--no-renames", "--name-only", a,b).splitlines())
 
-def expected_workflow(old,proposal):
+def expected_workflow(old,proposal,depth=4):
     """Precisely keep all jobs except branch exclusion on nine ordinary lanes."""
     original="    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
     old_baseline="    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
@@ -65,7 +69,8 @@ def expected_workflow(old,proposal):
     require(job.count(old_if)==1,"unexpected proposal branch condition")
     job=job.replace(old_if,old_if+" && inputs.profile == '"+DISPATCH_PROFILE+"'")
     job=job.replace("    timeout-minutes: 180\n","    timeout-minutes: 180\n    env:\n      GE_STATIC_WORKER_PROFILE: unsigned-static-worker\n")
-    job=job.replace("          fetch-depth: 2\n","          fetch-depth: 3\n")
+    require(depth in (3,4),"wrong exact ancestry depth")
+    job=job.replace("          fetch-depth: 2\n",f"          fetch-depth: {depth}\n")
     job=job.replace("        run: python -B plugin-host/ci/standalone_static_worker.test.py","        run: |\n          python -B plugin-host/ci/standalone_static_worker_scope.py --hosted\n          python -B plugin-host/ci/standalone_static_worker.test.py")
     return expected.rstrip()+"\n\n"+job+"\n"
 
@@ -82,17 +87,37 @@ def validate(o):
             "appBuild":False,"workerFreshBuilds":2,"workerLaunch":False,"deploymentReceipt":False,
             "signature":False,"provider":False,"installed":False,"productionAuthority":False,"formalE2EAdmission":False}
 
+def validate_correction(o):
+    require(o["parent"]==PREVIOUS and o["parentTree"]==PREVIOUS_TREE,"wrong direct reviewed correction parent")
+    require(o["delta"]==CORRECTION_PATHS and o["totalDelta"]==set(OLD)|CHANGED,"foreign correction paths")
+    require(o["currentEntries"]==CORRECTION and re.fullmatch("100644 blob [a-f0-9]{40}",o["guard"]),"wrong correction payload pins")
+    require(not o["dirty"] and o["workflowExact"],"dirty or mismatched corrected workflow")
+    require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]),"wrong corrected source identity")
+    return o
+
 def guard_activation():
     git("diff", "--check", FROZEN, "HEAD")
-    actual_reviewed=git("show","-s","--format=%P","HEAD")
+    previous=git("show","-s","--format=%P","HEAD")
+    require(previous==PREVIOUS,"not the sole exact active recipe parent")
+    actual_reviewed=git("show","-s","--format=%P",previous)
     require(re.fullmatch("[a-f0-9]{40}",actual_reviewed),"not a sole direct recipe parent")
-    return validate({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+    proposal=git("show",previous+":"+PROPOSAL)+"\n"
+    old_workflow=git("show",FROZEN+":"+WORKFLOW)+"\n"
+    prior=validate({"head":previous,"tree":git("rev-parse",previous+"^{tree}"),
                      "parent":actual_reviewed,"parentTree":git("rev-parse",actual_reviewed+"^{tree}"),
                      "reviewedParent":git("show","-s","--format=%P",actual_reviewed),"frozenTree":git("rev-parse",FROZEN+"^{tree}"),
                      "reviewedPaths":changed(FROZEN,actual_reviewed),"reviewedEntries":entries(actual_reviewed,OLD),
-                     "delta":changed(actual_reviewed,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),"currentEntries":entries("HEAD",NEW),
-                     "guard":entries("HEAD",[GUARD])[GUARD],"dirty":git("status","--porcelain","--untracked-files=all"),
-                     "workflowExact":(ROOT/WORKFLOW).read_bytes()==expected_workflow(git("show",FROZEN+":"+WORKFLOW)+"\n",(ROOT/PROPOSAL).read_text()).encode()})
+                     "delta":changed(actual_reviewed,previous),"totalDelta":changed(FROZEN,previous),"currentEntries":entries(previous,NEW),
+                     "guard":entries(previous,[GUARD])[GUARD],"dirty":"",
+                     "workflowExact":git("show",previous+":"+WORKFLOW)+"\n"==expected_workflow(old_workflow,proposal,depth=3)})
+    corrected=validate_correction({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+                     "parent":previous,"parentTree":git("rev-parse",previous+"^{tree}"),
+                     "delta":changed(previous,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),
+                     "currentEntries":entries("HEAD",CORRECTION),"guard":entries("HEAD",[GUARD])[GUARD],
+                     "dirty":git("status","--porcelain","--untracked-files=all"),
+                     "workflowExact":(ROOT/WORKFLOW).read_bytes()==expected_workflow(old_workflow,proposal).encode()})
+    return {**prior,"sourceSha":corrected["head"],"sourceTree":corrected["tree"],
+            "correctionParentSha":previous,"correctionParentTree":PREVIOUS_TREE}
 
 def validate_hosted_environment(env,sha,event):
     expected={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179",

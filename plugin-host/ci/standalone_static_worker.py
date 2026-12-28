@@ -218,6 +218,11 @@ def download(url,path,max_bytes,expected=None):
     require(expected is None or result==expected,"Rust distribution checksum mismatch")
     return {"url":url,"size":n,"sha256":result}
 
+def rustup_install_command(rustup):
+    # Manager is not the compiler; no self-update in isolated CARGO_HOME.
+    # The exact compiler and target are independently authenticated below.
+    return [rustup,"toolchain","install",TRIPLE,"--profile","minimal","--target",TARGET,"--no-self-update"]
+
 def rust_provenance(work, env, commands):
     manifest=work/"channel-rust.toml";side=work/"channel-rust.toml.sha256"
     url=DIST+"channel-rust-"+RUST+".toml"
@@ -228,7 +233,9 @@ def rust_provenance(work, env, commands):
     require(spec["pkg"]["rust"]["version"].split()[0]==RUST,"wrong official Rust distribution")
     rustup=Path(os.environ["HOME"])/".cargo/bin/rustup"
     require(rustup.resolve(strict=True)==rustup and rustup.is_file(),"foreign rustup executable")
-    log_run([rustup,"toolchain","install",TRIPLE,"--profile","minimal","--target",TARGET],env,work/"rustup.log",commands,1200)
+    manager_sha=digest(rustup)
+    log_run(rustup_install_command(rustup),env,work/"rustup.log",commands,1200)
+    require(digest(rustup)==manager_sha,"rustup manager unexpectedly changed")
     prefix=Path(env["RUSTUP_HOME"])/"toolchains"/TRIPLE
     rustc=prefix/"bin/rustc";cargo=prefix/"bin/cargo"
     verbose=output([rustc,"--version","--verbose"],env)
@@ -267,7 +274,7 @@ def rust_provenance(work, env, commands):
             require(any(f.startswith("lib/rustlib/"+target+"/lib/") and "libstd-" in f for f in payload),"missing exact target standard library")
         components.append({"package":package,"target":target,"archive":rec,"installedPayload":payload})
         archive.unlink()
-    return rustc,cargo,{"manifest":proof,"rustupSha256":digest(rustup),"rustcVerbose":verbose,
+    return rustc,cargo,{"manifest":proof,"rustupSha256":manager_sha,"rustcVerbose":verbose,
                        "rustcSha256":digest(rustc),"cargoSha256":digest(cargo),"components":components}
 
 def system_tool(path):
