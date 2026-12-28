@@ -399,6 +399,126 @@
         "namespace",
         "port"
       ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "tools-terminal-explicit-click-exact-checkout-no-shell-command-no-implicit-launch",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "scripts-user-scope-confirm-cancel-exact-argv-and-exit",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "research-explicit-readonly-stream-save-and-failure-no-write",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "pipeline-command-cancel-and-explicit-exact-ref-variables-dispatch-synthetic-result",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-003",
+      "check": "automation-explicit-confirm-cancel-stale-target-and-exact-local-delivery",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "gitlab-artifact-findings-fallback-failed-source-partial-forbidden-expired-exact-blob",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "findings-pagination-grows-single-pipeline-limit-and-refresh-failure-keeps-loaded-rows",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "code-todo-marker-scopes-native-read-exact-blame-and-degraded-rescan",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "ci-pipeline-pagination-dedup-running-job-no-log-read-exact-archived-job-id-retry",
+      "suite": "tools-integrations",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-INT-004",
+      "check": "findings-cross-provider-late-response-exact-scope-and-unknown-severity",
+      "suite": "findings-provider",
+      "variants": [
+        "light"
+      ]
+    },
+    {
+      "id": "GE-GIT-003",
+      "check": "history-exact-detached-checkout-cancel-dirty-refusal-clean-success",
+      "suite": "history-detached-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-GIT-004",
+      "check": "real-stash-create-apply-conflict-pop-exact-sibling-discard",
+      "suite": "stash-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-WT-001",
+      "check": "same-branch-cross-owner-create-cancel-refusal-retry-open-switch",
+      "suite": "worktree-create-identity",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-WT-002",
+      "check": "global-linked-only-order-filter-cancel-dirty-clean-owner-scope-open",
+      "suite": "worktree-manager-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-GIT-002",
+      "check": "actual-explicit-diverged-pull-merge-conflict-abort-cancel-preserve-dirty",
+      "suite": "sync-conflict-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
     }
   ]
 }

@@ -2733,3 +2733,112 @@ describe("MR chat composer completions", () => {
     expect(editor).toHaveValue("/");
   });
 });
+
+describe("GE-AI-005 exact current checkout and selected-code skill context", () => {
+  it("combines an explicit current-checkout skill with only the verified old-side selection and rejects foreign checkout requests", async () => {
+    const user = userEvent.setup();
+    const consumed = vi.fn();
+    const current = {
+      ...context,
+      repoPath: "/repos/exact-checkout",
+      title: "DO NOT SEND MR BODY TITLE",
+      body: "DO NOT SEND PRIVATE DESCRIPTION",
+      diff: "DO NOT SEND WHOLE DIFF",
+      files: [{ path: "src/cache.ts" }, { path: "private-other.ts" }],
+    };
+    external.commands.mockImplementation(async (repo: string, agent: string) =>
+      repo === current.repoPath && agent === "codex"
+        ? [
+            {
+              name: "exact-audit",
+              kind: "skill",
+              scope: "project",
+              description: "",
+              prompt: "",
+              argumentHint: "",
+            },
+          ]
+        : [],
+    );
+    const sidebar = mountSidebar(current, false, {}, true, {
+      onConsumed: consumed,
+    });
+    sidebar.client.setQueryData(
+      prSnapshotComparisonOptions(
+        current.repoPath,
+        7,
+        HEAD,
+        "src/cache.ts",
+        "origin",
+      ).queryKey,
+      comparison,
+    );
+    const selection = {
+      id: "selected-exact",
+      kind: "selection" as const,
+      path: "src/cache.ts",
+      lookupPath: "src/cache.ts",
+      side: "old" as const,
+      startLine: 1,
+      endLine: 1,
+      startColumn: 0,
+      endColumn: 8,
+      text: "oldValue",
+      format: "code" as const,
+      headSha: HEAD,
+    };
+    sidebar.rerenderSelection({
+      id: "foreign-selection",
+      mr: current.mr,
+      repoPath: "/repos/other-checkout",
+      headSha: HEAD,
+      selection,
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "another MR snapshot",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove src/cache.ts" }),
+    ).not.toBeInTheDocument();
+    expect(external.run).not.toHaveBeenCalled();
+    sidebar.rerenderSelection({
+      id: "exact-selection",
+      mr: current.mr,
+      repoPath: current.repoPath,
+      headSha: HEAD,
+      selection,
+    });
+    await screen.findByRole("button", { name: "Remove src/cache.ts" });
+    expect(consumed.mock.calls).toEqual([
+      ["foreign-selection"],
+      ["exact-selection"],
+    ]);
+    const editor = screen.getByRole("textbox", {
+      name: "Message about this MR",
+    });
+    await user.type(editor, "$exact");
+    await user.click(
+      await screen.findByRole("option", { name: "exact-audit" }),
+    );
+    await user.type(editor, "explain the verified selection");
+    expect(external.run).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(external.run).toHaveBeenCalledTimes(1));
+    const sent = external.run.mock.calls[0][0] as AgentSessionArgs;
+    expect(sent.worktreePath).toBe(current.repoPath);
+    expect(sent.userPrompt).toContain('Use the "exact-audit" skill.');
+    expect(sent.userPrompt).toContain("oldValue");
+    expect(sent.userPrompt).toContain(comparison.baseSha);
+    expect(sent.userPrompt).toContain("old side, lines 1–1");
+    for (const unprovided of [
+      current.title,
+      current.body,
+      current.diff,
+      "private-other.ts",
+      "nextValue()",
+      "/repos/other-checkout",
+    ])
+      expect(sent.userPrompt).not.toContain(unprovided);
+    expect(external.commands).toHaveBeenCalledWith(current.repoPath, "codex");
+  });
+});
