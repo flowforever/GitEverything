@@ -37,6 +37,28 @@ export function readPreviewWorkflowBlob(repo, ref) {
   if(blob.status!==0 || !Buffer.isBuffer(blob.stdout)) return null;
   return {mode:match[1],type:match[2],sha256:createHash("sha256").update(blob.stdout).digest("hex")};
 }
+// A single reviewed Vitest harness exercises the real usePush gate against
+// synthetic Tauri IPC and local temporary Git. Its exact reasoned scanner
+// test roster entry changes no application/route code. Do not broaden SAFE.
+const PUBLISH_HOLD_TEST = "scripts/publish-hold-routes.test.mjs";
+const ORIGINAL_HOLD_TEST_SHA256 = "8c4e03b677343208d2e3df3886963de99164320541edda65f820b2bcdb156f95";
+const REVIEWED_HOLD_TEST_SHA256 = "5d3db164368e173bd50edc222c3289f215c9fb5ef53fb5613fb5a7650678047e";
+export function isReviewedPublishHoldTestDelta(before, after) {
+  return before?.mode === "100644" && before?.type === "blob" &&
+    before?.sha256 === ORIGINAL_HOLD_TEST_SHA256 &&
+    after?.mode === "100644" && after?.type === "blob" &&
+    after?.sha256 === REVIEWED_HOLD_TEST_SHA256;
+}
+export function readPublishHoldTestBlob(repo, ref) {
+  if (!/^[a-f0-9]{40}$/.test(ref ?? "")) return null;
+  const tree=spawnSync("git",["ls-tree","-z",ref,"--",PUBLISH_HOLD_TEST],{cwd:repo,encoding:"utf8",maxBuffer:1024*1024});
+  if(tree.status!==0) return null;
+  const match=/^(100644) (blob) ([a-f0-9]{40})\tscripts\/publish-hold-routes\.test\.mjs\0$/.exec(tree.stdout);
+  if(!match) return null;
+  const blob=spawnSync("git",["cat-file","blob",match[3]],{cwd:repo,maxBuffer:1024*1024});
+  if(blob.status!==0 || !Buffer.isBuffer(blob.stdout)) return null;
+  return {mode:match[1],type:match[2],sha256:createHash("sha256").update(blob.stdout).digest("hex")};
+}
 function git(repo,args) { const r=spawnSync("git",args,{cwd:repo,encoding:"utf8",maxBuffer:8*1024*1024}); if(r.status!==0) return null; return r.stdout.trimEnd(); }
 export function sourceIdentity(repo=root, localEquivalent=null) {
   const baseline=JSON.parse(readFileSync(path.join(repo,"test/e2e/catalog/cases.json"),"utf8")).baseline;
@@ -49,7 +71,9 @@ export function sourceIdentity(repo=root, localEquivalent=null) {
   const paths=base ? git(repo,["diff","--name-only","--no-renames","-z",base,sourceSha])?.split("\0").filter(Boolean) : null;
   const reviewedPreview=Array.isArray(paths)&&paths.includes(PREVIEW_WORKFLOW)&&
     isReviewedPreviewWorkflowDelta(readPreviewWorkflowBlob(repo,base),readPreviewWorkflowBlob(repo,sourceSha));
-  const nonTestChanges=paths?.filter(p=>!isTestOnlyDelta([p])&&!(p===PREVIEW_WORKFLOW&&reviewedPreview))??null;
+  const reviewedHoldTest=Array.isArray(paths)&&paths.includes(PUBLISH_HOLD_TEST)&&
+    isReviewedPublishHoldTestDelta(readPublishHoldTestBlob(repo,base),readPublishHoldTestBlob(repo,sourceSha));
+  const nonTestChanges=paths?.filter(p=>!isTestOnlyDelta([p])&&!(p===PREVIEW_WORKFLOW&&reviewedPreview)&&!(p===PUBLISH_HOLD_TEST&&reviewedHoldTest))??null;
   const equivalent=Array.isArray(nonTestChanges)&&nonTestChanges.length===0;
   return {sourceSha,sourceTree,baselineSha:baseline.merged_sha,baselineTree:baseline.tree,checkedBase:base,
     sourceRelation:equivalent ? (base===baseline.merged_sha ? "exact-product-test-only-delta" : "local-replay-equivalent-tree") : "unproven-or-product-changed",

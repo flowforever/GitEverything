@@ -675,6 +675,18 @@
         {
           "path": "src/test/changes-context-menu.test.tsx",
           "title": "F7: an ordinary file's Stash waits while anything is conflicted"
+        },
+        {
+          "path": "src/test/git-local-transaction-wire.test.ts",
+          "title": "creates exact stash entries, applies without dropping, preserves sibling on failed Pop, and discards only the selected tracked file"
+        },
+        {
+          "path": "src/test/stashes-dialog-controls.test.tsx",
+          "title": "cancels a Pop and refuses a captured stash index after a backend reorder"
+        },
+        {
+          "path": "src/test/stashes-dialog-controls.test.tsx",
+          "title": "keeps both exact stash rows after a failed Pop and retries only the selected index"
         }
       ]
     },
@@ -1423,6 +1435,18 @@
         {
           "path": "src/test/finding-recheck.test.tsx",
           "title": "records local explicit feedback only when opted in and can clear it"
+        },
+        {
+          "path": "src/test/ai-review-finding-semantic.test.tsx",
+          "title": "offers only verified old/new anchors with exact severity, evidence, path and line; stale comparison disables all"
+        },
+        {
+          "path": "src/test/ai-review-finding-semantic.test.tsx",
+          "title": "renders each verified finding's verbatim private evidence and severity without acting on other findings"
+        },
+        {
+          "path": "src/test/pr-review-panel-post.test.tsx",
+          "title": "opens the selected immutable historical record rather than the latest or live result"
         }
       ]
     },
@@ -1479,6 +1503,10 @@
         {
           "path": "src/test/pr-diff-context-warmup.test.tsx",
           "title": "keeps a late earlier selection out of the next selected file"
+        },
+        {
+          "path": "src/test/mr-chat.test.tsx",
+          "title": "combines an explicit current-checkout skill with only the verified old-side selection and rejects foreign checkout requests"
         }
       ]
     },
@@ -1527,6 +1555,10 @@
         {
           "path": "src/test/hooks-dialog-managed.test.tsx",
           "title": "A2.2: Disable asks first and writes nothing on Cancel"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "GE-AG-001 discovers both provider configurations and explicitly installs only Claude after cancelling Codex preview"
         }
       ]
     },
@@ -1543,6 +1575,14 @@
         {
           "path": "src/test/tray-worktree-navigation.test.tsx",
           "title": "sends edit-wave notification through the existing settings-aware producer"
+        },
+        {
+          "path": "src/test/agent-tray-semantic.test.tsx",
+          "title": "keeps newest snapshot generation, filters real rows and targets the exact underlying row with its generation"
+        },
+        {
+          "path": "src/test/agent-tray-semantic.test.tsx",
+          "title": "deduplicates the same edit wave through the actual producer while keeping same-named checkouts separate"
         }
       ]
     },
@@ -1611,6 +1651,10 @@
         {
           "path": "src/test/branch-switcher-start-point.test.tsx",
           "title": "asks the publish confirm when the remote lacks the name, then pushes with set-upstream"
+        },
+        {
+          "path": "src/test/git-local-transaction-wire.test.ts",
+          "title": "sends exact Fetch Pull Push targets, refuses offline and divergent updates, and preserves real index and dirty bytes"
         }
       ]
     },
@@ -1719,6 +1763,14 @@
         {
           "path": "src/test/agent-file-progress.test.tsx",
           "title": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "GE-AG-002 keeps late checkout reads isolated and resynchronizes the exact visible checkout after disconnect"
+        },
+        {
+          "path": "src/test/agent-file-progress.test.tsx",
+          "title": "GE-AG-002 deduplicates repeated file events inside one exact checkout and never turns multi-actor claims into Follow Latest"
         }
       ]
     },
@@ -1731,6 +1783,14 @@
         {
           "path": "src/test/agent-session-resume.test.ts",
           "title": "resumes a specific host thread"
+        },
+        {
+          "path": "src/test/agent-session-target-semantic.test.ts",
+          "title": "GE-AG-003 resumes only the chosen original Codex thread despite another active same-repo session, and blocks duplicate sends while running"
+        },
+        {
+          "path": "src/test/agent-session-target-semantic.test.ts",
+          "title": "GE-AG-003 preserves original session and checkout on failure, only an explicit retry resumes the same thread"
         }
       ]
     },
@@ -1839,6 +1899,26 @@
         {
           "path": "src/test/actions-panel-filters.test.tsx",
           "title": "a detached HEAD under a pressed This branch sends no branch"
+        },
+        {
+          "path": "src/test/findings-provider-provenance.test.tsx",
+          "title": "routes only the exact active provider and never paints a late same-name GitHub response into Bitbucket or GitLab"
+        },
+        {
+          "path": "src/test/findings-provider-provenance.test.tsx",
+          "title": "retains exact failed-scan annotation severity and identity through a failed page growth, then explicit retry"
+        },
+        {
+          "path": "src/test/findings-provider-provenance.test.tsx",
+          "title": "opens the exact immutable GitLab artifact finding and pipeline, never checkout branch or a second provider read"
+        },
+        {
+          "path": "src/test/tools-source-read-contract.test.tsx",
+          "title": "scans only explicit markers on the exact checkout, retains failed refresh rows, and keeps blame and disk fallback distinct"
+        },
+        {
+          "path": "src/test/tools-source-read-contract.test.tsx",
+          "title": "pins CI page filters and retains loaded runs on next-page failure, then reads only the exact expanded provider job log"
         }
       ]
     },
@@ -2095,6 +2175,10 @@
         {
           "path": "src/test/agent-cost-contract.test.ts",
           "title": "estimates from the recorded session totals and excludes unknown or zero-only samples"
+        },
+        {
+          "path": "src/test/agent-session-target-semantic.test.ts",
+          "title": "GE-AG-004 duplicate terminal delivery and returned copy record cost once for the exact turn; unknown remains null"
         }
       ]
     },

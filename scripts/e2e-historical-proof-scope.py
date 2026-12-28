@@ -63,6 +63,16 @@ FROZEN_BATCH_BASE='768dd76349ed400cb1b118c763726d58927fe814'
 FROZEN_BATCH_HELPER='scripts/e2e-historical-frozen-batch-proof-scope.py'
 FROZEN_BATCH_HELPER_SHA='7288e2db572ec9d4e84524d740f1174af752192be95459e64772c09be0b7a82f'
 
+SEMANTIC_BASE='3895a259b68868ea022f16444bbf29db9c7981f0'
+SEMANTIC_HELPER='scripts/e2e-semantic-batch-scope.py'
+SEMANTIC_HELPER_SHA='ba30b3ad4f3c47ae692e38fa93904eb5badee63b8a37c211a388e9af7205026a'
+def semantic_scope(root,env,preview=False):
+    file=root/SEMANTIC_HELPER
+    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=SEMANTIC_HELPER_SHA:return False
+    spec=importlib.util.spec_from_file_location('semantic_scope',file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.classify(root,env,preview=preview)
+
 NEXT_REVIEWED_TEST='src/test/repo-window-lifecycle.test.tsx'
 def supplemental_product_equal(root,base,head):
     # Generic product equality, and all older exceptions, stay unchanged.
@@ -110,6 +120,7 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
+    if base==SEMANTIC_BASE and event_name=='push':return semantic_scope(root,env,preview=True)
     if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE,GIT_DIFF_BASE,FROZEN_BATCH_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
     if supplemental_skip(root,changed,base,tree,same,tied,supplemental_product_equal(root,base,head),event_name):return True
@@ -133,6 +144,10 @@ if __name__=='__main__':
         result=classify(ROOT,os.environ)
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('skip_native_build='+str(result).lower()+'\n')
         print('Exact proof-only bootstrap: native app builds skipped (not E2E pass)' if result else 'Normal canonical E2E native matrix required')
+    elif sys.argv[1]=='classify-semantic':
+        result=semantic_scope(ROOT,os.environ)
+        with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('skip_native_build='+str(result).lower()+'\n')
+        print('Exact reviewed test-only semantic batch: no redundant native build; no new native evidence' if result else 'Normal canonical E2E native matrix required')
     elif sys.argv[1]=='classify-preview':
         result=classify_preview(ROOT,os.environ)
         with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('skip_preview_bundle='+str(result).lower()+'\n')
