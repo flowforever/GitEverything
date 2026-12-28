@@ -1,0 +1,32 @@
+{
+  "attempt": 1,
+  "attemptConclusion": "cancelled",
+  "candidateCount": 9,
+  "candidateKeys": [
+    "GE-GIT-002/contract/linux",
+    "GE-GIT-002/renderer-e2e/linux",
+    "GE-GIT-003/renderer-e2e/linux",
+    "GE-GIT-004/contract/linux",
+    "GE-GIT-004/renderer-e2e/linux",
+    "GE-INT-004/contract/linux",
+    "GE-INT-004/renderer-e2e/linux",
+    "GE-WT-001/renderer-e2e/linux",
+    "GE-WT-002/renderer-e2e/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "latestVerifiedAttempt": 2,
+  "latestVerifiedConclusion": "success",
+  "nativeCredit": false,
+  "physicalCredit": false,
+  "policy": "historical-359-additional-layers-v1",
+  "priorAttempt": 1,
+  "priorRun": 52089505285,
+  "proofSha256": "cf8907022f65280ecd7c15622427da63921b2392ef33ea86ae72e636ff9d3693",
+  "run": 52215109820,
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "sourceSha": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+  "sourceTree": "323c828da5bbdb85afc7d4a601d6889964ad2bee"
+}

@@ -96,7 +96,7 @@ function current() {
   if(mode==="frozen")return {identity,mode};
   const event=json(process.env.GITHUB_EVENT_PATH);
   const ctx=candidateContext(process.env,event,identity,git("show","-s","--format=%P","HEAD").split(" "),clean);
-  return {identity,mode,ctx};
+  return {identity,mode,ctx,event};
 }
 export function canonicalRunnerChild(dir,runnerTemp,exists) {
   assert.ok(path.isAbsolute(dir)&&path.isAbsolute(runnerTemp));
@@ -197,7 +197,20 @@ async function seal(slot,dir) {
 // always fresh; an invalid selected pin fails closed, never rebuilds silently.
 const REUSE_PINS="test/e2e/packaged/pr-candidate-reuse.json";
 const REUSE_PINS_362="test/e2e/packaged/pr362-candidate-reuse.json";
-export function reuseSelected(ctx) {
+const POST362_BASE="a3561f64e70c341bf88a2aac978aeb42d7605a43",POST362_BRANCH="test/e2e-historical-ten-additional-layers",POST362_PINS="test/e2e/packaged/post362-evidence-reuse.json";
+export function post362Selected(ctx,event=null) {
+  const pr=event?.pull_request;
+  if(pr?.head?.ref!==POST362_BRANCH)return false;
+  assert.equal(ctx.baseSha,POST362_BASE,"wrong exact post362 evidence base");
+  assert.equal(pr.base.sha,POST362_BASE);assert.equal(pr.base.ref,"master");assert.equal(pr.head.sha,ctx.headSha);
+  assert.equal(ctx.prNumber,event.number);assert.ok(Number.isSafeInteger(event.number)&&event.number>362);
+  for(const side of [pr.base,pr.head]){assert.equal(side.repo.id,1460836179);assert.equal(side.repo.full_name,repo);}
+  return true;
+}
+export function reuseSelected(ctx,event=null) {
+  if(post362Selected(ctx,event)){
+    const pins=json(POST362_PINS),slot=ctx.job.replace(/^packaged-/,"");assert.equal(pins.base,POST362_BASE);assert.equal(pins.branch,POST362_BRANCH);assert.ok(Object.hasOwn(pins.entries,slot)&&Object.hasOwn(pins.consumers,slot),"missing exact post362 seal/consumer pin");return true;
+  }
   if(![355,361,362].includes(ctx.prNumber))return false;
   if(ctx.prNumber===362)assert.equal(ctx.baseSha,"e40b43774b5e29bbb8bbe375f2233ae5c8b0d407","wrong exact #362 product base");
   const pins=json(ctx.prNumber===362?REUSE_PINS_362:REUSE_PINS),slot=ctx.job.replace(/^packaged-/,"");
@@ -209,14 +222,14 @@ export function reuseSelected(ctx) {
   return Object.hasOwn(pins.entries,slot);
 }
 async function reuse(slot,dir) {
-  const ctx=requireCandidate(slot);assert.ok(reuseSelected(ctx));
+  const ctx=requireCandidate(slot),event=json(process.env.GITHUB_EVENT_PATH);assert.ok(reuseSelected(ctx,event));
   const stage=rootDir(dir,true),pkg=rootDir(process.env.GE_PACKAGED_DIR,false);
   const name=installers[slot],receipt=path.join(stage,"reuse-provenance.json"),originalPair=path.join(stage,"pr-candidate-pair.json");
   assert.deepEqual(readdirSync(stage).sort(),[name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json","reuse-provenance.json"].sort());
   for(const file of readdirSync(stage))hash(path.join(stage,file));
-  const exact362=ctx.prNumber===362;
+  const post362=post362Selected(ctx,event),exact362=ctx.prNumber===362||post362;
   const proof=json(receipt),prior=json(originalPair),pins=json(exact362?REUSE_PINS_362:REUSE_PINS);
-  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,post362?"post362-exact-evidence-only-package-reuse":exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
   const producer=slot==="windows"&&!exact362?pins.windowsProducer:pins;
   assert.equal(proof.producerRunId,producer.run);assert.equal(proof.producerAttempt,producer.attempt);
   assert.equal(proof.producerHeadSha,producer.head);assert.equal(proof.producerSourceSha,producer.source);assert.equal(proof.producerSourceTree,producer.tree);
@@ -235,6 +248,10 @@ async function reuse(slot,dir) {
     assert.equal(c.source.runId,"52223607786");
     assert.equal(c.source.job,ctx.job);
     assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
+  }else if(post362){
+    const p=json(POST362_PINS),c=proof.priorConsumer,raw=p.consumers[slot];assert.ok(c&&c.historicalOnly===true);
+    assert.equal(c.source.prNumber,362);assert.equal(c.source.sourceSha,p.latestSource);assert.equal(c.source.sourceTree,p.tree);assert.equal(c.source.headSha,p.latestHead);assert.equal(c.source.baseSha,producer.base);assert.equal(c.source.runId,String(p.latestRun));assert.equal(c.source.job,ctx.job);assert.equal(c.source.attempt,"1");
+    assert.deepEqual(c.artifact,{artifactId:raw.artifactId,name:raw.name,sha256:raw.sha256,metadataSize:raw.metadataSize});assert.equal(c.checks,raw.checks);assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
   }else if(exact362){
     const c=proof.priorConsumer,raw=pins.consumers[slot];assert.ok(c&&c.historicalOnly===true);
     assert.equal(c.source.prNumber,362);assert.equal(c.source.sourceSha,producer.source);assert.equal(c.source.sourceTree,producer.tree);assert.equal(c.source.headSha,producer.head);assert.equal(c.source.baseSha,producer.base);assert.equal(c.source.runId,String(producer.run));assert.equal(c.source.job,ctx.job);
@@ -266,7 +283,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
   if(command==="route"){
     const r=current();console.log(JSON.stringify(r.identity,null,2));
     assert.match(process.env.GITHUB_OUTPUT??"",/.+/);
-    const {appendFileSync}=await import("node:fs");appendFileSync(process.env.GITHUB_OUTPUT,`mode=${r.mode}\nreuse=${r.mode==="candidate"&&reuseSelected(r.ctx)?"true":"false"}\n`);
+    const {appendFileSync}=await import("node:fs");appendFileSync(process.env.GITHUB_OUTPUT,`mode=${r.mode}\nreuse=${r.mode==="candidate"&&reuseSelected(r.ctx,r.event)?"true":"false"}\n`);
   }else if(command==="configure")prep(slot,dir);
   else if(command==="seal")await seal(slot,dir);
   else if(command==="reuse")await reuse(slot,dir);

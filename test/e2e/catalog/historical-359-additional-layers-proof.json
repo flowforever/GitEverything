@@ -1,0 +1,459 @@
+{
+  "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "candidateKeys": [
+    "GE-GIT-002/contract/linux",
+    "GE-GIT-002/renderer-e2e/linux",
+    "GE-GIT-003/renderer-e2e/linux",
+    "GE-GIT-004/contract/linux",
+    "GE-GIT-004/renderer-e2e/linux",
+    "GE-INT-004/contract/linux",
+    "GE-INT-004/renderer-e2e/linux",
+    "GE-WT-001/renderer-e2e/linux",
+    "GE-WT-002/renderer-e2e/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "contractRows": {
+    "GE-GIT-002": [
+      {
+        "fullName": "refuseWhileBranchPushes holds a branch another worktree pushes by name, naming that worktree",
+        "path": "src/test/branch-push-hold.test.tsx",
+        "title": "holds a branch another worktree pushes by name, naming that worktree"
+      },
+      {
+        "fullName": "refuseWhileBranchPushes a different repository's same-named branch is not held",
+        "path": "src/test/branch-push-hold.test.tsx",
+        "title": "a different repository's same-named branch is not held"
+      },
+      {
+        "fullName": "refuseWhileBranchPushes an unresolved acting identity sees its own pushes only",
+        "path": "src/test/branch-push-hold.test.tsx",
+        "title": "an unresolved acting identity sees its own pushes only"
+      },
+      {
+        "fullName": "a branch tracking another differently named branch keeps its arrows naming the upstream, and holds both pushes while diverged",
+        "path": "src/test/branch-switcher-start-point.test.tsx",
+        "title": "keeps its arrows naming the upstream, and holds both pushes while diverged"
+      },
+      {
+        "fullName": "a branch tracking the remote's default branch under another name asks the publish confirm when the remote lacks the name, then pushes with set-upstream",
+        "path": "src/test/branch-switcher-start-point.test.tsx",
+        "title": "asks the publish confirm when the remote lacks the name, then pushes with set-upstream"
+      },
+      {
+        "fullName": "protected local Git wire transactions sends exact Fetch Pull Push targets, refuses offline and divergent updates, and preserves real index and dirty bytes",
+        "path": "src/test/git-local-transaction-wire.test.ts",
+        "title": "sends exact Fetch Pull Push targets, refuses offline and divergent updates, and preserves real index and dirty bytes"
+      }
+    ],
+    "GE-GIT-004": [
+      {
+        "fullName": "View stashes: the stash list holds Drop, Apply and Pop with the apply's reason while it runs",
+        "path": "src/test/stashes-dialog-controls.test.tsx",
+        "title": "holds Drop, Apply and Pop with the apply's reason while it runs"
+      },
+      {
+        "fullName": "View stashes: the stash list holds Drop, Apply and Pop with the drop's reason while it runs",
+        "path": "src/test/stashes-dialog-controls.test.tsx",
+        "title": "holds Drop, Apply and Pop with the drop's reason while it runs"
+      },
+      {
+        "fullName": "multi-select menu B3: Discard counts what it sends and hides at zero",
+        "path": "src/test/changes-context-menu.test.tsx",
+        "title": "B3: Discard counts what it sends and hides at zero"
+      },
+      {
+        "fullName": "single-file menu F7: an ordinary file's Stash waits while anything is conflicted",
+        "path": "src/test/changes-context-menu.test.tsx",
+        "title": "F7: an ordinary file's Stash waits while anything is conflicted"
+      },
+      {
+        "fullName": "protected local Git wire transactions creates exact stash entries, applies without dropping, preserves sibling on failed Pop, and discards only the selected tracked file",
+        "path": "src/test/git-local-transaction-wire.test.ts",
+        "title": "creates exact stash entries, applies without dropping, preserves sibling on failed Pop, and discards only the selected tracked file"
+      },
+      {
+        "fullName": "View stashes: the stash list cancels a Pop and refuses a captured stash index after a backend reorder",
+        "path": "src/test/stashes-dialog-controls.test.tsx",
+        "title": "cancels a Pop and refuses a captured stash index after a backend reorder"
+      },
+      {
+        "fullName": "View stashes: the stash list keeps both exact stash rows after a failed Pop and retries only the selected index",
+        "path": "src/test/stashes-dialog-controls.test.tsx",
+        "title": "keeps both exact stash rows after a failed Pop and retries only the selected index"
+      }
+    ],
+    "GE-INT-004": [
+      {
+        "fullName": "Workflows section each row names its latest facet-free run, or that none is loaded",
+        "path": "src/test/actions-panel-workflows.test.tsx",
+        "title": "each row names its latest facet-free run, or that none is loaded"
+      },
+      {
+        "fullName": "Workflows section a never-loaded facet-free read leaves every row unloaded",
+        "path": "src/test/actions-panel-workflows.test.tsx",
+        "title": "a never-loaded facet-free read leaves every row unloaded"
+      },
+      {
+        "fullName": "Workflows section 100 workflows offer Show all (100)",
+        "path": "src/test/actions-panel-workflows.test.tsx",
+        "title": "100 workflows offer Show all (100)"
+      },
+      {
+        "fullName": "facets reach the run read picking Status Failed calls the hook with { status: 'failure' }",
+        "path": "src/test/actions-panel-filters.test.tsx",
+        "title": "picking Status Failed calls the hook with { status: 'failure' }"
+      },
+      {
+        "fullName": "facets reach the run read a detached HEAD under a pressed This branch sends no branch",
+        "path": "src/test/actions-panel-filters.test.tsx",
+        "title": "a detached HEAD under a pressed This branch sends no branch"
+      },
+      {
+        "fullName": "Findings real query and provider provenance routes only the exact active provider and never paints a late same-name GitHub response into Bitbucket or GitLab",
+        "path": "src/test/findings-provider-provenance.test.tsx",
+        "title": "routes only the exact active provider and never paints a late same-name GitHub response into Bitbucket or GitLab"
+      },
+      {
+        "fullName": "Findings real query and provider provenance retains exact failed-scan annotation severity and identity through a failed page growth, then explicit retry",
+        "path": "src/test/findings-provider-provenance.test.tsx",
+        "title": "retains exact failed-scan annotation severity and identity through a failed page growth, then explicit retry"
+      },
+      {
+        "fullName": "Findings real query and provider provenance opens the exact immutable GitLab artifact finding and pipeline, never checkout branch or a second provider read",
+        "path": "src/test/findings-provider-provenance.test.tsx",
+        "title": "opens the exact immutable GitLab artifact finding and pipeline, never checkout branch or a second provider read"
+      },
+      {
+        "fullName": "Tools source read contracts scans only explicit markers on the exact checkout, retains failed refresh rows, and keeps blame and disk fallback distinct",
+        "path": "src/test/tools-source-read-contract.test.tsx",
+        "title": "scans only explicit markers on the exact checkout, retains failed refresh rows, and keeps blame and disk fallback distinct"
+      },
+      {
+        "fullName": "Tools source read contracts pins CI page filters and retains loaded runs on next-page failure, then reads only the exact expanded provider job log",
+        "path": "src/test/tools-source-read-contract.test.tsx",
+        "title": "pins CI page filters and retains loaded runs on next-page failure, then reads only the exact expanded provider job log"
+      }
+    ]
+  },
+  "nativeCredit": false,
+  "newSource": {
+    "artifacts": {
+      "contract": [
+        18018955838,
+        161467794329,
+        270926,
+        "0e0f57d1dbe86577a4eb107f6ac33b3054cd8ad163928bfcf0835fc8f50075ab"
+      ],
+      "renderer": [
+        18018950548,
+        161467794372,
+        15451378,
+        "3793d0a3cce8dac04bfe590ba975a17ca640bc36219d3a45baac6c9ba76ebd79"
+      ]
+    },
+    "attempt": 1,
+    "attemptConclusion": "cancelled",
+    "branch": "test/e2e-consolidated-semantic-batch",
+    "head": "8275bf15cba684b06d90c75fe639e61614cedd33",
+    "latestVerifiedAttempt": 2,
+    "latestVerifiedConclusion": "success",
+    "parents": [
+      "3895a259b68868ea022f16444bbf29db9c7981f0",
+      "8275bf15cba684b06d90c75fe639e61614cedd33"
+    ],
+    "run": 52215109820,
+    "sha": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+    "tree": "323c828da5bbdb85afc7d4a601d6889964ad2bee"
+  },
+  "physicalCredit": false,
+  "policy": "historical-359-additional-layers-v1",
+  "priorFrozenProofSha": "3e41a489810ef3d34266eb5eb699127bc7bf84c037caf39bdd725a10663b5623",
+  "priorSource": {
+    "artifact": [
+      17968762462,
+      161070567130,
+      46222009,
+      "5abffb6c0894abb02b4ae16172a7937386097d522a10375188638154b8dd0919"
+    ],
+    "attempt": 1,
+    "run": 52089505285,
+    "sha": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+    "tree": "090214a979472d9041f135bff4e88ebe3e944c11"
+  },
+  "renderer351Prerequisites": [
+    {
+      "check": "real-fetch-network-refusal-then-tracking-refresh",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-fetch-network-refusal-then-tracking-refresh",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-pull-dirty-refusal-cancel-and-explicit-reapply",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-pull-dirty-refusal-cancel-and-explicit-reapply",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-push-named-destination-offline-no-queued-write-and-retry",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-push-named-destination-offline-no-queued-write-and-retry",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-diverged-fast-forward-pull-held-no-write",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-diverged-fast-forward-pull-held-no-write",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-dirty-branch-cancel-refused-bring-and-explicit-reapply",
+      "id": "GE-GIT-003",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-dirty-branch-cancel-refused-bring-and-explicit-reapply",
+      "id": "GE-GIT-003",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-stash-sha-preview-apply-retain-discard-cancel-and-pop",
+      "id": "GE-GIT-004",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-stash-sha-preview-apply-retain-discard-cancel-and-pop",
+      "id": "GE-GIT-004",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-discard-selected-file-exact-ipc-keeps-sibling",
+      "id": "GE-GIT-004",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-discard-selected-file-exact-ipc-keeps-sibling",
+      "id": "GE-GIT-004",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-worktree-cancel-and-failed-create-no-phantom-row",
+      "id": "GE-WT-001",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-worktree-cancel-and-failed-create-no-phantom-row",
+      "id": "GE-WT-001",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    },
+    {
+      "check": "real-create-retry-exact-base-path-and-open-linked-checkout",
+      "id": "GE-WT-001",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "vertical/light"
+    },
+    {
+      "check": "real-create-retry-exact-base-path-and-open-linked-checkout",
+      "id": "GE-WT-001",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "compact/dark"
+    }
+  ],
+  "renderer359Rows": [
+    {
+      "check": "worktree-list-loads-next-batch-on-scroll",
+      "id": "GE-WT-002",
+      "result": "passed",
+      "suite": "repo",
+      "variant": "1440/768"
+    },
+    {
+      "check": "gitlab-artifact-findings-fallback-failed-source-partial-forbidden-expired-exact-blob",
+      "id": "GE-INT-004",
+      "result": "passed",
+      "suite": "tools-integrations",
+      "variant": "light"
+    },
+    {
+      "check": "findings-pagination-grows-single-pipeline-limit-and-refresh-failure-keeps-loaded-rows",
+      "id": "GE-INT-004",
+      "result": "passed",
+      "suite": "tools-integrations",
+      "variant": "light"
+    },
+    {
+      "check": "code-todo-marker-scopes-native-read-exact-blame-and-degraded-rescan",
+      "id": "GE-INT-004",
+      "result": "passed",
+      "suite": "tools-integrations",
+      "variant": "light"
+    },
+    {
+      "check": "ci-pipeline-pagination-dedup-running-job-no-log-read-exact-archived-job-id-retry",
+      "id": "GE-INT-004",
+      "result": "passed",
+      "suite": "tools-integrations",
+      "variant": "light"
+    },
+    {
+      "check": "findings-cross-provider-late-response-exact-scope-and-unknown-severity",
+      "id": "GE-INT-004",
+      "result": "passed",
+      "suite": "findings-provider",
+      "variant": "light"
+    },
+    {
+      "check": "history-exact-detached-checkout-cancel-dirty-refusal-clean-success",
+      "id": "GE-GIT-003",
+      "result": "passed",
+      "suite": "history-detached-semantic",
+      "variant": "synthetic-IPC-real-Chromium"
+    },
+    {
+      "check": "real-stash-create-apply-conflict-pop-exact-sibling-discard",
+      "id": "GE-GIT-004",
+      "result": "passed",
+      "suite": "stash-semantic",
+      "variant": "synthetic-IPC-real-Chromium"
+    },
+    {
+      "check": "same-branch-cross-owner-create-cancel-refusal-retry-open-switch",
+      "id": "GE-WT-001",
+      "result": "passed",
+      "suite": "worktree-create-identity",
+      "variant": "synthetic-IPC-real-Chromium"
+    },
+    {
+      "check": "global-linked-only-order-filter-cancel-dirty-clean-owner-scope-open",
+      "id": "GE-WT-002",
+      "result": "passed",
+      "suite": "worktree-manager-semantic",
+      "variant": "synthetic-IPC-real-Chromium"
+    },
+    {
+      "check": "actual-explicit-diverged-pull-merge-conflict-abort-cancel-preserve-dirty",
+      "id": "GE-GIT-002",
+      "result": "passed",
+      "suite": "sync-conflict-semantic",
+      "variant": "synthetic-IPC-real-Chromium"
+    }
+  ],
+  "reviewedNonGenericPathPins": {
+    ".github/workflows/push-preview.yml": {
+      "12e765ef63790bd41900bcd0164e088ae2a8b520": "6933248d812880f49ad7fa8ebbbd5f51ab69709c706783dcb1ff84656d806436",
+      "d59db376d1ec5a54693bcd3202a8587c26940a19": "901631c2e1ef594cdd0faf937f00ba5d74961ed750d2d3f0850955d874e4e580"
+    },
+    "scripts/publish-hold-routes.test.mjs": {
+      "12e765ef63790bd41900bcd0164e088ae2a8b520": "8c4e03b677343208d2e3df3886963de99164320541edda65f820b2bcdb156f95",
+      "d59db376d1ec5a54693bcd3202a8587c26940a19": "5d3db164368e173bd50edc222c3289f215c9fb5ef53fb5613fb5a7650678047e"
+    }
+  },
+  "reviewedSourcePins": {
+    "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a": {
+      ".github/workflows/e2e-regression.yml": "eebde9ef60cefa689d2d2aa65dbcf1576f20a50dfac8e950a933b09cf471dc9a",
+      "test/apple-repo-browser/check.mjs": "59be5e57279aeffc7b5709238f1d80867b55cc2e3aee23f81f1fbad18d50c7b1",
+      "test/apple-repo-browser/fixture-data.ts": "111f1bca8f60a0979aa5cd2275e87d6df42f04077f92b740c6ca81e9f8854a13",
+      "test/apple-repo-browser/fixture.html": "1b0b89d3d392df1a8ef31c2f27a3889c4e94d6f2d09b3a42f5a36c51c3723c0e",
+      "test/apple-repo-browser/fixture.tsx": "eaf8ab6374b2db0358820f34819118ab9a9ec1242da2af83d08c90ab9fe0cbaf",
+      "test/e2e/catalog/renderer-assertions.json": "506ecd49a5835c3ce6f3f9c9003304716cbc6341bbe79bfff3ee037f8f4c3dfe"
+    },
+    "d59db376d1ec5a54693bcd3202a8587c26940a19": {
+      ".github/workflows/e2e-regression.yml": "055e348bc1f80e8525a9c5929051f6c0eb2920f426d75637f3b2f880e108e9f2",
+      "scripts/e2e-source-identity.mjs": "f0ab1a74a9aa9dd0156138570397acaab1abfc053bd0dfeb536789fe151727f2",
+      "src/test/actions-panel-filters.test.tsx": "5ac13d25119245055fc7035d5b937df111e0943f000de68ff89cc31475be6933",
+      "src/test/actions-panel-workflows.test.tsx": "2334cb00c0dff2bf340911c766a64d1c1396ef03f29f5694c3121a1ac2ffb535",
+      "src/test/branch-push-hold.test.tsx": "5d018ae848a3858cb58b388a23b59c54e8dce9f68612f97c755cbbdf127315da",
+      "src/test/branch-switcher-start-point.test.tsx": "575d3e4bb20354a209622ea02dc96fcc437443a073b963d2be301f56bcdbecbf",
+      "src/test/changes-context-menu.test.tsx": "b1a3ebcda388271beab0b29aa7497ed0aabda5ed3e466eb0d7585bfbc4ab867b",
+      "src/test/findings-provider-provenance.test.tsx": "737c5a22f0bae0cb563044b334b560c09df916ba77f68bdf391dd282df99916d",
+      "src/test/git-local-transaction-wire.test.ts": "75104bc1af42419ade7c9815624807193f6ce8fb1bf4820b2e9d5153bd054101",
+      "src/test/stashes-dialog-controls.test.tsx": "207cf1a998f6203b75f6c39a29fee1abda3c33173139a9bfeebdf243ad4683ba",
+      "src/test/tools-source-read-contract.test.tsx": "26fce7dc7f7326c6f7b3454c8dddf17e290403a0fc28f36aa61df52d272eb1e3",
+      "test/apple-repo-browser/check.mjs": "e5b32d603434e37bb3d586b3f6527de16c83d106dfd77ad3ff861e48e4a5a64e",
+      "test/apple-repo-browser/findings-provider-check.mjs": "ce75c65347a8dc98353778f41f4a1d25042e67d4fe788275f72f07e64b6c6417",
+      "test/apple-repo-browser/findings-provider-fixture.html": "3e201b04d4f84d9cccb0904c923b13050b85d2f238efb16dc57a4d1c054301f1",
+      "test/apple-repo-browser/findings-provider-fixture.tsx": "dfbab120b197ee79af9e64322e85f1ae88a237467714e2c87e2b4d3b9628023e",
+      "test/apple-repo-browser/fixture-data.ts": "0e91044f6661a8ea5b22fabec5103d912263e4bf70b99d6089d952a56e7a9171",
+      "test/apple-repo-browser/fixture.html": "1b0b89d3d392df1a8ef31c2f27a3889c4e94d6f2d09b3a42f5a36c51c3723c0e",
+      "test/apple-repo-browser/fixture.tsx": "7a9a513b1cd5c4e8154e5b406c2968a32caf2c32a3078ef1b57497d3e109d877",
+      "test/apple-repo-browser/history-detached-semantic-check.mjs": "e4acf2c55b619dbd19b193bfa3d23782b0f2218892514aa56fa4948475f0d11d",
+      "test/apple-repo-browser/history-detached-semantic.html": "aed9af9f3ac58895ab61235677c4dba309df8da9a9fe10ad21fd09f76a80e11f",
+      "test/apple-repo-browser/history-detached-semantic.tsx": "06963ec90631dae821720a1ab998a50c110ec19e38d72209cc57d3cc8b4ba513",
+      "test/apple-repo-browser/stash-semantic-check.mjs": "d021f27343ef01496aef996e77deae7407344ffa1d3b54e25c5fea0761ab70e7",
+      "test/apple-repo-browser/stash-semantic.html": "04632352ebf85d7b70381cc295ad60e0a0e7b0ff58b888c9f4b03ecad243c5c9",
+      "test/apple-repo-browser/stash-semantic.tsx": "3005bb18fdb177e3be8f71d96d836b6df906d4fab0de95a06f8053cf76dc51c4",
+      "test/apple-repo-browser/sync-conflict-semantic-check.mjs": "785296e523346f8242bc9ed6baa2b5a23fe75aa75e125bc15686c96a364211ff",
+      "test/apple-repo-browser/sync-conflict-semantic.html": "753da76a6ec7f7875a2da03c7f4ba03690aef152798ebf6c97da93e0f582372e",
+      "test/apple-repo-browser/sync-conflict-semantic.tsx": "500cddff480bfd3af5f4723cf71586c0b243c9d41b4942b2b98ff1fb408c8a4c",
+      "test/apple-repo-browser/tools-integrations-journey-check.mjs": "7096de6ad1144b5da366024414db4ba7182147a6ce28e15912626805fe2b6316",
+      "test/apple-repo-browser/tools-integrations-journey-fixture-data.ts": "111f1bca8f60a0979aa5cd2275e87d6df42f04077f92b740c6ca81e9f8854a13",
+      "test/apple-repo-browser/tools-integrations-journey-fixture.html": "c8c79d11e51b2ca08cf158e1b25e8be9326d7889cc9f18fb441ec9548fb9b1c8",
+      "test/apple-repo-browser/tools-integrations-journey-fixture.tsx": "761e3a11a9912a48c4a3cc7d602eeaf65cbd998df0cc6ac81e44184485cec9d8",
+      "test/apple-repo-browser/worktree-create-identity-check.mjs": "698077cf413c76e91d90fe51aab3c418575d33ea48fd811820b854e61c3dda9e",
+      "test/apple-repo-browser/worktree-create-identity.html": "acfbec7c03fc70b9b2d4fc0939da8396e9f943fbf5cdf5f1c0a2b47063f8b49a",
+      "test/apple-repo-browser/worktree-create-identity.tsx": "7291241482a7645df23a461dcdf982f2787c4559125fdfce7db23a8f81dc6fc2",
+      "test/apple-repo-browser/worktree-manager-semantic-check.mjs": "3efe5fee2df222a9aace657f9da0d63171aba30da5ce0e2e8bb7ab4168a37a2d",
+      "test/apple-repo-browser/worktree-manager-semantic.html": "aa7e77c7e2817a5b42f31c1e637b480138897f92ccb2c45bdd65e1406aefd32c",
+      "test/apple-repo-browser/worktree-manager-semantic.tsx": "02ed9751f2e995c5ba8a7d006924d71fcd09c073b54e17df54c914e1a1ab1c48",
+      "test/e2e/catalog/assertions.json": "a4885c1dbd7baabc7844504a94a8d4c7d811ad129affc15ff1a1e08ae18b1f08",
+      "test/e2e/catalog/cases.json": "3a007b677a48437b3aebf81e239c6a95de874d23f979e41d54a9591256795128",
+      "test/e2e/catalog/renderer-assertions.json": "0cc7fe5caf143b4652445fa214dc3559bd1f5b49a737b8c1761a00ef780f5992"
+    }
+  },
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "snapshot": "e40b43774b5e29bbb8bbe375f2233ae5c8b0d407",
+  "snapshotTree": "2608ae9cc85de8f64040c8b5d78b34bb1a64d9fd"
+}
