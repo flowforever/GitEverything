@@ -31,7 +31,7 @@ test("ARM only, no actual runtime or external worker/provider/package-signed cla
 });
 test("reserved branch only single native ARM target, ordinary matrix unchanged; no signing/fixture feature or stable publish",()=>{
  const w=readFileSync(new URL("../workflows/push-preview.yml",import.meta.url),"utf8");
- assert.match(w,/experiment\/plugin-refactor-preview' && '\[{"platform":"macos-15","targets":"aarch64-apple-darwin","args":"--target aarch64-apple-darwin"/);
+ assert.match(w,/experiment\/plugin-refactor-preview' && '\[{"platform":"macos-26","targets":"aarch64-apple-darwin","args":"--target aarch64-apple-darwin"/);
  assert.match(w,/\|\| '\[{"platform":"macos-26","targets":"aarch64-apple-darwin,x86_64-apple-darwin"/);
  assert.match(w,/needs\.refactor-guards\.result == 'success'/);
  assert.match(w,/test "\$\(uname -m\)" = arm64/);
