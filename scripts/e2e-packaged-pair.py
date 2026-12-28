@@ -39,7 +39,7 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
         return {"oldVersion":"0.15.110","candidateVersion":"0.15.111","layer":"packaged","candidate":False}
     require(route=="candidate" and descriptor.is_file() and not descriptor.is_symlink())
     d=json.loads(descriptor.read_text(encoding="utf-8"))
-    require(set(d)=={"schemaVersion","sourceSha","sourceTree","baseSha","headSha","prNumber","job","runId","attempt","oldVersion","oldSourceSha","oldReleaseTag","candidateVersion","channel","releaseVerified","stableUpdaterContinuity","caseAdmitted","platform","oldAsset","candidateAsset","signing"})
+    require(set(d)-{"reuse"}=={"schemaVersion","sourceSha","sourceTree","baseSha","headSha","prNumber","job","runId","attempt","oldVersion","oldSourceSha","oldReleaseTag","candidateVersion","channel","releaseVerified","stableUpdaterContinuity","caseAdmitted","platform","oldAsset","candidateAsset","signing"})
     require(d["job"]=="packaged-"+platform and env.get("GITHUB_JOB")==d["job"])
     require(d["schemaVersion"]==1 and d["platform"]==platform and d["channel"]=="unpublished-disposable-pr-candidate")
     require(d["oldVersion"]==OLD and d["candidateVersion"]==CANDIDATE and d["oldSourceSha"]=="12e765ef63790bd41900bcd0164e088ae2a8b520" and d["oldReleaseTag"]=="fork-v"+OLD)
@@ -65,6 +65,16 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
         if verify_files:
             require(file.stat().st_size==asset["bytes"] and sha(file)==asset["sha256"] and sha(file.with_name(file.name+".sig"))==asset["signatureSha256"])
     require(d["oldAsset"]["sha256"]!=d["candidateAsset"]["sha256"])
+    if "reuse" in d:
+        r=d["reuse"];require(r["schemaVersion"]==1 and r["policy"]=="app008-one-time-reviewed-test-only-package-reuse")
+        require(all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")))
+        require(r["producerRunId"]==52197058340 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e67ab2349170c10a9049424233d9ece4e37f7f87" and r["producerSourceSha"]=="ba9895a524c25c852cc09047cfa30893b2bad903" and r["producerSourceTree"]=="26db3b2a10e62a2629b239527f8abec7d1bab5ae")
+        require(platform in ("linux","macos") and r["producerJobId"]=={"linux":161409889925,"macos":161409890354}[platform])
+        require(r["producerSourceSha"]!=d["sourceSha"] and r["priorCandidateAsset"]==d["candidateAsset"])
+        require(re.fullmatch(r"[0-9a-f]{64}",r["priorPairSha256"]))
+        now=r["currentSource"]
+        require(all(now[k]==d[k] for k in ("sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt")))
+        require(re.fullmatch(r"[0-9a-f]{64}",now["inputFingerprint"]) and now["inputFingerprint"]==now["priorInputFingerprint"])
     return {"oldVersion":OLD,"candidateVersion":CANDIDATE,"layer":"packaged-pr-candidate","candidate":True,"pair":d}
 
 def main():

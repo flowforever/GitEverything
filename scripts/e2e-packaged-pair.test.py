@@ -43,6 +43,18 @@ class PairTest(unittest.TestCase):
     def test_candidate_guard_never_falls_back_to_old_releases(self):
         d,e=self.fixture();(self.root/"pr-candidate-pair.json").unlink()
         with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+    def test_reuse_retains_prior_identity_and_requires_current_consumer(self):
+        d,e=self.fixture()
+        now={k:d[k] for k in ("sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt")}
+        now.update(inputFingerprint="a"*64,priorInputFingerprint="a"*64)
+        reuse=dict(schemaVersion=1,policy="app008-one-time-reviewed-test-only-package-reuse",producerRunId=52197058340,producerAttempt=1,producerJobId=161409889925,producerHeadSha="e67ab2349170c10a9049424233d9ece4e37f7f87",producerSourceSha="ba9895a524c25c852cc09047cfa30893b2bad903",producerSourceTree="26db3b2a10e62a2629b239527f8abec7d1bab5ae",priorCandidateAsset=d["candidateAsset"],priorPairSha256="b"*64,currentSource=now,caseResultsReused=False,releaseVerified=False,stableUpdaterContinuity=False,caseAdmitted=False)
+        d["reuse"]=reuse;self.write(d)
+        self.assertEqual(pair.read_pair(self.root,"linux",e)["pair"]["reuse"]["producerRunId"],52197058340)
+        for k,v in dict(caseResultsReused=True,caseAdmitted=True,releaseVerified=True,stableUpdaterContinuity=True,producerSourceSha=d["sourceSha"],producerJobId=123).items():
+            bad=copy.deepcopy(d);bad["reuse"][k]=v;self.write(bad)
+            with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+        bad=copy.deepcopy(d);bad["reuse"]["currentSource"]["inputFingerprint"]="c"*64;self.write(bad)
+        with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
     def test_candidate_other_platform_rosters(self):
         # Validate each exact OS name in independent fixture.
         for platform in ("macos","windows"):

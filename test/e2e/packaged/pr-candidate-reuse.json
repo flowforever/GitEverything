@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "run": 52197058340,
+  "attempt": 1,
+  "head": "e67ab2349170c10a9049424233d9ece4e37f7f87",
+  "source": "ba9895a524c25c852cc09047cfa30893b2bad903",
+  "tree": "26db3b2a10e62a2629b239527f8abec7d1bab5ae",
+  "entries": {
+    "linux": {
+      "artifactId": 18011568216,
+      "name": "unpublished-pr-candidate-linux-52197058340-attempt-1",
+      "sha256": "b6c2a8ecdbbde49a98c050684ff841641db926a1d6bfb48d0ab3d1e55481763a",
+      "metadataSize": 105628437
+    },
+    "macos": {
+      "artifactId": 18011849494,
+      "name": "unpublished-pr-candidate-macos-52197058340-attempt-1",
+      "sha256": "7eeb819b5366527a56a5f4122d02be81fa1f4ebed830e06f64da1b1f44241ffa",
+      "metadataSize": 54451139
+    }
+  }
+}

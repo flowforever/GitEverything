@@ -58,3 +58,19 @@ Local tests validate routing, exact receipt structure, reviewed stable
 pins, wrong scope/identity, key/config isolation and changed archive bytes.
 Actual platform build, signing, install/rollback and native UI results
 require the real hosted jobs; no local protocol result is a package pass.
+
+## One-time Windows line-ending repair
+
+For the exact #355 portability-only follow-up, an independently authenticated
+prior successful Linux/macOS candidate can be staged without recompilation.
+The prior run, attempt, job, merge SHA/tree, artifact ID/size/digest and exact
+upload log must all match the reviewed pins. The entire Git tree outside the
+exact CRLF/reuse-plumbing roster must be byte-identical, including packages,
+lockfiles, product/config and build shell. The archive is closed-roster, CRC
+and SHA checked, and both old and candidate version signatures are verified
+again. The same existing actual isolated consumer reruns on the current source;
+reports retain both original producer and current independent runtime identity,
+never relabel prior checks or re-upload the old binary as a new build. Windows
+has no prior candidate (the source guard failed before build), so it builds
+once. Other PRs use the normal fresh candidate route. An unavailable or bad
+selected artifact fails closed.

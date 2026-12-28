@@ -193,13 +193,59 @@ async function seal(slot,dir) {
   const {appendFileSync}=await import("node:fs");
   appendFileSync(process.env.GITHUB_OUTPUT,`sealed_directory=${archive}\n`);
 }
+// Explicit one-time route for the reviewed #355 repair. A missing pin is
+// always fresh; an invalid selected pin fails closed, never rebuilds silently.
+const REUSE_PINS="test/e2e/packaged/pr-candidate-reuse.json";
+function reuseSelected(ctx) {
+  if(ctx.prNumber!==355)return false;
+  const pins=json(REUSE_PINS),slot=ctx.job.replace(/^packaged-/,"");
+  return Object.hasOwn(pins.entries,slot);
+}
+async function reuse(slot,dir) {
+  const ctx=requireCandidate(slot);assert.ok(reuseSelected(ctx));
+  const stage=rootDir(dir,true),pkg=rootDir(process.env.GE_PACKAGED_DIR,false);
+  const name=installers[slot],receipt=path.join(stage,"reuse-provenance.json"),originalPair=path.join(stage,"pr-candidate-pair.json");
+  assert.deepEqual(readdirSync(stage).sort(),[name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json","reuse-provenance.json"].sort());
+  for(const file of readdirSync(stage))hash(path.join(stage,file));
+  const proof=json(receipt),prior=json(originalPair),pins=json(REUSE_PINS);
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,"app008-one-time-reviewed-test-only-package-reuse");
+  assert.equal(proof.producerRunId,pins.run);assert.equal(proof.producerAttempt,pins.attempt);
+  assert.equal(proof.producerHeadSha,pins.head);assert.equal(proof.producerSourceSha,pins.source);assert.equal(proof.producerSourceTree,pins.tree);
+  assert.deepEqual(proof.artifact,pins.entries[slot]);assert.equal(proof.priorPairSha256,hash(originalPair).sha256);
+  assert.equal(proof.caseResultsReused,false);assert.equal(proof.releaseVerified,false);assert.equal(proof.stableUpdaterContinuity,false);assert.equal(proof.caseAdmitted,false);
+  const now=proof.currentSource;
+  for(const k of ["sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt"])assert.equal(now[k],ctx[k]);
+  assert.match(now.inputFingerprint,D);assert.equal(now.inputFingerprint,now.priorInputFingerprint);
+  assert.deepEqual(prior.candidateAsset,proof.priorCandidateAsset);
+  const configFile=path.join(stage,"config.json"),pubFile=path.join(stage,"candidate.key.pub"),pubkey=key(pubFile),stableKey=pinned(stableKeyPath).trim();
+  assert.deepEqual(json(configFile),candidateConfig(slot,pubkey,stableKey));
+  assert.equal(hash(configFile).sha256,prior.signing.candidateConfigSha256);assert.equal(hash(pubFile).sha256,prior.signing.candidatePublicKeySha256);
+  const released=JSON.parse(pinned("test/e2e/packaged/releases.json"));validateReleasePins(released,JSON.parse(pinned("docs/quality/baseline/manifest.json")));
+  assert.equal(released.baseline.version,oldVersion);assert.equal(released.baseline.commit,oldSourceSha);
+  mkdirSync(pkg);assert.equal(rootDir(pkg,true),pkg);
+  const oldDir=path.join(pkg,oldVersion),newDir=path.join(pkg,candidateVersion);mkdirSync(oldDir);mkdirSync(newDir);
+  for(const a of released.baseline.assets.filter(a=>["BUILD.json","fork-stable.json",name,name+".sig"].includes(a.name)))await fetchAsset(released.baseline,a,path.join(oldDir,a.name));
+  validateBuild(json(path.join(oldDir,"BUILD.json")),released.baseline);
+  const old=path.join(oldDir,name),candidate=path.join(newDir,name);
+  for(const suffix of ["",".sig"])copyFileSync(path.join(stage,name+suffix),candidate+suffix);
+  // Real detached signature verification again against the original public
+  // ephemeral key, not a new key and never the production updater lineage.
+  verifySig(old,oldVersion,stableKey);verifySig(candidate,candidateVersion,pubkey);
+  const mk=p=>({name,...hash(p),signatureSha256:hash(p+".sig").sha256});
+  assert.deepEqual(mk(old),prior.oldAsset);assert.deepEqual(mk(candidate),prior.candidateAsset);
+  const pair={...pairManifest(ctx,slot,mk(old),mk(candidate),{oldStableSignatureVerified:true,ephemeralCandidateSignatureVerified:true,candidatePublicKeySha256:hash(pubFile).sha256,candidateConfigSha256:hash(configFile).sha256}),reuse:proof};
+  write(path.join(pkg,"pr-candidate-pair.json"),pair);
+  const evidence=rootDir(process.env.GE_E2E_OUTPUT_DIR,true);
+  for(const [file,label] of [[path.join(pkg,"pr-candidate-pair.json"),"pr-candidate-pair.json"],[originalPair,"prior-producer-pair.json"],[receipt,"reuse-provenance.json"],[pubFile,"candidate-public-key.b64"],[configFile,"candidate-config.json"],[candidate+".sig","candidate-installer.sig"]])copyFileSync(file,path.join(evidence,label));
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
   const [command,slot,dir]=process.argv.slice(2);
   if(command==="route"){
     const r=current();console.log(JSON.stringify(r.identity,null,2));
     assert.match(process.env.GITHUB_OUTPUT??"",/.+/);
-    const {appendFileSync}=await import("node:fs");appendFileSync(process.env.GITHUB_OUTPUT,`mode=${r.mode}\n`);
+    const {appendFileSync}=await import("node:fs");appendFileSync(process.env.GITHUB_OUTPUT,`mode=${r.mode}\nreuse=${r.mode==="candidate"&&reuseSelected(r.ctx)?"true":"false"}\n`);
   }else if(command==="configure")prep(slot,dir);
   else if(command==="seal")await seal(slot,dir);
+  else if(command==="reuse")await reuse(slot,dir);
   else throw new Error("Invalid candidate operation");
 }

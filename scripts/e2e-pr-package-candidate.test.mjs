@@ -78,15 +78,34 @@ test("candidate receipt requires distinct installer and verified old/candidate s
  assert.throws(()=>pairManifest(context(),"linux",asset,newer,{...signing,ephemeralCandidateSignatureVerified:false}));
  assert.throws(()=>pairManifest(context(),"linux",asset,{...newer,name:"unverified.AppImage"},signing));
 });
-test("ordinary three platform package gates keep frozen guard, exact candidate build and native runtime",()=>{
- const workflow=readFileSync(new URL("../.github/workflows/e2e-regression.yml",import.meta.url),"utf8");
+function assertPackageGates(raw) {
+ const workflow=raw.replace(/\r\n/g,"\n");
  for(const platform of ["linux","windows","macos"]){
-  const part=workflow.split(`  packaged-${platform}:\n`)[1].split(/^  [a-z-]+:\s*$/m)[0];
+  const matches=workflow.split(`  packaged-${platform}:\n`);
+  assert.equal(matches.length,2,`Expected one exact ${platform} job`);
+  const part=matches[1].split(/^  [a-z-]+:\s*$/m)[0];
   assert.match(part,/package-candidate\.mjs route/);assert.match(part,/if: steps\.package-source\.outputs\.mode == 'frozen'/);
   assert.match(part,/node scripts\/e2e-source-identity\.mjs/);assert.match(part,new RegExp(`e2e-packaged-download\\.mjs ${platform}`));
   assert.equal(part.match(new RegExp(`e2e-pr-package-candidate\\.sh ${platform}`,"g")).length,1);
   assert.doesNotMatch(part,/secrets\.|continue-on-error/);
+  if(platform==="windows"){
+   assert.doesNotMatch(part,/candidate-reuse\.py|package-candidate\.mjs reuse/);
+  }else{
+   assert.match(part,/actions: read/);
+   assert.match(part,new RegExp(`e2e-pr-package-candidate-reuse\\.py ${platform}`));
+   assert.match(part,new RegExp(`e2e-pr-package-candidate\\.mjs reuse ${platform}`));
+   assert.match(part,/steps\.package-source\.outputs\.reuse == 'true'/);
+   assert.match(part,/steps\.package-source\.outputs\.reuse != 'true'/);
+  }
  }
  assert.match(workflow,/test "\$PACKAGED_LINUX_RESULT" = success/);
  assert.match(workflow,/node scripts\/check-e2e-catalog\.mjs --require-complete/);
+}
+test("ordinary three platform package gates keep frozen guard, exact candidate build and native runtime",()=>{
+ const workflow=readFileSync(new URL("../.github/workflows/e2e-regression.yml",import.meta.url),"utf8");
+ const lf=workflow.replace(/\r\n/g,"\n");
+ assertPackageGates(lf);
+ assertPackageGates(lf.replace(/\n/g,"\r\n"));
+ assert.throws(()=>assertPackageGates(lf.replace("  packaged-windows:\n","  wrong-windows:\n")));
+ assert.throws(()=>assertPackageGates(lf.replace("node scripts/e2e-source-identity.mjs","echo unverified")));
 });
