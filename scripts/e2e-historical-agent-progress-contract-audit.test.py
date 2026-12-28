@@ -11,8 +11,13 @@ class Policy(unittest.TestCase):
   p=a.fixed(a.PROOF,a.PS);r=a.receipt(p);self.assertEqual(r['candidateKeys'],['GE-AG-002/contract/linux']);self.assertFalse(r['rendererCredit']);self.assertFalse(r['nativeCredit']);self.assertFalse(r['caseAdmitted']);self.assertEqual(r['attemptConclusion'],'cancelled')
   with self.assertRaises(ValueError):a.fixed(a.PROOF,'0'*64)
  def test_wrong_historical_tree_rejected(self):
-  p=a.fixed(a.PROOF,a.PS);p['sourceTree']='0'*40
-  with self.assertRaises(ValueError):a.checked_source(a.ROOT,p)
+  # Unit-negative fixture: checkout HEAD always exists, unlike old detached
+  # PR merge objects which are deliberately fetched by the later live audit.
+  # Exercise the real Git tree lookup and exact mismatch without changing
+  # any immutable historical manifest or the live verifier's source check.
+  p=a.fixed(a.PROOF,a.PS);head=a.txt(a.ROOT,'rev-parse','HEAD');tree=a.txt(a.ROOT,'rev-parse',head+'^{tree}')
+  p.update(baselineSha=head,baselineTree=tree,sourceSha=head,sourceTree='0'*40)
+  with self.assertRaisesRegex(ValueError,'wrong historical literal trees/parents'):a.checked_source(a.ROOT,p)
  def test_wrong_attempt_success_does_not_replace_actual_attempt1(self):
   p=a.fixed(a.PROOF,a.PS);r={'id':p['run'],'run_attempt':2,'head_sha':p['sourceParents'][1],'head_branch':'test/e2e-consolidated-semantic-batch','event':'pull_request','path':a.h.WF,'repository':{'id':a.h.REPO_ID},'head_repository':{'id':a.h.REPO_ID},'status':'completed','conclusion':'success'}
   with self.assertRaisesRegex(ValueError,'attempt identity'):a.new_live(p,lambda _:json.dumps(r).encode())
