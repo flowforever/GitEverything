@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import test from 'node:test';
 import { mkdtempSync,mkdirSync,rmSync,readFileSync,writeFileSync,symlinkSync } from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady,replaceOwnedSettings,assertOtherLegacyBytes,settingsDamageState} from './e2e-native-app-global.mjs';
+import {seedLegacy,readLegacyProfile,assertLegacyPreserved,legacyFixture,exactRepoSurface,uniqueNewHandle,sameProcess,focusRestored,handoffForegroundReady,replaceOwnedSettings,assertOtherLegacyBytes,settingsDamageState,readSettingsDamageState} from './e2e-native-app-global.mjs';
 test('real isolated legacy files, optional corruption retained, foreign or truncated data fails closed',()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),'ge-native-e2e.'));try{const repo=path.join(root,'home','FixtureCheckout');mkdirSync(repo,{recursive:true});mkdirSync(path.join(root,'data'));
  const profile=seedLegacy(root,repo);const before=readLegacyProfile(root,repo,profile);assertLegacyPreserved(before,repo);
@@ -43,8 +43,47 @@ test('exact settings damage mutation refuses stale bytes and symlinks and preser
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('settings acceptance requires exact active section, checkbox, one save and unsaved state',()=>{
- const s={labels:1,checked:'true',active:'settings',general:true,saveButtons:1,dirty:true};
+ const s={labels:1,labelFor:'checkbox',inputId:'checkbox',inputTag:'INPUT',inputType:'checkbox',inputHidden:'true',inputChecked:true,inputIdUnique:true,switches:1,switchId:'visible',switchIdUnique:true,switchParent:true,checked:'true',active:['settings'],rails:1,general:true,saveButtons:1,dirty:true};
  assert.ok(settingsDamageState(s,true,true));
- for(const bad of [{labels:2},{checked:'false'},{active:'repositories'},{general:false},{saveButtons:0},{dirty:false}])assert.equal(settingsDamageState({...s,...bad},true,true),false);
+ for(const bad of [{labels:2},{checked:'false'},{inputChecked:false},{inputHidden:null},{inputIdUnique:false},{switches:2},{switchId:'checkbox'},{switchIdUnique:false},{switchParent:false},{active:['repositories']},{active:['settings','repositories']},{rails:2},{general:false},{saveButtons:0},{dirty:false}])assert.equal(settingsDamageState({...s,...bad},true,true),false);
  assert.ok(settingsDamageState({...s,saveButtons:0,dirty:false},true,false));
+});
+
+test('real pinned Base UI switch markup: label owns hidden checkbox, visible sibling owns aria-checked',async()=>{
+ const {JSDOM}=await import('jsdom');
+ const React=await import('react');
+ const dom=new JSDOM('<div id="root"></div>',{pretendToBeVisual:true,url:'https://fixture.invalid'});
+ const saved=new Map();
+ let root;
+ try{
+  for(const [name,value] of Object.entries({window:dom.window,document:dom.window.document,navigator:dom.window.navigator,HTMLElement:dom.window.HTMLElement,Element:dom.window.Element,Node:dom.window.Node,IS_REACT_ACT_ENVIRONMENT:true})){
+   saved.set(name,Object.getOwnPropertyDescriptor(globalThis,name));
+   Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});
+  }
+  // JSDOM has no viewport layout; this is markup-only UT. No claim of native
+  // visibility. Actual native driver uses real getClientRects/computed styles.
+  dom.window.HTMLElement.prototype.getClientRects=function(){return this.closest('[hidden]')?[]:[{width:1,height:1}];};
+  const {createRoot}=await import('react-dom/client');
+  const {Switch}=await import('@base-ui/react/switch');
+  const h=React.createElement,fixture=checked=>h(React.Fragment,null,
+   h('button',{'data-work-tab':'settings','aria-selected':'true'},'Settings'),
+   h('nav',{'aria-label':'Settings sections'},h('button',{'data-rail-item':'general','aria-current':'page'},'General')),
+   h('section',null,h('div',null,h('label',{htmlFor:'fixture-hide-ai'},'Hide AI features')),
+     h('div',null,h(Switch.Root,{id:'fixture-hide-ai','data-slot':'switch',checked},h(Switch.Thumb)))),
+   checked?h('footer',{role:'status'},'You have unsaved changes',h('button',null,'Save changes')):null);
+  root=createRoot(document.getElementById('root'));
+  const selector='nav[aria-label="Settings sections"] button[data-rail-item="general"]';
+  await React.act(async()=>root.render(fixture(false)));
+  const label=document.querySelector('label');
+  assert.equal(label.control.tagName,'INPUT');assert.equal(label.control.getAttribute('aria-checked'),null);
+  const initial=readSettingsDamageState(document,selector);assert.ok(settingsDamageState(initial,false,false),JSON.stringify(initial));
+  await React.act(async()=>root.render(fixture(true)));
+  const dirty=readSettingsDamageState(document,selector);assert.ok(settingsDamageState(dirty,true,true),JSON.stringify(dirty));
+  document.getElementById(dirty.switchId).setAttribute('aria-checked','false');
+  assert.equal(settingsDamageState(readSettingsDamageState(document,selector),true,true),false);
+ }finally{
+  if(root)await React.act(async()=>root.unmount());
+  dom.window.close();
+  for(const [name,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];
+ }
 });

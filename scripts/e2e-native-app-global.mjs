@@ -69,8 +69,27 @@ export function assertOtherLegacyBytes(before,after){
   assert.equal(after[file],before[file],'independent durable record changed: '+file);
  }
 }
+// Base UI Switch v1.9 default nativeButton=false renders a hidden labelable
+// checkbox and a visible sibling span role=switch. The associated checkbox
+// has a .checked property, not aria-checked; verify BOTH representations.
+export function readSettingsDamageState(doc,general){
+ const vis=n=>n&&n.getClientRects().length>0&&!n.closest('[hidden]')&&doc.defaultView.getComputedStyle(n).visibility==='visible';
+ const labels=[...doc.querySelectorAll('label')].filter(n=>vis(n)&&n.textContent.trim()==='Hide AI features');
+ const label=labels[0], input=label?.control;
+ const switches=[...(input?.parentElement?.querySelectorAll('[role="switch"][data-slot="switch"]')??[])].filter(vis);
+ const sw=switches[0];
+ const inputIdUnique=!!input?.id&&[...doc.querySelectorAll('[id]')].filter(n=>n.id===input.id).length===1;
+ const switchIdUnique=!!sw?.id&&[...doc.querySelectorAll('[id]')].filter(n=>n.id===sw.id).length===1;
+ const active=[...doc.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis).map(n=>n.dataset.workTab);
+ const rails=[...doc.querySelectorAll(general)].filter(vis);
+ const footer=[...doc.querySelectorAll('footer[role=status]')].filter(vis);
+ const saves=footer.flatMap(n=>[...n.querySelectorAll('button')]).filter(n=>vis(n)&&n.textContent.trim()==='Save changes');
+ return {labels:labels.length,labelFor:label?.htmlFor??null,inputId:input?.id??null,inputTag:input?.tagName??null,inputType:input?.type??null,inputHidden:input?.getAttribute('aria-hidden')??null,inputChecked:input?.checked??null,inputIdUnique,
+   switches:switches.length,switchId:sw?.id??null,switchIdUnique,switchParent:!!sw&&sw.parentElement===input?.parentElement,checked:sw?.getAttribute('aria-checked')??null,
+   active,rails:rails.length,general:rails[0]?.getAttribute('aria-current')==='page',saveButtons:saves.length,dirty:footer.some(n=>n.textContent.includes('You have unsaved changes'))};
+}
 export function settingsDamageState(s,checked,dirty){
- return s?.labels===1&&s?.checked===String(checked)&&s?.active==='settings'&&s?.general===true&&s?.saveButtons===(dirty?1:0)&&s?.dirty===dirty;
+ return s?.labels===1&&s.labelFor===s.inputId&&s.inputTag==='INPUT'&&s.inputType==='checkbox'&&s.inputHidden==='true'&&s.inputIdUnique===true&&s.inputChecked===checked&&s.switches===1&&typeof s.switchId==='string'&&s.switchId!==s.inputId&&s.switchIdUnique===true&&s.switchParent===true&&s.checked===String(checked)&&exact(s.active,['settings'])&&s.rails===1&&s.general===true&&s.saveButtons===(dirty?1:0)&&s.dirty===dirty;
 }
 export function uniqueNewHandle(before,after){
  if(!Array.isArray(before)||!Array.isArray(after)||before.length!==1||after.length!==2||new Set(after).size!==2||!after.includes(before[0]))return null;
@@ -131,16 +150,18 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
    await key('Return');await until(async()=>exact(await active(),['settings']),'actual Settings active');
    const general='nav[aria-label="Settings sections"] button[data-rail-item="general"]';
    await ownedForeground();await css(general);
-   const state=()=>dom(`const vis=n=>n.getClientRects().length>0&&!n.closest('[hidden]');
-     const labels=[...document.querySelectorAll('label')].filter(n=>vis(n)&&n.textContent.trim()==='Hide AI features');
-     const footer=[...document.querySelectorAll('footer[role=status]')].filter(vis);
-     const saves=footer.flatMap(n=>[...n.querySelectorAll('button')]).filter(n=>vis(n)&&n.textContent.trim()==='Save changes');
-     return {labels:labels.length,checked:labels[0]?.control?.getAttribute('aria-checked'),active:[...document.querySelectorAll('[data-work-tab][aria-selected=true]')].filter(vis)[0]?.dataset.workTab,general:document.querySelector(arguments[0])?.getAttribute('aria-current')==='page',saveButtons:saves.length,dirty:footer.some(n=>n.textContent.includes('You have unsaved changes'))};`,[general]);
+   const samples=[];
+   const state=async stage=>{
+    const snapshot=await dom(`return (${readSettingsDamageState.toString()})(document,arguments[0])`,[general]);
+    samples.push({stage,snapshot});
+    writeFileSync(path.join(out,'native-settings-damage-state-observations.json'),JSON.stringify(samples,null,2));
+    return snapshot;
+   };
    const button='//button[normalize-space(.)="Save changes"]';
-   const toggle='//label[normalize-space(.)="Hide AI features"]';
-   await until(async()=>settingsDamageState(await state(),false,false),'legacy draft initially clean and AI visible');
-   await ownedForeground();await click('xpath',toggle);
-   await until(async()=>settingsDamageState(await state(),true,true),'explicit local settings draft pending');
+   const initial=await until(async()=>{const s=await state('initial');return settingsDamageState(s,false,false)?s:false;},'legacy draft initially clean and AI visible');
+   // Click the genuine visible role=switch, not a hidden checkbox or label.
+   await ownedForeground();await css('[id='+JSON.stringify(initial.switchId)+'][role="switch"][data-slot="switch"]');
+   await until(async()=>settingsDamageState(await state('draft'),true,true),'explicit local settings draft pending');
    // Deliberately corrupt only this exact private test store after the real
    // renderer has loaded it. No store IPC, no app state injection, no public data.
    const before=readLegacyProfile(root,repo,profile);
@@ -150,7 +171,7 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
    const error=await until(async()=>{
     const msg=await dom(`const a=[...document.querySelectorAll('[data-sonner-toast]')].filter(n=>n.getClientRects().length>0).map(n=>n.textContent.trim());
     return a.find(t=>t.startsWith("Couldn't save settings:")&&t.includes("Your changes are still here. Save again to retry."))??null;`);
-    return msg&&settingsDamageState(await state(),true,true)?msg:null;
+    return msg&&settingsDamageState(await state('failed-save'),true,true)?msg:null;
    },'visible actual settings persistence error; exact unsaved draft retained');
    const failed=readLegacyProfile(root,repo,profile);assert.equal(failed['settings.json'],damageBytes);
    assertOtherLegacyBytes(before,failed);guard();await shot('native-settings-damage-refused');
@@ -158,7 +179,7 @@ export async function runNativeAppGlobal(scenario,{api,dom,until,git,repo,out,re
    // Retry is still required; no post-failure rebaseline or product repair claim.
    replaceOwnedSettings(root,repo,profile,damageBytes,before['settings.json']);
    await ownedForeground();await click('xpath',button);
-   await until(async()=>{const raw=readLegacyProfile(root,repo,profile);return JSON.parse(raw['settings.json']).settings.hideAi===true&&settingsDamageState(await state(),true,false);},'actual retry saves original preserved profile with explicit change');
+   await until(async()=>{const raw=readLegacyProfile(root,repo,profile);return JSON.parse(raw['settings.json']).settings.hideAi===true&&settingsDamageState(await state('retry'),true,false);},'actual retry saves original preserved profile with explicit change');
    const after=readLegacyProfile(root,repo,profile);assertLegacyPreserved(after,repo);assertOtherLegacyBytes(before,after);
    assert.equal(JSON.parse(after['settings.json']).settings.hideAi,true);
    guard();await shot('native-settings-damage-retry');

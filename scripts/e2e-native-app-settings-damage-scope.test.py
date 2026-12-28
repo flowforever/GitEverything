@@ -19,8 +19,11 @@ class Scope(unittest.TestCase):
   damage=hashlib.sha256(b'{"settings":{"fixture-deliberately-truncated":').hexdigest()
   r={'before':'a'*64,'after':'b'*64,'deliberateDamage':damage,'failed':damage,'error':"Couldn't save settings: fixture. Your changes are still here. Save again to retry.",'otherDurableBytesUnchanged':True,'explicitFixtureRestore':True,'explicitRetry':True}
   proc={'sha256':f['BINARY'],'allExited':True,'binaryUnchanged':True,'launches':[{'pid':123,'start':'42'}]}
-  args=[ctx,rep,p,r,proc,{'driverSha256':f['DRIVER']},{'removedExactFixture':True,'childExitCode':0}]
+  def snapshot(checked,dirty):
+   return {'labels':1,'labelFor':'hidden','inputId':'hidden','inputTag':'INPUT','inputType':'checkbox','inputHidden':'true','inputChecked':checked,'inputIdUnique':True,'switches':1,'switchId':'switch','switchIdUnique':True,'switchParent':True,'checked':str(checked).lower(),'active':['settings'],'rails':1,'general':True,'saveButtons':1 if dirty else 0,'dirty':dirty}
+  obs=[{'stage':stage,'snapshot':snapshot(checked,dirty)} for stage,checked,dirty in [('initial',False,False),('draft',True,True),('failed-save',True,True),('retry',True,False)]]
+  args=[ctx,rep,p,r,proc,{'driverSha256':f['DRIVER']},{'removedExactFixture':True,'childExitCode':0},obs]
   M['validate_raw'](*args)
-  for i,v in [(1,{**rep,'outcome':'failed'}),(1,{**rep,'sourceSha':'c'*40}),(1,{**rep,'checks':[]}),(2,{**p,'caseResultsReused':True}),(2,{**p,'historicalBuild':{**p['historicalBuild'],'binarySha256':'x'*64}}),(3,{**r,'failed':'a'*64}),(3,{**r,'explicitRetry':False}),(4,{**proc,'allExited':False}),(6,{'removedExactFixture':False,'childExitCode':0})]:
+  for i,v in [(1,{**rep,'outcome':'failed'}),(1,{**rep,'sourceSha':'c'*40}),(1,{**rep,'checks':[]}),(2,{**p,'caseResultsReused':True}),(2,{**p,'historicalBuild':{**p['historicalBuild'],'binarySha256':'x'*64}}),(3,{**r,'failed':'a'*64}),(3,{**r,'explicitRetry':False}),(4,{**proc,'allExited':False}),(6,{'removedExactFixture':False,'childExitCode':0}),(7,obs[:3]),(7,[*obs[:-1],{**obs[-1],'snapshot':{**obs[-1]['snapshot'],'inputChecked':False}}])]:
    with self.assertRaises(ValueError):M['validate_raw'](*(args[:i]+[v]+args[i+1:]))
 if __name__=='__main__':unittest.main()
