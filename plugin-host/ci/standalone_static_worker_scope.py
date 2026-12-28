@@ -14,6 +14,8 @@ REVIEWED = "351beae91a1f3374ade10f3986c229d64a3930f7"
 REVIEWED_TREE = "8d5d4be093a5f068c85d80978085c324bece8118"
 PREVIOUS = "8b738861a01793686d2c11ecf26be64c42491f9b"
 PREVIOUS_TREE = "dc6d1dbbbf95d821c1e45ccdb0944a2165693f49"
+APT_PREVIOUS = "f150160e2ea093bd41184d25d30dc6dc669863f3"
+APT_PREVIOUS_TREE = "bf914c056b249b655a044ece48d92186dfc57e44"
 BRANCH = "refs/heads/test/plugin-worker-static-closure"
 PROFILE = "unsigned-static-worker"
 WORKFLOW = ".github/workflows/e2e-regression.yml"
@@ -40,6 +42,8 @@ CHANGED = {WORKFLOW, GUARD,
            "plugin-host/ci/standalone_static_worker.py", "plugin-host/ci/standalone_static_worker.test.py"}
 CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 2f1efb23f22700ed934f9b73f8ddd43191735192', 'plugin-host/ci/standalone_static_worker.test.py': '100644 blob a6011bb63e930307828836428f5ff81f48d6ca53', '.github/workflows/e2e-regression.yml': '100644 blob 18b58aebc8ce7754fe8ab90b55dbc0f557a81f00'}
 CORRECTION_PATHS = set(CORRECTION)|{GUARD}
+APT_CORRECTION = {'plugin-host/ci/standalone_static_worker.py': '100644 blob 354cbf08b4de124daddeadc4ac23fa11f1a6136c', 'plugin-host/ci/standalone_static_worker.test.py': '100644 blob 57b5c19076307fb22232a3d1f64fae6afb8e784a', '.github/workflows/e2e-regression.yml': '100644 blob 3a670fc0ef48fa15f665dab48ffe572572ab1496'}
+APT_CORRECTION_PATHS = set(APT_CORRECTION)|{GUARD}
 GIT_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
 
 def require(condition, reason):
@@ -55,7 +59,7 @@ def entries(ref, paths):
 def changed(a,b):
     return set(git("diff", "--no-renames", "--name-only", a,b).splitlines())
 
-def expected_workflow(old,proposal,depth=4):
+def expected_workflow(old,proposal,depth=5):
     """Precisely keep all jobs except branch exclusion on nine ordinary lanes."""
     original="    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
     old_baseline="    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
@@ -69,7 +73,7 @@ def expected_workflow(old,proposal,depth=4):
     require(job.count(old_if)==1,"unexpected proposal branch condition")
     job=job.replace(old_if,old_if+" && inputs.profile == '"+DISPATCH_PROFILE+"'")
     job=job.replace("    timeout-minutes: 180\n","    timeout-minutes: 180\n    env:\n      GE_STATIC_WORKER_PROFILE: unsigned-static-worker\n")
-    require(depth in (3,4),"wrong exact ancestry depth")
+    require(depth in (3,4,5),"wrong exact ancestry depth")
     job=job.replace("          fetch-depth: 2\n",f"          fetch-depth: {depth}\n")
     job=job.replace("        run: python -B plugin-host/ci/standalone_static_worker.test.py","        run: |\n          python -B plugin-host/ci/standalone_static_worker_scope.py --hosted\n          python -B plugin-host/ci/standalone_static_worker.test.py")
     return expected.rstrip()+"\n\n"+job+"\n"
@@ -95,9 +99,19 @@ def validate_correction(o):
     require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]),"wrong corrected source identity")
     return o
 
+def validate_apt_correction(o):
+    require(o["parent"]==APT_PREVIOUS and o["parentTree"]==APT_PREVIOUS_TREE,"wrong direct exact APT correction parent")
+    require(o["delta"]==APT_CORRECTION_PATHS and o["totalDelta"]==set(OLD)|CHANGED,"foreign APT correction paths")
+    require(o["currentEntries"]==APT_CORRECTION and re.fullmatch("100644 blob [a-f0-9]{40}",o["guard"]),"wrong APT correction pins")
+    require(not o["dirty"] and o["workflowExact"],"dirty or mismatched APT correction workflow")
+    require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]),"wrong APT source identity")
+    return o
+
 def guard_activation():
     git("diff", "--check", FROZEN, "HEAD")
-    previous=git("show","-s","--format=%P","HEAD")
+    apt_previous=git("show","-s","--format=%P","HEAD")
+    require(apt_previous==APT_PREVIOUS,"not sole exact APT correction parent")
+    previous=git("show","-s","--format=%P",apt_previous)
     require(previous==PREVIOUS,"not the sole exact active recipe parent")
     actual_reviewed=git("show","-s","--format=%P",previous)
     require(re.fullmatch("[a-f0-9]{40}",actual_reviewed),"not a sole direct recipe parent")
@@ -110,14 +124,20 @@ def guard_activation():
                      "delta":changed(actual_reviewed,previous),"totalDelta":changed(FROZEN,previous),"currentEntries":entries(previous,NEW),
                      "guard":entries(previous,[GUARD])[GUARD],"dirty":"",
                      "workflowExact":git("show",previous+":"+WORKFLOW)+"\n"==expected_workflow(old_workflow,proposal,depth=3)})
-    corrected=validate_correction({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+    corrected=validate_correction({"head":apt_previous,"tree":git("rev-parse",apt_previous+"^{tree}"),
                      "parent":previous,"parentTree":git("rev-parse",previous+"^{tree}"),
-                     "delta":changed(previous,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),
-                     "currentEntries":entries("HEAD",CORRECTION),"guard":entries("HEAD",[GUARD])[GUARD],
+                     "delta":changed(previous,apt_previous),"totalDelta":changed(FROZEN,apt_previous),
+                     "currentEntries":entries(apt_previous,CORRECTION),"guard":entries(apt_previous,[GUARD])[GUARD],
+                     "dirty":"","workflowExact":git("show",apt_previous+":"+WORKFLOW)+"\n"==expected_workflow(old_workflow,proposal,depth=4)})
+    apt_fixed=validate_apt_correction({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+                     "parent":apt_previous,"parentTree":git("rev-parse",apt_previous+"^{tree}"),
+                     "delta":changed(apt_previous,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),
+                     "currentEntries":entries("HEAD",APT_CORRECTION),"guard":entries("HEAD",[GUARD])[GUARD],
                      "dirty":git("status","--porcelain","--untracked-files=all"),
                      "workflowExact":(ROOT/WORKFLOW).read_bytes()==expected_workflow(old_workflow,proposal).encode()})
-    return {**prior,"sourceSha":corrected["head"],"sourceTree":corrected["tree"],
-            "correctionParentSha":previous,"correctionParentTree":PREVIOUS_TREE}
+    return {**prior,"sourceSha":apt_fixed["head"],"sourceTree":apt_fixed["tree"],
+            "correctionParentSha":previous,"correctionParentTree":PREVIOUS_TREE,
+            "aptCorrectionParentSha":apt_previous,"aptCorrectionParentTree":APT_PREVIOUS_TREE}
 
 def validate_hosted_environment(env,sha,event):
     expected={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179",

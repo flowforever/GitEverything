@@ -26,6 +26,7 @@ class Guards(unittest.TestCase):
         current=scope.guard_activation()
         self.assertEqual(current["reviewedRecipeSha"],scope.git("show","-s","--format=%P",scope.PREVIOUS))
         self.assertEqual(current["correctionParentSha"],scope.PREVIOUS)
+        self.assertEqual(current["aptCorrectionParentSha"],scope.APT_PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -55,6 +56,44 @@ class Guards(unittest.TestCase):
                           ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
             changed=copy.deepcopy(sample);changed[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_correction(changed)
+    def test_apt_correction_scope_and_exact_package_metadata(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.APT_PREVIOUS,"parentTree":scope.APT_PREVIOUS_TREE,
+                "delta":set(scope.APT_CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                "currentEntries":dict(scope.APT_CORRECTION),"guard":"100644 blob "+"3"*40,"dirty":"","workflowExact":True}
+        scope.validate_apt_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.APT_CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_apt_correction(changed)
+        t=m.package_tuple("gcc-13\t13.2.0-1ubuntu1\tamd64\tinstalled","gcc-13:amd64")
+        self.assertEqual(m.package_pin(t),"gcc-13:amd64=13.2.0-1ubuntu1")
+        stanza="Package: gcc-13\nVersion: 13.2.0-1ubuntu1\nArchitecture: amd64\n"
+        signed=stanza+"Filename: pool/main/g/gcc-13/gcc-13.deb\nSHA256: "+"a"*64+"\n"
+        self.assertEqual(m.index_digest(signed+"\n"+signed,t)["matchingIndexRecords"],2)
+        self.assertIsNone(m.index_digest(stanza,t,allow_missing=True))
+        for bad in (stanza,signed+"\n"+signed.replace("a"*64,"b"*64),signed.replace("Architecture: amd64","Architecture: arm64"),
+                    signed.replace("Filename: pool/main/","Filename: /foreign/"),signed.replace("SHA256:","MD5sum:"),signed+"SHA256: "+"a"*64):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):m.index_digest(bad,t)
+        for bad in ("gcc-13\t13.2.0-1ubuntu1\tarm64\tinstalled","gcc-13\t13.2.0-1ubuntu1\tamd64\tunpacked","other\t13.2.0-1ubuntu1\tamd64\tinstalled"):
+            with self.assertRaises(ValueError):m.package_tuple(bad,"gcc-13")
+    def test_narrow_refresh_plan_rejects_unsigned_or_general_os_expansion(self):
+        line="Inst gcc-13 [13.2.0-1ubuntu1] (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
+        self.assertEqual(m.exact_upgrade_plan(line),{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")})
+        for bad in ("",line.replace("[amd64]","[arm64]"),line.replace("gcc-13","libc6"),line.replace("gcc-13","libgcc-s1"),
+                    line.replace(" [13.2.0-1ubuntu1]",""),line+"\nRemv gcc-13",line+"\n"+line):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
+        t=("gcc-13","13.2.0-1ubuntu1","amd64")
+        with mock.patch.object(m,"signed_record",return_value={"sha256":"a"*64}),mock.patch.object(m.subprocess,"run") as run:
+            self.assertEqual(m.refresh_missing_toolchain([t],{},[],[]),[]);run.assert_not_called()
+        with mock.patch.object(m,"signed_record",return_value=None),mock.patch.object(m.subprocess,"run") as run:
+            with self.assertRaises(ValueError):m.refresh_missing_toolchain([("musl","1.2.4-2","amd64")],{},[],[])
+            run.assert_not_called()
+    def test_actual_refresh_roster_must_match_exact_upgrade_plan(self):
+        before=m.installed_roster("gcc-13\t13.2.0-1\tamd64\tinstalled\nlibc6\t2.39-1\tamd64\tinstalled")
+        after={**before,("gcc-13","amd64"):"13.3.0-1"};plan={"gcc-13":("13.2.0-1","13.3.0-1","amd64")}
+        self.assertEqual(m.validate_refresh_rosters(before,after,plan),[("gcc-13","amd64","13.2.0-1","13.3.0-1")])
+        for altered in ({**after,("libc6","amd64"):"2.39-2"},{**after,("new","amd64"):"1"}, {("gcc-13","amd64"):"13.3.0-1"},before):
+            with self.assertRaises(ValueError):m.validate_refresh_rosters(before,altered,plan)
     def test_hosted_route_strict_fixed_profile_and_identity(self):
         sha="1"*40
         env={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_ACTIONS":"true",

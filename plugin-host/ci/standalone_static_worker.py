@@ -283,7 +283,7 @@ def system_tool(path):
     require(real.is_file() and real.is_absolute() and real.is_relative_to("/usr") and os.access(real,os.X_OK),"foreign compiler/linker tool")
     return {"requested":str(path),"resolved":str(real),"size":real.stat().st_size,"sha256":digest(real)}
 
-def toolchain_provenance(work, env, commands):
+def toolchain_tools(env):
     # Canonical paths for host tools and musl wrapper; normal CC and target CC
     # are fixed separately. No compiler inherited from the runner environment.
     paths=[MUSL_GCC,GNU_GCC,GNU_AR,"/usr/bin/x86_64-linux-gnu-ld","/usr/bin/x86_64-linux-gnu-as"]
@@ -307,6 +307,184 @@ def toolchain_provenance(work, env, commands):
     libgcc=Path(output([GNU_GCC,"-print-file-name=libgcc.a"],env)).resolve(strict=True)
     require(libgcc.is_file() and libgcc.is_relative_to("/usr/lib/gcc"),"wrong exact libgcc")
     tools.append({"requested":str(libgcc),"resolved":str(libgcc),"size":libgcc.stat().st_size,"sha256":digest(libgcc)})
+    return tools
+
+APT_OPTIONS=["-o","APT::Get::AllowUnauthenticated=false","-o","Acquire::AllowInsecureRepositories=false",
+             "-o","Acquire::AllowDowngradeToInsecureRepositories=false","-o","Acquire::Check-Valid-Until=true","-o","Acquire::Check-Date=true"]
+UBUNTU_URI="http://azure.archive.ubuntu.com/ubuntu"
+UBUNTU_KEYRING="/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+def private_apt_index(work,env,commands):
+    # Independent fresh signed Ubuntu index only; do not consult the runner's
+    # mixed Microsoft/Ubuntu source list or stale system package cache.
+    sources=work/"worker-ubuntu.sources"
+    write_new(sources,("Types: deb\nURIs: "+UBUNTU_URI+"\nSuites: noble noble-updates noble-security\n"
+                       "Components: main universe\nArchitectures: amd64\nSigned-By: "+UBUNTU_KEYRING+"\n").encode())
+    require(Path(UBUNTU_KEYRING).is_file(),"Ubuntu archive signing keyring unavailable")
+    lists=work/"apt-lists";lists.mkdir();(lists/"partial").mkdir()
+    opts=[*APT_OPTIONS,"-o","Dir::Etc::sourcelist="+str(sources),"-o","Dir::Etc::sourceparts=-",
+          "-o","Dir::State::lists="+str(lists),"-o","Dir::Cache::pkgcache=","-o","Dir::Cache::srcpkgcache=",
+          "-o","Acquire::Languages=none"]
+    argv=[APT_GET,*opts,"update"]
+    commands.append({"argv":argv,"env":dict(sorted(env.items()))})
+    subprocess.run(argv,env=env,check=True,timeout=300)
+    targets=control_records(output([APT_GET,*opts,"indextargets"],env))
+    accepted=[r for r in targets if r.get("Trusted")=="yes" and r.get("Origin")=="Ubuntu" and
+              r.get("Architecture")=="amd64" and r.get("Identifier")=="Packages" and
+              r.get("URI","").startswith(UBUNTU_URI+"/dists/noble") and r.get("Codename")=="noble"]
+    require(accepted and all(r.get("Trusted")=="yes" and r.get("Origin")=="Ubuntu" for r in targets),"private signed Ubuntu target unavailable")
+    print("APT trusted Ubuntu index targets="+str(len(accepted))+" keyringSHA256="+digest(UBUNTU_KEYRING),flush=True)
+    return opts,{"targets":[{k:r.get(k) for k in ("URI","Origin","Codename","Architecture","Trusted","Identifier","Release","Component")} for r in accepted],
+                 "archiveKeyringSha256":digest(UBUNTU_KEYRING),"sourceListSha256":digest(sources)}
+APT_GET="/usr/bin/apt-get"
+APT_CACHE="/usr/bin/apt-cache"
+PACKAGE_NAME=re.compile(r"[a-z0-9][a-z0-9+.-]*")
+VERSION=re.compile(r"[0-9][A-Za-z0-9.+:~_-]*")
+# Only the native compiler/linker packages and their narrowly related package
+# cohort may be upgraded on the disposable hosted runner. No general OS refresh.
+TOOLCHAIN_PACKAGE=re.compile(r"(?:gcc(?:-[0-9]+)?(?:-x86-64-linux-gnu|-base)?|cpp(?:-[0-9]+)?(?:-x86-64-linux-gnu)?|libgcc-[0-9]+-dev|binutils(?:-common|-x86-64-linux-gnu)?|libbinutils|libctf[0-9]+|libctf-nobfd[0-9]+|libsframe[0-9]+|libgprofng[0-9]+)")
+def control_records(doc):
+    records=[]
+    for paragraph in re.split(r"\n[ \t]*\n",doc.strip()):
+        row={}
+        for line in paragraph.splitlines():
+            if line.startswith((" ","\t")):continue
+            if not line:continue
+            require(": " in line,"malformed apt metadata")
+            key,value=line.split(": ",1)
+            require(key not in row,"duplicate apt metadata field "+key)
+            row[key]=value
+        if row:records.append(row)
+    return records
+
+def package_tuple(doc, requested):
+    fields=doc.split("\t")
+    require(len(fields)==4 and fields[0]==requested.split(":")[0] and
+            PACKAGE_NAME.fullmatch(fields[0]) and VERSION.fullmatch(fields[1]) and fields[2]=="amd64" and fields[3]=="installed",
+            "unexpected exact installed package tuple "+requested)
+    return tuple(fields[:3])
+
+def package_pin(t):
+    name,version,arch=t
+    require(PACKAGE_NAME.fullmatch(name) and VERSION.fullmatch(version) and arch=="amd64","invalid package tuple")
+    return name+":"+arch+"="+version
+
+def index_digest(doc,t,allow_missing=False):
+    name,version,arch=t;matches=[]
+    for row in control_records(doc):
+        if (row.get("Package"),row.get("Version"),row.get("Architecture"))!=(name,version,arch):continue
+        h=row.get("SHA256");fn=row.get("Filename")
+        if h is None and fn is None:continue # status-only stanza has no signed archive
+        require(isinstance(h,str) and SHA.fullmatch(h) and isinstance(fn,str) and
+                re.fullmatch(r"pool/[A-Za-z0-9_+./~-]+\.deb",fn) and ".." not in Path(fn).parts,
+                "malformed signed-index record "+package_pin(t))
+        matches.append((h,fn))
+    hashes={h for h,_ in matches}
+    require(len(hashes)<=1,"distinct signed-index checksums for "+package_pin(t)+": "+str(len(hashes)))
+    if not hashes:
+        require(allow_missing,"missing signed-index package checksum "+package_pin(t))
+        return None
+    return {"sha256":next(iter(hashes)),"filenames":sorted({fn for _,fn in matches}),"matchingIndexRecords":len(matches)}
+
+def installed_tuple(package,env):
+    return package_tuple(output(["/usr/bin/dpkg-query","-W","-f=${Package}\t${Version}\t${Architecture}\t${db:Status-Status}",package],env),package)
+
+def signed_record(t,env,opts,allow_missing=False):
+    pin=package_pin(t)
+    doc=output([APT_CACHE,*opts,"show",t[0]+":"+t[2]],env)
+    rec=index_digest(doc,t,allow_missing)
+    print("APT exact tuple "+pin+" signed index records="+str(rec["matchingIndexRecords"] if rec else 0),flush=True)
+    if rec:
+        uri=output([APT_GET,*opts,"--print-uris","download",pin],env)
+        rows=re.findall(r"^'([^']+)'\s+\S+\s+\d+(?:\s+([^\n]+))?$",uri,re.M)
+        require(len(rows)==1,"missing exact APT archive URI "+pin)
+        url,hash_info=rows[0]
+        from urllib.parse import urlparse,unquote
+        u=urlparse(url);path=unquote(u.path)
+        require(u.scheme in ("http","https") and u.hostname=="azure.archive.ubuntu.com" and
+                not u.username and not u.password and not u.query and not u.fragment and u.port is None and
+                any(path=="/ubuntu/"+fn for fn in rec["filenames"]),"foreign exact Ubuntu archive URI "+pin)
+        if hash_info.startswith("SHA256:"):
+            require(hash_info=="SHA256:"+rec["sha256"],"APT URI/index digest mismatch "+pin)
+        rec={**rec,"archiveUri":url}
+        print("APT exact archive "+pin+" "+url+" SHA256="+rec["sha256"],flush=True)
+    return rec
+
+def candidate_tuple(t,env,opts):
+    name,version,arch=t
+    policy=output([APT_CACHE,*opts,"policy",name+":"+arch],env)
+    matches=re.findall(r"^\s*Candidate:\s*(\S+)\s*$",policy,re.M)
+    require(len(matches)==1 and VERSION.fullmatch(matches[0]) and matches[0]!=version,"no distinct authentic candidate for stale "+package_pin(t))
+    require(subprocess.run(["/usr/bin/dpkg","--compare-versions",matches[0],"gt",version],env=env).returncode==0,"candidate is not a compiler upgrade "+package_pin(t))
+    return name,matches[0],arch
+
+def exact_upgrade_plan(text):
+    planned={}
+    for line in text.splitlines():
+        if line.startswith(("Remv ","Purg ")):require(False,"APT plan removes packages")
+        if not line.startswith("Inst "):continue
+        m=re.fullmatch(r"Inst ([a-z0-9+.-]+)(?::amd64)? \[([^\]]+)\] \((\S+) [^\n]*\[amd64\]\)",line)
+        require(m is not None,"non-upgrade or unknown-arch APT plan")
+        package,previous,next_version=m.groups()
+        require(TOOLCHAIN_PACKAGE.fullmatch(package) and VERSION.fullmatch(previous) and VERSION.fullmatch(next_version) and
+                previous!=next_version and package not in planned,"unexpected expanded toolchain upgrade "+package)
+        planned[package]=(previous,next_version,"amd64")
+    require(planned,"empty compiler refresh plan")
+    return planned
+
+def installed_roster(doc):
+    result={}
+    for line in doc.splitlines():
+        fields=line.split("\t")
+        require(len(fields)==4,"malformed installed package roster")
+        package,version,arch,status=fields
+        if status!="installed":continue
+        require(PACKAGE_NAME.fullmatch(package) and VERSION.fullmatch(version) and re.fullmatch(r"[a-z0-9-]+",arch),"malformed installed package tuple")
+        key=(package,arch)
+        require(key not in result,"duplicate installed package tuple")
+        result[key]=version
+    require(result,"empty installed package roster")
+    return result
+
+def exact_installed_roster(env):
+    return installed_roster(output(["/usr/bin/dpkg-query","-W","-f=${Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n"],env))
+
+def validate_refresh_rosters(before,after,plan):
+    require(set(before)==set(after),"compiler refresh installed or removed unplanned package")
+    actual={key:(before[key],after[key]) for key in before if before[key]!=after[key]}
+    expected={(pkg,arch):(old,new) for pkg,(old,new,arch) in plan.items()}
+    require(actual==expected,"compiler refresh changed packages outside exact reviewed plan")
+    return sorted((p,a,old,new) for (p,a),(old,new) in actual.items())
+
+def refresh_missing_toolchain(tuples,env,commands,opts):
+    stale={}
+    for t in tuples:
+        if signed_record(t,env,opts,allow_missing=True) is None:
+            require(TOOLCHAIN_PACKAGE.fullmatch(t[0]),"missing signed index for non-refreshable package "+package_pin(t))
+            candidate=candidate_tuple(t,env,opts);signed_record(candidate,env,opts)
+            stale[t[0]]=candidate
+    if not stale:return []
+    base=[APT_GET,*opts,"--no-install-recommends","--only-upgrade"]
+    requested=[package_pin(t) for t in sorted(stale.values())]
+    plan=exact_upgrade_plan(output([*base,"--simulate","install",*requested],env))
+    require(all(name in plan and plan[name][1:]==(t[1],t[2]) for name,t in stale.items()),"requested candidate absent from exact refresh plan")
+    candidates=[]
+    for name,(old,new,arch) in sorted(plan.items()):
+        require(installed_tuple(name+":"+arch,env)==(name,old,arch),"planned prior compiler tuple differs")
+        t=(name,new,arch);signed_record(t,env,opts);candidates.append(t)
+    pins=[package_pin(t) for t in candidates]
+    require(exact_upgrade_plan(output([*base,"--simulate","install",*pins],env))==plan,"expanded pinned compiler refresh plan changed")
+    before_roster=exact_installed_roster(env)
+    argv=["/usr/bin/sudo","-n",*base,"-y","install",*pins]
+    commands.append({"argv":argv,"env":dict(sorted(env.items()))})
+    subprocess.run(argv,env=env,check=True,timeout=600)
+    changes=validate_refresh_rosters(before_roster,exact_installed_roster(env),plan)
+    print("APT exact actual compiler refresh "+json.dumps(changes),flush=True)
+    for t in candidates:
+        require(installed_tuple(t[0]+":"+t[2],env)==t,"refreshed actual compiler tuple differs")
+        signed_record(t,env,opts)
+    return [{"previousVersion":plan[t[0]][0],"package":t[0],"version":t[1],"architecture":t[2]} for t in candidates]
+
+def groups_for_tools(tools,env):
     # Prove each execution-relevant installed file against the exact owning
     # Debian package's signed apt index hash and downloaded package bytes.
     groups={}
@@ -316,25 +494,34 @@ def toolchain_provenance(work, env, commands):
         require(len(owner.splitlines())==1 and ": " in owner,"ambiguous system tool package owner")
         package,listed=owner.split(": ",1)
         require(listed==file and re.fullmatch(r"[a-z0-9+.-]+(?::amd64)?",package),"unexpected exact package owner")
-        groups.setdefault(package,[]).append(t)
+        groups.setdefault(installed_tuple(package,env),[]).append(t)
     # Include musl-dev headers and static linker inputs in package identity.
     for package in ("musl","musl-dev","musl-tools"):
-        groups.setdefault(package,[])
+        groups.setdefault(installed_tuple(package,env),[])
+    return groups
+
+def toolchain_provenance(work, env, commands):
+    opts,index_targets=private_apt_index(work,env,commands)
+    before=groups_for_tools(toolchain_tools(env),env)
+    refresh=refresh_missing_toolchain(before,env,commands,opts)
+    tools=toolchain_tools(env)
+    groups=groups_for_tools(tools,env)
+    require({(t[0],t[2]) for t in before}=={(t[0],t[2]) for t in groups},"compiler owning package set changed")
     packages=[]
-    for i,(package,items) in enumerate(sorted(groups.items())):
-        version=output(["/usr/bin/dpkg-query","-W","-f=${Version}",package],env)
-        require(version and "\n" not in version,"wrong installed package version")
-        pin=package+"="+version
-        doc=output(["/usr/bin/apt-cache","show",pin],env)
-        hashes=set(re.findall(r"^SHA256: ([a-f0-9]{64})$",doc,re.M))
-        require(len(hashes)==1,"missing unique signed-index package checksum")
-        expected=hashes.pop()
+    for i,(t,items) in enumerate(sorted(groups.items())):
+        package,version,arch=t
+        pin=package_pin(t)
+        index=signed_record(t,env,opts)
+        expected=index["sha256"]
         dl=work/("deb-"+str(i));dl.mkdir()
-        argv=["/usr/bin/apt-get","download",pin]
+        argv=[APT_GET,*opts,"download",pin]
         commands.append({"argv":argv,"env":dict(sorted(env.items())),"cwd":str(dl)})
         subprocess.run(argv,cwd=dl,env=env,check=True,timeout=300,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         archives=list(dl.glob("*.deb"))
-        require(len(archives)==1 and digest(archives[0])==expected,"downloaded Debian package digest differs")
+        require(len(archives)==1 and digest(archives[0])==expected,"downloaded Debian package digest differs "+pin)
+        control=output(["/usr/bin/dpkg-deb","-f",archives[0],"Package","Version","Architecture"],env)
+        records=control_records(control)
+        require(len(records)==1 and (records[0].get("Package"),records[0].get("Version"),records[0].get("Architecture"))==t,"downloaded Debian package identity differs "+pin)
         extract=dl/"extract";extract.mkdir()
         subprocess.run(["/usr/bin/dpkg-deb","-x",str(archives[0]),str(extract)],env=env,check=True,timeout=300)
         for item in items:
@@ -350,9 +537,9 @@ def toolchain_provenance(work, env, commands):
                     if str(rel).startswith(("usr/include/","usr/lib/","usr/bin/","lib/")):
                         installed=Path("/")/rel
                         require(installed.is_file() and digest(installed)==digest(p),"installed musl development payload differs")
-        packages.append({"name":package,"version":version,"debSha256":expected,"debBytes":archives[0].stat().st_size})
+        packages.append({"name":package,"version":version,"architecture":arch,"debSha256":expected,"debBytes":archives[0].stat().st_size,"signedIndex":index})
         shutil.rmtree(dl)
-    return {"files":tools,"packages":packages,"gccVersion":output([GNU_GCC,"--version"],env),
+    return {"files":tools,"packages":packages,"compilerRefresh":refresh,"signedAPTIndexTargets":index_targets,"gccVersion":output([GNU_GCC,"--version"],env),
             "ldVersion":output(["/usr/bin/x86_64-linux-gnu-ld","--version"],env),
             "muslGccVersion":output([MUSL_GCC,"--version"],env)}
 
@@ -391,8 +578,8 @@ def run():
         env=explicit_env(work);commands=[]
         for directory in (Path(env["CARGO_HOME"]),Path(env["RUSTUP_HOME"])):
             require(not directory.exists(),"prior toolchain or cargo cache refused")
-        rustc,cargo,rust=rust_provenance(work,env,commands)
         system=toolchain_provenance(work,env,commands)
+        rustc,cargo,rust=rust_provenance(work,env,commands)
         env["RUSTC"]=str(rustc)
         fetch,tree,build,flags,target=build_commands(cargo,rustc,work)
         env["CARGO_ENCODED_RUSTFLAGS"]="\x1f".join(flags)
