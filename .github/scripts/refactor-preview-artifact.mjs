@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, globSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { ID, NAME, BIN, REF } from "./refactor-preview-config.mjs";
+import { crossMode, validateCrossToolchain } from "./refactor-preview-v3-scope.mjs";
 assert.equal(process.env.GITHUB_REF, REF);
 assert.equal(process.env.GITHUB_EVENT_NAME, "workflow_dispatch");
 assert.equal(process.env.GITDESKTOP_REFACTOR_PREVIEW,"1");
@@ -24,6 +25,7 @@ const run=(cmd,args,options={})=>{
   const r=spawnSync(cmd,args,{encoding:"utf8",timeout:120000,maxBuffer:16*1024*1024,...options});
   assert.equal(r.status,0,`${cmd} failed: ${r.stderr}`);return r.stdout;
 };
+assert.ok(!crossMode(process.env)||process.env.RUNNER_OS==="macOS","Cross contingency only on macOS");
 const temp=mkdtempSync(join(process.env.RUNNER_TEMP,"refactor-preview-package-"));
 let packageEvidence;
 try {
@@ -45,8 +47,14 @@ try {
       if(expected){
         assert.ok(["arm64","x86_64"].includes(expected),"Unknown native Mac artifact architecture");
         const native=run("uname",["-m"]).trim();
-        assert.equal(native,expected,"Not the requested actual native Mac runner");
-        assert.deepEqual(arch,[expected],"Expected single native architecture, never universal");
+        const cross=crossMode(process.env);
+        if(cross){
+          assert.equal(native,"x86_64","Expected exact Intel build host");
+          assert.equal(expected,"arm64","Cross contingency is ARM64 target only");
+        }else{
+          assert.equal(native,expected,"Not the requested actual native Mac runner");
+        }
+        assert.deepEqual(arch,[expected],"Expected single target architecture, never universal");
         run("codesign",["--verify","--deep","--strict",app]);
         const signing=spawnSync("codesign",["-dv","--verbose=4",app],{encoding:"utf8"});
         assert.equal(signing.status,0,"Cannot inspect actual signature identity");
@@ -55,7 +63,11 @@ try {
         assert.deepEqual(readdirSync(join(app,"Contents","MacOS")),[BIN],"Unexpected packaged helper executable");
         const entries=readdirSync(app,{recursive:true});
         assert.ok(entries.every(n=>!/(?:^|[\\/])(?:ge-plugin-host(?:[-.]|$)|ge-native-companion-fixture(?:[-.]|$))/i.test(n)),"Unexpected worker or synthetic fixture executable");
-        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false,nativeRunnerArchitecture:native,architectureScope:"single-native",adHocSignatureIntegrityVerified:true,workerExecutableAbsent:true,nativeFixtureExecutableAbsent:true};
+        const architectureEvidence=cross
+          ? {buildHostArchitecture:native,targetArchitecture:expected,architectureScope:"single-cross-compiled",runtimeArchitectureVerified:false,
+              crossToolchain:validateCrossToolchain(JSON.parse(readFileSync(join(process.env.RUNNER_TEMP,"refactor-preview-cross-toolchain.json"),"utf8")))}
+          : {nativeRunnerArchitecture:native,architectureScope:"single-native"};
+        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false,...architectureEvidence,adHocSignatureIntegrityVerified:true,workerExecutableAbsent:true,nativeFixtureExecutableAbsent:true};
       }else{
         assert.deepEqual(arch,["arm64","x86_64"]);
         packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false};

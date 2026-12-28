@@ -9,6 +9,10 @@ import { assertScope } from "./refactor-preview-config.mjs";
 export const SOURCE="d53e41eec11f5bf8c4e94de082019c875d713cd4";
 export const TREE="cfd13e4842c8227976d1a3b320d182de91eb4282";
 export const VALIDATION_RUN=52228887378;
+export const FALLBACK_RUN=52235022642;
+export const FALLBACK_SOURCE="728e91bef56d170c4f1ff22972b046b7826b8d0f";
+export const FALLBACK_TREE="0a813438563963537e1dc9f53f79acffa7c0de7a";
+export const FALLBACK_JOB=161531367247;
 const repo="flowforever/GitEverything";
 const REPO_ID=1460836179;
 const compileBranch="test/plugin-platform-v1.1-compile";
@@ -73,6 +77,40 @@ export function validateGate(run,commit,jobList) {
   assert.ok(jobList.jobs.every(x=>x.status==="completed"&&x.run_id===VALIDATION_RUN&&x.run_attempt===1&&x.head_sha===SOURCE&&["success","skipped"].includes(x.conclusion)));
   return {runId:VALIDATION_RUN,attempt:1,sourceSha:SOURCE,sourceTree:TREE,conclusion:"success",jobs:got};
 }
+export function validateCrossFallback(run,commit,jobList) {
+  assert.equal(run.id,FALLBACK_RUN);
+  assert.equal(run.run_attempt,1);
+  assert.equal(run.repository.id,REPO_ID);
+  assert.equal(run.head_repository.id,REPO_ID);
+  assert.equal(run.head_sha,FALLBACK_SOURCE);
+  assert.equal(run.head_branch,"experiment/plugin-refactor-preview");
+  assert.equal(run.event,"workflow_dispatch");
+  assert.equal(run.path.split("@")[0],".github/workflows/push-preview.yml");
+  assert.equal(run.status,"completed","Original ARM package allocation still active");
+  // Actual #244 is a failed aggregate because the only installer was
+  // canceled before any step, while guard/sample jobs succeeded.
+  assert.equal(run.conclusion,"failure","Original ARM workflow must have its exact failed aggregate; never duplicate a build");
+  assert.equal(commit.sha,FALLBACK_SOURCE);
+  assert.equal(commit.tree.sha,FALLBACK_TREE);
+  assert.equal(jobList.total_count,jobList.jobs.length);
+  const matching=jobList.jobs.filter(j=>j.name==="Preview installer (macos-26)");
+  assert.equal(matching.length,1);
+  const j=matching[0];
+  assert.equal(j.id,FALLBACK_JOB);
+  assert.equal(j.run_id,FALLBACK_RUN);
+  assert.equal(j.run_attempt,1);
+  assert.equal(j.head_sha,FALLBACK_SOURCE);
+  assert.equal(j.status,"completed");
+  assert.equal(j.conclusion,"cancelled");
+  assert.deepEqual(j.steps,[],"Original ARM package has executed steps; cross contingency forbidden");
+  assert.ok(jobList.jobs.every(x=>x.status==="completed"&&x.run_id===FALLBACK_RUN&&x.run_attempt===1&&x.head_sha===FALLBACK_SOURCE&&["success","skipped","cancelled"].includes(x.conclusion)));
+  assert.equal(jobList.jobs.filter(x=>x.conclusion==="cancelled").length,1);
+  return {runId:FALLBACK_RUN,attempt:1,sourceSha:FALLBACK_SOURCE,sourceTree:FALLBACK_TREE,jobId:FALLBACK_JOB,workflowConclusion:"failure",conclusion:"cancelled",zeroSteps:true};
+}
+export function crossMode(env) {
+  assert.ok([undefined,"","1"].includes(env.PREVIEW_MAC_CROSS_BUILD),"Unknown cross-build mode");
+  return env.PREVIEW_MAC_CROSS_BUILD==="1";
+}
 async function live(env) {
   const token=env.GH_TOKEN;assert.ok(token,"Explicit read-only GitHub token required");
   const get=async(path)=>{
@@ -80,29 +118,56 @@ async function live(env) {
     assert.ok(r.ok,"GitHub exact validation receipt unavailable: "+r.status);
     return r.json();
   };
-  return validateGate(await get("actions/runs/"+VALIDATION_RUN),await get("git/commits/"+SOURCE),await get("actions/runs/"+VALIDATION_RUN+"/attempts/1/jobs?per_page=100"));
+  const gate=validateGate(await get("actions/runs/"+VALIDATION_RUN),await get("git/commits/"+SOURCE),await get("actions/runs/"+VALIDATION_RUN+"/attempts/1/jobs?per_page=100"));
+  if(!crossMode(env))return {gate};
+  return {gate,crossFallback:validateCrossFallback(await get("actions/runs/"+FALLBACK_RUN),await get("git/commits/"+FALLBACK_SOURCE),await get("actions/runs/"+FALLBACK_RUN+"/attempts/1/jobs?per_page=100"))};
 }
-export function scope(identity,gate,packageEvidence) {
-  assert.equal(packageEvidence.nativeRunnerArchitecture,"arm64");
+export function validateCrossToolchain(p) {
+  assert.deepEqual(Object.keys(p).sort(),["finderObjectiveCObjectMachO","hostArchitecture","macosSdkVersion","rustProbeMachO","rustVersion","target","targetArchitecture","targetExecuted"].sort());
+  assert.equal(p.hostArchitecture,"x86_64");assert.equal(p.targetArchitecture,"arm64");
+  assert.equal(p.target,"aarch64-apple-darwin");assert.equal(p.rustVersion,"1.98.0");
+  assert.match(p.macosSdkVersion,/^[0-9]+(?:\.[0-9]+){1,2}$/);
+  assert.equal(p.rustProbeMachO,"arm64");assert.equal(p.finderObjectiveCObjectMachO,"arm64");
+  assert.equal(p.targetExecuted,false);
+  return p;
+}
+export function scope(identity,gate,packageEvidence,crossFallback=null) {
+  if(crossFallback===null){
+    assert.equal(packageEvidence.nativeRunnerArchitecture,"arm64");
+    assert.equal(packageEvidence.architectureScope,"single-native");
+    for(const k of ["buildHostArchitecture","targetArchitecture","runtimeArchitectureVerified","crossToolchain"])assert.equal(packageEvidence[k],undefined);
+  }else {
+    assert.equal(packageEvidence.nativeRunnerArchitecture,undefined);
+    assert.equal(packageEvidence.buildHostArchitecture,"x86_64");
+    assert.equal(packageEvidence.targetArchitecture,"arm64");
+    assert.equal(packageEvidence.architectureScope,"single-cross-compiled");
+    assert.equal(packageEvidence.runtimeArchitectureVerified,false);
+    validateCrossToolchain(packageEvidence.crossToolchain);
+    assert.deepEqual(crossFallback,{runId:FALLBACK_RUN,attempt:1,sourceSha:FALLBACK_SOURCE,sourceTree:FALLBACK_TREE,jobId:FALLBACK_JOB,workflowConclusion:"failure",conclusion:"cancelled",zeroSteps:true});
+  }
   assert.deepEqual(packageEvidence.architectures,["arm64"]);
   assert.equal(packageEvidence.adHocSignatureIntegrityVerified,true);
   assert.equal(packageEvidence.workerExecutableAbsent,true);
   assert.equal(packageEvidence.nativeFixtureExecutableAbsent,true);
-  return {kind:"local-companion-preview-v3",...identity,validation:gate,workerExecutableAbsent:true,nativeFixtureExecutableAbsent:true,externalProviderExecutionClaim:false,workerActivationClaim:false,stableRelease:false,notarized:false,installedUiVerified:false};
+  return {kind:crossFallback===null?"local-companion-preview-v3":"local-companion-preview-v3-cross-build-only",...identity,validation:gate,
+    ...(crossFallback===null?{}:{crossFallback,buildHostArchitecture:"x86_64",targetArchitecture:"arm64",runtimeArchitectureVerified:false}),
+    workerExecutableAbsent:true,nativeFixtureExecutableAbsent:true,externalProviderExecutionClaim:false,workerActivationClaim:false,stableRelease:false,notarized:false,installedUiVerified:false};
 }
 function read(path){return JSON.parse(readFileSync(path,"utf8"));}
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
   const identity=localSource(process.env);
   const receiptPath=join(process.env.RUNNER_TEMP,"refactor-preview-v3-validation.json");
   if(process.argv[2]==="verify"){
-    const gate=await live(process.env);
-    writeFileSync(receiptPath,JSON.stringify({identity,gate},null,2)+"\n");
+    const proof=await live(process.env);
+    writeFileSync(receiptPath,JSON.stringify({identity,...proof},null,2)+"\n");
     console.log("Exact #203 scope and all six required jobs successful; no duplicate native validation build.");
   }else if(process.argv[2]==="annotate"){
     const receipt=read(receiptPath);assert.deepEqual(receipt.identity,identity);
     assert.equal(receipt.gate.runId,VALIDATION_RUN);
     const path=join(process.env.RUNNER_TEMP,"gitdesktop-preview-build.json");
     const manifest=read(path);assert.equal(manifest.commit,identity.packagingCommit);
-    writeFileSync(path,JSON.stringify({...manifest,productScope:scope(identity,receipt.gate,manifest.packageEvidence),validationReceiptSha256:createHash("sha256").update(readFileSync(receiptPath)).digest("hex")},null,2)+"\n");
+    const cross=crossMode(process.env);
+    assert.equal(Object.hasOwn(receipt,"crossFallback"),cross);
+    writeFileSync(path,JSON.stringify({...manifest,productScope:scope(identity,receipt.gate,manifest.packageEvidence,cross?receipt.crossFallback:null),validationReceiptSha256:createHash("sha256").update(readFileSync(receiptPath)).digest("hex")},null,2)+"\n");
   }else throw new Error("Explicit verify or annotate required");
 }
