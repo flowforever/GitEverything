@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,6 +11,11 @@ import userEvent from "@testing-library/user-event";
 import { useMemo, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DiffViewer } from "@/features/diff/DiffViewer";
+import {
+  type ExtensionSummary,
+  extensionKey,
+  listExtensions,
+} from "@/features/extensions/api";
 import { CommitDetailView } from "@/features/history/CommitDetailView";
 import { RepoKeywordSearch } from "@/features/repository/RepoKeywordSearch";
 import { RepositoryView } from "@/features/repository/RepositoryView";
@@ -17,6 +23,7 @@ import {
   type RepoSearchSnapshot,
   repoSearchKey,
 } from "@/features/repository/repo-keyword-search";
+import { CommandPalette } from "@/features/shortcuts/CommandPalette";
 import {
   forgeStatus,
   gitCommitDetails,
@@ -46,6 +53,10 @@ vi.mock("@/lib/git/api", async (original) => ({
   gitListFilesAtCommit: vi.fn(),
   gitLog: vi.fn(),
   forgeStatus: vi.fn(),
+}));
+vi.mock("@/features/extensions/api", async (original) => ({
+  ...(await original<typeof import("@/features/extensions/api")>()),
+  listExtensions: vi.fn(),
 }));
 vi.mock("@/lib/settings/api", async (original) => ({
   ...(await original<typeof import("@/lib/settings/api")>()),
@@ -87,6 +98,10 @@ const bytes = (text: string) => ({
 const store = useUiStore.getState();
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listExtensions).mockResolvedValue({
+    developerMode: false,
+    plugins: [],
+  });
   stubCanvas();
   Element.prototype.scrollIntoView ??= () => undefined;
   Range.prototype.getBoundingClientRect ??= () => new DOMRect();
@@ -446,4 +461,233 @@ it("keeps the actual repository file tree toolbar in a hover popover, with its r
     await screen.findByRole("textbox", { name: "Filter repository files" }),
   ).toBe(filter);
   expect(filter).toHaveValue("changed");
+});
+
+function palettePlugin(id: string, value: string): ExtensionSummary {
+  return {
+    id,
+    displayName: "Fixture tools",
+    version: "1.0.0",
+    publisher: "fixture",
+    source: "local-directory",
+    runtimeKind: "declarative",
+    digest: "a".repeat(64),
+    builtIn: false,
+    enabled: true,
+    permissions: [],
+    contributes: {
+      views: [
+        {
+          id: "board",
+          title: "Fixture dashboard",
+          kind: "dashboard",
+          location: "repo.tab",
+          sections: [{ title: "Static", items: [{ label: "Mode", value }] }],
+        },
+      ],
+    },
+  };
+}
+const palettePlugins = [
+  palettePlugin("fixture.alpha", "Alpha declaration"),
+  palettePlugin("fixture.beta", "Beta declaration"),
+];
+function PaletteRepository({
+  onClose,
+  detailOnly = false,
+}: {
+  onClose?: () => void;
+  detailOnly?: boolean;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <RepositoryView detailOnly={detailOnly} />
+      <button onClick={() => setOpen(true)}>Reopen command palette</button>
+      <CommandPalette
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) onClose?.();
+        }}
+      />
+    </>
+  );
+}
+function renderPalette(onClose?: () => void, detailOnly = false) {
+  const client = fresh();
+  client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
+  vi.mocked(listExtensions).mockResolvedValue({
+    developerMode: true,
+    plugins: palettePlugins,
+  });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <PaletteRepository onClose={onClose} detailOnly={detailOnly} />
+    </QueryClientProvider>,
+  );
+  return { ...view, client };
+}
+async function dashboardSearch() {
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Command palette" }),
+  );
+  fireEvent.change(dialog.getByRole("textbox", { name: "Search commands" }), {
+    target: { value: "Fixture dashboard" },
+  });
+  return dialog;
+}
+
+it("opens the exact enabled plugin dashboard from the real repository command palette, with duplicate titles scoped by plugin", async () => {
+  renderPalette();
+  const dialog = await dashboardSearch();
+  const beta = await dialog.findByRole("button", {
+    name: /Fixture dashboard.*fixture.beta/,
+  });
+  expect(
+    dialog.getByRole("button", { name: /Fixture dashboard.*fixture.alpha/ }),
+  ).toBeVisible();
+  fireEvent.mouseMove(beta);
+  fireEvent.keyDown(dialog.getByRole("textbox", { name: "Search commands" }), {
+    key: "Enter",
+  });
+  await waitFor(() => expect(useUiStore.getState().repoTab).toBe("extensions"));
+  await screen.findByText("Beta declaration");
+  expect(screen.queryByText("Alpha declaration")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+});
+
+it("removes a revoked dashboard palette action while open and keeps the other plugin and Core actions", async () => {
+  const { client } = renderPalette();
+  const dialog = await dashboardSearch();
+  await dialog.findByRole("button", { name: /fixture.beta/ });
+  vi.mocked(listExtensions).mockResolvedValue({
+    developerMode: true,
+    plugins: [palettePlugins[0]!, { ...palettePlugins[1]!, enabled: false }],
+  });
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: extensionKey, exact: true });
+  });
+  expect(dialog.queryByRole("button", { name: /fixture.beta/ })).toBeNull();
+  expect(dialog.getByRole("button", { name: /fixture.alpha/ })).toBeVisible();
+  fireEvent.change(dialog.getByRole("textbox", { name: "Search commands" }), {
+    target: { value: "Changes" },
+  });
+  expect(
+    (await dialog.findByText("Changes tab", { exact: true })).closest("button"),
+  ).toBeVisible();
+});
+
+it("denies deferred dashboard selection if repository identity changes as the palette closes", async () => {
+  renderPalette(() =>
+    useUiStore.setState({
+      repoPath: "/repos/replacement",
+      repoName: "replacement",
+    }),
+  );
+  const dialog = await dashboardSearch();
+  fireEvent.click(await dialog.findByRole("button", { name: /fixture.beta/ }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  expect(useUiStore.getState().repoPath).toBe("/repos/replacement");
+  expect(useUiStore.getState().repoTab).toBe("changes");
+  expect(screen.queryByText("Beta declaration")).toBeNull();
+});
+
+it("denies deferred dashboard selection when the registry is invalidated before the dispatch", async () => {
+  let invalidate: () => void = () => undefined;
+  const { client } = renderPalette(() => invalidate());
+  const dialog = await dashboardSearch();
+  const beta = await dialog.findByRole("button", { name: /fixture.beta/ });
+  invalidate = () => {
+    vi.mocked(listExtensions).mockResolvedValue({
+      developerMode: true,
+      plugins: [],
+    });
+    void client.invalidateQueries({ queryKey: extensionKey, exact: true });
+  };
+  fireEvent.click(beta);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  expect(useUiStore.getState().repoTab).toBe("changes");
+  expect(screen.queryByText("Beta declaration")).toBeNull();
+});
+
+it("does not register extension dashboard actions from a detached detail-only repository surface", async () => {
+  renderPalette(undefined, true);
+  const dialog = await dashboardSearch();
+  await dialog.findByText("No matching commands here.");
+  expect(
+    dialog.queryByRole("button", { name: /Fixture dashboard/ }),
+  ).toBeNull();
+});
+
+it("denies a deferred dashboard command after exact same package is replaced with a different source lock", async () => {
+  let replace: () => void = () => undefined;
+  const { client } = renderPalette(() => replace());
+  const dialog = await dashboardSearch();
+  const beta = await dialog.findByRole("button", { name: /fixture.beta/ });
+  const local = palettePlugins[1]!;
+  const remote: ExtensionSummary = {
+    ...local,
+    source: "github-directory",
+    lockDigest: "b".repeat(64),
+    sourceLock: {
+      schemaVersion: 1,
+      kind: "github-directory",
+      canonicalURL: `https://github.com/fixture/tools/tree/${"c".repeat(40)}`,
+      signatureState: "unverified",
+      pluginId: local.id,
+      publisher: local.publisher,
+      pluginVersion: local.version,
+      pluginApiVersion: "1.0.0",
+      packageDigest: local.digest,
+      integrity: local.digest,
+      integrityAlgorithm: "sha256-package",
+      resolvedCommit: "c".repeat(40),
+    },
+  };
+  replace = () => {
+    vi.mocked(listExtensions).mockResolvedValue({
+      developerMode: true,
+      plugins: [palettePlugins[0]!, remote],
+    });
+    client.setQueryData(extensionKey, {
+      developerMode: true,
+      plugins: [palettePlugins[0]!, remote],
+    });
+  };
+  fireEvent.click(beta);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  expect(useUiStore.getState().repoTab).toBe("changes");
+  expect(screen.queryByText("Beta declaration")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Reopen command palette" }),
+  );
+  const next = await dashboardSearch();
+  fireEvent.click(await next.findByRole("button", { name: /fixture.beta/ }));
+  await waitFor(() => expect(useUiStore.getState().repoTab).toBe("extensions"));
+  await screen.findByText("Beta declaration");
+});
+
+it("keeps dashboard selection scoped to a mounted checkout without reviving the previous repo selection", async () => {
+  renderPalette();
+  const dialog = await dashboardSearch();
+  fireEvent.click(await dialog.findByRole("button", { name: /fixture.beta/ }));
+  await screen.findByText("Beta declaration");
+  act(() =>
+    useUiStore.setState({
+      repoPath: "/repos/replacement",
+      repoName: "replacement",
+    }),
+  );
+  await screen.findByText("Alpha declaration");
+  expect(screen.queryByText("Beta declaration")).toBeNull();
+  act(() => useUiStore.setState({ repoPath: REPO, repoName: "example" }));
+  await screen.findByText("Alpha declaration");
+  expect(screen.queryByText("Beta declaration")).toBeNull();
 });

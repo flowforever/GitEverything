@@ -57,6 +57,7 @@ import { DiffRestingFallback } from "@/features/diff/DiffRestingFallback";
 import { RepoGlobalFindContext } from "@/features/diff/repo-global-find-context";
 import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
+import { useRepositoryDashboardPalette } from "@/features/extensions/dashboard-palette";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
 import { useExtensionContributions } from "@/features/extensions/registry";
 import { BlameDialog } from "@/features/history/BlameDialog";
@@ -232,6 +233,14 @@ export function RepositoryView({
   const repoMotionContent = useRef<HTMLElement>(null);
   useGlassRouteFade(repoMotionContent, repoTab);
   const setRepoTab = useUiStore((s) => s.setRepoTab);
+  const [dashboardSelection, setDashboardSelection] = useState<{
+    repo: string;
+    key: string;
+  } | null>(null);
+  // The panel previously reset its selection via key={repoPath}; keep the
+  // same lifetime now that the host also accepts an explicit palette target.
+  if (dashboardSelection && dashboardSelection.repo !== repoPath)
+    setDashboardSelection(null);
   const extensions = useExtensionContributions(
     Boolean(repoPath && !detailOnly && !actionsOnly),
   );
@@ -563,6 +572,17 @@ export function RepositoryView({
   function changeTab(tab: RepoTab) {
     startTabTransition(() => setRepoTab(tab));
   }
+  useRepositoryDashboardPalette({
+    repo: repoPath,
+    enabled:
+      !detailOnly && !actionsOnly && !extensionVerifying && hasExtensions,
+    dashboards: extensions.dashboards,
+    open: (key) => {
+      if (!repoPath) return;
+      setDashboardSelection({ repo: repoPath, key });
+      changeTab("extensions");
+    },
+  });
 
   /** The one writer for the collapse preference.
    *  @returns whether it actually changed — false while settings are still
@@ -1148,6 +1168,15 @@ export function RepositoryView({
               key={repoPath}
               dashboards={extensions.dashboards}
               verifying={extensionVerifying}
+              selection={{
+                key:
+                  dashboardSelection?.repo === repoPath
+                    ? dashboardSelection.key
+                    : null,
+                onSelect: (key) => {
+                  if (repoPath) setDashboardSelection({ repo: repoPath, key });
+                },
+              }}
             />
           </TabPanel>
           <TabPanel active={repoTab === "worktrees" && !detailOnly}>

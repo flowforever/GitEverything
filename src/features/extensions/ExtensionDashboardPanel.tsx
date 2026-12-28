@@ -11,14 +11,17 @@ import { contributionKey, type RegisteredDashboard } from "./registry";
 export function ExtensionDashboardPanel({
   dashboards,
   verifying,
+  selection,
 }: {
   dashboards: readonly RegisteredDashboard[];
   verifying: boolean;
+  selection?: { key: string | null; onSelect: (key: string) => void };
 }) {
   const t = useT();
   const [chosen, setChosen] = useState<string | null>(null);
+  const selected = selection ? selection.key : chosen;
   const active =
-    dashboards.find((entry) => contributionKey(entry.identity) === chosen) ??
+    dashboards.find((entry) => contributionKey(entry.identity) === selected) ??
     dashboards[0];
   if (verifying)
     return (
@@ -76,7 +79,9 @@ export function ExtensionDashboardPanel({
                   contributionKey(active.identity) === key &&
                     "bg-accent text-accent-foreground",
                 )}
-                onClick={() => setChosen(key)}
+                onClick={() =>
+                  selection ? selection.onSelect(key) : setChosen(key)
+                }
               >
                 <span className="truncate">{entry.view.title}</span>
                 <span className="ml-1 truncate text-muted-foreground">
