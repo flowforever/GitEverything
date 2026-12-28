@@ -88,6 +88,8 @@ beforeEach(() => {
       command: string,
       args?: Record<string, unknown>,
     ): Promise<T> {
+      if (command === "extension_list")
+        return { developerMode: false, plugins: [] } as T;
       if (command === "github_work_accounts") {
         githubReads.push(command);
         return [{ host: "github.com", login: "viewer" }] as T;

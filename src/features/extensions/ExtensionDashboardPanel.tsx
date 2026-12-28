@@ -12,17 +12,30 @@ export function ExtensionDashboardPanel({
   dashboards,
   verifying,
   selection,
+  surface = "repo",
 }: {
   dashboards: readonly RegisteredDashboard[];
   verifying: boolean;
   selection?: { key: string | null; onSelect: (key: string) => void };
+  surface?: "repo" | "myWork";
 }) {
   const t = useT();
+  const heading =
+    surface === "repo"
+      ? t("Repository extensions")
+      : t("My Work extension dashboards");
   const [chosen, setChosen] = useState<string | null>(null);
   const selected = selection ? selection.key : chosen;
+  // The host surface also checks the exact slot, independently of registry
+  // partitioning. A future caller passing mixed views cannot mount the wrong one.
+  const allowed = dashboards.filter(
+    (entry) =>
+      entry.view.location ===
+      (surface === "repo" ? "repo.tab" : "myWork.queue"),
+  );
   const active =
-    dashboards.find((entry) => contributionKey(entry.identity) === selected) ??
-    dashboards[0];
+    allowed.find((entry) => contributionKey(entry.identity) === selected) ??
+    allowed[0];
   if (verifying)
     return (
       <div
@@ -36,37 +49,43 @@ export function ExtensionDashboardPanel({
   if (!active)
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        {t("No enabled repository dashboards.")}
+        {surface === "repo"
+          ? t("No enabled repository dashboards.")
+          : t("No enabled My Work dashboards.")}
       </div>
     );
   return (
     <section
-      aria-label={t("Repository extensions")}
+      aria-label={heading}
       className="min-h-0 min-w-0 flex-1 overflow-auto px-4 py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <PuzzlePieceIcon aria-hidden className="size-4 text-primary" />
-            {t("Repository extensions")}
+            {heading}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t(
-              "Static extension dashboards. They do not read repository data or run code.",
-            )}
+            {surface === "repo"
+              ? t(
+                  "Static extension dashboards. They do not read repository data or run code.",
+                )
+              : t(
+                  "Static informational dashboards. They do not read work queues, accounts or repository data, or run code.",
+                )}
           </p>
         </div>
         <span className="rounded-full border bg-muted/40 px-2 py-1 text-xs text-muted-foreground">
           {t("Declarative")}
         </span>
       </div>
-      {dashboards.length > 1 && (
+      {allowed.length > 1 && (
         <div
           role="group"
           aria-label={t("Extension dashboards")}
           className="mt-4 flex flex-wrap gap-1"
         >
-          {dashboards.map((entry) => {
+          {allowed.map((entry) => {
             const key = contributionKey(entry.identity);
             return (
               <Button

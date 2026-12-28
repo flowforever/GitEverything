@@ -265,6 +265,44 @@ describe("Extensions Settings native transport contract", () => {
     );
   });
 
+  it("previews the exact My Work dashboard slot distinctly from the repository slot without installing or granting", async () => {
+    const work = {
+      ...fixture.contributes.views![0]!,
+      id: "work-guide",
+      title: "My Work guide",
+      location: "myWork.queue" as const,
+    };
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [] });
+    const user = setup();
+    await screen.findByText("No extensions installed");
+    open.mockResolvedValueOnce("/synthetic/work-extension");
+    invoke.mockResolvedValueOnce({
+      ...fixture,
+      contributes: {
+        ...fixture.contributes,
+        views: [...fixture.contributes.views!, work],
+      },
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const preview = within(
+      await screen.findByRole("dialog", {
+        name: "Review extension before installing",
+      }),
+    );
+    expect(preview.getByText("My Work guide")).toBeVisible();
+    expect(preview.getByText("My Work dashboard")).toBeVisible();
+    expect(preview.getByText("Repository dashboard")).toBeVisible();
+    expect(
+      preview.getByRole("button", { name: "Install disabled" }),
+    ).toBeEnabled();
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+    ]);
+  });
+
   it("permission requests are visible and never enabled; cancel and failed previews do not install", async () => {
     const denied = {
       ...fixture,

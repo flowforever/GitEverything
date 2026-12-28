@@ -6,6 +6,8 @@ Run with Node.js 24 from the checkout; no package manager or network required.
 node packages/plugin-cli/cli.mjs init company.review --template review-skill --directory ./company-review
 node packages/plugin-cli/cli.mjs validate ./company-review --app-version 0.15.111
 node packages/plugin-cli/cli.mjs validate examples/plugins/repo-dashboard --app-version 0.15.111
+node packages/plugin-cli/cli.mjs init company.work --template mywork-dashboard --directory ./company-work
+node packages/plugin-cli/cli.mjs validate examples/plugins/mywork-dashboard --app-version 0.15.111
 node --test packages/plugin-cli/cli.test.mjs
 ```
 

@@ -18,8 +18,11 @@ The API version is independent from the host version.
 Permission names describe requests, **not grants**. This preview does not
 grant capabilities, and any requested capability prevents enablement. The
 only supported contributions are inert review prompt profiles and static
-host-owned Repo dashboard text. Neither executes a command; no live Git,
-Forge, AI, process or network access is available through SDK validation.
+host-owned static dashboard text at `repo.tab` and `myWork.queue`. The latter is an
+inline informational dashboard beside the existing Work Queues, not a queue
+provider or a new account/query API. Neither executes a command; no live Git,
+Forge, AI, process or network access is available through SDK validation. Older
+preview hosts that do not support the new slot reject it at manifest validation.
 
 The native preview summary includes its exact package SHA-256 digest, normalized
 contribution arrays, and the source `local-directory`. That digest is emitted
@@ -35,3 +38,5 @@ no permissions or other contributions, and runtime `declarative`.
 format. See the SDK README and the committed example. The declared profile
 digest, provider version and capability labels do not prove availability,
 authentication, pairing or execution authorization.
+
+**Preview downgrade:** An older Preview using the same extension profile cannot validate an installed `myWork.queue` manifest. Its v1 registry validates all installed snapshots and may make the entire declarative extension list unavailable. This fails closed; it is not supported rollback compatibility. Use an isolated profile for older Preview versions, or explicitly uninstall new-slot packages in the newer Preview before downgrading. Stable and experimental Preview profiles remain separate. Shared-profile downgrade preserving existing extensions is a separate stable-release prerequisite.

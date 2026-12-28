@@ -40,7 +40,7 @@ async function validateDirectory(path, appVersion) {
   return validateManifestText(manifest,{appVersion});
 }
 function usage() {
-  console.error("Usage: ge-plugin validate <directory> --app-version <version>\n       ge-plugin init <publisher.name> --template <review-skill|repo-dashboard> --directory <new-directory>\nPreview only: no installation, signing, activation, code execution or package publishing.");
+  console.error("Usage: ge-plugin validate <directory> --app-version <version>\n       ge-plugin init <publisher.name> --template <review-skill|repo-dashboard|mywork-dashboard> --directory <new-directory>\nPreview only: no installation, signing, activation, code execution or package publishing.");
 }
 async function main(args) {
   const [verb,first,...flags]=args;

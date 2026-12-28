@@ -223,7 +223,7 @@
           "$ref": "#/$defs/title"
         },
         "location": {
-          "const": "repo.tab"
+          "enum": ["repo.tab", "myWork.queue"]
         },
         "kind": {
           "const": "dashboard"

@@ -48,6 +48,12 @@ export const zhCN = {
   "Allow network and preview": "允许联网并预览",
   "Only the installed snapshot is removed. The original source and existing GitEverything settings remain unchanged.":
     "仅删除已安装快照，原始来源与现有 GitEverything 设置不受影响。",
+  "My Work dashboard": "我的工作仪表板",
+  "My Work extension dashboards": "我的工作扩展仪表板",
+  "No enabled My Work dashboards.": "没有已启用的我的工作仪表板。",
+  "Static informational dashboards. They do not read work queues, accounts or repository data, or run code.":
+    "静态信息仪表板，不读取工作队列、账户或仓库数据，也不运行代码。",
+  "Hide extension dashboards": "隐藏扩展仪表板",
   "Repository extensions": "仓库扩展",
   "Static extension dashboards. They do not read repository data or run code.":
     "静态扩展仪表板，不读取仓库数据或执行代码。",

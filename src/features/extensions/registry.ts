@@ -42,9 +42,14 @@ export type RegisteredDashboard = {
 export interface ContributionRegistry {
   reviews: RegisteredReviewProfile[];
   dashboards: RegisteredDashboard[];
+  workDashboards: RegisteredDashboard[];
 }
 
-const EMPTY: ContributionRegistry = { reviews: [], dashboards: [] };
+const EMPTY: ContributionRegistry = {
+  reviews: [],
+  dashboards: [],
+  workDashboards: [],
+};
 
 export function contributionKey(identity: ContributionIdentity) {
   // Namespace the contribution by the entire immutable installed identity.
@@ -76,6 +81,7 @@ export function deriveContributions(
   if (!uniqueIds(state.plugins)) return EMPTY;
   const reviews: RegisteredReviewProfile[] = [];
   const dashboards: RegisteredDashboard[] = [];
+  const workDashboards: RegisteredDashboard[] = [];
   for (const plugin of state.plugins) {
     const snapshot = declarativeSnapshotIdentity(plugin);
     if (
@@ -126,7 +132,7 @@ export function deriveContributions(
         view.id &&
         typeof view.title === "string" &&
         view.kind === "dashboard" &&
-        view.location === "repo.tab" &&
+        (view.location === "repo.tab" || view.location === "myWork.queue") &&
         Array.isArray(view.sections) &&
         view.sections.every(
           (section) =>
@@ -139,11 +145,13 @@ export function deriveContributions(
             ),
         )
       ) {
-        dashboards.push({ identity: identity(view.id), owner, view });
+        const target =
+          view.location === "repo.tab" ? dashboards : workDashboards;
+        target.push({ identity: identity(view.id), owner, view });
       }
     }
   }
-  return { reviews, dashboards };
+  return { reviews, dashboards, workDashboards };
 }
 
 export function activeReviewProfile(

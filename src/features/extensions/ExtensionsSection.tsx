@@ -351,7 +351,9 @@ function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
               >
                 <span className="break-words font-medium">{view.title}</span>
                 <span className="ml-2 text-muted-foreground">
-                  {t("Repository dashboard")}
+                  {view.location === "myWork.queue"
+                    ? t("My Work dashboard")
+                    : t("Repository dashboard")}
                 </span>
                 {view.description && (
                   <p className="mt-1 break-words text-muted-foreground">

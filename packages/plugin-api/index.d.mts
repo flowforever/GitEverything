@@ -8,7 +8,7 @@ export interface Permission { capability: Capability; scope: string }
 export interface ReviewProfile { id: string; title: string; prompt: string; description?: string }
 export interface DashboardItem { label: string; value: string }
 export interface DashboardSection { title: string; items: DashboardItem[] }
-export interface DashboardView { id: string; title: string; location: "repo.tab"; kind: "dashboard"; description?: string; sections: DashboardSection[] }
+export interface DashboardView { id: string; title: string; location: "repo.tab" | "myWork.queue"; kind: "dashboard"; description?: string; sections: DashboardSection[] }
 export interface Contributions { reviewProfiles?: ReviewProfile[]; views?: DashboardView[]; agentAdapters?: never }
 export type DeclaredHarnessCapability = "discoverExternalSessions" | "startSession" | "openExistingSession" | "readExistingSession" | "reconnectSession" | "subscribeEvents" | "editActivity" | "sendMessage" | "steerActiveRun" | "queueFollowUp" | "cancelRun" | "review" | "skills" | "usage" | "subAgentUsage";
 /** A declaration only, never an available capability, pairing or grant. */

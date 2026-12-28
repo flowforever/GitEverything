@@ -182,6 +182,7 @@ describe("declarative extension host", () => {
       expect(deriveContributions(state)).toEqual({
         reviews: [],
         dashboards: [],
+        workDashboards: [],
       });
   });
 
@@ -222,6 +223,7 @@ describe("declarative extension host", () => {
       expect(deriveContributions(registry([bad]))).toEqual({
         reviews: [],
         dashboards: [],
+        workDashboards: [],
       });
   });
 
@@ -336,6 +338,49 @@ describe("declarative extension host", () => {
       );
     },
   );
+
+  it("partitions exact My Work and repository slots and never mounts the other slot even with mixed host input", () => {
+    const work = {
+      ...plugin.contributes.views![0]!,
+      id: "work-guide",
+      title: "Work guide",
+      location: "myWork.queue" as const,
+    };
+    const both = deriveContributions(
+      registry([
+        {
+          ...plugin,
+          contributes: {
+            ...plugin.contributes,
+            views: [...plugin.contributes.views!, work],
+          },
+        },
+      ]),
+    );
+    expect(both.dashboards.map((entry) => entry.view.location)).toEqual([
+      "repo.tab",
+    ]);
+    expect(both.workDashboards.map((entry) => entry.view.location)).toEqual([
+      "myWork.queue",
+    ]);
+    const mixed = [...both.dashboards, ...both.workDashboards];
+    const { rerender } = render(
+      <ExtensionDashboardPanel dashboards={mixed} verifying={false} />,
+    );
+    expect(
+      screen.getByRole("article", { name: "Fixture dashboard" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Work guide")).toBeNull();
+    rerender(
+      <ExtensionDashboardPanel
+        dashboards={mixed}
+        verifying={false}
+        surface="myWork"
+      />,
+    );
+    expect(screen.getByRole("article", { name: "Work guide" })).toBeVisible();
+    expect(screen.queryByText("Fixture dashboard")).toBeNull();
+  });
 
   it("renders dashboard data as text only and removes revoked or verifying content", () => {
     const second = {

@@ -20,7 +20,7 @@ export interface ExtensionReviewProfile {
 export interface ExtensionView {
   id: string;
   title: string;
-  location: "repo.tab";
+  location: "repo.tab" | "myWork.queue";
   kind: "dashboard";
   description?: string;
   sections: { title: string; items: { label: string; value: string }[] }[];

@@ -19,8 +19,8 @@ async function fixture(fn){
   const root=await mkdtemp(join(tmpdir(),"ge-plugin-cli-test-"));
   try {await fn(root);} finally{await rm(root,{recursive:true,force:true});}
 }
-test("both committed example directories pass the actual CLI",()=>{
-  for(const name of ["review-skill-pack","repo-dashboard"]){
+test("all committed declarative example directories pass the actual CLI",()=>{
+  for(const name of ["review-skill-pack","repo-dashboard","mywork-dashboard"]){
     const path=fileURLToPath(new URL("../../examples/plugins/"+name,import.meta.url));
     const result=run("validate",path,"--app-version",appVersion);
     assert.equal(result.status,0,result.stderr);
@@ -131,4 +131,32 @@ test("versioned inert Harness descriptor validates through actual CLI without en
     m=>m.contributes.agentAdapters[0].binPath="/bin/sh",
     m=>m.contributes.agentAdapters[0].grant="approved",
   ]){const bad=structuredClone(manifest);mutate(bad);assert.equal(check(bad).ok,false,JSON.stringify(bad));}
+}));
+
+test("My Work dashboard template and exact contribution slot stay inert",()=>fixture(async root=>{
+  const dir=join(root,"mywork");
+  const out=run("init","example.work","--template","mywork-dashboard","--directory",dir);
+  assert.equal(out.status,0,out.stderr);
+  const manifest=JSON.parse(await readFile(join(dir,"manifest.json"),"utf8"));
+  assert.deepEqual(manifest.permissions,[]);assert.deepEqual(manifest.activationEvents,[]);
+  assert.equal(manifest.contributes.views[0].location,"myWork.queue");
+  assert.equal(manifest.contributes.views[0].kind,"dashboard");
+  assert.equal(check(manifest).enableEligible,true);
+  assert.equal(run("validate",dir,"--app-version","0.14.0").status,0);
+  const old=makeTemplate("example.work","repo-dashboard");
+  const combined=structuredClone(manifest);combined.contributes.views.push(old.contributes.views[0]);
+  assert.equal(check(old).enableEligible,true);assert.equal(check(combined).ok,true);
+  for(const location of ["mywork.queue","myWork.tab","mr.tab","repo.toolbar","commandPalette",null]){
+    const bad=structuredClone(manifest);bad.contributes.views[0].location=location;
+    assert.equal(check(bad).ok,false,String(location));
+  }
+  for(const [key,value] of [["kind","queue-provider"],["handler","run"],["url","https://example.invalid"],["query",{account:"all"}]]){
+    const bad=structuredClone(manifest);bad.contributes.views[0][key]=value;assert.equal(check(bad).ok,false,key);
+  }
+  const duplicate=structuredClone(combined);duplicate.contributes.views[1].id=duplicate.contributes.views[0].id;
+  assert.equal(check(duplicate).ok,false);
+  const requested=structuredClone(manifest);requested.permissions=[{capability:"forge.read",scope:"activeAccount"}];
+  assert.equal(check(requested).ok,true);assert.equal(check(requested).enableEligible,false);
+  const descriptor=JSON.parse(await readFile(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url),"utf8"));
+  descriptor.contributes.views=manifest.contributes.views;assert.equal(check(descriptor).ok,false);
 }));

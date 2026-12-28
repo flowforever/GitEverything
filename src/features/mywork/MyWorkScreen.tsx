@@ -67,6 +67,8 @@ import {
   offlinePendingMessage,
   refreshFailed,
 } from "@/features/conversations/remote-section-state";
+import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import { useExtensionContributions } from "@/features/extensions/registry";
 import { claimRepoOpen } from "@/features/repository/useOpenRepoByPath";
 import {
   detachedReviewKey,
@@ -574,6 +576,33 @@ export function MyWorkScreen({
   onMrStatusChange?: (status: MrListStatus) => void;
 }) {
   const t = useT();
+  const extensions = useExtensionContributions(active);
+  const [workDashboardOpen, setWorkDashboardOpen] = useState(false);
+  const workDashboardVerifying =
+    extensions.registry.isFetching || extensions.registry.isPending;
+  const hasWorkDashboards = extensions.workDashboards.length > 0;
+  useEffect(() => {
+    if (!active || (!workDashboardVerifying && !hasWorkDashboards))
+      setWorkDashboardOpen(false);
+  }, [active, workDashboardVerifying, hasWorkDashboards]);
+  const showWorkDashboard =
+    active &&
+    workDashboardOpen &&
+    (hasWorkDashboards || workDashboardVerifying);
+  const workDashboardToggle =
+    active && (hasWorkDashboards || showWorkDashboard) ? (
+      <Button
+        size="sm"
+        variant="outline"
+        aria-expanded={showWorkDashboard}
+        className="ge-workbench-control"
+        onClick={() => setWorkDashboardOpen((open) => !open)}
+      >
+        {showWorkDashboard
+          ? t("Hide extension dashboards")
+          : t("Extension dashboards")}
+      </Button>
+    ) : null;
   const filterRef = useRef<HTMLInputElement>(null);
   const bindings = useEffectiveBindings();
   const filterKey = bindings.get("focus-filter");
@@ -1209,6 +1238,7 @@ export function MyWorkScreen({
           })}
         </TabsList>
       </Tabs>
+      {workDashboardToggle && <div className="mt-2">{workDashboardToggle}</div>}
       <Button
         size="sm"
         variant="ghost"
@@ -1276,6 +1306,7 @@ export function MyWorkScreen({
                   ))}
                 </select>
               )}
+              {verticalTabs && workDashboardToggle}
               {category !== "todos" && category !== "issues" && (
                 <ToggleGroup
                   aria-label={t("MR status")}
@@ -1561,6 +1592,15 @@ export function MyWorkScreen({
           </header>
         </WorkspaceToolbar>
 
+        {showWorkDashboard && (
+          <div className="max-h-[40vh] shrink-0 overflow-auto rounded-lg border bg-background">
+            <ExtensionDashboardPanel
+              surface="myWork"
+              dashboards={extensions.workDashboards}
+              verifying={workDashboardVerifying}
+            />
+          </div>
+        )}
         {category === "todos" ? (
           <WorkTodosList
             query={todos}

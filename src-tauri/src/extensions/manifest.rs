@@ -267,7 +267,7 @@ pub fn parse(input: &str) -> Result<Manifest> {
     for v in &c.views {
         if !segment(&v.id) || !ids.insert(("view",v.id.as_str()))
             || !text(&v.title,120,false) || !description(v.description.as_deref())
-            || v.location!="repo.tab" || v.kind!="dashboard"
+            || !matches!(v.location.as_str(),"repo.tab"|"myWork.queue") || v.kind!="dashboard"
             || v.sections.is_empty() || v.sections.len()>8 {
             return Err(invalid("Invalid or unsupported declarative dashboard."));
         }
@@ -326,6 +326,32 @@ pub(super) mod tests {
             assert!(parse(&bad.to_string()).is_err(),"{key}");
         }
         let mut v1=valid_manifest();v1["contributes"]["agentAdapters"]=json!([]);assert!(parse(&v1.to_string()).is_err());
+    }
+    #[test] fn mywork_static_dashboard_location_is_exact_and_inert() {
+        let sample=include_str!("../../../examples/plugins/mywork-dashboard/manifest.json");
+        let parsed=parse(sample).unwrap();
+        assert_eq!(parsed.schema_version,1);
+        assert_eq!(parsed.contributes.views.len(),1);
+        assert_eq!(parsed.contributes.views[0].location,"myWork.queue");
+        assert_eq!(parsed.contributes.views[0].kind,"dashboard");
+        assert!(parsed.permissions.is_empty()&&parsed.activation_events.is_empty());
+        assert!(compatible(&parsed,"0.14.0").is_ok());
+        let mut both=valid_manifest();
+        let work=serde_json::from_str::<Value>(sample).unwrap()["contributes"]["views"][0].clone();
+        both["contributes"]["views"].as_array_mut().unwrap().push(work.clone());
+        assert_eq!(parse(&both.to_string()).unwrap().contributes.views.len(),2);
+        for location in ["mywork.queue","myWork.tab","mr.tab","repo.toolbar","commandPalette"] {
+            let mut bad=both.clone();bad["contributes"]["views"][1]["location"]=json!(location);
+            assert!(parse(&bad.to_string()).is_err(),"{location}");
+        }
+        for (key,value) in [("kind",json!("queue-provider")),("handler",json!("run")),("url",json!("https://example.invalid")),("query",json!({"account":"all"}))] {
+            let mut bad=both.clone();bad["contributes"]["views"][1][key]=value;
+            assert!(parse(&bad.to_string()).is_err(),"{key}");
+        }
+        let mut duplicate=both.clone();duplicate["contributes"]["views"][1]["id"]=json!("dashboard");
+        assert!(parse(&duplicate.to_string()).is_err());
+        let mut descriptor=descriptor_manifest();descriptor["contributes"]["views"]=json!([work]);
+        assert!(parse(&descriptor.to_string()).is_err());
     }
     #[test] fn manifest_v1_support_and_bounds() {
         let v=valid_manifest(); let m=parse(&v.to_string()).unwrap();
