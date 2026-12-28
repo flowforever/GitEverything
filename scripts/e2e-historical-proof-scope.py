@@ -57,7 +57,7 @@ NEXT_SUPPLEMENTAL_HELPER_SHA='0117edb6c6330039428c31f27ae5474d911cd08fbe4c77516d
 
 GIT_DIFF_BASE='910d21fa1992e80c6c3b5dcaa28d9b84814e8175'
 GIT_DIFF_HELPER='scripts/e2e-historical-git-diff-proof-scope.py'
-GIT_DIFF_HELPER_SHA='c4f94079e43fd52dbd05a8a0b478d9cf5405511f1c9cf6b1bdfaf00fbd828461'
+GIT_DIFF_HELPER_SHA='9b1fd5b604ae68704643d368b5653720dbffe3e5ab18351da0a757612252c401'
 
 NEXT_REVIEWED_TEST='src/test/repo-window-lifecycle.test.tsx'
 def supplemental_product_equal(root,base,head):

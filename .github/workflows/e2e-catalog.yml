@@ -46,7 +46,7 @@ jobs:
       - run: python3 -B scripts/e2e-signed-portable-delivery-historical.test.py
       - run: python3 -B scripts/e2e-scheduled-business-it-audit.test.py
       - run: python3 -B scripts/e2e-historical-next-proof-scope.test.py
-      - run: python3 -B scripts/e2e-historical-native-git-worktree-v3.test.py
+      - run: python3 -B scripts/e2e-historical-native-git-worktree-proof.test.py
       - run: python3 -B scripts/e2e-historical-diff-layers-audit.test.py
       - run: python3 -B scripts/e2e-historical-git-diff-proof-scope.test.py
       - run: node scripts/e2e-signed-core-readiness.mjs

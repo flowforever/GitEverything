@@ -1,6 +1,6 @@
 import importlib.util,json,pathlib,unittest,os
 ROOT=pathlib.Path(__file__).resolve().parent.parent
-s=importlib.util.spec_from_file_location('v3',ROOT/'scripts/e2e-historical-native-git-worktree-v3.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+s=importlib.util.spec_from_file_location('v3',ROOT/'scripts/e2e-historical-native-git-worktree-proof.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class FixedProof(unittest.TestCase):
     def test_exact_five_whole_cells_and_explicit_scope(self):
         p=m.proof(ROOT); self.assertEqual(len(p['eligible']),5);self.assertEqual(len(p['verifiedRaw']),7)

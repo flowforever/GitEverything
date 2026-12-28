@@ -10,7 +10,7 @@ spec=importlib.util.spec_from_file_location('desktop_scope',HERE/'e2e-historical
 desktop=importlib.util.module_from_spec(spec);spec.loader.exec_module(desktop)
 spec=importlib.util.spec_from_file_location('supplemental_native',HERE/'e2e-historical-native-supplemental.py')
 supp=importlib.util.module_from_spec(spec);spec.loader.exec_module(supp)
-spec=importlib.util.spec_from_file_location('git_wt_v3',HERE/'e2e-historical-native-git-worktree-v3.py')
+spec=importlib.util.spec_from_file_location('git_wt_v3',HERE/'e2e-historical-native-git-worktree-proof.py')
 v3=importlib.util.module_from_spec(spec);spec.loader.exec_module(v3)
 spec=importlib.util.spec_from_file_location('scope_guard',HERE/'e2e-historical-proof-scope.py')
 scope_guard=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope_guard)
@@ -223,7 +223,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                     req(actual==am['audit'] and actual['caseAdmitted'] is False,'independently regenerated MR/clipboard proof differs')
                     performed=True
             v3_old={k:v for k,v in old.items() if k in v3.CELLS};v3_current={k:v for k,v in current.items() if k in v3.CELLS}
-            v3_relevant={v3.FILE,'scripts/e2e-historical-native-git-worktree-v3.py','scripts/e2e-historical-native-git-worktree-v3.test.py'}
+            v3_relevant={v3.FILE,'scripts/e2e-historical-native-git-worktree-proof.py','scripts/e2e-historical-native-git-worktree-proof.test.py'}
             if select(v3_old,v3_current,changed,kind) or bool(v3_current and v3_relevant&changed):
                 actual=git_wt_native(root)
                 req(actual==v3.proof(root) and actual['caseAdmitted'] is False,'independently regenerated v3 native proof differs')
