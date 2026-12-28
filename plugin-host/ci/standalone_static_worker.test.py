@@ -27,6 +27,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(current["reviewedRecipeSha"],scope.git("show","-s","--format=%P",scope.PREVIOUS))
         self.assertEqual(current["correctionParentSha"],scope.PREVIOUS)
         self.assertEqual(current["aptCorrectionParentSha"],scope.APT_PREVIOUS)
+        self.assertEqual(current["planCorrectionParentSha"],scope.PLAN_PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -78,7 +79,8 @@ class Guards(unittest.TestCase):
             with self.assertRaises(ValueError):m.package_tuple(bad,"gcc-13")
     def test_narrow_refresh_plan_rejects_unsigned_or_general_os_expansion(self):
         line="Inst gcc-13 [13.2.0-1ubuntu1] (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
-        self.assertEqual(m.exact_upgrade_plan(line),{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")})
+        conf="Conf gcc-13 (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
+        self.assertEqual(m.exact_upgrade_plan(line+"\n"+conf),{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")})
         for bad in ("",line.replace("[amd64]","[arm64]"),line.replace("gcc-13","libc6"),line.replace("gcc-13","libgcc-s1"),
                     line.replace(" [13.2.0-1ubuntu1]",""),line+"\nRemv gcc-13",line+"\n"+line):
             with self.subTest(bad=bad),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
@@ -88,6 +90,37 @@ class Guards(unittest.TestCase):
         with mock.patch.object(m,"signed_record",return_value=None),mock.patch.object(m.subprocess,"run") as run:
             with self.assertRaises(ValueError):m.refresh_missing_toolchain([("musl","1.2.4-2","amd64")],{},[],[])
             run.assert_not_called()
+    def test_apt_documented_transient_markers_and_exact_configure(self):
+        # APT 2.7.14 RealInstall/ShortBreaks and RelStr documented output;
+        # actual #251 versions below, simulation text is a constructed fixture.
+        v0="13.3.0-6ubuntu2~24.04.1";v1="13.3.0-6ubuntu2~24.04.2"
+        q="Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]"
+        a="gcc-13-x86-64-linux-gnu";b="cpp-13-x86-64-linux-gnu"
+        inst=lambda p:f"Inst {p} [{v0}] ({v1} {q})"
+        conf=lambda p:f"Conf {p} ({v1} {q})"
+        valid=inst(a)+" ["+b+":amd64 ]\n"+inst(b)+" []\n"+conf(a)+"\n"+conf(b)
+        expected={p:(v0,v1,"amd64") for p in (a,b)}
+        self.assertEqual(m.exact_upgrade_plan(valid),expected)
+        self.assertEqual(m.exact_upgrade_plan(valid.replace("["+b+":amd64 ]","["+a+":amd64 on "+b+":amd64] [ ]").replace(" [ ]"," []")),expected)
+        for bad in (valid.replace(b+":amd64 ]","libc6:amd64 ]"),valid.replace(b+":amd64 ]",b+":arm64 ]"),
+                    valid.replace("[]","[foreign]"),valid+" [gcc-13-x86-64-linux-gnu:amd64 ]",
+                    valid.replace(conf(b),"Conf "+b+" broken"),valid.replace(conf(b),conf(a)),
+                    valid.replace(conf(b),f"Conf {b} ({v0} {q})"),valid.replace(conf(b),""),
+                    valid.replace("Ubuntu:24.04/noble-updates","Foreign:24.04/noble-updates"),
+                    valid+"\nPurg "+a,valid+"\nRemv "+a):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
+        proc=mock.Mock(returncode=1,stdout=(valid+"\nE: Conf Broken "+a).encode())
+        with mock.patch.object(m.subprocess,"run",return_value=proc):
+            with self.assertRaises(ValueError):m.simulate_upgrade_plan(["apt"],{})
+    def test_plan_correction_scope_negatives(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.PLAN_PREVIOUS,"parentTree":scope.PLAN_PREVIOUS_TREE,
+                "delta":set(scope.PLAN_CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                "currentEntries":dict(scope.PLAN_CORRECTION),"guard":"100644 blob "+"3"*40,"dirty":"","workflowExact":True}
+        scope.validate_plan_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.PLAN_CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_plan_correction(changed)
     def test_actual_refresh_roster_must_match_exact_upgrade_plan(self):
         before=m.installed_roster("gcc-13\t13.2.0-1\tamd64\tinstalled\nlibc6\t2.39-1\tamd64\tinstalled")
         after={**before,("gcc-13","amd64"):"13.3.0-1"};plan={"gcc-13":("13.2.0-1","13.3.0-1","amd64")}

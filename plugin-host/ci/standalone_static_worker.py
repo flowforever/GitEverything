@@ -417,19 +417,71 @@ def candidate_tuple(t,env,opts):
     require(subprocess.run(["/usr/bin/dpkg","--compare-versions",matches[0],"gt",version],env=env).returncode==0,"candidate is not a compiler upgrade "+package_pin(t))
     return name,matches[0],arch
 
+def log_plan_operations(text):
+    # APT 2.7.14 pkgSimulate::Describe/RealInstall/RealConfigure/ShortBreaks
+    # logs each logical unpack/configure/remove. Escape control characters
+    # rather than forwarding raw terminal sequences from an external process.
+    lines=[l for l in text.splitlines() if re.match(r"^(?:Inst|Conf|Remv|Purg)(?:\s|$)",l)]
+    for line in lines:print("APT simulated operation "+json.dumps(line,ensure_ascii=True),flush=True)
+    return lines
+
 def exact_upgrade_plan(text):
-    planned={}
-    for line in text.splitlines():
-        if line.startswith(("Remv ","Purg ")):require(False,"APT plan removes packages")
-        if not line.startswith("Inst "):continue
-        m=re.fullmatch(r"Inst ([a-z0-9+.-]+)(?::amd64)? \[([^\]]+)\] \((\S+) [^\n]*\[amd64\]\)",line)
-        require(m is not None,"non-upgrade or unknown-arch APT plan")
-        package,previous,next_version=m.groups()
-        require(TOOLCHAIN_PACKAGE.fullmatch(package) and VERSION.fullmatch(previous) and VERSION.fullmatch(next_version) and
-                previous!=next_version and package not in planned,"unexpected expanded toolchain upgrade "+package)
-        planned[package]=(previous,next_version,"amd64")
-    require(planned,"empty compiler refresh plan")
+    # https://github.com/Debian/apt/blob/2.7.14/apt-pkg/algorithms.cc
+    # https://github.com/Debian/apt/blob/2.7.14/apt-pkg/pkgcache.cc
+    # Describe prints the current installed version (Inst only), then the
+    # candidate version and comma-separated release labels, followed by arch.
+    # RealInstall/RealConfigure can append ShortBreaks and dependency markers
+    # reflecting temporary changes during a simulation, not extra operations.
+    name=r"[a-z0-9][a-z0-9+.-]*";version=VERSION.pattern
+    release=r"Ubuntu:24\.04/noble(?:-updates|-security)?"
+    pattern=re.compile(rf"(Inst|Conf) ({name})(?::amd64)?(?: \[({version})\])? \(({version}) ({release}(?:, {release})*) \[amd64\]\)(.*)")
+    token=rf"{name}:amd64"
+    planned={};configured={};markers=[];last_suffix_names=[]
+    lines=log_plan_operations(text)
+    for line in lines:
+        require(not line.startswith(("Remv ","Purg ","Remv\t","Purg\t")),"APT plan removes packages")
+        m=pattern.fullmatch(line)
+        require(m is not None,"malformed or non-amd64/non-Ubuntu APT simulation operation: "+json.dumps(line))
+        op,package,previous,next_version,releases,suffix=m.groups()
+        require(TOOLCHAIN_PACKAGE.fullmatch(package),"unexpected expanded toolchain operation "+package)
+        if op=="Inst":
+            require(previous is not None and previous!=next_version and package not in planned,"not a unique existing package upgrade "+package)
+            planned[package]=(previous,next_version,"amd64")
+        else:
+            require(previous is None and package in planned and package not in configured and planned[package][1]==next_version,
+                    "unmatched, broken, or repeated compiler configure "+package)
+            configured[package]=next_version
+        require(re.fullmatch(r"(?: \[[^\[\]\r\n]*\])*",suffix) is not None,"unknown APT simulation suffix "+json.dumps(suffix))
+        last_suffix_names=[]
+        for marker in re.findall(r" \[([^\[\]]*)\]",suffix):
+            # ShortBreaks emits [] or a space-separated name:arch list with
+            # a trailing space. RealInstall emits [name:arch on name:arch]
+            # for temporarily unresolved predependencies. Fatal conflicts
+            # or Conf Broken produce nonzero apt exit and are rejected before
+            # this parser. Accept only exact narrowly reviewed planned names.
+            if not marker:continue
+            if re.fullmatch(rf"{token} on {token}",marker):
+                names=[marker.split(" on ")[0],marker.split(" on ")[1]]
+            else:
+                require(re.fullmatch(rf"(?:{token} )+",marker) is not None,"unknown transient APT dependency marker "+json.dumps(marker))
+                names=marker.strip().split(" ")
+            last_suffix_names.extend(n.removesuffix(":amd64") for n in names)
+            markers.extend(last_suffix_names)
+    require(planned and set(configured)==set(planned),"empty or incomplete compiler refresh configure plan")
+    require(all(n in planned for n in markers),"APT temporary dependency names exceed exact compiler plan")
+    require(not last_suffix_names,"unresolved dependency marker at final compiler configure")
     return planned
+
+def simulate_upgrade_plan(argv,env):
+    proc=subprocess.run(argv,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=False,timeout=300)
+    text=proc.stdout.decode(errors="strict")
+    if proc.returncode!=0:
+        log_plan_operations(text)
+        # Include only escaped diagnostic errors; never continue on nonzero.
+        for line in text.splitlines():
+            if line.startswith(("E:","W:","Error:")):print("APT simulation diagnostic "+json.dumps(line,ensure_ascii=True),flush=True)
+        require(False,"APT simulation exit "+str(proc.returncode))
+    return exact_upgrade_plan(text)
 
 def installed_roster(doc):
     result={}
@@ -465,14 +517,14 @@ def refresh_missing_toolchain(tuples,env,commands,opts):
     if not stale:return []
     base=[APT_GET,*opts,"--no-install-recommends","--only-upgrade"]
     requested=[package_pin(t) for t in sorted(stale.values())]
-    plan=exact_upgrade_plan(output([*base,"--simulate","install",*requested],env))
+    plan=simulate_upgrade_plan([*base,"--simulate","install",*requested],env)
     require(all(name in plan and plan[name][1:]==(t[1],t[2]) for name,t in stale.items()),"requested candidate absent from exact refresh plan")
     candidates=[]
     for name,(old,new,arch) in sorted(plan.items()):
         require(installed_tuple(name+":"+arch,env)==(name,old,arch),"planned prior compiler tuple differs")
         t=(name,new,arch);signed_record(t,env,opts);candidates.append(t)
     pins=[package_pin(t) for t in candidates]
-    require(exact_upgrade_plan(output([*base,"--simulate","install",*pins],env))==plan,"expanded pinned compiler refresh plan changed")
+    require(simulate_upgrade_plan([*base,"--simulate","install",*pins],env)==plan,"expanded pinned compiler refresh plan changed")
     before_roster=exact_installed_roster(env)
     argv=["/usr/bin/sudo","-n",*base,"-y","install",*pins]
     commands.append({"argv":argv,"env":dict(sorted(env.items()))})
