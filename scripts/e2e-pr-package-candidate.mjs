@@ -196,9 +196,12 @@ async function seal(slot,dir) {
 // Explicit one-time route for the reviewed #355 repair. A missing pin is
 // always fresh; an invalid selected pin fails closed, never rebuilds silently.
 const REUSE_PINS="test/e2e/packaged/pr-candidate-reuse.json";
+const REUSE_PINS_362="test/e2e/packaged/pr362-candidate-reuse.json";
 export function reuseSelected(ctx) {
-  if(ctx.prNumber!==355&&ctx.prNumber!==361)return false;
-  const pins=json(REUSE_PINS),slot=ctx.job.replace(/^packaged-/,"");
+  if(![355,361,362].includes(ctx.prNumber))return false;
+  if(ctx.prNumber===362)assert.equal(ctx.baseSha,"e40b43774b5e29bbb8bbe375f2233ae5c8b0d407","wrong exact #362 product base");
+  const pins=json(ctx.prNumber===362?REUSE_PINS_362:REUSE_PINS),slot=ctx.job.replace(/^packaged-/,"");
+  if(ctx.prNumber===362)assert.ok(Object.hasOwn(pins.entries,slot),"missing exact #362 sealed producer pin");
   if(ctx.prNumber===361){
     assert.equal(ctx.baseSha,"def4cfaa2b3bb49619be2dfc78d7d120d5e56a08","wrong exact #361 product base");
     assert.ok(Object.hasOwn(pins.entries,slot),"missing exact #361 sealed producer pin");
@@ -211,9 +214,10 @@ async function reuse(slot,dir) {
   const name=installers[slot],receipt=path.join(stage,"reuse-provenance.json"),originalPair=path.join(stage,"pr-candidate-pair.json");
   assert.deepEqual(readdirSync(stage).sort(),[name,name+".sig","candidate.key.pub","config.json","source.json","pr-candidate-pair.json","reuse-provenance.json"].sort());
   for(const file of readdirSync(stage))hash(path.join(stage,file));
-  const proof=json(receipt),prior=json(originalPair),pins=json(REUSE_PINS);
-  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,"app008-one-time-reviewed-test-only-package-reuse");
-  const producer=slot==="windows"?pins.windowsProducer:pins;
+  const exact362=ctx.prNumber===362;
+  const proof=json(receipt),prior=json(originalPair),pins=json(exact362?REUSE_PINS_362:REUSE_PINS);
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,exact362?"pr362-exact-registry-only-package-reuse":"app008-one-time-reviewed-test-only-package-reuse");
+  const producer=slot==="windows"&&!exact362?pins.windowsProducer:pins;
   assert.equal(proof.producerRunId,producer.run);assert.equal(proof.producerAttempt,producer.attempt);
   assert.equal(proof.producerHeadSha,producer.head);assert.equal(proof.producerSourceSha,producer.source);assert.equal(proof.producerSourceTree,producer.tree);
   assert.deepEqual(proof.artifact,pins.entries[slot]);assert.equal(proof.priorPairSha256,hash(originalPair).sha256);
@@ -231,6 +235,10 @@ async function reuse(slot,dir) {
     assert.equal(c.source.runId,"52223607786");
     assert.equal(c.source.job,ctx.job);
     assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
+  }else if(exact362){
+    const c=proof.priorConsumer,raw=pins.consumers[slot];assert.ok(c&&c.historicalOnly===true);
+    assert.equal(c.source.prNumber,362);assert.equal(c.source.sourceSha,producer.source);assert.equal(c.source.sourceTree,producer.tree);assert.equal(c.source.headSha,producer.head);assert.equal(c.source.baseSha,producer.base);assert.equal(c.source.runId,String(producer.run));assert.equal(c.source.job,ctx.job);
+    assert.deepEqual(c.artifact,{artifactId:raw.artifactId,name:raw.name,sha256:raw.sha256,metadataSize:raw.metadataSize});assert.equal(c.checks,raw.checks);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
   }else assert.equal(proof.priorConsumer,undefined);
   const configFile=path.join(stage,"config.json"),pubFile=path.join(stage,"candidate.key.pub"),pubkey=key(pubFile),stableKey=pinned(stableKeyPath).trim();
   assert.deepEqual(json(configFile),candidateConfig(slot,pubkey,stableKey));

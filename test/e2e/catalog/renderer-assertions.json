@@ -519,6 +519,43 @@
       "variants": [
         "synthetic-IPC-real-Chromium"
       ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "actual-code-space-hunk-boundary-no-file-page",
+      "suite": "review",
+      "variants": [
+        "vertical/light",
+        "compact/dark",
+        "horizontal/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "focused-file-navigation-arrows-tree-filter-caret-precedence",
+      "suite": "review",
+      "variants": [
+        "vertical/light/1440",
+        "compact/dark/1440",
+        "horizontal/light/1440",
+        "compact/dark/1024"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "all-files-arrow-skips-unchanged-and-history-restores-source",
+      "suite": "review",
+      "variants": [
+        "vertical/light"
+      ]
+    },
+    {
+      "id": "GE-DIF-007",
+      "check": "actual-markdown-both-side-bare-caret-and-space-reverse",
+      "suite": "review",
+      "variants": [
+        "vertical/light"
+      ]
     }
   ]
 }
