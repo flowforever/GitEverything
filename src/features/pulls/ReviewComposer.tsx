@@ -100,7 +100,7 @@ export function ReviewComposer({
   const canSuggest = suggestionDisabledReason === null;
 
   function insertSuggestion() {
-    if (!currentLines) return;
+    if (comparisonHeld || !currentLines) return;
     const fence = buildSuggestionFence(
       provider,
       { from: rangeFrom, to: line },
@@ -185,8 +185,12 @@ export function ReviewComposer({
           variant="ghost"
           size="xs"
           className="shrink-0 text-muted-foreground"
-          disabled={!canSuggest}
-          reason={suggestionDisabledReason}
+          disabled={comparisonHeld || !canSuggest}
+          reason={
+            comparisonHeld
+              ? "Load the new revision before changing this review"
+              : suggestionDisabledReason
+          }
           onClick={insertSuggestion}
         >
           Add suggestion
@@ -203,7 +207,8 @@ export function ReviewComposer({
         value={body}
         onChange={setBody}
         onKeyDown={onKeyDown}
-        autoFocus
+        autoFocus={!comparisonHeld}
+        disabled={comparisonHeld}
         rows={3}
         textareaClassName="max-h-48 min-h-16 resize-y"
         mentions={mentions}

@@ -14,6 +14,7 @@ import {
   diffSemanticProbe,
   neutralSurfaceProbe,
 } from "../theme-surface-probe.mjs";
+import { verifyFileNavigationKeys } from "./file-navigation-keys.mjs";
 
 // Record only after the corresponding real renderer assertions have run.
 const evidence = (id, check, variant) =>
@@ -165,6 +166,8 @@ try {
     if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
     return result.value;
   }
+
+  await verifyFileNavigationKeys({ fixture, send, evaluate, until });
 
   for (const [layout, theme, width] of [
     ["vertical", "light", 1440],

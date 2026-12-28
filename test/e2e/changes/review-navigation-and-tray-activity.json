@@ -1,0 +1,23 @@
+{
+  "kind": "fix",
+  "rationale": "Keep the active review comparison, visible line anchor and private draft until explicit adoption; preserve exact focused file-navigation controls without swallowing editor or global shortcuts; suppress uncertain live editing status during failed tray refreshes and recover only verified activity. Registered regression assertions cover these corrected behaviors and offline/retry paths; they do not certify the frozen release, native platform evidence or any new complete Case admission.",
+  "fragments": [
+    "changelog.d/fixed-review-navigation-and-tray-activity.md"
+  ],
+  "cases": [
+    "GE-WT-004",
+    "GE-MR-005",
+    "GE-MR-009",
+    "GE-DIF-007"
+  ],
+  "assertions": [
+    "src/test/tray-activity-generation-lifecycle.test.tsx",
+    "test/apple-repo-browser/tray-activity-semantic-check.mjs",
+    "src/test/diff-prebuilt-rows.test.tsx",
+    "src/test/pr-continuous-widget.test.tsx",
+    "test/apple-review-browser/mr-refresh/check.mjs",
+    "src/test/pr-file-history.test.tsx",
+    "test/apple-review-browser/check.mjs",
+    "test/apple-review-browser/file-navigation-keys.mjs"
+  ]
+}

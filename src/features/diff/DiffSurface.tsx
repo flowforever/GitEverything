@@ -219,6 +219,9 @@ export interface DiffLineAnchor {
  */
 export interface LineWidget {
   enabled: boolean;
+  /** Keep an already-open widget in the same diff table without allowing a
+   * new gutter action or range selection while its comparison is stale. */
+  held?: boolean;
   render: (args: {
     side: "new" | "old";
     line: number;
@@ -1938,8 +1941,8 @@ function RenderedDiff({
             renderExtendLine={renderExtendLine}
             // Makes line-number cells clickable (flows through to the inner
             // DiffView), which is what opens the widget slot.
-            diffViewAddWidget
-            enableMultiSelect
+            diffViewAddWidget={!lineWidget.held}
+            enableMultiSelect={!lineWidget.held}
             // Track the drag range ourselves so a "+" press on ANY line of it opens
             // a range composer. The library's own max-line fast path never fires:
             // "+" mousedown starts a native single-line selection in an ANCESTOR
