@@ -89,6 +89,23 @@ def validate_output(root, lane, source, tree, lock_digest, actual_host):
     }
 
 
+def verify_windows_acl(before,after):
+    flags={"protectedDacl","canonicalDacl","ownerFullControl","onlyOneRule","childInheritance","noReparse","existingPathRefused","syntheticOnly"}
+    def pairs(items):
+        result={}
+        for key,value in items:
+            NEED(key not in result,"duplicate Windows ACL receipt key")
+            result[key]=value
+        return result
+    acl=json.loads(before,object_pairs_hook=pairs)
+    NEED(type(acl) is dict and set(acl)==flags|{"schemaVersion","tokenUserSid","ownerSid"}
+        and type(acl["schemaVersion"]) is int and acl["schemaVersion"]==1
+        and all(acl[k] is True for k in flags) and before==after
+        and type(acl["tokenUserSid"]) is str and acl["ownerSid"]==acl["tokenUserSid"]
+        and re.fullmatch(r"S-1-[0-9]+(?:-[0-9]+)+",acl["tokenUserSid"]),"exact Windows proof directory ACL differs")
+    return proof.sha(before)
+
+
 def main():
     e = os.environ
     NEED(len(sys.argv) == 1 and all(e.get(k) == v for k,v in {
@@ -97,7 +114,7 @@ def main():
         "GITHUB_REF":"refs/heads/test/plugin-platform-v1.1-compile","PROFILE":"refactor-baseline",
     }.items()), "not exact scoped hosted producer")
     lane=e.get("PLATFORM")
-    NEED(lane in TARGETS, "unknown producer platform")
+    NEED(lane=="windows", "only Windows producer repair is authorized")
     g=lambda *a: subprocess.check_output(["git","-C",str(REPO),*a],text=True,timeout=15).strip()
     source=g("rev-parse","HEAD"); tree=g("rev-parse","HEAD^{tree}")
     NEED(source==e.get("GITHUB_SHA")==e.get("EXPECTED_SHA") and tree==e.get("EXPECTED_TREE") and not g("status","--porcelain","--untracked-files=no"), "source mismatch")
@@ -108,15 +125,21 @@ def main():
     hosts=re.findall(r"^host: ([a-z0-9_+-]+)$",rust,re.M)
     NEED(len(hosts)==1 and re.findall(r"^release: (.+)$",rust,re.M)==["1.98.0"],"wrong pinned Rust toolchain")
     source_scope=json.loads(checked(root/"source-scope.json",1024*1024))
-    NEED(source_scope.get("sourceSha")==source and source_scope.get("sourceTree")==tree and source_scope.get("scope")=="dynamic-worktree-adapters-producer", "foreign scope receipt")
+    NEED(source_scope.get("sourceSha")==source and source_scope.get("sourceTree")==tree and source_scope.get("scope")=="worktree-windows-producer-repair", "foreign scope receipt")
     suffix=".exe" if lane=="windows" else ""
     expected={"source.txt","source-scope.json","rust-version.txt","cargo-version.txt","producer-guards.log","reference-proof-guards.log","reference-tests.log","exporter-build.log","worker-build.log","receipt.json"}
     expected.update(name+suffix for name in ("ge-worktree-status-sidecar","ge-plugin-host","export_fixture"))
     if lane=="linux":expected.update(("guest-build.log","guest.core.wasm","guest.component.wasm"))
+    expected.update(("windows-acl-before.json","windows-acl-after.json"))
     NEED({p.name for p in root.iterdir()}==expected and all(p.is_file() and not p.is_symlink() for p in root.iterdir()),"unexpected producer proof member")
+    before=checked(root/"windows-acl-before.json",8192);after=checked(root/"windows-acl-after.json",8192)
+    verify_windows_acl(before,after)
+    NEED(source_scope.get("producerParentSha")=="1b02ea865bf2599a94f2da8892f63db9d7ac1e02" and
+        source_scope.get("producerParentTree")=="31b7781043753f1a89d5daff4a02bf1e890bd616","wrong exact producer parent")
     lock=proof.sha((REFERENCE/"Cargo.lock").read_bytes())
     result=validate_output(root,lane,source,tree,lock,hosts[0])
     result.update(workerLockSha256=proof.sha((REPO/"plugin-host/Cargo.lock").read_bytes()),workerWitSha256=proof.sha((REPO/"plugin-host/wit/isolated-transform.wit").read_bytes()))
+    result.update(producerParentSha=source_scope["producerParentSha"],producerParentTree=source_scope["producerParentTree"],windowsProofAclSha256=proof.sha(before))
     print(json.dumps(result,sort_keys=True))
 
 if __name__=="__main__":

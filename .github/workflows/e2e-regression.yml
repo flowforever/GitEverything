@@ -416,17 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact dynamic ViewModel, retired provider and first-party Worktree producer scope"
+        name: "Attest exact Windows producer-only ACL repair"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-dynamic-worktree-adapters-scope.mjs
+          node scripts/plugin-worktree-windows-producer-scope.mjs
+          node --test scripts/plugin-worktree-windows-producer-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=dynamic-worktree-adapters-producer" >> "$GITHUB_OUTPUT"
-          echo 'Exact dynamic Worktree view, Pi/OpenCode reference and first-party artifact producer scope. One app libtest per platform, one shared Linux WASM producer, native sidecar/worker/exporter per platform. No consumer parity, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=worktree-windows-producer-repair" >> "$GITHUB_OUTPUT"
+          echo 'Only Windows fixed producer repair; Linux/Mac and native/frontend jobs not rerun. No consumer parity, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3109,14 +3110,12 @@ jobs:
 
   plugin-platform-forward-worktree-reference-producer:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'dynamic-worktree-adapters-producer'
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'worktree-windows-producer-repair'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, platform: linux, target: x86_64-unknown-linux-gnu}
           - {os: windows-2025, platform: windows, target: x86_64-pc-windows-msvc}
-          - {os: macos-26-intel, platform: macos-intel, target: x86_64-apple-darwin}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     permissions:
@@ -3130,7 +3129,7 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - name: Actual locked first-party native producer tests, fixed binaries and one shared Linux WASM Component
+      - name: Actual locked Windows first-party producer tests with private owner-only proof DACL
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
@@ -3154,7 +3153,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact dynamic/adapter and first-party producer scope, historical jobs skipped
+      - name: Require exact Windows producer-only repair, all historical jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3195,7 +3194,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = dynamic-worktree-adapters-producer
+          test "$SCOPE" = worktree-windows-producer-repair
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3226,8 +3225,8 @@ jobs:
           test "$STRUCTURED_FRONTEND" = skipped
           test "$STRUCTURED_NATIVE" = skipped
           test "$RUST_CONFINED_WORKER" = skipped
-          test "$DYNAMIC_FRONTEND" = success
-          test "$DYNAMIC_NATIVE" = success
+          test "$DYNAMIC_FRONTEND" = skipped
+          test "$DYNAMIC_NATIVE" = skipped
           test "$WORKTREE_PRODUCER" = success
-          echo 'Dynamic and provider retirement scope: 135 exact component/transport, SDK/CLI66, native 110/104/110; one app libtest each platform. Exact first-party reference producer: 8 standalone Rust tests each, shared Linux Component, platform-specific binaries. No consumer parity or production authority.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Prior Python-specific Harness fixtures removed; Pi/OpenCode fixed protocol references only, existing Codex unchanged. No actual installed provider, new native modal, package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Windows-only producer repair: 8 exact standalone Rust tests, native Windows sidecar/worker/exporter, exclusive current-user private proof directory. Linux/Mac producer and prior frontend/native #223 evidence are historical, not rerun. No shared Component rebuild, consumer parity or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No actual installed provider, new native modal, app package, new app libtest or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

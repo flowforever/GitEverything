@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import pathlib
 import struct
 import tempfile
@@ -35,6 +36,20 @@ class Guards(unittest.TestCase):
             with self.assertRaises(ValueError):p.validate_output(root,"windows","a"*40,"b"*40,"c"*64,p.TARGETS["linux"])
             (root/"guest.component.wasm").write_bytes(b"\0asm\x01\0\0\0")
             with self.assertRaises(ValueError):p.validate_output(root,"linux","a"*40,"b"*40,"c"*64,p.TARGETS["linux"])
+
+    def test_windows_acl_owner_and_exact_unchanged_receipt(self):
+        acl={"schemaVersion":1,"tokenUserSid":"S-1-5-21-42-500","ownerSid":"S-1-5-21-42-500",
+             "protectedDacl":True,"canonicalDacl":True,"ownerFullControl":True,"onlyOneRule":True,
+             "childInheritance":True,"noReparse":True,"existingPathRefused":True,"syntheticOnly":True}
+        raw=json.dumps(acl).encode()
+        self.assertEqual(p.verify_windows_acl(raw,raw),p.proof.sha(raw))
+        for bad in (dict(acl,ownerSid="S-1-5-32-544"),dict(acl,protectedDacl=False),
+                    dict(acl,noReparse=1),dict(acl,existingPathRefused=False),dict(acl,schemaVersion=True),dict(acl,extra=True)):
+            data=json.dumps(bad).encode()
+            with self.assertRaises(ValueError):p.verify_windows_acl(data,data)
+        data=raw.replace(b'"schemaVersion": 1',b'"schemaVersion": 1, "schemaVersion": 1')
+        with self.assertRaises(ValueError):p.verify_windows_acl(data,data)
+        with self.assertRaises(ValueError):p.verify_windows_acl(raw,raw+b" ")
 
     def test_wrong_native_architecture_rejected(self):
         with tempfile.TemporaryDirectory() as d:

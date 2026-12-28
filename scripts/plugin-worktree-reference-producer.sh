@@ -12,7 +12,8 @@ test "${GITHUB_SHA:-}" = "${EXPECTED_SHA:?}"
 test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 test "$(git rev-parse HEAD^{tree})" = "${EXPECTED_TREE:?}"
 test -z "$(git status --porcelain --untracked-files=no)"
-case "${PLATFORM:?}" in
+test "${PLATFORM:?}" = windows
+case "$PLATFORM" in
   linux) test "$TARGET" = x86_64-unknown-linux-gnu; ext=""; py=python3 ;;
   windows) test "$TARGET" = x86_64-pc-windows-msvc; ext=.exe; py=python ;;
   macos-intel) test "$TARGET" = x86_64-apple-darwin; ext=""; py=python3 ;;
@@ -25,16 +26,21 @@ native="$RUNNER_TEMP/ge-worktree-reference-native"
 worker="$RUNNER_TEMP/ge-worktree-reference-worker"
 guest="$RUNNER_TEMP/ge-worktree-reference-guest"
 for dir in "$proof" "$native" "$worker" "$guest"; do test ! -e "$dir"; done
-mkdir -m 700 "$proof"
+if test "$PLATFORM" = windows; then
+  acl_before="$(powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Create | tr -d '\r')"
+  printf '%s\n' "$acl_before" > "$proof/windows-acl-before.json"
+else
+  mkdir -m 700 "$proof"
+fi
 printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
-node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope.json"
+node scripts/plugin-worktree-windows-producer-scope.mjs > "$proof/source-scope.json"
 rustup toolchain install 1.98.0 --profile minimal
 rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
 tr -d '\r' < "$proof/rust-version.txt" | grep -Fx "host: $TARGET"
 tr -d '\r' < "$proof/rust-version.txt" | grep -Fx 'release: 1.98.0'
 cargo +1.98.0 --version | tee "$proof/cargo-version.txt"
 "$py" -B scripts/plugin-worktree-reference-producer.test.py 2>&1 | tee "$proof/producer-guards.log"
-grep -E '^Ran 3 tests in ' "$proof/producer-guards.log"
+grep -E '^Ran 4 tests in ' "$proof/producer-guards.log"
 grep -Fx OK "$proof/producer-guards.log"
 "$py" -B examples/plugins/rust-worktree-status-reference/reference-proof.test.py 2>&1 | tee "$proof/reference-proof-guards.log"
 grep -E '^Ran 2 tests in ' "$proof/reference-proof-guards.log"
@@ -66,7 +72,11 @@ fi
 cp -- "$worker/$TARGET/debug/ge-plugin-host$ext" "$proof/ge-plugin-host$ext"
 cmp "$worker/$TARGET/debug/ge-plugin-host$ext" "$proof/ge-plugin-host$ext"
 cmp "$native/$TARGET/debug/export_fixture$ext" "$proof/export_fixture$ext"
+if test "$PLATFORM" = windows; then
+  powershell.exe -NoLogo -NoProfile -NonInteractive -File scripts/plugin-worktree-reference-windows-private.ps1 -Phase Verify | tr -d '\r' > "$proof/windows-acl-after.json"
+  cmp "$proof/windows-acl-before.json" "$proof/windows-acl-after.json"
+fi
 "$py" -B scripts/plugin-worktree-reference-producer.py > "$proof/receipt.json"
-node scripts/plugin-dynamic-worktree-adapters-scope.mjs > "$proof/source-scope-after.json"
+node scripts/plugin-worktree-windows-producer-scope.mjs > "$proof/source-scope-after.json"
 cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
 (cd "$proof"; for f in *; do test -f "$f" && test ! -L "$f"; done; sha256sum * > SHA256SUMS)
