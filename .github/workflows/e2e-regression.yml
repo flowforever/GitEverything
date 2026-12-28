@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = two desktop edge preflight repairs, new Mac native restart, new Linux REP007 account route; no builds
+        description: daily = two Mac-only failed native lanes; exact viewport diagnostic and clean restart; no builds
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate exact four-lane frozen scope and clean preflight before consumers
+      - name: Validate exact Mac-only frozen scope and clean preflight before consumers
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
@@ -46,7 +46,7 @@ jobs:
         id: desktop-plan
         run: python3 -B scripts/e2e-native-frozen-desktop.py scope >> "$GITHUB_OUTPUT"
   native-functional:
-    if: ${{ needs.scope.result == 'success' }}
+    if: ${{ false && needs.scope.result == 'success' }}
     name: NON-ADMISSION native WebDriver functional E2E (${{ matrix.scenario }})
     needs: [scope]
     permissions:
@@ -109,6 +109,7 @@ jobs:
           - scenario: tools-task
           - scenario: diagnostics-export
           - scenario: forge-gui-security-clipboard
+          - scenario: forge-gui-review-default-account
     env:
       GE_NATIVE_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -229,7 +230,7 @@ jobs:
   desktop-functional-windows:
     name: NON-ADMISSION native WebDriver functional E2E (windows / ${{ matrix.scenario }})
     needs: [scope, desktop-build-windows]
-    if: ${{ always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
+    if: ${{ false && always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.windows_build == 'false' && needs.desktop-build-windows.result == 'skipped' }}
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -257,6 +258,7 @@ jobs:
           - scenario: desktop-repo-external
           - scenario: desktop-repo-file-manager
           - scenario: desktop-app-profile-batch
+          - scenario: desktop-repo-edge-native
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       GE_WIN_NATIVE_BUILD_ONCE: "true"

@@ -65,6 +65,8 @@ start() {
 normal_close() {
  local label="$1" p="$app_pid"
  node scripts/e2e-native-macos-app-restart.mjs "close-$label"
+ export GE_NATIVE_QUIT_VIEWPORT_JSON
+ GE_NATIVE_QUIT_VIEWPORT_JSON=$(python3 -c 'import json,sys;print(json.dumps(json.load(open(sys.argv[1]))["viewport"],separators=(",",":")))' "$GE_E2E_OUTPUT_DIR/close-$label.json")
  "$helper" window > "$GE_E2E_OUTPUT_DIR/native-window-$label.json"
  local window; window=$(python3 -c 'import json,sys;x=json.load(open(sys.argv[1])); assert type(x["window"]) is int and x["window"]>0;print(x["window"])' "$GE_E2E_OUTPUT_DIR/native-window-$label.json")
  "$helper" ready "$window" > "$GE_E2E_OUTPUT_DIR/native-ready-$label.json"

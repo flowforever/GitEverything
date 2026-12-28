@@ -11,9 +11,9 @@ class Scope(unittest.TestCase):
         for index,value in [(1,'b'*40),(2,'c'*40),(3,'d'*40),(4,' M forbidden'),(5,{**roster,'src/App.tsx':'forbidden'}),(5,{k:v for k,v in roster.items() if k!='.github/workflows/e2e-regression.yml'}),(6,'forge-gui-edge'),(7,'Windows'),(8,{**plan,'windows':{'mode':'produce-once'}})]:
             bad=copy.deepcopy(args);bad[index]=value
             with self.assertRaises(ValueError):m['scope'](*bad)
-        for platform,scenario in [('Windows','desktop-repo-edge-native'),('macOS','desktop-repo-edge-native'),('macOS','desktop-app-restart'),('Linux','forge-gui-review-default-account')]:
+        for platform,scenario in [('macOS','desktop-repo-edge-native'),('macOS','desktop-app-restart')]:
             good=copy.deepcopy(args);good[6]=scenario;good[7]=platform;m['scope'](*good)
-        for platform,scenario in [('Linux','repo-edge-native'),('Windows','desktop-app-restart'),('macOS','desktop-app-profile-batch')]:
+        for platform,scenario in [('Linux','repo-edge-native'),('Linux','forge-gui-review-default-account'),('Windows','desktop-app-restart'),('Windows','desktop-repo-edge-native'),('macOS','desktop-app-profile-batch')]:
             bad=copy.deepcopy(args);bad[6]=scenario;bad[7]=platform
             with self.assertRaises(ValueError):m['scope'](*bad)
     def test_actual_preflight_commands_do_not_create_python_cache(self):
@@ -30,11 +30,11 @@ class Scope(unittest.TestCase):
             block=w.split('  '+job+':\n',1)[1].split('  '+nextjob+':\n',1)[0]
             roster=next(x.strip().split('[',1)[1].rstrip(']').split(', ') for x in block.splitlines() if x.strip().startswith('scenario: ['))
             excluded=[x.strip().removeprefix('- scenario: ') for x in block.splitlines() if x.strip().startswith('- scenario: ')]
-            self.assertEqual(len(roster),len(set(roster)));self.assertEqual(len(excluded),len(set(excluded)));self.assertEqual(set(roster)-set(excluded),({'desktop-repo-edge-native','desktop-app-restart'} if job=='desktop-functional-macos' else {target} if target else set()))
+            self.assertEqual(len(roster),len(set(roster)));self.assertEqual(len(excluded),len(set(excluded)));self.assertEqual(set(roster)-set(excluded),({'desktop-repo-edge-native','desktop-app-restart'} if job=='desktop-functional-macos' else set()))
             if job=='native-functional':
                 self.assertIn('e2e-native-review-default-account-raw.mjs',block)
                 self.assertIn('scripts/e2e-native-review-default-account.test.mjs',block)
-                self.assertIn("if: ${{ needs.scope.result == 'success' }}",block)
+                self.assertIn("if: ${{ false && needs.scope.result == 'success' }}",block)
             else:
                 self.assertIn('e2e-native-owned-edge-raw.mjs',block)
                 self.assertIn('PYTHONDONTWRITEBYTECODE: "1"',block)
@@ -42,6 +42,7 @@ class Scope(unittest.TestCase):
                 self.assertIn('python -B scripts/e2e-native-owned-edge-scope.test.py',block)
                 self.assertIn('python -B scripts/e2e-native-owned-edge-scope.py source',block)
                 if job=='desktop-functional-windows':
+                    self.assertIn('if: ${{ false && always() && !cancelled()',block)
                     self.assertIn('WindowsPowerShell\\v1.0\\powershell.exe',block)
                     self.assertIn('e2e-native-owned-edge-windows-plan.test.ps1',block)
                     self.assertLess(block.index('e2e-native-owned-edge-windows-plan.test.ps1'),block.index('e2e-native-owned-edge-raw.mjs'))

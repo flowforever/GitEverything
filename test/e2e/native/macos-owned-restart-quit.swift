@@ -71,9 +71,21 @@ func ownedWindow() -> (UInt32, CGRect) {
     need(owned.count == 1, "exact unique visible app window missing")
     return owned[0]
 }
-// Same exact global Repositories AXRadioButton role as the earlier actual
-// signed Mac global app observation (same actual native AX role). Read-only proof that this is the real UI,
-// not only a visible but still-empty window.
+// APP001 is a native lifecycle test, not accessibility content coverage.
+// This no-bundle WKWebView exposed a unique AXWindow but no named web AX
+// Repositories node in two actual runs. The actual WebDriver already
+// established the live exact repo row, viewport, and main native identity.
+// Bind its read-only native outer geometry to the unique AX/Quartz window;
+// retain same-helper existing AX/event grants and exact owned foreground.
+struct NativeGeometry: Decodable {
+    let label: String
+    let scale, innerX, innerY, innerWidth, innerHeight, outerX, outerY, outerWidth, outerHeight: CGFloat
+}
+struct QuitViewport: Decodable {
+    let pid: Int32
+    let cssWidth, cssHeight, devicePixelRatio: CGFloat
+    let nativeWindow: NativeGeometry
+}
 func attr(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
     var raw: CFTypeRef?
     let result = AXUIElementCopyAttributeValue(node, name as CFString, &raw)
@@ -89,43 +101,58 @@ func bounds(_ node: AXUIElement) -> CGRect? {
           p.x.isFinite, p.y.isFinite, s.width > 0, s.height > 0 else { return nil }
     return CGRect(origin: p, size: s)
 }
+func box(_ rect: CGRect) -> [CGFloat] { [rect.minX,rect.minY,rect.width,rect.height] }
+func same(_ a: CGRect, _ b: CGRect) -> Bool {
+    zip(box(a),box(b)).allSatisfy { abs($0.0-$0.1) <= 1 }
+}
 func actualReady(_ rect: CGRect) -> [String: Any] {
     need(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "existing native grants unavailable")
+    guard let encoded = env["GE_NATIVE_QUIT_VIEWPORT_JSON"], encoded.utf8.count < 4096,
+          let v = try? JSONDecoder().decode(QuitViewport.self, from: Data(encoded.utf8)) else {
+        need(false, "missing actual WebDriver native viewport"); exit(1)
+    }
+    let n = v.nativeWindow
+    let values = [v.cssWidth,v.cssHeight,n.innerX,n.innerY,n.innerWidth,n.innerHeight,n.outerX,n.outerY,n.outerWidth,n.outerHeight]
+    need(v.pid == pid && v.devicePixelRatio == 1 && n.label == "main" && n.scale == 1 &&
+         values.allSatisfy { $0.isFinite && $0.rounded(.down) == $0 } &&
+         v.cssWidth >= 320 && v.cssHeight >= 240 && v.cssWidth <= 4096 && v.cssHeight <= 4096 &&
+         n.innerWidth == v.cssWidth && n.innerHeight == v.cssHeight && n.outerWidth <= 4096 && n.outerHeight <= 4096 &&
+         n.innerX >= n.outerX && n.innerY >= n.outerY &&
+         n.innerX+n.innerWidth <= n.outerX+n.outerWidth && n.innerY+n.innerHeight <= n.outerY+n.outerHeight,
+         "invalid actual WebDriver native geometry")
+    let native = CGRect(x:n.outerX,y:n.outerY,width:n.outerWidth,height:n.outerHeight)
     let ax = AXUIElementCreateApplication(pid)
     guard let aw = attr(ax,kAXWindowsAttribute as String) as? [AXUIElement], aw.count == 1 else {
         need(false, "unique actual accessible window unavailable"); exit(1)
     }
-    var queue = aw, seen = Set<CFHashCode>(), at = 0
-    var matches = [CGRect]()
-    var exactNameRoles = [String]()
-    while at < queue.count && at < 5000 {
-        let node = queue[at]; at += 1
-        if !seen.insert(CFHash(node)).inserted { continue }
-        var owner: pid_t = 0
-        guard AXUIElementGetPid(node, &owner) == .success && owner == pid else { continue }
-        let role = attr(node,kAXRoleAttribute as String) as? String
-        let names = [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute]
-            .compactMap { attr(node,$0 as String) as? String }
-        if names.contains("Repositories") { exactNameRoles.append(role ?? "<missing>") }
-        if role == kAXRadioButtonRole as String && names.contains("Repositories"),
-           let box = bounds(node), rect.contains(box) { matches.append(box) }
-        if let children = attr(node,kAXChildrenAttribute as String) as? [AXUIElement] {
-            queue.append(contentsOf: children)
-        }
+    let owned = aw[0]
+    var owner: pid_t = 0
+    guard AXUIElementGetPid(owned,&owner) == .success && owner == pid,
+          (attr(owned,kAXRoleAttribute as String) as? String) == kAXWindowRole as String,
+          let axRect = bounds(owned) else {
+        need(false,"exact native AXWindow owner/role/bounds unavailable"); exit(1)
     }
-    if matches.count != 1 { FileHandle.standardError.write(Data(("Exact owned Repositories AX roles: " + exactNameRoles.joined(separator: ",") + "\n").utf8)) }
-    need(at == queue.count && at < 5000 && matches.count == 1,
-         "exact visible owned Repositories AXRadioButton missing/ambiguous")
-    let box = matches[0]
-    return ["label":"Repositories","role":"AXRadioButton",
-            "bounds":[box.minX,box.minY,box.maxX,box.maxY],"existingGrant":true]
+    // No fallback to another AX window or unrelated UI control. If a
+    // focused window attribute exists, it must identify this same AXWindow.
+    let focused = attr(ax,kAXFocusedWindowAttribute as String)
+    if let value = focused {
+        need(CFGetTypeID(value) == AXUIElementGetTypeID() && CFEqual(value,owned),"AX focused window differs")
+    }
+    if !same(axRect,rect) || !same(native,rect) {
+        emit(["diagnostic":"exact AX/Quartz/Tauri outer geometry mismatch","pid":pid,
+              "axBounds":box(axRect),"quartzBounds":box(rect),"nativeOuterBounds":box(native)])
+        need(false,"native AX/Quartz/Tauri window geometry differs")
+    }
+    return ["role":"AXWindow","pid":pid,"axBounds":box(axRect),"quartzBounds":box(rect),
+            "nativeOuterBounds":box(native),"cssWidth":v.cssWidth,"cssHeight":v.cssHeight,
+            "nativeLabel":"main","existingGrant":true,"focusedAttributeObserved":focused != nil]
 }
 let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
 if operation == "window" && args.count == 2 {
     let (id, rect) = ownedWindow()
-    emit(["pid": pid, "window": id, "binary": binary, "observedBundleId": appIdentity().bundleIdentifier ?? "", "width": rect.width, "height": rect.height])
+    emit(["pid": pid, "window": id, "binary": binary, "observedBundleId": appIdentity().bundleIdentifier ?? "", "width": rect.width, "height": rect.height, "bounds": box(rect)])
     exit(0)
 }
 guard args.count == 3, let expected = UInt32(args[2]), expected > 0 else {
@@ -153,9 +180,13 @@ if operation == "ready" {
 }
 if operation == "quit" {
     _ = appIdentity()
+    let (id,rect)=ownedWindow()
     need(NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
-         ownedWindow().0 == expected && AXIsProcessTrusted() && CGPreflightPostEventAccess(),
+         id == expected && AXIsProcessTrusted() && CGPreflightPostEventAccess(),
          "foreground/window/grants changed before normal Quit")
+    let currentProof=actualReady(rect)
+    let final=ownedWindow()
+    need(final.0 == expected && same(final.1,rect) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && AXIsProcessTrusted() && CGPreflightPostEventAccess(),"window or existing grants changed immediately before Quit")
     // Actual native macOS Cmd+Q (ANSI Q = 12). No sends to the session event tap.
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 12, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: 12, keyDown: false) else {
@@ -168,7 +199,7 @@ if operation == "quit" {
     emit(["pid": pid, "window": expected, "binary": binary,
           "operation": "targeted native Cmd+Q", "foregroundVerified": true,
           "accessibilityExistingGrant": true, "eventExistingGrant": true,
-          "permissionsChanged": false, "globalInputPosted": false, "signalSent": false])
+          "permissionsChanged": false, "globalInputPosted": false, "signalSent": false, "nativeWindowProof":currentProof])
     exit(0)
 }
 if operation == "retired" {

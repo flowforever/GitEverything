@@ -38,10 +38,8 @@ require(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_OS"] == "macOS" &&
 require(CommandLine.arguments.count == 1, "no arbitrary input arguments")
 guard let root = env["GE_NATIVE_DIR"], let runnerTemp = env["RUNNER_TEMP"],
       let repo = env["GE_NATIVE_REPO"], let binary = env["GE_NATIVE_BIN"],
-      let pidText = env["GE_NATIVE_PID"], let pid = Int32(pidText), pid > 0,
-      let input = env["GE_OWNED_EDGE_VIEWPORT_JSON"], input.utf8.count < 2048,
-      let v = try? JSONDecoder().decode(Viewport.self, from: Data(input.utf8))
-else { require(false, "missing exact fixture identity/viewport"); exit(1) }
+      let pidText = env["GE_NATIVE_PID"], let pid = Int32(pidText), pid > 0
+else { require(false, "missing exact fixture identity"); exit(1) }
 require(canonical(root) == root && URL(fileURLWithPath: root).deletingLastPathComponent().path == canonical(runnerTemp) &&
         URL(fileURLWithPath: root).lastPathComponent.range(of: "^ge-native-mac\\.[A-Za-z0-9]+$", options: .regularExpression) != nil,
         "fixture must be exact fresh hosted temp directory")
@@ -50,6 +48,28 @@ require(repo == root + "/home/FixtureCheckout" && canonical(repo) == repo &&
         FileManager.default.fileExists(atPath: repo + "/.git") &&
         binary == root + "/gitdesktop" && canonical(binary) == binary &&
         FileManager.default.isExecutableFile(atPath: binary), "fixture checkout or executable redirected/missing")
+// Strictly read-only failure evidence. This path exits before decoding a
+// wheel plan, creating a CGEvent, or making any permission request.
+if env["GE_OWNED_EDGE_DIAGNOSTIC_ONLY"] == "1" {
+    guard let app = NSRunningApplication(processIdentifier: pid),
+          let url = app.executableURL,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+          !app.isTerminated && canonical(url.path) == binary
+    else { require(false, "exact launched application is not already foreground"); exit(1) }
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+    else { require(false, "no current GUI window list"); exit(1) }
+    let owned = windows.filter { owner($0) == pid && ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 }
+    guard owned.count == 1, let bounds = boundsFor(owned[0]), let id = (owned[0][kCGWindowNumber as String] as? NSNumber)?.uint32Value, id > 0
+    else { require(false, "no unique exact owned Quartz window"); exit(1) }
+    emit(["diagnosticOnly":true,"nativeInputPosted":false,"permissionsChanged":false,"pid":Int(pid),"windowID":id,
+          "foreground":true,"existingGrant":CGPreflightPostEventAccess(),"ownedWindowCount":owned.count,
+          "x":bounds.minX,"y":bounds.minY,"width":bounds.width,"height":bounds.height])
+    exit(0)
+}
+require(env["GE_OWNED_EDGE_DIAGNOSTIC_ONLY"] == nil, "unexpected diagnostic mode")
+guard let input = env["GE_OWNED_EDGE_VIEWPORT_JSON"], input.utf8.count < 2048,
+      let v = try? JSONDecoder().decode(Viewport.self, from: Data(input.utf8))
+else { require(false, "missing exact fixture viewport"); exit(1) }
 let dimensionValues = [v.x,v.y,v.screenX,v.screenY,v.innerWidth,v.innerHeight,v.outerWidth,v.outerHeight,v.devicePixelRatio]
 let n = v.nativeWindow
 let geometry = [n.innerX,n.innerY,n.innerWidth,n.innerHeight,n.outerX,n.outerY,n.outerWidth,n.outerHeight]

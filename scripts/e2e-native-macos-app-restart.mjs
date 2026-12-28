@@ -18,6 +18,16 @@ export function durableSettings(s,repo,close=false){return Array.isArray(s?.rece
 export function restoredSurface(s,repo){return exact(s?.active,['repositories'])&&exact(s.rows,[repo])&&s.options===1&&s.repoTabCount===0;}
 export function exactOpened(s,repo){const id=JSON.stringify(['repository',repo]);return exact(s?.active,[id])&&s.repoTabs===1&&s.cleaned===true;}
 export function exactQuitReady(s,repo){return s?.layout==='horizontal'&&exact(s.active,['repositories'])&&exact(s.rows,[repo])&&s.repoTabs===1&&s.documentFocused===true;}
+// Read actual Tauri native geometry, not WebKit screenX/Y or outerWidth/Height
+// (known unusable on this runner). Native outer coordinates bind to AX/Quartz.
+export function validQuitViewport(v,pid){
+ const n=v?.nativeWindow;
+ return v?.pid===pid&&v?.devicePixelRatio===1&&n?.label==='main'&&n.scale===1&&
+ [v.cssWidth,v.cssHeight,n.innerX,n.innerY,n.innerWidth,n.innerHeight,n.outerX,n.outerY,n.outerWidth,n.outerHeight].every(Number.isSafeInteger)&&
+ v.cssWidth>=320&&v.cssHeight>=240&&v.cssWidth<=4096&&v.cssHeight<=4096&&
+ n.innerWidth===v.cssWidth&&n.innerHeight===v.cssHeight&&n.outerWidth<=4096&&n.outerHeight<=4096&&
+ n.innerX>=n.outerX&&n.innerY>=n.outerY&&n.innerX+n.innerWidth<=n.outerX+n.outerWidth&&n.innerY+n.innerHeight<=n.outerY+n.outerHeight;
+}
 export function exactDuplicate(p,primary){return p?.exit===0&&p.primary===primary&&Number.isInteger(p.child)&&p.child>1&&p.child!==primary&&p.listener==='127.0.0.1:4444'&&p.onlyPrimary===true;}
 function scope(){
  const e=process.env;assert.equal(process.platform,'darwin');assert.equal(e.GITHUB_ACTIONS,'true');assert.equal(e.RUNNER_OS,'macOS');assert.equal(e.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(e.GITHUB_REPOSITORY,'flowforever/GitEverything');assert.equal(e.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');assert.equal(e.GITHUB_EVENT_NAME,'workflow_dispatch');assert.equal(e.GE_FROZEN_DESKTOP_SCENARIO,scenario);assert.equal(e.GE_FROZEN_DESKTOP_RUNTIME,'1');
@@ -64,11 +74,32 @@ async function run(phase){
    const modes=['horizontal','vertical','compact'];let mode=await dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout');assert.ok(modes.includes(mode));
    for(let i=0;i<3&&mode!=='horizontal';i++){await css('button.work-layout-toggle[data-layout='+JSON.stringify(mode)+']');mode=modes[(modes.indexOf(mode)+1)%3];await until(()=>dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout===arguments[0]',[mode]),'real layout before native Quit');}
    assert.equal(mode,'horizontal');await repos();
-   const ready=await until(async()=>{const v={layout:await dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout'),active:await active(),rows:await rows(),repoTabs:(await tabs()).filter(x=>x===JSON.stringify(['repository',f.repo])).length,documentFocused:await dom('return document.hasFocus()')};return exactQuitReady(v,f.repo)?v:false;},'exact foreground horizontal Repositories and one durable repo row');
-   assert.ok(durableSettings(readSettings(f),f.repo,true));assert.deepEqual(snapshot(f),gitBefore);await shot(phase+'-before');
-   // Read-only WebDriver pre-Quit identity. The owned native helper
-   // separately observes exact AX/window/PID and posts one Cmd+Q pair.
-   write(f,phase,{phase,pid:f.pid,handle:handles[0],nativePreQuitReady:true,ready});
+   const readySnapshot=async()=>({layout:await dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout'),active:await active(),rows:await rows(),repoTabs:(await tabs()).filter(x=>x===JSON.stringify(['repository',f.repo])).length,documentFocused:await dom('return document.hasFocus()')});
+   const ready=await until(async()=>{const v=await readySnapshot();return exactQuitReady(v,f.repo)?v:false;},'exact foreground horizontal Repositories and one durable repo row');
+   assert.ok(durableSettings(readSettings(f),f.repo,true));assert.deepEqual(snapshot(f),gitBefore);
+   const viewportSnapshot=()=>api('POST','/execute/async',{args:[],script:`
+    const done=arguments[arguments.length-1],t=window.__TAURI_INTERNALS__,label=t?.metadata?.currentWindow?.label;
+    if(label!=="main"||!document.hasFocus()){done(null);return;}
+    const before=[window.innerWidth,window.innerHeight,window.devicePixelRatio];
+    const read=name=>t.invoke("plugin:window|"+name,{label});
+    Promise.all(["inner_position","inner_size","outer_position","outer_size","scale_factor"].map(read)).then(([ip,is,op,os,scale])=>{
+      if(!document.hasFocus()||JSON.stringify(before)!==JSON.stringify([window.innerWidth,window.innerHeight,window.devicePixelRatio])){done(null);return;}
+      done({cssWidth:before[0],cssHeight:before[1],devicePixelRatio:before[2],nativeWindow:{label,scale,innerX:ip?.x,innerY:ip?.y,innerWidth:is?.width,innerHeight:is?.height,outerX:op?.x,outerY:op?.y,outerWidth:os?.width,outerHeight:os?.height}});
+    },e=>done({error:String(e)}));`});
+   const rawViewport=await viewportSnapshot(),viewport={...rawViewport,pid:f.pid};
+   // Preserve precise raw diagnostics even if native/DOM geometry fails,
+   // without substituting unreliable browser global screen coordinates.
+   write(f,phase+'-viewport',{rawViewport,pid:f.pid,ready});
+   assert.ok(validQuitViewport(viewport,f.pid),'actual Tauri/CSS native viewport mismatch');
+   assert.equal(await api('GET','/window'),handles[0]);assert.deepEqual(await readySnapshot(),ready);
+   const png=decodeScreenshot(await api('GET','/screenshot'));
+   assert.equal(png.readUInt32BE(16),viewport.cssWidth);assert.equal(png.readUInt32BE(20),viewport.cssHeight);
+   writeFileSync(path.join(f.out,phase+'-before.png'),png,{flag:'wx'});
+   assert.deepEqual(await viewportSnapshot(),rawViewport);assert.deepEqual(await readySnapshot(),ready);scope();
+   // Actual WebDriver context and native viewport are independently tied to
+   // the same owned native AXWindow and Quartz window by the Cmd+Q helper.
+   write(f,phase,{phase,pid:f.pid,handle:handles[0],nativePreQuitReady:true,ready,viewport,screenshot:{width:png.readUInt32BE(16),height:png.readUInt32BE(20)}});
+
    return;
   }
 

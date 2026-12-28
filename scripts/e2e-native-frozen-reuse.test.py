@@ -24,15 +24,15 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Linux edge previously passed #180; only novel Forge default clone/account route is selected.
+        # All Linux and Windows lanes disabled: prior exact #180 and #186 successes must not repeat.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
-        self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
+        self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ false && needs.scope.result == 'success' }}")
         self.assertIn('    needs: [scope]',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
         self.assertEqual(len(declared),49);self.assertEqual(len(set(declared)),49)
-        self.assertEqual(len(excluded),48);self.assertEqual(len(set(excluded)),48)
-        self.assertEqual(set(excluded),set(declared)-{'forge-gui-review-default-account'})
+        self.assertEqual(len(excluded),49);self.assertEqual(len(set(excluded)),49)
+        self.assertEqual(set(excluded),set(declared))
         self.assertIn('GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,',linux)
         self.assertIn('e2e-native-forge-provision.py',linux)
         self.assertIn('e2e-native-frozen-reuse.py fetch',linux)
@@ -42,13 +42,13 @@ class Guards(unittest.TestCase):
             self.assertTrue(first_if.startswith('if: ${{ false'))
             job=w.split(f'  desktop-functional-{platform}:\n',1)[1]
             first_if=next(line.strip() for line in job.splitlines() if line.strip().startswith('if:'))
-            self.assertEqual(first_if,"if: ${{ "+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
+            self.assertEqual(first_if,"if: ${{ "+("false && " if platform=="windows" else "")+"always() && !cancelled() && needs.scope.result == 'success' && needs.scope.outputs."+platform+"_build == 'false' && needs.desktop-build-"+platform+".result == 'skipped' }}")
             self.assertIn(f'needs: [scope, desktop-build-{platform}]',job)
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-edge-native','desktop-app-restart'} if platform=='macos' else {'desktop-repo-edge-native'}
-            self.assertTrue(first_if.startswith('if: ${{ always()'))
+            wanted={'desktop-repo-edge-native','desktop-app-restart'} if platform=='macos' else set()
+            self.assertTrue(first_if.startswith('if: ${{ '+('false && ' if platform=='windows' else '')+'always()'))
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
                 self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)
