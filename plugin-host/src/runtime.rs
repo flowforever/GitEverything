@@ -95,6 +95,62 @@ mod tests{
         let component=wat::parse_str(wat).expect("valid synthetic component fixture");
         Request::new([1;16],[2;16],digest(&component),component,input).unwrap()
     }
+    fn replace_once(source:&str,from:&str,to:&str)->String{
+        let normalized=source.replace("\r\n","\n");
+        assert_eq!(normalized.matches(from).count(),1,"exact synthetic WAT mutation");
+        normalized.replacen(from,to,1)
+    }
+    fn startup_loop(source:&str)->String{
+        replace_once(source,"(core module $m","(core module $m (func $startup (loop $again (br $again))) (start $startup)")
+    }
+    fn expect_both_limits(req:&Request){
+        let fuel=run(req,1000,Duration::from_secs(5));
+        assert_eq!(fuel.identity,req.identity());
+        assert_eq!(fuel.status,Status::FuelExhausted);
+        assert!(fuel.output.is_empty());
+        let epoch=run(req,u64::MAX,Duration::from_millis(50));
+        assert_eq!(epoch.identity,req.identity());
+        assert_eq!(epoch.status,Status::GuestTimeout);
+        assert!(epoch.output.is_empty());
+    }
+    #[test]
+    fn actual_core_start_loop_is_bounded_before_any_export_runs(){
+        let wat=startup_loop(include_str!("../tests/fixtures/echo.wat"));
+        assert_eq!(wat.matches("(start $startup)").count(),1);
+        let req=request(&wat,b"fixed synthetic start input".to_vec());
+        expect_both_limits(&req);
+    }
+    #[test]
+    fn actual_canonical_realloc_loop_is_bounded_during_input_lowering(){
+        let wat=replace_once(include_str!("../tests/fixtures/echo.wat"),"i32.const 16)",
+            "(loop $again (br $again)) unreachable)");
+        assert_eq!(wat.matches("(loop $again").count(),1);
+        // Nonempty list input requires a canonical realloc; the malicious
+        // fixed fixture never reaches its otherwise valid exported run.
+        let req=request(&wat,b"fixed nonempty synthetic input".to_vec());
+        expect_both_limits(&req);
+    }
+    #[test]
+    fn actual_forbidden_import_precedes_unbounded_core_start(){
+        let wat=startup_loop(include_str!("../tests/fixtures/forbidden-import.wat"));
+        assert_eq!(wat.matches("(start $startup)").count(),1);
+        let req=request(&wat,vec![]);
+        let denied=run(&req,1,Duration::from_millis(1));
+        assert_eq!(denied.identity,req.identity());
+        assert_eq!(denied.status,Status::ImportDenied);
+        assert!(denied.output.is_empty());
+    }
+    #[test]
+    fn actual_canonical_result_pointer_outside_linear_memory_never_publishes_bytes(){
+        let wat=replace_once(include_str!("../tests/fixtures/echo.wat"),"i32.const 0)","i32.const 131072)");
+        // Echo's fixed two-page memory ends exactly at 131072. Returning
+        // this address as the pair pointer must fail canonical result lifting.
+        let req=request(&wat,b"fixed synthetic pointer input".to_vec());
+        let trapped=run(&req,MAX_FUEL,EPOCH_TIMEOUT);
+        assert_eq!(trapped.identity,req.identity());
+        assert_eq!(trapped.status,Status::GuestTrap);
+        assert!(trapped.output.is_empty());
+    }
     #[test]
     fn actual_guest_fuel_and_epoch_have_independent_budgets(){
         let req=request(include_str!("../tests/fixtures/loop.wat"),vec![]);
