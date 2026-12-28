@@ -4,6 +4,28 @@ root=pathlib.Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location("scope",root/"scripts/e2e-signed-winmac-open-restart-scope.py")
 scope=importlib.util.module_from_spec(spec);spec.loader.exec_module(scope)
 class Tests(unittest.TestCase):
+    def test_kernel_identity_tuple_and_tampering(self):
+        spec=importlib.util.spec_from_file_location("diagnostic",root/"scripts/e2e-packaged-macos-startup-diagnostic.py")
+        d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)
+        k={"pid":"2996","parentPid":"123","uid":"501","euid":"501","startSeconds":"1788750051","startMicroseconds":"999999","binary":"/private/fixture/GitEverything.app/Contents/MacOS/gitdesktop-flowforever"}
+        def check(x):return d.kernel_identity({"kernelIdentity":x},2996,123,501,501,k["binary"])
+        self.assertEqual(check(k),k)
+        for change in ({"pid":"2997"},{"parentPid":"124"},{"uid":"0"},{"euid":"0"},{"startSeconds":"0"},{"startSeconds":"0"+"1"*65},{"startSeconds":"0001"},{"startMicroseconds":"1000000"},{"startMicroseconds":"-1"},{"binary":"/other"},{"extra":"bad"}):
+            with self.subTest(change=change),self.assertRaises(ValueError):check({**k,**change})
+    def test_native_kernel_route_is_diagnostic_only(self):
+        header=(root/"test/e2e/packaged/signed-macos-diagnostic-identity.h").read_text()
+        driver=(root/"scripts/e2e-packaged-macos-startup-diagnostic.py").read_text()
+        swift=(root/"test/e2e/packaged/signed-macos-normal-quit.swift").read_text()
+        for required in ("PROC_PIDTBSDINFO","== sizeof(*out)","pbi_ppid","pbi_uid == geteuid()","pbi_ruid == getuid()","pbi_start_tvusec < 1000000","proc_pidpath","path[n]","ge_bsd_identity(pid,parent,&b)"):
+            self.assertIn(required,header)
+        self.assertIn('"-D","GE_KERNEL_IDENTITY","-import-objc-header"',driver)
+        self.assertIn('GE_MAC_DIAGNOSTIC_PARENT_PID',driver)
+        self.assertIn('app.poll() is None and kernel_identity',driver)
+        self.assertIn('diagnosticIdentity()==identity',swift)
+        segment=swift.split('// Diagnostic-only operation:')[1].split('if operation == "ready"')[0]
+        self.assertNotIn(".launchDate",segment)
+        self.assertNotIn("NSWorkspace.shared.open",swift)
+
     def test_source_scope(self):
         files=list(scope.FILES)+[scope.SELF]
         scope.validate_delta(files)

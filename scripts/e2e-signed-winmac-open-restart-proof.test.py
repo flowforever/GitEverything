@@ -45,7 +45,7 @@ class Guard(unittest.TestCase):
         blank={"left":0,"top":0,"right":0,"bottom":0}
         outside={"left":1200,"top":100,"right":1550,"bottom":400}
         def win(pid,hwnd,classification,**kw):
-            r={"hwnd":hwnd,"pid":pid,"stableOwner":True,"visibleStyle":True,"minimized":False,"fullKnown":True,"frameKnown":True,"clientKnown":True,"cloakKnown":True,"cloak":0,"ownerHwnd":0,"windowClass":"synthetic_fixture_class","full":screen.copy(),"frame":screen.copy(),"client":screen.copy(),"classification":classification}
+            r={"hwnd":hwnd,"pid":pid,"stableOwner":True,"visibleStyle":True,"minimized":False,"fullKnown":True,"frameKnown":True,"clientKnown":True,"cloakKnown":True,"cloak":0,"ownerHwnd":0,"windowClass":"synthetic_fixture_class","title":"","titleKnown":True,"styleKnown":True,"exStyleKnown":True,"style":0,"exStyle":0,"full":screen.copy(),"frame":screen.copy(),"client":screen.copy(),"classification":classification}
             r.update(kw);return r
         def group(stage,pid,hwnd):
             if hwnd:
@@ -76,6 +76,20 @@ class Guard(unittest.TestCase):
               ("negative desktop monitor",{"full":{"left":-999,"top":10,"right":-500,"bottom":500},"frame":{"left":-999,"top":10,"right":-500,"bottom":500}},"off-desktop"),
             ):
                 with self.subTest(label=label):self.assertEqual(p.win_classify({**row,**edits},desktop),expected)
+    def test_frozen_message_targets_and_single_bit_negatives(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=P(t);self.fixture(root,"windows");rows=self.roster_fixture(root)
+            small={"left":0,"top":0,"right":16,"bottom":16};blank={"left":0,"top":0,"right":0,"bottom":0}
+            for i,(cls,title,kind) in enumerate((("Tao Thread Event Target","","tao-event-target"),("io.github.flowforever.gitdesktop-sic","io.github.flowforever.gitdesktop-siw","single-instance"))):
+                base={**rows[0]["windows"][0],"hwnd":7000+i,"windowClass":cls,"title":title,"style":0x90000000,"exStyle":0x080800A0,"full":small,"frame":small,"client":blank,"classification":"proven-helper-"+kind}
+                self.assertEqual(p.win_classify(base,rows[0]["desktop"]),base["classification"])
+                for edit in ({"title":"wrong"},{"titleKnown":False},{"styleKnown":False},{"exStyleKnown":False},{"style":0x90000001},{"exStyle":0x080800A1},{"ownerHwnd":1},{"visibleStyle":False},{"minimized":True},{"cloak":1},{"stableOwner":False},{"frameKnown":False},{"client":small},{"full":blank},{"frame":blank}):
+                    with self.subTest(edit=edit):self.assertEqual(p.win_classify({**base,**edit},rows[0]["desktop"]),"unknown")
+                rows[0]["windows"].append(base)
+            self.write_rosters(root,rows);p.verify(root)
+            rows[0]["windows"].append({**base,"hwnd":8000})
+            self.write_rosters(root,rows)
+            with self.assertRaises(ValueError):p.verify(root)
     def test_native_window_roster_fail_closed(self):
         for failure in ("missing","foreign","wrong-stage","wrong-pid","new-visible","unknown","false-classification","duplicate-hwnd","child-visible","hidden-primary","missing-poll","invalid-desktop","wrong-hwnd"):
             with self.subTest(failure=failure),tempfile.TemporaryDirectory() as t:
@@ -109,7 +123,7 @@ class Guard(unittest.TestCase):
         self.assertIn("SameRect(r.Frame,frame2)",text)
         self.assertNotIn("DwmSetWindowAttribute",text)
         self.assertNotIn("VisibleOwned",text)
-        self.assertNotIn("GetWindowText",text)
+        self.assertIn("GetWindowTextW",text);self.assertIn("GetWindowLongPtrW",text)
         self.assertIn("return 'unknown'",text)
         self.assertIn("restart-window-rosters.jsonl",text)
         self.assertLess(text.index("Restart-OnlyPrimary $r 'pre-duplicate'"),text.index("$second=Start-Process -FilePath $binary"))

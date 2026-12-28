@@ -1,9 +1,9 @@
 """Exact branch-local signed Windows restart correction and macOS startup diagnostic-only scope, no product build."""
 import hashlib,importlib.util,json,os,pathlib,subprocess
-BASE="fd20def21bff8b2acf0370bdc6277d47dc45300f"
-TREE="3e0e40d483de9112b258e9a0cb204d23bdc48186"
+BASE="db6ab823a3956aff1d26be96de1f5716b3968209"
+TREE="323801633628868b89e0884e4ea8258463325f6d"
 SELF="scripts/e2e-signed-winmac-open-restart-scope.py"
-FILES={'.github/workflows/e2e-regression.yml': '540907254c828b336363410adfeefc0d1cced9ced8bf0be987564a2b8f381935', 'scripts/e2e-packaged-macos-portable-delivery.py': '717d2fe385841b817c88337afa0ddb56603da109f48869321afd220bacc33519', 'scripts/e2e-packaged-macos-startup-diagnostic.py': '580de1e344cdf02de9f667f82daa3938d77546c73449e8d5669c74239b5468c9', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': 'ed8a556118589e1a059786c4fd02ecd0c672577a2d98077ac54b6f38c9936abc', 'test/e2e/packaged/signed-macos-normal-quit.swift': 'ba40ec6918a10f8164410e55abfb9b28481dfe98a48d6c3d872f7a5673858d33', 'scripts/e2e-packaged-windows-ui.ps1': '93c0c4b524b78f49a32bdcd747e5cfe29a1b0f414085fc6987398b436907438e', 'scripts/e2e-signed-winmac-open-restart-proof.py': '1e7850e0ca66c36a9f6c3d34860325ecf821f9c9afd1afc5919a2c08e244a1af', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '3a3d9c41157fb1b80961b38158096ab03c966e03d8bcc31ecfe1fd69fadf6acc'}
+FILES={'scripts/e2e-packaged-macos-startup-diagnostic.py': 'fd0b20d340ae5a410d2fa5a1ce59a30304a7b3def1ce110596c34e66fdf96218', 'scripts/e2e-packaged-windows-ui.ps1': '2a276a720bce30d9f50a7a586773d84b54d495d00d56c10fa048e3b9929465a5', 'scripts/e2e-signed-mac-startup-diagnostic.test.py': '26888ec7ee60a982248610d14f4d1134515ca32db6274e31a22e056c9fe0c39d', 'scripts/e2e-signed-winmac-open-restart-proof.py': 'e55ace9053f2f9c15990fa5ce8f0236acd9efaabb7841ef4ce76df85616d5bef', 'scripts/e2e-signed-winmac-open-restart-proof.test.py': '59f71368de789a0037269504cd8db2e0f7b8d114feee31434f4af315ee9555ea', 'test/e2e/packaged/signed-macos-diagnostic-identity.h': '5190d9cd0e07d376ffd1671e2b973824bc0404d414988d7d79c71d2240589d33', 'test/e2e/packaged/signed-macos-normal-quit.swift': 'df7b131905a3ce97a5bdc9c37276f18e17b156ea58735b6f51babe11d2546009'}
 def require(ok,msg):
     if not ok:raise ValueError(msg)
 def validate_delta(paths):

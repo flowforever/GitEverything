@@ -48,6 +48,28 @@ func appIdentity() -> NSRunningApplication {
     }
     return app
 }
+#if GE_KERNEL_IDENTITY
+func diagnosticIdentity() -> [String: String] {
+    guard env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic",
+          let parentText = env["GE_MAC_DIAGNOSTIC_PARENT_PID"],
+          let parent = Int32(parentText), parent > 1 && parent == getppid() else {
+        need(false, "wrong exact diagnostic Python parent");exit(1)
+    }
+    var sec: UInt64=0, usec: UInt64=0
+    var uid: UInt32=0, euid: UInt32=0
+    var path=[CChar](repeating:0,count:Int(GE_DIAGNOSTIC_PATH_CAP))
+    let result=path.withUnsafeMutableBufferPointer { ptr in
+        ge_diagnostic_identity(pid,parent,&sec,&usec,&uid,&euid,ptr.baseAddress,UInt32(ptr.count))
+    }
+    need(result==1 && sec>0 && usec<1000000,"exact native kernel process start unavailable")
+    guard let raw=path.withUnsafeBufferPointer({ String(validatingUTF8:$0.baseAddress!) }), raw==binary && canonical(raw)==binary else {
+        need(false,"exact native owned executable unavailable");exit(1)
+    }
+    _ = appIdentity()
+    return ["pid":String(pid),"parentPid":String(parent),"uid":String(uid),"euid":String(euid),
+            "startSeconds":String(sec),"startMicroseconds":String(usec),"binary":raw]
+}
+#endif
 func windows(_ onScreen: Bool) -> [[String: Any]] {
     let options: CGWindowListOption = onScreen ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionAll
     guard let rows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]],
@@ -120,9 +142,17 @@ let args = CommandLine.arguments
 need(args.count == 2 || args.count == 3, "wrong operation arity")
 let operation = args[1]
 if operation == "window" && args.count == 2 {
+    #if GE_KERNEL_IDENTITY
+    let identity=diagnosticIdentity()
+    #endif
     let (id, rect) = ownedWindow()
-    emit(["pid": pid, "window": id, "binary": binary, "bundle": bundle,
-          "bundleId": bundleId, "width": rect.width, "height": rect.height])
+    var receipt:[String:Any]=["pid": pid, "window": id, "binary": binary, "bundle": bundle,
+          "bundleId": bundleId, "width": rect.width, "height": rect.height]
+    #if GE_KERNEL_IDENTITY
+    need(diagnosticIdentity()==identity,"native identity changed during window observation")
+    receipt["kernelIdentity"]=identity
+    #endif
+    emit(receipt)
     exit(0)
 }
 guard args.count == 3, let expected = UInt32(args[2]), expected > 0 else {
@@ -133,6 +163,11 @@ guard args.count == 3, let expected = UInt32(args[2]), expected > 0 else {
 if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
     need(["startup-activate", "startup-ax", "quit", "retired"].contains(operation), "diagnostic operation not permitted")
     if operation == "startup-activate" || operation == "startup-ax" {
+        #if GE_KERNEL_IDENTITY
+        let identity=diagnosticIdentity()
+        #else
+        need(false,"diagnostic native kernel identity helper unavailable");exit(1)
+        #endif
         let app = appIdentity()
         need(ownedWindow().0 == expected, "original owned window changed")
         if operation == "startup-activate" && NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
@@ -144,12 +179,17 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
         }
         let (id, rect) = ownedWindow()
         need(id == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, "owned foreground window changed")
-        guard let launch = app.launchDate else {need(false,"exact launch identity unavailable");exit(1)}
+        #if GE_KERNEL_IDENTITY
+        need(diagnosticIdentity()==identity,"native identity changed during foreground observation")
+        #endif
         func boxArray(_ box:CGRect)->[CGFloat]{[box.minX,box.minY,box.maxX,box.maxY]}
         var receipt:[String:Any] = ["pid":pid,"window":id,"binary":binary,"bundle":bundle,"bundleId":bundleId,
-            "width":rect.width,"height":rect.height,"rect":boxArray(rect),"launch":String(launch.timeIntervalSince1970),
+            "width":rect.width,"height":rect.height,"rect":boxArray(rect),
             "foregroundVerified":true,"accessibilityExistingGrant":AXIsProcessTrusted(),
             "eventExistingGrant":CGPreflightPostEventAccess(),"permissionsChanged":false,"diagnosticOnly":true]
+        #if GE_KERNEL_IDENTITY
+        receipt["kernelIdentity"]=identity
+        #endif
         if operation == "startup-activate" || !AXIsProcessTrusted() {
             receipt["scanPerformed"]=false;emit(receipt);exit(0)
         }
@@ -161,7 +201,12 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
         let rawWindows=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement]
         receipt["axWindowCount"]=rawWindows?.count ?? -1
         receipt["scanPerformed"]=true
-        guard let aw=rawWindows,aw.count==1 else {receipt["scanComplete"]=false;emit(receipt);exit(0)}
+        guard let aw=rawWindows,aw.count==1 else {
+            #if GE_KERNEL_IDENTITY
+            need(diagnosticIdentity()==identity && ownedWindow().0==expected && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"native identity changed during incomplete AX observation")
+            #endif
+            receipt["scanComplete"]=false;emit(receipt);exit(0)
+        }
         var queue=aw.map{($0,0)}, visited=[AXUIElement](), at=0, foreign=0, unknown=0, clipped=0, childrenErrors=0
         var rows=[[String:Any]](), tally=[String:Int](), fixedMatches=[[String:Any]]()
         while at<queue.count && at<5000 {
@@ -219,6 +264,9 @@ if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
             }
         }
         let post=ownedWindow()
+        #if GE_KERNEL_IDENTITY
+        need(diagnosticIdentity()==identity,"native identity changed during AX observation")
+        #endif
         need(post.0==expected && post.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"exact owned window changed during AX scan")
         receipt["visited"]=visited.count;receipt["foreignSkipped"]=foreign;receipt["unknownRole"]=unknown
         receipt["childrenErrors"]=childrenErrors;receipt["rowsClipped"]=clipped;receipt["roleTally"]=tally;receipt["nodes"]=rows;receipt["fixedMatches"]=fixedMatches
@@ -248,6 +296,10 @@ if operation == "ready" {
     exit(0)
 }
 if operation == "quit" {
+    #if GE_KERNEL_IDENTITY
+    let identity=diagnosticIdentity()
+    need(identity["startSeconds"]==env["GE_MAC_DIAGNOSTIC_START_SEC"] && identity["startMicroseconds"]==env["GE_MAC_DIAGNOSTIC_START_USEC"],"wrong exact diagnostic cleanup child")
+    #endif
     _ = appIdentity()
     need(NSWorkspace.shared.frontmostApplication?.processIdentifier == pid &&
          ownedWindow().0 == expected && AXIsProcessTrusted() && CGPreflightPostEventAccess(),
@@ -259,6 +311,9 @@ if operation == "quit" {
     }
     down.flags = .maskCommand
     up.flags = .maskCommand
+    #if GE_KERNEL_IDENTITY
+    need(diagnosticIdentity()==identity,"native identity changed before normal Quit")
+    #endif
     down.postToPid(pid)
     up.postToPid(pid)
     emit(["pid": pid, "window": expected, "binary": binary, "bundle": bundle,

@@ -20,6 +20,14 @@ def asset_unchanged(source,proof,binary,exe_sha):
     asset=b.exact_payload(source,proof)
     require(b.digest(binary)==exe_sha,"exact copied signed executable changed")
     return b.digest(asset)
+def kernel_identity(row,pid,parent,uid,euid,binary):
+    k=row["kernelIdentity"]
+    require(set(k)=={"pid","parentPid","uid","euid","startSeconds","startMicroseconds","binary"} and
+            k["pid"]==str(pid) and k["parentPid"]==str(parent) and
+            k["uid"]==str(uid) and k["euid"]==str(euid) and
+            k["binary"]==str(binary) and all(isinstance(k[f],str) and 1<=len(k[f])<=20 and k[f].isascii() and k[f].isdecimal() and str(int(k[f]))==k[f] for f in ("startSeconds","startMicroseconds")) and
+            0<int(k["startSeconds"])<2**64 and 0<=int(k["startMicroseconds"])<1000000,"wrong owned kernel identity")
+    return k
 def run():
     temp,source,out=b.environment(os.environ,"core-open-restart-diagnostic")
     b.subprocess_run([sys.executable,"-B","scripts/e2e-packaged-external-native-proof.py","macos"],timeout=90)
@@ -54,12 +62,17 @@ def run():
         b.emit(out,"restart-copied-package.json",{**mounted,"nativeCodeSignVerified":True,"exactExecutableSha256":exe_sha,"bundle":str(bundle),"version":b.VERSION})
         # Only the external helper is compiled; the exact signed app bytes
         # are never built or adapted. Existing grant unavailable => failure.
-        b.subprocess_run(["swiftc","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"restart-helper-build.log")
+        b.subprocess_run(["swiftc","-D","GE_KERNEL_IDENTITY","-import-objc-header","test/e2e/packaged/signed-macos-diagnostic-identity.h","test/e2e/packaged/signed-macos-normal-quit.swift","-o",helper],timeout=120,output=out/"restart-helper-build.log")
         with (out/"first-actual-app.log").open("xb") as log:
             app=subprocess.Popen([str(binary)],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         env["GE_MAC_DELIVERY_PID"]=str(app.pid)
+        env["GE_MAC_DIAGNOSTIC_PARENT_PID"]=str(os.getpid())
         init=b.wait_observe(helper,env,["window"],time.monotonic()+45,app)
         b.validate_window_identity(init,app.pid,bundle,binary)
+        initial_kernel=kernel_identity(init,app.pid,os.getpid(),os.getuid(),os.geteuid(),binary)
+        env["GE_MAC_DIAGNOSTIC_START_SEC"]=initial_kernel["startSeconds"]
+        env["GE_MAC_DIAGNOSTIC_START_USEC"]=initial_kernel["startMicroseconds"]
+        require(app.poll() is None,"exact diagnostic child retired")
         b.emit(out,"startup-window.json",init)
         def owned(command,timeout=20):
             require(app.poll() is None,"exact diagnostic child retired")
@@ -67,6 +80,7 @@ def run():
             b.validate_window_identity(row,app.pid,bundle,binary)
             require(row["window"]==init["window"] and row["foregroundVerified"] is True and
                     row["diagnosticOnly"] is True and row["permissionsChanged"] is False,"diagnostic owner mismatch")
+            require(app.poll() is None and kernel_identity(row,app.pid,os.getpid(),os.getuid(),os.geteuid(),binary)==initial_kernel,"native process identity changed during observation")
             return row
         identity=owned("startup-activate")
         b.emit(out,"startup-activation.json",identity)
@@ -75,13 +89,13 @@ def run():
         for i,delay in enumerate((0,10,35),1):
             time.sleep(max(0,start+delay-time.monotonic()))
             before=owned("startup-activate")
-            require(before["launch"]==identity["launch"] and before["rect"]==identity["rect"],"original startup window geometry or launch changed")
+            require(before["kernelIdentity"]==identity["kernelIdentity"] and before["rect"]==identity["rect"],"original startup window geometry or launch changed")
             shot=out/f"startup-sample-{i}.png"
             b.subprocess_run(["screencapture","-x","-l",str(init["window"]),shot])
             p=b.png(shot)
             # Persist screenshot before attempting AX, even if the native call
             # times out or the existing accessibility grant is unavailable.
-            b.emit(out,f"startup-sample-{i}-screenshot.json",{"window":init["window"],"pid":app.pid,"launch":identity["launch"],"rect":before["rect"],"screenshot":p})
+            b.emit(out,f"startup-sample-{i}-screenshot.json",{"window":init["window"],"pid":app.pid,"kernelIdentity":identity["kernelIdentity"],"rect":before["rect"],"screenshot":p})
             try:
                 row=owned("startup-ax",timeout=25)
             except subprocess.TimeoutExpired:
@@ -89,13 +103,14 @@ def run():
                 # from a timeout. Additional bounded samples are read-only.
                 row={"scanPerformed":False,"scanComplete":False,"reason":"native AX timeout"}
                 after=owned("startup-activate")
-                require(after["launch"]==identity["launch"] and after["rect"]==before["rect"],"window changed after AX timeout")
+                require(after["kernelIdentity"]==identity["kernelIdentity"] and after["rect"]==before["rect"],"window changed after AX timeout")
             else:
-                require(row["launch"]==identity["launch"] and row["rect"]==before["rect"],"window identity changed around screenshot")
+                require(row["kernelIdentity"]==identity["kernelIdentity"] and row["rect"]==before["rect"],"window identity changed around screenshot")
             b.emit(out,f"startup-sample-{i}-ax.json",row);samples.append({"index":i,"delay":delay,"elapsed":time.monotonic()-start,"screenshot":p,"scanPerformed":row["scanPerformed"],"scanComplete":row.get("scanComplete",False)})
         require(b.exact_absent(repo),"diagnostic unexpectedly created a repo");registration(profile,repo,required=False)
         asset_unchanged(source,proof,binary,exe_sha)
         # Diagnostic completion is not E2E success; normal Quit is cleanup only.
+        owned("startup-activate")
         request=b.observe(helper,env,"quit",str(init["window"]));status=app.wait(timeout=30)
         retired=b.wait_observe(helper,env,["retired",str(init["window"])],time.monotonic()+10)
         b.validate_exit(init,request,retired,status,cleanup_signal_used=False);app=None

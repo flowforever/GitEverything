@@ -102,15 +102,23 @@ def win_intersects(rect,desktop):
 def win_classify(row,desktop):
     """Independent fail-closed replay of Windows-visible-pixel classification.
 
-    No title, class, toolkit, arbitrary size threshold, ownership style, or
-    mere extra HWND exception. Only objective native absence of screen pixels.
+    Only the two exact frozen upstream message targets and objectively absent
+    screen pixels. No arbitrary size or toolkit exception.
     Unknown or changing geometry and possible onscreen windows count as such.
     """
-    require(set(row)=={"hwnd","pid","stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown","cloak","ownerHwnd","windowClass","full","frame","client","classification"},"wrong native raw roster schema")
+    require(set(row)=={"hwnd","pid","stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown","cloak","ownerHwnd","windowClass","title","titleKnown","styleKnown","exStyleKnown","style","exStyle","full","frame","client","classification"},"wrong native raw roster schema")
     require(positive(row["hwnd"]) and positive(row["pid"]) and type(row["ownerHwnd"]) is int and row["ownerHwnd"]>=0 and isinstance(row["windowClass"],str) and len(row["windowClass"])<=255 and type(row["cloak"]) is int,"invalid actual HWND metadata")
-    require(all(type(row[k]) is bool for k in ("stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown")),"wrong native observation flag")
+    require(isinstance(row["title"],str) and len(row["title"])<=255 and all(type(row[k]) is int and 0<=row[k]<2**32 for k in ("style","exStyle")),"invalid raw title or unsigned styles")
+    require(all(type(row[k]) is bool for k in ("stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown","titleKnown","styleKnown","exStyleKnown")),"wrong native observation flag")
     f,v,c=(win_rect(row[k]) for k in ("full","frame","client"));win_rect(desktop);require(win_positive(desktop),"invalid actual desktop geometry")
     if not row["stableOwner"]:return "unknown"
+    helpers={"io.github.flowforever.gitdesktop-sic":("io.github.flowforever.gitdesktop-siw","single-instance"),"Tao Thread Event Target":("","tao-event-target")}
+    if row["windowClass"] in helpers:
+        title,kind=helpers[row["windowClass"]]
+        small={"left":0,"top":0,"right":16,"bottom":16};blank={"left":0,"top":0,"right":0,"bottom":0}
+        if (row["title"]==title and all(row[k] for k in ("visibleStyle","fullKnown","frameKnown","clientKnown","cloakKnown","titleKnown","styleKnown","exStyleKnown")) and not row["minimized"] and row["cloak"]==row["ownerHwnd"]==0 and row["style"]==0x90000000 and row["exStyle"]==0x080800A0 and f==v==small and c==blank):
+            return "proven-helper-"+kind
+        return "unknown"
     if not row["visibleStyle"]:return "hidden-style"
     if row["minimized"]:return "minimized"
     if row["cloakKnown"] and not 0<=row["cloak"]<=7:return "unknown"
@@ -138,6 +146,8 @@ def verify_windows_rosters(root,first,restored,dup):
         desktop=win_rect(row["desktop"]);require(win_positive(desktop),"invalid desktop")
         windows=row["windows"];require(isinstance(windows,list) and len(windows)<=128 and len(set(w["hwnd"] for w in windows))==len(windows),"duplicate or excessive HWNDs")
         possible=[]
+        kinds=[win_classify(w,desktop) for w in windows]
+        require(all(kinds.count(k)<=1 for k in ("proven-helper-single-instance","proven-helper-tao-event-target")),"duplicate exact message targets")
         for w in windows:
             require(w["pid"]==want[1],"foreign HWND in owned native roster")
             verdict=win_classify(w,desktop)

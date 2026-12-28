@@ -61,13 +61,33 @@ public static class OwnedSignedWindow {
   // DWMWA_CLOAK=13. https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
   private const int DWMWA_CLOAKED=14;
   [DllImport("user32.dll",EntryPoint="GetClassNameW",CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int max);
+  [DllImport("kernel32.dll")] private static extern void SetLastError(uint n);
+  [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW",SetLastError=true)] private static extern IntPtr GetLongPtr(IntPtr h,int index);
+  [DllImport("user32.dll",EntryPoint="GetWindowLongW",SetLastError=true)] private static extern int GetLong(IntPtr h,int index);
+  [DllImport("user32.dll",EntryPoint="GetWindowTextW",CharSet=CharSet.Unicode,SetLastError=true)] private static extern int GetTitle(IntPtr h,System.Text.StringBuilder title,int cap);
+  private static bool ReadStyle(IntPtr h,int index,out uint value){
+    SetLastError(0);
+    long raw=IntPtr.Size==8 ? GetLongPtr(h,index).ToInt64() : GetLong(h,index);
+    int err=Marshal.GetLastWin32Error();
+    value=unchecked((uint)raw);
+    return raw!=0 || err==0;
+  }
+  private static bool ReadTitle(IntPtr h,out string title){
+    var b=new System.Text.StringBuilder(256);
+    SetLastError(0);
+    int n=GetTitle(h,b,b.Capacity),err=Marshal.GetLastWin32Error();
+    title=b.ToString();
+    return n>=0 && n<255 && n==title.Length && (n!=0 || err==0);
+  }
   public sealed class NativeWindowRecord {
     public long Hwnd, OwnerHwnd;
     public uint Pid;
     public bool StableOwner, VisibleStyle, Minimized, FullKnown, FrameKnown, ClientKnown, CloakKnown;
     public Rect Full, Frame, Client;
     public int Cloak;
-    public string WindowClass;
+    public string WindowClass, Title;
+    public bool TitleKnown, StyleKnown, ExStyleKnown;
+    public uint Style, ExStyle;
   }
   // IsWindowVisible reports WS_VISIBLE, not actual visible screen pixels.
   // Capture *all* top-level HWNDs of only the already verified owned PID.
@@ -86,12 +106,23 @@ public static class OwnedSignedWindow {
       r.CloakKnown=DwmGetWindowInteger(h,DWMWA_CLOAKED,out r.Cloak,4)==0; // DWMWA_CLOAKED
       var name=new System.Text.StringBuilder(256);
       r.WindowClass=GetClassName(h,name,name.Capacity)>0 ? name.ToString() : "";
+      r.TitleKnown=ReadTitle(h,out r.Title);
+      r.StyleKnown=ReadStyle(h,-16,out r.Style); // GWL_STYLE
+      r.ExStyleKnown=ReadStyle(h,-20,out r.ExStyle); // GWL_EXSTYLE
       Rect full2,frame2,client2;int cloak2;
+      var name2=new System.Text.StringBuilder(256);
+      int cls2=GetClassName(h,name2,name2.Capacity);
+      string title2;uint style2,exstyle2;
+      bool sameTitle=ReadTitle(h,out title2)==r.TitleKnown && title2==r.Title;
+      bool sameStyle=ReadStyle(h,-16,out style2)==r.StyleKnown && style2==r.Style;
+      bool sameExStyle=ReadStyle(h,-20,out exstyle2)==r.ExStyleKnown && exstyle2==r.ExStyle;
       bool sameFull=GetWindowRect(h,out full2)==r.FullKnown && (!r.FullKnown || SameRect(r.Full,full2));
       bool sameFrame=VisibleFrame(h,out frame2)==r.FrameKnown && (!r.FrameKnown || SameRect(r.Frame,frame2));
       bool sameClient=GetClientRect(h,out client2)==r.ClientKnown && (!r.ClientKnown || SameRect(r.Client,client2));
       bool sameCloak=(DwmGetWindowInteger(h,DWMWA_CLOAKED,out cloak2,4)==0)==r.CloakKnown && (!r.CloakKnown || cloak2==r.Cloak);
-      r.StableOwner=IsWindow(h) && Owner(h)==pid && r.VisibleStyle==IsWindowVisible(h) && r.Minimized==IsIconic(h) && sameFull && sameFrame && sameClient && sameCloak;
+      r.StableOwner=IsWindow(h) && Owner(h)==pid && r.VisibleStyle==IsWindowVisible(h) && r.Minimized==IsIconic(h) && sameFull && sameFrame && sameClient && sameCloak
+        && cls2>0 && cls2<255 && cls2==r.WindowClass.Length && name2.ToString()==r.WindowClass
+        && GetWindow(h,4).ToInt64()==r.OwnerHwnd && sameTitle && sameStyle && sameExStyle;
       result.Add(r);
       return result.Count<=128;
     },IntPtr.Zero);
@@ -439,8 +470,24 @@ function Restart-RectPositive($rect) {
 function Restart-Intersects($rect,$desktop) {
   return (Restart-RectPositive $rect) -and $rect.left -lt $desktop.right -and $rect.right -gt $desktop.left -and $rect.top -lt $desktop.bottom -and $rect.bottom -gt $desktop.top
 }
+# Frozen Tao 0.37.1 / tauri-plugin-single-instance 2.5.5 CreateWindowEx:
+# exact message targets only (not a size heuristic). Unknown variants fail.
+function Restart-ProvenHelper($row) {
+  $kind=if ($row.windowClass -ceq 'io.github.flowforever.gitdesktop-sic' -and $row.title -ceq 'io.github.flowforever.gitdesktop-siw') {'single-instance'} elseif ($row.windowClass -ceq 'Tao Thread Event Target' -and $row.title -ceq '') {'tao-event-target'} else {return ''}
+  if (!$row.stableOwner -or !$row.visibleStyle -or $row.minimized -or !$row.cloakKnown -or $row.cloak -ne 0 -or $row.ownerHwnd -ne 0 -or !$row.fullKnown -or !$row.frameKnown -or !$row.clientKnown -or !$row.titleKnown -or !$row.styleKnown -or !$row.exStyleKnown -or $row.style -ne 2415919104 -or $row.exStyle -ne 134742176) {return ''}
+  foreach ($rect in @($row.full,$row.frame)) {
+    if ($rect.left -ne 0 -or $rect.top -ne 0 -or $rect.right -ne 16 -or $rect.bottom -ne 16) {return ''}
+  }
+  if ($row.client.left -ne 0 -or $row.client.top -ne 0 -or $row.client.right -ne 0 -or $row.client.bottom -ne 0) {return ''}
+  return $kind
+}
 function Restart-WindowClassification($row,$desktop) {
   if (!$row.stableOwner) {return 'unknown'}
+  if ($row.windowClass -cin @('io.github.flowforever.gitdesktop-sic','Tao Thread Event Target')) {
+    $kind=Restart-ProvenHelper $row
+    if ($kind) {return ('proven-helper-'+$kind)}
+    return 'unknown'
+  }
   if (!$row.visibleStyle) {return 'hidden-style'}
   if ($row.minimized) {return 'minimized'}
   if ($row.cloakKnown -and ($row.cloak -lt 0 -or $row.cloak -gt 7)) {return 'unknown'}
@@ -465,9 +512,13 @@ function Restart-WindowRoster([string]$stage,[uint32]$owner,[long]$expectedWindo
   if (!(Restart-RectPositive $desktop)) {throw 'Actual desktop geometry unavailable'}
   $rows=@()
   foreach ($w in [OwnedSignedWindow]::OwnedRoster($owner)) {
-    $row=@{hwnd=$w.Hwnd;pid=$w.Pid;stableOwner=$w.StableOwner;visibleStyle=$w.VisibleStyle;minimized=$w.Minimized;fullKnown=$w.FullKnown;frameKnown=$w.FrameKnown;clientKnown=$w.ClientKnown;cloakKnown=$w.CloakKnown;cloak=$w.Cloak;ownerHwnd=$w.OwnerHwnd;windowClass=$w.WindowClass;full=(Frame-Record $w.Full);frame=(Frame-Record $w.Frame);client=(Frame-Record $w.Client)}
+    $row=@{hwnd=$w.Hwnd;pid=$w.Pid;stableOwner=$w.StableOwner;visibleStyle=$w.VisibleStyle;minimized=$w.Minimized;fullKnown=$w.FullKnown;frameKnown=$w.FrameKnown;clientKnown=$w.ClientKnown;cloakKnown=$w.CloakKnown;cloak=$w.Cloak;ownerHwnd=$w.OwnerHwnd;windowClass=$w.WindowClass;title=$w.Title;titleKnown=$w.TitleKnown;styleKnown=$w.StyleKnown;exStyleKnown=$w.ExStyleKnown;style=$w.Style;exStyle=$w.ExStyle;full=(Frame-Record $w.Full);frame=(Frame-Record $w.Frame);client=(Frame-Record $w.Client)}
     $row.classification=Restart-WindowClassification $row $desktop
     $rows+=,$row
+  }
+  foreach ($kind in @('proven-helper-single-instance','proven-helper-tao-event-target')) {
+    $matches=@($rows|Where-Object {$_.classification -ceq $kind})
+    if ($matches.Count -gt 1) {foreach ($match in $matches) {$match.classification='unknown'}}
   }
   $possible=@($rows|Where-Object {$_.classification -in @('onscreen','unknown')})
   $receipt=@{stage=$stage;pid=$owner;expectedHwnd=$expectedWindow;desktop=$desktop;windows=$rows;possibleOnscreen=@($possible|ForEach-Object {[long]$_.hwnd})}
