@@ -27,6 +27,14 @@ on:
         description: "Exact reviewed V4 producer tree (manual V4 only)"
         type: string
         default: ""
+      coexist_expected_source:
+        description: "Exact reviewed sealed ARM consumer commit"
+        type: string
+        default: ""
+      coexist_expected_tree:
+        description: "Exact reviewed sealed ARM consumer tree"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -37,7 +45,7 @@ concurrency:
 
 jobs:
   bundle:
-    if: github.ref != 'refs/heads/experiment/plugin-refactor-preview-v4' && github.head_ref != 'experiment/plugin-refactor-preview-v4' && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
+    if: github.ref != 'refs/heads/experiment/plugin-refactor-preview-v4' && github.head_ref != 'experiment/plugin-refactor-preview-v4' && github.ref != 'refs/heads/test/refactor-preview-v4-arm-coexistence' && github.head_ref != 'test/refactor-preview-v4-arm-coexistence' && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && !(github.ref == 'refs/heads/experiment/plugin-refactor-preview' && inputs.refactor_samples_only == true)
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -325,3 +333,62 @@ jobs:
             ${{ runner.temp }}/giteverything-refactor-v4-examples.json
           if-no-files-found: error
           retention-days: 14
+
+  v4-arm-coexistence:
+    if: github.repository_id == '1460836179' && github.repository == 'flowforever/GitEverything' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/refactor-preview-v4-arm-coexistence' && inputs.refactor_samples_only != true
+    name: V4 sealed native ARM coexistence (no product build)
+    permissions:
+      contents: read
+      actions: read
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      GE_COEXIST_SOURCE: ${{ inputs.coexist_expected_source }}
+      GE_COEXIST_TREE: ${{ inputs.coexist_expected_tree }}
+      GE_COEXIST_ROOT: ${{ runner.temp }}/ge-v4-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact sealed scope and local negative guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          python3 -B .github/scripts/refactor-preview-v4-arm-test.py
+      - name: Authenticate exact stable V3 and V4 package artifacts (no launches)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(cd "$RUNNER_TEMP" && pwd -P)/$(basename "$GE_COEXIST_ROOT")"
+          python3 -B .github/scripts/refactor-preview-v4-arm-inputs.py "$root"
+      - name: Actual ARM normal launch and independent native coexistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(cd "$RUNNER_TEMP" && pwd -P)/$(basename "$GE_COEXIST_ROOT")"
+          python3 -B .github/scripts/refactor-preview-v4-arm-consumer.py "$root"
+      - name: Upload native ARM coexistence evidence
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: V4-native-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ env.GE_COEXIST_ROOT }}/sealed-inputs.json
+            ${{ env.GE_COEXIST_ROOT }}/evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve failed partial native observations (not admission)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: UNVERIFIED-V4-native-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ env.GE_COEXIST_ROOT }}/sealed-inputs.json
+            ${{ env.GE_COEXIST_ROOT }}/evidence/
+          if-no-files-found: warn
+          retention-days: 7
