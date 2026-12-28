@@ -29,6 +29,10 @@ class Tests(unittest.TestCase):
     def test_source_scope(self):
         files=list(scope.FILES)+[scope.SELF]
         scope.validate_delta(files)
+        correction=list(scope.CORRECTION_PATHS)
+        scope.validate_correction_delta(correction)
+        for wrong in (correction+["src/App.tsx"],correction[:-1],correction+[correction[0]]):
+            with self.assertRaises(ValueError):scope.validate_correction_delta(wrong)
         for wrong in (files+["src/App.tsx"],files[:-1],files+[files[0]]):
             with self.assertRaises(ValueError):scope.validate_delta(wrong)
     def test_diagnostic_does_not_execute_restart_actions(self):
@@ -59,6 +63,9 @@ class Tests(unittest.TestCase):
         self.assertIn("if: matrix.platform == 'macos' && runner.os == 'macOS'\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: python -B scripts/e2e-packaged-macos-open-restart.py",source)
         self.assertNotIn("e2e-packaged-macos-startup-diagnostic.py",source)
         self.assertIn('download-prior',source)
+        gate=source.split('  signed-pilot-scope:',1)[1].split('  signed-package-consumer:',1)[0]
+        self.assertEqual(gate.count('python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0'),1)
+        self.assertLess(gate.index('cryptography==50.0.0'),gate.index('scripts/e2e-packaged-external-native-proof.test.py'))
         self.assertIn('e2e-signed-macos-core-kernel-proof.test.py',source)
         self.assertNotIn('cargo',source)
 if __name__=="__main__":unittest.main()

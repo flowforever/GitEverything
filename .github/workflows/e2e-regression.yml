@@ -32,6 +32,8 @@ jobs:
           python-version: '3.12'
       - name: Exact reviewed source and Windows and Mac actual core restart non-build scope
         run: python -B scripts/e2e-signed-winmac-open-restart-scope.py
+      - name: Pinned offline signature verifier only (scope gate)
+        run: python -m pip install --no-cache-dir --only-binary=:all: cryptography==50.0.0
       - name: Local offline receipt validation only
         run: |
           python -B scripts/e2e-signed-winmac-open-restart-proof.test.py
