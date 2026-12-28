@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact Mac fresh repo ingress and closed-select Worktree sort only; no builds
+        description: daily = exact Mac Clone-only partial journey; no picker, no builds
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Verify exact Mac-only missing native journeys and immutable frozen scope
+      - name: Verify exact Mac clone-only partial journey and immutable frozen scope
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-frozen-desktop.test.py
@@ -419,7 +419,7 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager, desktop-app-profile-batch, desktop-repo-edge-native, desktop-repo-clone-macos, desktop-repo-ingress-macos, desktop-app-restart]
-        # Only new ingress and materially distinct keyboard sort. No old successes or clone duplicate.
+        # Only the previously unexecuted clone leg. No old successes, ingress or sort rerun.
         exclude:
           - scenario: core
           - scenario: desktop-branch-history
@@ -435,12 +435,12 @@ jobs:
           - scenario: desktop-repo-file-manager
           - scenario: desktop-app-profile-batch
           - scenario: desktop-repo-edge-native
-          - scenario: desktop-repo-clone-macos
+          - scenario: desktop-repo-ingress-macos
+          - scenario: desktop-global-worktrees
           - scenario: desktop-app-restart
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
-      GE_NATIVE_MAC_SORT_KEYBOARD_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v7
@@ -458,7 +458,7 @@ jobs:
       - name: Set current scenario and fresh evidence directory
         shell: bash
         run: |
-          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-ingress-macos|desktop-global-worktrees) ;; *) exit 1;; esac
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-clone-macos) ;; *) exit 1;; esac
           test ! -e "$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence"
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = core; then echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> "$GITHUB_ENV"; else echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=$GE_FROZEN_DESKTOP_SCENARIO" >> "$GITHUB_ENV"; fi
@@ -478,12 +478,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-ingress-macos|desktop-global-worktrees) ;; *) exit 1;; esac
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-clone-macos) ;; *) exit 1;; esac
           python3 -B scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
       - name: Actual immutable native WebDriver application in fresh private profile
         shell: bash
         run: |
-          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-ingress-macos|desktop-global-worktrees) ;; *) exit 1;; esac
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-clone-macos) ;; *) exit 1;; esac
           bash scripts/e2e-native-macos-frozen.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

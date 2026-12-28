@@ -20,6 +20,7 @@ class Guards(unittest.TestCase):
         w=Path('.github/workflows/e2e-regression.yml').read_text()
         self.assertIn('name: NON-ADMISSION frozen native WebDriver functional E2E pilot',w)
         self.assertIn('workflow_dispatch:',w)
+        self.assertIn('description: daily = exact Mac Clone-only partial journey; no picker, no builds',w)
         self.assertIn('max-parallel: 41',w)
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
@@ -47,12 +48,13 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-ingress-macos','desktop-global-worktrees'} if platform=='macos' else set()
+            wanted={'desktop-repo-clone-macos'} if platform=='macos' else set()
             self.assertTrue(first_if.startswith('if: ${{ '+('false && ' if platform=='windows' else '')+'always()'))
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
                 self.assertIn('scripts/e2e-native-macos-sort-passive.test.mjs',job)
-                self.assertIn("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}",job)
+                self.assertNotIn("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY",job)
+                self.assertEqual(job.split("  receipt:\n",1)[0].count('case "$GE_FROZEN_DESKTOP_SCENARIO" in desktop-repo-clone-macos) ;; *) exit 1;; esac'),3)
                 self.assertIn('e2e-native-macos-picker.test.mjs',job)
                 self.assertIn('scripts/e2e-native-frozen-desktop.py fetch macos',job)
                 self.assertIn('bash scripts/e2e-native-macos-frozen.sh',job)
@@ -72,7 +74,7 @@ class Guards(unittest.TestCase):
             self.assertIn('scripts/e2e-native-diagnostic-save-windows.test.mjs',job)
             self.assertEqual(len(d),len(set(d)));self.assertEqual(len(e),len(set(e)));self.assertEqual(set(e),set(d)-wanted)
         self.assertEqual(w.count("GE_NATIVE_MAC_SORT_PASSIVE_ONLY"),0)
-        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY"),1)
+        self.assertEqual(w.count("GE_NATIVE_MAC_SORT_KEYBOARD_ONLY"),0)
         # Receipt declaration remains unchanged except disabled; never repeat #143.
         import re
         self.assertEqual(set(re.findall(r'^  ([a-z-]+):$',w.split('jobs:\n',1)[1],re.M)),{'scope','native-functional','desktop-build-windows','desktop-functional-windows','desktop-build-macos','desktop-functional-macos','receipt'})
