@@ -106,9 +106,15 @@ class Guard(unittest.TestCase):
         self.assertNotIn("Stop-Process -Name msedgewebview2",win)
     def test_distinct_optional_platform_external_lanes(self):
         text=pathlib.Path(".github/workflows/e2e-regression.yml").read_text()
-        for p,r in (("windows","windows-2025"),("macos","macos-26-intel")):
-            self.assertIn(f"{{platform: {p}, runner: {r}, scenario: global-app-external}}",text)
-            self.assertIn(f"scripts/e2e-packaged-{p}-ui.",text)
+        win=text.split("  signed-package-consumer-windows:",1)[1].split("  signed-package-consumer-macos:",1)[0]
+        mac=text.split("  signed-package-consumer-macos:",1)[1]
+        self.assertIn("{platform: windows, runner: windows-2025, scenario: global-app-external}",win)
+        self.assertIn("scripts/e2e-packaged-windows-ui.ps1",win)
+        self.assertIn("if: ${{ false }}",win)
+        self.assertIn("{platform: macos, runner: macos-26-intel, scenario: portable-delivery}",mac)
+        self.assertIn("scripts/e2e-packaged-macos-portable-delivery.py",mac)
+        self.assertNotIn("scenario: global-app-external",mac)
+        self.assertNotIn("if: ${{ false }}",mac)
         self.assertNotIn("\n  baseline-readiness:",text)
 
 if __name__=="__main__":unittest.main()
