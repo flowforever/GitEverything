@@ -5,7 +5,7 @@ use super::{HostContexts,WindowGeneration,live_target::{self,PreparedObservation
 use super::super::pi_observation::{ObservedExecutable,ObservedIdentity};
 use serde::Serialize;
 use std::{path::PathBuf,sync::{Arc,Mutex},time::{Duration,Instant}};
-use tauri::WebviewWindow;
+use tauri::{Manager,WebviewWindow};
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
 use uuid::Uuid;
 

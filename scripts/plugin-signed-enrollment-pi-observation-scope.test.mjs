@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {TRUST_PINS,PI_PINS,PINS,GUARDS,UNCHANGED,PARENT,PARENT_TREE,MODE,NATIVE_COUNTS,nativeRoster,validateScope,validateNative,validateFrontend,COMPONENT_ROSTER} from "./plugin-signed-enrollment-pi-observation-scope.mjs";
+import {TRUST_PINS,PI_PINS,PINS,GUARDS,UNCHANGED,PARENT,PARENT_TREE,REVIEWED_GROUP,REVIEWED_GROUP_TREE,REVIEWED_REPAIR_PINS,MODE,NATIVE_COUNTS,nativeRoster,validateScope,validateNative,validateFrontend,COMPONENT_ROSTER} from "./plugin-signed-enrollment-pi-observation-scope.mjs";
 const e={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",
   GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",
   GITHUB_WORKFLOW_REF:"flowforever/GitEverything/.github/workflows/e2e-regression.yml@refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"1".repeat(40),GITHUB_WORKFLOW_SHA:"1".repeat(40)};
-const observation=()=>({head:e.GITHUB_SHA,tree:"2".repeat(40),parent:PARENT,parentTree:PARENT_TREE,dirty:"",
+const observation=()=>({head:e.GITHUB_SHA,tree:"2".repeat(40),parent:REVIEWED_GROUP,parentTree:REVIEWED_GROUP_TREE,reviewedParent:PARENT,reviewedParentTree:PARENT_TREE,repairPaths:Object.keys(REVIEWED_REPAIR_PINS),reviewedRepairEntries:{...REVIEWED_REPAIR_PINS},repairSourceOnly:true,dirty:"",
   paths:Object.keys(PINS).concat(GUARDS),entries:{...PINS,...Object.fromEntries(GUARDS.map(p=>[p,"100644 blob "+"3".repeat(40)+"\t"+p]))},unchanged:{...UNCHANGED}});
 test("exact Trust and Pi pins, direct base and full file/tree locks; no execution authority",()=>{
   const r=validateScope(observation(),e);
@@ -16,7 +16,7 @@ test("exact Trust and Pi pins, direct base and full file/tree locks; no executio
   assert.equal(Object.keys(TRUST_PINS).filter(p=>Object.hasOwn(PI_PINS,p)).length,0);
   for(const mutate of [
     o=>o.paths.push("unexpected-file"),
-    o=>o.paths.pop(),o=>o.parent="0".repeat(40),o=>o.parentTree="0".repeat(40),o=>o.head="0".repeat(40),
+    o=>o.paths.pop(),o=>o.repairPaths.push("unexpected"),o=>o.repairPaths.pop(),o=>o.reviewedParent="wrong",o=>o.reviewedParentTree="wrong",o=>o.reviewedRepairEntries[Object.keys(REVIEWED_REPAIR_PINS)[0]]="wrong",o=>o.repairSourceOnly=false,o=>o.parent="0".repeat(40),o=>o.parentTree="0".repeat(40),o=>o.head="0".repeat(40),
     o=>o.unchanged["src-tauri/Cargo.lock"]="wrong",o=>o.unchanged["plugin-host"]="wrong",
     o=>o.unchanged["scripts/plugin-pi-preview-worker-generation-scope.mjs"]="wrong",
     o=>o.entries[Object.keys(TRUST_PINS)[0]]="wrong",o=>o.entries[".github/workflows/e2e-regression.yml"]="wrong",

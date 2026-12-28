@@ -6,6 +6,16 @@ import {pathToFileURL} from "node:url";
 import {isDeepStrictEqual} from "node:util";
 export const PARENT="541b89fdf38c8e3321f54134fc1d5e9b5885fe60";
 export const PARENT_TREE="0b033c7de995731a8a8d8829ca8145948d8d2149";
+export const REVIEWED_GROUP="b6497b00b66fd609093f92d6f5147f51f936742b";
+export const REVIEWED_GROUP_TREE="566f0f81f0678a0228c3c5b2d58f757b8778e4fd";
+export const REPAIR_SOURCE="src-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs";
+export const REVIEWED_REPAIR_PINS=Object.freeze({
+  "scripts/plugin-signed-enrollment-pi-observation-scope.mjs": "100644 blob 946a73a7f3b746b69d3502210d38631fe0f44185\tscripts/plugin-signed-enrollment-pi-observation-scope.mjs",
+  "scripts/plugin-signed-enrollment-pi-observation-scope.test.mjs": "100644 blob e82450b0fbe42b84301e3e37fd51b4e0d3bb021b\tscripts/plugin-signed-enrollment-pi-observation-scope.test.mjs",
+  "src-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs": "100644 blob 494808d9d9ffe522282b22dc2312f82e7353cabc\tsrc-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs"
+});
+export const REPAIR_OLD_IMPORT="use tauri::WebviewWindow;";
+export const REPAIR_NEW_IMPORT="use tauri::{Manager,WebviewWindow};";
 export const MODE="signed-enrollment-pi-observation";
 export const TRUST_PINS=Object.freeze({
   "src-tauri/src/extensions/broker/worker_activation/executable.rs": "100644 blob 1042b476ad159d4893e692d1da201b7a3f0f1643\tsrc-tauri/src/extensions/broker/worker_activation/executable.rs",
@@ -18,7 +28,7 @@ export const PI_PINS=Object.freeze({
   "src-tauri/src/extensions/broker/harness_selection.rs": "100644 blob 4fa54cc57920f08645fb14890403e75b6724b831\tsrc-tauri/src/extensions/broker/harness_selection.rs",
   "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "100644 blob 4e28bf85b07880384fc712b870ddc76a94aa67e4\tsrc-tauri/src/extensions/broker/harness_selection/host_context.rs",
   "src-tauri/src/extensions/broker/harness_selection/host_context/live_target.rs": "100644 blob aa9657916f1a6c1b2fa78294f0afafb3c6f9c8f7\tsrc-tauri/src/extensions/broker/harness_selection/host_context/live_target.rs",
-  "src-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs": "100644 blob 494808d9d9ffe522282b22dc2312f82e7353cabc\tsrc-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs",
+  "src-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs": "100644 blob d3643d0f6341bbd7bdb089408d8ff0ec6608d8c2\tsrc-tauri/src/extensions/broker/harness_selection/host_context/pi_selection.rs",
   "src-tauri/src/extensions/broker/harness_selection/pi_observation.rs": "100644 blob 0bd3a3f8526e2c2285f91847c46c6dc82c585c03\tsrc-tauri/src/extensions/broker/harness_selection/pi_observation.rs",
   "src-tauri/src/extensions/broker/harness_selection/pi_receipt.rs": "100644 blob ba48391f1a4d3924db5e1a574e640b00cea77386\tsrc-tauri/src/extensions/broker/harness_selection/pi_receipt.rs",
   "src-tauri/src/lib.rs": "100644 blob 4c83144c39d7070f1c05646a8d646fd5bd782f76\tsrc-tauri/src/lib.rs",
@@ -167,14 +177,19 @@ export function validateScope(o,e){
   }))eq(e[k],v,k);
   need(/^[a-f0-9]{40}$/.test(o.head)&&/^[a-f0-9]{40}$/.test(o.tree),"source shape");
   eq(o.head,e.GITHUB_SHA,"head");eq(o.head,e.GITHUB_WORKFLOW_SHA,"workflow source");
-  eq(o.parent,PARENT,"direct parent");eq(o.parentTree,PARENT_TREE,"parent tree");
+  eq(o.parent,REVIEWED_GROUP,"direct reviewed group parent");eq(o.parentTree,REVIEWED_GROUP_TREE,"reviewed group tree");
+  eq(o.reviewedParent,PARENT,"original reviewed parent");eq(o.reviewedParentTree,PARENT_TREE,"original parent tree");
+  eq(sorted(o.repairPaths),sorted(Object.keys(REVIEWED_REPAIR_PINS)),"exact correction paths");
+  for(const [p,pin] of Object.entries(REVIEWED_REPAIR_PINS))eq(o.reviewedRepairEntries[p],pin,"reviewed old "+p);
+  eq(o.repairSourceOnly,true,"exact Manager import correction");
   eq(o.dirty,"","tracked clean");eq(sorted(o.paths),paths,"exact changed paths");
   eq(Object.keys(TRUST_PINS).length,4,"Trust paths");eq(Object.keys(PI_PINS).length,17,"Pi paths");
   eq(paths.length,24,"total paths");
   for(const [p,pin] of Object.entries(PINS))eq(o.entries[p],pin,p);
   for(const [p,pin] of Object.entries(UNCHANGED))eq(o.unchanged[p],pin,p);
   for(const p of GUARDS)need(/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")&&o.entries[p].split("\t")[1]===p,"guard mode");
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,parentSha:PARENT,parentTree:PARENT_TREE,
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,parentSha:REVIEWED_GROUP,parentTree:REVIEWED_GROUP_TREE,originalParentSha:PARENT,originalParentTree:PARENT_TREE,
+    correction:"tauri Manager trait import only",
     expectedNative:{linux:nativeRoster("linux").length,windows:nativeRoster("windows").length,macosIntel:nativeRoster("macos-intel").length},
     enrollmentTests:7,legacyInvocation:6,directProvenance:2,frontendTests:18,frontendExplicitlyExcluded:26,nativeLibraryBuilds:3,
     appPackageBuilds:0,productionAuthority:false,productionTrustConfigured:false,installedWorkerLaunch:false,providerLaunch:false,
@@ -184,7 +199,13 @@ export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
   g("diff","--check",PARENT,"HEAD");
   const diff=execFileSync("git",["diff","--no-renames","--name-only","-z",PARENT,"HEAD"],{cwd,encoding:"utf8"}).split("\0").filter(Boolean);
-  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",PARENT+"^{tree}"),dirty:g("status","--porcelain","--untracked-files=no"),paths:diff,
+  const repair=execFileSync("git",["diff","--no-renames","--name-only","-z",REVIEWED_GROUP,"HEAD"],{cwd,encoding:"utf8"}).split("\0").filter(Boolean);
+  const repairSourceOnly=()=>{
+    const old=execFileSync("git",["show",REVIEWED_GROUP+":"+REPAIR_SOURCE],{cwd,encoding:"utf8"});
+    const next=execFileSync("git",["show","HEAD:"+REPAIR_SOURCE],{cwd,encoding:"utf8"});
+    return old.split(REPAIR_OLD_IMPORT).length===2&&old.replace(REPAIR_OLD_IMPORT,REPAIR_NEW_IMPORT)===next;
+  };
+  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",REVIEWED_GROUP+"^{tree}"),reviewedParent:g("show","-s","--format=%P",REVIEWED_GROUP),reviewedParentTree:g("rev-parse",PARENT+"^{tree}"),repairPaths:repair,reviewedRepairEntries:Object.fromEntries(Object.keys(REVIEWED_REPAIR_PINS).map(p=>[p,g("ls-tree",REVIEWED_GROUP,"--",p)])),repairSourceOnly:repairSourceOnly(),dirty:g("status","--porcelain","--untracked-files=no"),paths:diff,
     entries:Object.fromEntries(paths.map(p=>[p,g("ls-tree","HEAD","--",p)])),unchanged:Object.fromEntries(Object.keys(UNCHANGED).map(p=>[p,g("ls-tree","HEAD","--",p)]))},e);
 }
 export function validateNative(platform,raw){
