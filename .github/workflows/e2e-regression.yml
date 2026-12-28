@@ -3280,8 +3280,8 @@ jobs:
           . /etc/os-release
           test "$ID" = ubuntu; test "$VERSION_ID" = 22.04
           printf 'OS=%s %s\nKernel=%s\n' "$ID" "$VERSION_ID" "$(uname -r)" > "$proof/host-os.log"
-          unshare -Urnmpf --kill-child /bin/sh -ceu 'mount --make-rprivate /; test "$(grep -c : /proc/net/dev)" = 1; test "$(wc -l < /proc/net/route)" = 1'
-          echo 'Exact Linux namespace capability: PASS' > "$proof/namespace-preflight.log"
+          node scripts/plugin-pi-official-scope.mjs namespace 2>&1 | tee "$proof/namespace-preflight.log"
+          grep -Fx 'Exact Linux namespace capability: PASS' "$proof/namespace-preflight.log"
       - name: Actual official pinned Pi idle, read stream, cancellation and denied write
         shell: bash
         run: |

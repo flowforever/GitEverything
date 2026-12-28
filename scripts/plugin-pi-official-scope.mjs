@@ -1,14 +1,16 @@
 // Exact Pi-only experimental source scope and independent raw wire oracle.
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,readlinkSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {isDeepStrictEqual} from "node:util";
 import {SDK_ROSTER,COMPONENT_ROSTER} from "./plugin-dynamic-worktree-adapters-scope.mjs";
 export const PARENT="29cfbae2cc1cd849982b77cb43d1751961f48827";
 export const TREE="d8a197116267146abb8d58564c60d03276e66d0f";
+export const DIRECT_PARENT="ef86d36e8f034c3b22c8312914b7d13ea9fff435";
+export const DIRECT_TREE="797e0015dd81a659fbe7f5c669b13877c931aece";
 export const PINS=Object.freeze({
-  ".github/workflows/e2e-regression.yml": "100644 blob f61d2439f609d77a1fabf2e471c5e0279f2a00b4\t.github/workflows/e2e-regression.yml",
+  ".github/workflows/e2e-regression.yml": "100644 blob 001eeed0a2a813ecf8f490d98e7eba3c2d46cbe3\t.github/workflows/e2e-regression.yml",
   "packages/plugin-sdk/pi-official-fixture/README.md": "100644 blob 24dd92209535dbe5f305a5f16d30f53bd86867f0\tpackages/plugin-sdk/pi-official-fixture/README.md",
   "packages/plugin-sdk/pi-official-fixture/core-replay.mjs": "100644 blob 78f2e7c532017e468836a82cf0f72cc37db76433\tpackages/plugin-sdk/pi-official-fixture/core-replay.mjs",
   "packages/plugin-sdk/pi-official-fixture/loopback-up.c": "100644 blob d8642d70b2458b3482cb3735afe3c86c48893284\tpackages/plugin-sdk/pi-official-fixture/loopback-up.c",
@@ -46,17 +48,45 @@ export const FILES=["agent-harness-adapter-conformance.test.ts","agent-harness-n
 export function validateScope(o,e){
   for(const [k,v] of Object.entries({GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline"}))eq(e[k],v,k);
   need(/^[a-f0-9]{40}$/.test(o.head)&&/^[a-f0-9]{40}$/.test(o.tree),"sha");
-  eq(o.head,e.GITHUB_SHA,"head");eq(o.parent,PARENT,"parent");eq(o.parentTree,TREE,"parent tree");eq(o.dirty,"","tracked clean");eq(sorted(o.paths),keys,"paths");
+  eq(o.head,e.GITHUB_SHA,"head");eq(o.parent,DIRECT_PARENT,"direct parent");eq(o.directTree,DIRECT_TREE,"direct parent tree");eq(o.parentTree,TREE,"baseline parent tree");eq(o.dirty,"","tracked clean");eq(sorted(o.paths),keys,"paths");
   for(const [p,pin] of Object.entries(PINS))eq(o.entries[p],pin,p);
   for(const [p,pin] of Object.entries(UNCHANGED))eq(o.unchanged[p],pin,p);
   for(const p of GUARDS)need(/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")&&o.entries[p].split("\t")[1]===p,"guard mode");
-  return {scope:"pi-official-local-conformance",sourceSha:o.head,sourceTree:o.tree,parentSha:PARENT,parentTree:TREE,linuxOnly:true,hostedRunner:"ubuntu-22.04",officialPiVersion:"1.12.0",nodeVersion:"24.24.0",expectedSdkCliTests:68,expectedCoreTests:31,expectedFreshPiCases:4,previousWorktreeProducerConsumerEvidenceHistorical:true,expectedAppBuilds:0,expectedCargoBuilds:0,fixedTestCHelperOnly:true,providerExecution:false,productionAuthority:false};
+  return {scope:"pi-official-local-conformance",sourceSha:o.head,sourceTree:o.tree,parentSha:DIRECT_PARENT,parentTree:DIRECT_TREE,baselineParentSha:PARENT,baselineParentTree:TREE,linuxOnly:true,hostedRunner:"ubuntu-22.04",officialPiVersion:"1.12.0",nodeVersion:"24.24.0",expectedSdkCliTests:68,expectedCoreTests:31,expectedFreshPiCases:4,previousWorktreeProducerConsumerEvidenceHistorical:true,expectedAppBuilds:0,expectedCargoBuilds:0,fixedTestCHelperOnly:true,providerExecution:false,productionAuthority:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
   g("diff","--check",PARENT,"HEAD");
   const paths=execFileSync("git",["diff","--no-renames","--name-only","-z",PARENT,"HEAD"],{cwd,encoding:"utf8"}).split("\0").filter(Boolean);
-  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",PARENT+"^{tree}"),dirty:g("status","--porcelain","--untracked-files=no"),paths,entries:Object.fromEntries(keys.map(p=>[p,g("ls-tree","HEAD","--",p)])),unchanged:Object.fromEntries(Object.keys(UNCHANGED).map(p=>[p,g("rev-parse","HEAD:"+p)]))},e);
+  return validateScope({head:g("rev-parse","HEAD"),tree:g("rev-parse","HEAD^{tree}"),parent:g("show","-s","--format=%P","HEAD"),parentTree:g("rev-parse",PARENT+"^{tree}"),directTree:g("rev-parse",DIRECT_PARENT+"^{tree}"),dirty:g("status","--porcelain","--untracked-files=no"),paths,entries:Object.fromEntries(keys.map(p=>[p,g("ls-tree","HEAD","--",p)])),unchanged:Object.fromEntries(Object.keys(UNCHANGED).map(p=>[p,g("rev-parse","HEAD:"+p)]))},e);
+}
+// Linux can expose /proc/net/route as zero bytes in a fresh netns before
+// loopback is up, or as a single standard header. Neither represents a route.
+export function validateNamespace(parent,child){
+  for(const k of ["net","mnt","pid"]){
+    const pattern=new RegExp("^"+k+":\\[[0-9]+\\]$");
+    need(pattern.test(parent[k])&&pattern.test(child[k])&&parent[k]!==child[k],"distinct "+k+" namespace");
+  }
+  need(typeof child.dev==="string"&&child.dev.length<=4096&&child.dev.endsWith("\n"),"net dev read");
+  const lines=child.dev.slice(0,-1).split("\n");
+  eq(lines.length,3,"exact loopback interface roster");
+  need(/^Inter-\|/.test(lines[0])&&/^ face\s+\|/.test(lines[1])&&/^\s*lo:(?:\s+[0-9]+){16}\s*$/.test(lines[2]),"exact loopback");
+  need(typeof child.route==="string"&&child.route.length<=4096,"route read");
+  if(child.route!==""){
+    need(child.route.endsWith("\n")&&child.route.split("\n").length===2,"no route rows");
+    eq(child.route.trim().split(/\s+/),["Iface","Destination","Gateway","Flags","RefCnt","Use","Metric","Mask","MTU","Window","IRTT"],"exact no-route header");
+  }
+  return {routeRepresentation:child.route===""?"empty":"header-only",interfaces:["lo"],distinctNetMountPid:true};
+}
+export function preflightNamespace(){
+  const parent=Object.fromEntries(["net","mnt","pid"].map(k=>[k,readlinkSync("/proc/self/ns/"+k)]));
+  // Only first-party diagnostics. No Pi install or privilege/permission change.
+  const script='import {execFileSync} from "node:child_process"; import {readlinkSync,readFileSync} from "node:fs"; execFileSync("/usr/bin/mount",["--make-rprivate","/"]); const ids=Object.fromEntries(["net","mnt","pid"].map(k=>[k,readlinkSync("/proc/self/ns/"+k)])); console.log(JSON.stringify({...ids,dev:readFileSync("/proc/net/dev","utf8"),route:readFileSync("/proc/net/route","utf8")}));';
+  console.log(JSON.stringify({parent},null,2));
+  const raw=execFileSync("/usr/bin/unshare",["-Urnmpf","--kill-child",process.execPath,"--input-type=module","-e",script],{encoding:"utf8",timeout:10000,maxBuffer:16384,env:{PATH:"/usr/bin:/bin"}});
+  const child=JSON.parse(raw);console.log(JSON.stringify({child},null,2));
+  console.log(JSON.stringify(validateNamespace(parent,child),null,2));
+  console.log("Exact Linux namespace capability: PASS");
 }
 export function validateTests(sdk,component){
   const rows=sdk.replaceAll("\r","").split("\n");
@@ -117,7 +147,8 @@ export function validateRaw(proof,replay){
   return {actualOfficialPiCases:4,actualIdleRpc:1,actualLocalSyntheticStreams:3,coreReplayCases:3,externalInference:false,productionAuthority:false,appBuild:false,cases:result};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  if(process.argv[2]==="raw"){need(process.argv.length===5,"raw args");console.log(JSON.stringify(validateRaw(JSON.parse(readFileSync(process.argv[3],"utf8")),JSON.parse(readFileSync(process.argv[4],"utf8"))),null,2));}
+  if(process.argv[2]==="namespace"){need(process.argv.length===3,"namespace args");preflightNamespace();}
+  else if(process.argv[2]==="raw"){need(process.argv.length===5,"raw args");console.log(JSON.stringify(validateRaw(JSON.parse(readFileSync(process.argv[3],"utf8")),JSON.parse(readFileSync(process.argv[4],"utf8"))),null,2));}
   else if(process.argv[2]==="tests"){need(process.argv.length===5,"test args");console.log(JSON.stringify(validateTests(readFileSync(process.argv[3],"utf8"),JSON.parse(readFileSync(process.argv[4],"utf8"))),null,2));}
   else {need(process.argv.length===2,"scope args");console.log(JSON.stringify(readScope(),null,2));}
 }
