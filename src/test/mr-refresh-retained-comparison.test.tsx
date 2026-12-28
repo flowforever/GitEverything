@@ -9,6 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { PanelPortalBoundary } from "@/components/panel-portal";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -20,6 +21,7 @@ import {
 } from "@/lib/branch-rules/queries";
 import { EMPTY_BRANCH_RULES } from "@/lib/branch-rules/types";
 import type { ExpectedGitLabComparison, PrDetails } from "@/lib/git/types";
+import { eventToBinding, isMac } from "@/lib/hotkeys/binding";
 import { useHotkeysListener } from "@/lib/hotkeys/hotkeys";
 import {
   exportMrDrafts,
@@ -117,7 +119,6 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
   });
   const before = useUiStore.getState();
   const priorTransport = getTransport();
-  const priorDefaults = queryClient.getDefaultOptions();
   const priorLayout = useDiffLayoutStore.getState();
   const priorChat = useMrChatStore.getState();
   const previousDrafts = exportMrDrafts(id);
@@ -309,9 +310,6 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     },
   });
   queryClient.clear();
-  queryClient.setDefaultOptions({
-    queries: { retry: false, refetchOnWindowFocus: false },
-  });
   queryClient.setQueryData(settingsKeys.settings, settings);
   queryClient.setQueryData(
     branchRulesOptions(repoPath).queryKey,
@@ -475,8 +473,14 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
         draft: (oldDraft as HTMLTextAreaElement).value,
       }),
     );
+    // Real platform chord from the active editor, retaining the same app
+    // refresh handler and the ordinary singleton's production query policy.
+    const user = userEvent.setup();
+    const mod = isMac ? "Meta" : "Control";
+    await user.click(oldDraft);
+    expect(document.activeElement).toBe(oldDraft);
     serverHead = headB;
-    fireEvent.keyDown(window, { key: "r", code: "KeyR", ctrlKey: true });
+    await user.keyboard(`{${mod}>}[KeyR]{/${mod}}`);
     await waitFor(() => expect(waiting).toBe(true));
     expect(calls).toContainEqual({
       command: "forge_pr_diff",
@@ -506,7 +510,27 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     // boundary; no Forge/native staging mutation can escape this fixture.
     fireEvent.click(screen.getByRole("button", { name: "Add single comment" }));
     fireEvent.click(screen.getByRole("button", { name: "Start a review" }));
-    fireEvent.keyDown(oldDraft, { key: "Enter", ctrlKey: true });
+    // The normal platform submit chord must not write. user-event correctly
+    // skips a disabled control, even when JSDOM retains it as activeElement.
+    expect(document.activeElement).toBe(oldDraft);
+    const normalChord: KeyboardEvent[] = [];
+    const captureChord = (event: KeyboardEvent) => {
+      if (eventToBinding(event) === "mod+enter") normalChord.push(event);
+    };
+    window.addEventListener("keydown", captureChord, true);
+    try {
+      await user.keyboard(`{${mod}>}{Enter}{/${mod}}`);
+    } finally {
+      window.removeEventListener("keydown", captureChord, true);
+    }
+    expect(normalChord).toHaveLength(1);
+    // Also preserve the explicit queued/stale event challenge at the old
+    // disabled editor's own boundary. Replay the real platform-generated
+    // chord in a fresh DOM event; no fabricated platform modifier.
+    const delivered = vi.fn((event: KeyboardEvent) => eventToBinding(event));
+    oldDraft.addEventListener("keydown", delivered, { once: true });
+    fireEvent(oldDraft, new KeyboardEvent("keydown", normalChord[0]));
+    expect(delivered).toHaveReturnedWith("mod+enter");
     oldScope();
     console.log(
       "MR005 contract held",
@@ -583,7 +607,6 @@ it("keeps the exact old selected file and unsent line draft read-only until expl
     importMrDrafts(id, previousDrafts);
     useUiStore.setState(before, true);
     queryClient.clear();
-    queryClient.setDefaultOptions(priorDefaults);
     useDiffLayoutStore.setState(priorLayout, true);
     useMrChatStore.setState(priorChat, true);
     installTransport(priorTransport);
