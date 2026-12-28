@@ -24,6 +24,10 @@
     "./harness-release": {
       "types": "./harness-release.d.mts",
       "default": "./harness-release.mjs"
+    },
+    "./pi-rpc-reference": {
+      "types": "./pi-rpc-reference.d.mts",
+      "default": "./pi-rpc-reference.mjs"
     }
   },
   "bin": {

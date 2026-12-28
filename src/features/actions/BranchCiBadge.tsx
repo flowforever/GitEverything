@@ -4,8 +4,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { forgeFeatureReady, useForgeStatus } from "@/lib/git/queries";
-import { latestRunMode, useLatestRun } from "@/lib/github/actions";
+import {
+  hostCiProviders,
+  useCiBranchBadgeContribution,
+} from "@/lib/extensions/ci-provider-adapter";
+import { useForgeStatus } from "@/lib/git/queries";
 import { useT } from "@/lib/i18n/runtime";
 import { useUiStore } from "@/lib/stores/ui";
 import { isPipelineProvider, StatusIcon, statusLabel } from "./status";
@@ -30,14 +33,19 @@ export function BranchCiBadge({ repoPath }: { repoPath: string }) {
   const gh = useForgeStatus(repoPath);
   // Renders for any provider with CI read implemented — GitHub Actions or GitLab
   // pipelines; useLatestRun routes through the provider-neutral forge_ci_run_list.
-  const ciReady = forgeFeatureReady(gh.data, "ci");
+  const ciReady = hostCiProviders.scope(gh.data).ready;
   const branch = useRunNotifyBranch(repoPath);
   // The remote list is only worth reading while CI is ready or still resolving:
   // the reserve below gates on the same two arms.
   const onRemote = useBranchOnRemote(repoPath, branch, ciReady || gh.isPending);
   const notifyEnabled = useRunNotifyEnabled(repoPath);
-  const mode = latestRunMode(notifyEnabled);
-  const latest = useLatestRun(repoPath, ciReady && onRemote, branch, mode);
+  const latest = useCiBranchBadgeContribution(
+    repoPath,
+    gh.data,
+    onRemote,
+    branch,
+    notifyEnabled,
+  );
   const setRepoTab = useUiStore((s) => s.setRepoTab);
   const selectRun = useUiStore((s) => s.selectRun);
   const markLinkHop = useUiStore((s) => s.markLinkHop);
