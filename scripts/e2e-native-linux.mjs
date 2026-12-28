@@ -18,7 +18,7 @@ assert.equal(process.env.RUNNER_OS, "Linux");
 const dir = process.env.GE_NATIVE_DIR, repo = process.env.GE_NATIVE_REPO, out = process.env.GE_E2E_OUTPUT_DIR;
 assert.ok(dir && repo === path.join(dir, "home", "FixtureCheckout") && out && process.env.DISPLAY);
 const scenario = process.env.GE_NATIVE_SCENARIO || "core";
-if (scenario !== "core") { validateNativeScenario(scenario); assertSupplementalIsolation(); }
+if (scenario !== "core") { if(scenario!=="repo-edge-native")validateNativeScenario(scenario); assertSupplementalIsolation(); }
 const report = {
   schemaVersion: 1, platform: "linux", layer: "native",
   scope: "real Linux WebView/native dialog and Git fixture; partial subchecks, not installed package or physical proof",
@@ -77,7 +77,7 @@ try {
   }
   async function click(using,value) { const id=await element(using,value); await api("POST","/element/"+id+"/click",{}); }
   await until(()=>evalDom("return Boolean(window.__TAURI_INTERNALS__) && document.readyState === 'complete'"),"native WebView");
-  record("GE-APP-001","real fresh-profile WebView starts",{tauri:true});
+  if(scenario!=="repo-edge-native")record("GE-APP-001","real fresh-profile WebView starts",{tauri:true});
   if (!(await evalDom("return Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Open repository')"))) {
     await click("css selector",'[data-work-tab="repositories"]');
   }
@@ -105,6 +105,11 @@ try {
   // UI evidence immediately (including any transient validation notice).
   const afterPicker = await evalDom("return document.body.innerText.slice(0, 2000)");
   writeFileSync(path.join(out,"after-picker-visible.txt"),afterPicker);
+  if(scenario==="repo-edge-native"){
+    const {runEdgeUI}=await import("./e2e-native-owned-edge-host.mjs");
+    await runEdgeUI({api,dom:evalDom,until,click,repo,out,record});
+    report.networkIsolation=assertSupplementalIsolation();
+  } else {
   await until(()=>evalDom("return Boolean(document.querySelector('[data-row=\"unstaged:e2e-file.txt\"]'))"),"actual local Changes row",35000);
   assert.equal(git("rev-parse","HEAD"),baseline.head);
   assert.equal(git("branch","--show-current"),baseline.branch);
@@ -136,6 +141,7 @@ try {
   await testNativeWorktree({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeBranch({ api, dom: evalDom, until, git, repo, out, record });
   await testNativeSync({ api, dom: evalDom, until, repo, out, record });
+  }
   }
   report.outcome="subchecks-passed";
 } catch(e) {

@@ -11,7 +11,7 @@ test "${GITHUB_REPOSITORY:-}" = flowforever/GitEverything
 test "${GITHUB_REF:-}" = refs/heads/test/e2e-native-functional-frozen
 test -n "${GE_NATIVE_SHADOW_BUILD_DIR:-}"
 test -n "${GE_NATIVE_SCENARIO:-}"
-case "$GE_NATIVE_SCENARIO" in preferences|profile-restart|clone|diff|agent|diagnostics|diagnostics-export|global-worktrees|stash-refusal|cross-repo-create|sync-failure|core|branch-gap|stash-pop-gap|picker-refusal|agent-hook-candidate|forge-gui|forge-gui-watch|app-window-handoff|app-lifecycle|app-legacy-profile|app-keyboard-focus|app-settings-damage|app-optional-missing|app-optional-empty|app-optional-mixed|repo-auto-scan|repo-library|history-metadata|repo-identity|repo-layout-restart|security-preview|worktree-follow|repo-external-actions|forge-gui-mr|forge-gui-clipboard|forge-gui-security-clipboard|forge-gui-edge|forge-gui-mr-chat|forge-gui-mr-detach|forge-gui-queues|forge-gui-issues|forge-gui-mr-local|forge-gui-mr-local-missing|forge-gui-mr-local-ambiguous|forge-gui-mr-ai-review|tools-task) ;; *) exit 1;; esac
+case "$GE_NATIVE_SCENARIO" in preferences|profile-restart|clone|diff|agent|diagnostics|diagnostics-export|global-worktrees|stash-refusal|cross-repo-create|sync-failure|core|branch-gap|stash-pop-gap|picker-refusal|agent-hook-candidate|forge-gui|forge-gui-watch|app-window-handoff|app-lifecycle|app-legacy-profile|app-keyboard-focus|app-settings-damage|app-optional-missing|app-optional-empty|app-optional-mixed|repo-auto-scan|repo-library|history-metadata|repo-identity|repo-layout-restart|security-preview|worktree-follow|repo-external-actions|forge-gui-mr|forge-gui-clipboard|forge-gui-security-clipboard|forge-gui-edge|forge-gui-mr-chat|forge-gui-mr-detach|forge-gui-queues|forge-gui-issues|forge-gui-mr-local|forge-gui-mr-local-missing|forge-gui-mr-local-ambiguous|forge-gui-mr-ai-review|tools-task|repo-edge-native) ;; *) exit 1;; esac
 if test "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY+x}" = x; then
   test "$GE_NATIVE_SCENARIO" = forge-gui-issues
   test "$GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY" = 1
@@ -81,6 +81,7 @@ printf 'base\n' > "$GE_NATIVE_REPO/e2e-file.txt"
 git -C "$GE_NATIVE_REPO" add e2e-file.txt
 git -C "$GE_NATIVE_REPO" commit -m "fixture baseline"
 printf 'changed\n' >> "$GE_NATIVE_REPO/e2e-file.txt"
+if test "$GE_NATIVE_SCENARIO" = repo-edge-native; then node scripts/e2e-native-owned-edge-host.mjs seed; fi
 if test "$GE_NATIVE_SCENARIO" = app-legacy-profile || test "$GE_NATIVE_SCENARIO" = app-settings-damage; then node scripts/e2e-native-app-global.mjs --seed; fi
 case "$GE_NATIVE_SCENARIO" in app-optional-missing|app-optional-empty|app-optional-mixed) node scripts/e2e-native-app-optional.mjs --seed;; esac
 cat > "$GE_NATIVE_DIR/launch" <<'APP'

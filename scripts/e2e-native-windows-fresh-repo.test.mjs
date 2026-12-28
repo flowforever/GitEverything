@@ -21,3 +21,10 @@ test("actual #129 Rust canonical local drive profile spelling is same path; reje
  assert.equal(exactWindowsProfileMarker(line,expected+"-other"),null);
  for(const p of [String.raw`\\?\UNC\server\share\profile`,String.raw`\\?\GLOBALROOT\Device\profile`,String.raw`\\.\D:\profile`,String.raw`D:\a\..\profile`,"D:relative","\\server\\share","D:/a/./profile"])assert.equal(canonicalLocalWindowsPath(p),null,p);
 });
+
+test("edge fixture fresh picker requires all three exact rows with no unrelated rows",()=>{
+ const repo="C:/FixtureCheckout",v={active:[JSON.stringify(["repository","c:/fixturecheckout"])],repoTabs:1,rows:["unstaged:a-edge.txt","unstaged:b-edge.txt","unstaged:c-edge.txt"]};
+ assert.ok(exactFreshWindowsRepository(v,repo,"desktop-repo-edge-native"));
+ assert.ok(!exactFreshWindowsRepository(v,repo));
+ for(const rows of [v.rows.slice(0,2),[...v.rows,"unstaged:e2e-file.txt"],[v.rows[0],v.rows[0],v.rows[2]]])assert.ok(!exactFreshWindowsRepository({...v,rows},repo,"desktop-repo-edge-native"));
+});
