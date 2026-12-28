@@ -10,7 +10,8 @@ PR=355;RUN=52197058340;ATTEMPT=1;HEAD="e67ab2349170c10a9049424233d9ece4e37f7f87"
 TREE="26db3b2a10e62a2629b239527f8abec7d1bab5ae";BASE="910d21fa1992e80c6c3b5dcaa28d9b84814e8175"
 BRANCH="fix/app008-command-palette-focus-return"
 WORKFLOW=".github/workflows/e2e-regression.yml"
-SLOTS={"linux":(161409889925,"Linux","GitDesktop-Flowforever-linux-x86_64.AppImage"),"macos":(161409890354,"macOS","GitDesktop-Flowforever-macos-universal.dmg")}
+WINDOWS_RUN=52208398567;WINDOWS_HEAD="1dc32350738ca6a5efb70c37d0d753667d3050ff";WINDOWS_SOURCE="3e385ccdef7094418c2518fb5097ca748fd3c6c9";WINDOWS_TREE="21e6b8cb8d83c807bab1b715fe9adca2b543dfeb";WINDOWS_BASE="768dd76349ed400cb1b118c763726d58927fe814"
+SLOTS={"windows":(161446206906,"Windows","GitDesktop-Flowforever-windows-x86_64.exe"),"linux":(161409889925,"Linux","GitDesktop-Flowforever-linux-x86_64.AppImage"),"macos":(161409890354,"macOS","GitDesktop-Flowforever-macos-universal.dmg")}
 PINS="test/e2e/packaged/pr-candidate-reuse.json"
 # Exact known CRLF portability + one-time reuse plumbing. No wildcard, no
 # source/lock/config/test feature changes outside the specifically reviewed paths.
@@ -23,18 +24,46 @@ NEXT_BASE_TREE="2ada9f32fac2a9ab65c331d0fc76e26e1c72db95"
 NEXT_MERGED_BASE="768dd76349ed400cb1b118c763726d58927fe814"
 NEXT_EVIDENCE_PINS={'.github/workflows/e2e-catalog.yml': '100644 blob 4f4f34820499fc739960345159e999e8525968b0', '.github/workflows/e2e-regression.yml': '100644 blob f9960260c1089c7117ebd619e74208f54f51d1cf', 'docs/quality/E2E-HISTORICAL-ADMISSIONS.md': '100644 blob 56207b314f96ea5ba3aff67a46b24d0151656163', 'docs/quality/E2E-HISTORICAL-DIFF-LAYERS.md': '100644 blob 961ba11b9deaca6f3159c9d0a5188ac82c402677', 'scripts/e2e-historical-admissions.mjs': '100644 blob 9f8ece9f1674078097c182d18de48d2b842099b8', 'scripts/e2e-historical-admissions.test.mjs': '100644 blob dc25f972a4dbff671e4ba88d00ccededb4cd45e6', 'scripts/e2e-historical-diff-layers-audit.py': '100644 blob a0f69536bae799622d01764f3510565653635487', 'scripts/e2e-historical-diff-layers-audit.test.py': '100644 blob 4f0db02034116ae75df2a88c793fda8f5050230d', 'scripts/e2e-historical-git-diff-proof-scope.py': '100644 blob 48167b3648610af0dc248b229d0dcd9e2cafc3b5', 'scripts/e2e-historical-git-diff-proof-scope.test.py': '100644 blob 0d9318165a52e5856dcdd67e3cdca0cc2b1b2c87', 'scripts/e2e-historical-ledger-audit.py': '100644 blob d7f90a014f6436704f6e7720955ca014ac05b67e', 'scripts/e2e-historical-ledger-audit.test.py': '100644 blob 6cdbc232435994181167bc2150dda76300939622', 'scripts/e2e-historical-native-git-worktree-proof.py': '100644 blob f74b2920321467d1ca598527d2a90ad36ea71016', 'scripts/e2e-historical-native-git-worktree-proof.test.py': '100644 blob a2f9a416ba6903b66bfd96fe97cd4e26643e1816', 'scripts/e2e-historical-next-proof-scope.test.py': '100644 blob 9c3911145f69b5451a37e38a3ec5f1c120b4aebe', 'scripts/e2e-historical-proof-scope.py': '100644 blob a4b4bc6139776fdc2230403f8920b171e22dfed3', 'test/e2e/catalog/historical-diff-layers-candidates.json': '100644 blob 05edecd9993d50b8447c5fb18ed294c787500b22', 'test/e2e/catalog/historical-diff-layers-proof.json': '100644 blob c6af81f2d0917e474ba36db781fb0c047bf21c58', 'test/e2e/catalog/historical-native-git-worktree-v3-candidates.json': '100644 blob 986375cb2b0b94855c1dda1541626b2ac20545ab', 'test/e2e/catalog/historical-native-git-worktree-v3-proof.json': '100644 blob 89e42f178ac085424591b64527a1c6816f804067', 'test/e2e/catalog/historical-native.json': '100644 blob dc64caef0241d3b24222f2a34930b1f01f381071'}
 NEXT_TEST_MERGE_EXCEPTIONS={WORKFLOW,"scripts/e2e-historical-next-proof-scope.test.py","scripts/e2e-historical-git-diff-proof-scope.test.py"}
+# Independently reviewed #358 22 evidence-only paths. Actual approval/squash
+# SHA is now verified against the approved immutable squash.
+NEXT358_REVIEWED_HEAD="dc60d3a28080dd8039584c4854e995abeeabd9ba"
+NEXT358_BASE_TREE="b2308e16cb682ff29ade073822a0bea6b691eb63"
+NEXT358_MERGED_BASE="3895a259b68868ea022f16444bbf29db9c7981f0"
+NEXT358_EVIDENCE_PINS={'.github/workflows/e2e-catalog.yml': '100644 blob 8b25714b18439c89c7c3f2a72d6cb5ed5325ec42', '.github/workflows/e2e-regression.yml': '100644 blob 05f8aba3fcb591e6e8e02783d541c4f6679cb8a0', 'docs/quality/E2E-HISTORICAL-ADMISSIONS.md': '100644 blob 4f3b1ee834daa2040fdfccf2299f08f02e7d4df7', 'docs/quality/E2E-HISTORICAL-FROZEN-LAYERS.md': '100644 blob a0109a4128fa95f05ac46ec0519afdc36b55bf45', 'docs/quality/E2E-HISTORICAL-SIGNED-MACOS-DELIVERY.md': '100644 blob 66871d137d584ff9a14a040bb432663fa45ab209', 'scripts/e2e-historical-admissions.mjs': '100644 blob 3cbb500c8b2c0223e40b5235ecb10a80bd82df61', 'scripts/e2e-historical-admissions.test.mjs': '100644 blob 1228c352bbffad6196787417ab88f8a18b8ecd47', 'scripts/e2e-historical-frozen-batch-proof-scope.py': '100644 blob 622908e86d343a26538442d64a80cb7344332ec6', 'scripts/e2e-historical-frozen-batch-proof-scope.test.py': '100644 blob 8835b1486b633f1acd7e8ae6e52e41adf9a54d9f', 'scripts/e2e-historical-frozen-layers-audit.py': '100644 blob 69a78bc417c717f287b2028cb81060ea6e278809', 'scripts/e2e-historical-frozen-layers-audit.test.py': '100644 blob 6352ddb39e471c0d5eac3c87eecc8246c11fddde', 'scripts/e2e-historical-frozen-layers-replay.mjs': '100644 blob 8b32bc703bf9af61c64387eaf1ed89f3cef3c787', 'scripts/e2e-historical-git-diff-proof-scope.test.py': '100644 blob 340b84e90237c5a2087f6ed1048d1ca8fc72371a', 'scripts/e2e-historical-ledger-audit.py': '100644 blob bf280ee5af733a850429e75054fcec39dea113d0', 'scripts/e2e-historical-ledger-audit.test.py': '100644 blob e27e0c030e055d3eb081d1394445f2712ee1d5ba', 'scripts/e2e-historical-proof-scope.py': '100644 blob 2248f653222d2a69baa10ffc51f9403684bd78cd', 'scripts/e2e-signed-macos-delivery-historical.py': '100644 blob 028d0dec890b95dd875fb4ce0322391131f2c23c', 'scripts/e2e-signed-macos-delivery-historical.test.py': '100644 blob 175d51d8cf424eda62c0bfb42dda8e5a0773af86', 'test/e2e/catalog/historical-frozen-layers-candidates.json': '100644 blob 4490daf517c1cd23fa1a5ee35c025b23df72ffe3', 'test/e2e/catalog/historical-frozen-layers-proof.json': '100644 blob 36d308d42a62725dfa35a1556fde8790698b4ce2', 'test/e2e/catalog/historical-signed-macos-delivery-proof.json': '100644 blob a7db5271d42a335aaa37a1ae6b1787665d2d53a7', 'test/e2e/catalog/signed-core.json': '100644 blob cd9ba672a9dac7d614539b76bbc304fc6ccbcd25'}
+NEXT358_TEST_MERGE_EXCEPTIONS=NEXT_TEST_MERGE_EXCEPTIONS|{"scripts/e2e-historical-frozen-batch-proof-scope.test.py"}
+# Exact corrected semantic test-only scope, preliminary until actual squash.
+# No generic test/source exception. Actual local full renderer byte equivalence
+# verified all 94 exact production output paths/digests against final corrected
+# source e7153200/tree4eab7504, with same locked dependencies and Vite process.
+NEXT359_REVIEWED_HEAD="8275bf15cba684b06d90c75fe639e61614cedd33"
+NEXT359_BASE_TREE="323c828da5bbdb85afc7d4a601d6889964ad2bee"
+NEXT359_MERGED_BASE="84d6c16ebbbcd5b8db42c2984d3f0426ce257152"
+NEXT359_RENDERER_MANIFEST_SHA="7f3db68c0bee1361d111b6c72c97ddc0eef73816fc7b7b47cc7eeeba21531ea5"
+NEXT359_RENDERER_PROOF_SHA="defe225a673514ab396d6cb9ffeafea5b79a7b49e8f19a32549cf86b920da9f7"
+NEXT359_EVIDENCE_PINS={'.github/workflows/e2e-regression.yml': '100644 blob 473c441ded389b685e86b152e2e61f7817a32ef5', 'scripts/e2e-historical-frozen-batch-proof-scope.test.py': '100644 blob f4aa91d05abf8c57bb7216e2a6b4434e0d5a1aeb', 'scripts/e2e-historical-proof-scope.py': '100644 blob e0f60bf0b8315fedf5c1320dead7ca3258af4249', 'scripts/e2e-integration-findings-candidate-policy.mjs': '100644 blob b39daf8820f7401b8bd932fa4450a79021784c8b', 'scripts/e2e-integration-findings-candidate-policy.test.mjs': '100644 blob 2332eff26238830d99372410bedc96717e5c18dc', 'scripts/e2e-semantic-batch-scope.py': '100644 blob f6ebe89607f6e243deaac37b1c37fed27dea60d3', 'scripts/e2e-semantic-batch-scope.test.py': '100644 blob fe8eaa02ce9a40845cd66fe58e76cf415ac2ce28', 'scripts/e2e-source-identity.mjs': '100644 blob f6ea65adff04e313ea9df6d116faaa5bcda77287', 'scripts/e2e-source-identity.test.mjs': '100644 blob 49f9e994b0c3d3ca06e499e2fd8c66780f1cc18d', 'scripts/publish-hold-routes.test.mjs': '100644 blob 18b7bad4fb45b4d78e3fb4dcd4b5ded5612321d3', 'scripts/run-e2e-browser.mjs': '100644 blob dcb61bd6d477c8ef354e1ab7ea2aff5f9b76c71f', 'scripts/run-e2e-integration-findings-candidate.mjs': '100644 blob 47679660f7eb74f3cdb4de5f4c6152f20a2d644f', 'src/test/agent-file-progress.test.tsx': '100644 blob ac639022d850c00032321ed977cfd3e1f3e9bc25', 'src/test/agent-session-target-semantic.test.ts': '100644 blob 6b30b449f603e16ad5e179aeb35f1f725db39ffb', 'src/test/agent-tray-semantic.test.tsx': '100644 blob febb7f02b1e570efcc64bf8eeb21ac522254917c', 'src/test/ai-review-finding-semantic.test.tsx': '100644 blob 4fd3fc76c525d19c5e072e231f82f84dc71cbf98', 'src/test/findings-provider-provenance.test.tsx': '100644 blob fb9aba788cbeac28cd2a34c873258b02aea4857c', 'src/test/git-local-transaction-wire.test.ts': '100644 blob bc088e90ec2a11ecc731ac69fbd061c5bc074414', 'src/test/mr-chat.test.tsx': '100644 blob 620f2748c402508541e86985e5115d1e7a40255b', 'src/test/pr-review-panel-post.test.tsx': '100644 blob d4422daf6908832f3463b29674bd3e5702164ccb', 'src/test/stashes-dialog-controls.test.tsx': '100644 blob a3f90b3ada4c06a44497bb7dc05f6d3af01f40a9', 'src/test/tools-source-read-contract.test.tsx': '100644 blob f34efccc54a7e18570f718c5bdfd3a856cec5dd3', 'test/apple-repo-browser/findings-provider-check.mjs': '100644 blob ce0a81f399211f576330d288a459fd034596b203', 'test/apple-repo-browser/findings-provider-fixture.html': '100644 blob f07f7ea89107231f8bc014979e0be7c35bad43db', 'test/apple-repo-browser/findings-provider-fixture.tsx': '100644 blob 70101e7c8ddab7ea2ae9399899ec7d4d299a7a04', 'test/apple-repo-browser/history-detached-semantic-check.mjs': '100644 blob 1083f0447cc8dec7376e2fec60282514e59eb0cd', 'test/apple-repo-browser/history-detached-semantic.html': '100644 blob 18303cdbe8b5b8a08bd970390784bc8a0868ecb5', 'test/apple-repo-browser/history-detached-semantic.tsx': '100644 blob 3f5792bf46ef27d6a9edc04ea3b812e0b8499e7f', 'test/apple-repo-browser/stash-semantic-check.mjs': '100644 blob 99792da19bc5bfef2130967ff7bf663c8bae0719', 'test/apple-repo-browser/stash-semantic.html': '100644 blob 530517a49d4b10013f55f14ca42144d18e898f95', 'test/apple-repo-browser/stash-semantic.tsx': '100644 blob a19d17f1db3b94044faffe9e479d1ccba33e54d2', 'test/apple-repo-browser/sync-conflict-semantic-check.mjs': '100644 blob ac0905c80d0a7a7d521270a927d3cde9835fe05c', 'test/apple-repo-browser/sync-conflict-semantic.html': '100644 blob df8c52228f21a5d2a1a2fdb411e62705d1d5bc43', 'test/apple-repo-browser/sync-conflict-semantic.tsx': '100644 blob 31796c4e52236d6e6b90f7f8d2a131b709edf65a', 'test/apple-repo-browser/tools-integrations-journey-check.mjs': '100644 blob 4f95c402a9127384ef635f6a14089b2c7d04f31a', 'test/apple-repo-browser/tools-integrations-journey-fixture-data.ts': '100644 blob 99325c8d1f9b781745ec182217d41d074da9fc7c', 'test/apple-repo-browser/tools-integrations-journey-fixture.html': '100644 blob 1419110bcdafae4d49a42ea45d67ef59f95e5856', 'test/apple-repo-browser/tools-integrations-journey-fixture.tsx': '100644 blob 41c059be657a9adc7ace6ec89e67fdd08c600323', 'test/apple-repo-browser/worktree-create-identity-check.mjs': '100644 blob 81bdac90ddad0d5bcfcd357a8eac785860bfb2c4', 'test/apple-repo-browser/worktree-create-identity.html': '100644 blob 1ff70b99972111aba586f29ab12d9b1e5285f15f', 'test/apple-repo-browser/worktree-create-identity.tsx': '100644 blob 5456b759b9b541f463fdba3547f73812162dd45e', 'test/apple-repo-browser/worktree-manager-semantic-check.mjs': '100644 blob 4072539ab2d34c8840ee5e2a780dbf37eb2b1444', 'test/apple-repo-browser/worktree-manager-semantic.html': '100644 blob 360b5c26f8f32dc6caa46bc8c4e88de4a01008ab', 'test/apple-repo-browser/worktree-manager-semantic.tsx': '100644 blob 50d1dccfb063796a8cf1655a60bbdcff973adea4', 'test/desktop-layout-browser/build-all.mjs': '100644 blob a7fa2f648be83e40f48428cdd69730be67175889', 'test/e2e/catalog/assertions.json': '100644 blob 22926bf0af37fb53d439704f6aa5a7b14640e43d', 'test/e2e/catalog/cases.json': '100644 blob f665104d3254fb705f1b779a2df34ffca3d97c24', 'test/e2e/catalog/renderer-assertions.json': '100644 blob d06c5a74a414e1f973afe899b6dee2c41ae7bd70'}
+NEXT359_TEST_MERGE_EXCEPTIONS=NEXT358_TEST_MERGE_EXCEPTIONS
+# The exact APP008 product PR adds only its existing focused candidate path
+# to the #359 catalog; preserve every formal result and both candidate sets.
+NEXT359_COMBINED_CATALOG_BLOB="100644 blob d0ef923e0c10ed70e2cf5b2193a5af0aa4dc63f6"
+CATALOG_PATH="test/e2e/catalog/cases.json"
 LIMIT=300*1024*1024
 H40=re.compile(r"[0-9a-f]{40}\Z");H64=re.compile(r"[0-9a-f]{64}\Z")
 def sha(b):return hashlib.sha256(b).hexdigest()
 def git(*args):return subprocess.check_output(["git",*args],timeout=30)
 def text(*args):return git(*args).decode().strip()
+def producer(slot):
+    require(slot in SLOTS,"wrong producer slot")
+    if slot=="windows":return dict(run=WINDOWS_RUN,attempt=ATTEMPT,head=WINDOWS_HEAD,source=WINDOWS_SOURCE,tree=WINDOWS_TREE,base=WINDOWS_BASE)
+    return dict(run=RUN,attempt=ATTEMPT,head=HEAD,source=SOURCE,tree=TREE,base=BASE)
 def pin_for(slot,pins):
-    require(set(pins)=={"schemaVersion","run","attempt","head","source","tree","entries"} and pins["schemaVersion"]==1,"wrong reuse pin schema")
+    require(set(pins)==({"schemaVersion","run","attempt","head","source","tree","entries"}|({"windowsProducer"} if "windows" in pins["entries"] else set())) and pins["schemaVersion"]==1,"wrong reuse pin schema")
     require((pins["run"],pins["attempt"],pins["head"],pins["source"],pins["tree"])==(RUN,ATTEMPT,HEAD,SOURCE,TREE),"wrong pinned prior source")
     require(set(pins["entries"])<=set(SLOTS) and slot in pins["entries"],"no reviewed artifact pin")
+    p=producer(slot)
+    if "windows" in pins["entries"]:require(pins["windowsProducer"]=={k:v for k,v in producer("windows").items() if k!="base"},"wrong exact Windows prior producer")
     row=pins["entries"][slot]
     require(set(row)=={"artifactId","name","sha256","metadataSize"} and type(row["artifactId"]) is int and row["artifactId"]>0 and type(row["metadataSize"]) is int and 0<row["metadataSize"]<=LIMIT and H64.fullmatch(row["sha256"]),"invalid prior artifact pin")
-    require(row["name"]==f"unpublished-pr-candidate-{slot}-{RUN}-attempt-{ATTEMPT}","wrong artifact name")
+    require(row["name"]==f"unpublished-pr-candidate-{slot}-{p['run']}-attempt-{p['attempt']}","wrong artifact name")
     return row
 def fingerprint_rows(rows,excluded=DELTA):
     require(rows.endswith(b"\0"),"invalid tree rows")
@@ -45,18 +74,35 @@ def fingerprint_rows(rows,excluded=DELTA):
         if path.decode() not in excluded:result.append(row)
     require(result and len(result)==len(set(result)),"invalid fingerprint roster")
     return sha(b"\0".join(result)+b"\0")
+def exact_evidence_delta(base,parent,tree,pins):
+    require(text("rev-parse",base+"^{tree}")==tree and text("show","-s","--format=%P",base)==parent,"wrong reviewed squash tree or parent")
+    changed=set(git("diff","--name-only","--no-renames","-z",parent,base).decode().split("\0"))-{""}
+    require(changed==set(pins),"wrong exact reviewed evidence path roster")
+    for path,pin in pins.items():
+        require(text("ls-tree",base,"--",path).split("\t")[0]==pin,"reviewed evidence blob mismatch")
 def approved_base(base):
     require(H40.fullmatch(base),"invalid actual base SHA")
     if base==BASE:return set(DELTA)
-    require(base==NEXT_MERGED_BASE and text("rev-parse",base+"^{tree}")==NEXT_BASE_TREE and text("show","-s","--format=%P",base)==BASE,"not exact reviewed #357 squash base")
-    changed=set(git("diff","--name-only","--no-renames","-z",BASE,base).decode().split("\0"))-{""}
-    require(changed==set(NEXT_EVIDENCE_PINS),"wrong #357 reviewed evidence path roster")
-    for path,pin in NEXT_EVIDENCE_PINS.items():
-        require(text("ls-tree",base,"--",path).split("\t")[0]==pin,"#357 reviewed evidence blob mismatch")
-    return DELTA|set(NEXT_EVIDENCE_PINS)
-def current(slot,env=os.environ):
+    require(base==NEXT_MERGED_BASE or (NEXT358_MERGED_BASE is not None and base==NEXT358_MERGED_BASE) or (NEXT359_MERGED_BASE is not None and base==NEXT359_MERGED_BASE),"not exact approved #357/#358/#359 squash base")
+    exact_evidence_delta(NEXT_MERGED_BASE, BASE, NEXT_BASE_TREE,NEXT_EVIDENCE_PINS)
+    if base==NEXT_MERGED_BASE:return DELTA|set(NEXT_EVIDENCE_PINS)
+    exact_evidence_delta(NEXT358_MERGED_BASE,NEXT_MERGED_BASE,NEXT358_BASE_TREE,NEXT358_EVIDENCE_PINS)
+    allowed=DELTA|set(NEXT_EVIDENCE_PINS)|set(NEXT358_EVIDENCE_PINS)
+    if base==NEXT358_MERGED_BASE:return allowed
+    require(NEXT359_RENDERER_PROOF_SHA is not None and H64.fullmatch(NEXT359_RENDERER_PROOF_SHA),"missing corrected renderer byte-equivalence proof pin")
+    exact_evidence_delta(base,NEXT358_MERGED_BASE,NEXT359_BASE_TREE,NEXT359_EVIDENCE_PINS)
+    return allowed|set(NEXT359_EVIDENCE_PINS)
+def current_evidence(base):
+    if base==BASE:return {},set()
+    if base==NEXT_MERGED_BASE:return NEXT_EVIDENCE_PINS,NEXT_TEST_MERGE_EXCEPTIONS
+    if NEXT358_MERGED_BASE is not None and base==NEXT358_MERGED_BASE:return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS},NEXT358_TEST_MERGE_EXCEPTIONS
+    require(NEXT359_MERGED_BASE is not None and base==NEXT359_MERGED_BASE,"not exact approved #359 base")
+    return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS,**NEXT359_EVIDENCE_PINS,CATALOG_PATH:NEXT359_COMBINED_CATALOG_BLOB},NEXT359_TEST_MERGE_EXCEPTIONS
+def current(slot,env=os.environ,native_repin=False):
     job,runner,_=SLOTS[slot]
-    require(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("RUNNER_OS")==runner and env.get("GITHUB_JOB")=="packaged-"+slot and env.get("GITHUB_REPOSITORY")==api.REPO and env.get("GITHUB_REPOSITORY_ID")==str(api.REPO_ID),"wrong hosted candidate context")
+    if native_repin:require(slot=="windows","native re-pin must bind latest exact producer source");runner="Linux"
+    expected_job="proof_scope" if native_repin else "packaged-"+slot
+    require(env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("RUNNER_OS")==runner and env.get("GITHUB_JOB")==expected_job and env.get("GITHUB_REPOSITORY")==api.REPO and env.get("GITHUB_REPOSITORY_ID")==str(api.REPO_ID),"wrong hosted candidate context")
     require(env.get("GITHUB_EVENT_NAME")=="pull_request" and env.get("GITHUB_REF")=="refs/pull/355/merge" and env.get("GITHUB_WORKFLOW_REF")==api.REPO+"/"+WORKFLOW+"@refs/pull/355/merge","wrong exact candidate workflow")
     e=json.loads(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes());pr=e["pull_request"]
     require(e["number"]==PR and pr["base"]["ref"]=="master" and H40.fullmatch(pr["base"]["sha"]) and pr["head"]["ref"]==BRANCH and all(pr[k]["repo"]["id"]==api.REPO_ID and pr[k]["repo"]["full_name"]==api.REPO for k in ("base","head")),"wrong PR/base/head")
@@ -72,14 +118,27 @@ def current(slot,env=os.environ):
         # Every new evidence blob is retained exactly, except the original
         # reviewed workflow and two historical tests needing immutable source
         # fixture updates. No edits to ledgers, policies or product source.
-        for path,pin in NEXT_EVIDENCE_PINS.items():
-            if path not in NEXT_TEST_MERGE_EXCEPTIONS:
-                require(text("ls-tree",source,"--",path).split("\t")[0]==pin,"current source modified reviewed #357 evidence")
+        evidence,exceptions=current_evidence(base)
+        for path,pin in evidence.items():
+            if path not in exceptions:
+                require(text("ls-tree",source,"--",path).split("\t")[0]==pin,"current source modified reviewed #357/#358/#359 evidence")
+    if base==NEXT359_MERGED_BASE:
+        original_catalog=json.loads(git("show",base+":"+CATALOG_PATH))
+        combined_catalog=json.loads(git("show",source+":"+CATALOG_PATH))
+        app=api.exact_one([{"name":r["id"],"row":r} for r in original_catalog["cases"]],"GE-APP-008","existing app focus case")["row"]
+        focus="src/test/command-palette-focus.test.tsx"
+        require(focus not in app["candidate_evidence"],"unexpected prior focus assertion")
+        app["candidate_evidence"].append(focus)
+        require(original_catalog==combined_catalog,"merged semantic catalog changes more than exact APP008 candidate path")
     prior=fingerprint_rows(git("ls-tree","-rz",HEAD),allowed);now=fingerprint_rows(git("ls-tree","-rz",source),allowed)
     require(prior==now,"build inputs changed")
+    p=producer(slot)
+    if slot=="windows":
+        require(text("rev-parse",p["head"]+"^{tree}")==p["tree"] and text("rev-parse",p["source"]+"^{tree}")==p["tree"] and text("show","-s","--format=%P",p["source"])==p["base"]+" "+p["head"] and subprocess.run(["git","merge-base","--is-ancestor",p["head"],head],timeout=15).returncode==0,"Windows producer source ancestry changed")
+        require(fingerprint_rows(git("ls-tree","-rz",p["head"]),allowed)==now,"Windows producer input mismatch")
     run=env["GITHUB_RUN_ID"];attempt=env["GITHUB_RUN_ATTEMPT"]
-    require(re.fullmatch(r"[1-9]\d*",run) and int(run)>RUN and re.fullmatch(r"[1-9]\d*",attempt),"wrong new run")
-    return {"sourceSha":source,"sourceTree":tree,"headSha":head,"baseSha":base,"prNumber":PR,"job":"packaged-"+slot,"runId":run,"attempt":attempt,"inputFingerprint":now,"priorInputFingerprint":prior}
+    require(re.fullmatch(r"[1-9]\d*",run) and int(run)>p["run"] and re.fullmatch(r"[1-9]\d*",attempt),"wrong new run")
+    return {"sourceSha":source,"sourceTree":tree,"headSha":head,"baseSha":base,"prNumber":PR,"job":expected_job,"runId":run,"attempt":attempt,"inputFingerprint":now,"priorInputFingerprint":prior}
 def upload(log,name,info):
     s=log.decode("utf-8")
     start=list(re.finditer(r"Uploading artifact: "+re.escape(name)+r"\.zip(?:\r?\n|$)",s))
@@ -88,18 +147,18 @@ def upload(log,name,info):
     span=s[start[0].end():end[0].start()]
     require("Uploading artifact:" not in span and re.findall(r"SHA256 digest of uploaded artifact is ([0-9a-f]{64})(?:\r?\n|$)",span)==[info["sha256"]],"wrong exact producer upload digest")
 def verify_metadata(slot,info,get=api.metadata_get,logs=api.read_upload_job_log):
-    ctx={"run":RUN,"attempt":ATTEMPT,"head":HEAD,"source":SOURCE}
-    run=json.loads(get(f"actions/runs/{RUN}"));commit=json.loads(get("git/commits/"+SOURCE))
-    require(run["id"]==RUN and run["run_attempt"]==ATTEMPT and run["head_sha"]==HEAD and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"] in ("in_progress","completed"),"wrong prior workflow")
-    require(commit["sha"]==SOURCE and commit["tree"]["sha"]==TREE and [p["sha"] for p in commit["parents"]]==[BASE,HEAD],"wrong prior merge source")
-    job=api.exact_one(api.listed(get,f"actions/runs/{RUN}/attempts/{ATTEMPT}/jobs","jobs"),"packaged-"+slot,"candidate producer")
+    p=producer(slot);ctx={k:p[k] for k in ("run","attempt","head","source")}
+    run=json.loads(get(f"actions/runs/{p['run']}"));commit=json.loads(get("git/commits/"+p["source"]))
+    require(run["id"]==p["run"] and run["run_attempt"]==p["attempt"] and run["head_sha"]==p["head"] and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"] in ("in_progress","completed"),"wrong prior workflow")
+    require(commit["sha"]==p["source"] and commit["tree"]["sha"]==p["tree"] and [p["sha"] for p in commit["parents"]]==[p["base"],p["head"]],"wrong prior merge source")
+    job=api.exact_one(api.listed(get,f"actions/runs/{p['run']}/attempts/{p['attempt']}/jobs","jobs"),"packaged-"+slot,"candidate producer")
     require(job["id"]==SLOTS[slot][0],"wrong exact prior job")
     api.validate_job(job,"packaged-"+slot,ctx,success=True)
     build=api.exact_one(job["steps"],f"Build and verify one disposable candidate installer ({slot})","candidate build")
     require(build["status"]=="completed" and build["conclusion"]=="success","prior candidate build not actually complete")
-    consumer=api.exact_one(job["steps"],"Launch both actual pinned AppImages offline" if slot=="linux" else "Actual DMG copy, replacement and visible bundle window","candidate consumer")
+    consumer=api.exact_one(job["steps"],{"linux":"Launch both actual pinned AppImages offline","macos":"Actual DMG copy, replacement and visible bundle window","windows":"Actual NSIS install, in-place upgrade, launch and uninstall"}[slot],"candidate consumer")
     require(consumer["status"]=="completed" and consumer["conclusion"]=="success","prior candidate job not green")
-    item=api.exact_one(api.listed(get,f"actions/runs/{RUN}/artifacts","artifacts"),info["name"],"exact candidate artifact")
+    item=api.exact_one(api.listed(get,f"actions/runs/{p['run']}/artifacts","artifacts"),info["name"],"exact candidate artifact")
     direct=json.loads(get(f"actions/artifacts/{info['artifactId']}"))
     require(api.validate_artifact(item,info["name"],ctx)==api.validate_artifact(direct,info["name"],ctx)==info and item["workflow_run"]["head_repository_id"]==direct["workflow_run"]["head_repository_id"]==api.REPO_ID,"wrong authoritative artifact")
     upload(logs(f"actions/jobs/{job['id']}/logs"),info["name"],info)
@@ -112,12 +171,97 @@ def strict_zip(slot,raw,info):
         return {n:z.read(n) for n in members}
 def verify_files(slot,files):
     _,_,name=SLOTS[slot];pair=json.loads(files["pr-candidate-pair.json"]);source=json.loads(files["source.json"])
-    context={"schemaVersion":1,"sourceSha":SOURCE,"sourceTree":TREE,"baseSha":BASE,"headSha":HEAD,"prNumber":PR,"job":"packaged-"+slot,"runId":str(RUN),"attempt":str(ATTEMPT),"oldVersion":"0.15.111","oldSourceSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","oldReleaseTag":"fork-v0.15.111","candidateVersion":"0.15.112","channel":"unpublished-disposable-pr-candidate","releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
+    p=producer(slot)
+    context={"schemaVersion":1,"sourceSha":p["source"],"sourceTree":p["tree"],"baseSha":p["base"],"headSha":p["head"],"prNumber":PR,"job":"packaged-"+slot,"runId":str(p["run"]),"attempt":str(p["attempt"]),"oldVersion":"0.15.111","oldSourceSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","oldReleaseTag":"fork-v0.15.111","candidateVersion":"0.15.112","channel":"unpublished-disposable-pr-candidate","releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
     require(source=={**context,"platform":slot,"configDigest":sha(files["config.json"])},"prior exact source/config receipt")
     require(set(pair)==set(context)|{"platform","oldAsset","candidateAsset","signing"} and all(pair[k]==v for k,v in context.items()) and pair["platform"]==slot,"prior candidate pair identity")
     require(pair["candidateAsset"]=={"name":name,"bytes":len(files[name]),"sha256":sha(files[name]),"signatureSha256":sha(files[name+".sig"])},"prior installer/signature digest")
     require(pair["signing"]=={"oldStableSignatureVerified":True,"ephemeralCandidateSignatureVerified":True,"candidatePublicKeySha256":sha(files["candidate.key.pub"]),"candidateConfigSha256":sha(files["config.json"])},"prior ephemeral signature/config receipt")
     return pair
+
+# Prior actual native jobs on the exact latest product candidate (no sealed
+# executable was retained). These are historical product-PR regression
+# receipts only, never fresh native results or frozen canonical admission.
+NATIVE_RUN=WINDOWS_RUN
+NATIVE_HEAD=WINDOWS_HEAD
+NATIVE_SOURCE=WINDOWS_SOURCE
+NATIVE_TREE=WINDOWS_TREE
+NATIVE_BASE=WINDOWS_BASE
+NATIVE_MARKERS=[('GE-APP-001', 'real fresh-profile WebView starts'), ('GE-REP-001', 'native folder picker opens actual checkout and Changes'), ('GE-GIT-001', 'real GUI Stage changes only index'), ('GE-GIT-001', 'real GUI Unstage preserves working file and HEAD'), ('GE-GIT-001', 'real GUI Commit writes only exact staged tree, parent and message'), ('GE-GIT-004', 'actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file'), ('GE-GIT-004', 'actual Apply restores tracked content and keeps exact stash object'), ('GE-GIT-004', 'actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash'), ('GE-GIT-004', 'actual Pop restores exact content and removes only intended stash'), ('GE-WT-001', 'real GUI creates worktree on exact branch, opens exact checkout tab'), ('GE-WT-002', 'real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch'), ('GE-WT-002', 'real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled'), ('GE-GIT-003', 'actual clean switch to exact retained branch and back; same-head checkout preserved'), ('GE-GIT-003', 'actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash'), ('GE-GIT-003', 'actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes'), ('GE-GIT-002', 'actual GUI Fetch changes exact remote-tracking ref only'), ('GE-GIT-002', 'actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file'), ('GE-GIT-002', 'actual GUI Push updates only isolated remote branch to exact local commit'), ('GE-GIT-002', 'actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash')]
+NATIVE_PINS={
+ "linux":{"jobId":161446467137,"artifactId":18015547113,"metadataSize":1412850,"sha256":"3b3ec92f8eab849cadfd9cde69891d4521664734db91ad4c0d2cdf8f92037185","reportSha256":"1ddd18ddeae0b4867bb6673efcffeb3dabcfe09539598338df27d4291091ddff","members":42,"jobHash":"e013b12d51bb243e988b8e410c49da2c1479bacb4d945aaa3b6892c508823021","step":"Actual Tauri GUI + native folder picker and isolated Git index"},
+ "windows":{"jobId":161446467150,"artifactId":18015992975,"metadataSize":1228383,"sha256":"7aead002528d2571600db2fe872e7ea07b2fdc0a01eda8c850df92b468a1d617","reportSha256":"7c0130c11e0c412380cb917de7334e50dbcb5383fc7f2b910c8bc2ea3cced64c","members":43,"jobHash":"f3ac38db6d1a4fc4bd6337ae390dcdd2a8cd9b99c7fd538f97aedebc4ffc66d1","step":"Actual WebView2 GUI plus isolated Git index"},
+ "macos":{"jobId":161446467085,"artifactId":18016338100,"metadataSize":1831077,"sha256":"25557fa8256a13ac7ffa905980899dd8136a004f8dbe2c04be11d6f0d69f5852","reportSha256":{"fresh":"9de38fa222f96f480c7b7bde0148c9e217cf5b3c0a5ee7b1acb225a3d3349ffd","seeded":"e3868115eeb84a75792248273529da83424c084b6c6e49f85536019789b00334"},"members":45,"jobHash":"86d50d24f831c0455ae43d1faea4a8ab3020a6e209b125557850380f4cda3c2f","step":"Actual WKWebView GUI with isolated fixture and Git index"},
+}
+
+NATIVE_MAC_MARKERS={'fresh': [('GE-APP-001', 'real isolated fresh-profile WKWebView starts')], 'seeded': [('GE-REP-001', 'real Repositories card opens seeded local checkout'), ('GE-GIT-001', 'real macOS GUI Stage changes only index'), ('GE-GIT-001', 'real macOS GUI Unstage preserves working file and HEAD'), ('GE-GIT-001', 'real GUI Commit writes only exact staged tree, parent and message'), ('GE-GIT-004', 'actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file'), ('GE-GIT-004', 'actual Apply restores tracked content and keeps exact stash object'), ('GE-GIT-004', 'actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash'), ('GE-GIT-004', 'actual Pop restores exact content and removes only intended stash'), ('GE-WT-001', 'real GUI creates worktree on exact branch, opens exact checkout tab'), ('GE-WT-002', 'real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch'), ('GE-WT-002', 'real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled'), ('GE-GIT-003', 'actual clean switch to exact retained branch and back; same-head checkout preserved'), ('GE-GIT-003', 'actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash'), ('GE-GIT-003', 'actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes'), ('GE-GIT-002', 'actual GUI Fetch changes exact remote-tracking ref only'), ('GE-GIT-002', 'actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file'), ('GE-GIT-002', 'actual GUI Push updates only isolated remote branch to exact local commit'), ('GE-GIT-002', 'actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash')]}
+def native_job_section(workflow,slot):
+    parts=workflow.replace("\r\n","\n").split("  native-"+slot+":\n")
+    require(len(parts)==2,"missing or duplicate exact native workflow job")
+    return re.split(r"^  [a-z-]+:\s*$",parts[1],maxsplit=1,flags=re.M)[0].encode()
+def verify_native_archive(slot,raw,pin):
+    require(len(raw)==pin["metadataSize"] and sha(raw)==pin["sha256"],"prior native archive digest/size mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names=z.namelist();rows=z.infolist()
+        require(len(names)==len(set(names))==pin["members"] and all(not stat.S_ISLNK(r.external_attr>>16) and not r.filename.startswith("/") and ".." not in pathlib.PurePosixPath(r.filename).parts for r in rows),"invalid native archive roster")
+        require(sum(r.file_size for r in rows)<=64*1024*1024 and z.testzip() is None,"native raw CRC invalid")
+        if slot=="macos":
+            require(set(pin["reportSha256"])=={"fresh","seeded"},"missing exact split macOS report digest")
+            reports=[]
+            for phase in ("fresh","seeded"):
+                report=z.read(f"native-{phase}-case-evidence.json")
+                require(sha(report)==pin["reportSha256"][phase],"wrong exact split macOS report")
+                e=json.loads(report)
+                require(e["phase"]==phase and e["runtimeMacDataStoreIdentityApplied"] is True,"missing actual Mac DataStore identity")
+                require(e["instrumentation"]==json.loads(z.read("test-instrumentation.json")) and e["instrumentation"]["sourceSha"]==NATIVE_SOURCE and e["instrumentation"]["existingPackageIdentitiesUnchanged"] is True,"macOS test instrumentation mismatch")
+                reports.append((e,NATIVE_MAC_MARKERS[phase]))
+        else:
+            report=z.read("native-case-evidence.json")
+            require(sha(report)==pin["reportSha256"],"wrong exact native raw report")
+            reports=[(json.loads(report),NATIVE_MARKERS)]
+    count=0
+    for e,markers in reports:
+        require(e["schemaVersion"]==1 and e["platform"]==slot and e["layer"]=="native" and e["githubRunId"]==str(NATIVE_RUN) and e["sourceSha"]==NATIVE_SOURCE and e["sourceTree"]==NATIVE_TREE and e["outcome"]=="subchecks-passed","wrong prior native report identity")
+        identity=e["sourceIdentity"]
+        require(identity["sourceSha"]==NATIVE_SOURCE and identity["sourceTree"]==NATIVE_TREE and identity["productEquivalent"] is False and identity["releaseVerified"] is False,"wrong product PR native identity")
+        require([(r["id"],r["name"]) for r in e["checks"]]==markers and all(r["result"]=="passed" and isinstance(r["details"],dict) for r in e["checks"]),"incomplete prior native markers")
+        count+=len(e["checks"])
+    require(count==19,"incomplete prior native marker count")
+    return {"checks":count,"reportSha256":pin["reportSha256"],"sourceSha":NATIVE_SOURCE,"sourceTree":NATIVE_TREE,"historicalOnly":True}
+def verify_native_repin(env=os.environ,get=api.metadata_get,logs=api.read_upload_job_log):
+    now=current("windows",env,native_repin=True)
+    require(set(NATIVE_PINS)=={"linux","windows","macos"},"all three original native proof pins required")
+    previous_workflow=git("show",NATIVE_SOURCE+":"+WORKFLOW).decode()
+    current_workflow=git("show","HEAD:"+WORKFLOW).decode()
+    ctx={"run":NATIVE_RUN,"attempt":1,"head":NATIVE_HEAD,"source":NATIVE_SOURCE}
+    run=json.loads(get(f"actions/runs/{NATIVE_RUN}"));commit=json.loads(get("git/commits/"+NATIVE_SOURCE))
+    require(run["id"]==NATIVE_RUN and run["run_attempt"]==1 and run["head_sha"]==NATIVE_HEAD and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"]=="completed" and run["conclusion"]=="success","original product regression workflow not actually green")
+    require(commit["sha"]==NATIVE_SOURCE and commit["tree"]["sha"]==NATIVE_TREE and [p["sha"] for p in commit["parents"]]==[NATIVE_BASE,NATIVE_HEAD],"wrong prior native tested source")
+    jobs=api.listed(get,f"actions/runs/{NATIVE_RUN}/attempts/1/jobs","jobs")
+    artifacts=api.listed(get,f"actions/runs/{NATIVE_RUN}/artifacts","artifacts")
+    results={}
+    for slot,pin in NATIVE_PINS.items():
+        require(sha(native_job_section(previous_workflow,slot))==sha(native_job_section(current_workflow,slot))==pin["jobHash"],"native compile/runtime job recipe changed")
+        job=api.exact_one(jobs,"native-"+slot,"native producer/consumer")
+        require(job["id"]==pin["jobId"],"wrong exact prior native job")
+        api.validate_job(job,"native-"+slot,ctx,success=True)
+        actual=api.exact_one(job["steps"],pin["step"],"real native consumer")
+        require(actual["status"]=="completed" and actual["conclusion"]=="success","prior actual native consumer not green")
+        name=f"e2e-native-{slot}-{NATIVE_RUN}-attempt-1"
+        info={k:pin[k] for k in ("artifactId","metadataSize","sha256")};info["name"]=name
+        a=api.exact_one(artifacts,name,"native report archive")
+        direct=json.loads(get(f"actions/artifacts/{info['artifactId']}"))
+        require(api.validate_artifact(a,name,ctx)==api.validate_artifact(direct,name,ctx)==info and a["workflow_run"]["head_repository_id"]==direct["workflow_run"]["head_repository_id"]==api.REPO_ID,"wrong exact prior native artifact")
+        upload(logs(f"actions/jobs/{job['id']}/logs"),name,info)
+        raw=get(f"actions/artifacts/{info['artifactId']}/zip")
+        results[slot]={"jobId":job["id"],"artifact":info,**verify_native_archive(slot,raw,pin)}
+    return {"schemaVersion":1,"scope":"exact product-PR native re-pin; original actual three-platform native results retained, no fresh native test or build and no canonical/frozen credit","originalRun":NATIVE_RUN,"originalHead":NATIVE_HEAD,"originalSource":NATIVE_SOURCE,"originalTree":NATIVE_TREE,"currentSource":now,"historicalResults":results,"freshNativeRun":False,"nativeCredit":False,"caseAdmitted":False,"releaseVerified":False}
+def native_repin():
+    proof=verify_native_repin()
+    receipt=pathlib.Path(os.environ["RUNNER_TEMP"])/"ge-pr-native-repin.json"
+    with receipt.open("x",encoding="utf8") as f:json.dump(proof,f,indent=2);f.write("\n")
+    with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a",encoding="utf8") as f:f.write("skip_native_build=true\n")
+    print("Exact original native regression evidence retained; no new native execution or canonical credit")
 def stage(slot):
     now=current(slot);pins=json.loads(pathlib.Path(PINS).read_bytes());info=pin_for(slot,pins)
     verify_metadata(slot,info)
@@ -128,9 +272,13 @@ def stage(slot):
     root.mkdir(mode=0o700)
     for n,data in files.items():
         with (root/n).open("xb") as f:f.write(data)
-    proof={"schemaVersion":1,"policy":"app008-one-time-reviewed-test-only-package-reuse","producerRunId":RUN,"producerAttempt":ATTEMPT,"producerJobId":SLOTS[slot][0],"producerHeadSha":HEAD,"producerSourceSha":SOURCE,"producerSourceTree":TREE,"artifact":info,"priorPairSha256":sha(files["pr-candidate-pair.json"]),"currentSource":now,"priorCandidateAsset":pair["candidateAsset"],"caseResultsReused":False,"releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
+    p=producer(slot)
+    proof={"schemaVersion":1,"policy":"app008-one-time-reviewed-test-only-package-reuse","producerRunId":p["run"],"producerAttempt":p["attempt"],"producerJobId":SLOTS[slot][0],"producerHeadSha":p["head"],"producerSourceSha":p["source"],"producerSourceTree":p["tree"],"artifact":info,"priorPairSha256":sha(files["pr-candidate-pair.json"]),"currentSource":now,"priorCandidateAsset":pair["candidateAsset"],"caseResultsReused":False,"releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
     (root/"reuse-provenance.json").write_text(json.dumps(proof,indent=2)+"\n")
     print("Authenticated prior candidate artifact; actual new isolated consumer and signature verification still required.")
 if __name__=="__main__":
-    require(len(sys.argv)==2 and sys.argv[1] in SLOTS,"invalid candidate reuse slot")
-    stage(sys.argv[1])
+    require(len(sys.argv)==2,"invalid candidate reuse operation")
+    if sys.argv[1]=="native-repin":native_repin()
+    else:
+        require(sys.argv[1] in SLOTS,"invalid candidate reuse slot")
+        stage(sys.argv[1])

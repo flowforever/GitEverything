@@ -914,7 +914,9 @@
       "candidate_evidence": [
         "src/test/branch-push-hold.test.tsx",
         "src/test/create-pr-keep-local.test.tsx",
-        "src/test/branch-switcher-start-point.test.tsx"
+        "src/test/branch-switcher-start-point.test.tsx",
+        "src/test/git-local-transaction-wire.test.ts",
+        "test/apple-repo-browser/sync-conflict-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -963,7 +965,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/branch-switcher-keep-local.test.tsx",
-        "src/test/branch-switcher-start-point.test.tsx"
+        "src/test/branch-switcher-start-point.test.tsx",
+        "test/apple-repo-browser/history-detached-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1013,7 +1016,9 @@
       "candidate_evidence": [
         "src/test/stashes-dialog-controls.test.tsx",
         "src/test/conflict-refusal-mark-resolved.test.tsx",
-        "src/test/changes-context-menu.test.tsx"
+        "src/test/changes-context-menu.test.tsx",
+        "src/test/git-local-transaction-wire.test.ts",
+        "test/apple-repo-browser/stash-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1102,7 +1107,8 @@
         "test/apple-repo-browser/check.mjs",
         "src/test/pr-worktree-checkout.test.tsx",
         "src/test/worktrees-dialog-browse.test.tsx",
-        "src/test/mr-local-worktree.test.ts"
+        "src/test/mr-local-worktree.test.ts",
+        "test/apple-repo-browser/worktree-create-identity-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1155,7 +1161,8 @@
         "src/test/list-user-worktrees-payload.test.ts",
         "src/test/delete-worktree-preview.test.tsx",
         "src/test/worktree-removal-cleanup.test.tsx",
-        "src/test/recent-worktrees-panel.test.tsx"
+        "src/test/recent-worktrees-panel.test.tsx",
+        "test/apple-repo-browser/worktree-manager-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2619,7 +2626,9 @@
       "candidate_evidence": [
         "test/apple-review-browser/check.mjs",
         "src/test/finding-recheck.test.tsx",
-        "src/test/review-definition-navigation.test.tsx"
+        "src/test/review-definition-navigation.test.tsx",
+        "src/test/ai-review-finding-semantic.test.tsx",
+        "src/test/pr-review-panel-post.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2693,7 +2702,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/pr-diff-context.test.tsx",
-        "src/test/pr-diff-context-warmup.test.tsx"
+        "src/test/pr-diff-context-warmup.test.tsx",
+        "src/test/mr-chat.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -2854,7 +2864,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/agent-session-resume.test.ts",
-        "src/test/agent-session-permissions.test.ts"
+        "src/test/agent-session-permissions.test.ts",
+        "src/test/agent-session-target-semantic.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2902,7 +2913,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "scripts/agent-number-reconcile.test.mjs",
-        "src/test/agent-cost-contract.test.ts"
+        "src/test/agent-cost-contract.test.ts",
+        "src/test/agent-session-target-semantic.test.ts"
       ],
       "verified_results": [],
       "gaps": [
@@ -2941,7 +2953,8 @@
         "test/desktop-layout-browser/check.mjs",
         "src/test/tray-worktree-navigation.test.tsx",
         "src/test/repository-activity.test.ts",
-        "src/test/agent-progress-work-tabs.test.tsx"
+        "src/test/agent-progress-work-tabs.test.tsx",
+        "src/test/agent-tray-semantic.test.tsx"
       ],
       "verified_results": [],
       "gaps": [
@@ -3122,7 +3135,8 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/automation-delivery-outcome.test.ts",
-        "src/test/automation-run-now-local-head.test.ts"
+        "src/test/automation-run-now-local-head.test.ts",
+        "test/apple-repo-browser/tools-integrations-journey-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -3170,7 +3184,11 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/actions-panel-workflows.test.tsx",
-        "src/test/actions-panel-filters.test.tsx"
+        "src/test/actions-panel-filters.test.tsx",
+        "src/test/findings-provider-provenance.test.tsx",
+        "src/test/tools-source-read-contract.test.tsx",
+        "test/apple-repo-browser/tools-integrations-journey-check.mjs",
+        "test/apple-repo-browser/findings-provider-check.mjs"
       ],
       "verified_results": [],
       "gaps": [

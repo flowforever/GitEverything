@@ -4,10 +4,10 @@ spec=importlib.util.spec_from_file_location("reuse",pathlib.Path(__file__).with_
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Reuse(unittest.TestCase):
     def fixture(self,slot="linux"):
-        name=m.SLOTS[slot][2]
+        name=m.SLOTS[slot][2];producer=m.producer(slot)
         def data(o):return json.dumps(o).encode()
         files={name:b"exact fixture bytes",name+".sig":b"synthetic signature bytes","config.json":b'{"config":"fixture only"}',"candidate.key.pub":b"fixture public key"}
-        context={"schemaVersion":1,"sourceSha":m.SOURCE,"sourceTree":m.TREE,"baseSha":m.BASE,"headSha":m.HEAD,"prNumber":m.PR,"job":"packaged-"+slot,"runId":str(m.RUN),"attempt":str(m.ATTEMPT),"oldVersion":"0.15.111","oldSourceSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","oldReleaseTag":"fork-v0.15.111","candidateVersion":"0.15.112","channel":"unpublished-disposable-pr-candidate","releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
+        context={"schemaVersion":1,"sourceSha":producer["source"],"sourceTree":producer["tree"],"baseSha":producer["base"],"headSha":producer["head"],"prNumber":m.PR,"job":"packaged-"+slot,"runId":str(producer["run"]),"attempt":str(producer["attempt"]),"oldVersion":"0.15.111","oldSourceSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","oldReleaseTag":"fork-v0.15.111","candidateVersion":"0.15.112","channel":"unpublished-disposable-pr-candidate","releaseVerified":False,"stableUpdaterContinuity":False,"caseAdmitted":False}
         files["source.json"]=data({**context,"platform":slot,"configDigest":m.sha(files["config.json"])})
         pair={**context,"platform":slot,"oldAsset":{"name":name,"bytes":13,"sha256":"a"*64,"signatureSha256":"b"*64},"candidateAsset":{"name":name,"bytes":len(files[name]),"sha256":m.sha(files[name]),"signatureSha256":m.sha(files[name+".sig"])},"signing":{"oldStableSignatureVerified":True,"ephemeralCandidateSignatureVerified":True,"candidatePublicKeySha256":m.sha(files["candidate.key.pub"]),"candidateConfigSha256":m.sha(files["config.json"])}}
         files["pr-candidate-pair.json"]=data(pair)
@@ -17,7 +17,8 @@ class Reuse(unittest.TestCase):
         with zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as z:
             for n,b in files.items():z.writestr(n,b)
         raw=stream.getvalue()
-        info={"artifactId":123,"name":f"unpublished-pr-candidate-{slot}-{m.RUN}-attempt-{m.ATTEMPT}","sha256":m.sha(raw),"metadataSize":len(raw)}
+        producer=m.producer(slot)
+        info={"artifactId":123,"name":f"unpublished-pr-candidate-{slot}-{producer['run']}-attempt-{producer['attempt']}","sha256":m.sha(raw),"metadataSize":len(raw)}
         return raw,info
     def test_exact_closed_archive_and_pair(self):
         for slot in m.SLOTS:
@@ -47,6 +48,15 @@ class Reuse(unittest.TestCase):
         self.assertEqual(m.pin_for("linux",pins),info)
         with self.assertRaises(ValueError):m.pin_for("macos",pins)
         with self.assertRaises(ValueError):m.pin_for("linux",{**pins,"source":"f"*40})
+    def test_windows_producer_pin_cannot_cross_platform_or_old_run(self):
+        files,pair=self.fixture("windows");raw,info=self.archive("windows",files)
+        self.assertEqual(m.verify_files("windows",m.strict_zip("windows",raw,info)),pair)
+        pins=dict(schemaVersion=1,run=m.RUN,attempt=m.ATTEMPT,head=m.HEAD,source=m.SOURCE,tree=m.TREE,windowsProducer={k:v for k,v in m.producer("windows").items() if k!="base"},entries={"windows":info})
+        self.assertEqual(m.pin_for("windows",pins),info)
+        for k,v in (("run",m.RUN),("head",m.HEAD),("source",m.SOURCE),("tree",m.TREE)):
+            with self.assertRaises(ValueError):m.pin_for("windows",{**pins,"windowsProducer":{**pins["windowsProducer"],k:v}})
+        with self.assertRaises(ValueError):m.verify_files("windows",{**files,"pr-candidate-pair.json":json.dumps({**pair,"runId":str(m.RUN)}).encode()})
+        with self.assertRaises(ValueError):m.pin_for("linux",pins)
     def test_only_exact_nonbuild_roster_excluded(self):
         def rows(path,oid):return f"100644 blob {oid}\t{path}\0".encode()
         source=rows("src/App.tsx","a"*40);proof=rows("scripts/e2e-pr-package-candidate.test.mjs","b"*40)
@@ -73,6 +83,80 @@ class Reuse(unittest.TestCase):
             return "100644 blob "+"f"*40 if args[:3]==("ls-tree",base,"--") else text(*args)
         with patch.object(m,"text",side_effect=bad),patch.object(m,"git",side_effect=git):
             with self.assertRaises(ValueError):m.approved_base(base)
+    def test_prospective_358_refused_until_exact_merged_sha_and_pins(self):
+        later="e"*40
+        with self.assertRaises(ValueError):m.approved_base(later)
+        with patch.object(m,"NEXT358_MERGED_BASE",later),patch.object(m,"exact_evidence_delta") as verify:
+            self.assertEqual(m.approved_base(later),m.DELTA|set(m.NEXT_EVIDENCE_PINS)|set(m.NEXT358_EVIDENCE_PINS))
+            self.assertEqual(verify.call_count,2)
+            self.assertEqual(verify.call_args.args,(later,m.NEXT_MERGED_BASE,m.NEXT358_BASE_TREE,m.NEXT358_EVIDENCE_PINS))
+            pins,exceptions=m.current_evidence(later)
+            self.assertEqual(pins,{**m.NEXT_EVIDENCE_PINS,**m.NEXT358_EVIDENCE_PINS})
+            self.assertIn("scripts/e2e-historical-frozen-batch-proof-scope.test.py",exceptions)
+            self.assertNotIn("src/App.tsx",exceptions)
+        with self.assertRaises(ValueError):m.current_evidence(later)
+    def test_native_prior_archive_and_exact_marker_scope(self):
+        slot="linux"
+        e={"schemaVersion":1,"platform":slot,"layer":"native","githubRunId":str(m.NATIVE_RUN),"sourceSha":m.NATIVE_SOURCE,"sourceTree":m.NATIVE_TREE,"outcome":"subchecks-passed","sourceIdentity":{"sourceSha":m.NATIVE_SOURCE,"sourceTree":m.NATIVE_TREE,"productEquivalent":False,"releaseVerified":False},"checks":[{"id":id,"name":name,"result":"passed","details":{}} for id,name in m.NATIVE_MARKERS]}
+        def archive(report,extra=None):
+            data=json.dumps(report).encode();stream=io.BytesIO()
+            with zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as z:
+                z.writestr("native-case-evidence.json",data)
+                if extra:z.writestr(extra,b"bad")
+            raw=stream.getvalue()
+            pin={"metadataSize":len(raw),"sha256":m.sha(raw),"members":2 if extra else 1,"reportSha256":m.sha(data)}
+            return raw,pin
+        raw,pin=archive(e)
+        self.assertEqual(m.verify_native_archive(slot,raw,pin)["checks"],19)
+        for field,value in (("sourceSha","f"*40),("outcome","failed"),("platform","macos")):
+            raw,bad=archive({**e,field:value})
+            with self.assertRaises(ValueError):m.verify_native_archive(slot,raw,bad)
+        for k,v in (("productEquivalent",True),("releaseVerified",True)):
+            raw,bad=archive({**e,"sourceIdentity":{**e["sourceIdentity"],k:v}})
+            with self.assertRaises(ValueError):m.verify_native_archive(slot,raw,bad)
+        for changes in (e["checks"][:-1],e["checks"]+[e["checks"][0]],[{**e["checks"][0],"result":"failed"},*e["checks"][1:]]):
+            raw,bad=archive({**e,"checks":changes})
+            with self.assertRaises(ValueError):m.verify_native_archive(slot,raw,bad)
+        raw,bad=archive(e,"../outside")
+        with self.assertRaises(ValueError):m.verify_native_archive(slot,raw,bad)
+        with patch.object(m,"current",return_value={}),patch.object(m,"NATIVE_PINS",{"linux":{}}):
+            with self.assertRaisesRegex(ValueError,"all three"):m.verify_native_repin({})
+        wf="  native-linux:\n    runs-on: linux\n  other:\n"
+        self.assertNotEqual(m.sha(m.native_job_section(wf,"linux")),m.sha(m.native_job_section(wf.replace("runs-on: linux","runs-on: windows"),"linux")))
+    def test_native_mac_split_profile_and_instrumentation_fail_closed(self):
+        identity={"sourceSha":m.NATIVE_SOURCE,"sourceTree":m.NATIVE_TREE,"productEquivalent":False,"releaseVerified":False}
+        instrument={"sourceSha":m.NATIVE_SOURCE,"existingPackageIdentitiesUnchanged":True}
+        def phase(name):
+            return {"schemaVersion":1,"platform":"macos","layer":"native","phase":name,"githubRunId":str(m.NATIVE_RUN),"sourceSha":m.NATIVE_SOURCE,"sourceTree":m.NATIVE_TREE,"outcome":"subchecks-passed","sourceIdentity":identity,"runtimeMacDataStoreIdentityApplied":True,"instrumentation":instrument,"checks":[{"id":id,"name":title,"result":"passed","details":{}} for id,title in m.NATIVE_MAC_MARKERS[name]]}
+        def archive(reports):
+            stream=io.BytesIO();digests={}
+            with zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as z:
+                z.writestr("test-instrumentation.json",json.dumps(instrument))
+                for k,e in reports.items():
+                    raw=json.dumps(e).encode();digests[k]=m.sha(raw);z.writestr("native-"+k+"-case-evidence.json",raw)
+            raw=stream.getvalue()
+            return raw,{"metadataSize":len(raw),"sha256":m.sha(raw),"members":1+len(reports),"reportSha256":digests}
+        reports={k:phase(k) for k in ("fresh","seeded")}
+        raw,pin=archive(reports);self.assertEqual(m.verify_native_archive("macos",raw,pin)["checks"],19)
+        for k,v in (("phase","fresh"),("runtimeMacDataStoreIdentityApplied",False),("instrumentation",{**instrument,"existingPackageIdentitiesUnchanged":False})):
+            raw,bad=archive({**reports,"seeded":{**reports["seeded"],k:v}})
+            with self.assertRaises(ValueError):m.verify_native_archive("macos",raw,bad)
+        raw,bad=archive({"seeded":reports["seeded"]})
+        with self.assertRaises(ValueError):m.verify_native_archive("macos",raw,bad)
+    def test_corrected_359_requires_actual_squash_and_exact_renderer_proof(self):
+        later="e"*40
+        self.assertEqual(len(m.NEXT359_EVIDENCE_PINS),48)
+        with self.assertRaises(ValueError):m.approved_base(later)
+        with patch.object(m,"NEXT359_MERGED_BASE",later),patch.object(m,"NEXT359_RENDERER_PROOF_SHA",None),patch.object(m,"exact_evidence_delta"):
+            with self.assertRaisesRegex(ValueError,"renderer"):m.approved_base(later)
+        with patch.object(m,"NEXT359_MERGED_BASE",later),patch.object(m,"NEXT359_RENDERER_PROOF_SHA","a"*64),patch.object(m,"exact_evidence_delta") as verify:
+            self.assertEqual(m.approved_base(later),m.DELTA|set(m.NEXT_EVIDENCE_PINS)|set(m.NEXT358_EVIDENCE_PINS)|set(m.NEXT359_EVIDENCE_PINS))
+            self.assertEqual(verify.call_count,3)
+            self.assertEqual(verify.call_args.args,(later,m.NEXT358_MERGED_BASE,m.NEXT359_BASE_TREE,m.NEXT359_EVIDENCE_PINS))
+            pins,exceptions=m.current_evidence(later)
+            self.assertEqual(pins,{**m.NEXT_EVIDENCE_PINS,**m.NEXT358_EVIDENCE_PINS,**m.NEXT359_EVIDENCE_PINS,m.CATALOG_PATH:m.NEXT359_COMBINED_CATALOG_BLOB})
+            self.assertNotIn("src/App.tsx",exceptions)
+        with self.assertRaises(ValueError):m.current_evidence(later)
     def test_exact_api_producer_failure_refused(self):
         files,_=self.fixture();raw,info=self.archive("linux",files);name=info["name"]
         run=dict(id=m.RUN,run_attempt=m.ATTEMPT,head_sha=m.HEAD,head_branch=m.BRANCH,event="pull_request",path=m.WORKFLOW,repository={"id":m.api.REPO_ID},head_repository={"id":m.api.REPO_ID},status="completed")

@@ -89,7 +89,7 @@
         "actual-versioned-native-launch-clean-exit",
         "actual-removal-own-registration-if-present"
       ],
-      "admissionPolicy": "signed-portable-linux-and-prior-windows-v1",
+      "admissionPolicy": "signed-portable-linux-macos-and-prior-windows-v1",
       "verifiedResults": [
         {
           "id": "delivery-install-launch-remove",
@@ -120,6 +120,21 @@
           "testedTree": "3407a32c214802de4619c8fa01d12e28ce7920e1",
           "proofFile": "test/e2e/catalog/historical-signed-portable-delivery-proof.json",
           "proofSha256": "aa370b6b2daab3d6e91d64abebc128a7c79705aede0bb5744137044ee541cca8"
+        },
+        {
+          "id": "delivery-install-launch-remove",
+          "platform": "macos",
+          "conclusion": "passed",
+          "scope": "signed-production-critical-delivery",
+          "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+          "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+          "policy": "signed-portable-macos-delivery-historical-v1",
+          "runId": 52200572637,
+          "runAttempt": 1,
+          "testedSourceSha": "d9b952e8270c7127e8c041afe6182f97db378545",
+          "testedTree": "d606f5d0fe5790021a6dc774e0a34939886505d0",
+          "proofFile": "test/e2e/catalog/historical-signed-macos-delivery-proof.json",
+          "proofSha256": "92ad3eecccb376901f7769540a3f5e565115b3e68ddc379dfe0cb85e86735602"
         }
       ]
     },

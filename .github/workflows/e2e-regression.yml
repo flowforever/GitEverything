@@ -98,7 +98,7 @@ jobs:
       contents: read
       actions: read
     outputs:
-      skip_native_build: ${{ steps.scope.outputs.skip_native_build }}
+      skip_native_build: ${{ (steps.scope.outputs.skip_native_build == 'true' || steps.semantic_scope.outputs.skip_native_build == 'true' || steps.native_repin.outputs.skip_native_build == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -108,11 +108,19 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -B scripts/e2e-historical-proof-scope.py classify
+      - name: Verify exact reviewed test-only batch before skipping native recompilation
+        id: semantic_scope
+        if: steps.scope.outputs.skip_native_build != 'true'
+        env:
+          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 -B scripts/e2e-semantic-batch-scope.test.py
+          python3 -B scripts/e2e-historical-proof-scope.py classify-semantic
       - name: Prepare exact immutable historical source objects
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py prepare
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
       - name: Independently verify staged historical admissions before any native-build exemption
         if: steps.scope.outputs.skip_native_build == 'true'
         env:
@@ -124,7 +132,22 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-git-diff-proof-scope.py audit-candidates
+        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
+      - name: Authenticate exact already-exercised #355 native regression, no fresh native credit
+        id: native_repin
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/e2e-pr-package-candidate-reuse.test.py
+          python3 -B scripts/e2e-pr-package-candidate-reuse.py native-repin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.native_repin.outputs.skip_native_build == 'true'
+        with:
+          name: e2e-pr-native-repin-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-pr-native-repin.json
+          if-no-files-found: error
+          retention-days: 14
   contract:
     runs-on: ubuntu-26.04
     timeout-minutes: 60
@@ -413,6 +436,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-2025
     timeout-minutes: 80
     steps:
@@ -445,6 +471,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Candidate source guard failed' }
           python -B scripts/e2e-packaged-pair.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Candidate pair guard failed' }
+          python -B scripts/e2e-pr-package-candidate-reuse.test.py
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate reuse guard failed' }
       - name: Classify exact source without relabeling the frozen release
         id: package-source
         shell: bash
@@ -458,14 +486,14 @@ jobs:
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (windows)
-        if: steps.package-source.outputs.mode == 'candidate'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
         id: candidate-build
         shell: bash
         run: bash scripts/e2e-pr-package-candidate.sh windows
@@ -476,6 +504,20 @@ jobs:
           path: ${{ steps.candidate-build.outputs.sealed_directory }}
           if-no-files-found: error
           retention-days: 7
+      - name: Authenticate exact prior sealed candidate (windows)
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          python -B scripts/e2e-pr-package-candidate-reuse.py windows
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate source reuse failed' }
+      - name: Reverify prior candidate signatures and stage current consumer
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse == 'true'
+        shell: pwsh
+        run: |
+          node scripts/e2e-pr-package-candidate.mjs reuse windows "$env:RUNNER_TEMP/ge-pr-candidate-reuse"
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate signature reuse failed' }
       - name: Actual NSIS install, in-place upgrade, launch and uninstall
         env:
           GE_PACKAGED_ROUTE: ${{ steps.package-source.outputs.mode }}

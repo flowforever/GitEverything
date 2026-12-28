@@ -24,6 +24,13 @@ export const SIGNED_CELL_PROOFS={
  "core-worktree-repo":{file:"test/e2e/catalog/historical-signed-worktree-proof.json",sha256:"4fed984084efe5a382a2c723ec68275e4def2265d6d71e8c92930db543a66bdc",policy:"signed-worktree-linux-historical-v1",run:52162751001,source:"bc1bf4936f4a839020cc98cd8823a6d8a0d6452a",tree:"8c3d2a7ac142d8974cccb9c7d380ea7d7b35e7d2",platform:"linux"},
  "core-git-local-sync":{file:"test/e2e/catalog/historical-signed-git-sync-proof.json",sha256:"62592e7dba7ba50d4adf5d3c1d640b1454c0bc5240da4bd581344a22142731f2",policy:"signed-git-local-sync-linux-historical-v1",run:52169766527,source:"5943c875c79b5cbb148dac0e44f90427ba1b88d5",tree:"a754f103f375cd5bf7d993da2b35cd2f08b3f4ff",platform:"linux"},
 };
+export const SIGNED_MAC_DELIVERY={file:"test/e2e/catalog/historical-signed-macos-delivery-proof.json",sha256:"92ad3eecccb376901f7769540a3f5e565115b3e68ddc379dfe0cb85e86735602",policy:"signed-portable-macos-delivery-historical-v1",run:52200572637,source:"d9b952e8270c7127e8c041afe6182f97db378545",tree:"d606f5d0fe5790021a6dc774e0a34939886505d0",platform:"macos"};
+export function signedMacProof(root=ROOT){
+ const p=SIGNED_MAC_DELIVERY,bytes=readFileSync(path.join(root,p.file));assert.equal(createHash("sha256").update(bytes).digest("hex"),p.sha256);
+ const a=JSON.parse(bytes);assert.equal(a.policy,p.policy);assert.equal(a.run,p.run);assert.equal(a.attempt,1);assert.equal(a.source,p.source);assert.equal(a.tree,p.tree);assert.equal(a.caseAdmitted,false);
+ assert.equal(a.signedCoreDenominator,27);assert.equal(a.functionalCoverageSeparate,true);assert.equal(a.eligible.length,1);assert.equal(a.eligible[0].coreId,"delivery-install-launch-remove");assert.equal(a.eligible[0].platform,"macos");
+ return a;
+}
 export function signedProof(id,root=ROOT){
  const p=SIGNED_CELL_PROOFS[id];assert.ok(p,"unreviewed signed core cell");
  const bytes=readFileSync(path.join(root,p.file));
@@ -81,7 +88,9 @@ export function expectedRecord(kind,id,platform,root=ROOT){
  if(kind==="native"&&v3Cell(id,platform))return v3Expected(id,platform,root);
  if(kind==="native"&&isSupplementalCell(id,platform))return supplementalExpected(id,platform,root);
  if(kind==="native"&&NATIVE_AI_RECORDS[id]){assert.equal(platform,"linux");nativeAiProof(id,root);return structuredClone(NATIVE_AI_RECORDS[id]);}
- const extra=kind==="signed"&&SIGNED_CELL_PROOFS[id]?.platform===platform?SIGNED_CELL_PROOFS[id]:undefined;
+ const mac=kind==="signed"&&id==="delivery-install-launch-remove"&&platform==="macos";
+ if(mac)signedMacProof(root);
+ const extra=mac?SIGNED_MAC_DELIVERY:kind==="signed"&&SIGNED_CELL_PROOFS[id]?.platform===platform?SIGNED_CELL_PROOFS[id]:undefined;
  const p=extra||PROOFS[kind==="native"&&platform!=="linux"?"desktop":kind];assert.ok(p);
  if(kind==="native")assert.ok(platform==="linux"?NATIVE_IDS.includes(id):DESKTOP_CELLS.some(x=>x[0]===id&&x[1]===platform),"unreviewed historical native cell");
  else assert.ok(extra?extra.platform===platform:SIGNED_CORE_PLATFORMS[id]?.includes(platform),"unreviewed historical signed cell");
@@ -103,6 +112,11 @@ export function signedAdmissionPolicy(id,records,root=ROOT){
  const policies=new Set(records.map(r=>expectedRecord("signed",id,r.platform,root).policy));
  if(policies.size===1)return [...policies][0];
  assert.equal(id,"delivery-install-launch-remove");
+ if(records.length===3){
+  assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["windows","linux","macos"]));
+  assert.deepEqual(policies,new Set(["signed-prior-delivery-v1","signed-portable-linux-delivery-historical-v1","signed-portable-macos-delivery-historical-v1"]));
+  return "signed-portable-linux-macos-and-prior-windows-v1";
+ }
  assert.deepEqual(new Set(records.map(r=>r.platform)),new Set(["windows","linux"]));
  assert.equal(records.length,2);
  assert.deepEqual(policies,new Set(["signed-prior-delivery-v1","signed-portable-linux-delivery-historical-v1"]));
@@ -112,7 +126,7 @@ export function verifyHistoricalSigned(id,records,root=ROOT){
  assert.ok(Array.isArray(records));if(!records.length)return [];
  const seen=new Set();
  for(const r of records){
-  if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
+  if(id==="delivery-install-launch-remove"&&r.platform==="macos")signedMacProof(root);else if(SIGNED_CELL_PROOFS[id]?.platform===r.platform)signedProof(id,root);else proof("signed",root);
   assert.deepEqual(r,expectedRecord("signed",id,r.platform,root));assert.ok(!seen.has(r.platform),"duplicate historical signed result");seen.add(r.platform);
  }
  return [...seen];

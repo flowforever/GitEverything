@@ -68,8 +68,11 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
     if "reuse" in d:
         r=d["reuse"];require(r["schemaVersion"]==1 and r["policy"]=="app008-one-time-reviewed-test-only-package-reuse")
         require(all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")))
-        require(r["producerRunId"]==52197058340 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e67ab2349170c10a9049424233d9ece4e37f7f87" and r["producerSourceSha"]=="ba9895a524c25c852cc09047cfa30893b2bad903" and r["producerSourceTree"]=="26db3b2a10e62a2629b239527f8abec7d1bab5ae")
-        require(platform in ("linux","macos") and r["producerJobId"]=={"linux":161409889925,"macos":161409890354}[platform])
+        if platform=="windows":
+            require(r["producerRunId"]==52208398567 and r["producerAttempt"]==1 and r["producerHeadSha"]=="1dc32350738ca6a5efb70c37d0d753667d3050ff" and r["producerSourceSha"]=="3e385ccdef7094418c2518fb5097ca748fd3c6c9" and r["producerSourceTree"]=="21e6b8cb8d83c807bab1b715fe9adca2b543dfeb" and r["producerJobId"]==161446206906)
+        else:
+            require(r["producerRunId"]==52197058340 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e67ab2349170c10a9049424233d9ece4e37f7f87" and r["producerSourceSha"]=="ba9895a524c25c852cc09047cfa30893b2bad903" and r["producerSourceTree"]=="26db3b2a10e62a2629b239527f8abec7d1bab5ae")
+            require(platform in ("linux","macos") and r["producerJobId"]=={"linux":161409889925,"macos":161409890354}[platform])
         require(r["producerSourceSha"]!=d["sourceSha"] and r["priorCandidateAsset"]==d["candidateAsset"])
         require(re.fullmatch(r"[0-9a-f]{64}",r["priorPairSha256"]))
         now=r["currentSource"]

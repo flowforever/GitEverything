@@ -153,6 +153,62 @@ describe("View stashes: the stash list", () => {
     ).toBeTruthy();
   });
 
+  it("cancels a Pop and refuses a captured stash index after a backend reorder", async () => {
+    const { user, client } = mount("stashes");
+    await waitFor(() => expect(stashRow(SHA_B)).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: "Pop stash@{0}" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(gitStashApply).not.toHaveBeenCalled();
+    expect(stashRow(SHA_A)).toBeTruthy();
+    expect(stashRow(SHA_B)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Pop stash@{0}" }));
+    const shuffled = [
+      { ...stashes[1], index: 0 },
+      { ...stashes[0], index: 1 },
+    ];
+    vi.mocked(gitStashList).mockResolvedValue(shuffled);
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["repo", REPO, "stashes"] });
+    });
+    expect(client.getQueryData(["repo", REPO, "stashes"])).toEqual(shuffled);
+    await user.click(await screen.findByRole("button", { name: "Pop stash" }));
+    expect(gitStashApply).not.toHaveBeenCalled();
+    expect(stashRow(SHA_A)).toBeTruthy();
+    expect(stashRow(SHA_B)).toBeTruthy();
+  });
+
+  it("keeps both exact stash rows after a failed Pop and retries only the selected index", async () => {
+    vi.mocked(gitStashApply).mockRejectedValueOnce(
+      new Error("synthetic conflict: no drop"),
+    );
+    const { user } = mount("stashes");
+    await waitFor(() => expect(stashRow(SHA_B)).toBeTruthy());
+    await user.click(stashRow(SHA_B));
+    await user.click(screen.getByRole("button", { name: "Pop stash@{1}" }));
+    await user.click(await screen.findByRole("button", { name: "Pop stash" }));
+    await waitFor(() =>
+      expect(gitStashApply).toHaveBeenCalledWith(REPO, 1, true),
+    );
+    await waitFor(() =>
+      expect(held(screen.getByRole("button", { name: "Pop stash@{1}" }))).toBe(
+        false,
+      ),
+    );
+    expect(stashRow(SHA_A)).toBeTruthy();
+    expect(stashRow(SHA_B).getAttribute("aria-current")).toBe("true");
+    expect(gitDropStashBySha).not.toHaveBeenCalled();
+    expect(gitStashApply).toHaveBeenCalledTimes(1);
+    vi.mocked(gitStashApply).mockImplementationOnce(async () => {
+      vi.mocked(gitStashList).mockResolvedValue([stashes[0]]);
+    });
+    await user.click(screen.getByRole("button", { name: "Pop stash@{1}" }));
+    await user.click(await screen.findByRole("button", { name: "Pop stash" }));
+    await waitFor(() => expect(stashRow(SHA_B)).toBeNull());
+    expect(stashRow(SHA_A)).toBeTruthy();
+    expect(gitStashApply).toHaveBeenNthCalledWith(2, REPO, 1, true);
+    expect(gitDropStashBySha).not.toHaveBeenCalled();
+  });
+
   it("holds Drop, Apply and Pop with the apply's reason while it runs", async () => {
     const write = deferred<void>();
     vi.mocked(gitStashApply).mockReturnValueOnce(write.promise);

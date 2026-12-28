@@ -71,6 +71,38 @@ and SHA checked, and both old and candidate version signatures are verified
 again. The same existing actual isolated consumer reruns on the current source;
 reports retain both original producer and current independent runtime identity,
 never relabel prior checks or re-upload the old binary as a new build. Windows
-has no prior candidate (the source guard failed before build), so it builds
-once. Other PRs use the normal fresh candidate route. An unavailable or bad
-selected artifact fails closed.
+previously had no prior candidate (the source guard failed before build).
+Its one actual successful initial build and native consumer are now separately
+pinned to run 52208398567, never the older Linux/macOS producer. The next exact
+reviewed evidence-only base may re-use all three sealed artifacts after
+independent producer, immutable source, upload log, archive and detached
+signature checks. No old consumer evidence is relabeled; all three actual
+old/candidate/rollback consumers rerun. Other PRs use the normal fresh
+candidate route. An unavailable or bad selected artifact fails closed.
+
+For the exact same #355 product source and reviewed evidence-only base re-pin,
+the prior successful three-platform actual native regression run 52208398567
+is also independently authenticated before redundant native compilation can
+be omitted. Every original job, native recipe section, artifact ID/size/SHA,
+upload log, source identity and exact 19 named native partial checks per
+platform must match, including the split macOS fresh/seeded instrumented
+reports. No executable was retained by those original native jobs, so this
+is explicit prior regression evidence, not a new WebDriver run or fresh
+native/canonical credit. New Contract/Renderer and all three actual isolated
+package consumers continue. A missing/failed guard does not suppress normal
+native jobs, and other PRs/scheduled/manual runs keep the canonical gate.
+
+The reviewed final #359 semantic test-only delta is restricted to its exact
+48 Git paths and post-blob pins against its independently approved immutable
+squash parent. Local diagnostics of actual #355 production Vite renderer on
+#358, with and without the final branch-scoped correction, used identical
+locked dependencies and stable environment in the same worktree location:
+all 94 output file paths and bytes matched (manifest SHA256
+`7f3db68c0bee1361d111b6c72c97ddc0eef73816fc7b7b47cc7eeeba21531ea5`,
+raw proof archive SHA256
+`defe225a673514ab396d6cb9ffeafea5b79a7b49e8f19a32549cf86b920da9f7`).
+This is an exact bounded renderer comparison, not a native/package or
+cross-platform reproducibility claim. The immutable full tree fingerprint
+outside the literal reviewed test roster, all exact original producer and
+signature prerequisites, prior actual native regression proof, and all new
+package consumers remain required. No arbitrary test path is exempted.

@@ -209,8 +209,9 @@ async function reuse(slot,dir) {
   for(const file of readdirSync(stage))hash(path.join(stage,file));
   const proof=json(receipt),prior=json(originalPair),pins=json(REUSE_PINS);
   assert.equal(proof.schemaVersion,1);assert.equal(proof.policy,"app008-one-time-reviewed-test-only-package-reuse");
-  assert.equal(proof.producerRunId,pins.run);assert.equal(proof.producerAttempt,pins.attempt);
-  assert.equal(proof.producerHeadSha,pins.head);assert.equal(proof.producerSourceSha,pins.source);assert.equal(proof.producerSourceTree,pins.tree);
+  const producer=slot==="windows"?pins.windowsProducer:pins;
+  assert.equal(proof.producerRunId,producer.run);assert.equal(proof.producerAttempt,producer.attempt);
+  assert.equal(proof.producerHeadSha,producer.head);assert.equal(proof.producerSourceSha,producer.source);assert.equal(proof.producerSourceTree,producer.tree);
   assert.deepEqual(proof.artifact,pins.entries[slot]);assert.equal(proof.priorPairSha256,hash(originalPair).sha256);
   assert.equal(proof.caseResultsReused,false);assert.equal(proof.releaseVerified,false);assert.equal(proof.stableUpdaterContinuity,false);assert.equal(proof.caseAdmitted,false);
   const now=proof.currentSource;

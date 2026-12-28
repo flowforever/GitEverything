@@ -1,0 +1,43 @@
+{
+  "attempt": 1,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "axReady": true,
+      "coreId": "delivery-install-launch-remove",
+      "gitUnchanged": true,
+      "markers": [
+        "actual signed 0.15.111 DMG mounts read-only, private copied bundle verifies and launches exact native window",
+        "actual signed macOS app exits normally after one targeted native Cmd+Q and exact process wait status zero",
+        "actual private copied DMG bundle and synthetic profile removed after native exit; source payload unchanged"
+      ],
+      "nativeWindowRetired": true,
+      "normalWaitStatus": 0,
+      "originalSignedPayloadUnchanged": true,
+      "platform": "macos",
+      "privateBundleRemoved": true,
+      "privateFixtureRootRemoved": true,
+      "privateProfileRemoved": true
+    }
+  ],
+  "functionalCoverageSeparate": true,
+  "policy": "signed-portable-macos-delivery-historical-v1",
+  "producerArtifact": {
+    "artifactId": 17972436745,
+    "jobId": 161099105469,
+    "run": 52100149088,
+    "sha256": "336daf16c14e0f3cec5f277c7e7d7baa29e8d472e6bc1b420918e542ded2ac97",
+    "size": 109381455
+  },
+  "rawArtifact": {
+    "artifactId": 18012111991,
+    "jobId": 161421320010,
+    "sha256": "abeefe8bd75ef11272f255fdb83664529c6448dd8b654a92790683c0c65be8c8",
+    "size": 124270
+  },
+  "run": 52200572637,
+  "scope": "exact signed macOS private DMG delivery candidate; no Gatekeeper, notarization, updater or physical claim",
+  "signedCoreDenominator": 27,
+  "source": "d9b952e8270c7127e8c041afe6182f97db378545",
+  "tree": "d606f5d0fe5790021a6dc774e0a34939886505d0"
+}

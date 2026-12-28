@@ -88,9 +88,7 @@ function assertPackageGates(raw) {
   assert.match(part,/node scripts\/e2e-source-identity\.mjs/);assert.match(part,new RegExp(`e2e-packaged-download\\.mjs ${platform}`));
   assert.equal(part.match(new RegExp(`e2e-pr-package-candidate\\.sh ${platform}`,"g")).length,1);
   assert.doesNotMatch(part,/secrets\.|continue-on-error/);
-  if(platform==="windows"){
-   assert.doesNotMatch(part,/candidate-reuse\.py|package-candidate\.mjs reuse/);
-  }else{
+  {
    assert.match(part,/actions: read/);
    assert.match(part,new RegExp(`e2e-pr-package-candidate-reuse\\.py ${platform}`));
    assert.match(part,new RegExp(`e2e-pr-package-candidate\\.mjs reuse ${platform}`));

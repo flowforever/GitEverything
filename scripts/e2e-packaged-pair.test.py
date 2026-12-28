@@ -55,6 +55,15 @@ class PairTest(unittest.TestCase):
             with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
         bad=copy.deepcopy(d);bad["reuse"]["currentSource"]["inputFingerprint"]="c"*64;self.write(bad)
         with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+    def test_windows_reuse_is_bound_to_its_separate_exact_producer(self):
+        d,e=self.fixture("windows")
+        now={k:d[k] for k in ("sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt")}
+        now.update(inputFingerprint="a"*64,priorInputFingerprint="a"*64)
+        reuse=dict(schemaVersion=1,policy="app008-one-time-reviewed-test-only-package-reuse",producerRunId=52208398567,producerAttempt=1,producerJobId=161446206906,producerHeadSha="1dc32350738ca6a5efb70c37d0d753667d3050ff",producerSourceSha="3e385ccdef7094418c2518fb5097ca748fd3c6c9",producerSourceTree="21e6b8cb8d83c807bab1b715fe9adca2b543dfeb",priorCandidateAsset=d["candidateAsset"],priorPairSha256="b"*64,currentSource=now,caseResultsReused=False,releaseVerified=False,stableUpdaterContinuity=False,caseAdmitted=False)
+        d["reuse"]=reuse;self.write(d);self.assertEqual(pair.read_pair(self.root,"windows",e)["pair"]["reuse"]["producerRunId"],52208398567)
+        for k,v in dict(producerRunId=52197058340,producerJobId=161409889925,producerHeadSha="e67ab2349170c10a9049424233d9ece4e37f7f87",caseResultsReused=True).items():
+            bad=copy.deepcopy(d);bad["reuse"][k]=v;self.write(bad)
+            with self.assertRaises(ValueError):pair.read_pair(self.root,"windows",e)
     def test_candidate_other_platform_rosters(self):
         # Validate each exact OS name in independent fixture.
         for platform in ("macos","windows"):
