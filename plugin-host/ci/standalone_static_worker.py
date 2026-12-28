@@ -339,9 +339,18 @@ APT_GET="/usr/bin/apt-get"
 APT_CACHE="/usr/bin/apt-cache"
 PACKAGE_NAME=re.compile(r"[a-z0-9][a-z0-9+.-]*")
 VERSION=re.compile(r"[0-9][A-Za-z0-9.+:~_-]*")
-# Only the native compiler/linker packages and their narrowly related package
-# cohort may be upgraded on the disposable hosted runner. No general OS refresh.
-TOOLCHAIN_PACKAGE=re.compile(r"(?:gcc(?:-[0-9]+)?(?:-x86-64-linux-gnu|-base)?|cpp(?:-[0-9]+)?(?:-x86-64-linux-gnu)?|libgcc-[0-9]+-dev|binutils(?:-common|-x86-64-linux-gnu)?|libbinutils|libctf[0-9]+|libctf-nobfd[0-9]+|libsframe[0-9]+|libgprofng[0-9]+)")
+# Exact actual #254 hosted APT simulation: 21 existing amd64 packages, all
+# from two version-locked Ubuntu compiler/binutils source package families.
+# No name regex, general system upgrade, alternate version or additional
+# package is permitted. Ubuntu package dependencies independently confirm
+# the version lock: https://packages.ubuntu.com/noble-updates/gfortran-13-x86-64-linux-gnu
+# https://packages.ubuntu.com/noble-updates/g++-13-x86-64-linux-gnu
+# https://packages.ubuntu.com/noble-updates/binutils-x86-64-linux-gnu
+BINUTILS_COHORT=("libgprofng0","libctf0","libctf-nobfd0","binutils-x86-64-linux-gnu","libbinutils","binutils","binutils-common","libsframe1")
+GCC_COHORT=("gfortran-13-x86-64-linux-gnu","gfortran-13","libgfortran-13-dev","g++-13-x86-64-linux-gnu","g++-13",
+            "gcc-13-x86-64-linux-gnu","gcc-13","cpp-13","cpp-13-x86-64-linux-gnu","libobjc-13-dev","libstdc++-13-dev","libgcc-13-dev","gcc-13-base")
+OBSERVED_UPGRADE_PLAN={**{p:("2.42-4ubuntu2.11","2.42-4ubuntu2.12","amd64") for p in BINUTILS_COHORT},
+                       **{p:("13.3.0-6ubuntu2~24.04.1","13.3.0-6ubuntu2~24.04.2","amd64") for p in GCC_COHORT}}
 def control_records(doc):
     records=[]
     for paragraph in re.split(r"\n[ \t]*\n",doc.strip()):
@@ -425,7 +434,7 @@ def log_plan_operations(text):
     for line in lines:print("APT simulated operation "+json.dumps(line,ensure_ascii=True),flush=True)
     return lines
 
-def exact_upgrade_plan(text):
+def parse_upgrade_plan(text,expected_plan):
     # https://github.com/Debian/apt/blob/2.7.14/apt-pkg/algorithms.cc
     # https://github.com/Debian/apt/blob/2.7.14/apt-pkg/pkgcache.cc
     # Describe prints the current installed version (Inst only), then the
@@ -443,9 +452,10 @@ def exact_upgrade_plan(text):
         m=pattern.fullmatch(line)
         require(m is not None,"malformed or non-amd64/non-Ubuntu APT simulation operation: "+json.dumps(line))
         op,package,previous,next_version,releases,suffix=m.groups()
-        require(TOOLCHAIN_PACKAGE.fullmatch(package),"unexpected expanded toolchain operation "+package)
+        require(package in expected_plan,"unexpected expanded toolchain operation "+package)
         if op=="Inst":
             require(previous is not None and previous!=next_version and package not in planned,"not a unique existing package upgrade "+package)
+            require((previous,next_version,"amd64")==expected_plan[package],"unreviewed compiler version transition "+package)
             planned[package]=(previous,next_version,"amd64")
         else:
             require(previous is None and package in planned and package not in configured and planned[package][1]==next_version,
@@ -467,10 +477,13 @@ def exact_upgrade_plan(text):
                 names=marker.strip().split(" ")
             last_suffix_names.extend(n.removesuffix(":amd64") for n in names)
             markers.extend(last_suffix_names)
-    require(planned and set(configured)==set(planned),"empty or incomplete compiler refresh configure plan")
+    require(planned==expected_plan and set(configured)==set(planned),"missing, extra, or incomplete exact compiler refresh configure plan")
     require(all(n in planned for n in markers),"APT temporary dependency names exceed exact compiler plan")
     require(not last_suffix_names,"unresolved dependency marker at final compiler configure")
     return planned
+
+def exact_upgrade_plan(text):
+    return parse_upgrade_plan(text,OBSERVED_UPGRADE_PLAN)
 
 def simulate_upgrade_plan(argv,env):
     proc=subprocess.run(argv,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=False,timeout=300)
@@ -507,24 +520,49 @@ def validate_refresh_rosters(before,after,plan):
     require(actual==expected,"compiler refresh changed packages outside exact reviewed plan")
     return sorted((p,a,old,new) for (p,a),(old,new) in actual.items())
 
-def refresh_missing_toolchain(tuples,env,commands,opts):
+def download_verified_archives(tuples,indexes,dl,env,commands,opts):
+    require(set(tuples)==set(indexes) and len(set(tuples))==len(tuples),"wrong exact archive request roster")
+    dl.mkdir()
+    argv=[APT_GET,*opts,"download",*[package_pin(t) for t in tuples]]
+    commands.append({"argv":argv,"env":dict(sorted(env.items())),"cwd":str(dl)})
+    subprocess.run(argv,cwd=dl,env=env,check=True,timeout=300,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+    result={}
+    for archive in dl.glob("*.deb"):
+        require(archive.is_file() and not archive.is_symlink(),"foreign downloaded archive")
+        control=output(["/usr/bin/dpkg-deb","-f",archive,"Package","Version","Architecture"],env)
+        records=control_records(control)
+        require(len(records)==1,"wrong downloaded Debian package identity")
+        t=tuple(records[0].get(k) for k in ("Package","Version","Architecture"))
+        require(t in indexes and t not in result,"foreign or duplicate downloaded Debian package "+str(t))
+        want=indexes[t]["sha256"]
+        require(digest(archive)==want,"downloaded Debian package digest differs "+package_pin(t))
+        result[t]={"archive":archive,"debSha256":want,"debBytes":archive.stat().st_size,"signedIndex":indexes[t]}
+        print("APT verified downloaded control + SHA256 "+package_pin(t)+" "+want,flush=True)
+    require(set(result)==set(tuples),"downloaded exact archive roster differs")
+    return result
+
+def refresh_missing_toolchain(tuples,env,commands,opts,work=None,verified=None):
     stale={}
     for t in tuples:
         if signed_record(t,env,opts,allow_missing=True) is None:
-            require(TOOLCHAIN_PACKAGE.fullmatch(t[0]),"missing signed index for non-refreshable package "+package_pin(t))
-            candidate=candidate_tuple(t,env,opts);signed_record(candidate,env,opts)
+            require(t[0] in OBSERVED_UPGRADE_PLAN and (t[1],t[2])==(OBSERVED_UPGRADE_PLAN[t[0]][0],OBSERVED_UPGRADE_PLAN[t[0]][2]),"missing signed index for non-refreshable package "+package_pin(t))
+            candidate=candidate_tuple(t,env,opts)
+            require(candidate==(t[0],OBSERVED_UPGRADE_PLAN[t[0]][1],t[2]),"unreviewed exact compiler candidate "+package_pin(candidate))
+            signed_record(candidate,env,opts)
             stale[t[0]]=candidate
     if not stale:return []
     base=[APT_GET,*opts,"--no-install-recommends","--only-upgrade"]
     requested=[package_pin(t) for t in sorted(stale.values())]
     plan=simulate_upgrade_plan([*base,"--simulate","install",*requested],env)
     require(all(name in plan and plan[name][1:]==(t[1],t[2]) for name,t in stale.items()),"requested candidate absent from exact refresh plan")
-    candidates=[]
+    candidates=[];indexes={}
     for name,(old,new,arch) in sorted(plan.items()):
         require(installed_tuple(name+":"+arch,env)==(name,old,arch),"planned prior compiler tuple differs")
-        t=(name,new,arch);signed_record(t,env,opts);candidates.append(t)
+        t=(name,new,arch);indexes[t]=signed_record(t,env,opts);candidates.append(t)
     pins=[package_pin(t) for t in candidates]
     require(simulate_upgrade_plan([*base,"--simulate","install",*pins],env)==plan,"expanded pinned compiler refresh plan changed")
+    require(work is not None and verified is not None,"exact cohort archive preverification unavailable")
+    verified.update(download_verified_archives(candidates,indexes,work/"exact-compiler-cohort-debs",env,commands,opts))
     before_roster=exact_installed_roster(env)
     argv=["/usr/bin/sudo","-n",*base,"-y","install",*pins]
     commands.append({"argv":argv,"env":dict(sorted(env.items()))})
@@ -534,7 +572,8 @@ def refresh_missing_toolchain(tuples,env,commands,opts):
     for t in candidates:
         require(installed_tuple(t[0]+":"+t[2],env)==t,"refreshed actual compiler tuple differs")
         signed_record(t,env,opts)
-    return [{"previousVersion":plan[t[0]][0],"package":t[0],"version":t[1],"architecture":t[2]} for t in candidates]
+    return [{"previousVersion":plan[t[0]][0],"package":t[0],"version":t[1],"architecture":t[2],
+             "debSha256":verified[t]["debSha256"],"debBytes":verified[t]["debBytes"],"signedIndex":verified[t]["signedIndex"]} for t in candidates]
 
 def groups_for_tools(tools,env):
     # Prove each execution-relevant installed file against the exact owning
@@ -555,7 +594,8 @@ def groups_for_tools(tools,env):
 def toolchain_provenance(work, env, commands):
     opts,index_targets=private_apt_index(work,env,commands)
     before=groups_for_tools(toolchain_tools(env),env)
-    refresh=refresh_missing_toolchain(before,env,commands,opts)
+    verified={}
+    refresh=refresh_missing_toolchain(before,env,commands,opts,work,verified)
     tools=toolchain_tools(env)
     groups=groups_for_tools(tools,env)
     require({(t[0],t[2]) for t in before}=={(t[0],t[2]) for t in groups},"compiler owning package set changed")
@@ -563,19 +603,16 @@ def toolchain_provenance(work, env, commands):
     for i,(t,items) in enumerate(sorted(groups.items())):
         package,version,arch=t
         pin=package_pin(t)
-        index=signed_record(t,env,opts)
-        expected=index["sha256"]
-        dl=work/("deb-"+str(i));dl.mkdir()
-        argv=[APT_GET,*opts,"download",pin]
-        commands.append({"argv":argv,"env":dict(sorted(env.items())),"cwd":str(dl)})
-        subprocess.run(argv,cwd=dl,env=env,check=True,timeout=300,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-        archives=list(dl.glob("*.deb"))
-        require(len(archives)==1 and digest(archives[0])==expected,"downloaded Debian package digest differs "+pin)
-        control=output(["/usr/bin/dpkg-deb","-f",archives[0],"Package","Version","Architecture"],env)
-        records=control_records(control)
-        require(len(records)==1 and (records[0].get("Package"),records[0].get("Version"),records[0].get("Architecture"))==t,"downloaded Debian package identity differs "+pin)
+        if t not in verified:
+            index=signed_record(t,env,opts)
+            verified.update(download_verified_archives([t],{t:index},work/("deb-"+str(i)),env,commands,opts))
+        entry=verified[t]
+        archive=entry["archive"]
+        expected=entry["debSha256"];index=entry["signedIndex"]
+        require(digest(archive)==expected,"preverified Debian package changed "+pin)
+        dl=work/("extract-"+str(i));dl.mkdir()
         extract=dl/"extract";extract.mkdir()
-        subprocess.run(["/usr/bin/dpkg-deb","-x",str(archives[0]),str(extract)],env=env,check=True,timeout=300)
+        subprocess.run(["/usr/bin/dpkg-deb","-x",str(archive),str(extract)],env=env,check=True,timeout=300)
         for item in items:
             rel=item["resolved"].lstrip("/")
             staged=extract/rel
@@ -589,7 +626,7 @@ def toolchain_provenance(work, env, commands):
                     if str(rel).startswith(("usr/include/","usr/lib/","usr/bin/","lib/")):
                         installed=Path("/")/rel
                         require(installed.is_file() and digest(installed)==digest(p),"installed musl development payload differs")
-        packages.append({"name":package,"version":version,"architecture":arch,"debSha256":expected,"debBytes":archives[0].stat().st_size,"signedIndex":index})
+        packages.append({"name":package,"version":version,"architecture":arch,"debSha256":expected,"debBytes":entry["debBytes"],"signedIndex":index})
         shutil.rmtree(dl)
     return {"files":tools,"packages":packages,"compilerRefresh":refresh,"signedAPTIndexTargets":index_targets,"gccVersion":output([GNU_GCC,"--version"],env),
             "ldVersion":output(["/usr/bin/x86_64-linux-gnu-ld","--version"],env),

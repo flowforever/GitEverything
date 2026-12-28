@@ -15,6 +15,9 @@ import standalone_static_worker_scope as scope
 spec=importlib.util.spec_from_file_location("recipe",Path(__file__).with_name("standalone_static_worker.py"))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
+# Exact actual operation payloads from run 52411524346 / job 162124491606.
+ACTUAL_254_PLAN='Inst libgprofng0 [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libctf0 [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libctf-nobfd0 [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst binutils-x86-64-linux-gnu [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) [binutils:amd64 ]\nInst libbinutils [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) [binutils:amd64 ]\nInst binutils [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst binutils-common [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nInst libsframe1 [2.42-4ubuntu2.11] (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nInst gfortran-13-x86-64-linux-gnu [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) [gfortran-13:amd64 ]\nInst gfortran-13 [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libgfortran-13-dev [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst g++-13-x86-64-linux-gnu [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) [g++-13:amd64 ]\nInst g++-13 [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst gcc-13-x86-64-linux-gnu [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) [gcc-13:amd64 ]\nInst gcc-13 [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst cpp-13 [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst cpp-13-x86-64-linux-gnu [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libobjc-13-dev [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libstdc++-13-dev [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst libgcc-13-dev [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64]) []\nInst gcc-13-base [13.3.0-6ubuntu2~24.04.1] (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libgprofng0 (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libctf0 (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libctf-nobfd0 (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf binutils-x86-64-linux-gnu (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libbinutils (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf binutils (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf binutils-common (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libsframe1 (2.42-4ubuntu2.12 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf gfortran-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf gfortran-13 (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libgfortran-13-dev (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf g++-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf g++-13 (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf gcc-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf gcc-13 (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf cpp-13 (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf cpp-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libobjc-13-dev (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libstdc++-13-dev (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf libgcc-13-dev (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\nConf gcc-13-base (13.3.0-6ubuntu2~24.04.2 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\n'
+
 class Guards(unittest.TestCase):
     def test_exact_source_pins(self):
         self.assertEqual(m.git("rev-parse",m.SOURCE+"^{tree}"),m.TREE)
@@ -28,6 +31,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(current["correctionParentSha"],scope.PREVIOUS)
         self.assertEqual(current["aptCorrectionParentSha"],scope.APT_PREVIOUS)
         self.assertEqual(current["planCorrectionParentSha"],scope.PLAN_PREVIOUS)
+        self.assertEqual(current["cohortCorrectionParentSha"],scope.COHORT_PREVIOUS)
         self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
         self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
         self.assertEqual(current["workerFreshBuilds"],2)
@@ -80,7 +84,7 @@ class Guards(unittest.TestCase):
     def test_narrow_refresh_plan_rejects_unsigned_or_general_os_expansion(self):
         line="Inst gcc-13 [13.2.0-1ubuntu1] (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
         conf="Conf gcc-13 (13.3.0-1ubuntu1 Ubuntu:24.04/noble-updates [amd64])"
-        self.assertEqual(m.exact_upgrade_plan(line+"\n"+conf),{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")})
+        self.assertEqual(m.parse_upgrade_plan(line+"\n"+conf,{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")}),{"gcc-13":("13.2.0-1ubuntu1","13.3.0-1ubuntu1","amd64")})
         for bad in ("",line.replace("[amd64]","[arm64]"),line.replace("gcc-13","libc6"),line.replace("gcc-13","libgcc-s1"),
                     line.replace(" [13.2.0-1ubuntu1]",""),line+"\nRemv gcc-13",line+"\n"+line):
             with self.subTest(bad=bad),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
@@ -100,15 +104,15 @@ class Guards(unittest.TestCase):
         conf=lambda p:f"Conf {p} ({v1} {q})"
         valid=inst(a)+" ["+b+":amd64 ]\n"+inst(b)+" []\n"+conf(a)+"\n"+conf(b)
         expected={p:(v0,v1,"amd64") for p in (a,b)}
-        self.assertEqual(m.exact_upgrade_plan(valid),expected)
-        self.assertEqual(m.exact_upgrade_plan(valid.replace("["+b+":amd64 ]","["+a+":amd64 on "+b+":amd64] [ ]").replace(" [ ]"," []")),expected)
+        self.assertEqual(m.parse_upgrade_plan(valid,expected),expected)
+        self.assertEqual(m.parse_upgrade_plan(valid.replace("["+b+":amd64 ]","["+a+":amd64 on "+b+":amd64] [ ]").replace(" [ ]"," []"),expected),expected)
         for bad in (valid.replace(b+":amd64 ]","libc6:amd64 ]"),valid.replace(b+":amd64 ]",b+":arm64 ]"),
                     valid.replace("[]","[foreign]"),valid+" [gcc-13-x86-64-linux-gnu:amd64 ]",
                     valid.replace(conf(b),"Conf "+b+" broken"),valid.replace(conf(b),conf(a)),
                     valid.replace(conf(b),f"Conf {b} ({v0} {q})"),valid.replace(conf(b),""),
                     valid.replace("Ubuntu:24.04/noble-updates","Foreign:24.04/noble-updates"),
                     valid+"\nPurg "+a,valid+"\nRemv "+a):
-            with self.subTest(bad=bad),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
+            with self.subTest(bad=bad),self.assertRaises(ValueError):m.parse_upgrade_plan(bad,expected)
         proc=mock.Mock(returncode=1,stdout=(valid+"\nE: Conf Broken "+a).encode())
         with mock.patch.object(m.subprocess,"run",return_value=proc):
             with self.assertRaises(ValueError):m.simulate_upgrade_plan(["apt"],{})
@@ -121,6 +125,44 @@ class Guards(unittest.TestCase):
                           ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
             changed=copy.deepcopy(sample);changed[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_plan_correction(changed)
+    def test_cohort_scope_negatives(self):
+        sample={"head":"1"*40,"tree":"2"*40,"parent":scope.COHORT_PREVIOUS,"parentTree":scope.COHORT_PREVIOUS_TREE,
+                "delta":set(scope.COHORT_CORRECTION_PATHS),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                "currentEntries":dict(scope.COHORT_CORRECTION),"guard":"100644 blob "+"3"*40,"dirty":"","workflowExact":True}
+        scope.validate_cohort_correction(sample)
+        for key,value in (("parent","4"*40),("parentTree","5"*40),("delta",set(scope.COHORT_CORRECTION_PATHS)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),("workflowExact",False)):
+            changed=copy.deepcopy(sample);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_cohort_correction(changed)
+    def test_actual_254_exact_full_version_locked_cohort(self):
+        self.assertEqual(m.sha(ACTUAL_254_PLAN.encode()),"7877d99f241c63ecdef145dcda878a9f0255003d3c1350c08af3ffffb892c115")
+        plan=m.exact_upgrade_plan(ACTUAL_254_PLAN)
+        self.assertEqual(plan,m.OBSERVED_UPGRADE_PLAN)
+        self.assertEqual(len(plan),21)
+        self.assertEqual(len(m.BINUTILS_COHORT),8)
+        self.assertEqual(len(m.GCC_COHORT),13)
+        for bad in (ACTUAL_254_PLAN.replace("gfortran-13-x86-64-linux-gnu","gfortran-14-x86-64-linux-gnu"),
+                    ACTUAL_254_PLAN.replace("libobjc-13-dev","libobjc-14-dev"),
+                    ACTUAL_254_PLAN.replace("13.3.0-6ubuntu2~24.04.2","13.3.0-6ubuntu2~24.04.3"),
+                    ACTUAL_254_PLAN.replace("2.42-4ubuntu2.11","2.42-4ubuntu2.10"),
+                    ACTUAL_254_PLAN.replace("libgprofng0","libc6"),
+                    "\n".join(l for l in ACTUAL_254_PLAN.splitlines() if "libobjc-13-dev" not in l),
+                    ACTUAL_254_PLAN+"Remv gcc-13\n",ACTUAL_254_PLAN.replace("[amd64]","[arm64]")):
+            with self.subTest(bad=bad[-80:]),self.assertRaises(ValueError):m.exact_upgrade_plan(bad)
+    def test_cohort_download_checks_all_controls_and_digest_before_install(self):
+        t=("gcc-13","13.3.0-6ubuntu2~24.04.2","amd64")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);raw=b"synthetic Debian bytes";index={t:{"sha256":m.sha(raw)}}
+            def download(argv,cwd,**kwargs):
+                self.assertIn("download",argv);self.assertIn(m.package_pin(t),argv)
+                (cwd/"fixture.deb").write_bytes(raw)
+            def control(argv,env):return "Package: gcc-13\nVersion: 13.3.0-6ubuntu2~24.04.2\nArchitecture: amd64"
+            with mock.patch.object(m.subprocess,"run",side_effect=download),mock.patch.object(m,"output",side_effect=control):
+                r=m.download_verified_archives([t],index,root/"valid",{},[],[])
+                self.assertEqual(r[t]["debSha256"],m.sha(raw))
+                with self.assertRaises(ValueError):m.download_verified_archives([t],{t:{"sha256":"0"*64}},root/"wrongdigest",{},[],[])
+            with mock.patch.object(m.subprocess,"run",side_effect=download),mock.patch.object(m,"output",return_value=control([],{}).replace("amd64","arm64")):
+                with self.assertRaises(ValueError):m.download_verified_archives([t],index,root/"foreign",{},[],[])
     def test_actual_refresh_roster_must_match_exact_upgrade_plan(self):
         before=m.installed_roster("gcc-13\t13.2.0-1\tamd64\tinstalled\nlibc6\t2.39-1\tamd64\tinstalled")
         after={**before,("gcc-13","amd64"):"13.3.0-1"};plan={"gcc-13":("13.2.0-1","13.3.0-1","amd64")}
