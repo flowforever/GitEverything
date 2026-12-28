@@ -1,0 +1,155 @@
+//! Actual Preview main-window ownership and a closed native session resolver.
+//! No frontend IDs, selected tab strings, or caller flags confer authority.
+use super::{ExactScope,LaunchReadiness};
+use std::{sync::{Arc,Mutex},time::Instant};
+use uuid::Uuid;
+use tauri::{WebviewWindow,WindowEvent};
+
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub(super) enum Error{Denied,Stale,Conflict,Internal}
+type Result<T>=std::result::Result<T,Error>;
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) struct WindowGeneration{owner:Uuid,sequence:u64,nonce:Uuid}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct SessionGeneration{window:WindowGeneration,sequence:u64,nonce:Uuid}
+/// Future actual native account/checkout/session owner must mint this.
+/// Legacy agent cancel IDs and frontend tab state are not sufficient.
+#[derive(PartialEq,Eq)]
+struct NativeSessionSeed{
+    scope:ExactScope,selection:Uuid,instance:Uuid,connection:Uuid,account:Uuid,session:Uuid,
+    #[cfg(not(any(test,feature="native-companion-fixture")))]
+    _absent_authority:std::convert::Infallible,
+}
+struct Session{generation:SessionGeneration,seed:NativeSessionSeed}
+struct State{sequence:u64,window:Option<WindowGeneration>,session:Option<Session>}
+#[derive(Clone)]
+pub(crate) struct HostContexts{owner:Uuid,state:Arc<Mutex<State>>}
+impl Default for HostContexts{
+    fn default()->Self{Self{owner:Uuid::new_v4(),state:Arc::new(Mutex::new(State{sequence:0,window:None,session:None}))}}
+}
+impl HostContexts{
+    fn next(s:&mut State)->Result<u64>{s.sequence=s.sequence.checked_add(1).ok_or(Error::Internal)?;Ok(s.sequence)}
+    fn open_window(&self)->Result<WindowGeneration>{
+        let mut s=self.state.lock().map_err(|_|Error::Internal)?;
+        if s.window.is_some(){return Err(Error::Conflict)}
+        let id=WindowGeneration{owner:self.owner,sequence:Self::next(&mut s)?,nonce:Uuid::new_v4()};
+        s.window=Some(id);Ok(id)
+    }
+    /// Called only from genuine native setup, not an IPC route. Each
+    /// per-window event closure captures its own generation.
+    pub(crate) fn attach_main_window(&self,window:&WebviewWindow){
+        if window.label()!="main"{return}
+        let Ok(id)=self.open_window()else{return};
+        let state=self.clone();
+        window.on_window_event(move|event|{
+            if matches!(event,WindowEvent::Destroyed){let _=state.retire_window(id);}
+        });
+    }
+    #[cfg(test)]
+    pub(super) fn fixture_open_window(&self)->WindowGeneration{self.open_window().unwrap()}
+    pub(super) fn current_window(&self)->Option<WindowGeneration>{self.state.lock().ok()?.window}
+    fn retire_window(&self,id:WindowGeneration)->Result<()>{
+        let mut s=self.state.lock().map_err(|_|Error::Internal)?;
+        if s.window!=Some(id){return Err(Error::Stale)}
+        s.session=None;s.window=None;Ok(())
+    }
+    fn verify_seed(seed:&NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<()>{
+        if !seed.scope.valid()||seed.scope.context.worktree().is_none()||
+            [seed.selection,seed.instance,seed.connection,seed.account,seed.session].iter().any(Uuid::is_nil)||
+            seed.selection!=lease.selected.id{return Err(Error::Denied)}
+        lease.check(&seed.scope,now).map_err(|_|Error::Stale)
+    }
+    fn begin(&self,window:WindowGeneration,seed:NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<SessionGeneration>{
+        Self::verify_seed(&seed,lease,now)?;
+        let mut s=self.state.lock().map_err(|_|Error::Internal)?;
+        if s.window!=Some(window){return Err(Error::Stale)}
+        if s.session.is_some(){return Err(Error::Conflict)}
+        let generation=SessionGeneration{window,sequence:Self::next(&mut s)?,nonce:Uuid::new_v4()};
+        s.session=Some(Session{generation,seed});Ok(generation)
+    }
+    // Metadata verification only, no action authorization or callback.
+    fn current(&self,generation:SessionGeneration,expected:&NativeSessionSeed,lease:&mut LaunchReadiness,now:Instant)->Result<()>{
+        Self::verify_seed(expected,lease,now)?;
+        let s=self.state.lock().map_err(|_|Error::Internal)?;
+        if s.window!=Some(generation.window){return Err(Error::Stale)}
+        let active=s.session.as_ref().filter(|v|v.generation==generation).ok_or(Error::Stale)?;
+        if &active.seed!=expected{return Err(Error::Denied)}
+        Ok(())
+    }
+    fn retire_session(&self,generation:SessionGeneration)->Result<()>{
+        let mut s=self.state.lock().map_err(|_|Error::Internal)?;
+        if s.session.as_ref().is_none_or(|v|v.generation!=generation){return Err(Error::Stale)}
+        s.session=None;Ok(())
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use super::super::{Provider,SelectedExecutable,tests::{fixture,consent}};
+    fn selection()->(tempfile::TempDir,LaunchReadiness,NativeSessionSeed){
+        let (tmp,picker)=fixture(Provider::OpenCode);let scope=picker.scope.clone();
+        let selected=SelectedExecutable::capture(picker).unwrap();let now=Instant::now();
+        let seed=NativeSessionSeed{scope,selection:selected.id,instance:Uuid::new_v4(),
+            connection:Uuid::new_v4(),account:Uuid::new_v4(),session:Uuid::new_v4()};
+        let approval=consent(&selected,now);let lease=selected.approve(approval,now).unwrap();
+        (tmp,lease,seed)
+    }
+    fn copy(s:&NativeSessionSeed)->NativeSessionSeed{NativeSessionSeed{scope:s.scope.clone(),selection:s.selection,
+        instance:s.instance,connection:s.connection,account:s.account,session:s.session}}
+    #[test]
+    fn native_host_context_window_destroyed_stale_and_foreign_generation_denied(){
+        let h=HostContexts::default();let first=h.open_window().unwrap();
+        assert!(matches!(h.open_window(),Err(Error::Conflict)));
+        let foreign=HostContexts::default().open_window().unwrap();
+        assert_eq!(h.retire_window(foreign),Err(Error::Stale));
+        h.retire_window(first).unwrap();let next=h.open_window().unwrap();
+        assert!(first!=next);assert_eq!(h.retire_window(first),Err(Error::Stale));
+        h.retire_window(next).unwrap();
+    }
+    #[test]
+    fn native_host_context_session_requires_exact_selection_and_retirement(){
+        let h=HostContexts::default();let w=h.open_window().unwrap();
+        let (_tmp,mut lease,seed)=selection();let now=Instant::now();
+        let g=h.begin(w,copy(&seed),&mut lease,now).unwrap();
+        assert!(h.current(g,&seed,&mut lease,now).is_ok());
+        let mut foreign=copy(&seed);foreign.account=Uuid::new_v4();
+        assert_eq!(h.current(g,&foreign,&mut lease,now),Err(Error::Denied));
+        assert!(matches!(h.begin(w,copy(&seed),&mut lease,now),Err(Error::Conflict)));
+        let (_other,mut other_lease,_)=selection();
+        assert_eq!(h.current(g,&seed,&mut other_lease,now),Err(Error::Denied));
+        h.retire_session(g).unwrap();let successor=h.begin(w,copy(&seed),&mut lease,now).unwrap();
+        assert!(g!=successor);assert_eq!(h.retire_session(g),Err(Error::Stale));
+        assert_eq!(h.current(g,&seed,&mut lease,now),Err(Error::Stale));
+        h.retire_window(w).unwrap();assert_eq!(h.current(successor,&seed,&mut lease,now),Err(Error::Stale));
+    }
+}
+
+#[cfg(feature="native-companion-fixture")]
+pub(super) struct FixtureSession{
+    host:HostContexts,generation:SessionGeneration,seed:NativeSessionSeed,
+}
+#[cfg(feature="native-companion-fixture")]
+impl FixtureSession{
+    // Actual host-owned fixture scope, no caller/renderer IDs. Only the
+    // dedicated binary can create this, after captured exact fixed ELF.
+    pub(super) fn begin(host:&HostContexts,lease:&mut LaunchReadiness,now:Instant)->Result<Self>{
+        let window=host.current_window().ok_or(Error::Stale)?;
+        let seed=NativeSessionSeed{scope:lease.selected.scope.clone(),selection:lease.selected.id,
+            instance:Uuid::new_v4(),connection:Uuid::new_v4(),account:Uuid::new_v4(),session:Uuid::new_v4()};
+        let copy=NativeSessionSeed{scope:seed.scope.clone(),selection:seed.selection,instance:seed.instance,
+            connection:seed.connection,account:seed.account,session:seed.session};
+        let generation=host.begin(window,copy,lease,now)?;
+        Ok(Self{host:host.clone(),generation,seed})
+    }
+    pub(super) fn current_context(&self,requested:Vec<String>)->Result<super::native_approval::external_slot::NativeContext>{
+        let s=self.host.state.lock().map_err(|_|Error::Internal)?;
+        if s.window!=Some(self.generation.window)||s.session.as_ref().is_none_or(|a|a.generation!=self.generation||a.seed!=self.seed){
+            return Err(Error::Stale)
+        }
+        Ok(super::native_approval::external_slot::NativeContext::native_fixture(
+            self.seed.scope.clone(),self.seed.instance,self.seed.connection,self.seed.account,self.seed.session,
+            self.generation.window.nonce,requested))
+    }
+}
+#[cfg(feature="native-companion-fixture")]
+impl Drop for FixtureSession{fn drop(&mut self){let _=self.host.retire_session(self.generation);}}

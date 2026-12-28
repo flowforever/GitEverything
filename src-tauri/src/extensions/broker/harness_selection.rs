@@ -6,6 +6,9 @@ use super::git_identity::{ExactDirectory, CheckoutDirectories};
 use super::native_run::Provider;
 mod signed_profile;
 mod external_trust;
+#[cfg(feature="native-companion-fixture")]
+pub(crate) mod native_fixture;
+pub(crate) mod host_context;
 pub(in crate::extensions) mod native_approval;
 use ring::digest;
 use std::{fs::{self,File},io::{Read,Seek,SeekFrom},path::{Path,PathBuf,Component},time::{Duration,Instant,SystemTime}};
@@ -135,7 +138,7 @@ fn hash_exact(file:&mut File,expected:Stamp)->Result<[u8;32]>{
 /// manifest, path setting, environment variable or discovery can mint it.
 struct PickerSelection{
     scope:ExactScope,path:PathBuf,checkout:PathBuf,common:PathBuf,
-    #[cfg(not(test))]
+    #[cfg(not(any(test,feature="native-companion-fixture")))]
     _unavailable:std::convert::Infallible,
 }
 struct SelectedExecutable{
@@ -181,7 +184,7 @@ impl SelectedExecutable{
 }
 struct Consent{
     id:Uuid,scope:ExactScope,sha:[u8;32],explicit:bool,expires:Instant,
-    #[cfg(not(test))]
+    #[cfg(not(any(test,feature="native-companion-fixture")))]
     _unavailable:std::convert::Infallible,
 }
 /// Noncloneable admission checkpoint, with no executable/argv/path getter,

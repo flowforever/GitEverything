@@ -148,6 +148,13 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            if app_identity::REFACTOR_PREVIEW {
+                tauri::Manager::manage(&*app, extensions::broker::harness_selection::host_context::HostContexts::default());
+                if let Some(window) = tauri::Manager::get_webview_window(&*app, "main") {
+                    tauri::Manager::state::<extensions::broker::harness_selection::host_context::HostContexts>(&*app)
+                        .attach_main_window(&window);
+                }
+            }
             diagnostics::start(app.handle());
             #[cfg(windows)]
             shell_open::open_from_args(
@@ -1007,4 +1014,13 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = (app, &event);
         });
+}
+
+#[cfg(feature="native-companion-fixture")]
+pub fn run_native_companion_fixture(peer_sha:&str){
+    extensions::broker::harness_selection::native_fixture::run(peer_sha).expect("isolated synthetic companion fixture");
+}
+#[cfg(feature="native-companion-fixture")]
+pub fn run_native_companion_fixture_peer()->Result<(),&'static str>{
+    extensions::broker::harness_process::run_native_companion_fixture_peer()
 }

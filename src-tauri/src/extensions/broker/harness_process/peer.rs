@@ -50,7 +50,7 @@ struct Confirmation{proof:[u8;32]}
 /// OS isolation, confidential transport, or automatic detection exists.
 struct Pin{
     profile:Profile,binding:Binding,key:hmac::Key,
-    #[cfg(not(test))]
+    #[cfg(not(any(test,feature="native-companion-fixture")))]
     _unavailable:std::convert::Infallible,
 }
 impl Pin{
@@ -404,3 +404,6 @@ mod tests{
         assert_eq!(hex,"ef3ed9acea5f882e421ef7a3059f2e1e2c90359db70b99877c73781166937638");
     }
 }
+
+#[cfg(all(feature="native-companion-fixture",target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+pub(in crate::extensions::broker) mod fixture_bridge;

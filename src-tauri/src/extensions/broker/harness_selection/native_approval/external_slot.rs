@@ -16,7 +16,7 @@ use uuid::Uuid;
 pub(in crate::extensions::broker::harness_selection) struct NativeContext{
     scope:ExactScope,instance:Uuid,connection:Uuid,account:Uuid,session:Uuid,window_generation:Uuid,
     checkout_display:String,account_display:String,requested:Vec<String>,
-    #[cfg(not(test))]
+    #[cfg(not(any(test,feature="native-companion-fixture")))]
     _unavailable:std::convert::Infallible,
 }
 impl NativeContext{
@@ -31,6 +31,19 @@ impl NativeContext{
         Self{scope:self.scope.clone(),instance:self.instance,connection:self.connection,account:self.account,
             session:self.session,window_generation:self.window_generation,checkout_display:self.checkout_display.clone(),
             account_display:self.account_display.clone(),requested:self.requested.clone()}
+    }
+    #[cfg(feature="native-companion-fixture")]
+    pub(in crate::extensions::broker::harness_selection) fn native_fixture(scope:ExactScope,instance:Uuid,connection:Uuid,account:Uuid,
+        session:Uuid,window_generation:Uuid,requested:Vec<String>)->Self{
+        Self{scope,instance,connection,account,session,window_generation,checkout_display:"private synthetic fixture checkout".into(),
+            account_display:"synthetic fixture account only".into(),requested}
+    }
+    #[cfg(feature="native-companion-fixture")]
+    pub(in crate::extensions::broker) fn fixture_binding_identity(&self,contribution:&str)->std::result::Result<FixtureBindingIdentity,&'static str>{
+        let ctx=&self.scope.context;
+        Ok(FixtureBindingIdentity{provider:self.scope.provider,contribution:contribution.into(),
+            connection:self.connection.to_string(),account:self.account.to_string(),repository:ctx.repository().into(),
+            worktree:ctx.worktree().ok_or("fixture worktree missing")?.into(),generation:format!("gen-{}",ctx.generation()),session:self.session.to_string()})
     }
     fn matches(&self,proof:&VerifiedExternal)->bool{
         self.scope==proof.scope&&self.requested.as_slice()==proof.observation.requested()&&
@@ -82,7 +95,7 @@ impl ExternalSlot{
         let id=PromptId{slot:self.namespace,sequence:state.sequence,nonce:Uuid::new_v4()};
         state.pending=Some(Pending{id,context,lease,proof,deadline,accepted:false});Ok((id,text))
     }
-    fn request_native(self:&Arc<Self>,window:&WebviewWindow,context:NativeContext,
+    pub(in crate::extensions::broker::harness_selection) fn request_native(self:&Arc<Self>,window:&WebviewWindow,context:NativeContext,
         lease:LaunchReadiness,proof:VerifiedExternal)->Result<PromptId>{
         if window.label()!="main"||!window.is_visible().unwrap_or(false)||!window.is_focused().unwrap_or(false){return Err(Error::Denied);}
         let (id,text)=self.reserve(context,lease,proof,Instant::now(),SystemTime::now())?;
@@ -91,6 +104,12 @@ impl ExternalSlot{
             .buttons(MessageDialogButtons::OkCancelCustom("Allow once".into(),"Cancel".into())).parent(window)
             .show(move|accepted|{if let Some(slot)=weak.upgrade(){let _=slot.decision(id,accepted,Instant::now());}});
         Ok(id)
+    }
+    #[cfg(feature="native-companion-fixture")]
+    pub(in crate::extensions::broker::harness_selection) fn fixture_approved(&self,id:PromptId,now:Instant)->Result<bool>{
+        let s=self.state.lock().map_err(|_|Error::Internal)?;
+        let p=s.pending.as_ref().filter(|p|p.id==id).ok_or(Error::Closed)?;
+        if p.deadline<=now{return Err(Error::Expired)} Ok(p.accepted)
     }
     pub(in crate::extensions::broker::harness_selection) fn decision(&self,id:PromptId,accepted:bool,now:Instant)->Result<()>{
         let mut state=self.state.lock().map_err(|_|Error::Internal)?;
@@ -118,7 +137,7 @@ impl ExternalSlot{
         self.consume_current(id,current,store,query,&catalog,artifacts,Instant::now(),SystemTime::now())
     }
     pub(in crate::extensions::broker::harness_selection) fn consume_current(&self,id:PromptId,current:NativeContext,store:&Store,query:&DescriptorQuery<'_>,
-        catalog:&TrustedCatalog,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->Result<ExternalConsent>{
+        catalog:&TrustedCatalog<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->Result<ExternalConsent>{
         // Global order: ordinary -> descriptor -> existing epoch identities
         // (Store owns these) -> private approval slot. No reverse acquisition.
         let owner=(current.instance,current.window_generation);
@@ -150,14 +169,48 @@ impl ExternalSlot{
         }
     }
 }
-#[cfg(test)]
+#[cfg(feature="native-companion-fixture")]
+pub(in crate::extensions::broker) struct FixtureBindingIdentity{
+    pub provider:Provider,pub contribution:String,pub connection:String,pub account:String,
+    pub repository:String,pub worktree:String,pub generation:String,pub session:String,
+}
+#[cfg(any(test,feature="native-companion-fixture"))]
 pub(in crate::extensions::broker) struct PeerFixtureIdentity{
     pub provider:Provider,pub profile_id:String,pub version:String,pub contribution:String,
     pub connection:String,pub account:String,pub repository:String,pub worktree:String,
     pub generation:String,pub session:String,
+    #[cfg(feature="native-companion-fixture")] pub binary_sha:[u8;32],
+    #[cfg(feature="native-companion-fixture")] pub binary_device:u64,
+    #[cfg(feature="native-companion-fixture")] pub binary_inode:u64,
+    #[cfg(feature="native-companion-fixture")] pub binary_len:u64,
+    #[cfg(feature="native-companion-fixture")] pub binding_sha:[u8;32],
 }
-#[cfg(test)]
+#[cfg(any(test,feature="native-companion-fixture"))]
 impl ExternalConsent{
+    #[cfg(feature="native-companion-fixture")]
+    pub(in crate::extensions::broker) fn fixture_deadline(&self,now:Instant,wall:SystemTime)->std::result::Result<Instant,&'static str>{
+        let wall=wall.duration_since(UNIX_EPOCH).map_err(|_|"fixture wall time invalid")?;
+        if wall.as_secs()<self.proof.valid_from||wall.as_secs()>=self.proof.valid_until{return Err("fixture signed profile expired")}
+        let remaining=std::time::Duration::from_secs(self.proof.valid_until).checked_sub(wall).ok_or("fixture signed profile expired")?;
+        let limit=now.checked_add(remaining).ok_or("fixture profile deadline invalid")?.min(self._lease.expires)
+            .min(now.checked_add(std::time::Duration::from_secs(30)).ok_or("fixture bounded deadline invalid")?);
+        if limit<=now{return Err("fixture consent expired")} Ok(limit)
+    }
+    #[cfg(feature="native-companion-fixture")]
+    pub(in crate::extensions::broker::harness_selection) fn fixture_revalidate(&mut self,current:NativeContext,store:&Store,query:&DescriptorQuery<'_>,
+        catalog:&TrustedCatalog<'_>,artifacts:&Artifacts<'_>,now:Instant,wall:SystemTime)->std::result::Result<(),&'static str>{
+        if self.context!=current{return Err("fixture native context changed")}
+        self.fixture_deadline(now,wall)?;
+        // Real ordered registry and both epoch sidecars; fresh signature
+        // and retained executable check, not proof.revalidates(&proof).
+        store.with_current_harness_descriptor(query,|observation|Ok((||{
+            check(&mut self._lease,&self.context,&self.proof,now,wall).map_err(|_|"fixture selected lease changed")?;
+            let fresh=catalog.verify(self._lease.selected.id,&self.context.scope,self._lease.selected.sha,
+                observation,artifacts,wall).map_err(|_|"fixture signed artifacts changed")?;
+            if !self.proof.revalidates(&fresh)||!self.context.matches(&fresh){return Err("fixture registry or context changed")}
+            Ok(())
+        })())).map_err(|_|"fixture authoritative registry unavailable")?
+    }
     /// Only the actual test OS peer fixture consumes this. Bind exact
     /// signatures, immutable selected file, host scope/consent generation
     /// and IDs into the HMAC-transcript profile. No production path.
@@ -178,6 +231,11 @@ impl ExternalConsent{
         Ok(PeerFixtureIdentity{provider:self.context.scope.provider,profile_id:hex(h.finish().as_ref()),
             version:self.proof.observation.adapter().provider_version.clone(),contribution:self.proof.observation.adapter().id.clone(),
             connection:self.context.connection.to_string(),account:self.context.account.to_string(),repository:ctx.repository().into(),
-            worktree:ctx.worktree().ok_or("fixture worktree missing")?.into(),generation:format!("gen-{}",ctx.generation()),session:self.context.session.to_string()})
+            worktree:ctx.worktree().ok_or("fixture worktree missing")?.into(),generation:format!("gen-{}",ctx.generation()),session:self.context.session.to_string(),
+            #[cfg(feature="native-companion-fixture")] binary_sha:self.proof.binary_sha,
+            #[cfg(feature="native-companion-fixture")] binary_device:self._lease.selected.file_stamp.volume,
+            #[cfg(feature="native-companion-fixture")] binary_inode:u64::from_be_bytes(self._lease.selected.file_stamp.id[..8].try_into().map_err(|_|"fixture file identity invalid")?),
+            #[cfg(feature="native-companion-fixture")] binary_len:self._lease.selected.file_stamp.bytes,
+            #[cfg(feature="native-companion-fixture")] binding_sha:self.proof.binding_sha})
     }
 }

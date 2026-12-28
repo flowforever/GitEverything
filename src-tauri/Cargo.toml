@@ -1,5 +1,6 @@
 [package]
 name = "gitdesktop"
+default-run = "gitdesktop"
 version = "0.14.0"
 description = "A fast, native desktop Git client"
 authors = ["theBGuy"]
@@ -14,6 +15,21 @@ license = "Apache-2.0"
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "gitdesktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# Never used by the shipped application; dedicated synthetic Linux fixture
+# binaries only. build.rs additionally requires the isolated preview identity.
+[features]
+native-companion-fixture = []
+
+[[bin]]
+name = "ge-native-companion-fixture"
+path = "src/bin/ge-native-companion-fixture.rs"
+required-features = ["native-companion-fixture"]
+
+[[bin]]
+name = "ge-native-companion-fixture-peer"
+path = "src/bin/ge-native-companion-fixture-peer.rs"
+required-features = ["native-companion-fixture"]
 
 [workspace]
 members = ["ci/windows-updater-driver"]

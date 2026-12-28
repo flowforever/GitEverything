@@ -26,16 +26,20 @@ type Result<T>=std::result::Result<T,Error>;
 
 /// Independently reviewed release-owned pins for one signer role. No public
 /// constructor, serde, dynamic trust-root override or private key.
-struct RolePins{
-    signer:&'static str,key:[u8;32],raw_sha:[u8;32],
+mod developer_enrollment;
+#[cfg(feature="native-companion-fixture")]
+pub(super) mod native_fixture_profile;
+
+struct RolePins<'a>{
+    signer:&'a str,key:[u8;32],raw_sha:[u8;32],
     epoch:u64,minimum_epoch:u64,revoked:bool,
 }
-pub(super) struct TrustedCatalog{
-    provider:RolePins,package:RolePins,
-    provider_family:Provider,provider_version:&'static str,profile_id:&'static str,
-    publisher:&'static str,app_release:&'static str,os:&'static str,arch:&'static str,
+pub(super) struct TrustedCatalog<'a>{
+    provider:RolePins<'a>,package:RolePins<'a>,
+    provider_family:Provider,provider_version:&'a str,profile_id:&'a str,
+    publisher:&'a str,app_release:&'a str,os:&'a str,arch:&'a str,
 }
-impl TrustedCatalog{
+impl TrustedCatalog<'_>{
     pub(super) fn current()->Result<Self>{Err(Error::CatalogUnavailable)}
     fn verify_role_separation(&self)->Result<()>{
         if self.provider.key==self.package.key||self.provider.signer==self.package.signer||
@@ -93,7 +97,7 @@ fn signature_message(domain:&[u8],raw:&[u8])->Result<Vec<u8>>{
     msg.extend_from_slice(domain);msg.extend_from_slice(&(raw.len() as u32).to_be_bytes());msg.extend_from_slice(raw);
     Ok(msg)
 }
-fn verify_signed(role:&RolePins,domain:&[u8],raw:&[u8],sig:&[u8])->Result<[u8;32]>{
+fn verify_signed(role:&RolePins<'_>,domain:&[u8],raw:&[u8],sig:&[u8])->Result<[u8;32]>{
     if role.key==[0;32]||sig.len()!=64{return Err(Error::SignatureInvalid);}
     let msg=signature_message(domain,raw)?;
     signature::UnparsedPublicKey::new(&signature::ED25519,&role.key)
@@ -121,7 +125,7 @@ fn correct_capabilities(wire:&[String],declared:&[String],requested:&[String])->
 fn valid_interval(from:u64,until:u64,now:u64)->bool{
     until.checked_sub(from).is_some_and(|width|width>0&&width<=MAX_VALIDITY)&&from<=now&&now<until
 }
-impl TrustedCatalog{
+impl TrustedCatalog<'_>{
     pub(super) fn verify(&self,selected:Uuid,scope:&ExactScope,binary_sha:[u8;32],observation:DescriptorObservation,
         artifacts:&Artifacts<'_>,wall:SystemTime)->Result<VerifiedExternal>{
         self.verify_role_separation()?;
@@ -187,7 +191,7 @@ impl LaunchReadiness{
     }
     #[cfg(test)]
     fn verify_external_test_catalog(&mut self,store:&Store,query:&DescriptorQuery<'_>,scope:&ExactScope,
-        now:Instant,catalog:&TrustedCatalog,artifacts:&Artifacts<'_>,wall:SystemTime)->Result<VerifiedExternal>{
+        now:Instant,catalog:&TrustedCatalog<'_>,artifacts:&Artifacts<'_>,wall:SystemTime)->Result<VerifiedExternal>{
         self.check(scope,now).map_err(Error::Selection)?;
         store.with_current_harness_descriptor(query,|observation|Ok(
             catalog.verify(self.selected.id,&self.selected.scope,self.selected.sha,observation,artifacts,wall)
@@ -227,7 +231,7 @@ mod tests{
     }
     struct Fixture{
         _temp:tempfile::TempDir,source:PathBuf,path:PathBuf,store:Store,scope:ExactScope,
-        lease:LaunchReadiness,now:Instant,v:Vector,catalog:TrustedCatalog,
+        lease:LaunchReadiness,now:Instant,v:Vector,catalog:TrustedCatalog<'static>,
         profile_sig:[u8;64],binding_sig:[u8;64],requested:Vec<String>,
     }
     impl Fixture{
@@ -474,4 +478,64 @@ mod tests{
         assert!(matches!(f.verify(clock()),Err(Error::Selection(_))));
         assert!(matches!(f.verify(clock()),Err(Error::Selection(super::super::Error::Closed))));
     }
+    fn developer_candidate(f:&Fixture)->developer_enrollment::Candidate{
+        let a=Artifacts{profile:f.v.profile_body.as_bytes(),profile_signature:&f.profile_sig,
+            binding:f.v.binding_body.as_bytes(),binding_signature:&f.binding_sig};
+        developer_enrollment::Candidate::new(f.catalog.provider.key,f.catalog.package.key,&a).unwrap()
+    }
+    fn developer_host()->super::super::host_context::HostContexts{
+        let h=super::super::host_context::HostContexts::default();
+        h.fixture_open_window();h
+    }
+    #[test]
+    fn developer_enrollment_exact_native_decision_once_never_release_catalog(){
+        use super::developer_enrollment::{EnrollmentSlot,Error as E};
+        let f=Fixture::new(Provider::OpenCode);f.store.initialize_fixture_descriptor_epochs().unwrap();
+        let candidate=developer_candidate(&f);let host=developer_host();let foreign=developer_host();let slot=EnrollmentSlot::new();
+        let q=query(&f.v,&f.requested);
+        let (id,text)=slot.reserve(&host,candidate,f.lease,&f.store,&q,&f.scope,f.now,clock()).unwrap();
+        assert!(text.contains(&hex(&sha(&f.catalog.provider.key)))&&text.contains(&hex(&sha(&f.catalog.package.key)))&&
+            text.contains(&f.v.profile_sha256)&&text.contains(&f.v.binding_sha256)&&text.contains(&f.v.package_digest));
+        assert!(matches!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()),Err(E::Denied)));
+        assert_eq!(slot.decision(id,&foreign,true,f.now),Err(E::Closed));
+        slot.decision(id,&host,true,f.now).unwrap();
+        assert!(matches!(slot.consume(id,&foreign,&f.store,&q,&f.scope,f.now,clock()),Err(E::Closed)));
+        assert!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()).is_ok());
+        assert!(matches!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()),Err(E::Closed)));
+        assert!(matches!(TrustedCatalog::current(),Err(Error::CatalogUnavailable)));
+    }
+    #[test]
+    fn developer_enrollment_revocation_expiry_registry_epoch_and_no_epoch_deny(){
+        use super::developer_enrollment::{EnrollmentSlot,Error as E};
+        for mode in 0..4{
+            let f=Fixture::new(Provider::OpenCode);
+            if mode!=3{f.store.initialize_fixture_descriptor_epochs().unwrap();}
+            let candidate=developer_candidate(&f);let host=developer_host();let slot=EnrollmentSlot::new();
+            let q=query(&f.v,&f.requested);
+            let result=slot.reserve(&host,candidate,f.lease,&f.store,&q,&f.scope,f.now,clock());
+            if mode==3{assert!(matches!(result,Err(E::Registry)));continue}
+            let (id,_)=result.unwrap();slot.decision(id,&host,true,f.now).unwrap();
+            let later=if mode==1{f.now+Duration::from_secs(121)}else{f.now};
+            if mode==0{slot.revoke(id,&host).unwrap();}
+            if mode==2{f.store.set_dev_mode(false).unwrap();f.store.set_dev_mode(true).unwrap();}
+            assert!(matches!(slot.consume(id,&host,&f.store,&q,&f.scope,later,clock()),
+                Err(E::Closed|E::Expired|E::Registry)));
+            assert!(matches!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()),Err(E::Closed)));
+        }
+    }
+    #[test]
+    fn developer_enrollment_distinct_keys_and_immutable_candidate_artifacts(){
+        use super::developer_enrollment::{Candidate,EnrollmentSlot,Error as E};
+        let mut f=Fixture::new(Provider::OpenCode);f.store.initialize_fixture_descriptor_epochs().unwrap();
+        let a=Artifacts{profile:f.v.profile_body.as_bytes(),profile_signature:&f.profile_sig,
+            binding:f.v.binding_body.as_bytes(),binding_signature:&f.binding_sig};
+        assert!(matches!(Candidate::new(f.catalog.provider.key,f.catalog.provider.key,&a),Err(E::Invalid)));
+        assert!(matches!(Candidate::new(f.catalog.package.key,f.catalog.provider.key,&a),Err(E::Trust(_))));
+        let c=developer_candidate(&f);f.binding_sig[0]^=1;
+        let host=developer_host();let slot=EnrollmentSlot::new();let q=query(&f.v,&f.requested);
+        let (id,_)=slot.reserve(&host,c,f.lease,&f.store,&q,&f.scope,f.now,clock()).unwrap();
+        slot.decision(id,&host,true,f.now).unwrap();
+        assert!(slot.consume(id,&host,&f.store,&q,&f.scope,f.now,clock()).is_ok());
+    }
+
 }

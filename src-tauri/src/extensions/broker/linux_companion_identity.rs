@@ -71,7 +71,7 @@ impl ExpectedImage{
 /// A future authoritative native resolver must mint this exact dedicated
 /// directory and retained verified external selection. No generic IPC mint.
 struct EndpointPermit{directory:ExactDirectory,expected:ExpectedImage,
-    #[cfg(not(test))] _unavailable:std::convert::Infallible,
+    #[cfg(not(any(test,feature="native-companion-fixture")))] _unavailable:std::convert::Infallible,
 }
 fn socket_option(fd:RawFd,opt:i32)->Result<i32>{
     let mut value=0_i32;let mut len=mem::size_of::<i32>() as libc::socklen_t;
@@ -140,7 +140,7 @@ fn deadline_ok(deadline:Instant)->Result<()>{
 }
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 struct SocketNode{dev:u64,ino:u64}
-struct EndpointGuard{directory:ExactDirectory,node:SocketNode}
+struct EndpointGuard{directory:ExactDirectory,node:SocketNode,unlink_on_drop:bool}
 impl EndpointGuard{
     fn path(&self)->PathBuf{self.directory.path().join(SOCK_NAME)}
     fn recheck(&self)->Result<()>{
@@ -156,7 +156,7 @@ impl Drop for EndpointGuard{
         // Only this dedicated private directory's exact original socket name;
         // never remove a replaced node, recurse, follow a link or touch paths
         // supplied by an untrusted client.
-        if self.recheck().is_ok(){let _=fs::remove_file(self.path());}
+        if self.unlink_on_drop&&self.recheck().is_ok(){let _=fs::remove_file(self.path());}
     }
 }
 struct Endpoint{listener:OwnedFd,guard:EndpointGuard,expected:ExpectedImage}
@@ -181,7 +181,7 @@ impl Endpoint{
         // SAFETY: initialized sockaddr_un and exact full size.
         if unsafe{libc::bind(listener.as_raw_fd(),(&addr as *const libc::sockaddr_un).cast(),mem::size_of::<libc::sockaddr_un>() as libc::socklen_t)}!=0{return Err(io())}
         let m=fs::symlink_metadata(&visible).map_err(|_|Error::Changed)?;
-        let guard=EndpointGuard{directory,node:SocketNode{dev:m.dev(),ino:m.ino()}};guard.recheck()?;
+        let guard=EndpointGuard{directory,node:SocketNode{dev:m.dev(),ino:m.ino()},unlink_on_drop:true};guard.recheck()?;
         set_option(listener.as_raw_fd(),libc::SO_PASSCRED)?;
         set_option(listener.as_raw_fd(),SO_PASSPIDFD)?;
         // SAFETY: bound socket; allow one queued peer.
@@ -194,6 +194,13 @@ impl Endpoint{
         // SAFETY: no peer address is read from user input; newly owned FD.
         let fd=owned(unsafe{libc::accept4(self.listener.as_raw_fd(),std::ptr::null_mut(),std::ptr::null_mut(),libc::SOCK_CLOEXEC|libc::SOCK_NONBLOCK)})?;
         if socket_option(fd.as_raw_fd(),libc::SO_PASSCRED)?!=1||socket_option(fd.as_raw_fd(),SO_PASSPIDFD)?!=1{return Err(Error::Unsupported)}
+        PeerChannel::capture(fd,self.guard,self.expected)
+    }
+}
+struct PeerChannel{fd:OwnedFd,pfd:OwnedFd,identity:(u64,u64),cred:Credential,proc:File,exe:File,guard:EndpointGuard,expected:ExpectedImage,closed:bool}
+impl PeerChannel{
+    fn capture(fd:OwnedFd,guard:EndpointGuard,expected:ExpectedImage)->Result<Self>{
+        if socket_option(fd.as_raw_fd(),libc::SO_PASSCRED)?!=1||socket_option(fd.as_raw_fd(),SO_PASSPIDFD)?!=1{return Err(Error::Unsupported)}
         let cred=peer_cred(fd.as_raw_fd())?;
         let pfd=owned(socket_option(fd.as_raw_fd(),SO_PEERPIDFD)?)?;
         // SAFETY: owned kernel-issued PIDFD must already be close-on-exec.
@@ -202,12 +209,9 @@ impl Endpoint{
         let identity=pidfd_identity(&pfd,cred.pid)?;
         let proc=OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC).open(format!("/proc/{}",cred.pid)).map_err(|_|Error::Unsupported)?;procfs(&proc)?;
         let exe=file_at(&proc,c"exe",libc::O_RDONLY|libc::O_NONBLOCK)?;
-        let mut channel=PeerChannel{fd,pfd,identity,cred,proc,exe,guard:self.guard,expected:self.expected,closed:false};
+        let mut channel=PeerChannel{fd,pfd,identity,cred,proc,exe,guard,expected,closed:false};
         channel.recheck()?;Ok(channel)
     }
-}
-struct PeerChannel{fd:OwnedFd,pfd:OwnedFd,identity:(u64,u64),cred:Credential,proc:File,exe:File,guard:EndpointGuard,expected:ExpectedImage,closed:bool}
-impl PeerChannel{
     fn close(&mut self){self.closed=true; // SAFETY: owned connected socket only.
         unsafe{libc::shutdown(self.fd.as_raw_fd(),libc::SHUT_RDWR);}
     }
@@ -225,7 +229,7 @@ impl PeerChannel{
     }
     fn receive_one(&mut self,deadline:Instant)->Result<Vec<u8>>{
         deadline_ok(deadline)?;self.recheck()?;wait_fd(self.fd.as_raw_fd(),libc::POLLIN,deadline,Some(&self.pfd))?;
-        let mut bytes=[0_u8;MAX_PACKET];let mut control=[0_usize;512]; // aligned cmsghdr buffer
+        let mut bytes=zeroize::Zeroizing::new([0_u8;MAX_PACKET]);let mut control=[0_usize;512]; // aligned cmsghdr buffer
         let mut iov=libc::iovec{iov_base:bytes.as_mut_ptr().cast(),iov_len:bytes.len()};
         let mut msg:libc::msghdr=unsafe{mem::zeroed()};msg.msg_iov=&mut iov;msg.msg_iovlen=1;msg.msg_control=control.as_mut_ptr().cast();msg.msg_controllen=mem::size_of_val(&control);
         // SAFETY: exact writable buffers; CLOEXEC on any received descriptor.
@@ -366,5 +370,175 @@ mod tests{
         // The peer can exit between our successful send and post-send recheck.
         let _=peer.send(b"next",end());wait_child(&mut child);
         assert!(peer.recheck().is_err());
+    }
+}
+
+// Deliberately absent from default application or release features. The
+// dedicated isolated preview runner is the only caller. No generic native
+// endpoint selection, authority mint or external provider integration.
+#[cfg(feature="native-companion-fixture")]
+pub(in crate::extensions::broker) mod fixture {
+    use super::*;
+    use std::{io::{self,Read,Write},path::Path};
+    use zeroize::Zeroize;
+    const ROOT_PREFIX:&str="ge-native-companion-fixture-";
+    const PEER_NAME:&str="ge-native-companion-fixture-peer";
+    const HOST_NAME:&str="ge-native-companion-fixture";
+    const SLOT:&str="peer-slot";
+    fn mapped(_:Error)->&'static str{"fixture kernel peer identity unavailable or changed"}
+    fn private_root(path:&Path)->Result<()>{
+        if path.parent()!=Some(Path::new("/tmp"))||!path.file_name().and_then(|n|n.to_str()).is_some_and(|s|s.starts_with(ROOT_PREFIX))||
+            fs::canonicalize(path).map_err(|_|Error::Denied)?!=path{return Err(Error::Denied)}
+        let m=fs::symlink_metadata(path).map_err(|_|Error::Denied)?;let (uid,_)=local_user()?;
+        if !m.is_dir()||m.file_type().is_symlink()||m.uid()!=uid||m.mode()&0o777!=0o700{return Err(Error::Denied)}Ok(())
+    }
+    fn expected(path:&Path,sha:[u8;32])->Result<ExpectedImage>{
+        if !path.is_absolute()||fs::canonicalize(path).map_err(|_|Error::Denied)?!=path{return Err(Error::Denied)}
+        let parent=ExactDirectory::capture(path.parent().ok_or(Error::Denied)?).map_err(|_|Error::Changed)?;
+        let name=CString::new(path.file_name().ok_or(Error::Denied)?.as_bytes()).map_err(|_|Error::Denied)?;
+        let mut retained=file_at(parent.held_file(),&name,libc::O_RDONLY|libc::O_NOFOLLOW|libc::O_NONBLOCK)?;
+        let stamp=image_stamp(&retained)?;
+        if image_hash(&mut retained,stamp)?!=sha{return Err(Error::Changed)}
+        let mut expected=ExpectedImage{parent,name,retained,stamp,sha};expected.recheck()?;Ok(expected)
+    }
+    fn slot(path:&Path)->Result<ExactDirectory>{
+        let root=path.parent().ok_or(Error::Denied)?;private_root(root)?;
+        if path.file_name().and_then(|n|n.to_str())!=Some(SLOT){return Err(Error::Denied)}
+        let directory=ExactDirectory::capture(path).map_err(|_|Error::Changed)?;
+        let m=directory.held_file().metadata().map_err(|_|Error::Changed)?;
+        if m.uid()!=local_user()?.0||m.mode()&0o777!=0o700{return Err(Error::Denied)}
+        Ok(directory)
+    }
+    pub(in crate::extensions::broker) struct FixtureEndpoint{endpoint:Endpoint,path:PathBuf}
+    pub(in crate::extensions::broker) struct FixtureChannel{channel:PeerChannel}
+    pub(in crate::extensions::broker) fn bind(dir:&Path,peer_elf:&Path,signed_sha:[u8;32])->std::result::Result<FixtureEndpoint,&'static str>{
+        let perform=||->Result<FixtureEndpoint>{
+            let directory=slot(dir)?;
+            let root=dir.parent().ok_or(Error::Denied)?;
+            if peer_elf!=root.join(PEER_NAME){return Err(Error::Denied)}
+            let expected=expected(peer_elf,signed_sha)?;
+            let endpoint=Endpoint::bind(EndpointPermit{directory,expected})?;
+            let path=endpoint.guard.path();Ok(FixtureEndpoint{endpoint,path})
+        };
+        perform().map_err(mapped)
+    }
+    impl FixtureEndpoint{
+        pub(in crate::extensions::broker) fn path(&self)->&Path{&self.path}
+        pub(in crate::extensions::broker) fn accept(self,deadline:Instant)->std::result::Result<FixtureChannel,&'static str>{
+            self.endpoint.accept(deadline).map(|channel|FixtureChannel{channel}).map_err(mapped)
+        }
+    }
+    impl FixtureChannel{
+        pub(in crate::extensions::broker) fn check_image(&mut self,device:u64,inode:u64,size:u64,sha:[u8;32])->std::result::Result<(),&'static str>{
+            let image=&self.channel.expected;
+            if image.stamp.dev!=device||image.stamp.ino!=inode||image.stamp.len!=size||image.sha!=sha{return Err("fixture selected image differs from authenticated peer");}
+            self.channel.recheck().map_err(mapped)
+        }
+        pub(in crate::extensions::broker) fn packet_io(self,deadline:Instant)->std::result::Result<PacketIo,&'static str>{
+            deadline_ok(deadline).map_err(mapped)?;Ok(PacketIo{channel:self.channel,deadline,buffer:Vec::new(),cursor:0})
+        }
+    }
+    // The separately started fixed peer authenticates the kernel listener
+    // against its nonsecret independently pinned fixture host PID/image.
+    // No user provider/argv execution, no endpoint discovery or TCP fallback.
+    pub(in crate::extensions::broker) fn connect(path:&Path,host_elf:&Path,host_pid:i32,host_sha:[u8;32],deadline:Instant)->std::result::Result<FixtureChannel,&'static str>{
+        let perform=||->Result<FixtureChannel>{
+            deadline_ok(deadline)?;
+            if path.file_name().and_then(|n|n.to_str())!=Some(SOCK_NAME)||host_elf.file_name().and_then(|n|n.to_str())!=Some(HOST_NAME)||host_pid<=0||
+                host_pid==std::process::id() as i32{return Err(Error::Denied)}
+            let directory=slot(path.parent().ok_or(Error::Denied)?)?;
+            let m=fs::symlink_metadata(path).map_err(|_|Error::Changed)?;
+            let guard=EndpointGuard{directory,node:SocketNode{dev:m.dev(),ino:m.ino()},unlink_on_drop:false};
+            guard.recheck()?;let expected=expected(host_elf,host_sha)?;
+            let b=path.as_os_str().as_bytes();
+            // SAFETY: initialized sockaddr for one fixed filesystem name.
+            let mut addr:libc::sockaddr_un=unsafe{mem::zeroed()};addr.sun_family=libc::AF_UNIX as libc::sa_family_t;
+            if b.len()>=addr.sun_path.len(){return Err(Error::Denied)}
+            for (slot,byte) in addr.sun_path.iter_mut().zip(b){*slot=*byte as libc::c_char;}
+            // SAFETY: local packet socket only.
+            let fd=owned(unsafe{libc::socket(libc::AF_UNIX,libc::SOCK_SEQPACKET|libc::SOCK_CLOEXEC|libc::SOCK_NONBLOCK,0)})?;
+            // SAFETY: fully initialized address. No automatic connect retries.
+            let ret=unsafe{libc::connect(fd.as_raw_fd(),(&addr as *const libc::sockaddr_un).cast(),mem::size_of::<libc::sockaddr_un>() as libc::socklen_t)};
+            if ret!=0{
+                if std::io::Error::last_os_error().raw_os_error()!=Some(libc::EINPROGRESS){return Err(io())}
+                wait_fd(fd.as_raw_fd(),libc::POLLOUT,deadline,None)?;
+                if socket_option(fd.as_raw_fd(),libc::SO_ERROR)?!=0{return Err(Error::Denied)}
+            }
+            // Set after filesystem connect (do not autobind an abstract address).
+            // Native host sends no bootstrap until explicit consent completes.
+            set_option(fd.as_raw_fd(),libc::SO_PASSCRED)?;
+            set_option(fd.as_raw_fd(),SO_PASSPIDFD)?;
+            let mut channel=PeerChannel::capture(fd,guard,expected)?;
+            if channel.cred.pid!=host_pid{return Err(Error::Denied)}
+            channel.recheck()?;Ok(FixtureChannel{channel})
+        };
+        perform().map_err(mapped)
+    }
+    /// Adapt kernel-authenticated bounded packets to existing Core's framed
+    /// stream. Each send/receive already revalidates actual peer; buffered
+    /// bytes also recheck before release. Secret bootstrap buffer is erased.
+    pub(in crate::extensions::broker) struct PacketIo{channel:PeerChannel,deadline:Instant,buffer:Vec<u8>,cursor:usize}
+    fn io_error(e:Error)->io::Error{
+        let kind=match e{Error::Timeout=>io::ErrorKind::TimedOut,Error::Closed=>io::ErrorKind::UnexpectedEof,
+            Error::Denied|Error::Changed|Error::Unsupported=>io::ErrorKind::PermissionDenied,_=>io::ErrorKind::Other};
+        io::Error::new(kind,"fixture kernel channel closed or denied")
+    }
+    impl PacketIo{
+        fn check(&mut self)->io::Result<()>{
+            let result=deadline_ok(self.deadline).and_then(|_|self.channel.recheck());
+            if let Err(e)=result{self.erase();self.channel.close();return Err(io_error(e))}
+            Ok(())
+        }
+        fn erase(&mut self){self.buffer.zeroize();self.buffer.clear();self.cursor=0;}
+        /// After the authenticated Closed frame only, require exact socket EOF.
+        /// Host may already unlink its private listener node: path absence
+        /// alone is NOT accepted or treated as a protocol result. No data or
+        /// further operation is exposed, and any trailing byte denies.
+        pub(in crate::extensions::broker) fn await_fixture_eof(&mut self)->std::result::Result<(),&'static str>{
+            if self.cursor!=self.buffer.len(){return Err("fixture trailing buffered bytes")}
+            loop{
+                deadline_ok(self.deadline).map_err(mapped)?;
+                let remaining=self.deadline.saturating_duration_since(Instant::now()).as_millis().max(1).min(i32::MAX as u128) as i32;
+                let mut p=libc::pollfd{fd:self.channel.fd.as_raw_fd(),events:libc::POLLIN|libc::POLLHUP,revents:0};
+                // SAFETY: exact owned socket, no new path or process lookup.
+                let n=unsafe{libc::poll(&mut p,1,remaining)};
+                if n==0{return Err("fixture peer close timeout")}
+                if n<0{if std::io::Error::last_os_error().raw_os_error()==Some(libc::EINTR){continue;}return Err("fixture peer close poll failed")}
+                let mut byte=[0_u8;1];
+                // SAFETY: inspect only EOF/trailing byte on held socket,
+                // never return or parse untrusted data after Closed.
+                let count=unsafe{libc::recv(self.channel.fd.as_raw_fd(),byte.as_mut_ptr().cast(),1,libc::MSG_PEEK|libc::MSG_DONTWAIT)};
+                if count==0{self.channel.close();return Ok(())}
+                if count>0{return Err("fixture trailing socket bytes")}
+                if std::io::Error::last_os_error().raw_os_error()==Some(libc::EAGAIN){continue;}
+                return Err("fixture peer close did not prove EOF")
+            }
+        }
+    }
+    impl Drop for PacketIo{fn drop(&mut self){self.erase();self.channel.close();}}
+    impl Read for PacketIo{
+        fn read(&mut self,output:&mut [u8])->io::Result<usize>{
+            if output.is_empty(){return Ok(0)}
+            self.check()?;
+            if self.cursor==self.buffer.len(){
+                self.erase();self.buffer=self.channel.receive(self.deadline).map_err(io_error)?;
+            }
+            self.check()?;
+            let count=output.len().min(self.buffer.len()-self.cursor);
+            let end=self.cursor+count;
+            output[..count].copy_from_slice(&self.buffer[self.cursor..end]);
+            self.buffer[self.cursor..end].zeroize();self.cursor=end;
+            if self.cursor==self.buffer.len(){self.erase();}
+            Ok(count)
+        }
+    }
+    impl Write for PacketIo{
+        fn write(&mut self,input:&[u8])->io::Result<usize>{
+            if input.is_empty(){return Ok(0)}
+            self.check()?;let count=input.len().min(MAX_PACKET);
+            self.channel.send(&input[..count],self.deadline).map_err(io_error)?;
+            Ok(count)
+        }
+        fn flush(&mut self)->io::Result<()>{self.check()}
     }
 }

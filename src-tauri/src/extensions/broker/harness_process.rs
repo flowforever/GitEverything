@@ -4,6 +4,14 @@
 use super::opaque_label;
 // Separate closed authenticated peer framing and loopback fixtures.
 mod peer;
+#[cfg(all(feature="native-companion-fixture",target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+pub(in crate::extensions::broker) use peer::fixture_bridge::{fixture_binding_sha,fixture_host_exchange,FixtureSessionReceipt};
+// Only the dedicated isolated fixture binary may call this. No production
+// feature/IPC, actual provider, generic endpoint or external command.
+#[cfg(all(feature="native-companion-fixture",target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+pub fn run_native_companion_fixture_peer()->std::result::Result<(),&'static str>{
+    peer::fixture_bridge::run_peer()
+}
 #[cfg(test)]
 pub(super) fn verified_external_companion_fixture(
     consent:super::harness_selection::native_approval::external_slot::ExternalConsent,mode:u8){

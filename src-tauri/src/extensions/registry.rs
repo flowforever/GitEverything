@@ -583,7 +583,7 @@ impl Store {
     /// Test-only initialization of both epoch sidecars for a disposable
     /// installed descriptor. No production caller can create this receipt
     /// or bypass the explicit native admission/consent boundary.
-    #[cfg(test)]
+    #[cfg(any(test,feature="native-companion-fixture"))]
     pub(super) fn initialize_fixture_descriptor_epochs(&self)->Result<()>{
         if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(epoch_error());}
         let ordinary=crate::store_lock::lock_store(&self.path());

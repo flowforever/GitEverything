@@ -12,6 +12,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 SO_PASSPIDFD, SO_PEERPIDFD, SCM_PIDFD = 76, 77, 4  # Linux generic x86_64/aarch64 ABI.
@@ -112,9 +113,18 @@ class Peer:
         if not alive(self.pfd) or pidfd_pid(self.pfd) != self.pid:
             raise ValueError("peer exited or changed")
         self.expected.recheck()
-        with os.fdopen(os.open("exe", os.O_RDONLY | os.O_CLOEXEC, dir_fd=self.proc), "rb") as current:
-            if stamp(current.fileno()) != self.expected.identity or image_hash(current.fileno()) != self.expected.digest:
-                raise ValueError("peer executable mismatch")
+        try:
+            with os.fdopen(os.open("exe", os.O_RDONLY | os.O_CLOEXEC, dir_fd=self.proc), "rb") as current:
+                if stamp(current.fileno()) != self.expected.identity or image_hash(current.fileno()) != self.expected.digest:
+                    raise ValueError("peer executable mismatch")
+        except FileNotFoundError as exc:
+            # The original process may exit between the live PIDFD check
+            # and opening its retained proc directory's exe entry. Only
+            # a fresh kernel-issued PIDFD death observation is an exit.
+            # A missing exe for a still-live process is never accepted.
+            if not alive(self.pfd):
+                raise ValueError("peer exited") from exc
+            raise ValueError("peer image unavailable while process live") from exc
         if stamp(self.exe) != self.expected.identity or image_hash(self.exe) != self.expected.digest:
             raise ValueError("retained peer executable mismatch")
         if not alive(self.pfd):
@@ -278,6 +288,22 @@ class LinuxCompanionKernel(unittest.TestCase):
         self.assertEqual(self.child.wait(timeout=2), 0)
         with self.assertRaisesRegex(ValueError, "peer exited"):
             self.peer.recheck()
+
+    def test_live_pidfd_missing_exe_is_identity_denial_not_exit(self):
+        self.start("normal")
+        self.assertTrue(alive(self.peer.pfd))
+        original = os.open
+        def absent(name, flags, *args, **kwargs):
+            if name == "exe" and kwargs.get("dir_fd") == self.peer.proc:
+                raise FileNotFoundError(2, "synthetic missing live exe", name)
+            return original(name, flags, *args, **kwargs)
+        with patch("os.open", side_effect=absent):
+            with self.assertRaisesRegex(ValueError, "peer image unavailable while process live"):
+                self.peer.recheck()
+        self.assertTrue(alive(self.peer.pfd))
+        self.peer.recheck()  # real image still intact; no grant from mock
+        self.peer.send(b"next")
+        self.assertEqual(self.peer.recv(), b"second")
 
     def test_same_bytes_selected_path_replacement_denied(self):
         self.start("normal")
