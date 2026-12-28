@@ -102,6 +102,13 @@ impl Plan{
         let lease=selected.approve(selection,now).map_err(|_|"fixture selection lease failed")?;
         Ok(Self{_temp:temp,root,peer,peer_sha,host,host_sha,signed,store,lease})
     }
+    fn bind_endpoint(&self)->Result<linux_companion_identity::fixture::FixtureEndpoint>{
+        let slot_dir=self.root.join("peer-slot");fs::DirBuilder::new().mode(0o700).create(&slot_dir)
+            .map_err(|_|"fixture endpoint directory failed")?;
+        let endpoint=linux_companion_identity::fixture::bind(&slot_dir,&self.peer,self.peer_sha)?;
+        endpoint.verify_owner_only()?;
+        Ok(endpoint)
+    }
     fn execute(mut self,window:WebviewWindow,contexts:HostContexts)->Result<()>{
         let until=Instant::now()+Duration::from_secs(20);
         while !window.is_visible().unwrap_or(false)||!window.is_focused().unwrap_or(false){
@@ -116,9 +123,7 @@ impl Plan{
         let proof=self.store.with_current_harness_descriptor(&q,|o|Ok(catalog.verify(
             self.lease.selected.id,&scope,self.peer_sha,o,&artifacts,SystemTime::now())))
             ?.map_err(|_|"fixture two-artifact proof invalid")?;
-        let slot_dir=self.root.join("peer-slot");fs::DirBuilder::new().mode(0o700).create(&slot_dir)
-            .map_err(|_|"fixture endpoint directory failed")?;
-        let endpoint=linux_companion_identity::fixture::bind(&slot_dir,&self.peer,self.peer_sha)?;
+        let endpoint=self.bind_endpoint()?;
         // Only synthetic nonsecret runner parameters. Runner independently
         // validates exact compiled host/peer artifact hashes and starts the
         // fixed copied peer. The host never starts a process.
@@ -145,14 +150,16 @@ impl Plan{
         let current=session.current_context(self.signed.requested.clone()).map_err(|_|"fixture native context stale")?;
         consent.fixture_revalidate(current,&self.store,&q,&catalog,&artifacts,Instant::now(),SystemTime::now())?;
         let deadline=consent.fixture_deadline(Instant::now(),SystemTime::now())?.min(Instant::now()+Duration::from_secs(15));
-        let channel=endpoint.accept(deadline)?;
+        let (channel,owner_mode)=endpoint.accept(deadline)?;
         let receipt=harness_process::fixture_host_exchange(consent,channel,binding,|consent|{
+            owner_mode.recheck()?;
             let current=session.current_context(self.signed.requested.clone()).map_err(|_|"fixture native context stale")?;
             consent.fixture_revalidate(current,&self.store,&q,&catalog,&artifacts,Instant::now(),SystemTime::now())
         })?;
         // No acceptance if the window/session changed while exchanging
         // fixed synthetic frames. No real data ever leaves the fixture.
         session.current_context(self.signed.requested.clone()).map_err(|_|"fixture session ended before receipt")?;
+        owner_mode.verify_closed()?;
         println!("GE_NATIVE_COMPANION_FIXTURE_RECEIPT {}",serde_json::to_string(&receipt).map_err(|_|"fixture receipt encode failed")?);
         println!("GE_NATIVE_COMPANION_FIXTURE_COMPLETED actual-native-consent-kernel-peer-synthetic-protocol");
         Ok(())
@@ -186,19 +193,29 @@ fn fixture_context()->Result<tauri::Context<tauri::Wry>>{
 pub(crate) fn run(pin:&str)->Result<()>{
     if !crate::app_identity::REFACTOR_PREVIEW{return Err("dedicated fixture scope required".into())}
     let mut args=std::env::args_os().skip(1);
-    let verify_only=match (args.next(),args.next()){
-        (None,None)=>false,
-        (Some(arg),None) if arg=="--verify-fixture-context"=>true,
+    let verify_mode=match (args.next(),args.next()){
+        (None,None)=>0,
+        (Some(arg),None) if arg=="--verify-fixture-context"=>1,
+        (Some(arg),None) if arg=="--verify-fixture-endpoint"=>2,
         _=>return Err("dedicated fixture scope required".into())
     };
     // Validate the actual compiled context before allocating any fixture
     // root, signing keys, registry state, window, or peer endpoint.
     let mut context=fixture_context()?;
-    if verify_only{
+    if verify_mode==1{
         println!("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only");
         return Ok(())
     }
     let plan=Plan::new(pin)?;
+    if verify_mode==2{
+        let endpoint=plan.bind_endpoint()?;
+        endpoint.verify_owner_only()?;
+        let path=endpoint.path().to_path_buf();
+        drop(endpoint);
+        match fs::symlink_metadata(path){Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},_=>return Err("fixture endpoint cleanup failed".into())}
+        println!("GE_NATIVE_COMPANION_FIXTURE_ENDPOINT_VERIFIED owner-only-0600 synthetic-only");
+        return Ok(())
+    }
     context.config_mut().app.app_directories_override=Some(AppDirectoriesOverride::Root(plan.root.join("app-data")));
     tauri::Builder::default().plugin(tauri_plugin_dialog::init()).setup(move|app|{
         let window=WebviewWindowBuilder::new(&*app,"main",WebviewUrl::App("index.html".into()))

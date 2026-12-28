@@ -50,7 +50,7 @@ test("historical workflow immutable blob parity and CRLF checkout independence, 
  assert.doesNotMatch(build,/--bin ge-native-companion-fixture-peer/);
  assert.ok(build.includes("--bin ge-native-companion-fixture"));assert.ok(build.includes("GE_FIXTURE_PEER_SHA256"));
  assert.ok(build.includes('test -z "${TAURI_CONFIG+x}"'));assert.ok(build.includes("--verify-fixture-context"));
- assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only"));
+ assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only"));assert.ok(build.includes("--verify-fixture-endpoint"));assert.ok(build.includes("GE_NATIVE_COMPANION_FIXTURE_ENDPOINT_VERIFIED owner-only-0600 synthetic-only"));
  assert.ok(build.includes("18017027079"));assert.ok(build.includes("plugin-native-companion-sealed.py seal --retained-peer"));assert.ok(build.includes("plugin-native-companion-sealed.test.py"));assert.ok(build.includes("artifact-digest"));
  assert.doesNotMatch(build,/cargo \+1\.98\.0 test|tauri build|tauri bundle|git push/);
  assert.ok(consumer.includes("plugin-native-companion-sealed.py consume --retained-peer"));assert.ok(consumer.includes("artifact_digest"));assert.ok(consumer.includes("manifest_digest"));
@@ -64,6 +64,12 @@ test("historical workflow immutable blob parity and CRLF checkout independence, 
  const host=execFileSync("git",["show","HEAD:src-tauri/src/extensions/broker/harness_selection/native_fixture.rs"],{encoding:"utf8"});
  assert.ok(host.includes('tauri::generate_context!("native-companion-fixture/tauri.conf.json")'));assert.ok(!host.includes('tauri::generate_context!("tauri.native-companion-fixture.conf.json")'));
  assert.ok(host.indexOf("let mut context=fixture_context()?;")<host.indexOf("let plan=Plan::new(pin)?;"));
+ const linuxPath="src-tauri/src/extensions/broker/linux_companion_identity.rs";
+ const priorLinux=execFileSync("git",["show",PARENT+":"+linuxPath],{encoding:"utf8"}),fixedLinux=execFileSync("git",["show","HEAD:"+linuxPath],{encoding:"utf8"});
+ const segment=(s,start,end)=>{const i=s.indexOf(start),j=end?s.indexOf(end,i):s.length;assert.ok(i>=0&&j>i);return s.slice(i,j)};
+ assert.equal(segment(priorLinux,"struct PeerChannel{","#[cfg(test)]"),segment(fixedLinux,"struct PeerChannel{","#[cfg(test)]"));
+ assert.equal(segment(priorLinux,"pub(in crate::extensions::broker) fn connect(",null),segment(fixedLinux,"pub(in crate::extensions::broker) fn connect(",null));
+
  assert.ok(b["plugin-platform-forward-result"].includes('test "$SEALED_BUILD" = success'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_NATIVE" = success'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = skipped'));

@@ -159,7 +159,78 @@ impl Drop for EndpointGuard{
         if self.unlink_on_drop&&self.recheck().is_ok(){let _=fs::remove_file(self.path());}
     }
 }
-struct Endpoint{listener:OwnedFd,guard:EndpointGuard,expected:ExpectedImage}
+// Host-only synthetic fixture boundary. Retain the actual filesystem
+// socket inode so replacement cannot recycle the recorded identity.
+#[cfg(feature="native-companion-fixture")]
+struct OwnerSocketMode{directory:ExactDirectory,held:File,node:SocketNode}
+#[cfg(feature="native-companion-fixture")]
+impl OwnerSocketMode{
+    fn restrict(directory:&ExactDirectory,node:SocketNode)->Result<Self>{
+        directory.verify().map_err(|_|Error::Changed)?;
+        let retained=file_at(directory.held_file(),c"peer.sock",libc::O_PATH|libc::O_NOFOLLOW)?;
+        let copy=ExactDirectory::capture(directory.path()).map_err(|_|Error::Changed)?;
+        let original=directory.held_file().metadata().map_err(|_|Error::Changed)?;
+        let current=copy.held_file().metadata().map_err(|_|Error::Changed)?;
+        if (original.dev(),original.ino())!=(current.dev(),current.ino()){return Err(Error::Changed)}
+        let guard=Self{directory:copy,held:retained,node};
+        guard.verify(false)?;
+        // Linux >=6.6 AT_EMPTY_PATH operates on the exact held O_PATH
+        // inode. No global umask, path chmod, symlink or unsupported fallback.
+        // libc 0.2.191 exposes SYS_fchmodat2 on x86_64; Linux asm-generic
+        // UAPI reserves the same syscall 452 on the only other supported
+        // module architecture, aarch64.
+        #[cfg(target_arch="x86_64")]
+        const FCHMODAT2:libc::c_long=libc::SYS_fchmodat2;
+        #[cfg(target_arch="aarch64")]
+        const FCHMODAT2:libc::c_long=452;
+        // SAFETY: exact live O_PATH FD and empty C string; only this
+        // synthetic bound socket receives mode 0600.
+        if unsafe{libc::syscall(FCHMODAT2,guard.held.as_raw_fd(),c"".as_ptr(),
+            0o600 as libc::mode_t,libc::AT_EMPTY_PATH)}!=0{return Err(io())}
+        guard.verify(true)?;directory.verify().map_err(|_|Error::Changed)?;
+        Ok(guard)
+    }
+    fn verify(&self,require_mode:bool)->Result<()>{
+        self.directory.verify().map_err(|_|Error::Changed)?;
+        let (uid,gid)=local_user()?;
+        let dir=self.directory.held_file().metadata().map_err(|_|Error::Changed)?;
+        if dir.uid()!=uid||dir.mode()&0o7777!=0o700{return Err(Error::Denied)}
+        let current=file_at(self.directory.held_file(),c"peer.sock",libc::O_PATH|libc::O_NOFOLLOW)?;
+        let visible=fs::symlink_metadata(self.directory.path().join(SOCK_NAME)).map_err(|_|Error::Changed)?;
+        let held=self.held.metadata().map_err(|_|Error::Changed)?;
+        let fresh=current.metadata().map_err(|_|Error::Changed)?;
+        for m in [&held,&fresh,&visible]{
+            if !m.file_type().is_socket()||m.uid()!=uid||m.gid()!=gid||m.nlink()!=1||
+                (SocketNode{dev:m.dev(),ino:m.ino()})!=self.node{return Err(Error::Changed)}
+            if require_mode&&m.mode()&0o7777!=0o600{return Err(Error::Denied)}
+        }
+        self.directory.verify().map_err(|_|Error::Changed)
+    }
+    fn verify_closed(&self)->Result<()>{
+        self.directory.verify().map_err(|_|Error::Changed)?;
+        let (uid,gid)=local_user()?;
+        let held=self.held.metadata().map_err(|_|Error::Changed)?;
+        // PacketIo's owned EndpointGuard has unlinked the original
+        // socket. The retained O_PATH still proves the exact inode and
+        // owner-only mode; the name must now be absent, never replaced.
+        if !held.file_type().is_socket()||held.uid()!=uid||held.gid()!=gid||held.nlink()!=0||
+            held.mode()&0o7777!=0o600||(SocketNode{dev:held.dev(),ino:held.ino()})!=self.node{return Err(Error::Changed)}
+        // SAFETY: retained directory and fixed basename; close any
+        // accidentally opened replacement, and reject every non-ENOENT.
+        let fd=unsafe{libc::openat(self.directory.held_file().as_raw_fd(),c"peer.sock".as_ptr(),
+            libc::O_PATH|libc::O_NOFOLLOW|libc::O_CLOEXEC)};
+        if fd>=0{drop(unsafe{File::from_raw_fd(fd)});return Err(Error::Changed)}
+        if std::io::Error::last_os_error().raw_os_error()!=Some(libc::ENOENT){return Err(Error::Changed)}
+        match fs::symlink_metadata(self.directory.path().join(SOCK_NAME)){
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+            _=>return Err(Error::Changed),
+        }
+        self.directory.verify().map_err(|_|Error::Changed)
+    }
+}
+struct Endpoint{listener:OwnedFd,guard:EndpointGuard,expected:ExpectedImage,
+    #[cfg(feature="native-companion-fixture")] owner_mode:Option<OwnerSocketMode>}
+
 impl Endpoint{
     fn bind(permit:EndpointPermit)->Result<Self>{
         let EndpointPermit{directory,mut expected,..}=permit;
@@ -181,12 +252,16 @@ impl Endpoint{
         // SAFETY: initialized sockaddr_un and exact full size.
         if unsafe{libc::bind(listener.as_raw_fd(),(&addr as *const libc::sockaddr_un).cast(),mem::size_of::<libc::sockaddr_un>() as libc::socklen_t)}!=0{return Err(io())}
         let m=fs::symlink_metadata(&visible).map_err(|_|Error::Changed)?;
-        let guard=EndpointGuard{directory,node:SocketNode{dev:m.dev(),ino:m.ino()},unlink_on_drop:true};guard.recheck()?;
+        let node=SocketNode{dev:m.dev(),ino:m.ino()};
+        #[cfg(feature="native-companion-fixture")]
+        let owner_mode=Some(OwnerSocketMode::restrict(&directory,node)?);
+        let guard=EndpointGuard{directory,node,unlink_on_drop:true};guard.recheck()?;
         set_option(listener.as_raw_fd(),libc::SO_PASSCRED)?;
         set_option(listener.as_raw_fd(),SO_PASSPIDFD)?;
         // SAFETY: bound socket; allow one queued peer.
         if unsafe{libc::listen(listener.as_raw_fd(),1)}!=0{return Err(io())}
-        Ok(Self{listener,guard,expected})
+        Ok(Self{listener,guard,expected,
+            #[cfg(feature="native-companion-fixture")] owner_mode})
     }
     fn accept(self,deadline:Instant)->Result<PeerChannel>{
         deadline_ok(deadline)?;self.guard.recheck()?;
@@ -424,9 +499,21 @@ pub(in crate::extensions::broker) mod fixture {
     }
     impl FixtureEndpoint{
         pub(in crate::extensions::broker) fn path(&self)->&Path{&self.path}
-        pub(in crate::extensions::broker) fn accept(self,deadline:Instant)->std::result::Result<FixtureChannel,&'static str>{
-            self.endpoint.accept(deadline).map(|channel|FixtureChannel{channel}).map_err(mapped)
+        pub(in crate::extensions::broker) fn verify_owner_only(&self)->std::result::Result<(),&'static str>{
+            self.endpoint.owner_mode.as_ref().ok_or("fixture socket ownership guard absent")?.verify(true).map_err(mapped)
         }
+        pub(in crate::extensions::broker) fn accept(mut self,deadline:Instant)->std::result::Result<(FixtureChannel,FixtureOwnerMode),&'static str>{
+            let mode=self.endpoint.owner_mode.take().ok_or("fixture socket ownership guard absent")?;
+            mode.verify(true).map_err(mapped)?;
+            let channel=self.endpoint.accept(deadline).map_err(mapped)?;
+            mode.verify(true).map_err(mapped)?;
+            Ok((FixtureChannel{channel},FixtureOwnerMode{mode}))
+        }
+    }
+    pub(in crate::extensions::broker) struct FixtureOwnerMode{mode:OwnerSocketMode}
+    impl FixtureOwnerMode{
+        pub(in crate::extensions::broker) fn recheck(&self)->std::result::Result<(),&'static str>{self.mode.verify(true).map_err(mapped)}
+        pub(in crate::extensions::broker) fn verify_closed(&self)->std::result::Result<(),&'static str>{self.mode.verify_closed().map_err(mapped)}
     }
     impl FixtureChannel{
         pub(in crate::extensions::broker) fn check_image(&mut self,device:u64,inode:u64,size:u64,sha:[u8;32])->std::result::Result<(),&'static str>{

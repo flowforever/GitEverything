@@ -15,7 +15,7 @@ MEMBERS = {HOST, PEER, MANIFEST}
 LIMIT = 256 * 1024 * 1024
 NATIVE_TREE = "68a81be99aa5024d55f9fee63f56d4e9d6b05800"
 UI_TREE = "61aed0f0e35f859548de19d2d5925d19a828024c"
-HOST_NATIVE_TREE = "fccc585deeb9dc498f6b9b21de23fa41ccc39d4b"  # pinned after reviewed host-only config correction
+HOST_NATIVE_TREE = "bf56713e3a1bca50d5356728ee47eb1ab848347c"  # pinned after reviewed host-only config correction
 RETAINED_PEER_SHA = "fbd1977ec51260845cd0ce6c3f28aef3e6d53567774faf92cd6e8c3b93c9758c"
 ORIGINAL = {
     "sourceSha":"70603e6685b007b6848632b298de60fa1344a500",

@@ -426,7 +426,7 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "scope=native-companion-fixture-linux" >> "$GITHUB_OUTPUT"
-          echo 'Exact dedicated Linux synthetic companion host-only correction with retained original peer and consumer-only modal. No prior green test repeated. No stable app or package.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Exact dedicated Linux synthetic companion socket ownership correction, retained original peer, consumer-only modal. No prior green test repeated. No stable app or package.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -1586,7 +1586,7 @@ jobs:
           python3 scripts/plugin-native-companion-sealed.py consume --root "$prior" --source 70603e6685b007b6848632b298de60fa1344a500 --tree af0628a40c59866d235c785930416cc1971ef815 --run 52213306426 --attempt 1 --archive "$RUNNER_TEMP/plugin-native-companion-original.zip" --digest b2c53e28074de23b1d92c151bba0585ff55a8eeb78bbf9560690c4e67b315e61 --manifest-digest 472d7bdbbd3682c36b0912c818e799bdd866e7dd5d23bc91f52fad4a7736c334 --artifact-id 18017027079 --metadata "$proof/retained-peer-producer-artifact.json" > "$proof/retained-peer-identities.json"
           test "$(sha256sum "$prior/ge-native-companion-fixture-peer" | cut -d ' ' -f 1)" = fbd1977ec51260845cd0ce6c3f28aef3e6d53567774faf92cd6e8c3b93c9758c
       - id: compile
-        name: Compile only corrected native host with unchanged sealed peer
+        name: Compile only corrected socket-owning native host with unchanged sealed peer
         shell: bash
         run: |
           set -euo pipefail
@@ -1601,7 +1601,7 @@ jobs:
           mkdir -m 700 "$private"
           mkdir -p dist
           printf '<!doctype html><title>Dedicated native companion fixture only</title>\n' > dist/index.html
-          test "$(git rev-parse HEAD:src-tauri)" = fccc585deeb9dc498f6b9b21de23fa41ccc39d4b
+          test "$(git rev-parse HEAD:src-tauri)" = bf56713e3a1bca50d5356728ee47eb1ab848347c
           test "$(git rev-parse HEAD:src)" = 61aed0f0e35f859548de19d2d5925d19a828024c
           peer="$private/ge-native-companion-fixture-peer"
           install -m 700 "$RUNNER_TEMP/plugin-native-companion-original-bin/ge-native-companion-fixture-peer" "$peer"
@@ -1618,6 +1618,8 @@ jobs:
           test "$(stat -c '%u:%a:%h' "$host")" = "$(id -u):700:1"
           /usr/bin/env -i PATH=/usr/bin:/bin "$host" --verify-fixture-context > "$proof/host-context-preflight.log" 2>&1
           test "$(cat "$proof/host-context-preflight.log")" = "GE_NATIVE_COMPANION_FIXTURE_CONTEXT_VERIFIED synthetic-only"
+          /usr/bin/env -i PATH=/usr/bin:/bin "$host" --verify-fixture-endpoint > "$proof/host-endpoint-preflight.log" 2>&1
+          test "$(cat "$proof/host-endpoint-preflight.log")" = "GE_NATIVE_COMPANION_FIXTURE_ENDPOINT_VERIFIED owner-only-0600 synthetic-only"
           python3 scripts/plugin-native-companion-sealed.py seal --retained-peer --root "$private" --source "$GITHUB_SHA" --tree "$(git rev-parse HEAD^{tree})" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --peer-sha "$peer_sha"
           cp "$private/fixture-build.json" "$proof/fixture-build.json"
           echo "manifest_digest=$(sha256sum "$private/fixture-build.json" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -1680,7 +1682,7 @@ jobs:
           mkdir -m 700 "$proof"
           printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
           node scripts/plugin-native-companion-fixture-scope.mjs > "$proof/source-scope.json"
-          test "$(git rev-parse HEAD:src-tauri)" = fccc585deeb9dc498f6b9b21de23fa41ccc39d4b
+          test "$(git rev-parse HEAD:src-tauri)" = bf56713e3a1bca50d5356728ee47eb1ab848347c
           test "$(git rev-parse HEAD:src)" = 61aed0f0e35f859548de19d2d5925d19a828024c
       - name: Fetch exact producer sealed archive and verify before restoring bytes
         shell: bash
