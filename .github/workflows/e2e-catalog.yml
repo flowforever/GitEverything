@@ -1,7 +1,8 @@
-name: E2E catalog
-
+# ISOLATED MANUAL PROOF BRANCH ONLY. Never merge this branch-local workflow
+# replacement into master. The two standalone proof modules may later be
+# included in a separately reviewed ledger-only PR after exact live replay.
+name: NON-ADMISSION historical Windows DIF013 and macOS APP001 proof only
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -9,99 +10,73 @@ permissions:
   actions: read
 
 concurrency:
-  group: e2e-catalog-${{ github.ref }}
-  cancel-in-progress: true
+  group: historical-native-two-proof-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  catalog:
+  exact-proof-scope:
+    if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/e2e-historical-native-two-proof' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .node-version
-      - run: node --test scripts/e2e-catalog.test.mjs scripts/e2e-pr-scope.test.mjs scripts/e2e-contract-evidence.test.mjs scripts/e2e-source-identity.test.mjs scripts/e2e-case-admission.test.mjs
-      - run: python3 scripts/e2e-prepare-embedded.test.py
-      - run: python3 scripts/e2e-audit-admissions.test.py
-      - run: node scripts/check-e2e-catalog.mjs
-      - run: node --test scripts/e2e-signed-core-readiness.test.mjs scripts/e2e-historical-admissions.test.mjs
-      - run: python3 -B scripts/e2e-historical-scope-audit.test.py
-      - run: python3 -B scripts/e2e-historical-desktop-audit.test.py
-      - run: python3 -B scripts/e2e-historical-ledger-audit.test.py
-      - run: python3 -B scripts/e2e-historical-proof-scope.test.py
-      - run: python3 -B scripts/e2e-historical-supplemental-proof-scope.test.py
-      - run: python3 -B scripts/e2e-next-native-git-repo-audit.test.py
-      - run: python3 -B scripts/e2e-next-native-linux-rep-audit.test.py
-      - run: python3 -B scripts/e2e-next-native-win-rep-audit.test.py
-      - run: python3 -B scripts/e2e-historical-native-supplemental.test.py
-      - run: node --test scripts/e2e-historical-native-supplemental.test.mjs
-      - run: python3 -B scripts/e2e-signed-git-commit-historical.test.py
-      - run: python3 -B scripts/e2e-signed-worktree-historical.test.py
-      - run: python3 -B scripts/e2e-signed-git-sync-historical.test.py
-      - run: python3 -B scripts/e2e-historical-mr-local-audit.test.py
-      - run: python3 -B scripts/e2e-historical-clipboard-audit.test.py
-      - run: python3 -B scripts/e2e-signed-portable-delivery-historical.test.py
-      - run: python3 -B scripts/e2e-scheduled-business-it-audit.test.py
-      - run: python3 -B scripts/e2e-historical-next-proof-scope.test.py
-      - run: python3 -B scripts/e2e-historical-native-git-worktree-proof.test.py
-      - run: python3 -B scripts/e2e-historical-diff-layers-audit.test.py
-      - run: python3 -B scripts/e2e-historical-git-diff-proof-scope.test.py
-      - run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.test.py
-      - run: python3 -B scripts/e2e-historical-frozen-layers-audit.test.py
-      - run: python3 -B scripts/e2e-signed-macos-delivery-historical.test.py
-      - run: node scripts/e2e-signed-core-readiness.mjs
-      - run: node scripts/e2e-historical-admissions.mjs
-      - name: Verify exact historical proof-only topology
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/e2e-historical-proof-scope.py verify-catalog
-      - name: Require E2E case upkeep for product changes
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/check-e2e-pr-scope.mjs
-      - name: Verify actual artifact provenance for new complete Case admissions
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/e2e-audit-admissions.py
-      - name: Prepare exact immutable historical source objects
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py prepare
-      - name: Independently verify new historical native and signed delivery admissions
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-ledger-audit.py
-      - name: Independently replay changed historical business IT and Diff layer candidates (not admission)
-        if: github.event_name == 'pull_request'
-        env:
-          GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
-      - name: Coverage inventory (not a readiness verdict)
+      - name: Verify exact proof-only source and fixed topology
         run: |
-          node scripts/check-e2e-catalog.mjs --json > coverage-inventory.json
-          node scripts/check-e2e-catalog.mjs >> "$GITHUB_STEP_SUMMARY"
-          node scripts/e2e-signed-core-readiness.mjs --json > signed-core-inventory.json
-          node scripts/e2e-signed-core-readiness.mjs >> "$GITHUB_STEP_SUMMARY"
-          node scripts/e2e-historical-admissions.mjs --json > historical-native-inventory.json
-          node scripts/e2e-historical-admissions.mjs >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
+          python3 -B scripts/e2e-historical-native-two-proof-scope.test.py
+          python3 -B scripts/e2e-historical-native-two-proof-scope.py source
+          python3 -B scripts/e2e-historical-native-dif013-windows-audit.test.py
+          python3 -B scripts/e2e-historical-native-app-macos-audit.test.py
+          node scripts/check-e2e-catalog.mjs
+          node scripts/e2e-historical-admissions.mjs
+          node scripts/e2e-signed-core-readiness.mjs
+  authenticate-exact-proof:
+    name: NON-ADMISSION historical native exact raw audit (${{ matrix.proof }})
+    if: needs.exact-proof-scope.result == 'success'
+    needs: [exact-proof-scope]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [windows-dif013, macos-app001]
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: e2e-coverage-inventory
-          path: |
-            coverage-inventory.json
-            signed-core-inventory.json
-            historical-native-inventory.json
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Verify clean exact proof source and fetch only immutable historical source objects
+        run: |
+          python3 -B scripts/e2e-historical-native-two-proof-scope.py source
+          git fetch --no-tags origin edf4e6300d27e44cb114235b9b1c8c244c596a01 c614323d261317e2f4344d258c17932a2a4d0ac1 f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a
+          python3 -B scripts/e2e-historical-native-two-proof-scope.py source
+      - name: Authenticate actual historical producer and consumer sources, API and raw bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GE_HISTORICAL_PROOF: ${{ matrix.proof }}
+        run: |
+          mkdir "$RUNNER_TEMP/ge-native-two-proof"
+          case "$GE_HISTORICAL_PROOF" in
+            windows-dif013)
+              python3 -B scripts/e2e-historical-native-dif013-windows-audit.py --verify-manifest > "$RUNNER_TEMP/ge-native-two-proof/windows-dif013.json" ;;
+            macos-app001)
+              python3 -B scripts/e2e-historical-native-app-macos-audit.py --verify-manifest > "$RUNNER_TEMP/ge-native-two-proof/macos-app001.json" ;;
+            *) exit 1 ;;
+          esac
+          python3 -B scripts/e2e-historical-native-two-proof-scope.py receipt "$GE_HISTORICAL_PROOF" "$RUNNER_TEMP/ge-native-two-proof"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nonadmission-historical-native-${{ matrix.proof }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ge-native-two-proof
           if-no-files-found: error
           retention-days: 14

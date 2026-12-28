@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-macos-app001-historical-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "eligible": [
+    {
+      "caseId": "GE-APP-001",
+      "layer": "native",
+      "platform": "macos",
+      "scenarios": [
+        "macos/desktop-app-restart"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "macos/desktop-app-restart": {
+      "runId": 52215777067,
+      "runAttempt": 1,
+      "jobId": 161470097622,
+      "artifactId": 18018761588,
+      "size": 756389,
+      "sha256": "1610622401f6a1fe8afc900709278bd508e78a6cbc5af23de4cc3872a2aa3a1b",
+      "sourceSha": "f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a",
+      "sourceTree": "8431d3e801c27ca3b58012f08c8cfb894942245a"
+    }
+  },
+  "rawProducers": {
+    "macos": {
+      "artifact": {
+        "artifactId": 17978399962,
+        "metadataSize": 29110035,
+        "name": "nonadmission-frozen-desktop-build-macos-52113413746-attempt-1",
+        "sha256": "7f3015d77816b2872a819448faf13715481924f0f9d6e50742e14e4bce25c6c7"
+      },
+      "binarySha256": "363ac82c61cd18391d78126a4ca773cfb1eea8ed397bb25a391906a9a0770497",
+      "job": {
+        "conclusion": "success",
+        "durationSeconds": 1427,
+        "end": "2026-12-27T13:34:21Z",
+        "jobId": 161141641899,
+        "name": "NON-ADMISSION frozen desktop producer (macos)",
+        "start": "2026-12-27T13:10:34Z"
+      },
+      "manifestSha256": "084b93e1b95b6148e9e4dd645822cf8e19323d3c68d7fbbc64a40377ee817040",
+      "producer": {
+        "attempt": 1,
+        "run": 52113413746,
+        "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      },
+      "sourceIdentity": {
+        "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+        "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+        "nonTestChanges": [],
+        "productEquivalent": true,
+        "releaseVerified": false,
+        "sourceRelation": "exact-product-test-only-delta",
+        "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+        "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+      }
+    }
+  },
+  "verifiedRaw": {
+    "macos/desktop-app-restart": {
+      "artifactId": 18018761588,
+      "archiveSha256": "1610622401f6a1fe8afc900709278bd508e78a6cbc5af23de4cc3872a2aa3a1b",
+      "rawVerified": true
+    }
+  }
+}
