@@ -154,7 +154,7 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
     if os.environ.get('GITHUB_EVENT_NAME')=='pull_request':
         actual_base,actual_head,actual_paths,same,tied=scope_guard.exact_context(root,os.environ)
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
-            exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.product_equal(root,base,head),'pull_request')
+            exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     if exact_supp:
         # In addition to exact path and new-byte pins, independently compare

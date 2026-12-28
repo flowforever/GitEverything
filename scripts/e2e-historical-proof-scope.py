@@ -53,8 +53,17 @@ SUPPLEMENTAL_HELPER='scripts/e2e-historical-supplemental-proof-scope.py'
 SUPPLEMENTAL_HELPER_SHA='248b3258ce900d44f3219be416a35f757b503936781f2343cdeac641462a71de'
 NEXT_SUPPLEMENTAL_BASE='204600a4a746b5ecba14f99c3cd3947d9ed7399b'
 NEXT_SUPPLEMENTAL_HELPER='scripts/e2e-historical-next-proof-scope.py'
-NEXT_SUPPLEMENTAL_HELPER_SHA='2e8a0a738f24ac48887aa545d5ca91410dd1e94adf18ee1946424453b556447e'
+NEXT_SUPPLEMENTAL_HELPER_SHA='0117edb6c6330039428c31f27ae5474d911cd08fbe4c77516d97535ada7d3a75'
 
+NEXT_REVIEWED_TEST='src/test/repo-window-lifecycle.test.tsx'
+def supplemental_product_equal(root,base,head):
+    # Generic product equality, and all older exceptions, stay unchanged.
+    # Only the exact next same-parent/hash-pinned scope may ignore this single
+    # reviewed test assertion synchronization change, never another src path.
+    if product_equal(root,base,head):return True
+    if base!=NEXT_SUPPLEMENTAL_BASE:return False
+    args=['git','-C',str(root),'diff','--quiet','--no-renames',base,head,'--','src','src-tauri','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','vite.config.ts','vitest.config.ts','index.html','Cargo.toml','Cargo.lock','tsconfig*.json','.node-version','patches','biome.json',':(exclude,literal)'+NEXT_REVIEWED_TEST]
+    return subprocess.run(args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
 def supplemental_skip(root,changed,base,tree,same,tied,product,event):
     if base==SUPPLEMENTAL_BASE:name,digest=SUPPLEMENTAL_HELPER,SUPPLEMENTAL_HELPER_SHA
     elif base==NEXT_SUPPLEMENTAL_BASE:name,digest=NEXT_SUPPLEMENTAL_HELPER,NEXT_SUPPLEMENTAL_HELPER_SHA
@@ -69,7 +78,7 @@ def classify(root,env):
     base,head,changed,same,tied=exact_context(root,env)
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
     product=product_equal(root,base,head)
-    return supplemental_skip(root,changed,base,tree,same,tied,product,"pull_request") or should_skip_native(changed,base,tree,bootstrap_hashes_match(root),same,tied,product)
+    return supplemental_skip(root,changed,base,tree,same,tied,supplemental_product_equal(root,base,head),"pull_request") or should_skip_native(changed,base,tree,bootstrap_hashes_match(root),same,tied,product)
 def should_skip_preview(changed,base,tree,pinned_workflows,same_repo,checkout_tied,exact_product,event):
     # Bootstrap only. Later pure historical pushes are excluded by exact
     # filename patterns, not a claimed passing bundle.
@@ -93,11 +102,11 @@ def classify_preview(root,env):
         changed=paths(root,base,head)
     if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
-    if supplemental_skip(root,changed,base,tree,same,tied,product_equal(root,base,head),event_name):return True
+    if supplemental_skip(root,changed,base,tree,same,tied,supplemental_product_equal(root,base,head),event_name):return True
     return should_skip_preview(changed,base,tree,bootstrap_hashes_match(root),same,tied,product_equal(root,base,head),event_name)
 def verify_catalog(root,env):
     base,head,changed,same,tied=exact_context(root,env)
-    if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE) and {CATALOG,REGRESSION}<=changed and product_equal(root,base,head):
+    if base in (SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE) and {CATALOG,REGRESSION}<=changed and supplemental_product_equal(root,base,head):
         tree=git(root,'rev-parse',base+'^{tree}').decode().strip()
         if supplemental_skip(root,changed,base,tree,same,tied,True,"pull_request"):return
         # Wrong exact scope is not eligible for exemption; ordinary mixed/test

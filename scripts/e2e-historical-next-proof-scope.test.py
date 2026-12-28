@@ -12,10 +12,24 @@ class Guard(unittest.TestCase):
   for event in ("schedule","workflow_dispatch"):
    self.assertFalse(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
   for n in m.PATHS:self.assertFalse(m.should_skip(m.PATHS-{n},m.BASE,m.TREE,True,True,True,True,"pull_request"))
-  for n in ("src/App.tsx","src-tauri/src/lib.rs","test/e2e/catalog/cases.json","scripts/e2e-native-linux.sh","Cargo.lock"):
+  for n in ("src/App.tsx","src/test/unrelated.test.tsx","src-tauri/src/lib.rs","test/e2e/catalog/cases.json","scripts/e2e-native-linux.sh","Cargo.lock"):
    self.assertFalse(m.should_skip(m.PATHS|{n},m.BASE,m.TREE,True,True,True,True,"pull_request"))
   for args in (("0"*40,m.TREE,True,True,True,True),(m.BASE,"0"*40,True,True,True,True),(m.BASE,m.TREE,False,True,True,True),(m.BASE,m.TREE,True,False,True,True),(m.BASE,m.TREE,True,True,False,True),(m.BASE,m.TREE,True,True,True,False)):
    self.assertFalse(m.should_skip(m.PATHS,*args,"pull_request"))
+ def test_only_narrow_test_source_exception_with_fixed_parent(self):
+  scope=m.load("scope_guard",ROOT/"scripts/e2e-historical-proof-scope.py")
+  self.assertEqual(scope.NEXT_REVIEWED_TEST,"src/test/repo-window-lifecycle.test.tsx")
+  self.assertIn(scope.NEXT_REVIEWED_TEST,m.PATHS)
+  # The single allowed exact literal exclusion cannot affect other source or
+  # the generic comparator; scope hashes/roster must additionally pass.
+  from types import SimpleNamespace
+  with patch.object(scope,"product_equal",return_value=False),patch.object(scope.subprocess,"run",return_value=SimpleNamespace(returncode=0)) as git:
+   self.assertFalse(scope.supplemental_product_equal(ROOT,"0"*40,"1"*40));git.assert_not_called()
+   self.assertTrue(scope.supplemental_product_equal(ROOT,m.BASE,"1"*40))
+   args=git.call_args.args[0];self.assertEqual([x for x in args if x.startswith(":(exclude")],[":(exclude,literal)"+scope.NEXT_REVIEWED_TEST])
+   self.assertIn("src",args);self.assertIn("src-tauri",args)
+  with patch.object(scope,"product_equal",return_value=False),patch.object(scope.subprocess,"run",return_value=SimpleNamespace(returncode=1)):
+   self.assertFalse(scope.supplemental_product_equal(ROOT,m.BASE,"1"*40))
  def test_exact_source_pins_no_unknown_or_unfinalized_paths(self):
   with tempfile.TemporaryDirectory() as td:
    root=pathlib.Path(td);expected=m.PATHS-m.CYCLIC_GUARDS-m.WORKFLOWS;pins={}

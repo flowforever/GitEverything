@@ -242,16 +242,26 @@ describe("repository window lifecycle", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText("worktrees")).toBeVisible();
-    act(() => emit("repo-window-focus-tab", "changes"));
-    expect(screen.getByText("changes")).toBeVisible();
+    // The native event updates the external store synchronously; React's
+    // subscribed view commits separately. Check both, without assuming a
+    // synchronous act has already painted during a concurrent render.
+    await act(async () => {
+      emit("repo-window-focus-tab", "changes");
+      expect(ui().repoTab).toBe("changes");
+      expect(ui().workDocuments.activeId).toBe(id);
+    });
+    expect(await screen.findByText("changes")).toBeVisible();
+    expect(screen.queryByText("worktrees")).not.toBeInTheDocument();
     expect(ui().workDocuments.activeId).toBe(id);
 
     const dock = screen.getByRole("button", { name: "Move to Main Window" });
     await act(async () => fireEvent.click(dock));
     expect(dock).toBeDisabled();
-    act(() => emit("repo-window-return-cancelled", label));
-    expect(dock).toBeEnabled();
+    await act(async () => emit("repo-window-return-cancelled", label));
+    await waitFor(() => expect(dock).toBeEnabled());
+    expect(screen.getByText("changes")).toBeVisible();
     expect(ui().repoTab).toBe("changes");
+    expect(ui().workDocuments.activeId).toBe(id);
     expect(ui().commitDrafts[`${checkout.root}:main`]?.title).toBe(
       "draft stays in detached window",
     );
