@@ -124,3 +124,39 @@ test("malformed and stale clear_queue replies never enable abort or expose a pur
  assert.throws(()=>a.accept(rpc("foreign","clear_queue",{steering:["draft"],followUp:[]})),/foreign-failed-or-duplicate-response/);
  assert.equal(a.takeRecoveredDrafts(),null);assert.deepEqual(commands(a),[]);
 });
+
+test("actual Pi idle empty queue_update shape is benign but does not grant, start or settle a run",()=>{
+ const empty={type:"queue_update",steering:[],followUp:[]};
+ const a=createPiRpcReference(opts());a.start();commands(a);
+ a.accept(empty);assert.equal(a.state(),"probing");assert.deepEqual(a.takeFrames(),[]);
+ a.accept(rpc("pi-fixture-1","get_state",idle()));assert.equal(a.takeFrames()[0].type,"hello");
+ a.accept(empty);assert.equal(a.state(),"ready");assert.deepEqual(a.takeFrames(),[]);assert.deepEqual(commands(a),[]);
+ for(const data of [{...empty,followUp:["foreign"]},{...empty,sessionId:"other"},{...empty,steering:null}]){
+   const b=createPiRpcReference(opts());b.start();commands(b);b.accept(rpc("pi-fixture-1","get_state",idle()));b.takeFrames();
+   assert.throws(()=>b.accept(data),/foreign-queued-work/);assert.equal(b.state(),"disconnected");assert.deepEqual(b.takeFrames(),[]);
+ }
+ const c=createPiRpcReference(opts());assert.throws(()=>c.accept(empty),/run-inactive/);
+});
+
+test("pinned real Pi system prelude and array text reconcile privately, reject foreign user or changed prelude",()=>{
+ const system={role:"system",content:"",sections:{preamble:"private test config"},timestamp:1767225600000,toolsAdded:[{name:"read"}]};
+ const u={role:"user",content:[{type:"text",text:user.content}],timestamp:1767225600001};
+ function beforeUser(){
+   const o=opts();o.requestedCapabilities=["startSession",...o.requestedCapabilities];
+   const a=createPiRpcReference(o);a.start();commands(a);
+   a.accept(rpc("pi-fixture-1","get_state",{...idle(),messageCount:0}));a.takeFrames();
+   a.prompt(user.content);commands(a);a.accept(rpc("pi-fixture-2","prompt",{disposition:"started"}));
+   a.accept({type:"agent_start"});a.accept({type:"turn_start"});a.accept({type:"message_start",message:system});return a;
+ }
+ const a=beforeUser();a.accept({type:"message_end",message:system});a.accept({type:"message_start",message:u});a.accept({type:"message_end",message:u});
+ a.accept({type:"message_start",message:{role:"assistant",content:[],stopReason:"pending"}});
+ for(const assistantMessageEvent of [{type:"text_start",contentIndex:0},{type:"text_delta",contentIndex:0,delta:"hello"},{type:"text_end",contentIndex:0,content:"hello"}])a.accept({type:"message_update",usage:{},assistantMessageEvent});
+ const m=final("stop");a.accept({type:"message_end",message:m});a.accept({type:"turn_end",message:m,toolResults:[]});a.accept({type:"agent_end",messages:[system,u,m],willRetry:false});a.accept({type:"agent_settled",aborted:false});commands(a);
+ a.accept(rpc("pi-fixture-3","get_state",{...idle(),messageCount:3}));assert.equal(a.state(),"completed");assert.doesNotMatch(JSON.stringify(a.takeFrames()),/private test config/);
+ for(const wrong of [{...system,sections:{preamble:"changed"}},{...system,toolsAdded:[{name:"write"}]}]){
+   const b=beforeUser();assert.throws(()=>b.accept({type:"message_end",message:wrong}),/foreign-system-end/);assert.equal(b.state(),"disconnected");
+ }
+ for(const wrong of [{...u,content:[{type:"image",data:"foreign"}]},{...u,content:[{type:"text",text:user.content},{type:"text",text:"extra"}]}]){
+   const b=beforeUser();b.accept({type:"message_end",message:system});assert.throws(()=>b.accept({type:"message_start",message:wrong}),/foreign-user-message/);
+ }
+});

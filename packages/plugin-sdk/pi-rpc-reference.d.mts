@@ -8,6 +8,8 @@ export interface PiRpcReferenceBinding {
   transportId:string;
   runId:string;
 }
+export function assertPiRpcEmptyQueueUpdate(record:unknown):void;
+export function assertPiRpcIdleState(data:unknown,sessionId:string):void;
 export function createPiRpcReferenceDecoder(accept:(record:Record<string,unknown>)=>void):{push(chunk:Buffer):void;end():void};
 export function createPiRpcReference(config:{scope:typeof PI_RPC_REFERENCE_SCOPE;version:typeof PI_RPC_REFERENCE_VERSION;sourceCommit:typeof PI_RPC_REFERENCE_COMMIT;binding:PiRpcReferenceBinding;requestedCapabilities:readonly PiRpcReferenceCapability[]}):{
   readonly scope:typeof PI_RPC_REFERENCE_SCOPE;

@@ -416,18 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact split-run Worktree parity consumers"
+        name: "Attest exact official Pi isolated conformance"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-worktree-consumer-scope.mjs
-          node --test scripts/plugin-worktree-consumer-scope.test.mjs
+          node scripts/plugin-pi-official-scope.mjs
+          node --test scripts/plugin-pi-official-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=worktree-reference-consumer" >> "$GITHUB_OUTPUT"
-          echo 'Only immutable split-run first-party Worktree parity consumers, no producer, app native/frontend jobs, package, provider or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=pi-official-local-conformance" >> "$GITHUB_OUTPUT"
+          echo 'Only exact official Pi isolated local conformance; no app or Cargo build, producer/consumer rerun or external provider.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3242,13 +3242,86 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-pi-official:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'pi-official-local-conformance'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      PROFILE: ${{ inputs.profile }}
+      EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+      - name: Exact source and required Linux namespace capability (no fallback)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-pi-official-proof"
+          mkdir -m 700 "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-pi-official-scope.mjs > "$proof/source-scope.json"
+          node --test scripts/plugin-pi-official-scope.test.mjs 2>&1 | tee "$proof/scope-guards.log"
+          test "$(node --version)" = v24.24.0
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$ID" = ubuntu; test "$VERSION_ID" = 22.04
+          printf 'OS=%s %s\nKernel=%s\n' "$ID" "$VERSION_ID" "$(uname -r)" > "$proof/host-os.log"
+          unshare -Urnmpf --kill-child /bin/sh -ceu 'mount --make-rprivate /; test "$(grep -c : /proc/net/dev)" = 1; test "$(wc -l < /proc/net/route)" = 1'
+          echo 'Exact Linux namespace capability: PASS' > "$proof/namespace-preflight.log"
+      - name: Actual official pinned Pi idle, read stream, cancellation and denied write
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-pi-official-proof"
+          test -z "${GH_TOKEN+x}"; test -z "${GITHUB_TOKEN+x}"
+          bash packages/plugin-sdk/pi-official-fixture/run.sh all > "$proof/pi-raw.json" 2> "$proof/pi-fixture.log"
+          node packages/plugin-sdk/pi-official-fixture/core-replay.mjs "$proof/pi-raw.json" > "$proof/pi-core-replay.json"
+          node scripts/plugin-pi-official-scope.mjs raw "$proof/pi-raw.json" "$proof/pi-core-replay.json" > "$proof/pi-receipt.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import assert from "node:assert/strict"; import {validateRaw} from "./scripts/plugin-pi-official-scope.mjs"; const a=JSON.parse(readFileSync(process.argv[1])),b=JSON.parse(readFileSync(process.argv[2])); for(const mut of [x=>x.cases[0].activeClosed=true,x=>x.cases[1].activeClosed=false,x=>x.cases[2].rawStdoutSha256="0".repeat(64),x=>x.cases[3].terminalEvent=true,x=>x.externalInference=true]){const c=structuredClone(a);mut(c);assert.throws(()=>validateRaw(c,b));} console.log("Five actual receipt tamper negatives: PASS");' "$proof/pi-raw.json" "$proof/pi-core-replay.json" > "$proof/raw-negatives.log"
+      - run: pnpm install --frozen-lockfile
+      - name: Exact fresh SDK/CLI and directly affected existing Core regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-pi-official-proof"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec packages/plugin-sdk/*.test.mjs packages/plugin-cli/cli.test.mjs 2>&1 | tee "$proof/sdk-tests.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/agent-harness-adapter-conformance.test.ts src/test/agent-harness-native-route.test.ts src/test/agent-harness-preview.test.ts --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/core-tests.json" 2>&1 | tee "$proof/core-tests.log"
+          node scripts/plugin-pi-official-scope.mjs tests "$proof/sdk-tests.log" "$proof/core-tests.json" > "$proof/test-receipt.json"
+          { pnpm exec tsc --ignoreConfig --strict --noEmit --skipLibCheck --target es2022 --module nodenext packages/plugin-sdk/*.typecheck.mts packages/plugin-sdk/typecheck.mts && echo 'SDK TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-sdk.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          node scripts/check-banned-patterns.mjs > "$proof/banned.log"
+          node scripts/plugin-pi-official-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.json *.log *.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-pi-official-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-pi-official-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact three parity consumers, all producer and historical jobs skipped
+      - name: Require exact fresh official Pi conformance, all historical jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3287,10 +3360,11 @@ jobs:
           WORKTREE_PRODUCER: ${{ needs.plugin-platform-forward-worktree-reference-producer.result }}
           WORKTREE_CONSUMER: ${{ needs.plugin-platform-forward-worktree-reference-consumer.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+          PI_OFFICIAL: ${{ needs.plugin-platform-forward-pi-official.result }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = worktree-reference-consumer
+          test "$SCOPE" = pi-official-local-conformance
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3324,6 +3398,7 @@ jobs:
           test "$DYNAMIC_FRONTEND" = skipped
           test "$DYNAMIC_NATIVE" = skipped
           test "$WORKTREE_PRODUCER" = skipped
-          test "$WORKTREE_CONSUMER" = success
-          echo 'Three fresh fixed typed synthetic parity consumers on Linux, Windows, macOS Intel using exact shared Component bytes and independently authenticated platform-native producer binaries from #223/#225. No new producer compile, installed sandbox or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          test "$WORKTREE_CONSUMER" = skipped
+          test "$PI_OFFICIAL" = success
+          echo 'Four actual official Pi1.12.0 isolated local cases (idle, read stream, active cancellation, denied write); 68 SDK/CLI and 31 existing Core tests, three historical native Worktree consumers not rerun. No external inference, installed production authority, Cargo or app build.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed provider, new native modal, app package, new app libtest or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

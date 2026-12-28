@@ -46,6 +46,17 @@ export function createPiRpcReferenceDecoder(accept){
   });
 }
 const codec=cmd=>Buffer.from(JSON.stringify(cmd)+"\n","utf8");
+/** The actual Pi RPC transport emits this uncorrelated event even when an
+ * idle client's clear_queue returns empty. It conveys neither authority nor
+ * run/session state. Only an exact empty record is benign. */
+export function assertPiRpcEmptyQueueUpdate(record){
+  check(exact(record,["type","steering","followUp"])&&record.type==="queue_update"&&Array.isArray(record.steering)&&record.steering.length===0&&Array.isArray(record.followUp)&&record.followUp.length===0,"foreign-queued-work");
+}
+/** Shared state oracle for the synthetic reference and idle actual-process
+ * interoperability test. An idle response is not a completed run. */
+export function assertPiRpcIdleState(data,sessionId){
+  check(id(sessionId)&&data&&typeof data==="object"&&data.sessionId===sessionId&&data.isStreaming===false&&data.isCompacting===false&&data.pendingMessageCount===0,"foreign-session-or-not-idle");
+}
 
 /** Create one dedicated run on an already isolated synthetic fixture stream.
  * The supplied context is synthetic, not proof of a host checkout/account.
@@ -62,12 +73,18 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
   // recovered once by the owner of this exact reference connection.
   let recoveredDrafts=null;
   let seq=0,clock=0,phase="created",promptAck=false,agentStarted=false,agentEnded=false,settled=false,abortAck=false,cancelRequested=false;
-  let promptId,abortId,cancelId,assistantStarted=false,assistantEnded=false,stopReason=null,requestHash,turnStarted=false,turnEnded=false,userStarted=false,userEnded=false,turnCount=0,streamBytes=0,assistantDigest=null;
+  let promptId,abortId,cancelId,assistantStarted=false,assistantEnded=false,stopReason=null,requestHash,turnStarted=false,turnEnded=false,userStarted=false,userEnded=false,turnCount=0,streamBytes=0,assistantDigest=null,systemDigest=null,systemEnded=false,userDigest=null;
   const blocks=[],calls=new Map(),turnCalls=new Map(),messageDigests=[],toolResults=new Map();
   const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
   function canonical(v){if(Array.isArray(v))return v.map(canonical);if(object(v))return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v;}
   const digest=v=>sha(JSON.stringify(canonical(v)));
   const toolDigest=m=>digest({content:m.content??[],details:m.details??null,isError:m.isError});
+  const exactUserText=m=>{
+    if(typeof m.content==="string")return m.content;
+    if(Array.isArray(m.content)&&m.content.length===1&&exact(m.content[0],["type","text"])&&m.content[0].type==="text"&&text(m.content[0].text,4096))return m.content[0].text;
+    return null;
+  };
+  const systemMessage=m=>exact(m,["role","content","sections","timestamp","toolsAdded"])&&m.role==="system"&&text(m.content,32768)&&object(m.sections)&&Object.keys(m.sections).length<=32&&Object.values(m.sections).every(v=>text(v,32768))&&Number.isSafeInteger(m.timestamp)&&m.timestamp>=0&&Array.isArray(m.toolsAdded)&&m.toolsAdded.length<=64&&m.toolsAdded.every(t=>object(t)&&id(t.name));
   const remainingTool=()=>[...turnCalls.values()].every(c=>c.state==="ended"&&toolResults.get(c.id)?.ended===true);
   function newTurn(){
     check(++turnCount<=8,"turn-limit");blocks.length=0;turnCalls.clear();toolResults.clear();
@@ -85,7 +102,7 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
   function receipt(requestId,operation,state){frames.push(core.receipt(target,{requestId,operation,state}));}
   function requireActive(){check(phase==="working"||phase==="cancelling","run-inactive");}
   function idle(data){
-    check(data&&typeof data==="object"&&data.sessionId===sessionId&&data.isStreaming===false&&data.isCompacting===false&&data.pendingMessageCount===0,"foreign-session-or-not-idle");
+    assertPiRpcIdleState(data,sessionId);
   }
   function finalAssistant(m){return m&&m.role==="assistant"&&digest(m)===assistantDigest;}
   function finalMessage(m){
@@ -157,7 +174,11 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
         check(exact(r,["type"])&&(!turnStarted||(turnEnded&&stopReason==="toolUse"&&!cancelRequested)),"turn-order");newTurn();break;
       case "message_start":{
         check(exact(r,["type","message"])&&turnStarted&&r.message&&typeof r.message==="object","message-start");
-        if(r.message.role==="user"){check(!userStarted&&!userEnded&&!assistantStarted&&typeof r.message.content==="string"&&sha(r.message.content)===requestHash,"foreign-user-message");userStarted=true;break;}
+        if(r.message.role==="system"){
+          check(turnCount===1&&!systemDigest&&!systemEnded&&!userStarted&&!assistantStarted&&systemMessage(r.message),"foreign-system-message");
+          systemDigest=digest(r.message);break;
+        }
+        if(r.message.role==="user"){const value=exactUserText(r.message);check(!userStarted&&!userEnded&&!assistantStarted&&(!systemDigest||systemEnded)&&text(value,4096)&&sha(value)===requestHash,"foreign-user-message");userStarted=true;userDigest=digest(r.message);break;}
         if(r.message.role==="toolResult"){
           const call=turnCalls.get(r.message.toolCallId);
           check(assistantEnded&&!turnEnded&&call?.state==="ended"&&r.message.toolName===call.name&&typeof r.message.isError==="boolean"&&toolDigest(r.message)===call.resultHash&&!toolResults.has(call.id),"tool-result-start");
@@ -189,7 +210,10 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
       }
       case "message_end":{
         check(exact(r,["type","message"])&&r.message&&typeof r.message==="object","message-end");
-        if(r.message.role==="user"){check(userStarted&&!userEnded&&!assistantStarted&&typeof r.message.content==="string"&&sha(r.message.content)===requestHash,"foreign-user-end");userEnded=true;messageDigests.push(digest(r.message));break;}
+        if(r.message.role==="system"){
+          check(systemDigest&&!systemEnded&&!userStarted&&systemMessage(r.message)&&digest(r.message)===systemDigest,"foreign-system-end");systemEnded=true;messageDigests.push(systemDigest);break;
+        }
+        if(r.message.role==="user"){const value=exactUserText(r.message);check(userStarted&&!userEnded&&!assistantStarted&&text(value,4096)&&sha(value)===requestHash&&digest(r.message)===userDigest,"foreign-user-end");userEnded=true;messageDigests.push(userDigest);break;}
         if(r.message.role==="toolResult"){
           const result=toolResults.get(r.message.toolCallId);check(result&&!result.ended&&result.hash===digest(r.message),"tool-result-end");result.ended=true;messageDigests.push(result.hash);break;
         }
@@ -220,11 +244,11 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
         turnEnded=true;break;
       }
       case "queue_update":
-        check(exact(r,["type","steering","followUp"])&&Array.isArray(r.steering)&&r.steering.length===0&&Array.isArray(r.followUp)&&r.followUp.length===0,"foreign-queued-work");break;
+        assertPiRpcEmptyQueueUpdate(r);break;
       case "agent_end":
         check(exact(r,["type","messages","willRetry"])&&turnEnded&&stopReason!=="toolUse"&&Array.isArray(r.messages)&&r.messages.length>0&&r.willRetry===false,"agent-end-or-retry");
         const actual=r.messages.map(digest),expected=messageDigests;
-        check(JSON.stringify(actual)===JSON.stringify(expected)||JSON.stringify(actual)===JSON.stringify(expected.slice(1)),"agent-end-message-reconciliation");
+        check(JSON.stringify(actual)===JSON.stringify(expected)||(!systemDigest&&JSON.stringify(actual)===JSON.stringify(expected.slice(1))),"agent-end-message-reconciliation");
         agentEnded=true;break;
       default: throw Error("pi-rpc-reference:unsupported-event");
     }
@@ -246,6 +270,10 @@ export function createPiRpcReference({scope,version,sourceCommit,binding,request
       try{
         check(r&&typeof r==="object"&&!Array.isArray(r)&&Buffer.byteLength(JSON.stringify(r))<=MAX_FRAME,"record");
         if(r.type==="response")response(r);
+        else if(r.type==="queue_update"&&["probing","ready","verifying"].includes(phase)){
+          // No Core frame, request receipt or phase/binding mutation.
+          assertPiRpcEmptyQueueUpdate(r);
+        }
         else if(r.type==="agent_settled"){
           requireActive();check(exact(r,["type","aborted"])&&agentEnded&&!settled&&typeof r.aborted==="boolean"&&r.aborted===cancelRequested&&(cancelRequested?stopReason==="aborted":stopReason!=="aborted"),"settlement-mismatch");
           settled=true;maybeFinalCheck();
