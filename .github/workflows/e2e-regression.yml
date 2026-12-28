@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact external trust and closed native consent source"
+        name: "Attest exact closed platform peer identities and first Windows trust verification"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-external-harness-trust-scope.mjs
+          node scripts/plugin-platform-companion-peer-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=harness-external-trust-mixed" >> "$GITHUB_OUTPUT"
-          echo 'Exact dual-artifact trust, SDK, native closed consent and synthetic joined peer. No production authority, application build or live peer identity.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=platform-companion-peer-native" >> "$GITHUB_OUTPUT"
+          echo 'Exact closed platform kernel peer fixtures, Windows first native trust checks, no production authority or application build.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -1226,6 +1226,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-external-trust-sdk:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -1306,6 +1307,7 @@ jobs:
           retention-days: 14
 
   plugin-platform-forward-external-trust-native:
+    if: ${{ false }}
     needs: plugin-platform-compile-gate
     strategy:
       fail-fast: false
@@ -1396,13 +1398,124 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-companion-peer:
+    needs: plugin-platform-compile-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact closed platform identities and source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
+        run: |
+          set -euo pipefail
+          test "$SCOPE" = platform-companion-peer-native
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          mkdir -p "$RUNNER_TEMP/plugin-platform-companion-peer-proof"
+          proof="$RUNNER_TEMP/plugin-platform-companion-peer-proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          PROFILE=refactor-baseline node scripts/plugin-platform-companion-peer-scope.mjs > "$proof/source-scope.json"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-platform-companion-peer-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 8' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Private retry native Rust dependencies/target cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2 python3-cryptography
+      - name: One exact native libtest invocation for closed platform peer fixtures and first Windows trust
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          mkdir -p dist
+          printf '<!doctype html><title>Harness descriptor native tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-platform-companion-peer-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-platform-companion-peer-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          case "$PLATFORM" in windows) test "${#tests[@]}" -eq 41;; linux) test "${#tests[@]}" -eq 3;; macos-intel) test "${#tests[@]}" -eq 2;; *) exit 1;; esac
+          # Libtest accepts multiple positional filters after Cargo's --;
+          # --exact restricts each to the fixed complete test path. One build.
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --show-output --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateLog} from "./scripts/plugin-platform-companion-peer-scope.mjs"; console.log(JSON.stringify(validateLog(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+      - name: Independent actual Linux filesystem endpoint and fixed signed ELF kernel probe
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-platform-companion-peer-proof"
+          /usr/bin/python3 scripts/plugin-linux-companion-identity.test.py 2>&1 | tee "$proof/python-peer.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validatePythonLog} from "./scripts/plugin-platform-companion-peer-scope.mjs"; console.log(JSON.stringify(validatePythonLog(readFileSync(process.argv[1],"utf8"))));' "$proof/python-peer.log" > "$proof/python-receipt.json"
+      - name: Recheck exact source and hash every actual proof member
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-platform-companion-peer-proof"
+          node scripts/plugin-platform-companion-peer-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          if test "$PLATFORM" = linux; then
+            (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json python-receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+          else
+            (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-platform-companion-peer-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-platform-companion-peer-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require current exact trust SDK and all three scoped native tests
+      - name: Require current platform peers only and first Windows trust native
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -1417,11 +1530,12 @@ jobs:
           FIXTURE: ${{ needs.plugin-platform-forward-harness-descriptor-fixture.result }}
           TRUST_SDK: ${{ needs.plugin-platform-forward-external-trust-sdk.result }}
           TRUST_NATIVE: ${{ needs.plugin-platform-forward-external-trust-native.result }}
+          PEER: ${{ needs.plugin-platform-forward-companion-peer.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = harness-external-trust-mixed
+          test "$SCOPE" = platform-companion-peer-native
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -1431,7 +1545,8 @@ jobs:
           test "$DESCRIPTOR_FRONTEND" = skipped
           test "$DESCRIPTOR_NATIVE" = skipped
           test "$FIXTURE" = skipped
-          test "$TRUST_SDK" = success
-          test "$TRUST_NATIVE" = success
-          echo 'Exact current SDK28 and scoped native 40/39/40: dual metadata + closed native consent + synthetic authenticated peer, no OS process binding or production grant. All historical jobs skipped; no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
+          test "$TRUST_SDK" = skipped
+          test "$TRUST_NATIVE" = skipped
+          test "$PEER" = success
+          echo 'Exact Linux3 native and7 independent real endpoint tests, Windows41 (39 first native trust +2 peer), Mac2 origin tests. Synthetic fixture only, no production endpoint authority or peer data grant. Historical jobs skipped, no prior proof relabel.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

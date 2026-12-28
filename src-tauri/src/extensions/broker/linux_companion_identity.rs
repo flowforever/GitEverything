@@ -1,0 +1,370 @@
+//! Linux x86_64/aarch64 private filesystem packet channel. All endpoint
+//! authority remains uninhabited outside tests until native release trust,
+//! real selection/target consent and mutual live peer identity are integrated.
+//! This verifies a running ELF image and kernel message sender, not an
+//! interpreter script/module, runtime confinement, or a provider session.
+use super::git_identity::ExactDirectory;
+use ring::digest;
+use std::{
+    ffi::CString, fs::{self,File,OpenOptions}, io::{Read,Seek,SeekFrom}, mem::{self,MaybeUninit},
+    os::{fd::{AsRawFd,FromRawFd,OwnedFd,RawFd},unix::{ffi::OsStrExt,fs::{FileTypeExt,MetadataExt,OpenOptionsExt}}},
+    path::PathBuf, time::{Duration,Instant},
+};
+const SO_PASSPIDFD:libc::c_int=76;
+const SO_PEERPIDFD:libc::c_int=77;
+const SCM_PIDFD:libc::c_int=4;
+const MAX_IMAGE:u64=256*1024*1024;
+const MAX_PACKET:usize=8192;
+const MAX_WAIT:Duration=Duration::from_secs(120);
+const SOCK_NAME:&str="peer.sock";
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+enum Error{Unsupported,Denied,Changed,Timeout,Closed,Io,Malformed}
+type Result<T>=std::result::Result<T,Error>;
+fn io()->Error{
+    match std::io::Error::last_os_error().raw_os_error(){
+        Some(libc::ENOPROTOOPT)|Some(libc::EOPNOTSUPP)|Some(libc::EPERM)|Some(libc::ENOSYS)=>Error::Unsupported,
+        Some(libc::EAGAIN)|Some(libc::ETIMEDOUT)=>Error::Timeout,
+        Some(libc::EPIPE)|Some(libc::ECONNRESET)=>Error::Closed,
+        _=>Error::Io
+    }
+}
+fn local_user()->Result<(u32,u32)>{
+    // SAFETY: libc queries own immutable-at-call credentials.
+    let (u,g,eu,eg)=unsafe{(libc::getuid(),libc::getgid(),libc::geteuid(),libc::getegid())};
+    if u==0||u!=eu||g!=eg{return Err(Error::Denied)} Ok((u,g))
+}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+struct Node{dev:u64,ino:u64,len:u64,mtime:i64,mtime_ns:i64,ctime:i64,ctime_ns:i64}
+fn image_stamp(f:&File)->Result<Node>{
+    let m=f.metadata().map_err(|_|Error::Changed)?;
+    if !m.is_file()||m.nlink()!=1||m.ino()==0||m.mode()&0o111==0||m.len()==0||m.len()>MAX_IMAGE||
+        m.mode()&0o6022!=0{return Err(Error::Denied);}
+    Ok(Node{dev:m.dev(),ino:m.ino(),len:m.len(),mtime:m.mtime(),mtime_ns:m.mtime_nsec(),ctime:m.ctime(),ctime_ns:m.ctime_nsec()})
+}
+fn image_hash(f:&mut File,node:Node)->Result<[u8;32]>{
+    if image_stamp(f)?!=node{return Err(Error::Changed)}
+    f.seek(SeekFrom::Start(0)).map_err(|_|Error::Io)?;
+    let mut header=[0_u8;4];f.read_exact(&mut header).map_err(|_|Error::Denied)?;
+    if &header!=b"\x7fELF"{return Err(Error::Denied)} // not an interpreter script
+    let mut h=digest::Context::new(&digest::SHA256);h.update(&header);
+    let mut n=4_u64;let mut block=[0u8;64*1024];
+    loop{let count=f.read(&mut block).map_err(|_|Error::Io)?;if count==0{break;}n=n.checked_add(count as u64).filter(|v|*v<=node.len).ok_or(Error::Changed)?;h.update(&block[..count]);}
+    if n!=node.len||image_stamp(f)?!=node{return Err(Error::Changed)}
+    Ok(h.finish().as_ref().try_into().expect("SHA256 length"))
+}
+fn file_at(dir:&File,name:&std::ffi::CStr,flags:i32)->Result<File>{
+    // SAFETY: borrowed live directory FD and NUL-terminated basename.
+    let fd=unsafe{libc::openat(dir.as_raw_fd(),name.as_ptr(),flags|libc::O_CLOEXEC)};
+    if fd<0{return Err(io())}
+    // SAFETY: successful openat returned newly owned FD.
+    Ok(unsafe{File::from_raw_fd(fd)})
+}
+struct ExpectedImage{parent:ExactDirectory,name:CString,retained:File,stamp:Node,sha:[u8;32]}
+impl ExpectedImage{
+    fn recheck(&mut self)->Result<()>{
+        self.parent.verify().map_err(|_|Error::Changed)?;
+        let mut current=file_at(self.parent.held_file(),&self.name,libc::O_RDONLY|libc::O_NOFOLLOW|libc::O_NONBLOCK)?;
+        if image_hash(&mut current,self.stamp)?!=self.sha||image_hash(&mut self.retained,self.stamp)?!=self.sha{return Err(Error::Changed)}
+        self.parent.verify().map_err(|_|Error::Changed)
+    }
+}
+/// A future authoritative native resolver must mint this exact dedicated
+/// directory and retained verified external selection. No generic IPC mint.
+struct EndpointPermit{directory:ExactDirectory,expected:ExpectedImage,
+    #[cfg(not(test))] _unavailable:std::convert::Infallible,
+}
+fn socket_option(fd:RawFd,opt:i32)->Result<i32>{
+    let mut value=0_i32;let mut len=mem::size_of::<i32>() as libc::socklen_t;
+    // SAFETY: borrowed FD, writable scalar and exact capacity.
+    if unsafe{libc::getsockopt(fd,libc::SOL_SOCKET,opt,(&mut value as *mut i32).cast(),&mut len)}!=0||len as usize!=mem::size_of::<i32>(){return Err(io())}
+    Ok(value)
+}
+fn set_option(fd:RawFd,opt:i32)->Result<()>{
+    let one=1_i32;
+    // SAFETY: borrowed FD, initialized scalar.
+    if unsafe{libc::setsockopt(fd,libc::SOL_SOCKET,opt,(&one as *const i32).cast(),mem::size_of::<i32>() as libc::socklen_t)}!=0{return Err(io())}
+    if socket_option(fd,opt)?!=1{return Err(Error::Unsupported)} Ok(())
+}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+struct Credential{pid:i32,uid:u32,gid:u32}
+fn peer_cred(fd:RawFd)->Result<Credential>{
+    let mut value=MaybeUninit::<libc::ucred>::uninit();let mut len=mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: kernel initializes exact ucred on success.
+    if unsafe{libc::getsockopt(fd,libc::SOL_SOCKET,libc::SO_PEERCRED,value.as_mut_ptr().cast(),&mut len)}!=0||len as usize!=mem::size_of::<libc::ucred>(){return Err(io())}
+    let c=unsafe{value.assume_init()};let (uid,gid)=local_user()?;
+    if c.pid<=0||c.uid!=uid||c.gid!=gid{return Err(Error::Denied)}
+    Ok(Credential{pid:c.pid,uid:c.uid,gid:c.gid})
+}
+fn owned(raw:RawFd)->Result<OwnedFd>{if raw<0{return Err(io())} // SAFETY: only successful FD-producing kernel calls.
+    Ok(unsafe{OwnedFd::from_raw_fd(raw)})
+}
+fn live(fd:RawFd)->bool{
+    let mut p=libc::pollfd{fd,events:libc::POLLIN,revents:0};
+    // SAFETY: one initialized pollfd; timeout 0.
+    (unsafe{libc::poll(&mut p,1,0)})==0
+}
+fn procfs(f:&File)->Result<()>{
+    let mut info=MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: exact output on success.
+    if unsafe{libc::fstatfs(f.as_raw_fd(),info.as_mut_ptr())}!=0{return Err(Error::Unsupported)}
+    if unsafe{info.assume_init()}.f_type as i64!=0x9fa0{return Err(Error::Unsupported)} Ok(())
+}
+fn pidfd_identity(fd:&OwnedFd,pid:i32)->Result<(u64,u64)>{
+    if !live(fd.as_raw_fd()){return Err(Error::Closed)}
+    // Kernel fdinfo Pid is in the procfs namespace. Require explicit matching
+    // peer PID and liveness, never open a pidfd from a numeric PID.
+    let info=File::open(format!("/proc/self/fdinfo/{}",fd.as_raw_fd())).map_err(|_|Error::Unsupported)?;
+    procfs(&info)?;let mut value=String::new();info.take(4097).read_to_string(&mut value).map_err(|_|Error::Unsupported)?;
+    if value.len()>4096{return Err(Error::Unsupported)}
+    let mut rows=value.lines().filter_map(|l|l.strip_prefix("Pid:"));
+    if rows.next().and_then(|s|s.trim().parse::<i32>().ok())!=Some(pid)||rows.next().is_some(){return Err(Error::Changed)}
+    let m=File::from(fd.try_clone().map_err(|_|Error::Io)?).metadata().map_err(|_|Error::Unsupported)?;
+    if m.ino()==0||!live(fd.as_raw_fd()){return Err(Error::Closed)} Ok((m.dev(),m.ino()))
+}
+fn wait_fd(fd:RawFd,events:i16,deadline:Instant,peer:Option<&OwnedFd>)->Result<()>{
+    loop{
+        let time=deadline.checked_duration_since(Instant::now()).ok_or(Error::Timeout)?;
+        let timeout=time.as_millis().max(1).min(i32::MAX as u128) as i32;
+        let mut fds=[libc::pollfd{fd,events,revents:0},libc::pollfd{fd:peer.map_or(-1,AsRawFd::as_raw_fd),events:libc::POLLIN,revents:0}];
+        // SAFETY: valid two-entry array, negative optional FD ignored.
+        let n=unsafe{libc::poll(fds.as_mut_ptr(),2,timeout)};
+        if n<0{if std::io::Error::last_os_error().raw_os_error()==Some(libc::EINTR){continue;}return Err(io())}
+        if n==0{return Err(Error::Timeout)}
+        if fds[1].revents!=0{return Err(Error::Closed)}
+        if fds[0].revents&events!=0{return Ok(())}
+        return Err(Error::Closed)
+    }
+}
+fn deadline_ok(deadline:Instant)->Result<()>{
+    let now=Instant::now();if deadline<=now||deadline.saturating_duration_since(now)>MAX_WAIT{return Err(Error::Timeout)}Ok(())
+}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+struct SocketNode{dev:u64,ino:u64}
+struct EndpointGuard{directory:ExactDirectory,node:SocketNode}
+impl EndpointGuard{
+    fn path(&self)->PathBuf{self.directory.path().join(SOCK_NAME)}
+    fn recheck(&self)->Result<()>{
+        self.directory.verify().map_err(|_|Error::Changed)?;
+        let (uid,_)=local_user()?;let meta=self.directory.held_file().metadata().map_err(|_|Error::Changed)?;
+        if meta.uid()!=uid||meta.mode()&0o777!=0o700{return Err(Error::Denied)}
+        let m=fs::symlink_metadata(self.path()).map_err(|_|Error::Changed)?;
+        if !m.file_type().is_socket()||m.uid()!=uid||m.nlink()!=1||(SocketNode{dev:m.dev(),ino:m.ino()})!=self.node{return Err(Error::Changed)} Ok(())
+    }
+}
+impl Drop for EndpointGuard{
+    fn drop(&mut self){
+        // Only this dedicated private directory's exact original socket name;
+        // never remove a replaced node, recurse, follow a link or touch paths
+        // supplied by an untrusted client.
+        if self.recheck().is_ok(){let _=fs::remove_file(self.path());}
+    }
+}
+struct Endpoint{listener:OwnedFd,guard:EndpointGuard,expected:ExpectedImage}
+impl Endpoint{
+    fn bind(permit:EndpointPermit)->Result<Self>{
+        let EndpointPermit{directory,mut expected,..}=permit;
+        let (uid,_)=local_user()?;directory.verify().map_err(|_|Error::Changed)?;expected.recheck()?;
+        let m=directory.held_file().metadata().map_err(|_|Error::Changed)?;
+        if m.uid()!=uid||m.mode()&0o777!=0o700{return Err(Error::Denied)}
+        let visible=directory.path().join(SOCK_NAME);
+        if visible.as_os_str().as_bytes().len()>=108{return Err(Error::Denied)}
+        match fs::symlink_metadata(&visible){Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},_=>return Err(Error::Denied)}
+        // Bind beneath the retained directory handle, not a mutable visible
+        // parent path. Procfs magic link is kernel-owned; no client path input.
+        let at=format!("/proc/self/fd/{}/{}",directory.held_file().as_raw_fd(),SOCK_NAME);
+        let b=at.as_bytes();
+        let mut addr:libc::sockaddr_un=unsafe{mem::zeroed()};addr.sun_family=libc::AF_UNIX as libc::sa_family_t;
+        if b.len()>=addr.sun_path.len(){return Err(Error::Denied)}
+        for (slot,byte) in addr.sun_path.iter_mut().zip(b){*slot=*byte as libc::c_char;}
+        // SAFETY: fixed family/type flags; no TCP/network.
+        let listener=owned(unsafe{libc::socket(libc::AF_UNIX,libc::SOCK_SEQPACKET|libc::SOCK_CLOEXEC|libc::SOCK_NONBLOCK,0)})?;
+        // SAFETY: initialized sockaddr_un and exact full size.
+        if unsafe{libc::bind(listener.as_raw_fd(),(&addr as *const libc::sockaddr_un).cast(),mem::size_of::<libc::sockaddr_un>() as libc::socklen_t)}!=0{return Err(io())}
+        let m=fs::symlink_metadata(&visible).map_err(|_|Error::Changed)?;
+        let guard=EndpointGuard{directory,node:SocketNode{dev:m.dev(),ino:m.ino()}};guard.recheck()?;
+        set_option(listener.as_raw_fd(),libc::SO_PASSCRED)?;
+        set_option(listener.as_raw_fd(),SO_PASSPIDFD)?;
+        // SAFETY: bound socket; allow one queued peer.
+        if unsafe{libc::listen(listener.as_raw_fd(),1)}!=0{return Err(io())}
+        Ok(Self{listener,guard,expected})
+    }
+    fn accept(self,deadline:Instant)->Result<PeerChannel>{
+        deadline_ok(deadline)?;self.guard.recheck()?;
+        wait_fd(self.listener.as_raw_fd(),libc::POLLIN,deadline,None)?;
+        // SAFETY: no peer address is read from user input; newly owned FD.
+        let fd=owned(unsafe{libc::accept4(self.listener.as_raw_fd(),std::ptr::null_mut(),std::ptr::null_mut(),libc::SOCK_CLOEXEC|libc::SOCK_NONBLOCK)})?;
+        if socket_option(fd.as_raw_fd(),libc::SO_PASSCRED)?!=1||socket_option(fd.as_raw_fd(),SO_PASSPIDFD)?!=1{return Err(Error::Unsupported)}
+        let cred=peer_cred(fd.as_raw_fd())?;
+        let pfd=owned(socket_option(fd.as_raw_fd(),SO_PEERPIDFD)?)?;
+        // SAFETY: owned kernel-issued PIDFD must already be close-on-exec.
+        let flags=unsafe{libc::fcntl(pfd.as_raw_fd(),libc::F_GETFD)};
+        if flags<0||flags&libc::FD_CLOEXEC==0{return Err(Error::Unsupported)}
+        let identity=pidfd_identity(&pfd,cred.pid)?;
+        let proc=OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY|libc::O_NOFOLLOW|libc::O_CLOEXEC).open(format!("/proc/{}",cred.pid)).map_err(|_|Error::Unsupported)?;procfs(&proc)?;
+        let exe=file_at(&proc,c"exe",libc::O_RDONLY|libc::O_NONBLOCK)?;
+        let mut channel=PeerChannel{fd,pfd,identity,cred,proc,exe,guard:self.guard,expected:self.expected,closed:false};
+        channel.recheck()?;Ok(channel)
+    }
+}
+struct PeerChannel{fd:OwnedFd,pfd:OwnedFd,identity:(u64,u64),cred:Credential,proc:File,exe:File,guard:EndpointGuard,expected:ExpectedImage,closed:bool}
+impl PeerChannel{
+    fn close(&mut self){self.closed=true; // SAFETY: owned connected socket only.
+        unsafe{libc::shutdown(self.fd.as_raw_fd(),libc::SHUT_RDWR);}
+    }
+    fn recheck(&mut self)->Result<()>{
+        if self.closed{return Err(Error::Closed)} self.guard.recheck()?;
+        if pidfd_identity(&self.pfd,self.cred.pid)?!=self.identity||peer_cred(self.fd.as_raw_fd())?!=self.cred{return Err(Error::Changed)}
+        self.expected.recheck()?;
+        let mut current=file_at(&self.proc,c"exe",libc::O_RDONLY|libc::O_NONBLOCK)?;
+        if image_hash(&mut current,self.expected.stamp)?!=self.expected.sha||image_hash(&mut self.exe,self.expected.stamp)?!=self.expected.sha{return Err(Error::Changed)}
+        if pidfd_identity(&self.pfd,self.cred.pid)?!=self.identity{return Err(Error::Changed)}
+        Ok(())
+    }
+    fn receive(&mut self,deadline:Instant)->Result<Vec<u8>>{
+        let result=self.receive_one(deadline);if result.is_err(){self.close();}result
+    }
+    fn receive_one(&mut self,deadline:Instant)->Result<Vec<u8>>{
+        deadline_ok(deadline)?;self.recheck()?;wait_fd(self.fd.as_raw_fd(),libc::POLLIN,deadline,Some(&self.pfd))?;
+        let mut bytes=[0_u8;MAX_PACKET];let mut control=[0_usize;512]; // aligned cmsghdr buffer
+        let mut iov=libc::iovec{iov_base:bytes.as_mut_ptr().cast(),iov_len:bytes.len()};
+        let mut msg:libc::msghdr=unsafe{mem::zeroed()};msg.msg_iov=&mut iov;msg.msg_iovlen=1;msg.msg_control=control.as_mut_ptr().cast();msg.msg_controllen=mem::size_of_val(&control);
+        // SAFETY: exact writable buffers; CLOEXEC on any received descriptor.
+        let n=unsafe{libc::recvmsg(self.fd.as_raw_fd(),&mut msg,libc::MSG_CMSG_CLOEXEC)};
+        if n<=0{return Err(if n==0{Error::Closed}else{io()})}
+        let mut credentials=None;let mut packet_pidfd=None;let mut rejected=false;
+        // SAFETY: control data/length initialized by kernel in bounded aligned
+        // buffer. Every received fd (including forbidden rights) is RAII-closed.
+        unsafe{
+            let mut c=libc::CMSG_FIRSTHDR(&msg);
+            while !c.is_null(){
+                let header=&*c;
+                let base=libc::CMSG_LEN(0) as usize;
+                let offset=(c as usize).checked_sub(control.as_ptr() as usize).ok_or(Error::Malformed)?;
+                if header.cmsg_len<base||offset.checked_add(header.cmsg_len).is_none_or(|v|v>msg.msg_controllen){return Err(Error::Malformed)}
+                let len=header.cmsg_len-base;let data=libc::CMSG_DATA(c);
+                if header.cmsg_level!=libc::SOL_SOCKET{rejected=true;}
+                else if header.cmsg_type==libc::SCM_CREDENTIALS&&len==mem::size_of::<libc::ucred>(){
+                    let cred=std::ptr::read_unaligned(data.cast::<libc::ucred>());
+                    if credentials.replace(Credential{pid:cred.pid,uid:cred.uid,gid:cred.gid}).is_some(){rejected=true;}
+                }else if matches!(header.cmsg_type,libc::SCM_RIGHTS|SCM_PIDFD){
+                    let count=len/mem::size_of::<RawFd>();
+                    for i in 0..count{
+                        let raw=std::ptr::read_unaligned(data.cast::<RawFd>().add(i));
+                        if let Ok(fd)=owned(raw){
+                            if header.cmsg_type==SCM_PIDFD&&count==1&&packet_pidfd.is_none(){packet_pidfd=Some(fd);}else{drop(fd);rejected=true;}
+                        }else{rejected=true;}
+                    }
+                    if header.cmsg_type==libc::SCM_RIGHTS||count!=1{rejected=true;}
+                }else{rejected=true;}
+                c=libc::CMSG_NXTHDR(&msg,c);
+            }
+        }
+        if rejected||msg.msg_flags&(libc::MSG_TRUNC|libc::MSG_CTRUNC)!=0||n as usize>bytes.len()||credentials!=Some(self.cred){return Err(Error::Denied)}
+        let packet_pidfd=packet_pidfd.ok_or(Error::Denied)?;
+        if pidfd_identity(&packet_pidfd,self.cred.pid)?!=self.identity{return Err(Error::Changed)}
+        self.recheck()?;Ok(bytes[..n as usize].to_vec())
+    }
+    fn send(&mut self,bytes:&[u8],deadline:Instant)->Result<()>{
+        let result=self.send_one(bytes,deadline);if result.is_err(){self.close();}result
+    }
+    fn send_one(&mut self,bytes:&[u8],deadline:Instant)->Result<()>{
+        deadline_ok(deadline)?;if bytes.is_empty()||bytes.len()>MAX_PACKET{return Err(Error::Malformed)}
+        self.recheck()?;wait_fd(self.fd.as_raw_fd(),libc::POLLOUT,deadline,Some(&self.pfd))?;
+        // SAFETY: initialized bounded bytes, MSG_NOSIGNAL prevents SIGPIPE.
+        let n=unsafe{libc::send(self.fd.as_raw_fd(),bytes.as_ptr().cast(),bytes.len(),libc::MSG_NOSIGNAL)};
+        if n<0{return Err(io())}if n as usize!=bytes.len(){return Err(Error::Io)}self.recheck()
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use ring::{rand::SystemRandom,signature::{Ed25519KeyPair,KeyPair,UnparsedPublicKey,ED25519}};
+    use std::{os::unix::fs::{DirBuilderExt,PermissionsExt},path::Path,process::{Child,Command,Stdio},thread};
+    const FIXTURE:&str=include_str!("../../../../test/e2e/companion/linux-peer-fixture.c");
+    struct ChildGuard(Child);
+    impl Drop for ChildGuard{
+        fn drop(&mut self){
+            // Own exact private child only; bounded cleanup, never a real provider.
+            if self.0.try_wait().ok().flatten().is_none(){let _=self.0.kill();}
+            let _=self.0.wait();
+        }
+    }
+    fn wait_child(c:&mut ChildGuard){
+        let end=Instant::now()+Duration::from_secs(5);
+        loop{if let Some(status)=c.0.try_wait().unwrap(){assert!(status.success());return;}
+            assert!(Instant::now()<end,"synthetic child failed to exit");thread::sleep(Duration::from_millis(10));}
+    }
+    fn prepare()->(tempfile::TempDir,PathBuf,Endpoint){
+        let root=tempfile::Builder::new().permissions(fs::Permissions::from_mode(0o700)).tempdir_in("/tmp").unwrap();
+        let root_path=fs::canonicalize(root.path()).unwrap();
+        let source=root_path.join("fixture.c");let binary=root_path.join("fixture");
+        fs::write(&source,FIXTURE).unwrap();
+        // Fixed source, fixed known hosted Linux compiler, empty inherited
+        // environment, no arbitrary user command or provider installation.
+        assert!(Command::new("/usr/bin/cc").args(["-std=c11","-Wall","-Wextra","-Werror","-O2"])
+            .arg(&source).arg("-o").arg(&binary).env_clear().env("PATH","/usr/bin:/bin")
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit()).status().unwrap().success());
+        fs::set_permissions(&binary,fs::Permissions::from_mode(0o700)).unwrap();
+        let parent=ExactDirectory::capture(&root_path).unwrap();let name=CString::new("fixture").unwrap();
+        let mut retained=file_at(parent.held_file(),&name,libc::O_RDONLY|libc::O_NOFOLLOW).unwrap();
+        let stamp=image_stamp(&retained).unwrap();let sha=image_hash(&mut retained,stamp).unwrap();
+        // Synthetic signature over the EXACT actual ELF built above, not an
+        // interpreter hash or independently opaque fixture bytes. Ephemeral
+        // private key is not persisted; this is not a production trust root.
+        let signed=serde_json::to_vec(&serde_json::json!({"schemaVersion":2,"signer":"synthetic-linux-kernel-fixture-only","catalogEpoch":1,"profileId":"fixture.linux-peer",
+            "provider":"opencode","providerVersion":"1.0.0","appRelease":"fixture","os":"linux","arch":std::env::consts::ARCH,"protocol":1,
+            "transport":"local-companion","capabilities":["subscribe_events"],"executableSha256":sha.iter().map(|b|format!("{b:02x}")).collect::<String>(),
+            "notBeforeUnix":1800000000_u64,"notAfterUnix":1800003000_u64})).unwrap();
+        let msg=[b"GitEverything External Harness Provider Profile V2\0".as_slice(),&(signed.len() as u32).to_be_bytes(),signed.as_slice()].concat();
+        let pkcs8=Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let key=Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();let sig=key.sign(&msg);
+        UnparsedPublicKey::new(&ED25519,key.public_key().as_ref()).verify(&msg,sig.as_ref()).unwrap();
+        drop(key);drop(pkcs8);
+        let directory_path=root_path.join("slot");
+        fs::DirBuilder::new().mode(0o700).create(&directory_path).unwrap();
+        let directory=ExactDirectory::capture(&directory_path).unwrap();
+        let endpoint=Endpoint::bind(EndpointPermit{directory,expected:ExpectedImage{parent,name,retained,stamp,sha}})
+            .expect("Linux filesystem AF_UNIX/SO_PEERPIDFD/SO_PASSPIDFD capability required; no fallback");
+        (root,binary,endpoint)
+    }
+    fn start(binary:&Path,endpoint:&Endpoint,mode:&str)->ChildGuard{
+        // This is the fixed user-started substitute in tests only; product
+        // never launches a selected companion. No ambient credentials.
+        ChildGuard(Command::new(binary).arg(endpoint.guard.path()).arg(std::process::id().to_string()).arg(mode)
+            .env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap())
+    }
+    fn end()->Instant{Instant::now()+Duration::from_secs(10)}
+    #[test]
+    fn real_linux_signed_fixture_kernel_peer_pidfd_and_exact_packet(){
+        let (_root,binary,endpoint)=prepare();let mut child=start(&binary,&endpoint,"normal");
+        let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.cred.pid,child.0.id() as i32);
+        assert_eq!(peer.receive(end()).unwrap(),b"ready");peer.send(b"next",end()).unwrap();
+        assert_eq!(peer.receive(end()).unwrap(),b"second");drop(peer);wait_child(&mut child);
+        println!("GE_LINUX_COMPANION_KERNEL_PEER signed_synthetic_elf=true peerpidfd=true per_packet_pidfd=true exact_selected_node=true credential_binding=true production_authority=false");
+    }
+    #[test]
+    fn real_linux_foreign_inherited_packet_fd_rights_and_truncation_deny(){
+        for mode in ["fork","rights","oversize"]{
+            let (_root,binary,endpoint)=prepare();let _child=start(&binary,&endpoint,mode);
+            let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.receive(end()).unwrap(),b"ready");
+            peer.send(b"next",end()).unwrap();assert!(peer.receive(end()).is_err(),"{mode}");
+            assert!(peer.closed);assert_eq!(peer.send(b"no",end()),Err(Error::Closed));
+        }
+    }
+    #[test]
+    fn real_linux_same_bytes_other_inode_selected_replacement_and_exit_deny(){
+        let (root,binary,endpoint)=prepare();let clone=root.path().join("other");
+        fs::copy(&binary,&clone).unwrap();let _child=start(&clone,&endpoint,"normal");
+        assert!(endpoint.accept(end()).is_err());
+        let (root,binary,endpoint)=prepare();let _child=start(&binary,&endpoint,"normal");
+        let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.receive(end()).unwrap(),b"ready");
+        let old=root.path().join("old");fs::rename(&binary,&old).unwrap();fs::copy(&old,&binary).unwrap();
+        assert_eq!(peer.send(b"no",end()),Err(Error::Changed));
+        let (_root,binary,endpoint)=prepare();let mut child=start(&binary,&endpoint,"exit");
+        let mut peer=endpoint.accept(end()).unwrap();assert_eq!(peer.receive(end()).unwrap(),b"ready");
+        // The peer can exit between our successful send and post-send recheck.
+        let _=peer.send(b"next",end());wait_child(&mut child);
+        assert!(peer.recheck().is_err());
+    }
+}

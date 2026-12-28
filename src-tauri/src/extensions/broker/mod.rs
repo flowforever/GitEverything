@@ -19,6 +19,13 @@ pub(crate) mod passive_session;
 pub(crate) mod harness_process;
 // Read-only selected external Harness executable identity; no launch authority.
 pub(crate) mod harness_selection;
+// Private Linux kernel peer adapter; no product authority or provider launch.
+#[cfg(all(target_os="linux",any(target_arch="x86_64",target_arch="aarch64")))]
+mod linux_companion_identity;
+#[cfg(windows)]
+mod windows_companion_identity;
+#[cfg(target_os="macos")]
+mod macos_companion_identity;
 
 use serde::Serialize;
 use serde_json::Value;
