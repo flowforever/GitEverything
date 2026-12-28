@@ -321,7 +321,7 @@ export function ReviewQuickRun({
     setProfileError(false);
     try {
       // Do not run a cached or revoked manifest. Re-read the exact installed
-      // digest/version immediately before the user's explicit host AI action.
+      // digest/version/source lock immediately before the user's explicit host AI action.
       const result = await extensions.registry.refetch({
         throwOnError: true,
         cancelRefetch: true,

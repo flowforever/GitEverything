@@ -87,7 +87,11 @@ describe("host-owned declarative Review Profile adapter", () => {
     };
     const profile: RegisteredReviewProfile = {
       owner,
-      identity: { ...owner, contributionId: BUILTIN_REVIEW_PROFILE_IDS.mr },
+      identity: {
+        ...owner,
+        lockDigest: null,
+        contributionId: BUILTIN_REVIEW_PROFILE_IDS.mr,
+      },
       profile: {
         id: BUILTIN_REVIEW_PROFILE_IDS.mr,
         title: "MR review",

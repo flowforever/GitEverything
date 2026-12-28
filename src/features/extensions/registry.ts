@@ -7,19 +7,19 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo } from "react";
 import {
+  declarativeSnapshotIdentity,
   type ExtensionReviewProfile,
   type ExtensionState,
   type ExtensionView,
   extensionKey,
-  extensionKind,
   listExtensions,
-  validExtensionSource,
 } from "./api";
 
 export interface ContributionIdentity {
   pluginId: string;
   version: string;
   digest: string;
+  lockDigest: string | null;
   contributionId: string;
 }
 
@@ -53,6 +53,7 @@ export function contributionKey(identity: ContributionIdentity) {
     identity.pluginId,
     identity.version,
     identity.digest,
+    identity.lockDigest,
     identity.contributionId,
   ]);
 }
@@ -76,21 +77,13 @@ export function deriveContributions(
   const reviews: RegisteredReviewProfile[] = [];
   const dashboards: RegisteredDashboard[] = [];
   for (const plugin of state.plugins) {
+    const snapshot = declarativeSnapshotIdentity(plugin);
     if (
       plugin.enabled !== true ||
-      plugin.builtIn !== false ||
-      plugin.runtimeKind !== "declarative" ||
-      extensionKind(plugin) !== "declarative" ||
-      !validExtensionSource(plugin) ||
+      snapshot === null ||
       !Array.isArray(plugin.permissions) ||
       plugin.permissions.length !== 0 ||
-      typeof plugin.digest !== "string" ||
-      !/^[0-9a-f]{64}$/.test(plugin.digest) ||
       typeof plugin.displayName !== "string" ||
-      typeof plugin.id !== "string" ||
-      !plugin.id ||
-      typeof plugin.version !== "string" ||
-      !plugin.version ||
       !plugin.contributes
     )
       continue;
@@ -104,15 +97,16 @@ export function deriveContributions(
     )
       continue;
     const owner: Owner = {
-      pluginId: plugin.id,
+      pluginId: snapshot.id,
       displayName: plugin.displayName,
-      version: plugin.version,
-      digest: plugin.digest,
+      version: snapshot.version,
+      digest: snapshot.expectedDigest,
     };
     const identity = (contributionId: string): ContributionIdentity => ({
       pluginId: owner.pluginId,
       version: owner.version,
       digest: owner.digest,
+      lockDigest: snapshot.expectedLockDigest,
       contributionId,
     });
     for (const profile of profiles) {
@@ -156,6 +150,12 @@ export function activeReviewProfile(
   state: ExtensionState | undefined,
   identity: ContributionIdentity,
 ) {
+  if (
+    identity.lockDigest !== null &&
+    (typeof identity.lockDigest !== "string" ||
+      !/^[0-9a-f]{64}$/.test(identity.lockDigest))
+  )
+    return undefined;
   const key = contributionKey(identity);
   return deriveContributions(state).reviews.find(
     (entry) => contributionKey(entry.identity) === key,

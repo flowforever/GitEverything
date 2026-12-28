@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact declarative lifecycle mixed scope"
+        name: "Attest exact declarative contribution provenance frontend scope"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-declarative-lifecycle-scope.mjs
+          node scripts/plugin-declarative-provenance-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=declarative-lifecycle-mixed" >> "$GITHUB_OUTPUT"
-          echo 'Exact declarative lifecycle scoped component and native libtests; SDK unchanged, prior evidence historical only, no provider or packaging.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=declarative-provenance-frontend" >> "$GITHUB_OUTPUT"
+          echo 'Exact declarative provenance frontend scope; SDK/native source unchanged, prior evidence historical only, no fresh native/SDK/provider/package.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -2261,7 +2261,7 @@ jobs:
 
   plugin-platform-forward-declarative-lifecycle-frontend:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'declarative-lifecycle-mixed'
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -2332,7 +2332,7 @@ jobs:
 
   plugin-platform-forward-declarative-lifecycle-native:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'declarative-lifecycle-mixed'
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
@@ -2418,13 +2418,84 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-declarative-provenance-frontend:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'declarative-provenance-frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact contribution provenance source and unchanged SDK/native trees
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-declarative-provenance-frontend-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-declarative-provenance-scope.mjs > "$proof/source-scope.json"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact four provenance, lifecycle and review profile component/transport regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-provenance-frontend-proof"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-declarative-provenance-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 5' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 5' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts src/test/extension-snapshot-lifecycle.test.tsx src/test/extensions-settings.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          node scripts/check-dead-surface.mjs 2>&1 | tee "$proof/dead-surface.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateFrontend} from "./scripts/plugin-declarative-provenance-scope.mjs"; console.log(JSON.stringify(validateFrontend(JSON.parse(readFileSync(process.argv[1],"utf8")),readFileSync(process.argv[2],"utf8"))));' "$proof/component-tests.json" "$proof/dead-surface.log" > "$proof/receipt.json"
+      - name: Application and test TypeScript and existing safety/static guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-provenance-frontend-proof"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/registry.ts src/features/pulls/ReviewQuickRun.tsx src/lib/pulls/review-workbench.ts src/test/extension-contribution-host.test.tsx src/test/review-profile-adapter.test.ts 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+      - name: Recheck tracked source and retain exact scoped evidence
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-declarative-provenance-frontend-proof"
+          node scripts/plugin-declarative-provenance-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-declarative-provenance-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-declarative-provenance-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact lifecycle mixed scope, all unrelated jobs skipped
+      - name: Require exact provenance frontend scope, all unrelated jobs skipped
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -2451,11 +2522,12 @@ jobs:
           APPEARANCE_FORGE_COMPANION: ${{ needs.plugin-platform-forward-appearance-forge-companion-frontend.result }}
           LIFECYCLE_FRONTEND: ${{ needs.plugin-platform-forward-declarative-lifecycle-frontend.result }}
           LIFECYCLE_NATIVE: ${{ needs.plugin-platform-forward-declarative-lifecycle-native.result }}
+          PROVENANCE_FRONTEND: ${{ needs.plugin-platform-forward-declarative-provenance-frontend.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = declarative-lifecycle-mixed
+          test "$SCOPE" = declarative-provenance-frontend
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -2477,7 +2549,8 @@ jobs:
           test "$RESEARCH_JIRA" = skipped
           test "$DESKTOP_MYWORK" = skipped
           test "$APPEARANCE_FORGE_COMPANION" = skipped
-          test "$LIFECYCLE_FRONTEND" = success
-          test "$LIFECYCLE_NATIVE" = success
-          echo 'Declarative lifecycle: 40 component/transport tests; native libtest registry/acquisition/IPC exact Linux32/Windows30/macOS-Intel32; IPC static 738=738. No SDK rerun, GUI/browser, real provider or package.' >> "$GITHUB_STEP_SUMMARY"
+          test "$LIFECYCLE_FRONTEND" = skipped
+          test "$LIFECYCLE_NATIVE" = skipped
+          test "$PROVENANCE_FRONTEND" = success
+          echo 'Declarative provenance: 52 scoped component/transport and review profile adapter tests; IPC static 738=738. Prior native 32/30/32 and SDK evidence remain historical, no fresh native/SDK/GUI/browser/provider/package.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

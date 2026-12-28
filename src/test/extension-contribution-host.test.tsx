@@ -87,6 +87,27 @@ const plugin: ExtensionSummary = {
     ],
   },
 };
+function remotePlugin(commit: string, lockDigest: string): ExtensionSummary {
+  return {
+    ...plugin,
+    source: "github-directory",
+    lockDigest,
+    sourceLock: {
+      schemaVersion: 1,
+      kind: "github-directory",
+      canonicalURL: `https://github.com/fixture/tools/tree/${commit}`,
+      signatureState: "unverified",
+      pluginId: plugin.id,
+      publisher: plugin.publisher,
+      pluginVersion: plugin.version,
+      pluginApiVersion: "1.0.0",
+      packageDigest: plugin.digest,
+      integrity: plugin.digest,
+      integrityAlgorithm: "sha256-package",
+      resolvedCommit: commit,
+    },
+  };
+}
 const registry = (
   plugins: ExtensionSummary[],
   developerMode = true,
@@ -204,6 +225,118 @@ describe("declarative extension host", () => {
       });
   });
 
+  it("distinguishes local and remote snapshots with identical package bytes by immutable source identity", () => {
+    const remote = remotePlugin("c".repeat(40), "b".repeat(64));
+    const replacement = remotePlugin("d".repeat(40), "e".repeat(64));
+    const identities = [plugin, remote, replacement].map(
+      (snapshot) =>
+        deriveContributions(registry([snapshot])).reviews[0]!.identity,
+    );
+    expect(new Set(identities.map(contributionKey)).size).toBe(3);
+    expect(identities.map((identity) => identity.lockDigest)).toEqual([
+      null,
+      remote.lockDigest,
+      replacement.lockDigest,
+    ]);
+    expect(identities.map(contributionKey).join(" ")).not.toContain("https://");
+    const missing = {
+      ...identities[0]!,
+      lockDigest: undefined,
+    } as unknown as (typeof identities)[number];
+    expect(activeReviewProfile(registry([plugin]), missing)).toBeUndefined();
+    for (const [index, snapshot] of [plugin, remote, replacement].entries()) {
+      for (const [other, identity] of identities.entries()) {
+        expect(
+          Boolean(activeReviewProfile(registry([snapshot]), identity)),
+        ).toBe(index === other);
+      }
+    }
+  });
+
+  it("does not retain a selected repository dashboard across a same-package origin replacement", () => {
+    const remote = remotePlugin("c".repeat(40), "b".repeat(64));
+    const replacement = remotePlugin("d".repeat(40), "e".repeat(64));
+    const first = {
+      ...plugin,
+      id: "fixture.other",
+      contributes: {
+        views: [{ ...plugin.contributes.views![0]!, title: "Other dashboard" }],
+      },
+    };
+    const { rerender } = render(
+      <ExtensionDashboardPanel
+        dashboards={deriveContributions(registry([first, remote])).dashboards}
+        verifying={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Fixture dashboard/ }));
+    expect(
+      screen.getByRole("article", { name: "Fixture dashboard" }),
+    ).toBeVisible();
+    rerender(
+      <ExtensionDashboardPanel
+        dashboards={
+          deriveContributions(registry([first, replacement])).dashboards
+        }
+        verifying={false}
+      />,
+    );
+    expect(
+      screen.getByRole("article", { name: "Other dashboard" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("article", { name: "Fixture dashboard" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Fixture dashboard/ }));
+    expect(
+      screen.getByRole("article", { name: "Fixture dashboard" }),
+    ).toBeVisible();
+  });
+
+  it.each([
+    [
+      "remote-to-different-remote",
+      remotePlugin("c".repeat(40), "b".repeat(64)),
+      remotePlugin("d".repeat(40), "e".repeat(64)),
+    ],
+    ["local-to-remote", plugin, remotePlugin("c".repeat(40), "b".repeat(64))],
+    ["remote-to-local", remotePlugin("c".repeat(40), "b".repeat(64)), plugin],
+  ] as const)(
+    "rejects stale %s review selection for identical package bytes, then permits explicit new selection",
+    async (_transition, previous, replacement) => {
+      listExtensions.mockResolvedValueOnce(registry([previous]));
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: 0 } },
+      });
+      const onRun = showReview(client);
+      await screen.findByText("Fixture focus");
+      fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+      listExtensions.mockResolvedValue(registry([replacement]));
+      fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+      await screen.findByText(
+        "The exact extension profile is no longer available. Choose another prompt.",
+      );
+      expect(onRun).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+      fireEvent.click(screen.getByRole("button", { name: "Run prompt" }));
+      await waitFor(() =>
+        expect(onRun).toHaveBeenCalledExactlyOnceWith({
+          kind: "prompt",
+          name: "Fixture focus",
+          text: plugin.contributes.reviewProfiles![0]!.prompt,
+          extension: {
+            pluginId: plugin.id,
+            version: plugin.version,
+            digest: plugin.digest,
+            lockDigest: replacement.lockDigest ?? null,
+            contributionId: "focus",
+            edited: false,
+          },
+        }),
+      );
+    },
+  );
+
   it("renders dashboard data as text only and removes revoked or verifying content", () => {
     const second = {
       ...plugin,
@@ -273,6 +406,7 @@ describe("declarative extension host", () => {
           pluginId: plugin.id,
           version: plugin.version,
           digest: plugin.digest,
+          lockDigest: null,
           contributionId: "focus",
           edited: true,
         },

@@ -12,6 +12,9 @@ export interface ReviewFocus {
     pluginId: string;
     version: string;
     digest: string;
+    // Absent only in previously persisted run metadata; new selections bind
+    // exact remote provenance or explicit null for local sources.
+    lockDigest?: string | null;
     contributionId: string;
     edited: boolean;
   };
