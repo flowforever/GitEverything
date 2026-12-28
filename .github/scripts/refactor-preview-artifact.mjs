@@ -16,7 +16,7 @@ assert.match(basename(installer), /GitEverything[ _-]Refactor[ _-]Preview/i);
 const config=JSON.parse(readFileSync(join(process.env.RUNNER_TEMP,"gitdesktop-preview.json"),"utf8"));
 assert.equal(config.identifier,ID);assert.equal(config.productName,NAME);assert.equal(config.mainBinaryName,BIN);
 assert.deepEqual(config.plugins.updater.endpoints,[]);assert.equal(config.bundle.createUpdaterArtifacts,false);
-assert.ok(!config.bundle.macOS?.infoPlist && !config.bundle.windows?.nsis?.installerHooks);
+assert.ok(!config.bundle.macOS?.infoPlist && !config.bundle.windows?.nsis?.installerHooks && !config.bundle.externalBin);
 const metaPath=join(process.env.RUNNER_TEMP,"gitdesktop-preview-build.json");
 const meta=JSON.parse(readFileSync(metaPath,"utf8"));
 assert.equal(meta.commit,process.env.GITHUB_SHA);assert.equal(meta.identifier,ID);assert.equal(meta.channel,"refactor-preview");
@@ -35,11 +35,31 @@ try {
       const read=(key)=>run("/usr/libexec/PlistBuddy",["-c",`Print :${key}`,plist]).trim();
       assert.equal(read("CFBundleIdentifier"),ID);assert.equal(read("CFBundleExecutable"),BIN);
       assert.equal(read("CFBundleShortVersionString"),config.version);
-      const finder=spawnSync("/usr/libexec/PlistBuddy",["-c","Print :NSServices",plist],{encoding:"utf8"});
-      assert.notEqual(finder.status,0,"Unexpected Finder Services registration");
+      for(const key of ["NSServices","CFBundleURLTypes","CFBundleDocumentTypes"]){
+        const registration=spawnSync("/usr/libexec/PlistBuddy",["-c","Print :"+key,plist],{encoding:"utf8"});
+        assert.equal(registration.status,1,"Unexpected host registration "+key);
+      }
       const exe=join(app,"Contents","MacOS",BIN);assert.ok(statSync(exe).isFile());
-      const arch=run("lipo",["-archs",exe]).trim().split(/\s+/).sort();assert.deepEqual(arch,["arm64","x86_64"]);
-      packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false};
+      const arch=run("lipo",["-archs",exe]).trim().split(/\s+/).sort();
+      const expected=process.env.PREVIEW_MAC_ARCH||"";
+      if(expected){
+        assert.ok(["arm64","x86_64"].includes(expected),"Unknown native Mac artifact architecture");
+        const native=run("uname",["-m"]).trim();
+        assert.equal(native,expected,"Not the requested actual native Mac runner");
+        assert.deepEqual(arch,[expected],"Expected single native architecture, never universal");
+        run("codesign",["--verify","--deep","--strict",app]);
+        const signing=spawnSync("codesign",["-dv","--verbose=4",app],{encoding:"utf8"});
+        assert.equal(signing.status,0,"Cannot inspect actual signature identity");
+        assert.match(signing.stderr,/^Signature=adhoc$/m,"Expected ad-hoc signature, not Developer ID");
+        assert.doesNotMatch(signing.stderr,/^Authority=/m,"Unexpected signing authority");
+        assert.deepEqual(readdirSync(join(app,"Contents","MacOS")),[BIN],"Unexpected packaged helper executable");
+        const entries=readdirSync(app,{recursive:true});
+        assert.ok(entries.every(n=>!/(?:^|[\\/])(?:ge-plugin-host(?:[-.]|$)|ge-native-companion-fixture(?:[-.]|$))/i.test(n)),"Unexpected worker or synthetic fixture executable");
+        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false,nativeRunnerArchitecture:native,architectureScope:"single-native",adHocSignatureIntegrityVerified:true,workerExecutableAbsent:true,nativeFixtureExecutableAbsent:true};
+      }else{
+        assert.deepEqual(arch,["arm64","x86_64"]);
+        packageEvidence={identifier:ID,binary:BIN,architectures:arch,finderService:false};
+      }
     } finally { run("hdiutil",["detach",temp]); }
   } else if (process.env.RUNNER_OS === "Windows") {
     const listing=run("C:\\Program Files\\7-Zip\\7z.exe",["l","-slt",resolve(installer)]);

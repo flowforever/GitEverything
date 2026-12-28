@@ -56,5 +56,5 @@ test("preview automatic startup/listing housekeeping cannot mutate shared worktr
   assert.match(read("src-tauri/src/git/worktree.rs"),/fn prune_worktrees_if_free[^]*?REFACTOR_PREVIEW \{ return false; \}/);
   assert.match(read("src-tauri/src/git/ops.rs"),/fn git_cleanup_orphaned_resolve_worktrees[^]*?REFACTOR_PREVIEW \{ return Ok\(\(\)\); \}/);
   assert.match(read("src/features/sessions/store.ts"),/if \(!isRefactorPreview\)\s*await pruneWorktrees/);
-  assert.match(read(".github/workflows/push-preview.yml"),/mkdir -p dist && echo/);
+  assert.match(read(".github/workflows/push-preview.yml"),/refactor-preview-v3-scope.mjs verify/);
 });
