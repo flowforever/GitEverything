@@ -157,6 +157,38 @@ class Reuse(unittest.TestCase):
             self.assertEqual(pins,{**m.NEXT_EVIDENCE_PINS,**m.NEXT358_EVIDENCE_PINS,**m.NEXT359_EVIDENCE_PINS,m.CATALOG_PATH:m.NEXT359_COMBINED_CATALOG_BLOB})
             self.assertNotIn("src/App.tsx",exceptions)
         with self.assertRaises(ValueError):m.current_evidence(later)
+    def test_reachable_head_only_when_prior_pr_merge_object_is_unavailable(self):
+        p=m.producer("windows");head="e"*40
+        row=b"100644 blob "+b"a"*40+b"\tsrc/App.tsx\0"
+        fingerprint=m.fingerprint_rows(row,set())
+        def exact_text(*args):
+            # Any access to the ephemeral merge object is forbidden, exactly
+            # like a clean hosted checkout after the PR ref advanced.
+            self.assertEqual(args,("rev-parse",p["head"]+"^{tree}"));return p["tree"]
+        with patch.object(m,"text",side_effect=exact_text),patch.object(m,"git",return_value=row) as git,patch.object(m.subprocess,"run") as run:
+            run.return_value.returncode=0
+            m.verify_reachable_producer(p,head,set(),fingerprint)
+            git.assert_called_once_with("ls-tree","-rz",p["head"])
+            self.assertEqual([x.args[0] for x in run.call_args_list],[["git","merge-base","--is-ancestor",p["head"],head],["git","merge-base","--is-ancestor",p["base"],p["head"]]])
+            with self.assertRaisesRegex(ValueError,"input mismatch"):m.verify_reachable_producer(p,head,set(),"f"*64)
+            run.return_value.returncode=1
+            with self.assertRaisesRegex(ValueError,"ancestry"):m.verify_reachable_producer(p,head,set(),fingerprint)
+        with patch.object(m,"text",return_value="f"*40):
+            with self.assertRaisesRegex(ValueError,"ancestry"):m.verify_reachable_producer(p,head,set(),fingerprint)
+        commit={"sha":p["source"],"tree":{"sha":p["tree"]},"parents":[{"sha":p["base"]},{"sha":p["head"]}]}
+        m.verify_prior_merge(commit,p)
+        for bad in ({**commit,"sha":"0"*40},{**commit,"tree":{"sha":"0"*40}},{**commit,"parents":commit["parents"][::-1]},{**commit,"parents":commit["parents"][:1]}):
+            with self.assertRaisesRegex(ValueError,"prior merge"):m.verify_prior_merge(bad,p)
+    def test_only_exact_failure_stop_gate_may_differ_in_native_recipe(self):
+        previous=b"    needs: [proof_scope]\n"+m.NATIVE_GATE_ORIGINAL+b"\n    runs-on: ubuntu-24.04\n"
+        current=previous.replace(m.NATIVE_GATE_ORIGINAL,m.NATIVE_GATE_REPIN)
+        m.verified_native_recipe(previous,current,m.sha(previous))
+        self.assertIn(b"needs.proof_scope.result != 'success' && github.event_name == 'pull_request'",m.NATIVE_GATE_REPIN)
+        self.assertIn(b"github.event.pull_request.number == 355",m.NATIVE_GATE_REPIN)
+        self.assertIn(m.NEXT359_MERGED_BASE.encode(),m.NATIVE_GATE_REPIN)
+        for bad in (previous,current.replace(b"number == 355",b"number == 356"),current.replace(b"ubuntu-24.04",b"ubuntu-26.04"),current+m.NATIVE_GATE_REPIN):
+            with self.assertRaises(ValueError):m.verified_native_recipe(previous,bad,m.sha(previous))
+        with self.assertRaises(ValueError):m.verified_native_recipe(previous,current,"f"*64)
     def test_exact_api_producer_failure_refused(self):
         files,_=self.fixture();raw,info=self.archive("linux",files);name=info["name"]
         run=dict(id=m.RUN,run_attempt=m.ATTEMPT,head_sha=m.HEAD,head_branch=m.BRANCH,event="pull_request",path=m.WORKFLOW,repository={"id":m.api.REPO_ID},head_repository={"id":m.api.REPO_ID},status="completed")

@@ -98,6 +98,11 @@ def current_evidence(base):
     if NEXT358_MERGED_BASE is not None and base==NEXT358_MERGED_BASE:return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS},NEXT358_TEST_MERGE_EXCEPTIONS
     require(NEXT359_MERGED_BASE is not None and base==NEXT359_MERGED_BASE,"not exact approved #359 base")
     return {**NEXT_EVIDENCE_PINS,**NEXT358_EVIDENCE_PINS,**NEXT359_EVIDENCE_PINS,CATALOG_PATH:NEXT359_COMBINED_CATALOG_BLOB},NEXT359_TEST_MERGE_EXCEPTIONS
+def verify_reachable_producer(p,head,allowed,now):
+    require(text("rev-parse",p["head"]+"^{tree}")==p["tree"] and subprocess.run(["git","merge-base","--is-ancestor",p["head"],head],timeout=15).returncode==0 and subprocess.run(["git","merge-base","--is-ancestor",p["base"],p["head"]],timeout=15).returncode==0,"Windows producer source ancestry changed")
+    require(fingerprint_rows(git("ls-tree","-rz",p["head"]),allowed)==now,"Windows producer input mismatch")
+def verify_prior_merge(commit,p):
+    require(commit["sha"]==p["source"] and commit["tree"]["sha"]==p["tree"] and [parent["sha"] for parent in commit["parents"]]==[p["base"],p["head"]],"wrong prior merge source")
 def current(slot,env=os.environ,native_repin=False):
     job,runner,_=SLOTS[slot]
     if native_repin:require(slot=="windows","native re-pin must bind latest exact producer source");runner="Linux"
@@ -134,8 +139,11 @@ def current(slot,env=os.environ,native_repin=False):
     require(prior==now,"build inputs changed")
     p=producer(slot)
     if slot=="windows":
-        require(text("rev-parse",p["head"]+"^{tree}")==p["tree"] and text("rev-parse",p["source"]+"^{tree}")==p["tree"] and text("show","-s","--format=%P",p["source"])==p["base"]+" "+p["head"] and subprocess.run(["git","merge-base","--is-ancestor",p["head"],head],timeout=15).returncode==0,"Windows producer source ancestry changed")
-        require(fingerprint_rows(git("ls-tree","-rz",p["head"]),allowed)==now,"Windows producer input mismatch")
+        # The previous PR merge is an ephemeral GitHub-generated object, not
+        # necessarily fetched with the current branch ancestry. The exact old
+        # reachable head has the identical pinned tree; verify the historical
+        # merge identity through the immutable repository API before reuse.
+        verify_reachable_producer(p,head,allowed,now)
     run=env["GITHUB_RUN_ID"];attempt=env["GITHUB_RUN_ATTEMPT"]
     require(re.fullmatch(r"[1-9]\d*",run) and int(run)>p["run"] and re.fullmatch(r"[1-9]\d*",attempt),"wrong new run")
     return {"sourceSha":source,"sourceTree":tree,"headSha":head,"baseSha":base,"prNumber":PR,"job":expected_job,"runId":run,"attempt":attempt,"inputFingerprint":now,"priorInputFingerprint":prior}
@@ -150,7 +158,7 @@ def verify_metadata(slot,info,get=api.metadata_get,logs=api.read_upload_job_log)
     p=producer(slot);ctx={k:p[k] for k in ("run","attempt","head","source")}
     run=json.loads(get(f"actions/runs/{p['run']}"));commit=json.loads(get("git/commits/"+p["source"]))
     require(run["id"]==p["run"] and run["run_attempt"]==p["attempt"] and run["head_sha"]==p["head"] and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"] in ("in_progress","completed"),"wrong prior workflow")
-    require(commit["sha"]==p["source"] and commit["tree"]["sha"]==p["tree"] and [p["sha"] for p in commit["parents"]]==[p["base"],p["head"]],"wrong prior merge source")
+    verify_prior_merge(commit,p)
     job=api.exact_one(api.listed(get,f"actions/runs/{p['run']}/attempts/{p['attempt']}/jobs","jobs"),"packaged-"+slot,"candidate producer")
     require(job["id"]==SLOTS[slot][0],"wrong exact prior job")
     api.validate_job(job,"packaged-"+slot,ctx,success=True)
@@ -195,10 +203,18 @@ NATIVE_PINS={
 }
 
 NATIVE_MAC_MARKERS={'fresh': [('GE-APP-001', 'real isolated fresh-profile WKWebView starts')], 'seeded': [('GE-REP-001', 'real Repositories card opens seeded local checkout'), ('GE-GIT-001', 'real macOS GUI Stage changes only index'), ('GE-GIT-001', 'real macOS GUI Unstage preserves working file and HEAD'), ('GE-GIT-001', 'real GUI Commit writes only exact staged tree, parent and message'), ('GE-GIT-004', 'actual stash confirmation cancel keeps tracked content; Stash creates exact object and restores HEAD file'), ('GE-GIT-004', 'actual Apply restores tracked content and keeps exact stash object'), ('GE-GIT-004', 'actual tracked Discard cancel preserves content and confirm restores exact HEAD without touching stash'), ('GE-GIT-004', 'actual Pop restores exact content and removes only intended stash'), ('GE-WT-001', 'real GUI creates worktree on exact branch, opens exact checkout tab'), ('GE-WT-002', 'real dirty linked-worktree preview cancel preserves data; explicit force remove keeps main checkout and branch'), ('GE-WT-002', 'real clean linked-worktree removal preserves primary checkout and branch; primary removal disabled'), ('GE-GIT-003', 'actual clean switch to exact retained branch and back; same-head checkout preserved'), ('GE-GIT-003', 'actual dirty branch switch cancel keeps exact tracked bytes, branch, HEAD and index; no stash'), ('GE-GIT-003', 'actual explicit Bring changes switches same-head branch and back without dropping/stashing tracked bytes'), ('GE-GIT-002', 'actual GUI Fetch changes exact remote-tracking ref only'), ('GE-GIT-002', 'actual GUI fast-forward Pull reaches exact remote SHA and preserves unrelated file'), ('GE-GIT-002', 'actual GUI Push updates only isolated remote branch to exact local commit'), ('GE-GIT-002', 'actual dirty Pull cancellation preserves HEAD index uncommitted file and no stash')]}
+NATIVE_GATE_ORIGINAL=b"    # An unavailable/failed scope check never suppresses a native build.\n    if: ${{ always() && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
+NATIVE_GATE_REPIN=b"    # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.\n    if: ${{ always() && !(needs.proof_scope.result != 'success' && github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}"
 def native_job_section(workflow,slot):
     parts=workflow.replace("\r\n","\n").split("  native-"+slot+":\n")
     require(len(parts)==2,"missing or duplicate exact native workflow job")
     return re.split(r"^  [a-z-]+:\s*$",parts[1],maxsplit=1,flags=re.M)[0].encode()
+def verified_native_recipe(previous,current,expected_hash):
+    # Only the exact orchestration condition may differ. Native build and
+    # runtime recipe must remain byte-identical after that one known change.
+    require(sha(previous)==expected_hash and previous.count(NATIVE_GATE_ORIGINAL)==1,"prior native compile/runtime job recipe changed")
+    require(current.count(NATIVE_GATE_REPIN)==1 and NATIVE_GATE_ORIGINAL not in current,"exact failure-stop native gate missing")
+    require(current.replace(NATIVE_GATE_REPIN,NATIVE_GATE_ORIGINAL)==previous,"current native compile/runtime job recipe changed")
 def verify_native_archive(slot,raw,pin):
     require(len(raw)==pin["metadataSize"] and sha(raw)==pin["sha256"],"prior native archive digest/size mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -231,17 +247,21 @@ def verify_native_archive(slot,raw,pin):
 def verify_native_repin(env=os.environ,get=api.metadata_get,logs=api.read_upload_job_log):
     now=current("windows",env,native_repin=True)
     require(set(NATIVE_PINS)=={"linux","windows","macos"},"all three original native proof pins required")
-    previous_workflow=git("show",NATIVE_SOURCE+":"+WORKFLOW).decode()
-    current_workflow=git("show","HEAD:"+WORKFLOW).decode()
     ctx={"run":NATIVE_RUN,"attempt":1,"head":NATIVE_HEAD,"source":NATIVE_SOURCE}
     run=json.loads(get(f"actions/runs/{NATIVE_RUN}"));commit=json.loads(get("git/commits/"+NATIVE_SOURCE))
     require(run["id"]==NATIVE_RUN and run["run_attempt"]==1 and run["head_sha"]==NATIVE_HEAD and run["head_branch"]==BRANCH and run["event"]=="pull_request" and run["path"].split("@")[0]==WORKFLOW and run["repository"]["id"]==api.REPO_ID and run["head_repository"]["id"]==api.REPO_ID and run["status"]=="completed" and run["conclusion"]=="success","original product regression workflow not actually green")
-    require(commit["sha"]==NATIVE_SOURCE and commit["tree"]["sha"]==NATIVE_TREE and [p["sha"] for p in commit["parents"]]==[NATIVE_BASE,NATIVE_HEAD],"wrong prior native tested source")
+    verify_prior_merge(commit,producer("windows"))
+    # The independently authenticated merge has the exact tree of its
+    # reachable head; the historical workflow bytes therefore come from that
+    # immutable local head rather than a now-unreachable PR merge object.
+    require(text("rev-parse",NATIVE_HEAD+"^{tree}")==NATIVE_TREE,"wrong reachable native producer tree")
+    previous_workflow=git("show",NATIVE_HEAD+":"+WORKFLOW).decode()
+    current_workflow=git("show","HEAD:"+WORKFLOW).decode()
     jobs=api.listed(get,f"actions/runs/{NATIVE_RUN}/attempts/1/jobs","jobs")
     artifacts=api.listed(get,f"actions/runs/{NATIVE_RUN}/artifacts","artifacts")
     results={}
     for slot,pin in NATIVE_PINS.items():
-        require(sha(native_job_section(previous_workflow,slot))==sha(native_job_section(current_workflow,slot))==pin["jobHash"],"native compile/runtime job recipe changed")
+        verified_native_recipe(native_job_section(previous_workflow,slot),native_job_section(current_workflow,slot),pin["jobHash"])
         job=api.exact_one(jobs,"native-"+slot,"native producer/consumer")
         require(job["id"]==pin["jobId"],"wrong exact prior native job")
         api.validate_job(job,"native-"+slot,ctx,success=True)
