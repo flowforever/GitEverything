@@ -300,6 +300,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) {throw 'Owned edge scope refused'}
           node --test scripts/e2e-native-owned-edge-journey.test.mjs
           if ($LASTEXITCODE -ne 0) {throw 'Owned edge packet guard failed'}
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File scripts/e2e-native-owned-edge-windows-plan.test.ps1
+          if ($LASTEXITCODE -ne 0) {throw 'Actual Windows PowerShell 5.1 wheel parser guard failed'}
           if ($env:GE_FROZEN_DESKTOP_SCENARIO -cin @('desktop-diagnostics','desktop-diagnostics-export')) { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='required' }
           else { $env:GE_E2E_DESKTOP_DIAGNOSTIC_GUARD='not-applicable' }
           $diagnosticToken=$null

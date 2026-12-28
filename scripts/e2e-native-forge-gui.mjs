@@ -24,7 +24,7 @@ import {runNativeMrDetach} from './e2e-native-forge-mr-detach.mjs';
 import {runNativeQueuesJourney} from './e2e-native-forge-queues-journey.mjs';
 import {runNativeIssuesJourney} from './e2e-native-forge-issues-journey.mjs';
 import {runNativeLocalMrJourney} from './e2e-native-forge-local-journey.mjs';
-import {runNativeReviewDefaultAccount} from './e2e-native-review-default-account.mjs';
+import {runNativeReviewDefaultAccount,MINE_QUEUE_DOM,MINE_QUEUE_XPATH,validMineQueue} from './e2e-native-review-default-account.mjs';
 import {prepareNativeMrAiReviewFixture,runNativeMrAiReviewJourney} from './e2e-native-mr-ai-review-journey.mjs';
 const ASSET=257;
 // Each script is the exact WebDriver execute/sync wire payload. Pass selector
@@ -213,9 +213,11 @@ async function main(){
   if(journey==="review-default-account"){
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75',value);};
     const verifyAccountUI=async()=>{
-      // Only after the original proposal has actually retired with MR !12
-      // still selected: verify the new account through the authored queue.
+      // A Watch-opened MR returns to Watched, not the personal queue.
       await click('css selector','[data-work-tab="home"]');
+      const mine=await until(async()=>{const state=await dom(MINE_QUEUE_DOM);return validMineQueue(state,false)||validMineQueue(state,true)?state:false;},"actual visible personal My Merge Requests queue");
+      if(!validMineQueue(mine,true))await click("xpath",MINE_QUEUE_XPATH);
+      await until(async()=>validMineQueue(await dom(MINE_QUEUE_DOM),true),"actual personal queue selected");
       await until(()=>dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.filter,FORGE_GUI_DOM.provider]]),'actual My Work after account transition');
       await click('css selector','button[aria-label="Refresh"]');
       if(!await dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.personalScope]])){
@@ -235,7 +237,14 @@ async function main(){
       },'actual exact authored MR row shows new GitLab account');
       return {url:observed.url,account:'fixture-next'};
     };
-    const result=await runNativeReviewDefaultAccount({root,comparison,dom,click,typeText,until,screenshot,guard:exactForeground,journal:()=>fixture.journal().slice(start),controls:fixture.reviewDefaultControls,verifyAccountUI,verifyCliTraces:()=>traces.filter(r=>r.processes.length>0)});
+    report.reviewDefaultPartialRoutes=[];
+    report.comparisonBefore=comparison.snapshot();
+    let result;
+    try {
+      result=await runNativeReviewDefaultAccount({root,comparison,dom,click,typeText,until,screenshot,guard:exactForeground,journal:()=>fixture.journal().slice(start),controls:fixture.reviewDefaultControls,verifyAccountUI,verifyCliTraces:()=>traces.filter(r=>r.processes.length>0),onRoute:route=>report.reviewDefaultPartialRoutes.push(route)});
+    } finally {
+      report.comparisonAfter=comparison.snapshot();
+    }
     report.scope="Actual native exact MR Review default clone consumption across synthetic account identities; partial REP007 anchor";
     report.checks=result.checks;report.reviewDefault=result.result;report.comparisonBefore=result.before;report.comparisonAfter=result.after;report.fixture=result.fixture;
     report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);

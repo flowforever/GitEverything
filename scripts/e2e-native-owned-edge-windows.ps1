@@ -11,14 +11,9 @@ $ownerId=[int]$env:GE_NATIVE_PID
 $app=Get-Process -Id $ownerId
 if($app.Path -ine $binary -or $app.MainWindowHandle -eq [IntPtr]::Zero){throw 'Owned exact application unavailable'}
 $v=$env:GE_OWNED_EDGE_VIEWPORT_JSON | ConvertFrom-Json
-$plan=@($env:GE_OWNED_EDGE_PLAN_JSON | ConvertFrom-Json)
-if($plan.Count -lt 1 -or $plan.Count -gt 40){throw 'Invalid bounded plan'}
-$total=0
-foreach($p in $plan){
- if(@($p.PSObject.Properties.Name).Count -ne 2 -or $p.sign -notin @(-1,1) -or $p.pause -lt 20 -or $p.pause -gt 100 -or $p.pause -ne [int]$p.pause){throw 'Invalid wheel pulse'}
- $total+=[int]$p.pause
-}
-if($total -gt 4000 -or $v.nativeWindow.label -cne 'main' -or $v.nativeWindow.scale -ne 1 -or $v.devicePixelRatio -ne 1 -or $v.innerWidth -ne $v.nativeWindow.innerWidth -or $v.innerHeight -ne $v.nativeWindow.innerHeight -or $v.innerWidth -lt 320 -or $v.innerHeight -lt 240 -or $v.innerWidth -gt 4096 -or $v.innerHeight -gt 4096 -or $v.x -lt 0 -or $v.y -lt 0 -or $v.x -ge $v.innerWidth -or $v.y -ge $v.innerHeight){throw 'Exact native viewport refused'}
+. (Join-Path $PSScriptRoot 'e2e-native-owned-edge-windows-plan.ps1')
+$plan=Read-OwnedEdgePlan $env:GE_OWNED_EDGE_PLAN_JSON
+if($v.nativeWindow.label -cne 'main' -or $v.nativeWindow.scale -ne 1 -or $v.devicePixelRatio -ne 1 -or $v.innerWidth -ne $v.nativeWindow.innerWidth -or $v.innerHeight -ne $v.nativeWindow.innerHeight -or $v.innerWidth -lt 320 -or $v.innerHeight -lt 240 -or $v.innerWidth -gt 4096 -or $v.innerHeight -gt 4096 -or $v.x -lt 0 -or $v.y -lt 0 -or $v.x -ge $v.innerWidth -or $v.y -ge $v.innerHeight){throw 'Exact native viewport refused'}
 Add-Type -Language CSharp -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;

@@ -12,6 +12,8 @@ def validate(rows,pin,natives):
     req(f["pid"]!=r["pid"] and f["webview"]!=r["webview"] and all(re.fullmatch("[0-9a-f]{32}",x["webview"]) for x in (f,r)),"reused runtime identity")
     for phase,row,c,e,rt in (("first",f,c1,e1,rt1),("restored",r,c2,e2,rt2)):
         req(c["phase"]=="close-"+phase and c["pid"]==e["pid"]==rt["pid"]==row["pid"] and c["handle"]==row["handle"] and c["nativePreQuitReady"] is True,"missing actual native close")
+        q=c["ready"]
+        req(q=={"layout":"horizontal","active":["repositories"],"rows":[row["repo"]],"repoTabs":1,"documentFocused":True},"wrong actual pre-Quit Repositories context")
         req(e["exit"]==0 and e["noListener"] is True and e["forced"] is False and rt["sha256"]==pin["binarySha256"] and rt["webview"]==row["webview"],"not actual clean exit or exact binary")
     for row,n in zip((f,r),natives):
         window,ready,quit,retired=n

@@ -97,6 +97,7 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
     }
     var queue = aw, seen = Set<CFHashCode>(), at = 0
     var matches = [CGRect]()
+    var exactNameRoles = [String]()
     while at < queue.count && at < 5000 {
         let node = queue[at]; at += 1
         if !seen.insert(CFHash(node)).inserted { continue }
@@ -105,12 +106,14 @@ func actualReady(_ rect: CGRect) -> [String: Any] {
         let role = attr(node,kAXRoleAttribute as String) as? String
         let names = [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute,kAXPlaceholderValueAttribute]
             .compactMap { attr(node,$0 as String) as? String }
+        if names.contains("Repositories") { exactNameRoles.append(role ?? "<missing>") }
         if role == kAXRadioButtonRole as String && names.contains("Repositories"),
            let box = bounds(node), rect.contains(box) { matches.append(box) }
         if let children = attr(node,kAXChildrenAttribute as String) as? [AXUIElement] {
             queue.append(contentsOf: children)
         }
     }
+    if matches.count != 1 { FileHandle.standardError.write(Data(("Exact owned Repositories AX roles: " + exactNameRoles.joined(separator: ",") + "\n").utf8)) }
     need(at == queue.count && at < 5000 && matches.count == 1,
          "exact visible owned Repositories AXRadioButton missing/ambiguous")
     let box = matches[0]

@@ -7,7 +7,7 @@ class Guards(unittest.TestCase):
   git={"head":"b"*40,"tree":"c"*40,"branch":"main","status":"","readme":"# FreshLifecycleRepo\n"}
   f={"phase":"first","source":source,"root":root,"profile":profile,"repo":repo,"git":git,"registration":True,"closeToTray":False,"pid":20,"handle":"main1","webview":"a"*32}
   r={**f,"phase":"restored","pid":22,"handle":"main2","webview":"b"*32};dup={"primary":20,"child":21,"exit":0,"onlyPrimary":True,"listener":"127.0.0.1:4444"}
-  closes=[{"phase":"close-"+a["phase"],"pid":a["pid"],"handle":a["handle"],"nativePreQuitReady":True} for a in (f,r)]
+  closes=[{"phase":"close-"+a["phase"],"pid":a["pid"],"handle":a["handle"],"nativePreQuitReady":True,"ready":{"layout":"horizontal","active":["repositories"],"rows":[repo],"repoTabs":1,"documentFocused":True}} for a in (f,r)]
   exits=[{"pid":a["pid"],"exit":0,"noListener":True,"forced":False} for a in (f,r)]
   p={"artifactId":17978399962,"run":1,"attempt":1,"source":"d"*40,"tree":"e"*40,"binarySha256":"f"*64,"manifestSha256":"a"*64}
   rt=[{"pid":a["pid"],"sha256":p["binarySha256"],"webview":a["webview"]} for a in (f,r)]
@@ -18,7 +18,7 @@ class Guards(unittest.TestCase):
   return [f,r,dup,*closes,*exits,{"root":root,"removed":True,"cleanExits":2,"scenarioStatus":0},*rt,prov],p,natives
  def test_exact(self):validate(*self.fixture())
  def test_wrong_identity_forced_exit_or_duplicate_rejected(self):
-  for i,bad in [(1,{"pid":20}),(1,{"repo":"/foreign"}),(2,{"onlyPrimary":False}),(3,{"nativePreQuitReady":False}),(5,{"forced":True}),(7,{"cleanExits":1}),(8,{"sha256":"0"*64}),(10,{"caseResultsReused":True})]:
+  for i,bad in [(1,{"pid":20}),(1,{"repo":"/foreign"}),(2,{"onlyPrimary":False}),(3,{"nativePreQuitReady":False}),(3,{"ready":{"layout":"vertical"}}),(5,{"forced":True}),(7,{"cleanExits":1}),(8,{"sha256":"0"*64}),(10,{"caseResultsReused":True})]:
    rows,p,n=self.fixture();rows[i]={**rows[i],**bad}
    with self.assertRaises(ValueError):validate(rows,p,n)
  def test_wrong_native_target_or_signal_rejected(self):

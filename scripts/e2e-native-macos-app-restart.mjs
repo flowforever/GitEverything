@@ -17,6 +17,7 @@ const exact=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function durableSettings(s,repo,close=false){return Array.isArray(s?.recentRepos)&&s.recentRepos.length===1&&s.recentRepos[0]?.path===repo&&(close?s.closeToTray===false:true);}
 export function restoredSurface(s,repo){return exact(s?.active,['repositories'])&&exact(s.rows,[repo])&&s.options===1&&s.repoTabCount===0;}
 export function exactOpened(s,repo){const id=JSON.stringify(['repository',repo]);return exact(s?.active,[id])&&s.repoTabs===1&&s.cleaned===true;}
+export function exactQuitReady(s,repo){return s?.layout==='horizontal'&&exact(s.active,['repositories'])&&exact(s.rows,[repo])&&s.repoTabs===1&&s.documentFocused===true;}
 export function exactDuplicate(p,primary){return p?.exit===0&&p.primary===primary&&Number.isInteger(p.child)&&p.child>1&&p.child!==primary&&p.listener==='127.0.0.1:4444'&&p.onlyPrimary===true;}
 function scope(){
  const e=process.env;assert.equal(process.platform,'darwin');assert.equal(e.GITHUB_ACTIONS,'true');assert.equal(e.RUNNER_OS,'macOS');assert.equal(e.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(e.GITHUB_REPOSITORY,'flowforever/GitEverything');assert.equal(e.GITHUB_REF,'refs/heads/test/e2e-native-functional-frozen');assert.equal(e.GITHUB_EVENT_NAME,'workflow_dispatch');assert.equal(e.GE_FROZEN_DESKTOP_SCENARIO,scenario);assert.equal(e.GE_FROZEN_DESKTOP_RUNTIME,'1');
@@ -55,12 +56,22 @@ async function run(phase){
   const opened=async()=>({active:await active(),repoTabs:(await tabs()).filter(x=>x===JSON.stringify(['repository',f.repo])).length,cleaned:git(f,'status','--porcelain')===''});
   const fill=async(selector,value)=>{const id=await css(selector);await until(()=>dom('return document.hasFocus()&&document.activeElement===document.querySelector(arguments[0])&&document.activeElement.value===""',[selector]),'exact empty input focus');await api('POST','/element/'+id+'/value',{text:value,value:[...value]});await until(()=>dom('return document.querySelector(arguments[0])?.value===arguments[1]',[selector,value]),'exact input readback');};
   if(phase.startsWith('close-')){
-   assert.ok(durableSettings(readSettings(f),f.repo,true));snapshot(f);await shot(phase+'-before');
+   assert.ok(durableSettings(readSettings(f),f.repo,true));const gitBefore=snapshot(f);
+   // The actual #183 screenshot showed Settings+vertical. The previously
+   // successful #175 native AXRadioButton proof used the horizontal
+   // Repositories surface. First return through real user UI to that exact
+   // context, without relaxing the native helper's existing role/grant checks.
+   const modes=['horizontal','vertical','compact'];let mode=await dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout');assert.ok(modes.includes(mode));
+   for(let i=0;i<3&&mode!=='horizontal';i++){await css('button.work-layout-toggle[data-layout='+JSON.stringify(mode)+']');mode=modes[(modes.indexOf(mode)+1)%3];await until(()=>dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout===arguments[0]',[mode]),'real layout before native Quit');}
+   assert.equal(mode,'horizontal');await repos();
+   const ready=await until(async()=>{const v={layout:await dom('return document.querySelector("button.work-layout-toggle")?.dataset.layout'),active:await active(),rows:await rows(),repoTabs:(await tabs()).filter(x=>x===JSON.stringify(['repository',f.repo])).length,documentFocused:await dom('return document.hasFocus()')};return exactQuitReady(v,f.repo)?v:false;},'exact foreground horizontal Repositories and one durable repo row');
+   assert.ok(durableSettings(readSettings(f),f.repo,true));assert.deepEqual(snapshot(f),gitBefore);await shot(phase+'-before');
    // Read-only WebDriver pre-Quit identity. The owned native helper
    // separately observes exact AX/window/PID and posts one Cmd+Q pair.
-   write(f,phase,{phase,pid:f.pid,handle:handles[0],nativePreQuitReady:true});
+   write(f,phase,{phase,pid:f.pid,handle:handles[0],nativePreQuitReady:true,ready});
    return;
   }
+
   await repos();
   if(phase==='first'){
    assert.deepEqual(await rows(),[]);assert.ok(!existsSync(f.repo));await shot('fresh-welcome');

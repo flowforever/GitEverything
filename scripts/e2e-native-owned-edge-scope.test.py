@@ -41,6 +41,10 @@ class Scope(unittest.TestCase):
                 self.assertIn('python -B scripts/e2e-native-frozen-desktop.test.py',block)
                 self.assertIn('python -B scripts/e2e-native-owned-edge-scope.test.py',block)
                 self.assertIn('python -B scripts/e2e-native-owned-edge-scope.py source',block)
+                if job=='desktop-functional-windows':
+                    self.assertIn('WindowsPowerShell\\v1.0\\powershell.exe',block)
+                    self.assertIn('e2e-native-owned-edge-windows-plan.test.ps1',block)
+                    self.assertLess(block.index('e2e-native-owned-edge-windows-plan.test.ps1'),block.index('e2e-native-owned-edge-raw.mjs'))
                 if job=='desktop-functional-macos':
                     self.assertIn('e2e-native-macos-app-restart-frozen.py fetch',block)
                     self.assertIn('e2e-native-macos-app-restart.sh',block)

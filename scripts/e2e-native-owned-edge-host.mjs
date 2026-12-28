@@ -92,7 +92,9 @@ async function desktop(){
  if(f.win){const pre=await openWindowsFreshRepo({api,dom,until,click,repo:f.repo,out:f.out,profile:f.profile,guard});assert.equal(pre.registrationMode,seed.registration.registrationMode)}
  else {
  const rows=await until(async()=>{const r=await dom("return [...document.querySelectorAll('#repo-list-listbox [data-repo-path]')].filter(n=>n.getClientRects().length>0).map(n=>n.dataset.repoPath)");return r.length===1&&norm(r[0])===norm(f.repo)&&r},"exact fixture repo row");
- await click("css selector","[data-repo-path="+JSON.stringify(rows[0])+"]");
+ const selector="[data-repo-path="+JSON.stringify(rows[0])+'] [role="option"]';
+ await until(()=>dom('const matches=[...document.querySelectorAll(arguments[0])].filter(n=>n.getClientRects().length>0&&!n.closest("[inert],[hidden],[aria-hidden=true]"));return matches.length===1;',[selector]),"exact visible repository option");
+ await click("css selector",selector);
  }
  await runEdgeUI({api,dom,until,click,repo:f.repo,out:f.out,record:(id,name,details)=>report.checks.push({id,name,details,result:"passed"})});report.outcome="subchecks-passed";
  }catch(e){report.outcome="failed";report.error=String(e.message);console.error(e);process.exitCode=1;if(session){try{writeFileSync(path.join(f.out,"owned-edge-failure.png"),decodeScreenshot(await api("GET","/screenshot")),{flag:"wx"})}catch{}}}

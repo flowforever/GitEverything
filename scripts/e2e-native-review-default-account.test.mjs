@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validateDefaultFixture,exactExplicitDefault,exactOwnedRoute,verifyAccountDefaultReceipt} from "./e2e-native-review-default-account.mjs";
+import {validateDefaultFixture,exactExplicitDefault,exactOwnedRoute,verifyAccountDefaultReceipt,MINE_QUEUE_DOM,MINE_QUEUE_XPATH,validMineQueue} from "./e2e-native-review-default-account.mjs";
 const root="/tmp/owned/signed-forge-abc",origin="https://gitlab.e2e.test/team/project.git",head="a".repeat(40),sourceBranch="fixture/change-4";
 const paths=["Alpha","Beta","Alpha-linked","Beta-linked"].map(x=>root+"/"+x);
 const snap=paths.map((dir,i)=>({dir,origin,head,branch:i>=2?sourceBranch:"main",status:i>=2?" M file\n":"",file:String(i)}));
@@ -42,4 +42,28 @@ test("new account control is scoped only to ambiguous REP007 fixture and exact s
  assert.throws(()=>control.setViewer("external-account"));
  control.setViewer("fixture-next");control.setViewer("fixture-user");
  assert.deepEqual(viewers,["fixture-next","fixture-user"]);
+});
+
+// Same browser DOM semantics as native MyWorkScreen: watched omits provider
+// until user selects the exact visible personal tab; hidden/duplicate/held
+// queues cannot become an inferred selection.
+import {createRequire} from "node:module";
+const require=createRequire(import.meta.url);
+let jsdomPath;try{jsdomPath=require.resolve("jsdom");}catch(e){if(process.env.GE_E2E_EXPECT_DEPS==="1"||e.code!=="MODULE_NOT_FOUND")throw e;}
+const JSDOM=jsdomPath?(await import(jsdomPath)).JSDOM:undefined;
+test("actual queue wire requires unique visible personal tab selected", {skip:!JSDOM},()=>{
+ const w=new JSDOM('<aside aria-label="Work queues"><div role="tablist"><button role="tab" aria-selected="false"><span title="My Merge Requests">My Merge Requests</span><span>400+</span></button><button role="tab" aria-selected="true"><span title="Watched">Watched</span></button></div></aside>',{runScripts:"outside-only"}).window;
+ const d=w.document;d.hasFocus=()=>true;
+ for(const n of d.querySelectorAll("aside,button,span"))n.getClientRects=()=>[{width:50,height:20}];
+ const read=()=>w.Function(MINE_QUEUE_DOM)();
+ const target=d.evaluate(MINE_QUEUE_XPATH,d,null,w.XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;
+ assert.ok(target&&target.querySelector('span[title="My Merge Requests"]'));
+ assert.ok(validMineQueue(read(),false));assert.equal(validMineQueue(read(),true),false);
+ target.setAttribute("aria-selected","true");assert.ok(validMineQueue(read(),true));
+ target.setAttribute("aria-disabled","true");assert.equal(validMineQueue(read(),true),false);
+ target.removeAttribute("aria-disabled");
+ target.getClientRects=()=>[];assert.equal(validMineQueue(read(),true),false);
+ target.getClientRects=()=>[{width:50,height:20}];
+ const dupe=target.cloneNode(true);for(const n of [dupe,...dupe.querySelectorAll("span")])n.getClientRects=()=>[{width:50,height:20}];target.parentNode.append(dupe);
+ assert.equal(validMineQueue(read(),true),false);w.close();
 });

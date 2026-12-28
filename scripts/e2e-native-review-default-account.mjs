@@ -61,6 +61,17 @@ export function verifyAccountDefaultReceipt(result,before,after,journal,cliTrace
   }
   assert.ok(journal.every(r=>r.method==="GET"||r.method==="POST"&&r.path==="/api/graphql"),"no remote writes");
 }
+// A Watch-opened MR returns to the Watched queue, which has no provider
+// selector. Select the real personal queue before requiring its toolbar.
+export const MINE_QUEUE_XPATH='//aside[@aria-label="Work queues"]//*[@role="tab" and .//span[@title="My Merge Requests" and normalize-space(.)="My Merge Requests"]]';
+export const MINE_QUEUE_DOM=`const visible=n=>n.getClientRects().length>0&&!n.closest("[hidden]");
+ const asides=[...document.querySelectorAll('aside[aria-label="Work queues"]')].filter(visible);
+ const tabs=asides.length===1?[...asides[0].querySelectorAll('[role=tab]')].filter(visible):[];
+ const matches=tabs.filter(t=>[...t.querySelectorAll('span[title="My Merge Requests"]')].filter(visible).some(n=>n.textContent.trim()==="My Merge Requests"));
+ return {asideCount:asides.length,count:matches.length,selected:matches.length===1&&matches[0].getAttribute("aria-selected")==="true",focused:document.hasFocus(),enabled:matches.length===1&&!matches[0].disabled&&matches[0].getAttribute("aria-disabled")!=="true"};`;
+export function validMineQueue(state,selected){
+ return state?.asideCount===1&&state?.count===1&&state.focused===true&&state.enabled===true&&state.selected===selected;
+}
 const activeScript='return [...document.querySelectorAll("[data-work-tab][aria-selected=true]")].filter(n=>n.getClientRects().length>0).map(n=>n.dataset.workTab)';
 const menuScript=`const visible=n=>n.getClientRects().length>0&&!n.closest("[hidden]");
  const menus=[...document.querySelectorAll('[role=menu]')].filter(visible);
@@ -71,7 +82,7 @@ const menuScript=`const visible=n=>n.getClientRects().length>0&&!n.closest("[hid
  const mains=group("Main Worktree"),linked=group("MR Worktree");
  const paths=g=>g.length===1?[...g[0].querySelectorAll('p[title]')].filter(visible):[];
  const a=paths(mains),b=paths(linked);return {visible:true,sameMr,mainCount:a.length,linkedCount:b.length,mainPath:a[0]?.getAttribute("title"),linkedPath:b[0]?.getAttribute("title")};`;
-export async function runNativeReviewDefaultAccount({root,comparison,dom,click,typeText,until,screenshot,guard,journal,controls,verifyAccountUI,verifyCliTraces}){
+export async function runNativeReviewDefaultAccount({root,comparison,dom,click,typeText,until,screenshot,guard,journal,controls,verifyAccountUI,verifyCliTraces,onRoute=()=>{}}){
   assert.equal(process.platform,"linux");
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.env.RUNNER_ENVIRONMENT,"github-hosted");
@@ -99,7 +110,7 @@ export async function runNativeReviewDefaultAccount({root,comparison,dom,click,t
     const selected=await until(async()=>{const a=await dom(activeScript);return JSON.stringify(a)===JSON.stringify([JSON.stringify(["repository",f.expectedLinked])])?a:false;},"actual default Review linked checkout selected");
     await screenshot("review-default-"+account+"-landing.png");
     assert.ok(exactExplicitDefault(readSettings().recentRepos,f),"default selection must not move across accounts");
-    routes.push({account,menu,active:selected});guard();
+    const route={account,menu,active:selected};routes.push(route);onRoute(structuredClone(route));guard();
   };
   try{
     await openNativeMrFromWatch({root,dom,click,typeText,until});
