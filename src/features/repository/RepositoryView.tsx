@@ -59,6 +59,7 @@ import { DiscussionsPanel } from "@/features/discussions/DiscussionsPanel";
 import { DiscussionView } from "@/features/discussions/DiscussionView";
 import { useRepositoryDashboardPalette } from "@/features/extensions/dashboard-palette";
 import { ExtensionDashboardPanel } from "@/features/extensions/ExtensionDashboardPanel";
+import { repoStatusProjection } from "@/features/extensions/HostContextProjection";
 import { useExtensionContributions } from "@/features/extensions/registry";
 import { BlameDialog } from "@/features/history/BlameDialog";
 import { BlameFilePickerDialog } from "@/features/history/BlameFilePickerDialog";
@@ -1168,6 +1169,22 @@ export function RepositoryView({
               key={repoPath}
               dashboards={extensions.dashboards}
               verifying={extensionVerifying}
+              hostRegistry={
+                extensions.registry.isSuccess && !extensions.registry.isFetching
+                  ? extensions.registry.data
+                  : undefined
+              }
+              hostSnapshot={
+                repoPath &&
+                repoTab === "extensions" &&
+                !detailOnly &&
+                !actionsOnly &&
+                status.isSuccess &&
+                !status.isPlaceholderData &&
+                !status.isFetching
+                  ? repoStatusProjection(repoPath, status.data)
+                  : undefined
+              }
               actionContext={
                 repoPath && !detailOnly && !actionsOnly
                   ? { kind: "repo", repoPath, navigate: changeTab }

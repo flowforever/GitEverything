@@ -4,6 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useT } from "@/lib/i18n/runtime";
 import { cn } from "@/lib/utils";
+import type { ExtensionState } from "./api";
+import {
+  HostContextProjection,
+  type HostContextSnapshot,
+} from "./HostContextProjection";
 import { contributionKey, type RegisteredDashboard } from "./registry";
 import {
   type StructuredHostContext,
@@ -18,12 +23,16 @@ export function ExtensionDashboardPanel({
   selection,
   surface = "repo",
   actionContext,
+  hostRegistry,
+  hostSnapshot,
 }: {
   dashboards: readonly RegisteredDashboard[];
   verifying: boolean;
   selection?: { key: string | null; onSelect: (key: string) => void };
   surface?: "repo" | "myWork";
   actionContext?: StructuredHostContext;
+  hostRegistry?: ExtensionState;
+  hostSnapshot?: HostContextSnapshot;
 }) {
   const t = useT();
   const heading =
@@ -135,6 +144,20 @@ export function ExtensionDashboardPanel({
             </p>
           )}
         </div>
+        {actionContext && (
+          <HostContextProjection
+            registry={hostRegistry}
+            target={{
+              identity: active.identity,
+              kind: actionContext.kind,
+              scope:
+                actionContext.kind === "repo"
+                  ? actionContext.repoPath
+                  : actionContext.queue,
+            }}
+            snapshot={hostSnapshot}
+          />
+        )}
         {active.view.kind === "structured" ? (
           <StructuredViewHost entry={active} context={actionContext} />
         ) : (

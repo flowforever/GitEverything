@@ -386,12 +386,18 @@ function validDeclarativeIdentity(identity: DeclarativeSnapshotIdentity) {
 }
 export type ExtensionAction =
   | { kind: "developerMode"; enabled: boolean }
-  | { kind: "install"; path: string; expectedDigest: string }
+  | {
+      kind: "install";
+      path: string;
+      expectedDigest: string;
+      replaceIdentity?: DeclarativeSnapshotIdentity;
+    }
   | {
       kind: "installSource";
       token: string;
       expectedDigest: string;
       expectedLockDigest: string;
+      replaceIdentity?: DeclarativeSnapshotIdentity;
     }
   | { kind: "enabled"; identity: DeclarativeSnapshotIdentity; enabled: boolean }
   | { kind: "uninstall"; identity: DeclarativeSnapshotIdentity }
@@ -447,23 +453,35 @@ export function changeExtensions(
       case "install":
         // The backend revalidates and binds the exact preview digest. Never
         // issue an install based on a stale or missing manifest identity.
-        if (!/^[0-9a-f]{64}$/.test(action.expectedDigest)) {
+        if (
+          !/^[0-9a-f]{64}$/.test(action.expectedDigest) ||
+          (action.replaceIdentity !== undefined &&
+            !validDeclarativeIdentity(action.replaceIdentity))
+        ) {
           throw new Error("Extension preview is no longer valid.");
         }
         return invoke<ExtensionState>("extension_install_directory", {
           path: action.path,
           expectedDigest: action.expectedDigest,
+          ...(action.replaceIdentity === undefined
+            ? {}
+            : { replaceIdentity: action.replaceIdentity }),
         });
       case "installSource":
         if (
           !sha256(action.expectedDigest) ||
-          !sha256(action.expectedLockDigest)
+          !sha256(action.expectedLockDigest) ||
+          (action.replaceIdentity !== undefined &&
+            !validDeclarativeIdentity(action.replaceIdentity))
         )
           throw new Error("Extension preview is no longer valid.");
         return invoke<ExtensionState>("extension_install_source", {
           token: action.token,
           expectedDigest: action.expectedDigest,
           expectedLockDigest: action.expectedLockDigest,
+          ...(action.replaceIdentity === undefined
+            ? {}
+            : { replaceIdentity: action.replaceIdentity }),
         });
       case "enabled":
         if (!validDeclarativeIdentity(action.identity))

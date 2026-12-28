@@ -254,6 +254,35 @@ impl SourceLock{
             release_id:None,asset_id:None,archive_sha256:None,package_name:None,resolved_version:None}
     }
     pub(crate) fn kind(&self)->&str{&self.kind}
+    /// Both locks separately validate against their own immutable snapshots.
+    /// Compare source family/name, not the per-version commit or asset ID.
+    pub(super) fn same_update_origin(&self,target:&Self)->Result<bool>{
+        if self.kind!=target.kind{return Ok(false);}
+        match self.kind.as_str(){
+            "npm"=>Ok(self.package_name.is_some()&&self.package_name==target.package_name),
+            "github-directory"=>{
+                Ok(matches!((parse_source(&self.canonical_url)?,parse_source(&target.canonical_url)?),
+                    (Source::GithubDirectory{owner:a,repo:b,directory:c,..},Source::GithubDirectory{owner:x,repo:y,directory:z,..})
+                    if a==x&&b==y&&c==z))
+            },
+            "github-asset"=>{
+                // Existing v1 lock retains repository and immutable asset ID,
+                // not release-series name. Require explicit new asset approval
+                // from the same repository, never auto-select replacement.
+                fn repo(url:&str)->Result<(String,String)>{
+                    let u=Url::parse(url).map_err(|_|invalid("Invalid source lock URL."))?;
+                    let p:Vec<_>=u.path_segments().map(|p|p.collect()).unwrap_or_default();
+                    match p.as_slice(){
+                        ["repos",owner,repo,"releases","assets",_]=>Ok(((*owner).into(),(*repo).into())),
+                        _=>Err(invalid("Invalid asset source origin.")),
+                    }
+                }
+                Ok(repo(&self.canonical_url)?==repo(&target.canonical_url)?)
+            },
+            _=>Ok(false)
+        }
+    }
+
     pub(crate) fn digest(&self)->Result<String>{
         let value=serde_json::to_value(self).map_err(|_|invalid("Cannot encode source lock."))?;
         let fields:BTreeMap<&str,&Value>=value.as_object().ok_or_else(||invalid("Invalid source lock."))?.iter()

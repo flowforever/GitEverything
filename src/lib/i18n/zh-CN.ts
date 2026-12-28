@@ -7,6 +7,13 @@ export const zhCN = {
     "查看已安装扩展，管理其启用状态。",
   "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.":
     "不会替换已安装快照。请先查看并明确卸载，再重新安装。",
+  "A newer version can be installed.": "可以安装更新版本。",
+  "Update replaces only the exact installed snapshot, disables it and requires new approval before enabling. Source code and settings are not changed.":
+    "更新只替换当前确认的已安装快照，更新后默认禁用，需要重新确认才能启用。不会修改来源代码或设置。",
+  "New local source directory": "新的本地来源目录",
+  "New snapshot identity": "新快照标识",
+  "New package SHA-256": "新包 SHA-256",
+  "Update disabled": "更新并保持禁用",
   "Installed version": "已安装版本",
   "Installed source": "已安装来源",
   "Installed package SHA-256": "已安装包 SHA-256",
@@ -69,6 +76,10 @@ export const zhCN = {
     "静态信息仪表板，不读取工作队列、账户或仓库数据，也不运行代码。",
   "Hide extension dashboards": "隐藏扩展仪表板",
   "Repository extensions": "仓库扩展",
+  "Host context": "当前上下文",
+  "Shown only to you, not shared with the extension.":
+    "仅向你显示，不会分享给扩展。",
+  "Visible work items": "当前可见事项",
   "Static extension dashboards. They do not read repository data or run code.":
     "静态扩展仪表板，不读取仓库数据或执行代码。",
   "Extension dashboards": "扩展仪表板",

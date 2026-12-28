@@ -1598,6 +1598,26 @@ export function MyWorkScreen({
               surface="myWork"
               dashboards={extensions.workDashboards}
               verifying={workDashboardVerifying}
+              hostRegistry={
+                extensions.registry.isSuccess && !extensions.registry.isFetching
+                  ? extensions.registry.data
+                  : undefined
+              }
+              hostSnapshot={
+                active &&
+                category !== "todos" &&
+                !sourcesPending &&
+                !loading &&
+                enabledLegs.length > 0 &&
+                answeredLegs.length === enabledLegs.length &&
+                enabledLegs.every((leg) => !leg.query.isFetching)
+                  ? {
+                      kind: "myWork",
+                      scope: category,
+                      visibleItems: interactive.length,
+                    }
+                  : undefined
+              }
               actionContext={
                 active
                   ? {

@@ -6,6 +6,8 @@ use super::*;
 use crate::extensions::broker::component_snapshot::{InstalledComponentIdentity,VerifiedExecutable};
 use std::{collections::BTreeMap,sync::{Arc,Weak,atomic::{AtomicBool,Ordering}}};
 
+pub(crate) mod invocation;
+
 const MAX_INSTALLED:usize=32;
 const MAX_ACTIVE:usize=64;
 #[derive(Debug,Clone,PartialEq,Eq)]

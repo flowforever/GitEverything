@@ -416,18 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact official Pi isolated conformance"
+        name: "Attest exact grouped invocation, context UI and declarative update source"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-pi-official-scope.mjs
-          node --test scripts/plugin-pi-official-scope.test.mjs
+          node scripts/plugin-invocation-context-update-scope.mjs
+          node --test scripts/plugin-invocation-context-update-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=pi-official-local-conformance" >> "$GITHUB_OUTPUT"
-          echo 'Only exact official Pi isolated local conformance; no app or Cargo build, producer/consumer rerun or external provider.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=invocation-context-update" >> "$GITHUB_OUTPUT"
+          echo 'Only reviewed invocation denial, host context projection and atomic declarative update; one native libtest per platform and focused UI, no app package, producer/consumer or Pi rerun.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3315,13 +3315,163 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-invocation-context-update-frontend:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'invocation-context-update'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact integrated reviewed source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-invocation-context-update-frontend-proof"
+          mkdir -m 700 "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-invocation-context-update-scope.mjs > "$proof/source-scope.json"
+          node --test scripts/plugin-invocation-context-update-scope.test.mjs 2>&1 | tee "$proof/scope-guards.log"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact affected atomic update and host context UI regressions
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-invocation-context-update-frontend-proof"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/extensions-settings.test.tsx src/test/extension-contribution-host.test.tsx src/test/extension-snapshot-lifecycle.test.tsx src/test/host-context-projection.test.tsx src/test/mywork-github-pagination.test.tsx src/test/review-quick-run.test.tsx src/test/repo-global-search.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          node scripts/plugin-invocation-context-update-scope.mjs frontend "$proof/component-tests.json" > "$proof/receipt.json"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/ExtensionsSection.tsx src/features/extensions/api.ts src/features/extensions/install-preview.ts src/features/extensions/ExtensionDashboardPanel.tsx src/features/extensions/HostContextProjection.tsx src/features/mywork/MyWorkScreen.tsx src/features/pulls/ReviewQuickRun.tsx src/features/repository/RepositoryView.tsx src/lib/i18n/zh-CN.ts src/test/extension-contribution-host.test.tsx src/test/host-context-projection.test.tsx src/test/mywork-github-pagination.test.tsx src/test/extensions-settings.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs > "$proof/rust-static.log"
+          node scripts/check-banned-patterns.mjs > "$proof/banned.log"
+          node scripts/check-dead-surface.mjs > "$proof/dead-surface.log"
+          node scripts/plugin-invocation-context-update-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-invocation-context-update-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-invocation-context-update-frontend-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+  plugin-platform-forward-invocation-context-update-native:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'invocation-context-update'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux}
+          - {os: windows-2025, platform: windows}
+          - {os: macos-26-intel, platform: macos-intel}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-invocation-context-update-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-invocation-context-update-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: ${{ matrix.platform }}
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single scoped native libtest exact invocation/atomic update and directly affected registry/worker contracts
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Invocation and atomic update native tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-invocation-context-update-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-invocation-context-update-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          if [ "$PLATFORM" = windows ]; then test "${#tests[@]}" -eq 75; else test "${#tests[@]}" -eq 80; fi
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-invocation-context-update-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-invocation-context-update-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-invocation-context-update-native-${{ matrix.platform }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-invocation-context-update-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact fresh official Pi conformance, all historical jobs skipped
+      - name: Require grouped focused frontend and three native libtest jobs only
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3361,10 +3511,12 @@ jobs:
           WORKTREE_CONSUMER: ${{ needs.plugin-platform-forward-worktree-reference-consumer.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
           PI_OFFICIAL: ${{ needs.plugin-platform-forward-pi-official.result }}
+          INVOCATION_FRONTEND: ${{ needs.plugin-platform-forward-invocation-context-update-frontend.result }}
+          INVOCATION_NATIVE: ${{ needs.plugin-platform-forward-invocation-context-update-native.result }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = pi-official-local-conformance
+          test "$SCOPE" = invocation-context-update
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3399,6 +3551,8 @@ jobs:
           test "$DYNAMIC_NATIVE" = skipped
           test "$WORKTREE_PRODUCER" = skipped
           test "$WORKTREE_CONSUMER" = skipped
-          test "$PI_OFFICIAL" = success
-          echo 'Four actual official Pi1.12.0 isolated local cases (idle, read stream, active cancellation, denied write); 68 SDK/CLI and 31 existing Core tests, three historical native Worktree consumers not rerun. No external inference, installed production authority, Cargo or app build.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'No actual installed provider, new native modal, app package, new app libtest or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+          test "$PI_OFFICIAL" = skipped
+          test "$INVOCATION_FRONTEND" = success
+          test "$INVOCATION_NATIVE" = success
+          echo 'Actual focused existing UI plus exact 80 Linux / 75 Windows / 80 Intel macOS native libtests; one Rust app library test build per platform. No app package, previous Pi/Worktree proof reruns, external inference or installed production authority.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

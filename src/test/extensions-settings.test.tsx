@@ -19,7 +19,10 @@ import {
   validSourcePreview,
 } from "@/features/extensions/api";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
-import { installPreviewDisposition } from "@/features/extensions/install-preview";
+import {
+  boundInstallPreviewDisposition,
+  installPreviewDisposition,
+} from "@/features/extensions/install-preview";
 import { deriveContributions } from "@/features/extensions/registry";
 import { structuredPlugin } from "./structured-view-fixture";
 
@@ -779,6 +782,288 @@ describe("Installed snapshot conflict preview", () => {
     ).toBe("unavailable");
   });
 
+  it("offers update only for strictly newer declarative snapshots within the same source family", () => {
+    const d = (old: ExtensionSummary, next: ExtensionSummary) =>
+      installPreviewDisposition({ developerMode: true, plugins: [old] }, next)
+        .kind;
+    const local = { ...fixture, version: "1.10.0", digest: "f".repeat(64) };
+    expect(d(fixture, local)).toBe("upgradeable");
+    expect(d(local, fixture)).toBe("conflicting");
+    expect(d(fixture, { ...local, publisher: "foreign" })).toBe("conflicting");
+    expect(d(fixture, { ...local, version: "1.0.0" })).toBe("conflicting");
+    const remote = {
+      ...remoteFixture,
+      version: "2.0.0",
+      digest: "f".repeat(64),
+      lockDigest: "e".repeat(64),
+      sourceLock: {
+        ...remoteFixture.sourceLock!,
+        pluginVersion: "2.0.0",
+        packageDigest: "f".repeat(64),
+        integrity: "f".repeat(64),
+        resolvedCommit: "d".repeat(40),
+        canonicalURL: `https://github.com/fixture/review/tree/${"d".repeat(40)}`,
+      },
+    };
+    expect(d(remoteFixture, remote)).toBe("upgradeable");
+    expect(d(fixture, remote)).toBe("conflicting");
+    expect(
+      d(remoteFixture, {
+        ...remote,
+        sourceLock: {
+          ...remote.sourceLock,
+          canonicalURL: remote.sourceLock.canonicalURL + "/different",
+        },
+      }),
+    ).toBe("conflicting");
+    expect(
+      d(remoteFixture, {
+        ...remote,
+        sourceLock: {
+          ...remote.sourceLock,
+          canonicalURL: remote.sourceLock.canonicalURL.replace(
+            "/review/",
+            "/other/",
+          ),
+        },
+      }),
+    ).toBe("conflicting");
+    const npm = {
+      ...npmFixture,
+      version: "2.0.0",
+      digest: "f".repeat(64),
+      lockDigest: "d".repeat(64),
+      sourceLock: {
+        ...npmFixture.sourceLock!,
+        pluginVersion: "2.0.0",
+        packageDigest: "f".repeat(64),
+        resolvedVersion: "2.0.0",
+        canonicalURL:
+          "https://registry.npmjs.org/@fixture/review/-/review-2.0.0.tgz",
+      },
+    };
+    expect(d(npmFixture, npm)).toBe("upgradeable");
+    expect(
+      d(npmFixture, {
+        ...npm,
+        sourceLock: {
+          ...npm.sourceLock,
+          packageName: "other",
+          canonicalURL: "https://registry.npmjs.org/other/-/other-2.0.0.tgz",
+        },
+      }),
+    ).toBe("conflicting");
+    const asset = {
+      ...assetFixture,
+      version: "2.0.0",
+      digest: "f".repeat(64),
+      lockDigest: "d".repeat(64),
+      sourceLock: {
+        ...assetFixture.sourceLock!,
+        pluginVersion: "2.0.0",
+        packageDigest: "f".repeat(64),
+        assetId: 33,
+        releaseId: 13,
+        canonicalURL:
+          "https://api.github.com/repos/fixture/review/releases/assets/33",
+      },
+    };
+    expect(d(assetFixture, asset)).toBe("upgradeable");
+    expect(
+      d(assetFixture, {
+        ...asset,
+        sourceLock: {
+          ...asset.sourceLock,
+          canonicalURL:
+            "https://api.github.com/repos/other/review/releases/assets/33",
+        },
+      }),
+    ).toBe("conflicting");
+    expect(
+      boundInstallPreviewDisposition(
+        { developerMode: true, plugins: [fixture] },
+        local,
+        null,
+      ).kind,
+    ).toBe("conflicting");
+    expect(
+      boundInstallPreviewDisposition(
+        { developerMode: true, plugins: [] },
+        local,
+        fixtureIdentity,
+      ).kind,
+    ).toBe("unavailable");
+  });
+  it("local update displays both exact snapshots and sends a single disabled replacement", async () => {
+    const installed = { ...fixture, enabled: true },
+      replacement = { ...fixture, version: "2.0.0", digest: "c".repeat(64) };
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [installed] });
+    const user = setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    open.mockResolvedValueOnce("/synthetic/new-version");
+    invoke.mockResolvedValueOnce(replacement);
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+        name: "Review extension before installing",
+      }),
+      old = within(dialog).getByRole("region", {
+        name: "Installed snapshot conflict",
+      }),
+      next = within(dialog).getByRole("region", {
+        name: "New snapshot identity",
+      });
+    expect(
+      within(old).getByText("A newer version can be installed."),
+    ).toBeVisible();
+    expect(within(old).getByText("1.0.0")).toBeVisible();
+    expect(within(old).getByText(fixture.digest)).toBeVisible();
+    expect(within(next).getByText("/synthetic/new-version")).toBeVisible();
+    expect(within(next).getByText(replacement.digest)).toBeVisible();
+    expect(within(dialog).getByText("Fixture developer · 2.0.0")).toBeVisible();
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+    ]);
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [replacement],
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Update disabled" }),
+    );
+    await screen.findByRole("article", { name: "Extension details" });
+    expect(invoke).toHaveBeenCalledWith("extension_install_directory", {
+      path: "/synthetic/new-version",
+      expectedDigest: replacement.digest,
+      replaceIdentity: fixtureIdentity,
+    });
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+      "extension_install_directory",
+    ]);
+    expect(screen.getByText("Disabled")).toBeVisible();
+  });
+  it("remote update consumes exact source token and old lock without repeat acquisition", async () => {
+    const replacement: ExtensionSummary = {
+      ...remoteFixture,
+      version: "2.0.0",
+      digest: "f".repeat(64),
+      lockDigest: "e".repeat(64),
+      sourceLock: {
+        ...remoteFixture.sourceLock!,
+        pluginVersion: "2.0.0",
+        packageDigest: "f".repeat(64),
+        integrity: "f".repeat(64),
+        resolvedCommit: "d".repeat(40),
+        canonicalURL: `https://github.com/fixture/review/tree/${"d".repeat(40)}`,
+      },
+    };
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [{ ...remoteFixture, enabled: true }],
+    });
+    const user = setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    await user.click(
+      screen.getByRole("button", { name: "Install from GitHub or npm" }),
+    );
+    const form = screen.getByRole("dialog", {
+      name: "Install from GitHub or npm",
+    });
+    await user.type(
+      within(form).getByRole("textbox", { name: "GitHub URL or npm package" }),
+      replacement.sourceLock!.canonicalURL,
+    );
+    invoke.mockResolvedValueOnce({ ...remotePreview, summary: replacement });
+    await user.click(
+      within(form).getByRole("button", { name: "Allow network and preview" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    expect(within(dialog).getByText(remoteFixture.lockDigest!)).toBeVisible();
+    expect(within(dialog).getByText(replacement.lockDigest!)).toBeVisible();
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [replacement],
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Update disabled" }),
+    );
+    await screen.findByRole("article", { name: "Extension details" });
+    expect(invoke).toHaveBeenCalledWith("extension_install_source", {
+      token: remotePreview.token,
+      expectedDigest: replacement.digest,
+      expectedLockDigest: replacement.lockDigest,
+      replaceIdentity: {
+        ...fixtureIdentity,
+        expectedLockDigest: remoteFixture.lockDigest,
+      },
+    });
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_source",
+      "extension_install_source",
+    ]);
+    expect(screen.getByText("Disabled")).toBeVisible();
+  });
+  it("stale open update cannot retarget a replaced old snapshot or fall back to fresh install", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    invoke.mockResolvedValueOnce({ developerMode: true, plugins: [fixture] });
+    render(
+      <QueryClientProvider client={client}>
+        <ExtensionsSection />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await screen.findByRole("article", { name: "Extension details" });
+    open.mockResolvedValueOnce("/synthetic/target");
+    invoke.mockResolvedValueOnce({
+      ...fixture,
+      version: "3.0.0",
+      digest: "e".repeat(64),
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Update disabled" }),
+    ).toBeEnabled();
+    act(() =>
+      client.setQueryData(extensionKey, {
+        developerMode: true,
+        plugins: [{ ...fixture, version: "2.0.0", digest: "b".repeat(64) }],
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Install disabled" }),
+      ).toBeDisabled(),
+    );
+    expect(
+      within(dialog).queryByRole("button", { name: "Update disabled" }),
+    ).toBeNull();
+    act(() =>
+      client.setQueryData(extensionKey, { developerMode: true, plugins: [] }),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "Install disabled" }),
+      ).toBeDisabled(),
+    );
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual([
+      "extension_list",
+      "extension_preview_directory",
+    ]);
+  });
   it("already-installed local snapshot has exact identity and View installed, never repeats install or modifies enable state", async () => {
     invoke.mockResolvedValueOnce({
       developerMode: true,

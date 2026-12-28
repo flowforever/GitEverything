@@ -875,6 +875,56 @@ impl Store {
             Ok(())
         })
     }
+    /// The explicitly selected local directory is re-read and compared with
+    /// the reviewed digest. Paths are not stored; local→local does not imply
+    /// that an old path has been authenticated.
+    pub(super) fn update_directory(&self,path:&Path,expected_digest:Option<&str>,previous:&DeclarativeSnapshotIdentity)->Result<RegistryState>{
+        self.read()?.require_dev()?;
+        let expected=expected_digest.filter(|d|exact_lower_digest(d))
+            .ok_or_else(||invalid("Preview the directory before updating an extension."))?;
+        let snapshot=package::Snapshot::from_directory(path,&self.compatibility_version)?;
+        if snapshot.digest!=expected{return Err(invalid("Extension changed since preview. Preview the directory again."));}
+        let replacement=Installed{snapshot,remote_origin:None,enabled_for_app_version:None};
+        self.mutate(|registry|self.replace_declarative_locked(registry,previous,replacement))
+    }
+    /// Consume the same one-use immutable approved candidate as install. No
+    /// source fetch happens inside the registry transaction.
+    pub(super) fn update_acquired(&self,approved:acquisition::Approved,previous:&DeclarativeSnapshotIdentity)->Result<RegistryState>{
+        let (lock,snapshot)=approved.into_parts();
+        lock.validate_snapshot(&snapshot)?;
+        let lock_digest=lock.digest()?;
+        let replacement=Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),enabled_for_app_version:None};
+        self.mutate(|registry|self.replace_declarative_locked(registry,previous,replacement))
+    }
+    fn replace_declarative_locked(&self,registry:&mut Registry,previous:&DeclarativeSnapshotIdentity,replacement:Installed)->Result<()>{
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
+        registry.require_dev()?;
+        let index=previous.find(registry)?;
+        let current=&registry.packages[index];
+        let old=current.snapshot.validate()?;
+        let new=replacement.snapshot.validate()?;
+        manifest::compatible(&new,&self.compatibility_version)?;
+        if new.is_harness_descriptor()||old.id!=new.id||old.publisher!=new.publisher||
+            !manifest::strictly_newer(&old.version,&new.version)?||
+            current.snapshot.digest==replacement.snapshot.digest||replacement.enabled_for_app_version.is_some(){
+            return Err(invalid("Update requires the same declarative extension and a strictly newer version."));
+        }
+        self.require_no_descriptor_id(&new.id)?;
+        let same_origin=match (&current.remote_origin,&replacement.remote_origin){
+            (None,None)=>true,
+            (Some(a),Some(b))=>{
+                a.validate(&current.snapshot)?;b.validate(&replacement.snapshot)?;
+                a.source_lock.same_update_origin(&b.source_lock)?
+            },
+            _=>false,
+        };
+        if !same_origin{return Err(invalid("Update source origin differs; installed extension is unchanged."));}
+        // One atomic replacement under the existing cross-process lock, no
+        // uninstall gap or permission carryover. Epoch advances before persist;
+        // on disk failure old snapshot bytes survive, but leases stay retired.
+        registry.packages[index]=replacement;
+        Ok(())
+    }
     pub fn set_enabled_exact(&self,identity:&DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{
         self.set_enabled_with(|registry|identity.find(registry),enabled)
     }
@@ -1351,6 +1401,56 @@ mod tests {
         store.install(&source,Some(&requested.digest)).unwrap();
         assert!(store.set_enabled_exact(&exact_identity(&requested),true).is_err());
         assert!(!store.list().unwrap().plugins[0].enabled);
+    }
+    #[test]
+    fn declarative_update_local_is_atomic_disabled_and_rejects_stale_preview(){
+        let (_temp,source,store,old_digest)=enabled_epoch_fixture();
+        let previous=exact_identity(&store.list().unwrap().plugins[0]);
+        let old_stamp=epoch_stamp(&store,&old_digest,PassiveEpochMode::CreateIfAbsent).unwrap();
+        let before=fs::read(store.path()).unwrap();let epoch_before=fs::read(store.epoch_path()).unwrap();
+        let mut updated=manifest();updated["version"]=json!("1.10.0");
+        fs::write(source.join("manifest.json"),updated.to_string()).unwrap();
+        let target=store.preview(&source).unwrap();
+        let mut stale=previous.clone();stale.expected_digest="0".repeat(64);
+        assert!(store.update_directory(&source,Some(&target.digest),&stale).is_err());
+        assert!(store.update_directory(&source,Some(&old_digest),&previous).is_err());
+        assert!(store.install(&source,Some(&target.digest)).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),before);assert_eq!(fs::read(store.epoch_path()).unwrap(),epoch_before);
+        assert!(old_stamp.matches(&epoch_stamp(&store,&old_digest,PassiveEpochMode::RequireExisting).unwrap()));
+        let state=store.update_directory(&source,Some(&target.digest),&previous).unwrap();
+        assert_eq!(state.plugins.len(),1);assert_eq!(state.plugins[0].version,"1.10.0");assert_eq!(state.plugins[0].digest,target.digest);assert!(!state.plugins[0].enabled);
+        assert!(epoch_stamp(&store,&old_digest,PassiveEpochMode::RequireExisting).is_err());assert_ne!(fs::read(store.epoch_path()).unwrap(),epoch_before);
+        let persisted=fs::read(store.path()).unwrap();let fresh=exact_identity(&state.plugins[0]);
+        assert!(store.set_enabled_exact(&previous,true).is_err());assert!(store.uninstall_exact(&previous).is_err());
+        assert!(store.update_directory(&source,Some(&target.digest),&previous).is_err());assert!(store.update_directory(&source,Some(&target.digest),&fresh).is_err());
+        updated["version"]=json!("1.2.0");fs::write(source.join("manifest.json"),updated.to_string()).unwrap();
+        let downgrade=store.preview(&source).unwrap();assert!(store.update_directory(&source,Some(&downgrade.digest),&fresh).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),persisted);assert!(store.set_enabled_exact(&fresh,true).unwrap().plugins[0].enabled);
+        assert!(!old_stamp.matches(&epoch_stamp(&store,&target.digest,PassiveEpochMode::RequireExisting).unwrap()));
+        assert!(store.uninstall_exact(&fresh).unwrap().plugins.is_empty());assert_eq!(fs::read_to_string(source.join("manifest.json")).unwrap(),updated.to_string());
+    }
+    #[test]
+    fn declarative_update_denies_descriptor_and_new_permissions_never_enable(){
+        let (_temp,source,store,_)=enabled_epoch_fixture();
+        let old=exact_identity(&store.list().unwrap().plugins[0]);let before=fs::read(store.path()).unwrap();
+        let mut descriptor=descriptor();descriptor["id"]=json!("example.preview");descriptor["version"]=json!("2.0.0");
+        fs::write(source.join("manifest.json"),descriptor.to_string()).unwrap();let target=store.preview(&source).unwrap();
+        assert!(store.update_directory(&source,Some(&target.digest),&old).is_err());assert_eq!(fs::read(store.path()).unwrap(),before);assert!(store.list().unwrap().harness_descriptors.is_empty());
+        let mut updated=manifest();updated["version"]=json!("2.0.0");updated["permissions"]=json!([{"capability":"command.register","scope":"activeRepo"}]);
+        fs::write(source.join("manifest.json"),updated.to_string()).unwrap();let target=store.preview(&source).unwrap();
+        let next=store.update_directory(&source,Some(&target.digest),&old).unwrap();assert!(!next.plugins[0].enabled);assert_eq!(next.plugins[0].permissions.len(),1);
+        assert!(store.set_enabled_exact(&exact_identity(&next.plugins[0]),true).is_err());
+    }
+    #[test]
+    fn declarative_update_persist_failure_preserves_old_snapshot_without_restoring_lease(){
+        let (_temp,source,store,old_digest)=enabled_epoch_fixture();
+        let previous=exact_identity(&store.list().unwrap().plugins[0]);let old_stamp=epoch_stamp(&store,&old_digest,PassiveEpochMode::CreateIfAbsent).unwrap();let before=fs::read(store.path()).unwrap();
+        let mut updated=manifest();updated["version"]=json!("2.0.0");fs::write(source.join("manifest.json"),updated.to_string()).unwrap();
+        let snapshot=package::Snapshot::from_directory(&source,&store.compatibility_version).unwrap();let target_digest=snapshot.digest.clone();let replacement=Installed{snapshot,remote_origin:None,enabled_for_app_version:None};
+        assert!(store.mutate_inner(|registry|store.replace_declarative_locked(registry,&previous,replacement),|epoch,path|epoch.advance(path),|_,_|Err(invalid("Synthetic persist failure"))).is_err());
+        assert_eq!(fs::read(store.path()).unwrap(),before);let listed=store.list().unwrap();assert_eq!(listed.plugins[0].digest,old_digest);assert!(listed.plugins[0].enabled);
+        assert!(!old_stamp.matches(&epoch_stamp(&store,&old_digest,PassiveEpochMode::RequireExisting).unwrap()));
+        let next=store.update_directory(&source,Some(&target_digest),&previous).unwrap();assert_eq!(next.plugins[0].digest,target_digest);assert!(!next.plugins[0].enabled);
     }
     #[test]
     fn dev_directory_snapshot_enable_revoke_uninstall() {

@@ -185,6 +185,10 @@ fn version(s: &str) -> Result<Version> {
         .map_err(|_| invalid("Version component exceeds limit."))?;
     Ok(Version(parsed[0], parsed[1], parsed[2]))
 }
+/// An update may never silently reinstall or downgrade a snapshot.
+pub(super) fn strictly_newer(current:&str,target:&str)->Result<bool>{
+    Ok(version(target)? > version(current)?)
+}
 #[derive(Debug, Clone, Copy)]
 enum Range {
     Exact(Version),

@@ -362,6 +362,66 @@ async fn github_release_asset_exact_id_archive_integrity_and_lock(){
         json_reply(gh("/commits/v1"),commit_value()),binary(gh("/releases/assets/22"),changed,true)]);
     assert!(acquire_with(input,"0.14.0",&synthetic).await.is_err());synthetic.done();
 }
+// Synthetic real resolver paths with distinct immutable version/metadata.
+async fn update_preview(kind:&str,name:&str,version:&str)->Preview{
+    let text=MANIFEST.replace("\"version\":\"1.0.0\"",&format!("\"version\":\"{version}\""));
+    let commit=if version=="1.0.0"{"a".repeat(40)}else{"b".repeat(40)};
+    match kind{
+        "github-directory"=>{
+            let blob=git_hash("blob",text.as_bytes());let mut raw=b"100644 manifest.json\0".to_vec();raw.extend(decode_hex(&blob).unwrap());let tree=git_hash("tree",&raw);let base=format!("https://api.github.com/repos/example/{name}");
+            let transport=Synthetic::new(vec![
+                json_reply(format!("{base}/commits/{commit}"),json!({"sha":commit,"commit":{"tree":{"sha":tree}}})),
+                json_reply(format!("{base}/git/trees/{tree}"),json!({"sha":tree,"truncated":false,"tree":[{"path":"manifest.json","mode":"100644","type":"blob","sha":blob,"size":text.len()}]})),
+                json_reply(format!("{base}/git/blobs/{blob}"),json!({"encoding":"base64","sha":blob,"size":text.len(),"content":STANDARD.encode(text.as_bytes())}))
+            ]);
+            let p=acquire_with(&format!("https://github.com/example/{name}/tree/{commit}"),"0.14.0",&transport).await.unwrap();transport.done();p
+        },
+        "npm"=>{
+            let package=json!({"name":name,"version":version,"scripts":{"postinstall":"must never execute"}}).to_string();
+            let bytes=tgz(&[("package/package.json",package.as_bytes(),b'0',0o644),("package/manifest.json",text.as_bytes(),b'0',0o644)]);
+            let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));let url=tarball_url(name,version);
+            let transport=Synthetic::new(vec![json_reply(format!("https://registry.npmjs.org/{name}/{version}"),json!({"name":name,"version":version,"dist":{"tarball":url,"integrity":integrity}})),binary(url,bytes,false)]);
+            let p=acquire_with(&format!("npm:{name}@{version}"),"0.14.0",&transport).await.unwrap();transport.done();p
+        },
+        "github-asset"=>{
+            let bytes=zip(&[("manifest.json",text.as_bytes(),0o100644,true)]);let sha=sha256(&bytes);let asset=if version=="1.0.0"{22}else{23};let release=asset-11;let tag=format!("v{version}");let base=format!("https://api.github.com/repos/example/{name}");
+            let transport=Synthetic::new(vec![
+                json_reply(format!("{base}/releases/tags/{tag}"),json!({"tag_name":tag,"id":release,"assets":[{"name":"plugin.geplugin","id":asset,"state":"uploaded","size":bytes.len(),"digest":format!("sha256:{sha}")}]})),
+                json_reply(format!("{base}/commits/{tag}"),json!({"sha":commit,"commit":{"tree":{"sha":TREE}}})),binary(format!("{base}/releases/assets/{asset}"),bytes,true)
+            ]);
+            let p=acquire_with(&format!("https://github.com/example/{name}/releases/download/{tag}/plugin.geplugin"),"0.14.0",&transport).await.unwrap();transport.done();p
+        },_=>panic!("unknown fixture source")
+    }
+}
+fn approved_update(p:Preview)->Approved{let r=p.receipt().unwrap();p.approve(true,&r.lock_digest,&r.source_lock.package_digest).unwrap()}
+#[tokio::test]
+async fn remote_declarative_atomic_update_requires_same_source_and_consumes_exact_target(){
+    use crate::extensions::registry::{DeclarativeSnapshotIdentity,Store};
+    for kind in ["github-directory","npm","github-asset"]{
+        let tmp=tempfile::tempdir().unwrap();let root=std::fs::canonicalize(tmp.path()).unwrap().join("app");let store=Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());store.set_dev_mode(true).unwrap();
+        let state=serde_json::to_value(store.install_acquired(approved_update(update_preview(kind,"fixture-plugin","1.0.0").await)).unwrap()).unwrap();let row=&state["plugins"][0];
+        let previous=serde_json::from_value::<DeclarativeSnapshotIdentity>(json!({"id":row["id"],"version":row["version"],"expectedDigest":row["digest"],"expectedLockDigest":row["lockDigest"]})).unwrap();
+        store.set_enabled_exact(&previous,true).unwrap();let path=root.join("extensions-v1").join("registry.json");let before=std::fs::read(&path).unwrap();
+        assert!(store.update_acquired(approved_update(update_preview(kind,"other-plugin","2.0.0").await),&previous).is_err());
+        let other=if kind=="npm"{"github-directory"}else{"npm"};assert!(store.update_acquired(approved_update(update_preview(other,"fixture-plugin","2.0.0").await),&previous).is_err());
+        assert!(store.update_acquired(approved_update(update_preview(kind,"fixture-plugin","1.0.0").await),&previous).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(),before);
+        let target=update_preview(kind,"fixture-plugin","2.0.0").await;let receipt=target.receipt().unwrap();
+        // Pure origin predicate negative: a different directory in the same
+        // repository is not a permitted update family. Never approve this lock.
+        if kind=="github-directory"{
+            let old=update_preview(kind,"fixture-plugin","1.0.0").await.receipt().unwrap().source_lock;
+            let mut foreign=receipt.source_lock.clone();foreign.canonical_url.push_str("/other");
+            assert!(!old.same_update_origin(&foreign).unwrap());
+        }
+        let next=serde_json::to_value(store.update_acquired(approved_update(target),&previous).unwrap()).unwrap();
+        assert_eq!(next["plugins"].as_array().unwrap().len(),1);assert_eq!(next["plugins"][0]["version"],"2.0.0");assert_eq!(next["plugins"][0]["source"],kind);
+        assert_eq!(next["plugins"][0]["digest"],receipt.source_lock.package_digest);assert_eq!(next["plugins"][0]["lockDigest"],receipt.lock_digest);assert_eq!(next["plugins"][0]["enabled"],false);
+        let persisted=std::fs::read(&path).unwrap();assert!(store.update_acquired(approved_update(update_preview(kind,"fixture-plugin","2.0.0").await),&previous).is_err());
+        assert!(store.uninstall_exact(&previous).is_err());assert!(store.set_enabled_exact(&previous,true).is_err());assert_eq!(std::fs::read(&path).unwrap(),persisted);
+        let restarted=Store::new(root,"0.14.0".into(),"1.0.0-preview".into());assert_eq!(serde_json::to_value(restarted.list().unwrap()).unwrap(),next);
+    }
+}
 #[test]
 fn archives_fail_closed_on_traversal_executable_special_duplicate_tamper_and_trailing(){
     for name in ["../manifest.json","/manifest.json","package\\manifest.json"]{

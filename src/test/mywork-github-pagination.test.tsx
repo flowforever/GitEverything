@@ -6,8 +6,10 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ExtensionState } from "@/features/extensions/api";
 import { MyWorkScreen } from "@/features/mywork/MyWorkScreen";
 import { useWorkRepoPages } from "@/features/mywork/use-work-repo-pages";
 import type {
@@ -18,8 +20,10 @@ import type { MyWorkItem } from "@/lib/git/types";
 import { DEFAULT_SETTINGS } from "@/lib/settings/heal";
 import { useUiStore } from "@/lib/stores/ui";
 import { installTransport } from "@/lib/transport";
+import { structuredPlugin } from "./structured-view-fixture";
 
 let settings = { ...DEFAULT_SETTINGS };
+let extensionRegistry: ExtensionState;
 let requests: WorkRepoPageRequest[];
 let githubReads: string[];
 let load: (r: WorkRepoPageRequest) => Promise<WorkRepoPage>;
@@ -66,6 +70,7 @@ const request: Omit<WorkRepoPageRequest, "cursor"> = {
 };
 beforeEach(() => {
   settings = { ...DEFAULT_SETTINGS, recentRepos: [] };
+  extensionRegistry = { developerMode: false, plugins: [] };
   requests = [];
   githubReads = [];
   useUiStore.setState(useUiStore.getInitialState(), true);
@@ -88,8 +93,7 @@ beforeEach(() => {
       command: string,
       args?: Record<string, unknown>,
     ): Promise<T> {
-      if (command === "extension_list")
-        return { developerMode: false, plugins: [] } as T;
+      if (command === "extension_list") return extensionRegistry as T;
       if (command === "github_work_accounts") {
         githubReads.push(command);
         return [{ host: "github.com", login: "viewer" }] as T;
@@ -120,6 +124,63 @@ beforeEach(() => {
   });
 });
 describe("My Works GitHub aggregation", () => {
+  it("projects only current painted My Work count beside installed dashboard and follows real provider/filter transitions", async () => {
+    extensionRegistry = {
+      developerMode: true,
+      plugins: [structuredPlugin("myWork.queue")],
+    };
+    useUiStore.setState({ view: "mywork", workCategory: "mine" });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MyWorkScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("github change 1");
+    await screen.findByText("gitlab change 3");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Extension dashboards" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Host context" })).getByText(
+          "3",
+        ),
+      ).toBeVisible(),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Work provider" }), {
+      target: { value: "github" },
+    });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Host context" })).getByText(
+          "1",
+        ),
+      ).toBeVisible(),
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("Filter by title, repository, or number"),
+      { target: { value: "unmatched synthetic" } },
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Host context" })).getByText(
+          "0",
+        ),
+      ).toBeVisible(),
+    );
+    expect(screen.queryByText("github change 1")).toBeNull();
+    expect(
+      screen.getByRole("table", { name: "Fixture records" }),
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hide extension dashboards" }),
+    );
+    expect(screen.queryByRole("region", { name: "Host context" })).toBeNull();
+  });
+
   it("separates identical repo paths and opt-out removes GitHub rows and prevents new GitHub requests", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

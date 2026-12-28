@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { DisabledReasonButton } from "@/components/disabled-reason-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { HostContextProjection } from "@/features/extensions/HostContextProjection";
 import {
   activeReviewProfile,
   contributionKey,
@@ -111,6 +112,8 @@ export function ReviewQuickRun({
   useEffect(() => {
     if (previousProfileScope.current !== profileScope) {
       previousProfileScope.current = profileScope;
+      // Retire the old selection even on A → B → A; require explicit reuse.
+      extensionDraftScope.current = null;
       profileCheck.current = null;
       setCheckingProfile(false);
     }
@@ -293,7 +296,8 @@ export function ReviewQuickRun({
     if (!draft || draft.source !== "extension") return;
     clearExtensionDraft();
     extensionDraftScope.current = profileScope;
-    setExtensionDraft(draft.profile);
+    // Explicit reselection creates a new draft even when registry identity is unchanged.
+    setExtensionDraft({ ...draft.profile });
     setEditId(null);
     setName(draft.name);
     setSuggestion(draft.text);
@@ -885,6 +889,26 @@ export function ReviewQuickRun({
               {extensionDraft.owner.version} · {extensionDraft.profile.title}
             </p>
           )}
+          {extensionDraft &&
+            extensionAvailable &&
+            profileScope !== null &&
+            !comparisonStale &&
+            !context.filesUnknown &&
+            files !== undefined && (
+              <HostContextProjection
+                registry={extensions.registry.data}
+                target={{
+                  kind: "mr",
+                  scope: profileScope,
+                  identity: extensionDraft.identity,
+                }}
+                snapshot={{
+                  kind: "mr",
+                  scope: profileScope,
+                  changedFiles: files,
+                }}
+              />
+            )}
           {extensionDraft && (!extensionAvailable || profileError) && (
             <p role="status" className="text-xs text-warning">
               {checkingProfile || extensions.registry.isFetching

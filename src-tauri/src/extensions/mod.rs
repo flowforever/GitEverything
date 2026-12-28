@@ -71,8 +71,12 @@ pub async fn extension_preview_directory(app:AppHandle,path:String)->Result<Exte
     operation(app,move |store|store.preview(Path::new(&path))).await
 }
 #[tauri::command]
-pub async fn extension_install_directory(app:AppHandle,path:String,expected_digest:Option<String>)->Result<RegistryState>{
-    mutation(app,move |store|store.install(Path::new(&path),expected_digest.as_deref())).await
+pub async fn extension_install_directory(app:AppHandle,window:tauri::WebviewWindow,path:String,expected_digest:Option<String>,replace_identity:Option<DeclarativeSnapshotIdentity>)->Result<RegistryState>{
+    if replace_identity.is_some()&&window.label()!="main"{return Err(invalid("Extension updates are only available in main Settings."));}
+    mutation(app,move |store|match replace_identity{
+        Some(previous)=>store.update_directory(Path::new(&path),expected_digest.as_deref(),&previous),
+        None=>store.install(Path::new(&path),expected_digest.as_deref()),
+    }).await
 }
 #[tauri::command]
 pub async fn extension_set_enabled(app:AppHandle,identity:DeclarativeSnapshotIdentity,enabled:bool)->Result<RegistryState>{

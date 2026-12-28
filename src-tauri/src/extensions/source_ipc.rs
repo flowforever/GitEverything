@@ -2,7 +2,7 @@
 //! may request acquisition; no plugin receives this API. No persistence or
 //! re-download of preview tokens. Cancellation, expiry, window destruction,
 //! and Developer Mode changes invalidate unconsumed previews.
-use super::{acquisition, invalid, mutation, operation, registry::{ExtensionSummary, RegistryState}, Result};
+use super::{acquisition, invalid, mutation, operation, registry::{DeclarativeSnapshotIdentity, ExtensionSummary, RegistryState}, Result};
 use serde::Serialize;
 use std::{sync::Mutex, time::{Duration, Instant}};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -102,14 +102,17 @@ pub async fn extension_preview_source(app: AppHandle, window: WebviewWindow, sou
     Ok(preview)
 }
 #[tauri::command]
-pub async fn extension_install_source(app: AppHandle, window: WebviewWindow, token: String, expected_digest: String, expected_lock_digest: String) -> Result<RegistryState> {
+pub async fn extension_install_source(app: AppHandle, window: WebviewWindow, token: String, expected_digest: String, expected_lock_digest: String, replace_identity: Option<DeclarativeSnapshotIdentity>) -> Result<RegistryState> {
     main_window(window.label())?;
     // Consume before verifying approval; neither mismatched digests nor a
     // failed store transaction can replay this token. Store rechecks dev mode
     // and compatibility under its existing cross-process mutation lock.
     let candidate = app.state::<SourcePreviews>().take(window.label(), &token, Instant::now())?;
     let approved = candidate.approve(true, &expected_lock_digest, &expected_digest)?;
-    mutation(app, move |store| store.install_acquired(approved)).await
+    mutation(app, move |store| match replace_identity {
+        Some(previous)=>store.update_acquired(approved,&previous),
+        None=>store.install_acquired(approved),
+    }).await
 }
 #[tauri::command]
 pub async fn extension_cancel_source(window: WebviewWindow, state: State<'_, SourcePreviews>, token: String) -> Result<()> {

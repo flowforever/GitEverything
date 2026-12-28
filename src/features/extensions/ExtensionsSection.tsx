@@ -27,6 +27,7 @@ import {
   agentAdapterDescriptor,
   cancelExtensionSource,
   changeExtensions,
+  type DeclarativeSnapshotIdentity,
   declarativeSnapshotIdentity,
   type ExtensionAction,
   type ExtensionState,
@@ -41,18 +42,27 @@ import {
   validSourcePreview,
 } from "./api";
 import { CuratedHarnessPanel } from "./CuratedHarnessPanel";
-import { installPreviewDisposition } from "./install-preview";
+import {
+  boundInstallPreviewDisposition,
+  installPreviewDisposition,
+} from "./install-preview";
 import { LocalCompanionContextPanel } from "./LocalCompanionContextPanel";
 import { useExtensionRegistry } from "./registry";
 import { StructuredViewContent } from "./StructuredViewContent";
 
 type PickedExtension =
-  | { kind: "directory"; path: string; manifest: ExtensionSummary }
+  | {
+      kind: "directory";
+      path: string;
+      manifest: ExtensionSummary;
+      replaceIdentity: DeclarativeSnapshotIdentity | null;
+    }
   | {
       kind: "remote";
       token: string;
       expiresAt: number;
       manifest: ExtensionSummary;
+      replaceIdentity: DeclarativeSnapshotIdentity | null;
     };
 
 function SourceDetails({ plugin }: { plugin: ExtensionSummary }) {
@@ -100,9 +110,11 @@ const mutationKey = ["extensions", "mutation"] as const;
 function InstallConflict({
   installed,
   sameSnapshot,
+  updateAvailable,
 }: {
   installed: ExtensionSummary;
   sameSnapshot: boolean;
+  updateAvailable: boolean;
 }) {
   const t = useT();
   return (
@@ -113,14 +125,20 @@ function InstallConflict({
       <h4 className="font-semibold">
         {sameSnapshot
           ? t("This snapshot is already installed.")
-          : t("An extension with this ID is already installed.")}
+          : updateAvailable
+            ? t("A newer version can be installed.")
+            : t("An extension with this ID is already installed.")}
       </h4>
       <p className="text-muted-foreground">
         {sameSnapshot
           ? t("View the installed extension to manage its enabled state.")
-          : t(
-              "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.",
-            )}
+          : updateAvailable
+            ? t(
+                "Update replaces only the exact installed snapshot, disables it and requires new approval before enabling. Source code and settings are not changed.",
+              )
+            : t(
+                "The installed snapshot will not be replaced. Review it and uninstall explicitly before reinstalling.",
+              )}
       </p>
       <dl className="space-y-1">
         <div>
@@ -489,14 +507,16 @@ export function ExtensionsSection({
   const busy =
     reading || writes > 0 || mutation.isPending || registry.isFetching;
   const previewDisposition = picked
-    ? installPreviewDisposition(
+    ? boundInstallPreviewDisposition(
         registry.isSuccess && !registry.isFetching ? state : undefined,
         picked.manifest,
+        picked.replaceIdentity,
       )
     : undefined;
   const previewExisting =
     previewDisposition?.kind === "already-installed" ||
-    previewDisposition?.kind === "conflicting"
+    previewDisposition?.kind === "conflicting" ||
+    previewDisposition?.kind === "upgradeable"
       ? previewDisposition.installed
       : null;
   const search = filter.trim().toLocaleLowerCase();
@@ -528,6 +548,17 @@ export function ExtensionsSection({
       ? rawDescriptors
       : null;
 
+  function captureReplacement(manifest: ExtensionSummary) {
+    const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+    if (
+      current?.status !== "success" ||
+      current.fetchStatus !== "idle" ||
+      current.isInvalidated
+    )
+      return null;
+    const d = installPreviewDisposition(current.data, manifest);
+    return d.kind === "upgradeable" ? d.identity : null;
+  }
   async function chooseDirectory() {
     if (actionLock.current || busy || !state?.developerMode) return;
     actionLock.current = true;
@@ -560,7 +591,12 @@ export function ExtensionsSection({
       ) {
         throw new Error(t("Extension preview is no longer valid."));
       }
-      setPicked({ kind: "directory", path, manifest });
+      setPicked({
+        kind: "directory",
+        path,
+        manifest,
+        replaceIdentity: captureReplacement(manifest),
+      });
     } catch (cause) {
       if (!pickerFinished) recordDiagnostic("extension_manager_failed");
       if (mounted.current) setError(errorMessage(cause));
@@ -635,6 +671,7 @@ export function ExtensionsSection({
         token: preview.token,
         expiresAt: Date.now() + preview.expiresInSeconds * 1000,
         manifest: preview.summary,
+        replaceIdentity: captureReplacement(preview.summary),
       });
     } catch (cause) {
       if (mounted.current && generation.current === requestGeneration)
@@ -652,12 +689,32 @@ export function ExtensionsSection({
       // Another window may have installed that ID during preview. Native
       // still rechecks atomically if a write races the following IPC.
       const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+      const disposition =
+        picked &&
+        boundInstallPreviewDisposition(
+          current?.data,
+          picked.manifest,
+          picked.replaceIdentity,
+        );
+      const updateMatches =
+        disposition &&
+        disposition.kind === "upgradeable" &&
+        action.replaceIdentity !== undefined &&
+        matchesDeclarativeSnapshot(
+          disposition.installed,
+          action.replaceIdentity,
+        );
       if (
         !picked ||
         current?.status !== "success" ||
         current.fetchStatus !== "idle" ||
-        installPreviewDisposition(current.data, picked.manifest).kind !==
-          "installable" ||
+        current.isInvalidated ||
+        !(
+          updateMatches ||
+          (disposition &&
+            disposition.kind === "installable" &&
+            action.replaceIdentity === undefined)
+        ) ||
         action.expectedDigest !== picked.manifest.digest ||
         (action.kind === "install"
           ? picked.kind !== "directory" || action.path !== picked.path
@@ -1156,6 +1213,7 @@ export function ExtensionsSection({
                   sameSnapshot={
                     previewDisposition?.kind === "already-installed"
                   }
+                  updateAvailable={previewDisposition?.kind === "upgradeable"}
                 />
               )}
               {previewDisposition?.kind === "unavailable" && (
@@ -1176,6 +1234,27 @@ export function ExtensionsSection({
                     </Button>
                   )}
                 </div>
+              )}
+              {previewDisposition?.kind === "upgradeable" && (
+                <section
+                  aria-label={t("New snapshot identity")}
+                  className="mb-3 space-y-2 break-all text-xs"
+                >
+                  {picked.kind === "directory" && (
+                    <div>
+                      <span className="text-muted-foreground">
+                        {t("New local source directory")}:{" "}
+                      </span>
+                      <code>{picked.path}</code>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-muted-foreground">
+                      {t("New package SHA-256")}:{" "}
+                    </span>
+                    <code>{picked.manifest.digest}</code>
+                  </div>
+                </section>
               )}
               <PluginDetails plugin={picked.manifest} />
               {error && (
@@ -1206,13 +1285,15 @@ export function ExtensionsSection({
                       current.fetchStatus !== "idle"
                     )
                       return;
-                    const disposition = installPreviewDisposition(
+                    const disposition = boundInstallPreviewDisposition(
                       current.data,
                       picked.manifest,
+                      picked.replaceIdentity,
                     );
                     if (
                       disposition.kind !== "already-installed" &&
-                      disposition.kind !== "conflicting"
+                      disposition.kind !== "conflicting" &&
+                      disposition.kind !== "upgradeable"
                     )
                       return;
                     if (extensionKind(disposition.installed) === "declarative")
@@ -1226,7 +1307,11 @@ export function ExtensionsSection({
                 </Button>
               )}
               <Button
-                disabled={busy || previewDisposition?.kind !== "installable"}
+                disabled={
+                  busy ||
+                  (previewDisposition?.kind !== "installable" &&
+                    previewDisposition?.kind !== "upgradeable")
+                }
                 onClick={() =>
                   void apply(
                     picked.kind === "directory"
@@ -1234,18 +1319,26 @@ export function ExtensionsSection({
                           kind: "install",
                           path: picked.path,
                           expectedDigest: picked.manifest.digest,
+                          ...(previewDisposition?.kind === "upgradeable"
+                            ? { replaceIdentity: previewDisposition.identity }
+                            : {}),
                         }
                       : {
                           kind: "installSource",
                           token: picked.token,
                           expectedDigest: picked.manifest.digest,
                           expectedLockDigest: picked.manifest.lockDigest ?? "",
+                          ...(previewDisposition?.kind === "upgradeable"
+                            ? { replaceIdentity: previewDisposition.identity }
+                            : {}),
                         },
                   )
                 }
               >
                 {mutation.isPending && <Spinner data-icon="inline-start" />}
-                {t("Install disabled")}
+                {previewDisposition?.kind === "upgradeable"
+                  ? t("Update disabled")
+                  : t("Install disabled")}
               </Button>
             </DialogFooter>
           </DialogContent>

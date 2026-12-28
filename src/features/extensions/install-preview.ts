@@ -1,19 +1,58 @@
 import {
+  type DeclarativeSnapshotIdentity,
+  declarativeSnapshotIdentity,
   type ExtensionState,
   type ExtensionSummary,
   extensionKind,
+  matchesDeclarativeSnapshot,
   validExtensionSource,
 } from "./api";
 
 export type InstallPreviewDisposition =
   | { kind: "installable" }
   | { kind: "already-installed" | "conflicting"; installed: ExtensionSummary }
+  | {
+      kind: "upgradeable";
+      installed: ExtensionSummary;
+      identity: DeclarativeSnapshotIdentity;
+    }
   | { kind: "unavailable" };
 
-/** Native installation remains the atomic authority. This is a read-only
- * UX projection of its current duplicate-ID rule, never replacement logic.
- * Identical package bytes from a different remote source lock are not the
- * same installed snapshot; local source directories are not tracked. */
+/** Preview projection only. Native repeats exact identity, version and source
+ * checks under its store lock. Local paths are not tracked; selecting a new
+ * local directory is explicit approval, not proof of path continuity. */
+function sameUpdateOrigin(a: ExtensionSummary, b: ExtensionSummary): boolean {
+  if (a.source !== b.source) return false;
+  if (a.source === "local-directory") return true;
+  if (!a.sourceLock || !b.sourceLock || a.sourceLock.kind !== b.sourceLock.kind)
+    return false;
+  const old = a.sourceLock,
+    next = b.sourceLock;
+  switch (old.kind) {
+    case "npm":
+      return !!old.packageName && old.packageName === next.packageName;
+    case "github-directory": {
+      const x = old.canonicalURL.split("/"),
+        y = next.canonicalURL.split("/");
+      return (
+        x.slice(3, 5).join("/") === y.slice(3, 5).join("/") &&
+        x.slice(7).join("/") === y.slice(7).join("/")
+      );
+    }
+    case "github-asset":
+      return (
+        old.canonicalURL.split("/").slice(4, 6).join("/") ===
+        next.canonicalURL.split("/").slice(4, 6).join("/")
+      );
+  }
+}
+function strictlyNewer(a: string, b: string): boolean {
+  const x = a.split(".").map(Number),
+    y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] > x[i];
+  return false;
+}
+
 export function installPreviewDisposition(
   state: ExtensionState | undefined,
   preview: ExtensionSummary,
@@ -64,8 +103,32 @@ export function installPreviewDisposition(
     installed.digest === preview.digest &&
     installed.source === preview.source &&
     installed.lockDigest === preview.lockDigest;
-  return {
-    kind: sameSnapshot ? "already-installed" : "conflicting",
-    installed,
-  };
+  if (sameSnapshot) return { kind: "already-installed", installed };
+  const identity = declarativeSnapshotIdentity(installed);
+  if (
+    identity &&
+    declarativeSnapshotIdentity(preview) &&
+    installed.publisher === preview.publisher &&
+    installed.digest !== preview.digest &&
+    strictlyNewer(installed.version, preview.version) &&
+    sameUpdateOrigin(installed, preview)
+  )
+    return { kind: "upgradeable", installed, identity };
+  return { kind: "conflicting", installed };
+}
+
+/** Freeze the old displayed identity at preview time. An outstanding update
+ * must never retarget a newly installed snapshot or become a fresh install. */
+export function boundInstallPreviewDisposition(
+  state: ExtensionState | undefined,
+  preview: ExtensionSummary,
+  previous: DeclarativeSnapshotIdentity | null,
+): InstallPreviewDisposition {
+  const d = installPreviewDisposition(state, preview);
+  if (d.kind === "upgradeable")
+    return previous && matchesDeclarativeSnapshot(d.installed, previous)
+      ? d
+      : { kind: "conflicting", installed: d.installed };
+  if (previous && d.kind === "installable") return { kind: "unavailable" };
+  return d;
 }

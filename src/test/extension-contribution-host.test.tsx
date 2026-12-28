@@ -142,6 +142,7 @@ function showReview(client: QueryClient, onRun = vi.fn()) {
           busy={false}
           onRun={onRun}
           prRef="4"
+          files={3}
           advanced={false}
           onAdvanced={() => undefined}
         />
@@ -433,6 +434,9 @@ describe("declarative extension host", () => {
     await screen.findByText("Fixture focus");
     fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
     expect(onRun).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("region", { name: "Host context" }),
+    ).toHaveTextContent("Changed files3");
     expect(screen.getByRole("textbox", { name: "Review focus" })).toHaveValue(
       plugin.contributes.reviewProfiles![0]!.prompt,
     );
@@ -484,6 +488,7 @@ describe("declarative extension host", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Use profile" })).toBeNull(),
     );
+    expect(screen.queryByRole("region", { name: "Host context" })).toBeNull();
     await screen.findByText(
       "The exact extension profile is no longer available. Choose another prompt.",
     );
@@ -536,6 +541,7 @@ describe("host declarative review profile parity", () => {
             busy={false}
             onRun={onRun}
             prRef="4"
+            files={3}
             advanced={false}
             onAdvanced={() => undefined}
           />
@@ -548,6 +554,33 @@ describe("host declarative review profile parity", () => {
       defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
   }
+  it("selected extension context retires on A to B to A comparison switch until explicit reselection", async () => {
+    listExtensions.mockResolvedValue(registry([plugin]));
+    const onRun = vi.fn();
+    const client = newClient();
+    const { rerender } = render(view(client, onRun));
+    await screen.findByText("Fixture focus");
+    fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+    expect(screen.getByRole("region", { name: "Host context" })).toBeVisible();
+    rerender(
+      view(client, onRun, {
+        ...ctx,
+        comparisonKey: "fixture-comparison-B",
+        headSha: "b".repeat(40),
+      }),
+    );
+    expect(screen.queryByRole("region", { name: "Host context" })).toBeNull();
+    rerender(view(client, onRun, ctx));
+    expect(screen.queryByRole("region", { name: "Host context" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Run prompt" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Use profile" }));
+    expect(screen.getByRole("region", { name: "Host context" })).toBeVisible();
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
   it("legacy built-in MR suggestion remains byte-identical and explicit even when extension loading fails", async () => {
     listExtensions.mockRejectedValue(new Error("registry unavailable"));
     const onRun = vi.fn();
