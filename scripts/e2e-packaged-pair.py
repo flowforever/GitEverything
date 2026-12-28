@@ -66,9 +66,13 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
             require(file.stat().st_size==asset["bytes"] and sha(file)==asset["sha256"] and sha(file.with_name(file.name+".sig"))==asset["signatureSha256"])
     require(d["oldAsset"]["sha256"]!=d["candidateAsset"]["sha256"])
     if "reuse" in d:
-        r=d["reuse"];require(r["schemaVersion"]==1 and r["policy"]=="app008-one-time-reviewed-test-only-package-reuse")
+        r=d["reuse"];exact362=d["prNumber"]==362
+        require(r["schemaVersion"]==1 and r["policy"]==("pr362-exact-registry-only-package-reuse" if exact362 else "app008-one-time-reviewed-test-only-package-reuse"))
         require(all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")))
-        if platform=="windows":
+        if exact362:
+            require(d["baseSha"]=="e40b43774b5e29bbb8bbe375f2233ae5c8b0d407" and r["producerRunId"]==52231993987 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e9a6eae19148210d71484924103cb2207b781aba" and r["producerSourceSha"]=="a4950a69748e15c73456f00a23b914665841f478" and r["producerSourceTree"]=="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d" and r["producerJobId"]=={"linux":161521733709,"windows":161521733810,"macos":161521733430}[platform])
+            c=r["priorConsumer"];require(c["historicalOnly"] is True and c["source"]["sourceSha"]==r["producerSourceSha"] and c["source"]["sourceTree"]==r["producerSourceTree"] and c["source"]["headSha"]==r["producerHeadSha"] and c["source"]["prNumber"]==362 and c["source"]["runId"]==str(r["producerRunId"]) and c["source"]["job"]==d["job"] and c["candidateAsset"]==d["candidateAsset"] and c["checks"]=={"linux":3,"windows":5,"macos":3}[platform])
+        elif platform=="windows":
             require(r["producerRunId"]==52208398567 and r["producerAttempt"]==1 and r["producerHeadSha"]=="1dc32350738ca6a5efb70c37d0d753667d3050ff" and r["producerSourceSha"]=="3e385ccdef7094418c2518fb5097ca748fd3c6c9" and r["producerSourceTree"]=="21e6b8cb8d83c807bab1b715fe9adca2b543dfeb" and r["producerJobId"]==161446206906)
         else:
             require(r["producerRunId"]==52197058340 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e67ab2349170c10a9049424233d9ece4e37f7f87" and r["producerSourceSha"]=="ba9895a524c25c852cc09047cfa30893b2bad903" and r["producerSourceTree"]=="26db3b2a10e62a2629b239527f8abec7d1bab5ae")

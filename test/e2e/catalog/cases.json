@@ -1262,7 +1262,9 @@
         "src/test/repository-activity.test.ts",
         "src/test/tray-worktree-navigation.test.tsx",
         "src/test/recent-worktrees-panel.test.tsx",
-        "src/test/agent-file-progress.test.tsx"
+        "src/test/agent-file-progress.test.tsx",
+        "src/test/tray-activity-generation-lifecycle.test.tsx",
+        "test/apple-repo-browser/tray-activity-semantic-check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1718,7 +1720,10 @@
       "status": "candidate-mapped",
       "candidate_evidence": [
         "src/test/watch-pr-heads.test.tsx",
-        "src/test/pr-file-history.test.tsx"
+        "src/test/pr-file-history.test.tsx",
+        "src/test/diff-prebuilt-rows.test.tsx",
+        "src/test/pr-continuous-widget.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -1879,7 +1884,8 @@
       "candidate_evidence": [
         "src/test/review-partial-null.test.ts",
         "src/test/pr-diff-context.test.tsx",
-        "src/test/myworks-home.test.tsx"
+        "src/test/myworks-home.test.tsx",
+        "test/apple-review-browser/mr-refresh/check.mjs"
       ],
       "verified_results": [],
       "gaps": [
@@ -2182,7 +2188,10 @@
         "test/apple-review-browser/check-preferences.mjs",
         "src/test/chorded-arrows.test.tsx",
         "src/test/diff-row-focus.test.tsx",
-        "src/test/markdown-change-nav.test.tsx"
+        "src/test/markdown-change-nav.test.tsx",
+        "src/test/pr-file-history.test.tsx",
+        "test/apple-review-browser/check.mjs",
+        "test/apple-review-browser/file-navigation-keys.mjs"
       ],
       "verified_results": [],
       "gaps": [

@@ -406,7 +406,12 @@ def stage(slot):
     print("Authenticated prior candidate artifact; actual new isolated consumer and signature verification still required.")
 if __name__=="__main__":
     require(len(sys.argv)==2,"invalid candidate reuse operation")
-    if sys.argv[1]=="native-repin":native_repin()
+    if os.environ.get("GITHUB_REF")=="refs/pull/362/merge":
+        spec=importlib.util.spec_from_file_location("pr362_reuse",HERE/"e2e-pr362-package-reuse.py");scoped=importlib.util.module_from_spec(spec);spec.loader.exec_module(scoped)
+        if sys.argv[1]=="native-repin":scoped.native_repin()
+        else:
+            require(sys.argv[1] in SLOTS,"invalid candidate reuse slot");scoped.stage(sys.argv[1])
+    elif sys.argv[1]=="native-repin":native_repin()
     else:
         require(sys.argv[1] in SLOTS,"invalid candidate reuse slot")
         stage(sys.argv[1])

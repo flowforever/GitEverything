@@ -112,5 +112,12 @@ test("only the exact #361 same-product base selects sealed package reuse; no fre
  const ctx={...context(),prNumber:361,baseSha:"def4cfaa2b3bb49619be2dfc78d7d120d5e56a08"};
  for(const slot of ["linux","windows","macos"])assert.equal(reuseSelected({...ctx,job:`packaged-${slot}`}),true);
  assert.throws(()=>reuseSelected({...ctx,baseSha:a}));assert.throws(()=>reuseSelected({...ctx,job:"packaged-other"}));
- assert.equal(reuseSelected({...ctx,prNumber:362}),false);
+ assert.equal(reuseSelected({...ctx,prNumber:363}),false);
+});
+
+test("only exact #362 registry-only product base selects new sealed producer reuse",()=>{
+ const ctx={...context(),prNumber:362,baseSha:"e40b43774b5e29bbb8bbe375f2233ae5c8b0d407"};
+ for(const slot of ["linux","windows","macos"])assert.equal(reuseSelected({...ctx,job:`packaged-${slot}`}),true);
+ assert.throws(()=>reuseSelected({...ctx,baseSha:a}));assert.throws(()=>reuseSelected({...ctx,job:"packaged-other"}));
+ assert.equal(reuseSelected({...ctx,prNumber:363}),false);
 });

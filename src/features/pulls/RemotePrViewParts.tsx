@@ -275,6 +275,10 @@ export function PrFilesPane({
     follow: boolean;
     onToggleHeight?: () => void;
     lineWidgetFor: (path: string) => LineWidget | undefined;
+    /** A verified, same-MR old comparison remains on screen until adopted.
+     * Retain its read-only widget table so an existing composer does not
+     * collapse the viewport while ordinary interaction remains disabled. */
+    comparisonHeld?: boolean;
   };
   onNavigationConsumed?: (id: string) => void;
 } & DiffThreadWiring) {
@@ -1106,7 +1110,7 @@ export function PrFilesPane({
                 contextEnabled={comparisonSupported && interactionEnabled}
                 composerOpen={composerOpen}
                 lineWidget={
-                  interactionEnabled
+                  interactionEnabled || continuous.comparisonHeld
                     ? continuous.lineWidgetFor(row.path)
                     : undefined
                 }
@@ -1238,57 +1242,59 @@ export function PrFilesPane({
               }
             />
             {treeActions}
-            <span className="review-workbench-file-navigation ml-auto inline-flex shrink-0 items-center gap-1">
-              <span
-                role="group"
-                aria-label="File history navigation"
-                className="inline-flex shrink-0 items-center gap-1"
-              >
-                <DisabledReasonButton
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Back in file history"
-                  title="Back in file history"
-                  disabled={
-                    historyHeldReason !== undefined || history.previous === null
-                  }
-                  reason={
-                    historyHeldReason ??
-                    (history.previous === null
-                      ? "No earlier file in this request's history."
-                      : undefined)
-                  }
-                  onClick={() => moveFileHistory("back")}
+            <PrChangedFilesNav
+              files={files}
+              treeFiles={treeFiles}
+              currentPath={shownPath}
+              onSelectPath={selectChangedFile}
+              disabled={!interactionEnabled || composerOpen}
+              onHistory={moveFileHistory}
+              historyControls={
+                <span
+                  role="group"
+                  aria-label="File history navigation"
+                  className="inline-flex shrink-0 items-center gap-1"
                 >
-                  <ArrowLeftIcon aria-hidden />
-                </DisabledReasonButton>
-                <DisabledReasonButton
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Forward in file history"
-                  title="Forward in file history"
-                  disabled={
-                    historyHeldReason !== undefined || history.next === null
-                  }
-                  reason={
-                    historyHeldReason ??
-                    (history.next === null
-                      ? "No later file in this request's history."
-                      : undefined)
-                  }
-                  onClick={() => moveFileHistory("forward")}
-                >
-                  <ArrowRightIcon aria-hidden />
-                </DisabledReasonButton>
-              </span>
-              <PrChangedFilesNav
-                files={files}
-                treeFiles={treeFiles}
-                currentPath={shownPath}
-                onSelectPath={selectChangedFile}
-                disabled={!interactionEnabled || composerOpen}
-              />
-            </span>
+                  <DisabledReasonButton
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Back in file history"
+                    title="Back in file history"
+                    disabled={
+                      historyHeldReason !== undefined ||
+                      history.previous === null
+                    }
+                    reason={
+                      historyHeldReason ??
+                      (history.previous === null
+                        ? "No earlier file in this request's history."
+                        : undefined)
+                    }
+                    onClick={() => moveFileHistory("back")}
+                  >
+                    <ArrowLeftIcon aria-hidden />
+                  </DisabledReasonButton>
+                  <DisabledReasonButton
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Forward in file history"
+                    title="Forward in file history"
+                    disabled={
+                      historyHeldReason !== undefined || history.next === null
+                    }
+                    reason={
+                      historyHeldReason ??
+                      (history.next === null
+                        ? "No later file in this request's history."
+                        : undefined)
+                    }
+                    onClick={() => moveFileHistory("forward")}
+                  >
+                    <ArrowRightIcon aria-hidden />
+                  </DisabledReasonButton>
+                </span>
+              }
+            />
           </div>
         )}
         notice={

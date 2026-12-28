@@ -4238,6 +4238,7 @@ export function RemotePrView({
     canCreateThread && !diffStale
       ? {
           enabled: true,
+          held: newRevision,
           render: ({ side, line, fromLine, onClose }) => (
             <ReviewComposer
               repoPath={repoPath}
@@ -6406,6 +6407,11 @@ export function RemotePrView({
                   follow: followFileContent,
                   onToggleHeight: toggleFollowFileContent,
                   lineWidgetFor: reviewLineWidget,
+                  comparisonHeld:
+                    newRevision &&
+                    !hold.holding &&
+                    !diffStale &&
+                    !!visibleComparison,
                 }}
                 onQuote={quoteHeld ? undefined : quoteReply}
                 onReply={

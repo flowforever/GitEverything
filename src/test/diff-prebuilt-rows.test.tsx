@@ -102,6 +102,29 @@ describe("RenderedDiff prebuilt rows", () => {
     }
   });
 
+  it("keeps the multi-select table mounted but removes every add-widget affordance during a held comparison", async () => {
+    client.setQueryData(settingsKeys.settings, {
+      ...DEFAULT_SETTINGS,
+      diffViewMode: "split" as const,
+    });
+    const { container, rerender } = render(view({ lineWidget: widget }));
+    const wrapper = container.querySelector(".diff-multiselect-wrapper");
+    expect(wrapper).not.toBeNull();
+    expect(
+      container.querySelectorAll("[data-add-widget]").length,
+    ).toBeGreaterThan(0);
+    await act(async () =>
+      rerender(view({ lineWidget: { ...widget, held: true } })),
+    );
+    expect(container.querySelector(".diff-multiselect-wrapper")).toBe(wrapper);
+    expect(container.querySelectorAll("[data-add-widget]")).toHaveLength(0);
+    await act(async () => rerender(view({ lineWidget: widget })));
+    expect(container.querySelector(".diff-multiselect-wrapper")).toBe(wrapper);
+    expect(
+      container.querySelectorAll("[data-add-widget]").length,
+    ).toBeGreaterThan(0);
+  });
+
   it("a split/unified switch commits the other layout's rows at once", async () => {
     client.setQueryData(settingsKeys.settings, {
       ...DEFAULT_SETTINGS,

@@ -1888,7 +1888,11 @@ expands the selected file's parents and scrolls it into view. Left/right arrows
 beside those controls move back and forward through visited files, restoring the
 file-list scope and revealing the selected file. Each MR tab keeps its own
 history when you leave Changes and return. Selecting another file after going back
-starts a new history branch.
+starts a new history branch. With keyboard focus on the File navigation group or
+one of its arrow buttons, unmodified Up/Down select changed files and Left/Right
+visit file history. Arrows in the file tree, the read-only code/Markdown caret,
+and text inputs retain their own behavior; Space/Shift+Space still navigate
+change hunks in the diff.
 Drag the boundary beside the file list to resize it. In split diff view, drag
 the divider between the old and new panes to change their relative widths.
 Both separators support keyboard arrows and Home/End, and keep your chosen sizes

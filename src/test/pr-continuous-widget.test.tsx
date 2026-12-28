@@ -64,7 +64,7 @@ it("gives a simultaneously mounted second file its own patch and old-side compos
   });
   client.setQueryData(settingsKeys.settings, DEFAULT_SETTINGS);
   const composer = vi.fn();
-  render(
+  const pane = (interactionEnabled = true, comparisonHeld = false) => (
     <QueryClientProvider client={client}>
       <PrFilesPane
         files={[
@@ -72,6 +72,7 @@ it("gives a simultaneously mounted second file its own patch and old-side compos
           { path: "b.ts", additions: 0, deletions: 1 },
         ]}
         effectivePath="a.ts"
+        interactionEnabled={interactionEnabled}
         onSelectPath={() => undefined}
         fileDiff={{
           filePath: "a.ts",
@@ -85,22 +86,41 @@ it("gives a simultaneously mounted second file its own patch and old-side compos
         isFetching={false}
         continuous={{
           follow: true,
+          comparisonHeld,
           lineWidgetFor: (path) => ({
             enabled: true,
+            held: comparisonHeld,
             render: ({ side, line }) => (
-              <button type="button" onClick={() => composer(path, side, line)}>
+              <button
+                type="button"
+                disabled={comparisonHeld}
+                onClick={() => composer(path, side, line)}
+              >
                 Reply here
               </button>
             ),
           }),
         }}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(pane());
   const second = await screen.findByRole("region", { name: "Content of b.ts" });
   expect(second).toHaveTextContent("-two");
   expect(second).not.toHaveTextContent("+one");
   expect(screen.getByRole("region", { name: "Content of a.ts" })).toBeVisible();
   fireEvent.click(within(second).getByRole("button", { name: "Reply here" }));
   expect(composer).toHaveBeenCalledExactlyOnceWith("b.ts", "old", 7);
+  rerender(pane(false, true));
+  const heldComposer = within(second).getByRole("button", {
+    name: "Reply here",
+  });
+  expect(heldComposer).toBeDisabled();
+  fireEvent.click(heldComposer);
+  expect(composer).toHaveBeenCalledTimes(1);
+  // Ordinary non-revision hold is still read-only, without a widget.
+  rerender(pane(false, false));
+  expect(
+    within(second).queryByRole("button", { name: "Reply here" }),
+  ).toBeNull();
 });

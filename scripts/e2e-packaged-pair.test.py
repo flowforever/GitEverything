@@ -19,6 +19,17 @@ class PairTest(unittest.TestCase):
         self.write(data);return data,env
     def write(self,data):
         (self.root/"pr-candidate-pair.json").write_text(json.dumps(data))
+    def test_pr362_exact_new_product_sealed_reuse_only(self):
+        d,e=self.fixture("linux");d["prNumber"]=362;d["baseSha"]="e40b43774b5e29bbb8bbe375f2233ae5c8b0d407"
+        now={k:d[k] for k in ("sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt")};now.update(inputFingerprint="e"*64,priorInputFingerprint="e"*64)
+        source=dict(sourceSha="a4950a69748e15c73456f00a23b914665841f478",sourceTree="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d",headSha="e9a6eae19148210d71484924103cb2207b781aba",prNumber=362,runId="52231993987",job="packaged-linux")
+        d["reuse"]=dict(schemaVersion=1,policy="pr362-exact-registry-only-package-reuse",producerRunId=52231993987,producerAttempt=1,producerHeadSha=source["headSha"],producerSourceSha=source["sourceSha"],producerSourceTree=source["sourceTree"],producerJobId=161521733709,priorCandidateAsset=d["candidateAsset"],priorPairSha256="f"*64,currentSource=now,priorConsumer=dict(historicalOnly=True,source=source,candidateAsset=d["candidateAsset"],checks=3),caseResultsReused=False,releaseVerified=False,stableUpdaterContinuity=False,caseAdmitted=False)
+        self.write(d);self.assertEqual(pair.read_pair(self.root,"linux",e)["pair"],d)
+        for key,val in [("producerRunId",52223607786),("producerSourceSha","f"*40),("producerJobId",161521733810),("policy","app008-one-time-reviewed-test-only-package-reuse")]:
+            bad=copy.deepcopy(d);bad["reuse"][key]=val;self.write(bad)
+            with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
+        bad=copy.deepcopy(d);bad["reuse"]["priorConsumer"]["checks"]=2;self.write(bad)
+        with self.assertRaises(ValueError):pair.read_pair(self.root,"linux",e)
     def test_frozen_fixed_versions_only(self):
         for v in ("0.15.110","0.15.111"):(self.root/v).mkdir()
         self.assertEqual(pair.read_pair(self.root,"linux",{"GE_PACKAGED_ROUTE":"frozen"})["layer"],"packaged")
