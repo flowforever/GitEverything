@@ -65,7 +65,7 @@ FROZEN_BATCH_HELPER_SHA='7288e2db572ec9d4e84524d740f1174af752192be95459e64772c09
 
 SEMANTIC_BASE='3895a259b68868ea022f16444bbf29db9c7981f0'
 SEMANTIC_HELPER='scripts/e2e-semantic-batch-scope.py'
-SEMANTIC_HELPER_SHA='0823f94b4550c943624e6e4671d06b4d9c8e7674101292552e2370faf8418255'
+SEMANTIC_HELPER_SHA='ba30b3ad4f3c47ae692e38fa93904eb5badee63b8a37c211a388e9af7205026a'
 def semantic_scope(root,env,preview=False):
     file=root/SEMANTIC_HELPER
     if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=SEMANTIC_HELPER_SHA:return False

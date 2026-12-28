@@ -89,9 +89,9 @@ const EXCLUDED = {
       "it is the publish; its own fire-time twin (isPublishActive) refuses a second one, pinned in HANDLERS",
   },
   "test/git-local-transaction-wire.test.ts": {
-    hooks: ["usePush"],
+    hooks: ["usePublishRepo", "usePush"],
     reason:
-      "a Vitest harness of the real production push hook behind its offline, publish and branch fire-time holds; its IPC adapter executes only exact file-only synthetic Git fixtures, never a product route or live remote",
+      "a Vitest harness of the real production push hook behind its offline, publish and branch fire-time holds, with the real publication hook pending on explicitly controlled synthetic IPC rejected before remote creation; the Git adapter executes only exact file-only synthetic fixtures, never a product route or live remote",
   },
   "test/branch-push-hold.test.tsx": {
     hooks: ["usePush"],

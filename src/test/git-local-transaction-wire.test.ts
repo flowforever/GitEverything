@@ -37,9 +37,10 @@ import {
 import {
   refuseWhileBranchPushes,
   refuseWhilePushRuns,
+  usePublishRepo,
   usePush,
+  useRepoIdentity,
 } from "@/lib/git/queries";
-import { publishRepoKey } from "@/lib/git/queries/pr-writes";
 import { refuseWhileOffline } from "@/lib/offline-writes";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -232,14 +233,36 @@ describe("protected local Git wire transactions", () => {
     });
     clients.push(client);
     onlineManager.setOnline(true);
-    const hook = renderHook(() => usePush(local), {
-      wrapper: ({ children }: PropsWithChildren) =>
-        createElement(QueryClientProvider, { client }, children),
-    });
+    const hook = renderHook(
+      () => {
+        const realPushMutation = usePush(local);
+        return {
+          pushExact: () =>
+            realPushMutation.mutateAsync({
+              setUpstream: false,
+              force: false,
+              branch: "main",
+              remote: "origin",
+              remoteBranch: "main",
+            }),
+          publish: usePublishRepo(local),
+          identity: useRepoIdentity(local),
+        };
+      },
+      {
+        wrapper: ({ children }: PropsWithChildren) =>
+          createElement(QueryClientProvider, { client }, children),
+      },
+    );
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("git_repo_identity", {
         repoPath: local,
       }),
+    );
+    await waitFor(() =>
+      expect(hook.result.current.identity.data).toBe(
+        realpathSync(path.join(local, ".git")),
+      ),
     );
     const pushExact = async () => {
       if (
@@ -250,40 +273,70 @@ describe("protected local Git wire transactions", () => {
       )
         return false;
       await act(async () => {
-        await hook.result.current.mutateAsync({
-          setUpstream: false,
-          force: false,
-          branch: "main",
-          remote: "origin",
-          remoteBranch: "main",
-        });
+        await hook.result.current.pushExact();
       });
       return true;
     };
     const init = snapshot();
     // Actual cache-backed publishing hold: no real provider call and no push
     // reaches the private Git adapter while the repository publish is pending.
-    let releasePublish!: () => void;
-    const pendingPublish = client.getMutationCache().build(client, {
-      mutationKey: publishRepoKey(
-        local,
-        realpathSync(path.join(local, ".git")),
-      ),
-      mutationFn: () =>
-        new Promise<void>((resolve) => {
-          releasePublish = resolve;
-        }),
-    });
-    const publishing = pendingPublish.execute({
-      provider: "github",
+    let rejectPublish!: (reason: Error) => void;
+    const publishArgs = {
+      provider: "github" as const,
       name: "synthetic-private",
+      isPrivate: true,
+      description: "",
+      homepage: "",
+      topics: [],
+    };
+    const syntheticPublishError = new Error(
+      "synthetic publication stopped before remote creation",
+    );
+    const fixtureInvoke = invoke.getMockImplementation();
+    expect(fixtureInvoke).toBeDefined();
+    const publishRequests: unknown[] = [];
+    invoke.mockImplementation(
+      async (cmd: string, args: Record<string, unknown>) => {
+        if (cmd !== "forge_publish_repo") return fixtureInvoke?.(cmd, args);
+        expect(args).toEqual({
+          provider: "github",
+          repoPath: local,
+          name: "synthetic-private",
+          private: true,
+          description: "",
+          homepage: "",
+          topics: [],
+          workspace: undefined,
+        });
+        publishRequests.push(structuredClone(args));
+        return new Promise<string>((_resolve, reject) => {
+          rejectPublish = reject;
+        });
+      },
+    );
+    let publishing!: Promise<unknown>;
+    act(() => {
+      publishing = hook.result.current.publish
+        .mutateAsync(publishArgs)
+        .catch((error: unknown) => error);
     });
-    await waitFor(() => expect(pendingPublish.state.status).toBe("pending"));
-    expect(await pushExact()).toBe(false);
+    try {
+      await waitFor(() => {
+        expect(hook.result.current.publish.isPending).toBe(true);
+        expect(publishRequests).toHaveLength(1);
+      });
+      expect(refuseWhilePublishing(client, local)).toBeTruthy();
+      expect(await pushExact()).toBe(false);
+      expect(snapshot()).toEqual(init);
+      expect(f.trace).toEqual([]);
+    } finally {
+      await act(async () => {
+        rejectPublish(syntheticPublishError);
+        expect(await publishing).toBe(syntheticPublishError);
+      });
+    }
+    expect(refuseWhilePublishing(client, local)).toBeFalsy();
     expect(snapshot()).toEqual(init);
-    expect(f.trace).toEqual([]);
-    releasePublish();
-    await publishing;
     // The user-side offline gate refuses instead of parking a future write.
     onlineManager.setOnline(false);
     try {

@@ -42,7 +42,7 @@ export function readPreviewWorkflowBlob(repo, ref) {
 // test roster entry changes no application/route code. Do not broaden SAFE.
 const PUBLISH_HOLD_TEST = "scripts/publish-hold-routes.test.mjs";
 const ORIGINAL_HOLD_TEST_SHA256 = "8c4e03b677343208d2e3df3886963de99164320541edda65f820b2bcdb156f95";
-const REVIEWED_HOLD_TEST_SHA256 = "540a04689efc8a27223f6c0b91515e2c99f5e96f1a595ad65c1d3db24ae2c3d4";
+const REVIEWED_HOLD_TEST_SHA256 = "5d3db164368e173bd50edc222c3289f215c9fb5ef53fb5613fb5a7650678047e";
 export function isReviewedPublishHoldTestDelta(before, after) {
   return before?.mode === "100644" && before?.type === "blob" &&
     before?.sha256 === ORIGINAL_HOLD_TEST_SHA256 &&
