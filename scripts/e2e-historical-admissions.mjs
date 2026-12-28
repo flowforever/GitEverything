@@ -63,7 +63,22 @@ export function nativeAiProof(id,root=ROOT){
  else{assert.equal(a.caseId,id);assert.equal(a.platform,"linux");assert.equal(a.layer,"native");assert.equal(a.eligibleCandidateCount,1);assert.equal(a.signedReleaseClaim,false);assert.deepEqual(new Set(Object.keys(m.rawScenarios)),new Set(["roles","bracket"]));assert.equal(a.checked.bracket.run,r.runId);assert.equal(a.checked.bracket.source,r.testedSourceSha);assert.equal(a.checked.bracket.tree,r.testedTree);}
  return m;
 }
+// Exactly reviewed v3 native multi-source union. No generic manifest admission.
+export const GIT_WT_V3_CELLS=[["GE-REP-002","linux"],["GE-WT-002","windows"],["GE-WT-001","macos"],["GE-WT-003","windows"],["GE-WT-003","macos"]];
+const GIT_WT_V3_FILE="test/e2e/catalog/historical-native-git-worktree-v3-proof.json";
+const GIT_WT_V3_SHA="1c63e84d057a36663d5e2cb5fd9b32c8efac5a6a9d447cfdc5e6ad5ecc641d4c";
+function v3Cell(id,platform){return GIT_WT_V3_CELLS.some(x=>x[0]===id&&x[1]===platform);}
+export function v3Expected(id,platform,root=ROOT){
+ assert.ok(v3Cell(id,platform),"unreviewed v3 native cell");
+ const bytes=readFileSync(path.join(root,GIT_WT_V3_FILE));assert.equal(createHash("sha256").update(bytes).digest("hex"),GIT_WT_V3_SHA);
+ const m=JSON.parse(bytes);assert.equal(m.policy,"native-frozen-git-worktree-v3");assert.equal(m.canonicalAdmissionChanged,false);assert.equal(m.caseAdmitted,false);assert.deepEqual(m.baseline,BASELINE);assert.equal(m.canonicalNativeDenominator,96);
+ assert.deepEqual(m.eligible.map(x=>[x.caseId,x.platform]),GIT_WT_V3_CELLS);
+ const e=m.eligible.find(x=>x.caseId===id&&x.platform===platform);assert.equal(e.layer,"native");
+ const sources=e.scenarios.map(s=>m.rawScenarios[s]);const a=sources.reduce((x,y)=>x.runId>y.runId?x:y);
+ return {id,platform,conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:m.policy,runId:a.runId,runAttempt:1,testedSourceSha:a.sourceSha,testedTree:a.sourceTree,proofFile:GIT_WT_V3_FILE,proofSha256:GIT_WT_V3_SHA,sourceRuns:sources};
+}
 export function expectedRecord(kind,id,platform,root=ROOT){
+ if(kind==="native"&&v3Cell(id,platform))return v3Expected(id,platform,root);
  if(kind==="native"&&isSupplementalCell(id,platform))return supplementalExpected(id,platform,root);
  if(kind==="native"&&NATIVE_AI_RECORDS[id]){assert.equal(platform,"linux");nativeAiProof(id,root);return structuredClone(NATIVE_AI_RECORDS[id]);}
  const extra=kind==="signed"&&SIGNED_CELL_PROOFS[id]?.platform===platform?SIGNED_CELL_PROOFS[id]:undefined;
@@ -75,11 +90,11 @@ export function expectedRecord(kind,id,platform,root=ROOT){
 export function verifyHistoricalNative(ledger,cases,root=ROOT){
  assert.equal(ledger.schemaVersion,1);assert.equal(ledger.scope,"historical-native-instrumented-functional");
  assert.deepEqual(ledger.baseline,BASELINE);assert.equal(ledger.canonicalNativeDenominator,96);assert.equal(ledger.canonicalBaselineGateChanged,false);
- if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
+ if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
  proof("native",root);proof("desktop",root);assert.ok(Array.isArray(ledger.verifiedResults));const seen=new Set();
  verifySupplemental(ledger.verifiedResults.filter(r=>isSupplementalCell(r.id,r.platform)),cases,root);
  for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
- return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
+ return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
 }
 // The only reviewed mixed policy combines the preserved Windows installed
 // record and independently verified Linux portable runtime. Neither proves Mac.

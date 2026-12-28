@@ -1,12 +1,19 @@
 """Exact one-time evidence-only scope guards; no product acceptance claim."""
-import importlib.util,pathlib,tempfile,hashlib,unittest
+import importlib.util,pathlib,tempfile,hashlib,unittest,subprocess
 from unittest.mock import patch
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location("next_scope",ROOT/"scripts/e2e-historical-next-proof-scope.py")
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Guard(unittest.TestCase):
  def test_exact_pinned_paths_and_parent_only(self):
-  self.assertTrue(m.hashes_match(ROOT))
+  merged='910d21fa1992e80c6c3b5dcaa28d9b84814e8175'
+  self.assertEqual(subprocess.check_output(['git','-C',str(ROOT),'rev-parse',merged+'^{tree}']).decode().strip(),'1eb653f5874eaebd2cc3955fba2030dfd7acea2e')
+  with tempfile.TemporaryDirectory() as td:
+   old=pathlib.Path(td)
+   for n in set(m.WORKFLOW_HASHES)|set(m.SOURCE_HASHES):
+    dest=old/n;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show',merged+':'+n]))
+   self.assertTrue(m.hashes_match(old))
+  self.assertFalse(m.hashes_match(ROOT))
   for event in ("pull_request","push"):
    self.assertTrue(m.should_skip(m.PATHS,m.BASE,m.TREE,True,True,True,True,event))
   for event in ("schedule","workflow_dispatch"):

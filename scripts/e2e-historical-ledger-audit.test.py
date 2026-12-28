@@ -121,4 +121,12 @@ class Guards(unittest.TestCase):
         self.assertFalse(p.verify_signed_extra(c,p.ROOT,current,current,{'scripts/e2e-historical-ledger-audit.py'},good,skip_unchanged=True))
         with self.assertRaises(ValueError):p.verify_signed_extra(c,p.ROOT,current,old,set(),good,skip_unchanged=True)
 
+    def test_v3_exact_five_records_require_complete_source_union(self):
+        x=self.native();x['verifiedResults']=[p.expected('native',case,platform) for case,platform in p.v3.CELLS]
+        self.assertEqual(len(p.records('native',x)),5)
+        for mutation in (lambda r:r['sourceRuns'].pop(),lambda r:r.update(runId=1),lambda r:r.update(proofSha256='0'*64)):
+            q=copy.deepcopy(x);mutation(q['verifiedResults'][0])
+            with self.assertRaises(ValueError):p.records('native',q)
+        for c,platform in [('GE-REP-002','macos'),('GE-WT-002','macos'),('GE-GIT-004','macos')]:
+            with self.assertRaises(ValueError):p.expected('native',c,platform)
 if __name__=='__main__':unittest.main()
