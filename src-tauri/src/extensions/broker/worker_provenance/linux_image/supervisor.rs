@@ -1,4 +1,5 @@
-//! Exact Linux pidfd child lifecycle. No launch, path, PID or FD API.
+//! Exact Linux pidfd child lifecycle. Atomic creation remains sealed; no
+//! executable launch, path, PID or FD API.
 //! A future private atomic launcher must construct the owned kernel receipt
 //! and transfer it to a durable supervisor owner. Production has no issuer.
 use std::{
@@ -6,6 +7,8 @@ use std::{
     os::fd::{AsRawFd,OwnedFd},
     time::{Duration,Instant},
 };
+
+pub(super) mod transport;
 
 const PIDFD_IDTYPE:libc::idtype_t=3; // Linux UAPI P_PIDFD
 const MAX_OPERATION:Duration=Duration::from_secs(10);
@@ -23,6 +26,50 @@ fn kernel_error()->Error{Error::Kernel(errno())}
 /// Clone, serialization or numeric fallback. The expected PID is only a
 /// redundant waitid identity check, never a signal or wait target.
 struct AtomicChild{pidfd:OwnedFd,expected_pid:libc::pid_t}
+
+// No production authority issuer exists. Only the own synthetic child's
+// fixed fixture may create an atomic kernel receipt today.
+enum MissingAtomicLaunchAuthority {}
+enum AtomicLaunchAuthority {
+    #[allow(dead_code)]
+    Production(MissingAtomicLaunchAuthority),
+    #[cfg(test)]
+    FixedSyntheticChild,
+}
+#[must_use]
+enum AtomicCreation {
+    Parent(AtomicChild),
+    Child,
+}
+
+/// Exact CLONE_PIDFD producer, never opens a pidfd from a numeric caller
+/// process. No arbitrary flags, path, credentials, namespace/elevation,
+/// or fallback. Loading the sealed image and obtaining real OS/consent
+/// authority remain prerequisites for an actual production caller.
+///
+/// SAFETY: the child continuation MUST perform only fixed async-signal-safe
+/// syscall operations until exec/_exit; never allocate, lock, panic, unwind,
+/// invoke arbitrary callbacks, or run application code after clone.
+unsafe fn create_atomic_child(_authority:AtomicLaunchAuthority)->Result<AtomicCreation>{
+    use std::os::fd::FromRawFd;
+    let mut fd:libc::c_int=-1;
+    // All unsupported clone fields are zero: no CLONE_VM/FILES/THREAD,
+    // parent reassignment, namespace, or caller-selected task ID.
+    let mut args:libc::clone_args=unsafe{std::mem::zeroed()};
+    args.flags=libc::CLONE_PIDFD as u64;
+    args.pidfd=(&mut fd as *mut libc::c_int) as u64;
+    args.exit_signal=libc::SIGCHLD as u64;
+    let rc=unsafe{libc::syscall(libc::SYS_clone3,&args,std::mem::size_of::<libc::clone_args>())};
+    if rc<0{return Err(kernel_error());}
+    if rc==0{return Ok(AtomicCreation::Child);}
+    // Linux CLONE_PIDFD promises a fresh descriptor at child creation.
+    // An invalid kernel receipt never authorizes a numeric adoption.
+    if fd<0 || rc>libc::pid_t::MAX as libc::c_long{return Err(Error::IdentityUnavailable);}
+    Ok(AtomicCreation::Parent(AtomicChild{
+        // SAFETY: successful clone3 transferred the owned parent pidfd.
+        pidfd:unsafe{OwnedFd::from_raw_fd(fd)},expected_pid:rc as libc::pid_t,
+    }))
+}
 
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
 enum Exit{Code(u8),Signal{number:i32,core_dumped:bool}}

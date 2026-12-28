@@ -4,9 +4,7 @@ import { useT } from "@/lib/i18n/runtime";
 // Only currently representable native statuses are accepted. An unknown
 // host revision, duplicate row, extra field, cached failure or apparent
 // grant does not upgrade the renderer to an execution authority.
-export function curatedOpenCodeStatus(raw: unknown) {
-  if (!Array.isArray(raw) || raw.length !== 1) return null;
-  const row: unknown = raw[0];
+function parseStatus(row: unknown, provider: "opencode" | "pi") {
   if (row === null || typeof row !== "object" || Array.isArray(row))
     return null;
   const fields = [
@@ -25,10 +23,11 @@ export function curatedOpenCodeStatus(raw: unknown) {
     return null;
   const status = row as Record<string, unknown>;
   if (
-    status.id !== "giteverything.opencode" ||
-    status.provider !== "opencode" ||
+    status.id !== `giteverything.${provider}` ||
+    status.provider !== provider ||
     status.source !== "host-catalog" ||
-    status.existingIntegration !== "unchanged" ||
+    status.existingIntegration !==
+      (provider === "opencode" ? "unchanged" : "not-integrated") ||
     status.grant !== "unavailable" ||
     status.executionAuthorized !== false ||
     (status.readiness !== "native-selection-unavailable" &&
@@ -39,6 +38,19 @@ export function curatedOpenCodeStatus(raw: unknown) {
   return { readiness: status.readiness } as const;
 }
 
+// Older preview hosts returned one OpenCode row. Accept only that exact
+// legacy shape or the new complete ordered two-provider roster. A fake Pi
+// row, reversed, duplicate or extra entry invalidates the whole receipt.
+export function curatedHarnessStatus(raw: unknown) {
+  if (!Array.isArray(raw) || (raw.length !== 1 && raw.length !== 2))
+    return null;
+  const opencode = parseStatus(raw[0], "opencode");
+  if (!opencode) return null;
+  if (raw.length === 1) return { opencode, pi: null };
+  const pi = parseStatus(raw[1], "pi");
+  return pi ? { opencode, pi } : null;
+}
+
 export function CuratedHarnessPanel({
   status,
   onOpenAiSettings,
@@ -47,7 +59,9 @@ export function CuratedHarnessPanel({
   onOpenAiSettings?: () => void;
 }) {
   const t = useT();
-  const opencode = curatedOpenCodeStatus(status);
+  const catalog = curatedHarnessStatus(status);
+  const opencode = catalog?.opencode;
+  const pi = catalog?.pi;
   return (
     <section
       aria-label={t("Host-managed Harness integrations")}
@@ -103,6 +117,35 @@ export function CuratedHarnessPanel({
           </Button>
         )}
       </div>
+      {pi && (
+        <div className="space-y-2 border-t pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-medium">
+              {t("Pi Agent (adapter preview)")}
+            </h3>
+            <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">
+              {t("Host catalog")}
+            </span>
+          </div>
+          <p className="text-xs font-medium">
+            {t("Pi Agent activation unavailable")}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {pi.readiness === "native-selection-unavailable"
+              ? t(
+                  "The signed, version-pinned adapter and native selection authority are not available.",
+                )
+              : t(
+                  "The signed, version-pinned adapter and exact native execution grant are not verified.",
+                )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.",
+            )}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

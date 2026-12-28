@@ -90,6 +90,15 @@ CLI 未登录会影响对应远端操作，但 GitEverything 正式版检查更�
 
 在 **跟踪的仓库** 打开 **自动跟踪已添加的仓库** 后，GitEverything 会显示已添加仓库及其关联 worktree 的编辑活动；之后新加入的仓库也会自动纳入。移除仓库后不再跟踪，除非同一 Git worktree 组的另一个 checkout 仍在列表中。开关默认关闭，关闭后恢复原有手动选择。编辑事件不会自动加入仓库。
 
+## 扩展平台预览
+
+独立重构 Preview 的 **Settings → Extensions → 宿主管理的 Harness 集成**
+展示固定的 OpenCode 和 Pi Agent 就绪状态。Pi Agent 显示 **Pi Agent 激活暂不可用**，
+尚无可执行入口或默认 Harness 设置操作。**打开 AI 设置** 仍是现有 OpenCode
+配置入口。**本地 Companion 上下文** 只通过原生选择器准备 Checkout，十分钟后
+或窗口关闭时失效；不会验证 Provider 账号、建立连接、启动进程或取消 Run。
+此说明仅适用于独立 Preview，不代表正式版本。
+
 ## 浏览器集成
 
 macOS 和 Windows 用户可在 **设置 → 浏览器集成** 为 Chrome 或 Edge 点击

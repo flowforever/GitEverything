@@ -5139,6 +5139,12 @@ you typed, and a failed save says so and keeps the bar up until one succeeds.
 
 Sections:
 
+{{ai}}In the separate extension-platform Preview, **Extensions → Host-managed
+Harness integrations** shows OpenCode and Pi Agent readiness. Pi Agent remains
+unavailable for execution; preparing the local companion checkout neither
+connects a provider nor authorizes a run. Existing OpenCode settings and Codex
+sessions are unchanged.{{/ai}}
+
 - **General** — hide AI features (which also hides finished AI activity in the activity
   dock and notification inbox, mutes AI desktop notifications, and pauses your automations
   until you show them again — your rules are kept), keep running in the **system tray** on

@@ -8,7 +8,7 @@ use crate::extensions::broker::{
 };
 use crate::git::runner::{run_git_broker_read,BrokerGitRead};
 use serde::Serialize;
-use std::{path::{Path,PathBuf},sync::Arc,time::{Duration,Instant}};
+use std::{path::{Path,PathBuf},sync::{Arc,atomic::{AtomicBool,Ordering}},time::{Duration,Instant}};
 use tauri::{Manager,WebviewWindow};
 use tauri_plugin_dialog::{DialogExt,MessageDialogButtons,MessageDialogKind};
 use uuid::Uuid;
@@ -118,7 +118,40 @@ impl LocalTarget{
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct Request{window:WindowGeneration,nonce:Uuid,expires:Instant}
-struct Active{window:WindowGeneration,generation:u64,session:Uuid,context:VerifiedContext,target:Arc<LocalTarget>,expires:Instant}
+// Prepared checkout observations are private and affine. Losing the current
+// native generation invalidates every outstanding async verification, even
+// while a retained checkout descriptor still exists. This latch is local
+// context retirement only, never a provider abort or terminal acknowledgement.
+struct Active{window:WindowGeneration,generation:u64,session:Uuid,context:VerifiedContext,target:Arc<LocalTarget>,expires:Instant,
+    retired:Arc<AtomicBool>}
+impl Drop for Active{
+    fn drop(&mut self){self.retired.store(true,Ordering::Release);}
+}
+struct PreparedObservation{
+    window:WindowGeneration,generation:u64,session:Uuid,context:VerifiedContext,target:Arc<LocalTarget>,
+    expires:Instant,retired:Arc<AtomicBool>,
+}
+impl PreparedObservation{
+    fn live(&self,now:Instant)->bool{!self.retired.load(Ordering::Acquire)&&now<self.expires}
+    fn matches(&self,active:&Active)->bool{
+        self.window==active.window&&self.generation==active.generation&&self.session==active.session&&
+            self.context==active.context&&self.expires==active.expires&&
+            Arc::ptr_eq(&self.target,&active.target)&&Arc::ptr_eq(&self.retired,&active.retired)
+    }
+    async fn verify(self)->CheckedObservation{
+        let proved=self.live(Instant::now())&&self.target.verify().await.is_ok()&&self.live(Instant::now());
+        if proved{CheckedObservation::Verified(self)}else{CheckedObservation::Invalid(self)}
+    }
+}
+// Only the fixed local verification above produces this one-shot result.
+// A renderer/adapter approval flag cannot substitute for the actual proof.
+enum CheckedObservation{Verified(PreparedObservation),Invalid(PreparedObservation)}
+#[cfg(test)]
+impl CheckedObservation{
+    fn observation(&self)->&PreparedObservation{
+        match self{Self::Verified(v)|Self::Invalid(v)=>v}
+    }
+}
 #[derive(Default)]
 pub(super) struct LiveState{pending:Option<Request>,active:Option<Active>}
 #[derive(Serialize)]
@@ -159,7 +192,8 @@ impl HostContexts{
         let context=VerifiedContext::verified(target.repository.to_string(),Some(target.worktree.to_string()),None,
             target.head.clone(),target.head.clone(),generation).map_err(|_|"native immutable context unavailable")?;
         s.live.pending=None;
-        s.live.active=Some(Active{window:r.window,generation,session:Uuid::new_v4(),context,target:Arc::new(target),expires:expiry});
+        s.live.active=Some(Active{window:r.window,generation,session:Uuid::new_v4(),context,target:Arc::new(target),expires:expiry,
+            retired:Arc::new(AtomicBool::new(false))});
         Ok(ContextStatus::prepared(expiry,now))
     }
     fn revoke_live(&self,window:WindowGeneration)->Result<()>{
@@ -167,22 +201,35 @@ impl HostContexts{
         if s.window!=Some(window){return Err("native window stale")}
         s.live=LiveState::default();Ok(())
     }
-    async fn live_status(&self,window:WindowGeneration)->Result<ContextStatus>{
-        let (target,generation,session,context,expiry)={
-            let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
-            if s.window!=Some(window){return Err("native window stale")}
-            let Some(a)=s.live.active.as_ref()else{return Ok(ContextStatus::none())};
-            if a.expires<=Instant::now(){s.live.active=None;return Ok(ContextStatus::none())}
-            if a.window!=window{return Err("native window stale")}
-            (Arc::clone(&a.target),a.generation,a.session,a.context.clone(),a.expires)
-        };
-        let proved=target.verify().await.is_ok();
+    // The native window owns this one-generation observation, not an IPC
+    // argument, a provider account or a path from renderer. The actual
+    // account/checkout/head are independently rechecked outside the lock.
+    fn observe_live(&self,window:WindowGeneration,now:Instant)->Result<Option<PreparedObservation>>{
         let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
         if s.window!=Some(window){return Err("native window stale")}
-        let Some(a)=s.live.active.as_ref().filter(|a|a.generation==generation&&a.session==session&&a.context==context&&Arc::ptr_eq(&a.target,&target))
-            else{return Ok(ContextStatus::none())};
-        if !proved||a.expires<=Instant::now(){s.live.active=None;return Ok(ContextStatus::none())}
-        Ok(ContextStatus::prepared(expiry,Instant::now()))
+        let Some(a)=s.live.active.as_ref()else{return Ok(None)};
+        if a.expires<=now{s.live.active=None;return Ok(None)}
+        if a.window!=window{return Err("native window stale")}
+        Ok(Some(PreparedObservation{window,generation:a.generation,session:a.session,context:a.context.clone(),
+            target:Arc::clone(&a.target),expires:a.expires,retired:Arc::clone(&a.retired)}))
+    }
+    // Reconcile the exact observation under the native owner lock. An old
+    // verification can neither publish the successor nor retire it after an
+    // error. No account/checkout/session IDs or permission leave this boundary.
+    fn finish_live_observation(&self,check:CheckedObservation,now:Instant)->Result<ContextStatus>{
+        let (observation,proved)=match check{CheckedObservation::Verified(v)=>(v,true),CheckedObservation::Invalid(v)=>(v,false)};
+        let mut s=self.state.lock().map_err(|_|"native context unavailable")?;
+        if s.window!=Some(observation.window){return Err("native window stale")}
+        let Some(a)=s.live.active.as_ref().filter(|a|observation.matches(a))else{return Ok(ContextStatus::none())};
+        if !proved||!observation.live(now)||a.expires.saturating_duration_since(now).as_secs()==0{
+            s.live.active=None;return Ok(ContextStatus::none())
+        }
+        Ok(ContextStatus::prepared(a.expires,now))
+    }
+    async fn live_status(&self,window:WindowGeneration)->Result<ContextStatus>{
+        let Some(observation)=self.observe_live(window,Instant::now())?else{return Ok(ContextStatus::none())};
+        let check=observation.verify().await;
+        self.finish_live_observation(check,Instant::now())
     }
 }
 struct Reservation{host:HostContexts,request:Request}
@@ -312,6 +359,47 @@ mod tests{
         assert!(host.live_status(w).await.is_err());
         assert!(!host.live_status(w2).await.unwrap().prepared);
     }
+    #[tokio::test]
+    async fn live_target_observation_retired_before_replacement_never_updates_successor(){
+        let (_tmp,repo,linked,_)=fixture().await;
+        let host=HostContexts::default();let w=host.open_window().unwrap();
+        let r=host.start_live(w,Instant::now()).unwrap();
+        host.approve_live(r,LocalTarget::capture(&repo).await.unwrap(),Instant::now()).unwrap();
+        let old_ok=host.observe_live(w,Instant::now()).unwrap().unwrap();
+        let old_failed=host.observe_live(w,Instant::now()).unwrap().unwrap();
+        let old_ok=old_ok.verify().await;
+        assert!(matches!(&old_ok,CheckedObservation::Verified(_)));
+        host.revoke_live(w).unwrap();
+        assert!(!old_ok.observation().live(Instant::now()));
+        let old_failed=old_failed.verify().await;
+        assert!(matches!(&old_failed,CheckedObservation::Invalid(_)));
+        let next=host.start_live(w,Instant::now()).unwrap();
+        host.approve_live(next,LocalTarget::capture(&linked).await.unwrap(),Instant::now()).unwrap();
+        assert!(!host.finish_live_observation(old_ok,Instant::now()).unwrap().prepared);
+        assert!(!host.finish_live_observation(old_failed,Instant::now()).unwrap().prepared);
+        let status=host.live_status(w).await.unwrap();
+        assert!(status.prepared&&!status.provider_account_verified&&!status.connection_authorized&&!status.production_authority);
+        let final_observation=host.observe_live(w,Instant::now()).unwrap().unwrap().verify().await;
+        assert!(matches!(&final_observation,CheckedObservation::Verified(_)));
+        host.retire_window(w).unwrap();
+        assert!(!final_observation.observation().live(Instant::now()));
+        assert!(host.finish_live_observation(final_observation,Instant::now()).is_err());
+    }
+    #[tokio::test]
+    async fn live_target_observation_expiry_invalidates_generation_without_provider_terminal(){
+        let (_tmp,repo,_,_)=fixture().await;
+        let host=HostContexts::default();let w=host.open_window().unwrap();
+        let now=Instant::now();let r=host.start_live(w,now).unwrap();
+        host.approve_live(r,LocalTarget::capture(&repo).await.unwrap(),now).unwrap();
+        let observation=host.observe_live(w,now).unwrap().unwrap().verify().await;
+        assert!(matches!(&observation,CheckedObservation::Verified(_)));
+        let other=host.observe_live(w,now).unwrap().unwrap().verify().await;
+        assert!(matches!(&other,CheckedObservation::Verified(_)));
+        assert!(!host.finish_live_observation(observation,now+TARGET_TTL).unwrap().prepared);
+        assert!(!other.observation().live(now));
+        assert!(!host.finish_live_observation(other,now).unwrap().prepared);
+    }
+
     #[tokio::test]
     async fn live_target_nonroot_path_and_same_path_replacement_denied(){
         let (_tmp,repo,linked,_)=fixture().await;

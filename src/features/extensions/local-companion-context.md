@@ -30,3 +30,11 @@ Promotion would require independently verified provider/account identity,
 trusted signed package/profile binding, exact native executable selection,
 fresh native approval and actual authenticated local peer admission. Until
 then the existing production consent constructors remain uninhabited.
+
+Each real native status verification now owns the exact prepared generation's
+private retirement latch and retained checkout reference. Checkout/account/HEAD
+proof runs outside the host lock, then publication rechecks the same window,
+session, generation, context and object identities under the lock. Revocation,
+expiry and window teardown immediately retire outstanding observations. A stale
+result cannot report or revoke a successor. The latch does not cancel a
+provider, contact Pi, or certify the terminal state of a run.

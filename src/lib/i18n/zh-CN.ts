@@ -134,6 +134,10 @@ export const zhCN = {
   "Uninstall descriptor": "卸载描述符",
   "Host-managed Harness integrations": "宿主管理的 Harness 集成",
   "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
+  "Pi Agent (adapter preview)": "Pi Agent（Adapter 预览）",
+  "Pi Agent activation unavailable": "Pi Agent 激活暂不可用",
+  "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.":
+    "Pi Agent 尚无内置执行入口。准备本地上下文不会连接 Provider 或授权执行。",
   "Local companion context": "本地 Companion 上下文",
   "Choose a checkout in the native folder picker and confirm the exact local account and revision. This prepares local context only.":
     "通过原生文件夹选择器选择 Checkout，并确认具体本地账号和版本。此操作仅准备本地上下文。",

@@ -90,6 +90,18 @@ In **Settings → Agent integrations**, choose **Connect** for Codex or Claude C
 
 Under **Tracked repositories**, turn on **Automatically track added repositories** to see edits in your GitEverything repositories and their linked worktrees, including repositories added later. Removing a repository excludes it unless another checkout from that same Git worktree group is still listed. The switch is off by default; turning it off restores your previous manual selections. An edit event never adds a repository.
 
+## Extension platform preview
+
+The separate refactor Preview's **Settings → Extensions → Host-managed
+Harness integrations** lists the fixed OpenCode and Pi Agent readiness entries.
+Pi Agent shows **Pi Agent activation unavailable**; it has no executable
+integration or default-harness action yet. **Open AI settings** remains the
+existing OpenCode configuration entry. Preparing **Local companion context**
+uses the native checkout picker only, and expires after ten minutes or window
+closure. It does not verify a provider account, establish a connection, launch
+a process, or cancel a run. This section applies to the isolated Preview, not
+to the stable version.
+
 ## Browser Integration
 
 On macOS and Windows, choose **Settings → Browser Integration → Install** for

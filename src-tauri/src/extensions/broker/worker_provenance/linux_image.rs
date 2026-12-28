@@ -164,6 +164,35 @@ pub(super) fn stage(mut source:AuthenticatedDeploymentCandidate)->Result<SealedC
     Ok(prepared)
 }
 
+
+/// Held authenticated static-image candidate plus a private fresh transport.
+/// No descriptor export/launch/permit. The future atomic native launcher
+/// must consume this exact owner and independently verify containment and
+/// consent, rechecking the source immediately before process creation.
+pub(super) struct PreparedTransport {
+    sealed: SealedCandidate,
+    _pair: supervisor::transport::PrivatePair,
+}
+impl PreparedTransport {
+    pub(super) fn recheck(&mut self)->Result<()> {
+        self.sealed.inspect_static_shape()
+    }
+}
+pub(super) fn prepare_private_transport(mut sealed:SealedCandidate)->Result<PreparedTransport> {
+    // Refuse the currently deployed dynamic ELF, stale source, or unsupported
+    // kernel BEFORE allocating a child transport. The pair is never a grant.
+    sealed.inspect_static_shape()?;
+    let pair=supervisor::transport::PrivatePair::create()
+        .map_err(|_|ProvenanceError::PrivateTransportUnavailable)?;
+    let mut pending=PreparedTransport{sealed,_pair:pair};
+    pending.recheck()?;
+    Ok(pending)
+}
+#[cfg(test)]
+pub(super) fn test_static_fixture(arch:Arch)->Vec<u8>{
+    static_elf::tests::fixture(arch)
+}
+
 fn denied(rc:libc::c_int)->Result<()>{
     if rc==-1&&std::io::Error::last_os_error().raw_os_error()==Some(libc::EPERM){Ok(())}
     else{Err(unavailable())}

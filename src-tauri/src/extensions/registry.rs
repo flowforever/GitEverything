@@ -78,7 +78,7 @@ impl DeclarativeSnapshotIdentity{
 pub struct RegistryState {
     developer_mode: bool,
     plugins: Vec<ExtensionSummary>,
-    curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 1],
+    curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 2],
     harness_descriptors: Vec<ExtensionSummary>,
     harness_descriptor_registry_available: bool,
 }
@@ -165,7 +165,7 @@ impl Registry {
             .collect::<Result<Vec<_>>>()?;
         plugins.sort_by(|a,b|a.id.cmp(&b.id));
         let (plugins,harness_descriptors)=if namespace==Namespace::Declarative{(plugins,vec![])}else{(vec![],plugins)};
-        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: [super::curated_harness::opencode_status()],
+        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: super::curated_harness::statuses(),
             harness_descriptors,harness_descriptor_registry_available:true})
     }
     fn contains_id(&self,id:&str)->Result<bool>{
@@ -1254,15 +1254,23 @@ mod tests {
         assert_eq!(curated[0]["id"],"giteverything.opencode");
         assert_eq!(curated[0]["grant"],"unavailable");
         assert_eq!(curated[0]["executionAuthorized"],false);
+        assert_eq!(curated.as_array().unwrap().len(),2);
+        assert_eq!(curated[1]["id"],"giteverything.pi");
+        assert_eq!(curated[1]["provider"],"pi");
+        assert_eq!(curated[1]["existingIntegration"],"not-integrated");
+        assert_eq!(curated[1]["grant"],"unavailable");
+        assert_eq!(curated[1]["executionAuthorized"],false);
         assert!(before["plugins"].as_array().unwrap().is_empty());
         store.set_dev_mode(true).unwrap();
         let mut fake=manifest();
-        fake["id"]=json!("giteverything.opencode");
         fake["publisher"]=json!("giteverything");
-        fs::write(source.join("manifest.json"),fake.to_string()).unwrap();
-        assert!(store.preview(&source).is_err());
-        assert!(store.install(&source,None).is_err());
-        assert!(store.set_enabled("giteverything.opencode",true).is_err());
+        for id in ["giteverything.opencode","giteverything.pi"] {
+            fake["id"]=json!(id);
+            fs::write(source.join("manifest.json"),fake.to_string()).unwrap();
+            assert!(store.preview(&source).is_err());
+            assert!(store.install(&source,None).is_err());
+            assert!(store.set_enabled(id,true).is_err());
+        }
         fs::write(source.join("manifest.json"),manifest().to_string()).unwrap();
         let preview=store.preview(&source).unwrap();
         store.install(&source,Some(&preview.digest)).unwrap();

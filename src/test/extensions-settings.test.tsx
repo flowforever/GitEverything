@@ -109,6 +109,12 @@ const curatedHost = {
   grant: "unavailable",
   executionAuthorized: false,
 };
+const curatedPiHost = {
+  ...curatedHost,
+  id: "giteverything.pi",
+  provider: "pi",
+  existingIntegration: "not-integrated",
+};
 describe("Curated native Harness catalog in actual Extensions Settings", () => {
   const region = () =>
     screen.getByRole("region", { name: "Host-managed Harness integrations" });
@@ -140,8 +146,53 @@ describe("Curated native Harness catalog in actual Extensions Settings", () => {
     expect(invoke).toHaveBeenCalledExactlyOnceWith("extension_list");
   });
 
+  it("shows the exact Pi host catalog row without an execution or saved-default action", async () => {
+    invoke.mockResolvedValueOnce({
+      developerMode: true,
+      plugins: [{ ...fixture, enabled: true }],
+      curatedHarnesses: [curatedHost, curatedPiHost],
+    });
+    const openAi = vi.fn();
+    const user = setup(openAi);
+    await screen.findByRole("heading", { name: "Pi Agent (adapter preview)" });
+    expect(
+      within(region()).getByText("Pi Agent activation unavailable"),
+    ).toBeVisible();
+    expect(
+      within(region()).getByText(
+        "Pi Agent has no built-in execution route. Preparing a local context does not connect a provider or authorize a run.",
+      ),
+    ).toBeVisible();
+    expect(within(region()).getAllByText("Host catalog")).toHaveLength(2);
+    expect(within(region()).queryByRole("switch")).not.toBeInTheDocument();
+    expect(within(region()).getAllByRole("button")).toHaveLength(1);
+    await user.click(
+      within(region()).getByRole("button", { name: "Open AI settings" }),
+    );
+    expect(openAi).toHaveBeenCalledExactlyOnceWith();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("extension_list");
+  });
+
   it.each([
     ["no host status", undefined],
+    ["duplicate Pi", [curatedHost, curatedPiHost, curatedPiHost]],
+    [
+      "foreign Pi provider",
+      [curatedHost, { ...curatedPiHost, provider: "opencode" }],
+    ],
+    [
+      "legacy route claim for Pi",
+      [curatedHost, { ...curatedPiHost, existingIntegration: "unchanged" }],
+    ],
+    [
+      "fake Pi execution grant",
+      [
+        curatedHost,
+        { ...curatedPiHost, grant: "approved", executionAuthorized: true },
+      ],
+    ],
+    ["reversed catalog", [curatedPiHost, curatedHost]],
+
     ["duplicate host", [curatedHost, curatedHost]],
     ["foreign identity", [{ ...curatedHost, id: "example.opencode" }]],
     ["unknown runtime", [{ ...curatedHost, readiness: "verified" }]],

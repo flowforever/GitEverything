@@ -29,6 +29,7 @@ pub(crate) enum ProvenanceError {
     InvalidHeader,
     SealedImageUnavailable,
     StaticImageProfileUnavailable,
+    PrivateTransportUnavailable,
 }
 type Result<T> = std::result::Result<T, ProvenanceError>;
 
@@ -529,6 +530,38 @@ mod tests {
         assert_eq!(sealed.inspect_static_shape(),Err(ProvenanceError::StaticImageProfileUnavailable));
         assert_eq!(sealed.recheck(),Err(ProvenanceError::FileIdentityMismatch));
         sealed.test_drop_closes();
+    }
+    #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+    #[test]
+    fn sealed_linux_private_transport_requires_static_profile_and_rechecks_source(){
+        let (_temp,root,mut pins,mut receipt,manifest,signer,_bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let candidate=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        assert_eq!(linux_image::prepare_private_transport(linux_image::stage(candidate).unwrap()).err(),
+            Some(ProvenanceError::StaticImageProfileUnavailable));
+
+        // Real signature and whole-byte verification of a structural test
+        // image, never runnable machine code and no production signer.
+        let bytes=linux_image::test_static_fixture(pins.worker.target.arch);
+        let path=root.join("workers").join(pins.worker.target.filename());
+        write_worker(&path,&bytes);
+        let mut new_manifest:Manifest=serde_json::from_slice(&manifest).unwrap();
+        new_manifest.bytes=bytes.len() as u64;
+        new_manifest.binary_sha256=hex(&sha(&bytes));
+        let raw_manifest=seal(&mut pins.worker,&new_manifest);
+        receipt.worker_manifest_sha256=hex(&pins.worker.worker_manifest);
+        receipt.worker_binary_sha256=new_manifest.binary_sha256;
+        receipt.worker_bytes=new_manifest.bytes;
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let candidate=verify_authenticated_deployment(&root,&pins,&raw,&sig,&raw_manifest).unwrap();
+        let mut pending=linux_image::prepare_private_transport(linux_image::stage(candidate).unwrap())
+            .expect("mandatory sealed static shape and private socketpair");
+        pending.recheck().unwrap();
+        assert_eq!(require_installed_worker_provenance(),Err(ProvenanceError::SigningMetadataUnavailable));
+        let mut modified=bytes.clone();modified[511]^=1;write_worker(&path,&modified);
+        assert!(pending.recheck().is_err());
+        write_worker(&path,&bytes);
+        assert_eq!(pending.recheck(),Err(ProvenanceError::FileIdentityMismatch));
     }
     #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
     #[test]

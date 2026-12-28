@@ -78,12 +78,16 @@ performed for that artifact.
 ## Owned direct-child lifecycle
 
 A separate private Linux supervisor accepts only an affine atomic child
-receipt. No post-hoc PID API or launch is provided. Future trusted process
-creation must use CLONE_PIDFD or an independently reviewed equivalent that
-obtains the pidfd atomically, holds exact child-reaping ownership, and transfers
-it to a durable supervisor registry before dispatch. The fixed libtest helper
-alone may open a pidfd for its own freshly-created unreaped test child, with no
-competing waiter.
+receipt. No post-hoc PID API or executable launch is provided. A private
+CLONE_PIDFD creator obtains the exact descriptor atomically, using fixed
+clone3 fields and no namespace/elevation, generic caller flags, shared
+descriptor table, or numeric fallback. Its production authority remains
+uninhabited; only a fixed syscall-only synthetic child can exercise it. The
+earlier direct-child helper alone may still open a pidfd for its own freshly
+created unreaped test child, with no competing waiter. A future trusted
+launcher must transfer exact ownership to a durable supervisor registry
+before dispatch, and may not allocate/lock or run application code after
+clone in the child before exec/_exit.
 
 Cancellation requests SIGKILL only through pidfd_send_signal. Accepted signal
 or fd readiness is not death. The supervisor first observes WNOWAIT and reaps
@@ -111,3 +115,56 @@ tree limit are actually supplied. Windows/macOS remain unsupported by this
 Linux-only implementation; the separate platform requirements above still
 apply. Neither the static layout gate nor this lifecycle constitutes OS
 confinement or an installed worker launch.
+
+## Prepared private transport and bounded exact child exchange
+
+The sealed-source path now checks the static shape before opening a fresh
+anonymous AF_UNIX socketpair with atomic SOCK_CLOEXEC. It rechecks the exact
+held signed candidate after allocation and retains both the sealed image and
+the pair in one private preparation owner. No pathname, raw handle, launch
+or dispatch authority is exported; the actual dynamic worker still fails the
+static gate. A future authorized atomic launcher must retain this exact
+prepared owner, recheck immediately before process creation, and install only
+the child half in the reviewed stdin/stdout allowlist while closing its
+parent copy and every ambient child descriptor. CLOEXEC only closes on
+exec, not on fork: a concurrent fork can transiently inherit another
+socket descriptor before its own close_range. Before dispatching actual
+plugin/context bytes, a production design must establish process-wide
+fork discipline or a dedicated trusted launcher with no competing
+inheritor, and independently prove descriptor isolation. A pair's creation,
+CLOEXEC flag or direct child close_range alone never proves exclusivity.
+
+The native exchange uses the existing exact pidfd supervisor, nonblocking
+per-call MSG_DONTWAIT and MSG_NOSIGNAL, 16 KiB maximum syscall chunks, and
+SHUT_WR (worker stdin EOF) once the entire bounded request was sent. A raw
+response can be taken exactly once only after all input, peer EOF (including
+a one-byte oversize probe at the response bound), actual natural zero exit
+and exact direct-child reap. Nonblocking one-byte peeks before each send
+and before host SHUT_WR reject response data or EOF already observable at
+those boundaries; the receive path rejects bytes/EOF observed while the
+request half remains open. A tiny prewritten-response fixture proves this
+negative even when the whole request fits one send. An AF_UNIX stream does
+not attest the instant a concurrent peer wrote a byte; a write between peek
+and shutdown may only be observed afterward. This is an observed-before-
+half-close check, not a race-free proof of response chronology or identity.
+Core must still validate the exact request/event digest and response identity
+through the private authenticated wire handshake. Oversize, observed premature
+data/EOF, nonzero exit, cancel, deadline and kernel errors discard buffered
+bytes and close the host socket. An unresolved wait retains its owned
+supervisor; socket EOF or a reaped direct child alone is not proof of
+process-tree cleanup. No production issuer, executable launch,
+OS-confinement proof or publication grant.
+
+The new fixed synthetic tests exercise actual atomic CLONE_PIDFD creation,
+child close_range (only exact peer fd0 remains), socketpair IO and exact
+reaping (not an installed worker). The child performs fixed raw syscalls
+until _exit, never launches code or accesses a filesystem. They check full
+bounded input/output, prewritten response observed before first send (both
+large and tiny request), oversize response, nonzero exit, timeout, cancel,
+EOF without reap, reap without EOF and shutdown-peer SIGPIPE denial. The
+synthetic signed structural ELF test ensures preparation
+is refused before socket allocation for a header-only image and permanently
+retires a held candidate after source mutation. It never executes the fixture.
+Actual installed worker launch, production signer, trusted dependency closure,
+process tree confinement, durable reaper ownership, reviewed typed invocation
+wire identity/registry checks and publication still remain required.

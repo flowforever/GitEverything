@@ -9,6 +9,7 @@ use super::broker::{
 };
 
 const OPENCODE_ID: &str = "giteverything.opencode";
+const PI_ID: &str = "giteverything.pi";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,10 +37,12 @@ enum Denial {
 enum DispatchPermit {}
 
 fn authorize_dispatch(id: &str) -> Result<DispatchPermit, Denial> {
-    if id != OPENCODE_ID {
-        return Err(Denial::UnknownContribution);
-    }
-    match external_adapter_readiness(Provider::OpenCode) {
+    let provider = match id {
+        OPENCODE_ID => Provider::OpenCode,
+        PI_ID => Provider::Pi,
+        _ => return Err(Denial::UnknownContribution),
+    };
+    match external_adapter_readiness(provider) {
         ExternalReadiness::NativeSelectionUnavailable => Err(Denial::NativeSelectionUnavailable),
         ExternalReadiness::ExistingBuiltinUnaffected | ExternalReadiness::VersionProfileUnverified => {
             // Even if selection becomes available, an ordinary built-in
@@ -49,8 +52,8 @@ fn authorize_dispatch(id: &str) -> Result<DispatchPermit, Denial> {
     }
 }
 
-pub(super) fn opencode_status() -> CuratedHarnessStatus {
-    let denial = match authorize_dispatch(OPENCODE_ID) {
+fn status(id: &'static str, provider: &'static str, existing_integration: &'static str) -> CuratedHarnessStatus {
+    let denial = match authorize_dispatch(id) {
         Ok(impossible) => match impossible {},
         Err(denial) => denial,
     };
@@ -59,14 +62,23 @@ pub(super) fn opencode_status() -> CuratedHarnessStatus {
         Denial::SignedProfileUnverified | Denial::UnknownContribution => "signed-profile-unverified",
     };
     CuratedHarnessStatus {
-        id: OPENCODE_ID,
-        provider: "opencode",
+        id,
+        provider,
         source: "host-catalog",
-        existing_integration: "unchanged",
+        existing_integration,
         readiness,
         grant: "unavailable",
         execution_authorized: false,
     }
+}
+
+/// Fixed ordering and identity; Pi has no legacy built-in execution route.
+/// Neither row represents an installable extension or a dispatch permit.
+pub(super) fn statuses() -> [CuratedHarnessStatus; 2] {
+    [
+        status(OPENCODE_ID, "opencode", "unchanged"),
+        status(PI_ID, "pi", "not-integrated"),
+    ]
 }
 
 #[cfg(test)]
@@ -78,11 +90,23 @@ mod tests {
             assert!(matches!(authorize_dispatch(id),Err(Denial::UnknownContribution)));
         }
         assert!(matches!(authorize_dispatch(OPENCODE_ID),Err(Denial::NativeSelectionUnavailable)));
-        let status=serde_json::to_value(opencode_status()).unwrap();
+        assert!(matches!(authorize_dispatch(PI_ID),Err(Denial::NativeSelectionUnavailable)));
+        let status=serde_json::to_value(statuses()).unwrap();
+        let pi=&status[1];
+        let status=&status[0];
         assert_eq!(status["source"],"host-catalog");
         assert_eq!(status["existingIntegration"],"unchanged");
         assert_eq!(status["readiness"],"native-selection-unavailable");
         assert_eq!(status["grant"],"unavailable");
         assert_eq!(status["executionAuthorized"],false);
+        assert_eq!(pi["id"],PI_ID);
+        assert_eq!(pi["provider"],"pi");
+        assert_eq!(pi["existingIntegration"],"not-integrated");
+        assert_eq!(pi["readiness"],"native-selection-unavailable");
+        assert_eq!(pi["grant"],"unavailable");
+        assert_eq!(pi["executionAuthorized"],false);
+        for id in ["pi","example.pi","giteverything.pi ","GITEVERYTHING.PI"] {
+            assert!(matches!(authorize_dispatch(id),Err(Denial::UnknownContribution)));
+        }
     }
 }

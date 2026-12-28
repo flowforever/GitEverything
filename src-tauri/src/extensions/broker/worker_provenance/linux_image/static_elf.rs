@@ -84,14 +84,14 @@ pub(super) fn inspect(image:&mut (impl Read+Seek),bytes:u64,arch:Arch,page:u64)-
 }
 
 #[cfg(test)]
-mod tests{
+pub(super) mod tests{
     use super::*;
     use std::io::Cursor;
     fn put16(b:&mut[u8],i:usize,v:u16){b[i..i+2].copy_from_slice(&v.to_le_bytes());}
     fn put32(b:&mut[u8],i:usize,v:u32){b[i..i+4].copy_from_slice(&v.to_le_bytes());}
     fn put64(b:&mut[u8],i:usize,v:u64){b[i..i+8].copy_from_slice(&v.to_le_bytes());}
     // Structural fixtures never executed; no real runnable program bytes.
-    fn fixture(arch:Arch)->Vec<u8>{
+    pub(in crate::extensions::broker::worker_provenance::linux_image) fn fixture(arch:Arch)->Vec<u8>{
         let mut b=vec![0u8;512];b[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         put16(&mut b,16,2);put16(&mut b,18,match arch{Arch::X86_64=>62,Arch::Aarch64=>183});put32(&mut b,20,1);
         put64(&mut b,24,0x400100);put64(&mut b,32,64);put16(&mut b,52,64);put16(&mut b,54,56);put16(&mut b,56,2);
