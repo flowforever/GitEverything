@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   contract:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -67,7 +67,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   renderer:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -115,7 +115,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -153,7 +153,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -190,7 +190,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   native-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -229,7 +229,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-linux:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -275,7 +275,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-windows:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -319,7 +319,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   packaged-macos:
-    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     # Match verified release runner after the hosted ARM64 pre-start cancellations.
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -354,7 +354,7 @@ jobs:
           retention-days: 14
   baseline-readiness:
     needs: [renderer, contract, native-linux, native-windows, native-macos, packaged-linux, packaged-windows, packaged-macos]
-    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'
+    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile' && github.ref != 'refs/heads/test/plugin-worker-static-closure' && github.head_ref != 'test/plugin-worker-static-closure'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -4299,3 +4299,34 @@ jobs:
           test "$SIGNED_ENROLLMENT_NATIVE" = success
           echo 'Signed inactive enrollment and closed Pi metadata observation only; exact 18 frontend tests, App/Test TypeScript and one exact locked native library test per platform. No production trust issuer configured or operation authority granted.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
+
+  linux-static-worker:
+    if: github.repository == 'flowforever/GitEverything' && github.ref == 'refs/heads/test/plugin-worker-static-closure' && github.event_name == 'workflow_dispatch' && inputs.profile == 'refactor-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      GE_STATIC_WORKER_PROFILE: unsigned-static-worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Exact recipe guard and offline negative tests
+        run: |
+          python -B plugin-host/ci/standalone_static_worker_scope.py --hosted
+          python -B plugin-host/ci/standalone_static_worker.test.py
+      - name: Install Ubuntu archive musl tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y musl-tools
+      - name: Reproduce strict static worker twice without launching
+        run: python -B plugin-host/ci/standalone_static_worker.py --run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-static-worker-${{ github.run_id }}-attempt-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ge-static-worker-evidence
+          if-no-files-found: error
+          retention-days: 14

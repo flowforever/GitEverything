@@ -16,6 +16,7 @@ import tarfile
 import tempfile
 import tomllib
 import urllib.request
+from standalone_static_worker_scope import guard_activation, validate_hosted_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "91a91212eda85298bbeefa65e2b8047c587264b1"
@@ -42,7 +43,7 @@ FILES = {
     "plugin-host/ci/standalone-static-worker.yml",
     "plugin-host/ci/standalone-static-worker.md",
 }
-ACTIVE_WORKFLOW = ".github/workflows/plugin-worker-static-closure.yml"
+ACTIVE_WORKFLOW = ".github/workflows/e2e-regression.yml"
 FLAGS = ["-Ctarget-feature=+crt-static", "-Crelocation-model=static",
          "-Clink-arg=-static", "-Clink-arg=-no-pie",
          "-Clink-arg=-Wl,-z,separate-code,-z,noexecstack,-z,relro,-z,now",
@@ -84,14 +85,10 @@ def git(*args):
 def source_identity():
     require(git("rev-parse", SOURCE+"^{tree}")==TREE, "wrong frozen source tree")
     head=git("rev-parse","HEAD")
-    # A separately reviewed direct-child recipe is the only permissible delta;
-    # if authorized later, active workflow must be byte-identical to proposal.
-    if head != SOURCE:
-        require(git("show","-s","--format=%P",head)==SOURCE, "wrong reviewed direct parent")
-        paths=set(git("diff","--name-only","--no-renames",SOURCE,head).splitlines())
-        require(paths in (FILES, FILES|{ACTIVE_WORKFLOW}), "unexpected source delta")
-        if ACTIVE_WORKFLOW in paths:
-            require((ROOT/ACTIVE_WORKFLOW).read_bytes()==(ROOT/"plugin-host/ci/standalone-static-worker.yml").read_bytes(), "changed active workflow recipe")
+    # This independent activation guard is fail closed and binds both the
+    # exact prior inert recipe and the reviewed source/lock ancestry.
+    activation=guard_activation()
+    require(activation["sourceSha"]==head, "wrong activation source")
     require(not git("status","--porcelain","--untracked-files=all"), "dirty or untracked source")
     require(digest(ROOT/"plugin-host/Cargo.lock")==LOCK and (ROOT/"plugin-host/Cargo.lock").stat().st_size==34071, "wrong exact lock")
     require(digest(ROOT/"plugin-host/Cargo.toml")==MANIFEST, "wrong exact manifest")
@@ -107,7 +104,7 @@ def source_identity():
     require(any(p["name"]=="wasmtime" and p["version"]=="52.0.1" for p in packages) and not any(p["name"].startswith("wasmtime-wasi") for p in packages), "wrong Wasmtime/WASI graph")
     return {"source":SOURCE,"tree":TREE,"recipeHead":head,"recipeTree":git("rev-parse","HEAD^{tree}"),
             "lockSha256":LOCK,"lockBytes":34071,"manifestSha256":MANIFEST,"coreParserSha256":PARSER_SHA,
-            "packageCount":138,"registryChecksums":137}
+            "packageCount":138,"registryChecksums":137,"activation":activation}
 
 def reject_overrides(env):
     # Runner defaults (CARGO_HOME/RUSTUP_HOME) are explicitly replaced. No
@@ -121,13 +118,15 @@ def known_host_context(env):
     require(env.get("GITHUB_REPOSITORY")=="flowforever/GitEverything" and env.get("GITHUB_ACTIONS")=="true" and
             env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("RUNNER_OS")=="Linux" and env.get("RUNNER_ARCH")=="X64" and
             env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")==BRANCH and
+            env.get("GE_STATIC_WORKER_PROFILE")=="unsigned-static-worker" and
             env.get("GITHUB_WORKFLOW_REF")=="flowforever/GitEverything/"+ACTIVE_WORKFLOW+"@"+BRANCH and
             env.get("GITHUB_WORKFLOW_SHA")==env.get("GITHUB_SHA")==git("rev-parse","HEAD"), "not exact hosted standalone manual route")
     require(env.get("GITHUB_RUN_ID","").isdigit() and env.get("GITHUB_RUN_ATTEMPT","").isdigit(), "missing run identity")
     event=json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
-    require(event["repository"]["id"]==1460836179 and event["repository"]["full_name"]=="flowforever/GitEverything" and event["ref"] in (BRANCH,BRANCH.removeprefix("refs/heads/")) and not event.get("inputs"), "wrong dispatch repository/ref/inputs")
+    validate_hosted_environment(env,git("rev-parse","HEAD"),event)
+    require(event["repository"]["id"]==1460836179 and event["repository"]["full_name"]=="flowforever/GitEverything" and event["ref"] in (BRANCH,BRANCH.removeprefix("refs/heads/")) and event.get("inputs")=={"profile":"refactor-baseline"}, "wrong dispatch repository/ref/inputs")
     require(os.uname().machine=="x86_64" and os.sysconf("SC_PAGE_SIZE")==4096, "unsupported actual Linux host page/architecture")
-    require((ROOT/ACTIVE_WORKFLOW).is_file() and (ROOT/ACTIVE_WORKFLOW).read_bytes()==(ROOT/"plugin-host/ci/standalone-static-worker.yml").read_bytes(),"active workflow is missing or differs from reviewed proposal")
+    require((ROOT/ACTIVE_WORKFLOW).is_file() and guard_activation()["sourceSha"]==git("rev-parse","HEAD"),"active workflow is missing or differs from exact registered route")
     require('VERSION_ID="24.04"' in Path("/etc/os-release").read_text().splitlines(),"wrong Ubuntu release")
     reject_overrides(env)
 

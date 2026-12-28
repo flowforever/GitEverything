@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Exact private activation guard for unsigned static Worker recipe only."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+FROZEN = "91a91212eda85298bbeefa65e2b8047c587264b1"
+FROZEN_TREE = "a75d74bd3d71157ea4ce982f3e12ddc671759b51"
+REVIEWED = "351beae91a1f3374ade10f3986c229d64a3930f7"
+REVIEWED_TREE = "8d5d4be093a5f068c85d80978085c324bece8118"
+BRANCH = "refs/heads/test/plugin-worker-static-closure"
+PROFILE = "unsigned-static-worker"
+WORKFLOW = ".github/workflows/e2e-regression.yml"
+DISPATCH_PROFILE = "refactor-baseline"
+PROPOSAL = "plugin-host/ci/standalone-static-worker.yml"
+GUARD = "plugin-host/ci/standalone_static_worker_scope.py"
+OLD = {
+    "plugin-host/ci/standalone-static-elf-shim.rs": "100644 blob 15f7ba75360edbeddca9f8e0c47759bf2b3787b7",
+    "plugin-host/ci/standalone-static-worker.md": "100644 blob 61513d561a699fd69fcbdeb8431a0b11eed92756",
+    "plugin-host/ci/standalone-static-worker.yml": "100644 blob d842e738febb550ce27c9db82df060f90cf19ac1",
+    "plugin-host/ci/standalone_static_worker.py": "100644 blob 19ce7bd3172d89f2701a5affe93017090839674c",
+    "plugin-host/ci/standalone_static_worker.test.py": "100644 blob 8bbeb9666dd42200e455fd21c1710a0d7a866e2b",
+}
+# New exact payload pins generated only once from this reviewed activation.
+NEW = {
+    "plugin-host/ci/standalone-static-elf-shim.rs": "100644 blob 15f7ba75360edbeddca9f8e0c47759bf2b3787b7",
+    "plugin-host/ci/standalone-static-worker.md": "100644 blob 61513d561a699fd69fcbdeb8431a0b11eed92756",
+    "plugin-host/ci/standalone-static-worker.yml": "100644 blob d842e738febb550ce27c9db82df060f90cf19ac1",
+    "plugin-host/ci/standalone_static_worker.py": "100644 blob 286bfeaea105e477b26514d7747a84fbee11dc03",
+    "plugin-host/ci/standalone_static_worker.test.py": "100644 blob d8c96b3497f9c15bedfbb556c06938e03d37e7f5",
+    ".github/workflows/e2e-regression.yml": "100644 blob f8759ba8387194dc334c2128c5450f691fbb13d5"
+}
+CHANGED = {WORKFLOW, GUARD,
+           "plugin-host/ci/standalone_static_worker.py", "plugin-host/ci/standalone_static_worker.test.py"}
+GIT_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+def git(*args):
+    return subprocess.check_output(["/usr/bin/git", *args], cwd=ROOT, env=GIT_ENV, timeout=60, stderr=subprocess.STDOUT).decode().strip()
+
+def entries(ref, paths):
+    return {p: git("ls-tree", ref, "--", p).split("\t")[0] for p in paths}
+
+def changed(a,b):
+    return set(git("diff", "--no-renames", "--name-only", a,b).splitlines())
+
+def expected_workflow(old,proposal):
+    """Precisely keep all jobs except branch exclusion on nine ordinary lanes."""
+    original="    if: github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
+    old_baseline="    if: always() && github.event_name != 'pull_request' && github.ref != 'refs/heads/test/plugin-platform-v1.1-compile'"
+    exclusion=" && github.ref != '"+BRANCH+"' && github.head_ref != '"+BRANCH.removeprefix("refs/heads/")+"'"
+    require(old.count(original+"\n")==8 and old.count(old_baseline+"\n")==1,"unexpected existing workflow route roster")
+    require("  linux-static-worker:" not in old,"unexpected prior worker job")
+    expected=old.replace(original+"\n",original+exclusion+"\n").replace(old_baseline+"\n",old_baseline+exclusion+"\n")
+    job=proposal.split("\njobs:\n",1)[1].rstrip()
+    require(job.startswith("  linux-static-worker:\n") and job.count("    runs-on:")==1,"unexpected reviewed proposal lanes")
+    old_if=" && github.event_name == 'workflow_dispatch'"
+    require(job.count(old_if)==1,"unexpected proposal branch condition")
+    job=job.replace(old_if,old_if+" && inputs.profile == '"+DISPATCH_PROFILE+"'")
+    job=job.replace("    timeout-minutes: 180\n","    timeout-minutes: 180\n    env:\n      GE_STATIC_WORKER_PROFILE: unsigned-static-worker\n")
+    job=job.replace("          fetch-depth: 2\n","          fetch-depth: 3\n")
+    job=job.replace("        run: python -B plugin-host/ci/standalone_static_worker.test.py","        run: |\n          python -B plugin-host/ci/standalone_static_worker_scope.py --hosted\n          python -B plugin-host/ci/standalone_static_worker.test.py")
+    return expected.rstrip()+"\n\n"+job+"\n"
+
+def validate(o):
+    require(re.fullmatch("[a-f0-9]{40}",o["head"]) and re.fullmatch("[a-f0-9]{40}",o["tree"]), "malformed source identity")
+    require(re.fullmatch("[a-f0-9]{40}",o["parent"]) and o["parent"] not in (FROZEN,o["head"]) and o["parentTree"]==REVIEWED_TREE, "wrong reviewed recipe parent/tree")
+    require(o["reviewedParent"]==FROZEN and o["frozenTree"]==FROZEN_TREE, "wrong frozen source")
+    require(o["reviewedPaths"]==set(OLD) and o["reviewedEntries"]==OLD, "wrong independent reviewed recipe")
+    require(o["delta"]==CHANGED and o["totalDelta"]==set(OLD)|CHANGED, "foreign activation path")
+    require(o["currentEntries"]==NEW and re.fullmatch("100644 blob [a-f0-9]{40}",o["guard"]), "wrong activation pins")
+    require(not o["dirty"] and o["workflowExact"], "dirty source or mismatched workflow")
+    return {"sourceSha":o["head"],"sourceTree":o["tree"],"reviewedRecipeSha":o["parent"],"independentlyReviewedRecipeSha":REVIEWED,"reviewedRecipeTree":REVIEWED_TREE,
+            "frozenSourceSha":FROZEN,"frozenSourceTree":FROZEN_TREE,"scope":PROFILE,"dedicatedWorkflow":WORKFLOW,
+            "appBuild":False,"workerFreshBuilds":2,"workerLaunch":False,"deploymentReceipt":False,
+            "signature":False,"provider":False,"installed":False,"productionAuthority":False,"formalE2EAdmission":False}
+
+def guard_activation():
+    git("diff", "--check", FROZEN, "HEAD")
+    actual_reviewed=git("show","-s","--format=%P","HEAD")
+    require(re.fullmatch("[a-f0-9]{40}",actual_reviewed),"not a sole direct recipe parent")
+    return validate({"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),
+                     "parent":actual_reviewed,"parentTree":git("rev-parse",actual_reviewed+"^{tree}"),
+                     "reviewedParent":git("show","-s","--format=%P",actual_reviewed),"frozenTree":git("rev-parse",FROZEN+"^{tree}"),
+                     "reviewedPaths":changed(FROZEN,actual_reviewed),"reviewedEntries":entries(actual_reviewed,OLD),
+                     "delta":changed(actual_reviewed,"HEAD"),"totalDelta":changed(FROZEN,"HEAD"),"currentEntries":entries("HEAD",NEW),
+                     "guard":entries("HEAD",[GUARD])[GUARD],"dirty":git("status","--porcelain","--untracked-files=all"),
+                     "workflowExact":(ROOT/WORKFLOW).read_bytes()==expected_workflow(git("show",FROZEN+":"+WORKFLOW)+"\n",(ROOT/PROPOSAL).read_text()).encode()})
+
+def validate_hosted_environment(env,sha,event):
+    expected={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179",
+              "GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64",
+              "GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":BRANCH,
+              "GE_STATIC_WORKER_PROFILE":PROFILE,"GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+WORKFLOW+"@"+BRANCH,
+              "GITHUB_SHA":sha,"GITHUB_WORKFLOW_SHA":sha}
+    for key,value in expected.items():
+        require(env.get(key)==value,"wrong hosted dispatch "+key)
+    require(env.get("GITHUB_RUN_ID","").isdigit() and env.get("GITHUB_RUN_ATTEMPT","").isdigit(),"missing run identity")
+    require(event.get("repository",{}).get("id")==1460836179 and event.get("repository",{}).get("full_name")=="flowforever/GitEverything",
+            "wrong event repository")
+    require(event.get("ref") in (BRANCH,BRANCH.removeprefix("refs/heads/")) and event.get("inputs")=={"profile":DISPATCH_PROFILE},"wrong event branch or profile")
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--hosted",action="store_true")
+    args=p.parse_args()
+    evidence=guard_activation()
+    if args.hosted:
+        validate_hosted_environment(os.environ,evidence["sourceSha"],json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+    else:
+        evidence["offlineSourceGuardOnly"]=True
+    print(json.dumps(evidence,sort_keys=True))

@@ -1,4 +1,5 @@
 """Offline recipe/source/held-file negatives; not Worker or native parser execution."""
+import copy
 import importlib.util
 import json
 import os
@@ -8,6 +9,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+
+import standalone_static_worker_scope as scope
 
 spec=importlib.util.spec_from_file_location("recipe",Path(__file__).with_name("standalone_static_worker.py"))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -19,6 +22,63 @@ class Guards(unittest.TestCase):
         self.assertEqual(m.digest(m.ROOT/"plugin-host/Cargo.toml"),m.MANIFEST)
         self.assertEqual(m.digest(m.ROOT/m.PARSER),m.PARSER_SHA)
         self.assertEqual((m.ROOT/"plugin-host/Cargo.lock").stat().st_size,34071)
+    def test_activation_exact_identity_and_negative_scope(self):
+        current=scope.guard_activation()
+        self.assertEqual(current["reviewedRecipeSha"],scope.git("show","-s","--format=%P","HEAD"))
+        self.assertEqual(current["independentlyReviewedRecipeSha"],scope.REVIEWED)
+        self.assertEqual(current["frozenSourceSha"],scope.FROZEN)
+        self.assertEqual(current["workerFreshBuilds"],2)
+        self.assertFalse(current["workerLaunch"])
+        self.assertFalse(current["productionAuthority"])
+        self.assertEqual(m.source_identity()["activation"],current)
+        original={"head":"1"*40,"tree":"2"*40,"parent":scope.REVIEWED,"parentTree":scope.REVIEWED_TREE,
+                  "reviewedParent":scope.FROZEN,"frozenTree":scope.FROZEN_TREE,"reviewedPaths":set(scope.OLD),
+                  "reviewedEntries":dict(scope.OLD),"delta":set(scope.CHANGED),"totalDelta":set(scope.OLD)|scope.CHANGED,
+                  "currentEntries":dict(scope.NEW),"guard":"100644 blob "+"3"*40,"dirty":"","workflowExact":True}
+        scope.validate(original)
+        metadata_only=copy.deepcopy(original);metadata_only["parent"]="4"*40
+        self.assertEqual(scope.validate(metadata_only)["reviewedRecipeSha"],"4"*40)
+        for key,value in (("parent","wrong"),("parentTree","wrong"),("reviewedParent","wrong"),("frozenTree","wrong"),
+                          ("reviewedPaths",set()),("reviewedEntries",{}),("delta",set(scope.CHANGED)|{"src-tauri/Cargo.lock"}),
+                          ("totalDelta",set()),("currentEntries",{}),("guard","100755 blob "+"3"*40),("dirty"," M file"),
+                          ("workflowExact",False)):
+            changed=copy.deepcopy(original);changed[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate(changed)
+    def test_hosted_route_strict_fixed_profile_and_identity(self):
+        sha="1"*40
+        env={"GITHUB_REPOSITORY":"flowforever/GitEverything","GITHUB_REPOSITORY_ID":"1460836179","GITHUB_ACTIONS":"true",
+             "RUNNER_ENVIRONMENT":"github-hosted","RUNNER_OS":"Linux","RUNNER_ARCH":"X64","GITHUB_EVENT_NAME":"workflow_dispatch",
+             "GITHUB_REF":scope.BRANCH,"GE_STATIC_WORKER_PROFILE":scope.PROFILE,
+             "GITHUB_WORKFLOW_REF":"flowforever/GitEverything/"+scope.WORKFLOW+"@"+scope.BRANCH,
+             "GITHUB_SHA":sha,"GITHUB_WORKFLOW_SHA":sha,"GITHUB_RUN_ID":"1","GITHUB_RUN_ATTEMPT":"1"}
+        event={"repository":{"id":1460836179,"full_name":"flowforever/GitEverything"},"ref":scope.BRANCH,"inputs":{"profile":scope.DISPATCH_PROFILE}}
+        scope.validate_hosted_environment(env,sha,event)
+        for key in env:
+            altered=dict(env);altered[key]="foreign"
+            with self.subTest(key=key),self.assertRaises(ValueError):scope.validate_hosted_environment(altered,sha,event)
+        for key,value in (("inputs",{}),("inputs",{"profile":"production"}),("inputs",{"profile":scope.DISPATCH_PROFILE,"extra":"1"}),
+                          ("ref","master"),("repository",{"id":0,"full_name":"flowforever/GitEverything"})):
+            altered=copy.deepcopy(event);altered[key]=value
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):scope.validate_hosted_environment(env,sha,altered)
+    def test_registered_workflow_only_dedicated_job_and_exact_exclusions(self):
+        old=scope.git("show",scope.FROZEN+":"+scope.WORKFLOW)+"\n"
+        proposal=(scope.ROOT/scope.PROPOSAL).read_text()
+        active=(scope.ROOT/scope.WORKFLOW).read_text()
+        self.assertEqual(active,scope.expected_workflow(old,proposal))
+        self.assertEqual(active.count("github.ref != '"+scope.BRANCH+"'"),9)
+        self.assertEqual(active.count("github.head_ref != '"+scope.BRANCH.removeprefix("refs/heads/")+"'"),9)
+        self.assertEqual(active.count("  linux-static-worker:\n"),1)
+        newjob=active.split("\n  linux-static-worker:\n",1)[1]
+        self.assertIn("inputs.profile == 'refactor-baseline'",newjob)
+        self.assertIn("GE_STATIC_WORKER_PROFILE: unsigned-static-worker",newjob)
+        self.assertIn("runs-on: ubuntu-24.04",newjob)
+        self.assertIn("python -B plugin-host/ci/standalone_static_worker_scope.py --hosted",newjob)
+        self.assertNotIn("tauri build",newjob)
+        self.assertNotIn("pnpm",newjob)
+        self.assertEqual(active.split("\njobs:\n",1)[0],old.split("\njobs:\n",1)[0])
+        for changed in (old.replace("if: github.ref !=", "if: github.ref ==",1),
+                        old+"\n  linux-static-worker:\n"):
+            with self.assertRaises(ValueError):scope.expected_workflow(changed,proposal)
     def test_exact_override_rejections(self):
         for key in ("RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","RUSTC_WRAPPER","RUSTC_WORKSPACE_WRAPPER","CARGO_BUILD_TARGET","CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER","CARGO_PROFILE_RELEASE_LTO","RUSTC_BOOTSTRAP","CC_x86_64_unknown_linux_musl","LD_PRELOAD","CFLAGS","RUSTUP_DIST_SERVER","TAURI_SIGNING_PRIVATE_KEY","REALGCC"):
             with self.subTest(key=key),self.assertRaises(ValueError):m.reject_overrides({key:"foreign"})
