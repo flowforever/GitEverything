@@ -50,6 +50,17 @@ def load_native_ai(name):
     spec=importlib.util.spec_from_file_location('native_ai_'+name,HERE/f'e2e-historical-{name}-audit.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 NATIVE_AI={('GE-MR-006','linux'):('mr-local',load_native_ai('mr-local')),('GE-MY-006','linux'):('clipboard',load_native_ai('clipboard'))}
+# Exact historical two-case scope, independently live replayed on proof-only
+# run 52220899440. The ordinary PR audit must replay them again before admission.
+NATIVE_TWO={
+ ('GE-DIF-013','windows'):load_native_ai('native-dif013-windows'),
+ ('GE-APP-001','macos'):load_native_ai('native-app-macos'),
+}
+NATIVE_TWO_SOURCES={
+ 'edf4e6300d27e44cb114235b9b1c8c244c596a01':'6241a5b773eac06eed6c8af057de7a0e91a7e32b',
+ 'c614323d261317e2f4344d258c17932a2a4d0ac1':'3cdbfe95565ee1e01809f513ed273abea93d9009',
+ 'f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a':'8431d3e801c27ca3b58012f08c8cfb894942245a',
+}
 NATIVE_AI_RECORDS={'GE-MR-006': {'id': 'GE-MR-006', 'platform': 'linux', 'conclusion': 'passed', 'scope': 'historical-native-instrumented-functional', 'baselineSha': '12e765ef63790bd41900bcd0164e088ae2a8b520', 'baselineTree': 'bdaa0a50a89c8b4f76e02c0655bef056438c1043', 'policy': 'native-frozen-historical-mr-local-v1', 'runId': 52118199801, 'runAttempt': 1, 'testedSourceSha': '8ab71402c47edbb9b2a54f38a72a17c11c1f4aa8', 'testedTree': '227020fdbfca6435cb91516d941225949c0f8713', 'proofFile': 'test/e2e/catalog/historical-mr-local-proof.json', 'proofSha256': 'fd0fa279696fcbd55690c7221a886f5d8bb71aec11cf81cb6156b295e8e6b8cf'}, 'GE-MY-006': {'id': 'GE-MY-006', 'platform': 'linux', 'conclusion': 'passed', 'scope': 'historical-native-instrumented-functional', 'baselineSha': '12e765ef63790bd41900bcd0164e088ae2a8b520', 'baselineTree': 'bdaa0a50a89c8b4f76e02c0655bef056438c1043', 'policy': 'historical-clipboard-union-v1', 'runId': 52173542843, 'runAttempt': 1, 'testedSourceSha': '0d256796dc0538c8ebabfb6691be544d184a8b2a', 'testedTree': '45e224c4cc148d7901fc6129950eb285bcdbcae5', 'proofFile': 'test/e2e/catalog/historical-clipboard-proof.json', 'proofSha256': '518af0592387407154504202178448290c5bc58dece36d0a380c4db8142279f2'}}
 def native_ai_proof(key,root):
     case,platform=key;name,_=NATIVE_AI[key];r=NATIVE_AI_RECORDS[case]
@@ -91,6 +102,7 @@ def expected(kind,c,platform,root=ROOT):
     if kind=='signed' and (c,platform)==SIGNED_MAC_KEY:
         a=signed_mac_proof(root)
         return {'id':c,'platform':platform,'conclusion':'passed','scope':'signed-production-critical-delivery','baselineSha':h.B,'baselineTree':h.BT,'policy':a['policy'],'runId':a['run'],'runAttempt':1,'testedSourceSha':a['source'],'testedTree':a['tree'],'proofFile':SIGNED_MAC_FILE,'proofSha256':SIGNED_MAC_SHA}
+    if kind=="native" and (c,platform) in NATIVE_TWO:return NATIVE_TWO[(c,platform)].expected(root,c,platform)
     if kind=="native" and (c,platform) in v3.CELLS:return v3.expected(root,c,platform)
     if kind=="native" and (c,platform) in supp.CELLS:return supp.expected(root,c,platform)
     if kind=='native' and (c,platform) in NATIVE_AI:
@@ -168,7 +180,29 @@ def verify_signed_mac(root,old,new,changed,runner):
     if not (select(before,after,changed,'signed') or bool(after and relevant&changed)):return False
     actual=runner(root,root/PRIOR);req(actual==a and actual['caseAdmitted'] is False,'independently regenerated Mac signed delivery proof differs')
     return True
-def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None,git_wt_native=v3.audit,signed_mac_runner=signed_mac.audit):
+def require_two_append(before,current):
+    # New historical native pair is append-only, with every one of the old
+    # ordered twenty-five records and top-level ledger byte values preserved.
+    old=before['verifiedResults'];new=current['verifiedResults']
+    added=[(x['id'],x['platform']) for x in new[len(old):]]
+    req(len(old)==25 and len(new)==27 and new[:len(old)]==old and added==list(NATIVE_TWO),'only exact two new native rows may be appended')
+    req({k:v for k,v in before.items() if k!='verifiedResults'}=={k:v for k,v in current.items() if k!='verifiedResults'},'historical ledger scope changed')
+def prepare_two_sources(root):
+    url=scope_guard.git(root,'remote','get-url','origin').decode().strip()
+    req(url in ('https://github.com/flowforever/GitEverything','https://github.com/flowforever/GitEverything.git'),'unexpected historical source origin')
+    for sha,tree in NATIVE_TWO_SOURCES.items():
+        p=subprocess.run(['git','-C',str(root),'rev-parse',sha+'^{tree}'],capture_output=True,text=True)
+        if p.returncode:subprocess.run(['git','-C',str(root),'fetch','--no-tags','--no-write-fetch-head','origin',sha],check=True,timeout=120)
+        req(scope_guard.git(root,'rev-parse',sha+'^{tree}').decode().strip()==tree,'wrong exact historical source tree')
+def two_native_need(key,root,old,new,changed):
+    module=NATIVE_TWO[key];before={k:v for k,v in old.items() if k==key};after={k:v for k,v in new.items() if k==key}
+    relevant={module.FILE,'scripts/'+pathlib.Path(module.__file__).name,'scripts/'+pathlib.Path(module.__file__).stem+'.test.py'}
+    return select(before,after,changed,'native') or bool(after and relevant&changed)
+def verify_two_native(key,root,runner):
+    module=NATIVE_TWO[key];actual=runner(root)
+    req(actual==module.proof(root) and actual['caseAdmitted'] is False and actual['canonicalAdmissionChanged'] is False,'independently regenerated exact native two-case proof differs')
+    return True
+def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native=desktop.audit,signed_extra=None,supplemental_native=supp.live,native_ai=None,git_wt_native=v3.audit,signed_mac_runner=signed_mac.audit,native_two=None):
     req(re.fullmatch('[a-f0-9]{40}',base),'bad admission PR base')
     subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',h.B,base],check=True)
     changed=set(subprocess.check_output(['git','-C',str(root),'diff','--name-only','-z',base,'HEAD']).decode().split('\0'))-{''}
@@ -176,9 +210,11 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
     # Only exact reviewed one-time supplemental scope can avoid replaying
     # unchanged ORIGINAL historical rows; never waive new or altered proofs.
     exact_supp=False
+    exact_new_context=False
     if os.environ.get('GITHUB_EVENT_NAME')=='pull_request':
         actual_base,actual_head,actual_paths,same,tied=scope_guard.exact_context(root,os.environ)
         if (actual_base,actual_head,actual_paths)==(base,head,changed):
+            exact_new_context=bool(same and tied)
             exact_supp=scope_guard.supplemental_skip(root,changed,base,tree,same,tied,scope_guard.supplemental_product_equal(root,base,head),'pull_request')
     next_exact=exact_supp and base==scope_guard.NEXT_SUPPLEMENTAL_BASE
     v3_exact=exact_supp and base==scope_guard.GIT_DIFF_BASE
@@ -213,7 +249,8 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
     for kind,name in [('native',NATIVE_LEDGER),('signed',SIGNED_LEDGER)]:
         m=proof(kind,root)
         before=read_base(root,base,name);old=records(kind,before,root) if before is not None else {}
-        current=records(kind,h.parse((root/name).read_bytes()),root)
+        current_doc=h.parse((root/name).read_bytes());current=records(kind,current_doc,root)
+        if kind=="native" and set(NATIVE_TWO)&(set(current)-set(old)):require_two_append(before,current_doc)
         need=select(old,current,changed,kind)
         if next_exact:
             if kind=='native':req(len(old)==len(current)==20 and old==current,'next scope cannot change native evidence')
@@ -227,8 +264,8 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
         if kind=='native':
             dm=desktop.proof(root)
             supp_old={k:v for k,v in old.items() if k in supp.CELLS};supp_current={k:v for k,v in current.items() if k in supp.CELLS}
-            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS}
-            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS}
+            linux_old={k:v for k,v in old.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO};linux_current={k:v for k,v in current.items() if k[1]=='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO}
+            desk_old={k:v for k,v in old.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO};desk_current={k:v for k,v in current.items() if k[1]!='linux' and k not in supp.CELLS and k not in NATIVE_AI and k not in v3.CELLS and k not in NATIVE_TWO}
             # Historical scopes independently rerun when any of their own rows/inputs change.
             performed=verify_live(kind,root,m,legacy_should_replay(linux_old,linux_current,changed,kind,exact_supp),native,signed)
             desk_need=legacy_should_replay(desk_old,desk_current,changed,kind,exact_supp)
@@ -259,6 +296,15 @@ def audit(root,base,*,native=h.native_audit,signed=h.signed_audit,desktop_native
                 actual=git_wt_native(root)
                 req(actual==v3.proof(root) and actual['caseAdmitted'] is False,'independently regenerated v3 native proof differs')
                 performed=True
+            needed=[key for key in NATIVE_TWO if two_native_need(key,root,old,current,changed)]
+            if needed:
+                # New source fetches are scoped and immutable; no generic old
+                # proof exemptions. Historical proofs compare against h.B/BT.
+                req(exact_new_context,'new historical two-case audit requires exact same-repository PR source and changed roster')
+                prepare_two_sources(root)
+                for key in needed:
+                    runner=NATIVE_TWO[key].audit if native_two is None else native_two[key]
+                    performed=verify_two_native(key,root,runner) or performed
         else:
             legacy_old={k:v for k,v in old.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY};legacy_current={k:v for k,v in current.items() if not signed_extra_key(k) and k!=SIGNED_MAC_KEY}
             performed=verify_live(kind,root,m,legacy_should_replay(legacy_old,legacy_current,changed,kind,exact_supp),native,signed)

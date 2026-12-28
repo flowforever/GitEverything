@@ -31,6 +31,8 @@ jobs:
       - run: python3 -B scripts/e2e-historical-scope-audit.test.py
       - run: python3 -B scripts/e2e-historical-desktop-audit.test.py
       - run: python3 -B scripts/e2e-historical-ledger-audit.test.py
+      - run: python3 -B scripts/e2e-historical-native-dif013-windows-audit.test.py
+      - run: python3 -B scripts/e2e-historical-native-app-macos-audit.test.py
       - run: python3 -B scripts/e2e-historical-proof-scope.test.py
       - run: python3 -B scripts/e2e-historical-supplemental-proof-scope.test.py
       - run: python3 -B scripts/e2e-next-native-git-repo-audit.test.py
