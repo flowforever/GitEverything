@@ -1,15 +1,14 @@
 // Exact consumer-only source scope; no compiler, build, mutable producer pins or admission.
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-export const PARENT="74572e4b63f7620c4315b087ec7f85f652f8ab52";
-export const TREE="9e535389c85af6347d9014e06cd482c79b6eca87";
+export const PARENT="307168c4774b9304ea535fc0f1d8921209e98e77";
+export const TREE="fc4c49a747cdbc6e343c14c2dbc21fd60f80cdfa";
+export const PRODUCER_PARENT="74572e4b63f7620c4315b087ec7f85f652f8ab52";
+export const PRODUCER_TREE="9e535389c85af6347d9014e06cd482c79b6eca87";
 export const PINS=Object.freeze({
-  ".github/workflows/e2e-regression.yml": "100644 blob 232a6a3e15fbd47a947071f994301396b7e2b5fe\t.github/workflows/e2e-regression.yml",
-  "examples/plugins/rust-worktree-status-reference/reference-runner.py": "100644 blob 66988e9f7b5a924586401f34adb6ef7a8f6e6520\texamples/plugins/rust-worktree-status-reference/reference-runner.py",
-  "scripts/plugin-worktree-reference-windows-private.ps1": "100644 blob 63edb3d8f3fc9ba221937d096a5cf0936ca5f547\tscripts/plugin-worktree-reference-windows-private.ps1",
-  "scripts/plugin-worktree-consumer-pins.json": "100644 blob 6c2728156cb0a44adcd94a65f06060d88d8a75b5\tscripts/plugin-worktree-consumer-pins.json",
-  "scripts/plugin-worktree-reference-consumer.py": "100644 blob 2910f5fad4d1d743190d98eb2e80a5ee628c9339\tscripts/plugin-worktree-reference-consumer.py",
-  "scripts/plugin-worktree-reference-consumer.test.py": "100644 blob 555159e674a65726862224651f597c63c90f17ef\tscripts/plugin-worktree-reference-consumer.test.py"
+  "examples/plugins/rust-worktree-status-reference/reference-runner.py": "100644 blob de9bdc707c5c66038a579bca6ec5900ec5a4b642\texamples/plugins/rust-worktree-status-reference/reference-runner.py",
+  "scripts/plugin-worktree-reference-consumer.py": "100644 blob 4eb85bc5523b0c23fb50caa6a0d036405defc71a\tscripts/plugin-worktree-reference-consumer.py",
+  "scripts/plugin-worktree-reference-consumer.test.py": "100644 blob 816cb5522a56569beea7fcc5c1a14f390e6ce321\tscripts/plugin-worktree-reference-consumer.test.py"
 });
 export const UNCHANGED=Object.freeze({
   "src": "75b32e669c2ef3e744f3bc968d6bdc34704b19ff",
@@ -33,7 +32,7 @@ export function validate(o,e){
   for(const [p,pin] of Object.entries(PINS))eq(o.entries[p],pin,p);
   for(const [p,pin] of Object.entries(UNCHANGED))eq(o.unchanged[p],pin,"unchanged:"+p);
   for(const p of GUARDS)eq(/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")&&o.entries[p].split("\t")[1]===p,true,"guard mode");
-  return {scope:"worktree-reference-consumer",sourceSha:o.head,sourceTree:o.tree,producerParentSha:PARENT,producerParentTree:TREE,consumerTargets:["linux","windows","macos-intel"],expectedNewBuilds:0,sharedComponentSha256:"b70b8364f8dc902291a168dc2658a84a0c5ba7ea5d28bd04525afdef886eb705",producerArtifactIds:[18042610012,18041354488,18041593687],productionAuthority:false,providerExecution:false,expectedFixedSyntheticParityCases:3};
+  return {scope:"worktree-reference-consumer",sourceSha:o.head,sourceTree:o.tree,producerParentSha:PRODUCER_PARENT,producerParentTree:PRODUCER_TREE,repairParentSha:PARENT,repairParentTree:TREE,consumerTargets:["linux","windows","macos-intel"],expectedNewBuilds:0,sharedComponentSha256:"b70b8364f8dc902291a168dc2658a84a0c5ba7ea5d28bd04525afdef886eb705",producerArtifactIds:[18042610012,18041354488,18041593687],productionAuthority:false,providerExecution:false,expectedFixedSyntheticParityCases:3};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();

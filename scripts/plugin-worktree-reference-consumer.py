@@ -16,6 +16,8 @@ BRANCH="test/plugin-platform-v1.1-compile"
 WORKFLOW=".github/workflows/e2e-regression.yml"
 UPLOAD="Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 SOURCE="1b02ea865bf2599a94f2da8892f63db9d7ac1e02"
+REPAIR_PARENT="307168c4774b9304ea535fc0f1d8921209e98e77"
+REPAIR_TREE="fc4c49a747cdbc6e343c14c2dbc21fd60f80cdfa"
 
 def strict(raw):
     def pairs(items):
@@ -121,10 +123,15 @@ def fixed_curl(url,path,limit,headers=None,header_path=None):
     need(result.returncode==0 and result.stdout in (b"200",b"302"),"fixed artifact request failed")
     return result.stdout
 
+def bearer_headers(token):
+    # RFC 6750 §2.1 b64token / RFC 9110 token68 grammar. Strict ASCII and
+    # bounded length; no spaces, controls, CRLF, header injection or logging.
+    need(type(token) is str and 1<=len(token)<=4096 and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*",token) is not None,"invalid GitHub token shape")
+    return ("Authorization: Bearer "+token+"\nAccept: application/vnd.github+json\n").encode("ascii")
+
 def request(endpoint,path,token,limit,redirect=False):
     need(endpoint.startswith("/repos/"+REPO+"/actions/") and not any(x in endpoint for x in ("..","\\","\n","\r")),"foreign endpoint")
-    need(re.fullmatch(r"[A-Za-z0-9_]+",token) is not None,"invalid GitHub token shape")
-    headers=("Authorization: Bearer "+token+"\nAccept: application/vnd.github+json\n").encode("ascii")
+    headers=bearer_headers(token)
     if not redirect:
         need(fixed_curl("https://api.github.com"+endpoint,path,limit,headers)==b"200","unexpected metadata redirect")
         return
@@ -170,7 +177,7 @@ def main():
     need(len(sys.argv)==1 and all(e.get(k)==v for k,v in {"GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_REPOSITORY":REPO,"GITHUB_REPOSITORY_ID":str(REPO_ID),"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/"+BRANCH,"PROFILE":"refactor-baseline"}.items()),"not exact hosted reference consumer")
     pins=load_pins()
     g=lambda *a:subprocess.check_output(["git","-C",str(ROOT),*a],text=True,timeout=15).strip()
-    need(g("rev-parse","HEAD")==e["GITHUB_SHA"]==e["EXPECTED_SHA"] and g("rev-parse","HEAD^{tree}")==e["EXPECTED_TREE"] and g("rev-parse","HEAD^")==pins["reviewedProducerParent"] and g("rev-parse","HEAD^^{tree}")==pins["reviewedProducerParentTree"] and not g("status","--porcelain","--untracked-files=no"),"foreign consumer source")
+    need(g("rev-parse","HEAD")==e["GITHUB_SHA"]==e["EXPECTED_SHA"] and g("rev-parse","HEAD^{tree}")==e["EXPECTED_TREE"] and g("rev-parse","HEAD^")==REPAIR_PARENT and g("rev-parse","HEAD^^{tree}")==REPAIR_TREE and g("rev-parse","HEAD^^")==pins["reviewedProducerParent"] and g("rev-parse","HEAD^^^{tree}")==pins["reviewedProducerParentTree"] and not g("status","--porcelain","--untracked-files=no"),"foreign consumer source")
     lane=e["PLATFORM"];need(lane=={"linux":"linux","win32":"windows","darwin":"macos-intel"}.get(sys.platform) and platform.machine().lower() in ("amd64","x86_64"),"wrong actual platform")
     base=pathlib.Path(e["RUNNER_TEMP"]).resolve(strict=True);inp=base/"ge-worktree-reference-input";out=base/"ge-worktree-reference-proof"
     for p in (inp,out):need(p.is_dir() and not p.is_symlink() and p.resolve()==p and (sys.platform=="win32" or stat.S_IMODE(p.stat().st_mode)==0o700),"wrong private consumer root")

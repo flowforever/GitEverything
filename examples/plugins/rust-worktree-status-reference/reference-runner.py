@@ -10,6 +10,8 @@ need=proof.need
 # run/job/attempt/artifact digest verification; renderer/user env is NOT trust.
 REVIEWED_PRODUCER_PARENT="74572e4b63f7620c4315b087ec7f85f652f8ab52"
 REVIEWED_PRODUCER_TREE="9e535389c85af6347d9014e06cd482c79b6eca87"
+REPAIR_PARENT="307168c4774b9304ea535fc0f1d8921209e98e77"
+REPAIR_TREE="fc4c49a747cdbc6e343c14c2dbc21fd60f80cdfa"
 
 def checked_file(root,name,digest,limit,target=None):
     f=root/name
@@ -56,7 +58,7 @@ def main():
     git=lambda *a:subprocess.check_output(['git','-C',str(repo),*a],text=True,timeout=15).strip()
     source=git('rev-parse','HEAD');tree=git('rev-parse','HEAD^{tree}')
     need(source==e.get('GITHUB_SHA')==e.get('GE_WORKTREE_REFERENCE_EXPECTED_SOURCE') and tree==e.get('GE_WORKTREE_REFERENCE_EXPECTED_TREE') and not git('diff','--name-only','HEAD'),'wrong actual immutable reference source')
-    need(git('rev-parse','HEAD^')==REVIEWED_PRODUCER_PARENT and git('rev-parse','HEAD^^{tree}')==REVIEWED_PRODUCER_TREE,'wrong exact reviewed producer parent')
+    need(git('rev-parse','HEAD^')==REPAIR_PARENT and git('rev-parse','HEAD^^{tree}')==REPAIR_TREE and git('rev-parse','HEAD^^')==REVIEWED_PRODUCER_PARENT and git('rev-parse','HEAD^^^{tree}')==REVIEWED_PRODUCER_TREE,'wrong exact reviewed producer parent')
     need('GH_TOKEN' not in e and 'GITHUB_TOKEN' not in e,'download credentials must not reach fixed child runtime')
     pins=json.loads((repo/'scripts/plugin-worktree-consumer-pins.json').read_bytes())
     need(pins['reviewedProducerParent']==REVIEWED_PRODUCER_PARENT and pins['reviewedProducerParentTree']==REVIEWED_PRODUCER_TREE,'foreign reviewed producer pins')

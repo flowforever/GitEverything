@@ -23,5 +23,5 @@ test("consumer runtime only pinned first-party exact bytes and independent typed
   for(const token of ["REVIEWED_PRODUCER_PARENT","producer-identities.json","proof.native_format","proof.verify_parity","actualFixedSyntheticChildParity","installedSandboxVerified","SystemRoot"])assert.ok(s.includes(token),token);
   assert.doesNotMatch(s,/GE_WORKTREE_REFERENCE_EXPECTED_(?:COMPONENT|SIDECAR|WORKER|EXPORTER)_SHA256/);
   const c=readFileSync("scripts/plugin-worktree-reference-consumer.py","utf8");
-  assert.match(c,/validate_archive/);assert.match(c,/verify_metadata/);assert.match(c,/archive.testzip\(\)/);assert.doesNotMatch(c,/extractall\(/);assert.match(c,/"curl","--disable"/);assert.match(c,/"--header","@-"/);assert.match(c,/fixed_curl\(signed,path,limit\)/);assert.doesNotMatch(c,/--location-trusted|--location"/);
+  assert.match(c,/validate_archive/);assert.match(c,/verify_metadata/);assert.match(c,/archive.testzip\(\)/);assert.doesNotMatch(c,/extractall\(/);assert.match(c,/"curl","--disable"/);assert.match(c,/"--header","@-"/);assert.match(c,/fixed_curl\(signed,path,limit\)/);assert.match(c,/bearer_headers\(token\)/);assert.match(c,/1<=len\(token\)<=4096/);assert.doesNotMatch(c,/--location-trusted|--location"/);
 });

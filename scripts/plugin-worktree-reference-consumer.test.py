@@ -20,6 +20,12 @@ class Guard(unittest.TestCase):
             self.assertEqual(pin["receipt"]["standaloneRustTests"]["passed"],8)
             self.assertFalse(pin["receipt"]["actualCrossPlatformComponentSidecarParity"])
     def test_exact_artifact_run_job_source_and_success_steps(self):
+        # Synthetic placeholders only: validate standard bearer syntax without
+        # ever reading, printing or persisting the real hosted token.
+        for text in ("fixture_123","fixture.JWT-part_2.signature","a~b+c/d==","x"*4096):
+            self.assertEqual(c.bearer_headers(text),("Authorization: Bearer "+text+"\nAccept: application/vnd.github+json\n").encode("ascii"))
+        for text in ("","x"*4097," x","x ","x y","x\ty","x\ry","x\ny","x\r\nInjected: value","x:y","x@host","x=y","=","日本","x\0y"):
+            with self.assertRaises(ValueError):c.bearer_headers(text)
         for pin in c.load_pins()["producers"].values():
             a,r,j=metadata(pin);self.assertEqual(c.verify_metadata(pin,a,r,j)["jobConclusion"],"success")
             for idx,key,value in [(0,"expired",True),(0,"digest","sha256:"+"0"*64),(1,"head_sha","0"*40),(1,"run_attempt",2),(1,"conclusion","cancelled")]:
