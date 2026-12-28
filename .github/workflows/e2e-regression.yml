@@ -416,18 +416,18 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact sealed image and official Pi lifecycle fixture source"
+        name: "Attest exact static image, pidfd and private lifecycle reference source"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs
-          node --test scripts/plugin-sealed-image-pi-lifecycle-scope.test.mjs
+          node scripts/plugin-pidfd-ledger-scope.mjs
+          node --test scripts/plugin-pidfd-ledger-scope.test.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=sealed-image-pi-lifecycle" >> "$GITHUB_OUTPUT"
-          echo 'Only reviewed Linux sealed image provenance and two official Pi lifecycle fixtures; one Linux app library test build, no app package, previous Pi cases or producers.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=pidfd-ledger-reference" >> "$GITHUB_OUTPUT"
+          echo 'Only static ELF, exact owned pidfd lifecycle and private SDK offline reference; prior Pi artifact replay, no Pi launch or app package.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -3617,13 +3617,166 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-pidfd-native:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'pidfd-ledger-reference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      GITDESKTOP_REFACTOR_PREVIEW: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact scope and install pinned Rust
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-pidfd-native-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-pidfd-ledger-scope.mjs > "$proof/source-scope.json"
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc +1.98.0 -vV | tee "$proof/rust-version.txt"
+          cargo +1.98.0 --version
+      - name: Existing private retry native Rust dependency cache
+        uses: Swatinem/rust-cache@v2
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.0'
+        with:
+          workspaces: './src-tauri -> target'
+          shared-key: plugin-platform-compile-retry-native-v1
+          key: linux
+          cache-targets: true
+          cache-bin: false
+      - name: Linux WebKit native library dependencies (no app bundle)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev build-essential libssl-dev file libgles2
+      - name: Single scoped native libtest static ELF and exact owned pidfd lifecycle
+        shell: bash
+        env:
+          PLATFORM: linux
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test -z "${GE_NATIVE_HARNESS_SYNTHETIC_CHILD+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_FIXTURE_MODE+x}"
+          test -z "${GE_INTERNAL_CONFINEMENT_PROBE_CHILD+x}"
+          test -z "${GE_INTERNAL_PIDFD_FIXED_CHILD+x}"
+          test -z "${TAURI_CONFIG+x}"
+          test "$GITDESKTOP_REFACTOR_PREVIEW" = 1
+          mkdir -p dist
+          printf '<!doctype html><title>Linux static ELF and pidfd lifecycle tests only</title>\n' > dist/index.html
+          proof="$RUNNER_TEMP/plugin-pidfd-native-proof"
+          node --input-type=module -e 'import {nativeRoster} from "./scripts/plugin-pidfd-ledger-scope.mjs"; console.log(nativeRoster(process.argv[1]).join("\n"));' "$PLATFORM" | tr -d '\r' > "$proof/expected-tests.txt"
+          tests=()
+          while IFS= read -r name; do tests+=("$name"); done < "$proof/expected-tests.txt"
+          test "$PLATFORM" = linux; test "${#tests[@]}" -eq 10
+          cargo +1.98.0 test --locked --manifest-path src-tauri/Cargo.toml --lib --jobs 2 -- --exact "${tests[@]}" 2>&1 | tee "$proof/native-tests.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateNative} from "./scripts/plugin-pidfd-ledger-scope.mjs"; console.log(JSON.stringify(validateNative(process.argv[1],readFileSync(process.argv[2],"utf8"))));' "$PLATFORM" "$proof/native-tests.log" > "$proof/receipt.json"
+          node scripts/plugin-pidfd-ledger-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          git diff --exit-code -- src-tauri/Cargo.lock
+          (cd "$proof" && sha256sum *.log source.txt source-scope.json source-scope-after.json receipt.json rust-version.txt expected-tests.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-pidfd-native-linux-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-pidfd-native-proof/
+          if-no-files-found: error
+          retention-days: 14
+
+
+  plugin-platform-forward-lifecycle-ledger-reference:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'pidfd-ledger-reference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PROFILE: ${{ inputs.profile }}
+      EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Exact reference source and scoped guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-lifecycle-ledger-proof"
+          mkdir -m 700 "$proof" "$proof/prior"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-pidfd-ledger-scope.mjs > "$proof/source-scope.json"
+          node --test scripts/plugin-pidfd-ledger-scope.test.mjs | tee "$proof/scope-guards.log"
+      - name: Authenticate immutable actual official Pi queue archive from completed run 52304280396
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/plugin-pidfd-ledger-prior.py "$RUNNER_TEMP/plugin-lifecycle-ledger-proof/prior"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Test both private reference ledgers and replay authenticated actual historical queue without Pi launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${GH_TOKEN+x}"; test -z "${GITHUB_TOKEN+x}"
+          proof="$RUNNER_TEMP/plugin-lifecycle-ledger-proof"
+          p=packages/plugin-sdk
+          node --test --test-reporter=tap "$p/harness-lifecycle-reference.test.mjs" | tee "$proof/neutral.tap"
+          node --test --test-reporter=tap "$p/harness-exclusive-pi-queue-reference.test.mjs" | tee "$proof/exclusive.tap"
+          { pnpm exec tsc --ignoreConfig --noEmit --strict --skipLibCheck false --lib ES2022 --module nodenext --moduleResolution nodenext --target ES2022 "$p/harness-lifecycle-reference.type-test.mts" "$p/harness-exclusive-pi-queue-reference.type-test.mts" && echo "Strict reference TypeScript: PASS"; } 2>&1 | tee "$proof/tsc.log"
+          node "$p/pi-official-fixture/lifecycle-replay.mjs" "$proof/prior/session.json" "$proof/prior/queue.json" > "$proof/prior-replay.json"
+          cmp "$proof/prior-replay.json" "$proof/prior/lifecycle-replayed.json"
+          node scripts/plugin-sealed-image-pi-lifecycle-scope.mjs pi "$proof/prior/session.json" "$proof/prior/queue.json" "$proof/prior-replay.json" > "$proof/prior-validated.json"
+          cmp "$proof/prior-validated.json" "$proof/prior/receipt.json"
+          node "$p/harness-exclusive-pi-queue-replay.mjs" "$proof/prior/queue.json" > "$proof/exclusive-replay.json"
+          node scripts/plugin-pidfd-ledger-scope.mjs sdk "$proof/neutral.tap" "$proof/exclusive.tap" "$proof/exclusive-replay.json" "$proof/tsc.log" > "$proof/receipt.json"
+          node scripts/plugin-pidfd-ledger-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.tap *.json source.txt prior/prior.zip prior/prior-identity.json prior/prior-metadata-negatives.log > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-lifecycle-ledger-reference-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-lifecycle-ledger-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend, plugin-platform-forward-declarative-lifecycle-frontend, plugin-platform-forward-declarative-lifecycle-native, plugin-platform-forward-declarative-provenance-frontend, plugin-platform-forward-dashboard-palette-frontend, plugin-platform-forward-mywork-dashboard-frontend-sdk, plugin-platform-forward-mywork-dashboard-native, plugin-platform-forward-structured-worker-python-frontend-sdk, plugin-platform-forward-structured-worker-python-native, plugin-platform-forward-rust-confined-worker, plugin-platform-forward-dynamic-worktree-adapters-frontend-sdk, plugin-platform-forward-dynamic-worktree-adapters-native, plugin-platform-forward-worktree-reference-producer, plugin-platform-forward-worktree-reference-consumer, plugin-platform-forward-pi-official, plugin-platform-forward-invocation-context-update-frontend, plugin-platform-forward-invocation-context-update-native, plugin-platform-forward-sealed-image-native, plugin-platform-forward-pi-lifecycle, plugin-platform-forward-pidfd-native, plugin-platform-forward-lifecycle-ledger-reference]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require Linux sealed image native and two new official Pi lifecycle cases only
+      - name: Require Linux static ELF and pidfd and two offline reference ledgers only
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -3665,12 +3818,14 @@ jobs:
           PI_OFFICIAL: ${{ needs.plugin-platform-forward-pi-official.result }}
           INVOCATION_FRONTEND: ${{ needs.plugin-platform-forward-invocation-context-update-frontend.result }}
           INVOCATION_NATIVE: ${{ needs.plugin-platform-forward-invocation-context-update-native.result }}
+          PIDFD_NATIVE: ${{ needs.plugin-platform-forward-pidfd-native.result }}
+          LIFECYCLE_LEDGER: ${{ needs.plugin-platform-forward-lifecycle-ledger-reference.result }}
           SEALED_IMAGE: ${{ needs.plugin-platform-forward-sealed-image-native.result }}
           PI_LIFECYCLE: ${{ needs.plugin-platform-forward-pi-lifecycle.result }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = sealed-image-pi-lifecycle
+          test "$SCOPE" = pidfd-ledger-reference
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -3708,7 +3863,9 @@ jobs:
           test "$PI_OFFICIAL" = skipped
           test "$INVOCATION_FRONTEND" = skipped
           test "$INVOCATION_NATIVE" = skipped
-          test "$SEALED_IMAGE" = success
-          test "$PI_LIFECYCLE" = success
-          echo 'Actual Linux worker provenance 16 libtests including fixed sealed-image kernel checks; two official Pi local session and queue fixtures plus independent Core denial replay. No app package, historical Pi/Worktree proof reruns, worker launch, external inference or production authority.' >> "$GITHUB_STEP_SUMMARY"
+          test "$SEALED_IMAGE" = skipped
+          test "$PI_LIFECYCLE" = skipped
+          test "$PIDFD_NATIVE" = success
+          test "$LIFECYCLE_LEDGER" = success
+          echo 'Actual Linux static shape and exact direct-child pidfd lifecycle libtests 10; offline private SDK reference 28 and strict DTO compile, authenticated prior Pi queue replay only. No app package, Pi process, worker launch, external inference or production authority.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No actual installed worker, native OS confinement, production activation, app package or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"

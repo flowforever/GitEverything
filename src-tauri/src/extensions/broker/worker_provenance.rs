@@ -28,6 +28,7 @@ pub(crate) enum ProvenanceError {
     BinaryMismatch,
     InvalidHeader,
     SealedImageUnavailable,
+    StaticImageProfileUnavailable,
 }
 type Result<T> = std::result::Result<T, ProvenanceError>;
 
@@ -515,6 +516,17 @@ mod tests {
         // Anonymous image remains exact but may never be used after stale source.
         sealed.test_mutation_denials(&bytes);
         write_worker(&path,&bytes);
+        assert_eq!(sealed.recheck(),Err(ProvenanceError::FileIdentityMismatch));
+        sealed.test_drop_closes();
+    }
+    #[cfg(all(target_os="linux", any(target_arch="x86_64",target_arch="aarch64")))]
+    #[test]
+    fn sealed_linux_static_profile_denies_authenticated_header_only_and_retires(){
+        let (_temp,root,pins,receipt,manifest,signer,_bytes)=deployment_fixture();
+        let (raw,sig)=sign_receipt(&signer,&receipt);
+        let candidate=verify_authenticated_deployment(&root,&pins,&raw,&sig,&manifest).unwrap();
+        let mut sealed=linux_image::stage(candidate).unwrap();
+        assert_eq!(sealed.inspect_static_shape(),Err(ProvenanceError::StaticImageProfileUnavailable));
         assert_eq!(sealed.recheck(),Err(ProvenanceError::FileIdentityMismatch));
         sealed.test_drop_closes();
     }

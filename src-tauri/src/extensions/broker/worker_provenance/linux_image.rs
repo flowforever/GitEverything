@@ -2,6 +2,8 @@
 //! selection, privilege or process policy changes. A sealed image is NOT a
 //! launch permit: the dynamic loader and OS containment remain unverified.
 use super::*;
+mod static_elf;
+mod supervisor;
 use std::{io::Write, os::{fd::{AsRawFd, FromRawFd},unix::fs::MetadataExt}};
 
 // Linux UAPI include/uapi/linux/{memfd,fcntl}.h. Explicit flags rather than
@@ -89,6 +91,18 @@ impl SealedCandidate{
         }
         check_kernel(&self.image,0o500,manifest.bytes)?;
         self.source.recheck()
+    }
+
+    /// Conservative self-contained image profile. This does not prove a
+    /// loader cannot be invoked by the program later, and is never a launch
+    /// grant. Existing dynamically linked reviewed worker must be denied.
+    pub(super) fn inspect_static_shape(&mut self)->Result<()>{
+        self.recheck()?;
+        let page=unsafe{libc::sysconf(libc::_SC_PAGESIZE)};
+        let result=if page>0{static_elf::inspect(&mut self.image,self.source.worker.manifest.bytes,
+            self.source.worker.target.arch,page as u64)}else{Err(ProvenanceError::StaticImageProfileUnavailable)};
+        if result.is_err(){self.retired=true;return result;}
+        self.recheck()
     }
 
     #[cfg(test)]
