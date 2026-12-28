@@ -75,7 +75,8 @@ if test "$GE_UI_CASE" = core-open-restart; then
     set -euo pipefail
     openbox --sm-disable >/evidence/window-manager.log 2>&1 & wm=$!
     trap "kill \"$wm\" 2>/dev/null || true" EXIT
-    python3 /case.py
+    python3 /case.py --first
+    python3 /case.py --restored
   '
 else
 dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '

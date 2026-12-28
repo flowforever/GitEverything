@@ -3,7 +3,7 @@
 No product build, pre-registered repo, WebDriver, OCR, provider, or forced-exit
 qualification. This pilot does not itself admit a signed/native Case.
 """
-import hashlib, importlib.util, json, os, pathlib, re, signal, subprocess, sys, time
+import hashlib, importlib.util, json, os, pathlib, re, signal, stat, subprocess, sys, time
 P=pathlib.Path
 CASE="core-open-restart"
 ASSET="GitDesktop-Flowforever-linux-x86_64.AppImage"
@@ -118,7 +118,7 @@ def cleanup_owned(proc):
     try:proc.wait(timeout=5)
     except subprocess.TimeoutExpired:pass
 def launch(root,repo,profile,evidence,phase):
-    phase_dir=evidence/phase;phase_dir.mkdir(mode=0o700)
+    phase_dir=evidence/phase;phase_dir.mkdir(mode=0o755) # Synthetic evidence, not profile; host artifact reader needs traversal.
     runtime=root/"release/squashfs-root";app=runtime/"AppRun"
     require(runtime.resolve(strict=True)==runtime and app.exists(),"wrong exact AppImage extraction")
     log=(phase_dir/"actual-app.log").open("xb")
@@ -149,7 +149,7 @@ def launch(root,repo,profile,evidence,phase):
         package=load("restart_fixture_"+phase,"/diff-fixture.py").check_package_proof(root,evidence)
         web=wait_for(lambda:[int(x) for x in subprocess.run(["pgrep","-g",str(proc.pid),"-f","WebKitWebProcess"],capture_output=True,text=True).stdout.split()],"owned WebKit not started")
         require(len(set(web))==len(web) and all(os.getpgid(x)==proc.pid and P(f"/proc/{x}/exe").resolve(strict=True).name=="WebKitWebProcess" for x in web),"wrong exact WebKit child")
-        identity={"phase":phase,"pid":proc.pid,"pgid":proc.pid,"window":win,"exe":str(exe),"exeSha256":digest(exe),"processStart":proc_start(proc.pid),"profile":str(profile),"package":package,"webProcesses":web}
+        identity={"phase":phase,"pid":proc.pid,"pgid":proc.pid,"window":win,"exe":str(exe),"exeSha256":digest(exe),"processStart":proc_start(proc.pid),"driverProcessPid":os.getpid(),"driverProcessStart":proc_start(os.getpid()),"profile":str(profile),"package":package,"webProcesses":web}
         emit(phase_dir/"runtime.json",identity)
         ui.wait_ready();ui.open_repositories()
         ui.control("Open repository",core.BUTTON,ui.navigation_region(),positive=("ENABLED","SENSITIVE"))
@@ -192,6 +192,8 @@ def identity_ok(first,restored,before,after,duplicate,exits):
     return (first["phase"]=="first" and restored["phase"]=="restored"
       and all(type(x["pid"]) is int and x["pid"]>1 and type(x["window"]) is int and x["window"]>0 and re.fullmatch(r"[0-9]+",x["processStart"]) for x in (first,restored))
       and first["pid"]!=restored["pid"]
+      and all(type(x["driverProcessPid"]) is int and x["driverProcessPid"]>1 and re.fullmatch(r"[0-9]+",x["driverProcessStart"]) for x in (first,restored))
+      and first["driverProcessPid"]!=restored["driverProcessPid"] and first["driverProcessStart"]!=restored["driverProcessStart"]
       and first["processStart"]!=restored["processStart"] and first["profile"]==restored["profile"]
       and first["exe"]==restored["exe"] and first["exeSha256"]==restored["exeSha256"]
       and first["package"]==restored["package"] and first["package"]["sha256"]==SHA and first["package"]["version"]=="0.15.111" and first["package"]["signatureVerified"] is True and before==after
@@ -199,21 +201,65 @@ def identity_ok(first,restored,before,after,duplicate,exits):
       and type(duplicate["child"]) is int and duplicate["child"]>1 and type(duplicate["exit"]) is int and duplicate["exit"]==0 and all(duplicate[x] is True for x in ("sameProfile","onlyPrimary","onlyPrimaryWindow","duplicateGroupAbsent","primaryIdentityUnchanged"))
       and len(exits)==2 and all(e["pid"]==p["pid"] and e["window"]==p["window"] and type(e["exit"]) is int and e["exit"]==0 and e["nativeClose"]=="Alt+F4" and e["forcedTermination"] is False
       and all(e[k] is True for k in ("pidAbsent","processGroupAbsent","windowAbsent","exactExecutableAbsent")) for e,p in zip(exits,(first,restored))))
-def main():
-    root,repo,profile,evidence=paths(os.environ)
-    if sys.argv[1:]==["--seed"]:
-        settings(profile,repo,False);require(not repo.exists(),"repo must be created by actual UI")
-        for k,v in (("user.name","GitEverything Synthetic"),("user.email","test@example.invalid"),("commit.gpgsign","false"),("init.defaultBranch","main"),("core.autocrlf","false")):
-            subprocess.run(["git","config","--file",os.environ["GIT_CONFIG_GLOBAL"],k,v],check=True,timeout=10)
-        emit(evidence/"initial-empty.json",{"root":str(root),"profile":str(profile),"repo":str(repo),"registration":[],"repoAbsent":True})
-        return
-    require(sys.argv[1:]==[],"wrong lifecycle phase")
-    require(re.fullmatch(r":\d+(?:\.\d+)?",os.environ.get("DISPLAY","")) is not None and command("xdotool","getdisplaygeometry")=="1440 900","wrong isolated X11 display")
-    require(not repo.exists() and read(evidence/"initial-empty.json")["repoAbsent"] is True,"fresh real repo setup changed")
-    settings(profile,repo,False)
+PHASE_FILES=("initial-empty.json","first/runtime.json","first/close-request.json","first/external-checks.jsonl","first-checkout.json","duplicate.json","first-exit.json")
+def make_phase_evidence_readable(evidence,phase):
+    # Only owned synthetic report artifacts in the exact phase directory.
+    # No chmod of the private profile, repo, app package or any linked path.
+    require(phase in ("first","restored") and evidence.resolve(strict=True)==evidence and evidence.is_dir(),"wrong evidence directory")
+    target=evidence/phase
+    if not target.exists():
+        require(not target.is_symlink(),"aliased missing phase evidence");return
+    require(target.resolve(strict=True)==target and not target.is_symlink(),"aliased phase evidence")
+    fd=os.open(target,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        st=os.fstat(fd);require(st.st_uid==os.getuid() and stat.S_ISDIR(st.st_mode),"not owned phase directory")
+        for entry in target.iterdir():
+            before=entry.lstat()
+            require(stat.S_ISREG(before.st_mode) and before.st_nlink==1 and before.st_uid==os.getuid(),"unexpected linked/nonowned phase evidence")
+            f=os.open(entry,os.O_RDONLY|os.O_NOFOLLOW)
+            try:
+                after=os.fstat(f)
+                require((before.st_dev,before.st_ino)==(after.st_dev,after.st_ino) and after.st_nlink==1 and after.st_uid==os.getuid(),"phase evidence changed before permission")
+                os.fchmod(f,0o644)
+            finally:os.close(f)
+        os.fchmod(fd,0o755)
+    finally:os.close(fd)
+def first_chain(evidence):
+    out={}
+    for n in PHASE_FILES:
+        path=evidence/n
+        require(path.resolve(strict=True)==path and path.is_file() and not path.is_symlink() and path.stat().st_nlink==1,"unsafe first phase receipt")
+        out[n]={"size":path.stat().st_size,"sha256":digest(path)}
+    return out
+def verify_first_chain(evidence,root,repo,profile):
+    # Replay immutable raw first-phase files before a fresh interpreter
+    # launches anything. A missing/failing/foreign receipt cannot count.
+    complete=read(evidence/"first-complete.json")
+    require(complete=={"root":str(root),"repo":str(repo),"profile":str(profile),"files":first_chain(evidence)},"first phase receipt chain changed")
+    require(read(evidence/"initial-empty.json")=={"root":str(root),"profile":str(profile),"repo":str(repo),"registration":[],"repoAbsent":True},"wrong initial fresh fixture receipt")
+    f=read(evidence/"first/runtime.json");q=read(evidence/"first-checkout.json");d=read(evidence/"duplicate.json");e=read(evidence/"first-exit.json");c=read(evidence/"first/close-request.json")
+    require(f["phase"]=="first" and f["profile"]==str(profile) and f["pgid"]==f["pid"] and type(f["pid"]) is int and f["pid"]>1 and type(f["window"]) is int and f["window"]>0 and type(f["driverProcessPid"]) is int and f["driverProcessPid"]>1 and re.fullmatch(r"[0-9]+",f["driverProcessStart"]),"wrong first exact runtime receipt")
+    require(f["package"]["sha256"]==SHA and f["package"]["version"]=="0.15.111" and f["package"]["signatureVerified"] is True and (root/"release/squashfs-root") in P(f["exe"]).parents,"wrong first exact signed runtime")
+    require(q["selectedRepo"] is True and q["registered"]==str(repo) and q["git"]["root"]==str(repo) and q["git"]["common"]==str(repo/".git"),"wrong first selected repository")
+    require(d["primary"]==f["pid"] and type(d["child"]) is int and d["child"]>1 and d["child"]!=f["pid"] and type(d["exit"]) is int and d["exit"]==0 and all(d[k] is True for k in ("sameProfile","onlyPrimary","onlyPrimaryWindow","duplicateGroupAbsent","primaryIdentityUnchanged")),"wrong duplicate receipt")
+    require(e=={"pid":f["pid"],"window":f["window"],"exit":0,"nativeClose":"Alt+F4","pidAbsent":True,"processGroupAbsent":True,"windowAbsent":True,"exactExecutableAbsent":True,"forcedTermination":False} and type(e["exit"]) is int,"wrong first clean-exit receipt")
+    require(all(c[k]==f[k] for k in ("pid","window","exe","exeSha256","processStart")) and c["nativeClose"]=="Alt+F4" and c["foregroundOwned"] is True and c["forcedTermination"] is False,"wrong first native close request")
+    shot=evidence/"first"/c["screenshot"]
+    require(shot.parent==evidence/"first" and shot.resolve(strict=True)==shot and shot.is_file() and not shot.is_symlink() and digest(shot)==c["screenshotSha256"],"wrong first native close screenshot")
+    rows=[json.loads(x) for x in (evidence/"first/external-checks.jsonl").read_text().splitlines()]
+    require(len(rows)==1 and rows[0]["pid"]==f["pid"] and rows[0]["window"]==f["window"] and rows[0]["binaryPath"]==f["exe"] and rows[0]["result"]=="observed-passed-subcheck" and rows[0]["details"]["git"]==q["git"] and rows[0]["details"]["freshRegistration"] is True,"wrong first actual live UI receipt")
+    for observation in rows[0]["details"]["AXObservations"]:
+        path=evidence/"first"/observation["screenshot"]
+        require(path.parent==evidence/"first" and path.resolve(strict=True)==path and path.is_file() and not path.is_symlink() and digest(path)==observation["screenshotSha256"] and observation["ocrFallback"] is False,"wrong first native AX screenshot")
+    require(rows[0]["details"]["AXObservations"],"missing first owned AX observations")
+    return f,q["git"],d,e
+def check_package(root):
     for path in (root/"release/app.AppImage",P("/packages/0.15.111")/ASSET):
         require(path.is_file() and not path.is_symlink() and path.stat().st_size==SIZE and digest(path)==SHA,"exact published AppImage identity")
-    proc=None;rows=[];exits=[]
+def first_phase(root,repo,profile,evidence):
+    require(not repo.exists() and read(evidence/"initial-empty.json")=={"root":str(root),"profile":str(profile),"repo":str(repo),"registration":[],"repoAbsent":True},"fresh real repo setup changed")
+    settings(profile,repo,False);check_package(root)
+    proc=None;exits=[]
     try:
         proc,d,ui,core,first=launch(root,repo,profile,evidence,"first")
         ui.control("Create",core.BUTTON,ui.navigation_region(),click=True)
@@ -234,6 +280,23 @@ def main():
         request=request_normal_close(d,evidence/"first")
         exits.append(wait_clean_exit(proc,d.window_id,d.exe,request));emit(evidence/"first-exit.json",exits[-1]);proc=None
         require(snapshot(repo)==before,"first clean close changed Git");exact_registration(profile,repo)
+        check_package(root)
+        emit(evidence/"first-complete.json",{"root":str(root),"repo":str(repo),"profile":str(profile),"files":first_chain(evidence)})
+    finally:
+        try:cleanup_owned(proc)
+        finally:make_phase_evidence_readable(evidence,"first")
+def restored_phase(root,repo,profile,evidence):
+    # A new Python interpreter is mandatory. libatspi atspi_init() returns 1
+    # if already initialized; do not accept nonzero or retain prior AX cache.
+    first,before,dup,exit_first=verify_first_chain(evidence,root,repo,profile)
+    require(first["driverProcessPid"]!=os.getpid() and absent(first["driverProcessPid"]),"first AT-SPI driver still alive")
+    require(absent(first["pid"]) and absent(first["pid"],True) and absent(dup["child"]) and absent(dup["child"],True),"old native processes not retired")
+    exe=P(first["exe"]);require(exe.resolve(strict=True)==exe and digest(exe)==first["exeSha256"] and not exe_processes(exe) and not app_windows(exe),"old native executable/window not retired")
+    require(subprocess.run(["xdotool","getwindowpid",str(first["window"])],capture_output=True,timeout=10).returncode!=0,"old exact native window remains")
+    require(snapshot(repo)==before and exact_registration(profile,repo),"durable checkout/profile changed between fresh AX interpreters")
+    check_package(root)
+    proc=None;rows=[];exits=[exit_first]
+    try:
         proc,d,ui,core,restored=launch(root,repo,profile,evidence,"restored")
         exact_registration(profile,repo);ui.expect_repositories_surface();ui.repo_card(repo.name);ui._active_repo()
         after=snapshot(repo);require(after==before,"restored checkout changed Git")
@@ -255,5 +318,18 @@ def main():
         with (evidence/"external-checks.jsonl").open("x") as out:
             for row in rows:out.write(json.dumps(row)+"\n")
     finally:
-        cleanup_owned(proc)
+        try:cleanup_owned(proc)
+        finally:make_phase_evidence_readable(evidence,"restored")
+def main():
+    root,repo,profile,evidence=paths(os.environ)
+    if sys.argv[1:]==["--seed"]:
+        settings(profile,repo,False);require(not repo.exists(),"repo must be created by actual UI")
+        for k,v in (("user.name","GitEverything Synthetic"),("user.email","test@example.invalid"),("commit.gpgsign","false"),("init.defaultBranch","main"),("core.autocrlf","false")):
+            subprocess.run(["git","config","--file",os.environ["GIT_CONFIG_GLOBAL"],k,v],check=True,timeout=10)
+        emit(evidence/"initial-empty.json",{"root":str(root),"profile":str(profile),"repo":str(repo),"registration":[],"repoAbsent":True})
+        return
+    require(sys.argv[1:] in (["--first"],["--restored"]),"explicit independent lifecycle phase required")
+    require(re.fullmatch(r":\d+(?:\.\d+)?",os.environ.get("DISPLAY","")) is not None and command("xdotool","getdisplaygeometry")=="1440 900","wrong isolated X11 display")
+    if sys.argv[1:]==["--first"]:first_phase(root,repo,profile,evidence)
+    else:restored_phase(root,repo,profile,evidence)
 if __name__=="__main__":main()
