@@ -1,4 +1,4 @@
-import type { DeclarativeManifest } from "../plugin-api/index.mjs";
+import type { PluginManifest } from "../plugin-api/index.mjs";
 export type SourceSpec =
   | { kind:"github-directory"; owner:string; repo:string; ref:string|null; directory:string }
   | { kind:"github-asset"; owner:string; repo:string; tag:string; asset:string }
@@ -17,7 +17,7 @@ export type SourceLock =
   | CommonSourceLock & {kind:"github-asset"; observedTagCommit:string; releaseId:number; assetId:number; archiveSha256:string; integrityAlgorithm:"sha256-asset"}
   | CommonSourceLock & {kind:"npm"; packageName:string; resolvedVersion:string; archiveSha256:string; integrityAlgorithm:"sha512-tarball"};
 export interface PackagePreview {
-  sourceLock:SourceLock; lockDigest:string; manifest:DeclarativeManifest;
+  sourceLock:SourceLock; lockDigest:string; manifest:PluginManifest;
   enableEligible:boolean; files:Record<string,Uint8Array>;
 }
 export function parsePluginSource(input:string):SourceSpec;

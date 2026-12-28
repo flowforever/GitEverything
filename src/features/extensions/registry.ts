@@ -11,6 +11,7 @@ import {
   type ExtensionState,
   type ExtensionView,
   extensionKey,
+  extensionKind,
   listExtensions,
   validExtensionSource,
 } from "./api";
@@ -79,6 +80,7 @@ export function deriveContributions(
       plugin.enabled !== true ||
       plugin.builtIn !== false ||
       plugin.runtimeKind !== "declarative" ||
+      extensionKind(plugin) !== "declarative" ||
       !validExtensionSource(plugin) ||
       !Array.isArray(plugin.permissions) ||
       plugin.permissions.length !== 0 ||

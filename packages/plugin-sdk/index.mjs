@@ -93,9 +93,21 @@ export function validateManifestText(source, options) {
   if(idParts[0]!==manifest.publisher) issues.push({path:"$.id",code:"publisher-prefix"});
   if(idParts.some(part=>reservedSegment.test(part)) || manifest.publisher==="giteverything")
     issues.push({path:"$.id",code:"reserved-identity"});
-  if(!(manifest.contributes.reviewProfiles?.length || manifest.contributes.views?.length))
-    issues.push({path:"$.contributes",code:"missing-contribution"});
-  for(const key of ["reviewProfiles","views"]){
+  if(manifest.schemaVersion===1) {
+    if(Object.hasOwn(manifest.contributes,"agentAdapters"))
+      issues.push({path:"$.contributes.agentAdapters",code:"descriptor-schema-version"});
+    if(!(manifest.contributes.reviewProfiles?.length || manifest.contributes.views?.length))
+      issues.push({path:"$.contributes",code:"missing-contribution"});
+  } else {
+    if(manifest.permissions.length || manifest.contributes.reviewProfiles?.length ||
+       manifest.contributes.views?.length || manifest.contributes.agentAdapters?.length !== 1)
+      issues.push({path:"$.contributes",code:"descriptor-only"});
+    for(const item of manifest.contributes.agentAdapters??[]){
+      if(!parseVersion(item.providerVersion))
+        issues.push({path:"$.contributes.agentAdapters",code:"invalid-provider-version"});
+    }
+  }
+  for(const key of ["reviewProfiles","views","agentAdapters"]){
     const seen=new Set();
     for(const item of manifest.contributes[key]??[]){
       if(reservedSegment.test(item.id))issues.push({path:"$.contributes."+key,code:"reserved-identity"});
@@ -115,5 +127,5 @@ export function validateManifestText(source, options) {
   if(!versionSatisfies(host,manifest.engines.gitEverything))issues.push({path:"$.engines.gitEverything",code:"incompatible-engine"});
   if(!versionSatisfies(PLUGIN_API_VERSION,manifest.engines.pluginApi))issues.push({path:"$.engines.pluginApi",code:"incompatible-engine"});
   if(issues.length)return {ok:false,issues};
-  return {ok:true,manifest,enableEligible:manifest.permissions.length===0};
+  return {ok:true,manifest,enableEligible:manifest.schemaVersion===1&&manifest.permissions.length===0};
 }

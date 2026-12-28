@@ -220,3 +220,108 @@ native origin/checkout verifier, or broker. The CLI accepts only the fixed
 fixture transcript, never real account data or a provider prompt.
 Review result remains explicitly unsupported; the separate comparison
 reference carries exact base/head OIDs but is not an event or permission.
+
+## Installable inert Harness descriptor (manifest schema 2)
+
+A third-party developer can now describe a planned OpenCode, Pi, or Python
+local companion through **a dedicated metadata-only package**, for example
+[`examples/plugins/harness-descriptor/manifest.json`](../../examples/plugins/harness-descriptor/manifest.json).
+Use `HarnessDescriptorManifest` from the SDK. Keep the existing package file
+allowlist: only `manifest.json` and optional inert documentation/license.
+The ordinary folder/GitHub/npm acquisition, immutable digest review and
+explicit disabled installation apply. The example is unverified and is
+not a supported provider release.
+
+```ts
+import type { HarnessDescriptorManifest } from "./packages/plugin-sdk/index.mjs";
+const manifest: HarnessDescriptorManifest = {
+  schemaVersion: 2,
+  id: "example.companion",
+  publisher: "example",
+  displayName: "Companion declaration",
+  version: "1.0.0",
+  engines: { gitEverything: ">=0.14.0 <1.0.0", pluginApi: "^1.0.0" },
+  runtime: { kind: "declarative" },
+  activationEvents: [],
+  permissions: [],
+  contributes: {
+    agentAdapters: [{
+      id: "adapter", provider: "pi", providerVersion: "1.2.3",
+      protocolVersion: 1, transport: "local-companion",
+      declaredProfileSha256: "a".repeat(64),
+      capabilities: ["subscribeEvents", "sendMessage", "cancelRun"],
+    }],
+  },
+};
+```
+
+The provider version and profile digest above are synthetic declarations,
+not verified signing evidence. The descriptor must declare one provider,
+exact stable version, protocol v1, local-companion transport, lowercase
+SHA-256 profile digest and unique bounded Harness Protocol capabilities.
+No arbitrary endpoint, executable, arguments, credential, grant, activation,
+review profile, dashboard, requested permission or other runtime is accepted.
+`enableEligible` is **always false** for schema 2. The SDK/CLI validates
+metadata and acquisition only, never pairs/connects or executes anything.
+
+Core stores descriptor-only snapshots separately in
+`extensions-harness-v1/registry.json` (registry schema 2). Its ordinary
+`extensions-v1/registry.json` (schema 1) remains byte-for-byte untouched on
+descriptor installation/uninstall. No migration or automatic activation.
+The current native Settings display is Not paired / activation unavailable;
+a downgrade's old v1 client does not see the separate store. If an old
+client subsequently installs the same ID, the new app shows the descriptor
+as isolated/conflicting. Exact descriptor ID, version and package digest
+are required to remove it, never the ordinary package.
+
+A corrupt descriptor store must not hide or disable existing ordinary
+extensions: legacy list, enable, disable and uninstall remain separate.
+New installations fail closed if cross-namespace uniqueness cannot be
+established. The user can see that descriptor status is unavailable, and
+the app never silently overwrites/corrects corrupt data.
+
+**No actual third-party execution:** a future pairing transaction must
+independently authenticate an already user-started companion and a trusted
+signed, pinned profile, obtain an exact native user grant, scope it to the
+installed immutable identity plus account/repo/Worktree/session/generation,
+and enforce cancellation/revocation and confidential transport. No descriptor
+claim is permission. Old built-in Codex, Claude and OpenCode paths remain
+unchanged.
+
+### Required future authenticated profile binding (not available)
+
+The existing curated signed profile V1 verifier is only for the fixed host
+`giteverything.opencode` identity. This reserved ID is not a third-party installed
+descriptor. Its signed body currently contains the entire package digest;
+putting that body's SHA-256 inside a manifest that contributes to the same
+package digest would create a hash cycle. It cannot authorize schema-2
+third-party descriptors. The declared profile digest must never be treated as
+a verified catalog or executable identity.
+
+The acyclic follow-on contract requires **two distinct, independently verified
+artifacts**. The names and fields below specify the intended boundary, not a
+currently supported signature format or available SDK API:
+
+1. **Provider profile V2**: release-owned signature over exact canonical
+   versioned provider metadata (catalog identity/epoch, signer, profile ID,
+   provider and exact version, OS/architecture, immutable executable/transport
+   identity, protocol and ordered supported capability set, app release and
+   validity/revocation boundary). No package digest. Its exact raw body SHA-256
+   is the descriptor's declared profile identity.
+2. **Package authorization binding**: independently signed after snapshot
+   acquisition, binding the exact installed plugin ID, publisher, version,
+   complete immutable package digest, descriptor contribution ID, profile
+   body SHA-256, canonical semantic descriptor projection digest, app release/
+   catalog epoch and expiry. Separate signature
+   domain and trusted publisher/developer key policy; digest-only or
+   manifest-declared publisher trust is insufficient.
+
+Core must configure a release-owned trusted provider catalog and explicit
+package binding signer policy, authenticate both artifacts and verify the
+same current installed bytes under the ordinary-then-descriptor registry
+locks, then obtain fresh native user consent for the exact connection,
+account, repository/Worktree/session/generation and requested capability
+subset. Domain-separated signatures, immutable byte framing, rollback,
+revocation, anti-replay, confidential authenticated transport and late-result
+isolation need their own acceptance tests. This preview never fabricates a
+trusted root, consent or successful pairing.

@@ -11,6 +11,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  agentAdapterDescriptor,
   type ExtensionSummary,
   extensionKey,
   validExtensionSource,
@@ -18,6 +19,7 @@ import {
 } from "@/features/extensions/api";
 import { ExtensionsSection } from "@/features/extensions/ExtensionsSection";
 import { installPreviewDisposition } from "@/features/extensions/install-preview";
+import { deriveContributions } from "@/features/extensions/registry";
 
 const { invoke, open, recordDiagnostic } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -890,5 +892,311 @@ describe("Installed snapshot conflict preview", () => {
       "extension_list",
       "extension_list",
     ]);
+  });
+});
+
+const descriptorPreview: ExtensionSummary = {
+  ...fixture,
+  id: "fixture.companion",
+  publisher: "fixture",
+  displayName: "Fixture Harness companion",
+  manifestSchemaVersion: 2,
+  digest: "f".repeat(64),
+  contributes: {
+    reviewProfiles: [],
+    views: [],
+    agentAdapters: [
+      {
+        id: "adapter",
+        provider: "pi",
+        providerVersion: "1.2.3",
+        protocolVersion: 1,
+        transport: "local-companion",
+        declaredProfileSha256: "a".repeat(64),
+        capabilities: ["subscribeEvents", "sendMessage", "cancelRun"],
+      },
+    ],
+  },
+};
+const descriptorInstalled = { ...descriptorPreview, descriptorConflict: false };
+const descriptorState = (
+  descriptors: ExtensionSummary[] = [],
+  developerMode = true,
+  plugins: ExtensionSummary[] = [],
+) => ({
+  developerMode,
+  plugins,
+  harnessDescriptors: descriptors,
+  harnessDescriptorRegistryAvailable: true,
+});
+const descriptorRegion = () =>
+  screen.getByRole("region", { name: "Installed Harness descriptors" });
+describe("Versioned separate Harness descriptors in actual Extensions Settings", () => {
+  it("installs an exact local v2 descriptor, stays disabled across Developer Mode off, and uninstalls exact version/digest", async () => {
+    invoke.mockResolvedValueOnce(descriptorState());
+    const user = setup();
+    await screen.findByText(
+      "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.",
+    );
+    open.mockResolvedValueOnce("/synthetic/companion");
+    invoke.mockResolvedValueOnce(descriptorPreview);
+    await user.click(
+      screen.getByRole("button", { name: "Install from folder" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Review extension before installing",
+    });
+    expect(
+      within(dialog).getByText("Not paired · activation unavailable"),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText("Declared Harness capabilities (not granted)"),
+    ).toBeVisible();
+    expect(within(dialog).getByText("sendMessage")).toBeVisible();
+    expect(
+      within(dialog).queryByRole("button", { name: "Enable" }),
+    ).not.toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith(
+      "extension_install_directory",
+      expect.anything(),
+    );
+    invoke.mockResolvedValueOnce(descriptorState([descriptorInstalled]));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Install disabled" }),
+    );
+    await within(descriptorRegion()).findByRole("heading", {
+      name: "Fixture Harness companion",
+    });
+    expect(invoke).toHaveBeenCalledWith("extension_install_directory", {
+      path: "/synthetic/companion",
+      expectedDigest: descriptorPreview.digest,
+    });
+    expect(
+      within(descriptorRegion()).getByText(
+        "Not paired · activation unavailable",
+      ),
+    ).toBeVisible();
+    expect(
+      within(descriptorRegion()).queryByRole("button", { name: "Enable" }),
+    ).not.toBeInTheDocument();
+    invoke.mockResolvedValueOnce(descriptorState([descriptorInstalled], false));
+    await user.click(screen.getByRole("switch", { name: "Developer mode" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Install from folder" }),
+      ).toBeDisabled(),
+    );
+    expect(
+      within(descriptorRegion()).getByText(
+        "Not paired · activation unavailable",
+      ),
+    ).toBeVisible();
+    await user.click(
+      within(descriptorRegion()).getByRole("button", {
+        name: "Uninstall descriptor",
+      }),
+    );
+    const confirm = await screen.findByRole("dialog", {
+      name: "Uninstall extension?",
+    });
+    expect(
+      within(confirm).getByText("Fixture Harness companion"),
+    ).toBeVisible();
+    invoke.mockResolvedValueOnce(descriptorState([], false));
+    await user.click(
+      within(confirm).getByRole("button", { name: "Uninstall" }),
+    );
+    await within(descriptorRegion()).findByText(
+      "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.",
+    );
+    expect(invoke).toHaveBeenCalledWith(
+      "extension_uninstall_harness_descriptor",
+      {
+        id: descriptorPreview.id,
+        version: descriptorPreview.version,
+        expectedDigest: descriptorPreview.digest,
+      },
+    );
+    expect(invoke.mock.calls.map(([name]) => name)).not.toContain(
+      "extension_set_enabled",
+    );
+    expect(invoke.mock.calls.map(([name]) => name)).not.toContain(
+      "extension_uninstall",
+    );
+  });
+
+  it.each([
+    ["https://github.com/fixture/review", remoteFixture],
+    ["npm:@fixture/review@1.0.0", npmFixture],
+  ])(
+    "installs %s metadata only after the exact remote source lock consent",
+    async (source, base) => {
+      const descriptor: ExtensionSummary = {
+        ...descriptorPreview,
+        source: base.source,
+        lockDigest: base.lockDigest,
+        sourceLock: {
+          ...base.sourceLock!,
+          pluginId: descriptorPreview.id,
+          publisher: descriptorPreview.publisher,
+          packageDigest: descriptorPreview.digest,
+          integrity:
+            base.source === "github-directory"
+              ? descriptorPreview.digest
+              : base.sourceLock!.integrity,
+        },
+      };
+      invoke.mockResolvedValueOnce(descriptorState());
+      const user = setup();
+      await screen.findByText("No extensions installed");
+      await user.click(
+        screen.getByRole("button", { name: "Install from GitHub or npm" }),
+      );
+      const form = screen.getByRole("dialog", {
+        name: "Install from GitHub or npm",
+      });
+      await user.type(
+        within(form).getByRole("textbox", {
+          name: "GitHub URL or npm package",
+        }),
+        source,
+      );
+      invoke.mockResolvedValueOnce({ ...remotePreview, summary: descriptor });
+      await user.click(
+        within(form).getByRole("button", { name: "Allow network and preview" }),
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "Review extension before installing",
+      });
+      expect(
+        within(dialog).getByText("Not paired · activation unavailable"),
+      ).toBeVisible();
+      expect(
+        within(dialog).getByText(
+          "Content integrity verified. Publisher signature is unverified.",
+        ),
+      ).toBeVisible();
+      expect(
+        within(dialog).getByText(descriptor.sourceLock!.canonicalURL),
+      ).toBeVisible();
+      expect(invoke).not.toHaveBeenCalledWith(
+        "extension_install_source",
+        expect.anything(),
+      );
+      invoke.mockResolvedValueOnce(
+        descriptorState([{ ...descriptor, descriptorConflict: false }]),
+      );
+      await user.click(
+        within(dialog).getByRole("button", { name: "Install disabled" }),
+      );
+      await within(descriptorRegion()).findByRole("heading", {
+        name: "Fixture Harness companion",
+      });
+      expect(invoke).toHaveBeenCalledWith("extension_install_source", {
+        token: remotePreview.token,
+        expectedDigest: descriptor.digest,
+        expectedLockDigest: descriptor.lockDigest,
+      });
+      expect(
+        within(descriptorRegion()).queryByRole("button", { name: "Enable" }),
+      ).not.toBeInTheDocument();
+      expect(invoke.mock.calls.map(([name]) => name)).not.toContain(
+        "extension_set_enabled",
+      );
+    },
+  );
+
+  it("isolates downgrade collisions, corrupt descriptor status, and never mounts into legacy contributions", async () => {
+    const ordinary = { ...fixture, id: descriptorPreview.id, enabled: true };
+    const collision = { ...descriptorInstalled, descriptorConflict: true };
+    expect(
+      installPreviewDisposition(
+        descriptorState([collision], true, [ordinary]),
+        descriptorPreview,
+      ).kind,
+    ).toBe("unavailable");
+    expect(
+      installPreviewDisposition(
+        descriptorState([descriptorInstalled]),
+        ordinary,
+      ).kind,
+    ).toBe("unavailable");
+    expect(
+      deriveContributions(
+        descriptorState([descriptorInstalled], true, [descriptorPreview]),
+      ).dashboards,
+    ).toEqual([]);
+    expect(
+      deriveContributions(
+        descriptorState([descriptorInstalled], true, [
+          { ...descriptorPreview, enabled: true },
+        ]),
+      ).reviews,
+    ).toEqual([]);
+    invoke.mockResolvedValueOnce(
+      descriptorState([collision], true, [ordinary]),
+    );
+    const user = setup();
+    await within(descriptorRegion()).findByRole("alert");
+    expect(
+      within(descriptorRegion()).getByText(
+        "An existing extension has the same ID. This descriptor is isolated and cannot be activated.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Disable" })).toBeVisible();
+    invoke.mockResolvedValueOnce({
+      ...descriptorState([], false, [{ ...ordinary, enabled: false }]),
+      harnessDescriptorRegistryAvailable: false,
+    });
+    await user.click(screen.getByRole("switch", { name: "Developer mode" }));
+    await within(descriptorRegion()).findByText(
+      "Harness descriptor status unavailable.",
+    );
+    expect(
+      screen.getByRole("heading", { name: ordinary.displayName }),
+    ).toBeVisible();
+    expect(
+      installPreviewDisposition(
+        { ...descriptorState(), harnessDescriptorRegistryAvailable: false },
+        fixture,
+      ).kind,
+    ).toBe("unavailable");
+  });
+
+  it("rejects spoofed descriptor grants, endpoints, versions, capability IDs and v1 mixing", () => {
+    const adapter = agentAdapterDescriptor(descriptorPreview)!;
+    expect(adapter.provider).toBe("pi");
+    for (const a of [
+      { ...adapter, provider: "codex" },
+      { ...adapter, providerVersion: "latest" },
+      { ...adapter, providerVersion: "1.2.3\n" },
+      { ...adapter, endpoint: "http://localhost:1234" },
+      { ...adapter, credentials: "secret" },
+      { ...adapter, binPath: "/bin/sh" },
+      { ...adapter, capabilities: ["process.launch"] },
+      { ...adapter, capabilities: ["sendMessage", "sendMessage"] },
+    ])
+      expect(
+        agentAdapterDescriptor({
+          ...descriptorPreview,
+          contributes: { agentAdapters: [a] },
+        }),
+      ).toBeNull();
+    for (const bad of [
+      { ...descriptorPreview, enabled: true },
+      { ...descriptorPreview, manifestSchemaVersion: 1 },
+      {
+        ...descriptorPreview,
+        permissions: [{ capability: "ai.run", scope: "repo" }],
+      },
+      {
+        ...descriptorPreview,
+        contributes: {
+          ...descriptorPreview.contributes,
+          views: fixture.contributes.views,
+        },
+      },
+    ])
+      expect(validExtensionSource(bad as ExtensionSummary)).toBe(false);
   });
 });

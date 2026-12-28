@@ -330,7 +330,7 @@ impl Preview{
     pub(crate) fn receipt(&self)->Result<Receipt>{
         self.source_lock.validate_snapshot(&self.snapshot)?;
         let m=self.snapshot.validate()?;
-        let eligible=m.permissions.is_empty();
+        let eligible=!m.is_harness_descriptor()&&m.permissions.is_empty();
         Ok(Receipt{source_lock:self.source_lock.clone(),lock_digest:self.source_lock.digest()?,manifest:m,enable_eligible:eligible})
     }
     /// Only trusted host calls following explicit source+digest approval.

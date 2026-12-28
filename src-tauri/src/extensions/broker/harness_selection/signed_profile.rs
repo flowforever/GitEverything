@@ -41,7 +41,15 @@ struct Profile {
 /// It has no path, public key, argv, execution or capability-grant accessor.
 #[derive(Debug)]
 pub(super) struct VerifiedProfile {
-    _descriptor_sha:[u8;32], _catalog_epoch:u64, _valid_until:u64,
+    _descriptor_sha:[u8;32], _catalog_epoch:u64, _valid_from:u64, _valid_until:u64, _app_release:String,
+}
+
+impl VerifiedProfile {
+    pub(super) fn digest(&self)->[u8;32]{self._descriptor_sha}
+    pub(super) fn epoch(&self)->u64{self._catalog_epoch}
+    pub(super) fn app_release(&self)->&str{&self._app_release}
+    pub(super) fn valid_from(&self)->u64{self._valid_from}
+    pub(super) fn valid_until(&self)->u64{self._valid_until}
 }
 
 fn sha(raw:&[u8])->[u8;32] {
@@ -93,12 +101,12 @@ impl TrustedCatalog {
             now<p.not_before_unix||now>=p.not_after_unix{
             return Err(ProfileError::ExpiredOrRevoked);
         }
-        Ok(VerifiedProfile{_descriptor_sha:observed,_catalog_epoch:p.catalog_epoch,_valid_until:p.not_after_unix})
+        Ok(VerifiedProfile{_descriptor_sha:observed,_catalog_epoch:p.catalog_epoch,_valid_from:p.not_before_unix,_valid_until:p.not_after_unix,_app_release:p.app_release})
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use super::super::{tests::{fixture,consent,write_fixture},SelectedExecutable,LaunchReadiness,PackageIdentity};
     use std::time::{Duration,Instant};
@@ -125,8 +133,8 @@ mod tests {
             provider_version:"1.2.3"};
         (pins,raw,decode(&p.signature))
     }
-    fn current_vector()->(TrustedCatalog,Vec<u8>,[u8;64]) { vector("valid") }
-    fn make_lease()->(tempfile::TempDir,LaunchReadiness,ExactScope,std::path::PathBuf,Instant) {
+    pub(in crate::extensions::broker::harness_selection) fn current_vector()->(TrustedCatalog,Vec<u8>,[u8;64]) { vector("valid") }
+    pub(in crate::extensions::broker::harness_selection) fn make_lease()->(tempfile::TempDir,LaunchReadiness,ExactScope,std::path::PathBuf,Instant) {
         let (temp,mut picker)=fixture(Provider::OpenCode);
         picker.scope.package=PackageIdentity::verified(CURATED_ID.into(),"giteverything".into(),"1.0.0".into(),"a".repeat(64)).unwrap();
         let scope=picker.scope.clone();let path=picker.path.clone();
@@ -134,7 +142,7 @@ mod tests {
         let consent=consent(&chosen,now);
         (temp,chosen.approve(consent,now).unwrap(),scope,path,now)
     }
-    fn clock()->SystemTime{UNIX_EPOCH+Duration::from_secs(1_800_000_100)}
+    pub(in crate::extensions::broker::harness_selection) fn clock()->SystemTime{UNIX_EPOCH+Duration::from_secs(1_800_000_100)}
     #[test]
     fn curated_profile_production_catalog_absent_never_grants() {
         let (_temp,mut lease,scope,_,now)=make_lease();let (_,raw,sig)=current_vector();

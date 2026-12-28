@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://giteverything.dev/schemas/plugin-manifest-preview-v1.json",
-  "title": "GitEverything declarative preview manifest v1",
+  "title": "GitEverything declarative v1 and inert Harness descriptor v2 manifest",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,7 +18,10 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "id": {
       "type": "string",
@@ -92,6 +95,14 @@
           "maxItems": 16,
           "items": {
             "$ref": "#/$defs/view"
+          }
+        },
+        "agentAdapters": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/harnessDescriptor"
           }
         }
       }
@@ -266,6 +277,121 @@
           "$ref": "#/$defs/description"
         }
       }
+    },
+    "harnessDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "providerVersion",
+        "protocolVersion",
+        "transport",
+        "declaredProfileSha256",
+        "capabilities"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "provider": {
+          "enum": [
+            "opencode",
+            "pi",
+            "python"
+          ]
+        },
+        "providerVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "protocolVersion": {
+          "const": 1
+        },
+        "transport": {
+          "const": "local-companion"
+        },
+        "declaredProfileSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "discoverExternalSessions",
+              "startSession",
+              "openExistingSession",
+              "readExistingSession",
+              "reconnectSession",
+              "subscribeEvents",
+              "editActivity",
+              "sendMessage",
+              "steerActiveRun",
+              "queueFollowUp",
+              "cancelRun",
+              "review",
+              "skills",
+              "usage",
+              "subAgentUsage"
+            ]
+          }
+        }
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "contributes": {
+            "not": {
+              "required": [
+                "agentAdapters"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "permissions": {
+            "maxItems": 0
+          },
+          "contributes": {
+            "required": [
+              "agentAdapters"
+            ],
+            "properties": {
+              "reviewProfiles": {
+                "maxItems": 0
+              },
+              "views": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

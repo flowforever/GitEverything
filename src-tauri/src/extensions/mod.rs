@@ -82,3 +82,9 @@ pub async fn extension_set_enabled(app:AppHandle,id:String,enabled:bool)->Result
 pub async fn extension_uninstall(app:AppHandle,id:String)->Result<RegistryState>{
     mutation(app,move |store|store.uninstall(&id)).await
 }
+
+#[tauri::command]
+pub async fn extension_uninstall_harness_descriptor(app:AppHandle,window:tauri::WebviewWindow,id:String,version:String,expected_digest:String)->Result<RegistryState>{
+    if window.label()!="main" {return Err(invalid("Harness descriptor management is only available in main Settings."));}
+    mutation(app,move |store|store.uninstall_descriptor(&id,&version,&expected_digest)).await
+}

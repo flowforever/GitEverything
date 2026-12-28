@@ -23,12 +23,14 @@ import { useT } from "@/lib/i18n/runtime";
 import { useMutation } from "@/lib/started-mutation";
 import { errorMessage } from "@/lib/tauri/invoke";
 import {
+  agentAdapterDescriptor,
   cancelExtensionSource,
   changeExtensions,
   type ExtensionAction,
   type ExtensionState,
   type ExtensionSummary,
   extensionKey,
+  extensionKind,
   previewExtensionDirectory,
   previewExtensionSource,
   validExtensionSource,
@@ -155,10 +157,94 @@ function InstallConflict({
   );
 }
 
+function HarnessDescriptorDetails({ plugin }: { plugin: ExtensionSummary }) {
+  const t = useT();
+  const adapter = agentAdapterDescriptor(plugin);
+  if (!adapter || !validExtensionSource(plugin))
+    return <p role="alert">{t("Harness descriptor status unavailable.")}</p>;
+  return (
+    <div className="min-w-0 space-y-3">
+      <div>
+        <h3 className="break-words text-sm font-semibold">
+          {plugin.displayName}
+        </h3>
+        <p className="break-all text-xs text-muted-foreground">
+          {plugin.publisher} · {plugin.version} · {plugin.id}
+        </p>
+      </div>
+      <p className="text-xs font-medium">
+        {t("Not paired · activation unavailable")}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          "This descriptor declares capabilities only. It cannot start a process, connect to a companion, send context or grant execution.",
+        )}
+      </p>
+      {plugin.descriptorConflict === true && (
+        <p role="alert" className="text-xs text-destructive">
+          {t(
+            "An existing extension has the same ID. This descriptor is isolated and cannot be activated.",
+          )}
+        </p>
+      )}
+      <dl className="grid grid-cols-2 gap-2 text-xs">
+        <div>
+          <dt className="text-muted-foreground">{t("Harness provider")}</dt>
+          <dd>{adapter.provider}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">
+            {t("Declared provider version")}
+          </dt>
+          <dd>{adapter.providerVersion}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Protocol")}</dt>
+          <dd>v{adapter.protocolVersion}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Declared transport")}</dt>
+          <dd>{adapter.transport}</dd>
+        </div>
+        <div className="col-span-2">
+          <dt className="text-muted-foreground">
+            {t("Declared profile SHA-256 (unverified)")}
+          </dt>
+          <dd className="break-all font-mono">
+            {adapter.declaredProfileSha256}
+          </dd>
+        </div>
+        <div className="col-span-2">
+          <dt className="text-muted-foreground">{t("Package SHA-256")}</dt>
+          <dd className="break-all font-mono">{plugin.digest}</dd>
+        </div>
+      </dl>
+      <section
+        className="space-y-2 text-xs"
+        aria-label={t("Declared Harness capabilities (not granted)")}
+      >
+        <h4 className="font-semibold">
+          {t("Declared Harness capabilities (not granted)")}
+        </h4>
+        <ul className="flex flex-wrap gap-1">
+          {adapter.capabilities.map((cap) => (
+            <li key={cap} className="rounded-md border px-2 py-1">
+              {cap}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <SourceDetails plugin={plugin} />
+    </div>
+  );
+}
+
 function PluginDetails({ plugin }: { plugin: ExtensionSummary }) {
   const t = useT();
   const reviewProfiles = plugin.contributes.reviewProfiles ?? [];
   const views = plugin.contributes.views ?? [];
+  if (extensionKind(plugin) === "harness-descriptor")
+    return <HarnessDescriptorDetails plugin={plugin} />;
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0">
@@ -375,13 +461,32 @@ export function ExtensionsSection({
       : null;
   const search = filter.trim().toLocaleLowerCase();
   const visible =
-    state?.plugins.filter((plugin) =>
-      [plugin.displayName, plugin.publisher, plugin.id].some((value) =>
-        value.toLocaleLowerCase().includes(search),
-      ),
+    state?.plugins.filter(
+      (plugin) =>
+        extensionKind(plugin) === "declarative" &&
+        [plugin.displayName, plugin.publisher, plugin.id].some((value) =>
+          value.toLocaleLowerCase().includes(search),
+        ),
     ) ?? [];
   const selected =
     visible.find((plugin) => plugin.id === selectedId) ?? visible[0];
+  const rawDescriptors =
+    registry.isSuccess &&
+    !registry.isFetching &&
+    state?.harnessDescriptorRegistryAvailable === true
+      ? state.harnessDescriptors
+      : undefined;
+  const descriptors =
+    Array.isArray(rawDescriptors) &&
+    rawDescriptors.every(
+      (d) =>
+        extensionKind(d) === "harness-descriptor" &&
+        validExtensionSource(d) &&
+        typeof d.descriptorConflict === "boolean",
+    ) &&
+    new Set(rawDescriptors.map((d) => d.id)).size === rawDescriptors.length
+      ? rawDescriptors
+      : null;
 
   async function chooseDirectory() {
     if (actionLock.current || busy || !state?.developerMode) return;
@@ -522,6 +627,26 @@ export function ExtensionsSection({
         return;
       }
     }
+    if (action.kind === "uninstallHarness") {
+      const current = queryClient.getQueryState<ExtensionState>(extensionKey);
+      if (
+        current?.status !== "success" ||
+        current.fetchStatus !== "idle" ||
+        current.data?.harnessDescriptorRegistryAvailable !== true ||
+        !Array.isArray(current.data.harnessDescriptors) ||
+        current.data.harnessDescriptors.filter(
+          (d) =>
+            d.id === action.id &&
+            d.version === action.version &&
+            d.digest === action.expectedDigest &&
+            extensionKind(d) === "harness-descriptor" &&
+            validExtensionSource(d),
+        ).length !== 1
+      ) {
+        setError(t("Extension preview is no longer valid."));
+        return;
+      }
+    }
     if (action.kind === "installSource") {
       if (
         !state?.developerMode ||
@@ -542,16 +667,23 @@ export function ExtensionsSection({
       const next = await mutation.mutateAsync(action);
       if (!mounted.current) return;
       if (action.kind === "install" || action.kind === "installSource") {
-        const added = next.plugins.find(
+        const added = [
+          ...next.plugins,
+          ...(next.harnessDescriptors ?? []),
+        ].find(
           (plugin) =>
             plugin.id === picked?.manifest.id &&
             plugin.digest === action.expectedDigest,
         );
-        if (added) setSelectedId(added.id);
+        if (added && extensionKind(added) === "declarative")
+          setSelectedId(added.id);
         setFilter("");
         setPicked(null);
         setSource("");
-      } else if (action.kind === "uninstall") {
+      } else if (
+        action.kind === "uninstall" ||
+        action.kind === "uninstallHarness"
+      ) {
         setSelectedId(null);
         setUninstall(null);
       }
@@ -820,6 +952,50 @@ export function ExtensionsSection({
         </div>
       )}
 
+      <section
+        aria-label={t("Installed Harness descriptors")}
+        className="min-w-0 space-y-2"
+      >
+        <h2 className="text-sm font-semibold">
+          {t("Installed Harness descriptors")}{" "}
+          {descriptors && (
+            <span className="ml-1 text-muted-foreground">
+              {descriptors.length}
+            </span>
+          )}
+        </h2>
+        {descriptors === null ? (
+          <p className="rounded-xl border bg-card p-3 text-xs text-muted-foreground">
+            {t("Harness descriptor status unavailable.")}
+          </p>
+        ) : descriptors.length === 0 ? (
+          <p className="rounded-xl border bg-card p-3 text-xs text-muted-foreground">
+            {t(
+              "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.",
+            )}
+          </p>
+        ) : (
+          <div className="grid gap-3 xl:grid-cols-2">
+            {descriptors.map((d) => (
+              <article
+                key={d.id}
+                className="min-w-0 space-y-3 rounded-xl border bg-card p-4"
+              >
+                <HarnessDescriptorDetails plugin={d} />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setUninstall(d)}
+                >
+                  {t("Uninstall descriptor")}
+                </Button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       <Dialog
         open={sourceOpen}
         onOpenChange={(open) => {
@@ -973,7 +1149,8 @@ export function ExtensionsSection({
                       disposition.kind !== "conflicting"
                     )
                       return;
-                    setSelectedId(disposition.installed.id);
+                    if (extensionKind(disposition.installed) === "declarative")
+                      setSelectedId(disposition.installed.id);
                     setFilter("");
                     setError(null);
                     dismissPreview();
@@ -1042,7 +1219,16 @@ export function ExtensionsSection({
                 variant="destructive"
                 disabled={busy}
                 onClick={() =>
-                  void apply({ kind: "uninstall", id: uninstall.id })
+                  void apply(
+                    extensionKind(uninstall) === "harness-descriptor"
+                      ? {
+                          kind: "uninstallHarness",
+                          id: uninstall.id,
+                          version: uninstall.version,
+                          expectedDigest: uninstall.digest,
+                        }
+                      : { kind: "uninstall", id: uninstall.id },
+                  )
                 }
               >
                 {mutation.isPending && <Spinner data-icon="inline-start" />}

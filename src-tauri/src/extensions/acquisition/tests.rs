@@ -149,6 +149,66 @@ fn npm_replies(bytes:Vec<u8>,integrity:String)->Vec<Reply>{
         json!({"name":"fixture-plugin","version":"1.0.0","dist":{"tarball":url,"integrity":integrity}})),binary(url,bytes,false)]
 }
 #[tokio::test]
+async fn github_harness_descriptor_exact_source_token_and_install() {
+    let manifest=include_bytes!("../../../../examples/plugins/harness-descriptor/manifest.json");
+    let blob=git_hash("blob",manifest);
+    let mut raw=b"100644 manifest.json\0".to_vec();raw.extend(decode_hex(&blob).unwrap());
+    let tree=git_hash("tree",&raw);
+    let transport=Synthetic::new(vec![
+        json_reply(gh(""),json!({"full_name":"Example/Plugin","default_branch":"main"})),
+        json_reply(gh("/commits/main"),json!({"sha":"a".repeat(40),"commit":{"tree":{"sha":tree}}})),
+        json_reply(gh(&format!("/git/trees/{tree}")),json!({"sha":tree,"truncated":false,"tree":[
+            {"path":"manifest.json","mode":"100644","type":"blob","sha":blob,"size":manifest.len()}
+        ]})),
+        json_reply(gh(&format!("/git/blobs/{blob}")),json!({"encoding":"base64","sha":blob,"size":manifest.len(),"content":STANDARD.encode(manifest)})),
+    ]);
+    let p=acquire_with("https://github.com/example/plugin","0.14.0",&transport).await.unwrap();
+    transport.done();
+    let r=p.receipt().unwrap();assert!(!r.enable_eligible);
+    assert_eq!(r.source_lock.package_digest,"c70282ed8dfedca4559551830b3f6109454ea9e91c4f49cfd9c6f5297a1387ff");
+    let previews=crate::extensions::source_ipc::SourcePreviews::default();
+    let now=std::time::Instant::now();let (token,_cancelled)=previews.reserve("main",now).unwrap();
+    let preview=serde_json::to_value(previews.finish("main",&token,p,now).unwrap()).unwrap();
+    assert_eq!(preview["summary"]["manifestSchemaVersion"],2);
+    let approved=previews.take("main",&token,now).unwrap().approve(true,&r.lock_digest,&r.source_lock.package_digest).unwrap();
+    assert!(previews.take("main",&token,now).is_err());
+    let tmp=tempfile::tempdir().unwrap();let root=std::fs::canonicalize(tmp.path()).unwrap().join("app-data");
+    let store=crate::extensions::registry::Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    store.set_dev_mode(true).unwrap();
+    let legacy=root.join("extensions-v1").join("registry.json");let prior=std::fs::read(&legacy).unwrap();
+    let result=serde_json::to_value(store.install_acquired(approved).unwrap()).unwrap();
+    assert!(result["plugins"].as_array().unwrap().is_empty());
+    assert_eq!(result["harnessDescriptors"][0]["lockDigest"],r.lock_digest);
+    assert_eq!(result["harnessDescriptors"][0]["source"],"github-directory");
+    assert_eq!(std::fs::read(&legacy).unwrap(),prior);
+}
+#[tokio::test]
+async fn npm_harness_descriptor_exact_preview_consent_and_separate_install() {
+    let mut descriptor=manifest::tests::descriptor_manifest();
+    descriptor["id"]=json!("example.companion");
+    let manifest=descriptor.to_string();
+    let package=br#"{"name":"fixture-plugin","version":"1.0.0","scripts":{"postinstall":"must never execute"}}"#;
+    let bytes=tgz(&[("package/package.json",package,b'0',0o644),("package/manifest.json",manifest.as_bytes(),b'0',0o644)]);
+    let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));
+    let synthetic=Synthetic::new(npm_replies(bytes,integrity));
+    let p=acquire_with("npm:fixture-plugin","0.14.0",&synthetic).await.unwrap();synthetic.done();
+    let receipt=p.receipt().unwrap();assert!(!receipt.enable_eligible);assert!(receipt.manifest.is_harness_descriptor());
+    let summary=serde_json::to_value(p.summary().unwrap()).unwrap();
+    assert_eq!(summary["manifestSchemaVersion"],2);assert_eq!(summary["enabled"],false);
+    let tmp=tempfile::tempdir().unwrap();let root=std::fs::canonicalize(tmp.path()).unwrap().join("app-data");
+    let store=crate::extensions::registry::Store::new(root.clone(),"0.14.0".into(),"1.0.0-preview".into());
+    store.set_dev_mode(true).unwrap();
+    let legacy=root.join("extensions-v1").join("registry.json");let prior=std::fs::read(&legacy).unwrap();
+    let approved=p.approve(true,&receipt.lock_digest,&receipt.source_lock.package_digest).unwrap();
+    let result=serde_json::to_value(store.install_acquired(approved).unwrap()).unwrap();
+    assert!(result["plugins"].as_array().unwrap().is_empty());
+    assert_eq!(result["harnessDescriptors"][0]["lockDigest"],receipt.lock_digest);
+    assert_eq!(result["harnessDescriptors"][0]["source"],"npm");
+    assert_eq!(result["harnessDescriptors"][0]["enabled"],false);
+    assert_eq!(std::fs::read(&legacy).unwrap(),prior);
+}
+
+#[tokio::test]
 async fn npm_pinned_tarball_sri_identity_and_no_lifecycle_execution(){
     let bytes=npm_bytes();
     let integrity=format!("sha512-{}",STANDARD.encode(digest::digest(&digest::SHA512,&bytes).as_ref()));

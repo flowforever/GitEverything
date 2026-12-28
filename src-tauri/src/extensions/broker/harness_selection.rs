@@ -5,6 +5,7 @@ use super::{PackageIdentity, VerifiedContext};
 use super::git_identity::{ExactDirectory, CheckoutDirectories};
 use super::native_run::Provider;
 mod signed_profile;
+pub(in crate::extensions) mod native_approval;
 use ring::digest;
 use std::{fs::{self,File},io::{Read,Seek,SeekFrom},path::{Path,PathBuf,Component},time::{Duration,Instant,SystemTime}};
 use uuid::Uuid;
@@ -185,6 +186,8 @@ struct Consent{
 /// Noncloneable admission checkpoint, with no executable/argv/path getter,
 /// launch token, IPC, credentials or native process. Failure latches closed.
 struct LaunchReadiness{selected:SelectedExecutable,expires:Instant,revoked:bool}
+// The profile is bound to this exact retained selection, not merely equal bytes.
+struct BoundProfile{verified:signed_profile::VerifiedProfile,selection:Uuid}
 impl LaunchReadiness{
     fn check(&mut self,scope:&ExactScope,now:Instant)->Result<ExternalReadiness>{
         if self.revoked{return Err(Error::Closed);}
@@ -198,16 +201,17 @@ impl LaunchReadiness{
     /// Host-owned profile authentication remains closed until the exact
     /// release catalog is configured. Never accept a caller-supplied key.
     fn authenticate_profile(&mut self,scope:&ExactScope,now:Instant,raw:&[u8],sig:&[u8])
-        ->std::result::Result<signed_profile::VerifiedProfile,signed_profile::ProfileError>{
+        ->std::result::Result<BoundProfile,signed_profile::ProfileError>{
         self.check(scope,now).map_err(signed_profile::ProfileError::Selection)?;
         let catalog=signed_profile::TrustedCatalog::current()?;
         self.verify_profile_with_catalog(scope,now,&catalog,raw,sig,SystemTime::now())
     }
     fn verify_profile_with_catalog(&mut self,scope:&ExactScope,now:Instant,
         catalog:&signed_profile::TrustedCatalog,raw:&[u8],sig:&[u8],wall:SystemTime)
-        ->std::result::Result<signed_profile::VerifiedProfile,signed_profile::ProfileError>{
+        ->std::result::Result<BoundProfile,signed_profile::ProfileError>{
         self.check(scope,now).map_err(signed_profile::ProfileError::Selection)?;
         catalog.verify(&self.selected.scope,self.selected.sha,raw,sig,wall)
+            .map(|verified|BoundProfile{verified,selection:self.selected.id})
     }
     fn revoke(&mut self){self.revoked=true;}
 }

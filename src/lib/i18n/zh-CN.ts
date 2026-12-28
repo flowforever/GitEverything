@@ -81,6 +81,22 @@ export const zhCN = {
   "Extension changes are saved immediately; other Settings drafts are unaffected.":
     "扩展操作立即保存，不影响其他设置草稿。",
   "Extension details": "扩展详情",
+  "Harness descriptor status unavailable.": "无法确认 Harness 描述符状态。",
+  "Not paired · activation unavailable": "未配对 · 暂不可激活",
+  "This descriptor declares capabilities only. It cannot start a process, connect to a companion, send context or grant execution.":
+    "描述符仅声明能力，无法启动进程、连接 Companion、发送上下文或授予执行权限。",
+  "An existing extension has the same ID. This descriptor is isolated and cannot be activated.":
+    "已有扩展使用相同 ID。此描述符已隔离，不能激活。",
+  "Harness provider": "Harness Provider",
+  "Declared provider version": "声明的 Provider 版本",
+  "Declared transport": "声明的传输方式",
+  "Declared profile SHA-256 (unverified)": "声明的 Profile SHA-256（未验证）",
+  "Declared Harness capabilities (not granted)":
+    "声明的 Harness 能力（未授予）",
+  "Installed Harness descriptors": "已安装的 Harness 描述符",
+  "No Harness descriptors installed. Use the existing folder, GitHub or npm installation action.":
+    "尚未安装 Harness 描述符。可通过现有目录、GitHub 或 npm 安装。",
+  "Uninstall descriptor": "卸载描述符",
   "Host-managed Harness integrations": "宿主管理的 Harness 集成",
   "OpenCode (Core adapter)": "OpenCode（Core Adapter）",
   "Host catalog": "宿主目录",

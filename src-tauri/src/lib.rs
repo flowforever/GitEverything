@@ -241,6 +241,7 @@ pub fn run() {
             extensions::extension_install_directory,
             extensions::extension_set_enabled,
             extensions::extension_uninstall,
+            extensions::extension_uninstall_harness_descriptor,
             extensions::source_ipc::extension_preview_source,
             extensions::source_ipc::extension_install_source,
             extensions::source_ipc::extension_cancel_source,

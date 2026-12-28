@@ -13,6 +13,9 @@ use std::{
 use super::{acquisition, invalid, manifest, package, Result};
 
 const STORE_DIR: &str = "extensions-v1";
+const DESCRIPTOR_STORE_DIR: &str = "extensions-harness-v1";
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+enum Namespace{Declarative,HarnessDescriptor}
 const STORE_FILE: &str = "registry.json";
 const MAX_INSTALLED: usize = 32;
 const MAX_REGISTRY: usize = 12 * 1024 * 1024;
@@ -25,6 +28,9 @@ pub struct ExtensionSummary {
     version: String,
     publisher: String,
     runtime_kind: String,
+    manifest_schema_version: u32,
+    #[serde(skip_serializing_if="Option::is_none")]
+    descriptor_conflict: Option<bool>,
     enabled: bool,
     built_in: bool,
     source: String,
@@ -42,6 +48,8 @@ pub struct RegistryState {
     developer_mode: bool,
     plugins: Vec<ExtensionSummary>,
     curated_harnesses: [super::curated_harness::CuratedHarnessStatus; 1],
+    harness_descriptors: Vec<ExtensionSummary>,
+    harness_descriptor_registry_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,11 +93,11 @@ impl Installed {
     fn summary(&self, dev:bool, current:&str, compatibility:&str)->Result<ExtensionSummary> {
         let m=self.snapshot.validate()?;
         if let Some(remote)=&self.remote_origin{remote.validate(&self.snapshot)?;}
-        let enabled=dev && self.enabled_for_app_version.as_deref()==Some(current)
+        let enabled=!m.is_harness_descriptor() && dev && self.enabled_for_app_version.as_deref()==Some(current)
             && m.permissions.is_empty() && manifest::compatible(&m,compatibility).is_ok();
         Ok(ExtensionSummary{
             id:m.id,display_name:m.display_name,version:m.version,publisher:m.publisher,
-            runtime_kind:m.runtime.kind,enabled,built_in:false,
+            runtime_kind:m.runtime.kind,manifest_schema_version:m.schema_version,descriptor_conflict:None,enabled,built_in:false,
             source:self.remote_origin.as_ref().map_or("local-directory",|r|r.source_lock.kind()).into(),
             source_lock:self.remote_origin.as_ref().map(|r|r.source_lock.clone()),
             lock_digest:self.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
@@ -98,15 +106,19 @@ impl Installed {
     }
 }
 impl Registry {
-    fn validate(&self)->Result<()> {
-        if self.schema_version!=1 || self.packages.len()>MAX_INSTALLED {
+    fn validate(&self,namespace:Namespace)->Result<()> {
+        let schema=if namespace==Namespace::Declarative{1}else{2};
+        if self.schema_version!=schema || self.packages.len()>MAX_INSTALLED ||
+            (namespace==Namespace::HarnessDescriptor&&self.developer_mode) {
             return Err(invalid("Unsupported or oversized extension registry."));
         }
         let mut ids=HashSet::new();
         for installed in &self.packages {
             let m=installed.snapshot.validate()?;
             if let Some(remote)=&installed.remote_origin{remote.validate(&installed.snapshot)?;}
-            if !ids.insert(m.id) || (installed.enabled_for_app_version.is_some() &&
+            if m.is_harness_descriptor()!=(namespace==Namespace::HarnessDescriptor) ||
+                (namespace==Namespace::HarnessDescriptor&&installed.enabled_for_app_version.is_some()) ||
+                !ids.insert(m.id) || (installed.enabled_for_app_version.is_some() &&
                 (!self.developer_mode || !m.permissions.is_empty())) {
                 return Err(invalid("Invalid or duplicate extension registry entry."));
             }
@@ -116,11 +128,19 @@ impl Registry {
         }
         Ok(())
     }
-    fn state(&self,current:&str,compatibility:&str)->Result<RegistryState> {
+    fn state(&self,current:&str,compatibility:&str,namespace:Namespace)->Result<RegistryState> {
         let mut plugins=self.packages.iter().map(|p|p.summary(self.developer_mode,current,compatibility))
             .collect::<Result<Vec<_>>>()?;
         plugins.sort_by(|a,b|a.id.cmp(&b.id));
-        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: [super::curated_harness::opencode_status()]})
+        let (plugins,harness_descriptors)=if namespace==Namespace::Declarative{(plugins,vec![])}else{(vec![],plugins)};
+        Ok(RegistryState{developer_mode:self.developer_mode,plugins,curated_harnesses: [super::curated_harness::opencode_status()],
+            harness_descriptors,harness_descriptor_registry_available:true})
+    }
+    fn contains_id(&self,id:&str)->Result<bool>{
+        for installed in &self.packages {
+            if installed.snapshot.validate()?.id==id{return Ok(true);}
+        }
+        Ok(false)
     }
     fn find(&self,id:&str)->Result<usize> {
         if !manifest::valid_id(id) { return Err(invalid("Invalid extension ID.")); }
@@ -307,16 +327,94 @@ impl RegistryStamp{
         self.id==fresh.id&&self.digest==fresh.digest&&self.epoch==fresh.epoch
     }
 }
+/// Host-only exact installed descriptor query. Expected values are checked
+/// against persisted immutable bytes, never treated as authority. No serde,
+/// IPC, context/grant flags, or endpoint/path fields.
+pub(super) struct DescriptorQuery<'a>{
+    pub(super) id:&'a str,pub(super) publisher:&'a str,pub(super) version:&'a str,
+    pub(super) package_digest:&'a str,pub(super) contribution:&'a str,
+    pub(super) provider:&'a str,pub(super) provider_version:&'a str,
+    pub(super) declared_profile_sha:&'a str,pub(super) app_release:&'a str,
+    pub(super) requested:&'a [String],
+}
+/// A locked read of actual installed metadata, NEVER an activation permit.
+pub(super) struct DescriptorObservation{
+    package:super::broker::PackageIdentity, projection_sha:[u8;32],
+    declared_profile_sha:String, adapter:manifest::AgentAdapterDescriptor,
+    source_lock_digest:Option<String>, app_release:String,
+    requested:Vec<String>,
+    stamps:Option<(RegistryStamp,RegistryStamp)>,
+}
+impl DescriptorObservation{
+    /// Missing either epoch is explicitly not revalidatable across prompts.
+    /// No read creates epoch/consent or enables a descriptor.
+    pub(super) fn revalidates(&self,fresh:&Self)->bool{
+        self.package==fresh.package&&self.projection_sha==fresh.projection_sha&&
+        self.declared_profile_sha==fresh.declared_profile_sha&&self.adapter==fresh.adapter&&
+        self.source_lock_digest==fresh.source_lock_digest&&self.app_release==fresh.app_release&&
+        self.requested==fresh.requested&&match (&self.stamps,&fresh.stamps){
+            (Some((a,b)),Some((c,d)))=>a.matches(c)&&b.matches(d),
+            _=>false,
+        }
+    }
+}
+const DESCRIPTOR_PROJECTION_DOMAIN:&[u8]=b"GitEverything Harness Descriptor Projection V2\0";
+/// Canonical semantic projection of the validated v2 manifest, not the raw
+/// signed profile, package or authorization digest. Remove only the declared
+/// profile reference, so generating the profile cannot require a SHA fixed
+/// point. Keys sorted recursively even with serde preserve_order enabled.
+fn descriptor_projection(m:&manifest::Manifest)->Result<[u8;32]>{
+    if !m.is_harness_descriptor(){return Err(invalid("Invalid Harness descriptor projection."));}
+    let mut value=serde_json::to_value(m).map_err(|_|invalid("Cannot encode Harness descriptor projection."))?;
+    let adapter=value.get_mut("contributes").and_then(|v|v.get_mut("agentAdapters"))
+        .and_then(|v|v.as_array_mut()).and_then(|v|if v.len()==1{v.first_mut()}else{None})
+        .and_then(|v|v.as_object_mut()).ok_or_else(||invalid("Invalid Harness descriptor projection."))?;
+    if adapter.remove("declaredProfileSha256").is_none(){return Err(invalid("Invalid Harness descriptor projection."));}
+    fn canonical(v:&serde_json::Value,out:&mut String)->Result<()>{
+        match v{
+            serde_json::Value::Object(m)=>{
+                out.push('{');let mut keys=m.keys().collect::<Vec<_>>();keys.sort();
+                for (i,k) in keys.into_iter().enumerate(){if i>0{out.push(',');}
+                    out.push_str(&serde_json::to_string(k).map_err(|_|invalid("Cannot encode descriptor key."))?);
+                    out.push(':');canonical(m.get(k).ok_or_else(||invalid("Missing descriptor key."))?,out)?;
+                }out.push('}');
+            },
+            serde_json::Value::Array(a)=>{out.push('[');for(i,v)in a.iter().enumerate(){if i>0{out.push(',');}canonical(v,out)?;}out.push(']');},
+            _=>out.push_str(&serde_json::to_string(v).map_err(|_|invalid("Cannot encode descriptor value."))?),
+        }Ok(())
+    }
+    let mut encoded=String::new();canonical(&value,&mut encoded)?;
+    let mut h=ring::digest::Context::new(&ring::digest::SHA256);
+    h.update(DESCRIPTOR_PROJECTION_DOMAIN);h.update(&(encoded.len() as u64).to_be_bytes());h.update(encoded.as_bytes());
+    Ok(h.finish().as_ref().try_into().expect("SHA256 length"))
+}
+fn exact_lower_digest(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
+const COMPANION_CAPS:[(&str,&str);3]=[("subscribe_events","subscribeEvents"),("send_message","sendMessage"),("cancel_run","cancelRun")];
+fn requested_companion_caps(requested:&[String],declared:&[String])->bool{
+    !requested.is_empty()&&requested.len()<=COMPANION_CAPS.len()&&
+    COMPANION_CAPS.iter().filter(|(wire,_)|requested.iter().any(|r|r.as_str()==*wire))
+        .map(|(wire,_)|*wire).eq(requested.iter().map(String::as_str))&&
+    requested.iter().all(|r|COMPANION_CAPS.iter().any(|(wire,manifest)|r.as_str()==*wire&&declared.iter().any(|d|d.as_str()==*manifest)))
+}
+
 pub struct Store {
     app_data: PathBuf,
     app_version: String,
     compatibility_version: String,
+    namespace: Namespace,
 }
 impl Store {
     pub fn new(app_data:PathBuf, compatibility_version:String, app_version:String)->Self {
-        Self{app_data,app_version,compatibility_version}
+        Self{app_data,app_version,compatibility_version,namespace:Namespace::Declarative}
     }
-    fn dir(&self)->PathBuf {self.app_data.join(STORE_DIR)}
+    fn descriptor_store(&self)->Self {
+        Self{app_data:self.app_data.clone(),app_version:self.app_version.clone(),
+            compatibility_version:self.compatibility_version.clone(),namespace:Namespace::HarnessDescriptor}
+    }
+    fn dir(&self)->PathBuf {self.app_data.join(if self.namespace==Namespace::Declarative{STORE_DIR}else{DESCRIPTOR_STORE_DIR})}
+    fn empty(&self)->Registry {
+        Registry{schema_version:if self.namespace==Namespace::Declarative{1}else{2},..Registry::default()}
+    }
     fn path(&self)->PathBuf {self.dir().join(STORE_FILE)}
     fn epoch_path(&self)->PathBuf {self.dir().join(PASSIVE_EPOCH_FILE)}
     fn directory(&self,create:bool)->Result<bool> {
@@ -345,7 +443,7 @@ impl Store {
         }
     }
     fn read(&self)->Result<Registry>{
-        Ok(self.read_owned(false)?.map_or_else(Registry::default,|(registry,_,_)|registry))
+        Ok(self.read_owned(false)?.map_or_else(||self.empty(),|(registry,_,_)|registry))
     }
     // Read exact immutable registry bytes and retain the opened file only
     // within the current trusted transaction to capture native identity.
@@ -380,7 +478,7 @@ impl Store {
             .map_err(|_|invalid("Cannot read extension registry."))?;
         if bytes.len()>MAX_REGISTRY {return Err(invalid("Extension registry exceeds storage limit."));}
         let registry:Registry=serde_json::from_slice(&bytes).map_err(|_|invalid("Invalid extension registry file."))?;
-        registry.validate()?;
+        registry.validate(self.namespace)?;
         // Ordinary preview reads do not compute another whole-file digest.
         let digest=if with_identity{
             Some(ring::digest::digest(&ring::digest::SHA256,&bytes).as_ref().try_into()
@@ -393,7 +491,7 @@ impl Store {
     /// providers, or untrusted code; caller must not reenter this Store.
     pub(super) fn with_enabled_passive_snapshot<T>(&self,id:&str,expected_digest:&str,app_version:&str,mode:PassiveEpochMode,
         apply:impl FnOnce(super::broker::PackageIdentity,RegistryStamp,&[manifest::Permission])->Result<T>)->Result<T>{
-        if app_version!=self.app_version||!self.directory(false)?{return Err(invalid("Passive package unavailable."));}
+        if self.namespace!=Namespace::Declarative||app_version!=self.app_version||!self.directory(false)?{return Err(invalid("Passive package unavailable."));}
         let guard=crate::store_lock::lock_store(&self.path());
         if !guard.acquired(){return Err(invalid("Passive registry is unavailable."));}
         let existing_epoch=PassiveEpoch::existing(&self.epoch_path())?;
@@ -420,8 +518,64 @@ impl Store {
         drop(epoch);
         result
     }
+    /// Resolve actual v2 metadata under ordinary v1 -> v2 descriptor store
+    /// locks, then existing native epoch locks in that order. This does not
+    /// create either epoch, enable an entry, trust a declaration, call a
+    /// renderer/provider, or authorize a connection. No async work or
+    /// untrusted callbacks while locks are held.
+    pub(super) fn with_current_harness_descriptor<T>(&self,q:&DescriptorQuery<'_>,
+        apply:impl FnOnce(DescriptorObservation)->Result<T>)->Result<T>{
+        if self.namespace!=Namespace::Declarative||q.app_release!=self.app_version||
+            !manifest::valid_id(q.id)||!exact_lower_digest(q.package_digest)||
+            !exact_lower_digest(q.declared_profile_sha)||!self.directory(false)?{
+            return Err(invalid("Harness descriptor unavailable."));
+        }
+        let legacy_guard=crate::store_lock::lock_store(&self.path());
+        if !legacy_guard.acquired(){return Err(invalid("Harness descriptor registry is busy."));}
+        let descriptor=self.descriptor_store();
+        if !descriptor.directory(false)?{return Err(invalid("Harness descriptor unavailable."));}
+        let descriptor_guard=crate::store_lock::lock_store(&descriptor.path());
+        if !descriptor_guard.acquired(){return Err(invalid("Harness descriptor registry is busy."));}
+        let mut legacy_epoch=PassiveEpoch::existing(&self.epoch_path())?;
+        let mut descriptor_epoch=PassiveEpoch::existing(&descriptor.epoch_path())?;
+        let (legacy,legacy_file,legacy_digest)=self.read_owned(true)?.ok_or_else(||invalid("Harness descriptor unavailable."))?;
+        legacy.require_dev()?;
+        if legacy.contains_id(q.id)?{return Err(invalid("Harness descriptor namespace conflict."));}
+        let (registry,descriptor_file,descriptor_digest)=descriptor.read_owned(true)?.ok_or_else(||invalid("Harness descriptor unavailable."))?;
+        let installed=&registry.packages[registry.find(q.id)?];
+        let m=installed.snapshot.validate()?;
+        manifest::compatible(&m,&self.compatibility_version)?;
+        let [adapter]=m.contributes.agent_adapters.as_deref().unwrap_or_default()else{return Err(invalid("Harness descriptor unavailable."));};
+        if !m.is_harness_descriptor()||installed.enabled_for_app_version.is_some()||m.id!=q.id||
+            m.publisher!=q.publisher||m.version!=q.version||installed.snapshot.digest!=q.package_digest||
+            adapter.id!=q.contribution||adapter.provider!=q.provider||adapter.provider_version!=q.provider_version||
+            adapter.protocol_version!=1||adapter.transport!="local-companion"||
+            adapter.declared_profile_sha256!=q.declared_profile_sha||
+            !requested_companion_caps(q.requested,&adapter.capabilities){
+            return Err(invalid("Harness descriptor identity or requested capabilities changed."));
+        }
+        let package=super::broker::PackageIdentity::verified(m.id.clone(),m.publisher.clone(),m.version.clone(),installed.snapshot.digest.clone())
+            .map_err(|_|invalid("Harness descriptor unavailable."))?;
+        let projection_sha=descriptor_projection(&m)?;
+        // Existing epochs alone do not grant access. A strict future
+        // revalidation must require both native identities; absence never
+        // becomes a reusable authority. Lock sidecars held through apply.
+        let stamps=match (&mut legacy_epoch,&mut descriptor_epoch){
+            (Some(a),Some(b))=>{
+                a.verify(&self.epoch_path())?;b.verify(&descriptor.epoch_path())?;
+                Some((RegistryStamp::new(&legacy_file,legacy_digest.ok_or_else(||epoch_error())?,a)?,
+                      RegistryStamp::new(&descriptor_file,descriptor_digest.ok_or_else(||epoch_error())?,b)?))
+            },_=>None,
+        };
+        drop(legacy_file);drop(descriptor_file);
+        let result=apply(DescriptorObservation{package,projection_sha,declared_profile_sha:adapter.declared_profile_sha256.clone(),
+            adapter:adapter.clone(),source_lock_digest:installed.remote_origin.as_ref().map(|r|r.lock_digest.clone()),
+            app_release:self.app_version.clone(),requested:q.requested.to_vec(),stamps});
+        drop(descriptor_epoch);drop(legacy_epoch);drop(descriptor_guard);drop(legacy_guard);
+        result
+    }
     fn persist(&self,registry:&Registry)->Result<()> {
-        registry.validate()?;
+        registry.validate(self.namespace)?;
         if !self.directory(false)? {return Err(invalid("Extension storage disappeared."));}
         let path=self.path();
         match fs::symlink_metadata(&path) {
@@ -459,7 +613,7 @@ impl Store {
         let mut epoch=PassiveEpoch::existing(&self.epoch_path())?;
         let mut registry=self.read()?;
         change(&mut registry)?;
-        let state=registry.state(&self.app_version,&self.compatibility_version)?;
+        let state=registry.state(&self.app_version,&self.compatibility_version,self.namespace)?;
         // This includes successful no-op, enable, disable, uninstall and
         // reinstall mutations. Pre-invalidate before any registry commit.
         // Ordinary no-sidecar state remains the original persist path.
@@ -470,7 +624,7 @@ impl Store {
         commit(self,&registry)?;
         drop(epoch);
         drop(guard);
-        Ok(state)
+        Ok(self.with_descriptors(state))
     }
     /// Host-only diagnostic snapshot. This is not an authorization or
     /// activation lease: the registry may change immediately after this read.
@@ -480,7 +634,7 @@ impl Store {
         &self,id:&str,expected_digest:&str,expected_app_version:&str,
     )->super::worker_readiness::Readiness {
         use super::worker_readiness::{Blocker,Readiness};
-        if !manifest::valid_id(id)||expected_digest.len()!=64||
+        if self.namespace!=Namespace::Declarative||!manifest::valid_id(id)||expected_digest.len()!=64||
             !expected_digest.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||
             expected_app_version!=self.app_version {
             return Readiness::blocked(Blocker::IdentityMismatch);
@@ -513,8 +667,83 @@ impl Store {
         // schema and native packaging/sandbox evidence exist.
         Readiness::installed_declarative()
     }
-    pub fn list(&self)->Result<RegistryState> {self.read()?.state(&self.app_version,&self.compatibility_version)}
+    fn with_descriptors(&self,mut state:RegistryState)->RegistryState {
+        if self.namespace==Namespace::HarnessDescriptor{return state;}
+        let other=self.descriptor_store();
+        match other.read().and_then(|r|r.state(&other.app_version,&other.compatibility_version,other.namespace)){
+            Ok(descriptors)=>{
+                state.harness_descriptors=descriptors.harness_descriptors;
+                for d in &mut state.harness_descriptors {
+                    d.descriptor_conflict=Some(state.plugins.iter().any(|p|p.id==d.id));
+                }
+            },
+            Err(_)=>{state.harness_descriptor_registry_available=false;}
+        }
+        state
+    }
+    pub fn list(&self)->Result<RegistryState> {
+        let state=self.read()?.state(&self.app_version,&self.compatibility_version,self.namespace)?;
+        Ok(self.with_descriptors(state))
+    }
+    // Descriptor mutations lock the old v1 store FIRST, then the separate
+    // descriptor file. Older clients share the v1 lock, cannot read or mutate
+    // the v2 file, and are never required to migrate their immutable bytes.
+    fn install_descriptor(&self,installed:Installed)->Result<RegistryState>{
+        let manifest=installed.snapshot.validate()?;
+        manifest::compatible(&manifest,&self.compatibility_version)?;
+        if self.namespace!=Namespace::Declarative||!manifest.is_harness_descriptor(){return Err(invalid("Invalid descriptor namespace."));}
+        self.directory(true)?;
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(invalid("Extension registry is busy; retry."));}
+        let legacy=self.read()?;
+        legacy.require_dev()?;
+        if legacy.contains_id(&manifest.id)?{
+            return Err(invalid("An extension with this ID is already installed in another namespace."));
+        }
+        self.descriptor_store().mutate(move |registry|{
+            if registry.contains_id(&manifest.id)?{
+                return Err(invalid("A Harness descriptor with this ID is already installed."));
+            }
+            if registry.packages.len()>=MAX_INSTALLED{return Err(invalid("Harness descriptor registry is full."));}
+            registry.packages.push(installed);
+            Ok(())
+        })?;
+        drop(guard);
+        self.list()
+    }
+    pub fn uninstall_descriptor(&self,id:&str,version:&str,expected_digest:&str)->Result<RegistryState>{
+        if self.namespace!=Namespace::Declarative||!manifest::valid_id(id) {
+            return Err(invalid("Invalid descriptor identity."));
+        }
+        self.directory(true)?;
+        let guard=crate::store_lock::lock_store(&self.path());
+        if !guard.acquired(){return Err(invalid("Extension registry is busy; retry."));}
+        // Read the legacy store under lock, but do not modify it.
+        self.read()?;
+        self.descriptor_store().mutate(|registry|{
+            let index=registry.find(id)?;
+            let installed=&registry.packages[index];
+            let m=installed.snapshot.validate()?;
+            if !m.is_harness_descriptor()||m.version!=version||installed.snapshot.digest!=expected_digest {
+                return Err(invalid("Harness descriptor changed; refresh before uninstalling."));
+            }
+            registry.packages.remove(index);
+            Ok(())
+        })?;
+        drop(guard);
+        self.list()
+    }
+    fn require_no_descriptor_id(&self,id:&str)->Result<()> {
+        // Called inside old v1 mutation lock. If the separate descriptor store
+        // is corrupt, uniqueness cannot be proven: no new install. Existing
+        // legacy list/enable/disable/uninstall remain usable independently.
+        if self.descriptor_store().read()?.contains_id(id)?{
+            return Err(invalid("A Harness descriptor with this ID is already installed."));
+        }
+        Ok(())
+    }
     pub fn set_dev_mode(&self,enabled:bool)->Result<RegistryState> {
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Harness descriptor Developer Mode is unavailable."));}
         self.mutate(|registry|{
             registry.developer_mode=enabled;
             if !enabled {
@@ -542,9 +771,14 @@ impl Store {
             return Err(invalid("Extension changed since preview. Preview the directory again."));
         }
         let manifest=snapshot.validate()?;
+        if manifest.is_harness_descriptor(){
+            return self.install_descriptor(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+        }
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
         self.mutate(move |registry|{
             // Dev mode may have turned off in another window during package read.
             registry.require_dev()?;
+            self.require_no_descriptor_id(&manifest.id)?;
             for existing in &registry.packages {
                 if existing.snapshot.validate()?.id==manifest.id {
                     return Err(invalid("An extension with this ID is already installed. Uninstall it explicitly before reinstalling."));
@@ -566,8 +800,13 @@ impl Store {
         manifest::compatible(&manifest,&self.compatibility_version)?;
         lock.validate_snapshot(&snapshot)?;
         let lock_digest=lock.digest()?;
+        if manifest.is_harness_descriptor(){
+            return self.install_descriptor(Installed{snapshot,remote_origin:Some(RemoteOrigin{source_lock:lock,lock_digest}),enabled_for_app_version:None});
+        }
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Invalid extension namespace."));}
         self.mutate(move |registry|{
             registry.require_dev()?;
+            self.require_no_descriptor_id(&manifest.id)?;
             for existing in &registry.packages{
                 if existing.snapshot.validate()?.id==manifest.id{
                     return Err(invalid("An extension with this ID is already installed. Uninstall it explicitly before reinstalling."));
@@ -580,6 +819,7 @@ impl Store {
         })
     }
     pub fn set_enabled(&self,id:&str,enabled:bool)->Result<RegistryState> {
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Harness descriptors cannot be enabled."));}
         self.mutate(|registry|{
             let index=registry.find(id)?;
             if enabled {
@@ -595,6 +835,7 @@ impl Store {
         })
     }
     pub fn uninstall(&self,id:&str)->Result<RegistryState> {
+        if self.namespace!=Namespace::Declarative{return Err(invalid("Use exact descriptor identity to uninstall."));}
         self.mutate(|registry|{
             let index=registry.find(id)?;
             registry.packages.remove(index);
@@ -623,6 +864,214 @@ mod tests {
         let store=Store::new(canonical.join("app-data"),"0.14.0".into(),"1.0.0-preview.1".into());
         (temp,source,store)
     }
+    fn descriptor() -> Value {
+        let mut m=manifest::tests::descriptor_manifest();
+        m["id"]=json!("example.companion");
+        m
+    }
+    fn locked_descriptor_fixture()->(tempfile::TempDir,PathBuf,Store,String){
+        let (temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        fs::write(source.join("manifest.json"),descriptor().to_string()).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        (temp,source,store,preview.digest)
+    }
+    fn descriptor_query<'a>(digest:&'a str,requested:&'a [String],profile:&'a str)->DescriptorQuery<'a>{
+        DescriptorQuery{id:"example.companion",publisher:"example",version:"1.0.0",package_digest:digest,
+            contribution:"adapter",provider:"opencode",provider_version:"1.2.3",declared_profile_sha:profile,
+            app_release:"1.0.0-preview.1",requested}
+    }
+    fn current_descriptor(store:&Store,q:&DescriptorQuery<'_>)->DescriptorObservation{
+        store.with_current_harness_descriptor(q,Ok).unwrap()
+    }
+    #[test]
+    fn harness_descriptor_locked_observation_is_exact_inert_and_v1_profile_cannot_authorize(){
+        let (_temp,_source,store,digest)=locked_descriptor_fixture();
+        let caps=vec!["subscribe_events".into(),"send_message".into()];
+        let profile="a".repeat(64);let q=descriptor_query(&digest,&caps,&profile);
+        let a=current_descriptor(&store,&q);let b=current_descriptor(&store,&q);
+        assert_eq!(a.package.digest(),digest);assert_eq!(a.package.id(),"example.companion");
+        assert_eq!(a.declared_profile_sha,profile);assert_eq!(a.adapter.provider_version,"1.2.3");
+        assert_eq!(a.requested,caps);assert!(a.source_lock_digest.is_none());
+        assert!(!a.revalidates(&b));assert!(!store.epoch_path().exists());assert!(!store.descriptor_store().epoch_path().exists());
+        assert_eq!(super::super::broker::harness_selection::native_approval::require_current_descriptor_authority(&store,&q),
+            Err("profile-binding-unavailable"));
+        assert!(!store.list().unwrap().harness_descriptors[0].enabled);
+    }
+    #[test]
+    fn harness_descriptor_projection_excludes_only_profile_reference_and_is_acyclic(){
+        let a=descriptor();
+        let original=manifest::parse(&a.to_string()).unwrap();
+        let observed=descriptor_projection(&original).unwrap();
+        assert_eq!(observed.iter().map(|b|format!("{b:02x}")).collect::<String>(), "4a542a0958eede8a8175a275678eaffbf6ebeccbea29d00bab1ee61252837192");
+        let mut b=a.clone();b["contributes"]["agentAdapters"][0]["declaredProfileSha256"]=json!("b".repeat(64));
+        assert_eq!(observed,descriptor_projection(&manifest::parse(&b.to_string()).unwrap()).unwrap());
+        for (key,value) in [("id",json!("other")),("providerVersion",json!("1.2.4")),
+            ("capabilities",json!(["subscribeEvents","cancelRun"])),("provider",json!("pi"))]{
+            let mut b=a.clone();b["contributes"]["agentAdapters"][0][key]=value;
+            assert_ne!(observed,descriptor_projection(&manifest::parse(&b.to_string()).unwrap()).unwrap(),"{key}");
+        }
+        let mut b=a.clone();b["displayName"]=json!("Changed display");
+        assert_ne!(observed,descriptor_projection(&manifest::parse(&b.to_string()).unwrap()).unwrap());
+        let mut b=a.clone();b["engines"]["gitEverything"]=json!(">=0.15.0 <1.0.0");
+        assert_ne!(observed,descriptor_projection(&manifest::parse(&b.to_string()).unwrap()).unwrap());
+    }
+    #[test]
+    fn harness_descriptor_locked_query_denies_identity_capability_profile_and_dev_mismatch(){
+        let (_temp,_source,store,digest)=locked_descriptor_fixture();
+        let caps=vec!["subscribe_events".into(),"send_message".into()];let profile="a".repeat(64);
+        let bad="b".repeat(64);
+        for mode in 0..10{
+            let mut q=descriptor_query(&digest,&caps,&profile);
+            let extra=vec!["subscribe_events".into(),"host_command".into()];
+            let duplicate=vec!["subscribe_events".into(),"subscribe_events".into()];
+            match mode{0=>q.package_digest=&bad,1=>q.publisher="foreign",2=>q.version="2.0.0",
+                3=>q.contribution="other",4=>q.provider="pi",5=>q.provider_version="1.2.4",
+                6=>q.declared_profile_sha=&bad,7=>q.app_release="wrong",8=>q.requested=&extra,_=>q.requested=&duplicate}
+            assert!(store.with_current_harness_descriptor::<()>(&q,|_|panic!("invalid query invoked callback")).is_err());
+        }
+        let q=descriptor_query(&digest,&caps,&profile);store.set_dev_mode(false).unwrap();
+        assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+    }
+    #[test]
+    fn harness_descriptor_locked_observation_both_epochs_revoke_on_v1_and_v2_mutation(){
+        let (_temp,source,store,digest)=locked_descriptor_fixture();
+        let other=store.descriptor_store();
+        // Explicit isolated fixture epoch initialization; ordinary reads
+        // and all production descriptor installs still never do this.
+        {
+            let a=crate::store_lock::lock_store(&store.path());assert!(a.acquired());
+            let b=crate::store_lock::lock_store(&other.path());assert!(b.acquired());
+            drop(PassiveEpoch::create(&store.epoch_path()).unwrap());
+            drop(PassiveEpoch::create(&other.epoch_path()).unwrap());
+        }
+        let caps=vec!["cancel_run".into()];let profile="a".repeat(64);let q=descriptor_query(&digest,&caps,&profile);
+        let initial=current_descriptor(&store,&q);assert!(initial.revalidates(&current_descriptor(&store,&q)));
+        store.set_dev_mode(true).unwrap();
+        let next=current_descriptor(&store,&q);assert!(!initial.revalidates(&next));
+        assert!(next.revalidates(&current_descriptor(&store,&q)));
+        store.uninstall_descriptor("example.companion","1.0.0",&digest).unwrap();
+        assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+        store.install(&source,Some(&digest)).unwrap();
+        let again=current_descriptor(&store,&q);assert!(!next.revalidates(&again));
+        store.set_dev_mode(false).unwrap();assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+        store.set_dev_mode(true).unwrap();assert!(!again.revalidates(&current_descriptor(&store,&q)));
+    }
+    #[test]
+    fn harness_descriptor_locked_observation_rejects_busy_both_locks_collision_and_corruption(){
+        let (_temp,source,store,digest)=locked_descriptor_fixture();
+        let caps=vec!["send_message".into()];let profile="a".repeat(64);let q=descriptor_query(&digest,&caps,&profile);
+        let other=store.descriptor_store();
+        for path in [store.path(),other.path()]{
+            let lock=crate::store_lock::lock_store(&path);assert!(lock.acquired());
+            assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+            drop(lock);assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_ok());
+        }
+        // Mimic the older v1 writer that could not inspect the v2 registry.
+        let mut v1=manifest();v1["id"]=json!("example.companion");
+        fs::write(source.join("manifest.json"),v1.to_string()).unwrap();
+        let snapshot=package::Snapshot::from_directory(&source,&store.compatibility_version).unwrap();
+        {let lock=crate::store_lock::lock_store(&store.path());assert!(lock.acquired());
+            let mut legacy=store.read().unwrap();
+            legacy.packages.push(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+            store.persist(&legacy).unwrap();
+        }
+        assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+        store.uninstall("example.companion").unwrap();
+        assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_ok());
+        fs::write(other.path(),b"corrupt descriptor").unwrap();
+        assert!(store.with_current_harness_descriptor(&q,|_|Ok(())).is_err());
+    }
+    #[test]
+    fn harness_descriptor_install_is_separate_downgrade_safe_and_exact_uninstall() {
+        let (_temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        let review=store.preview(&source).unwrap();
+        store.install(&source,Some(&review.digest)).unwrap();
+        store.set_enabled("example.preview",true).unwrap();
+        let legacy_bytes=fs::read(store.path()).unwrap();
+        fs::write(source.join("manifest.json"),descriptor().to_string()).unwrap();
+        let preview=store.preview(&source).unwrap();
+        assert_eq!(preview.manifest_schema_version,2);
+        assert!(!preview.enabled);
+        assert!(store.install(&source,Some(&"0".repeat(64))).is_err());
+        let listed=store.install(&source,Some(&preview.digest)).unwrap();
+        assert_eq!(listed.plugins.len(),1);
+        assert!(listed.plugins[0].enabled);
+        assert_eq!(listed.harness_descriptors.len(),1);
+        assert!(!listed.harness_descriptors[0].enabled);
+        assert_eq!(listed.harness_descriptors[0].descriptor_conflict,Some(false));
+        assert_eq!(fs::read(store.path()).unwrap(),legacy_bytes);
+        let legacy:Value=serde_json::from_slice(&legacy_bytes).unwrap();
+        assert_eq!(legacy["schemaVersion"],1);
+        assert_eq!(legacy["packages"].as_array().unwrap().len(),1);
+        let separate:Value=serde_json::from_slice(&fs::read(store.descriptor_store().path()).unwrap()).unwrap();
+        assert_eq!(separate["schemaVersion"],2);
+        assert_eq!(separate["developerMode"],false);
+        assert!(separate["packages"][0]["enabledForAppVersion"].is_null());
+        assert!(store.install(&source,Some(&preview.digest)).is_err());
+        assert!(store.set_enabled("example.companion",true).is_err());
+        assert!(store.uninstall("example.companion").is_err());
+        assert!(store.uninstall_descriptor("example.companion","2.0.0",&preview.digest).is_err());
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&"0".repeat(64)).is_err());
+        let restarted=Store::new(store.app_data.clone(),store.compatibility_version.clone(),"1.0.0-preview.2".into());
+        assert!(!restarted.list().unwrap().harness_descriptors[0].enabled);
+        assert!(!store.set_dev_mode(false).unwrap().harness_descriptors[0].enabled);
+        assert!(store.install(&source,Some(&preview.digest)).is_err());
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&preview.digest).unwrap().harness_descriptors.is_empty());
+        assert_eq!(store.list().unwrap().plugins.len(),1);
+    }
+
+    #[test]
+    fn cross_namespace_collision_after_older_v1_write_is_reported_and_only_exact_descriptor_removed() {
+        let (_temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        fs::write(source.join("manifest.json"),descriptor().to_string()).unwrap();
+        let preview=store.preview(&source).unwrap();
+        store.install(&source,Some(&preview.digest)).unwrap();
+        let mut review=manifest();review["id"]=json!("example.companion");
+        fs::write(source.join("manifest.json"),review.to_string()).unwrap();
+        let same_id=store.preview(&source).unwrap();
+        assert!(store.install(&source,Some(&same_id.digest)).is_err());
+        // Simulate the older v1 client committing its original format without
+        // observing the new namespace, under the actual v1 lock.
+        let guard=crate::store_lock::lock_store(&store.path());assert!(guard.acquired());
+        let mut legacy=store.read().unwrap();
+        let snapshot=package::Snapshot::from_directory(&source,&store.compatibility_version).unwrap();
+        legacy.packages.push(Installed{snapshot,remote_origin:None,enabled_for_app_version:None});
+        store.persist(&legacy).unwrap();drop(guard);
+        let listed=store.list().unwrap();assert_eq!(listed.plugins[0].id,"example.companion");
+        assert_eq!(listed.harness_descriptors[0].descriptor_conflict,Some(true));
+        assert!(!listed.harness_descriptors[0].enabled);
+        let prior=fs::read(store.path()).unwrap();
+        assert!(store.uninstall_descriptor("example.companion","1.0.0",&same_id.digest).is_err());
+        let result=store.uninstall_descriptor("example.companion","1.0.0",&preview.digest).unwrap();
+        assert!(result.harness_descriptors.is_empty());assert_eq!(result.plugins.len(),1);
+        assert_eq!(fs::read(store.path()).unwrap(),prior);
+        fs::write(source.join("manifest.json"),descriptor().to_string()).unwrap();
+        assert!(store.install(&source,Some(&preview.digest)).is_err());
+    }
+
+    #[test]
+    fn corrupt_harness_descriptor_registry_does_not_poison_legacy_operations_or_grant_new_install() {
+        let (_temp,source,store)=fixture();
+        store.set_dev_mode(true).unwrap();
+        let review=store.preview(&source).unwrap();store.install(&source,Some(&review.digest)).unwrap();
+        fs::write(source.join("manifest.json"),descriptor().to_string()).unwrap();
+        let d=store.preview(&source).unwrap();store.install(&source,Some(&d.digest)).unwrap();
+        let path=store.descriptor_store().path();fs::write(&path,b"corrupt descriptor only").unwrap();
+        let list=store.list().unwrap();
+        assert!(!list.harness_descriptor_registry_available);assert!(list.harness_descriptors.is_empty());assert_eq!(list.plugins.len(),1);
+        assert!(store.set_enabled("example.preview",true).unwrap().plugins[0].enabled);
+        assert!(store.install(&source,Some(&d.digest)).is_err());
+        let mut another=manifest();another["id"]=json!("example.another");
+        fs::write(source.join("manifest.json"),another.to_string()).unwrap();
+        let candidate=store.preview(&source).unwrap();assert!(store.install(&source,Some(&candidate.digest)).is_err());
+        assert!(store.uninstall("example.preview").unwrap().plugins.is_empty());
+        assert_eq!(fs::read(&path).unwrap(),b"corrupt descriptor only");
+    }
+
     #[test]
     fn curated_harness_state_is_host_owned_and_never_enabled_by_declarative_registry() {
         let (_temp,source,store)=fixture();

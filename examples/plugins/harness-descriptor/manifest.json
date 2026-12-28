@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "id": "example.harness-descriptor",
+  "publisher": "example",
+  "displayName": "Example Harness descriptor (unverified)",
+  "version": "1.0.0",
+  "engines": { "gitEverything": ">=0.14.0 <1.0.0", "pluginApi": "^1.0.0" },
+  "runtime": { "kind": "declarative" },
+  "activationEvents": [],
+  "permissions": [],
+  "contributes": {
+    "agentAdapters": [{
+      "id": "adapter",
+      "provider": "opencode",
+      "providerVersion": "1.2.3",
+      "protocolVersion": 1,
+      "transport": "local-companion",
+      "declaredProfileSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "capabilities": ["subscribeEvents", "sendMessage", "cancelRun"]
+    }]
+  }
+}

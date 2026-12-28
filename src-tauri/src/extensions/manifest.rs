@@ -1,5 +1,5 @@
-//! Preview manifest: strict v1, inert review prompts and host-controlled
-//! dashboard text only. Unsupported runtime/contribution fields fail closed.
+//! Strict v1 declarative review/dashboard manifests and separate v2 inert
+//! Harness descriptors. No executable runtime or authority is declared.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -46,7 +46,32 @@ pub struct Contributions {
     pub review_profiles: Vec<ReviewProfile>,
     #[serde(default)]
     pub views: Vec<View>,
+    #[serde(default, deserialize_with = "optional_adapters", skip_serializing_if = "Option::is_none")]
+    pub agent_adapters: Option<Vec<AgentAdapterDescriptor>>,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentAdapterDescriptor {
+    pub id: String,
+    pub provider: String,
+    pub provider_version: String,
+    pub protocol_version: u32,
+    pub transport: String,
+    pub declared_profile_sha256: String,
+    pub capabilities: Vec<String>,
+}
+fn optional_adapters<'de, D>(deserializer: D) -> std::result::Result<Option<Vec<AgentAdapterDescriptor>>, D::Error>
+where D: serde::Deserializer<'de> {
+    Vec::<AgentAdapterDescriptor>::deserialize(deserializer).map(Some)
+}
+impl Manifest {
+    pub fn is_harness_descriptor(&self) -> bool { self.schema_version == 2 }
+}
+pub const HARNESS_CAPABILITIES: &[&str] = &[
+    "discoverExternalSessions","startSession","openExistingSession","readExistingSession",
+    "reconnectSession","subscribeEvents","editActivity","sendMessage","steerActiveRun",
+    "queueFollowUp","cancelRun","review","skills","usage","subAgentUsage",
+];
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewProfile {
@@ -183,7 +208,7 @@ pub fn parse(input: &str) -> Result<Manifest> {
     // fields; do not deserialize through Value, which silently overwrites keys.
     let m: Manifest = serde_json::from_str(input)
         .map_err(|_| invalid("Malformed or unsupported manifest fields."))?;
-    if m.schema_version != 1 { return Err(invalid("Unsupported manifest schema version.")); }
+    if !matches!(m.schema_version,1|2) { return Err(invalid("Unsupported manifest schema version.")); }
     if !valid_id(&m.id) || !segment(&m.publisher)
         || m.id.split_once('.').map(|(p,_)|p) != Some(m.publisher.as_str())
         || !text(&m.display_name,120,false) || m.publisher == "giteverything"
@@ -206,6 +231,28 @@ pub fn parse(input: &str) -> Result<Manifest> {
         }
     }
     let c=&m.contributes;
+    if m.is_harness_descriptor() {
+        // Dedicated schema; never mixed with executable permissions, review
+        // prompts or dashboards. A declared profile digest is NOT a verified
+        // signer, paired endpoint or authorization.
+        if !m.permissions.is_empty()||!c.review_profiles.is_empty()||!c.views.is_empty() {
+            return Err(invalid("Harness descriptor packages cannot declare permissions or other contributions."));
+        }
+        let [adapter]=c.agent_adapters.as_deref().unwrap_or_default() else {
+            return Err(invalid("Declare exactly one Harness adapter."));
+        };
+        let mut capabilities=HashSet::new();
+        if !segment(&adapter.id)||!matches!(adapter.provider.as_str(),"opencode"|"pi"|"python")
+            ||version(&adapter.provider_version).is_err()||adapter.protocol_version!=1
+            ||adapter.transport!="local-companion"||adapter.declared_profile_sha256.len()!=64
+            ||!adapter.declared_profile_sha256.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))
+            ||adapter.capabilities.is_empty()||adapter.capabilities.len()>HARNESS_CAPABILITIES.len()
+            ||adapter.capabilities.iter().any(|cap|!HARNESS_CAPABILITIES.contains(&cap.as_str())||!capabilities.insert(cap)) {
+            return Err(invalid("Invalid inert Harness adapter descriptor."));
+        }
+        return Ok(m);
+    }
+    if c.agent_adapters.is_some() { return Err(invalid("Harness descriptors require manifest schema version 2.")); }
     if c.review_profiles.len()>16 || c.views.len()>16 {
         return Err(invalid("Too many declarative contributions."));
     }
@@ -238,7 +285,7 @@ pub fn parse(input: &str) -> Result<Manifest> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::{json, Value};
 
@@ -251,6 +298,34 @@ mod tests {
             "views":[{"id":"dashboard","title":"Dashboard","location":"repo.tab","kind":"dashboard",
                 "sections":[{"title":"Status","items":[{"label":"Proof","value":"Synthetic"}]}]}]}
         })
+    }
+    pub(crate) fn descriptor_manifest() -> Value {
+        serde_json::from_str(include_str!("../../../examples/plugins/harness-descriptor/manifest.json")).unwrap()
+    }
+    #[test] fn versioned_harness_descriptor_is_inert_and_strict() {
+        let m=descriptor_manifest();
+        let parsed=parse(&m.to_string()).unwrap();
+        assert!(parsed.is_harness_descriptor());
+        assert_eq!(parsed.contributes.agent_adapters.unwrap()[0].provider,"opencode");
+        for provider in ["pi","python"] {
+            let mut p=m.clone();p["contributes"]["agentAdapters"][0]["provider"]=json!(provider);
+            assert!(parse(&p.to_string()).is_ok());
+        }
+        let mut bad=m.clone();bad["schemaVersion"]=json!(1);assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["agentAdapters"]=Value::Null;assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["agentAdapters"]=json!([]);assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["contributes"]["views"]=valid_manifest()["contributes"]["views"].clone();assert!(parse(&bad.to_string()).is_err());
+        let mut bad=m.clone();bad["permissions"]=json!([{"capability":"ai.run","scope":"activeRepo"}]);assert!(parse(&bad.to_string()).is_err());
+        for (key,value) in [
+            ("provider",json!("codex")),("providerVersion",json!("latest")),("protocolVersion",json!(2)),
+            ("transport",json!("http")),("declaredProfileSha256",json!("A".repeat(64))),
+            ("capabilities",json!(["sendMessage","sendMessage"])),("capabilities",json!(["process.launch"])),
+            ("capabilities",json!([])),("endpoint",json!("http://localhost:1234")),("binPath",json!("/bin/sh")),
+            ("credentials",json!("fake")),("enabled",json!(true))] {
+            let mut bad=m.clone();bad["contributes"]["agentAdapters"][0][key]=value;
+            assert!(parse(&bad.to_string()).is_err(),"{key}");
+        }
+        let mut v1=valid_manifest();v1["contributes"]["agentAdapters"]=json!([]);assert!(parse(&v1.to_string()).is_err());
     }
     #[test] fn manifest_v1_support_and_bounds() {
         let v=valid_manifest(); let m=parse(&v.to_string()).unwrap();

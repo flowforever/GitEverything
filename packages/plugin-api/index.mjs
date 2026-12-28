@@ -1,6 +1,7 @@
 export const PLUGIN_API_VERSION = "1.0.0";
 export const MANIFEST_LIMIT_BYTES = 128 * 1024;
 export const SCHEMA_VERSION = 1;
+export const HARNESS_DESCRIPTOR_SCHEMA_VERSION = 2;
 
 export const CAPABILITIES = Object.freeze([
   "ui.contribute",

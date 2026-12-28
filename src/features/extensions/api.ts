@@ -1,4 +1,8 @@
 import { recordDiagnostic } from "@/lib/diagnostics";
+import {
+  HARNESS_CAPABILITIES,
+  type HarnessCapability,
+} from "@/lib/extensions/agent-harness-contract";
 import { invoke } from "@/lib/tauri/invoke";
 
 export interface ExtensionPermission {
@@ -22,12 +26,24 @@ export interface ExtensionView {
   sections: { title: string; items: { label: string; value: string }[] }[];
 }
 
+export interface AgentAdapterDescriptor {
+  id: string;
+  provider: "opencode" | "pi" | "python";
+  providerVersion: string;
+  protocolVersion: 1;
+  transport: "local-companion";
+  declaredProfileSha256: string;
+  capabilities: HarnessCapability[];
+}
+
 export interface ExtensionSummary {
   id: string;
   displayName: string;
   version: string;
   publisher: string;
   runtimeKind: "declarative";
+  manifestSchemaVersion?: 1 | 2;
+  descriptorConflict?: boolean;
   enabled: boolean;
   builtIn: boolean;
   source: "local-directory" | "github-directory" | "github-asset" | "npm";
@@ -38,6 +54,7 @@ export interface ExtensionSummary {
   contributes: {
     reviewProfiles?: ExtensionReviewProfile[];
     views?: ExtensionView[];
+    agentAdapters?: unknown;
   };
 }
 
@@ -69,16 +86,133 @@ export interface ExtensionSourcePreview {
 }
 
 const sha256 = (value: unknown): value is string =>
-  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+  typeof value === "string" &&
+  value.length === 64 &&
+  /^[0-9a-f]{64}$/.test(value);
 const sha1 = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const numericId = (value: unknown) =>
   typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
+const validSegment = (v: unknown): v is string =>
+  typeof v === "string" &&
+  !/\s/u.test(v) &&
+  /^[a-z0-9][a-z0-9-]{0,62}$/.test(v) &&
+  !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(v);
+const stableVersion = (v: unknown): v is string =>
+  typeof v === "string" &&
+  !/\s/u.test(v) &&
+  /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(v) &&
+  v.split(".").every((x) => Number(x) <= 0xffffffff);
+
+/** Decode only an inert descriptor, never a live capability or transport. */
+export function agentAdapterDescriptor(
+  plugin: ExtensionSummary,
+): AgentAdapterDescriptor | null {
+  const identity = typeof plugin.id === "string" ? plugin.id.split(".") : [];
+  if (
+    identity.length !== 2 ||
+    !identity.every(validSegment) ||
+    identity[0] !== plugin.publisher ||
+    plugin.publisher === "giteverything" ||
+    !stableVersion(plugin.version) ||
+    !sha256(plugin.digest) ||
+    typeof plugin.displayName !== "string" ||
+    !plugin.displayName.trim() ||
+    new TextEncoder().encode(plugin.displayName).length > 120 ||
+    [...plugin.displayName].some((char) => {
+      const cp = char.codePointAt(0) ?? 0;
+      return (
+        cp <= 0x1f ||
+        (cp >= 0x7f && cp <= 0x9f) ||
+        (cp >= 0x202a && cp <= 0x202e) ||
+        (cp >= 0x2066 && cp <= 0x2069)
+      );
+    }) ||
+    plugin.manifestSchemaVersion !== 2 ||
+    plugin.runtimeKind !== "declarative" ||
+    plugin.enabled !== false ||
+    plugin.builtIn !== false ||
+    !Array.isArray(plugin.permissions) ||
+    plugin.permissions.length !== 0 ||
+    !plugin.contributes ||
+    Object.keys(plugin.contributes).some(
+      (k) => !["reviewProfiles", "views", "agentAdapters"].includes(k),
+    ) ||
+    (plugin.contributes.reviewProfiles !== undefined &&
+      (!Array.isArray(plugin.contributes.reviewProfiles) ||
+        plugin.contributes.reviewProfiles.length !== 0)) ||
+    (plugin.contributes.views !== undefined &&
+      (!Array.isArray(plugin.contributes.views) ||
+        plugin.contributes.views.length !== 0)) ||
+    (plugin.descriptorConflict !== undefined &&
+      typeof plugin.descriptorConflict !== "boolean")
+  )
+    return null;
+  const rows = plugin.contributes.agentAdapters;
+  if (!Array.isArray(rows) || rows.length !== 1) return null;
+  const row: unknown = rows[0];
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const keys = [
+    "id",
+    "provider",
+    "providerVersion",
+    "protocolVersion",
+    "transport",
+    "declaredProfileSha256",
+    "capabilities",
+  ];
+  if (
+    Object.keys(row).length !== keys.length ||
+    !keys.every((k) => Object.hasOwn(row, k))
+  )
+    return null;
+  const a = row as Record<string, unknown>;
+  if (
+    !validSegment(a.id) ||
+    !stableVersion(a.providerVersion) ||
+    (a.provider !== "opencode" &&
+      a.provider !== "pi" &&
+      a.provider !== "python") ||
+    a.protocolVersion !== 1 ||
+    a.transport !== "local-companion" ||
+    !sha256(a.declaredProfileSha256) ||
+    !Array.isArray(a.capabilities) ||
+    !a.capabilities.length ||
+    a.capabilities.length > HARNESS_CAPABILITIES.length ||
+    !a.capabilities.every((c) => HARNESS_CAPABILITIES.includes(c)) ||
+    new Set(a.capabilities).size !== a.capabilities.length
+  )
+    return null;
+  return {
+    id: a.id,
+    provider: a.provider,
+    providerVersion: a.providerVersion,
+    protocolVersion: 1,
+    transport: "local-companion",
+    declaredProfileSha256: a.declaredProfileSha256,
+    capabilities: [...a.capabilities],
+  };
+}
+
+export function extensionKind(plugin: ExtensionSummary) {
+  if (!plugin?.contributes) return null;
+  if (plugin.manifestSchemaVersion === 2)
+    return agentAdapterDescriptor(plugin) ? "harness-descriptor" : null;
+  if (
+    (plugin.manifestSchemaVersion === 1 ||
+      plugin.manifestSchemaVersion === undefined) &&
+    !Object.hasOwn(plugin.contributes, "agentAdapters") &&
+    plugin.descriptorConflict === undefined
+  )
+    return "declarative";
+  return null;
+}
+
 /** Native acquisition remains authoritative. Refuse inconsistent or unknown
  * source metadata before rendering an installable preview or contribution. */
 export function validExtensionSource(plugin: ExtensionSummary): boolean {
-  if (!sha256(plugin.digest)) return false;
+  if (!sha256(plugin.digest) || !extensionKind(plugin)) return false;
   if (plugin.source === "local-directory")
     return plugin.sourceLock === undefined && plugin.lockDigest === undefined;
   const lock = plugin.sourceLock;
@@ -166,6 +300,8 @@ export interface ExtensionState {
   // Separate host-owned, read-only catalog. Never treat it as installed plugin
   // authority, or as a persisted grant. Decode it strictly at use.
   curatedHarnesses?: unknown;
+  harnessDescriptors?: ExtensionSummary[];
+  harnessDescriptorRegistryAvailable?: boolean;
 }
 
 export const extensionKey = ["extensions", "registry"] as const;
@@ -180,7 +316,13 @@ export type ExtensionAction =
       expectedLockDigest: string;
     }
   | { kind: "enabled"; id: string; enabled: boolean }
-  | { kind: "uninstall"; id: string };
+  | { kind: "uninstall"; id: string }
+  | {
+      kind: "uninstallHarness";
+      id: string;
+      version: string;
+      expectedDigest: string;
+    };
 
 // Same typed transport as the existing native setting panels. Diagnostics
 // carry only fixed event names: never plugin names, digests, paths or errors.
@@ -252,6 +394,17 @@ export function changeExtensions(
         });
       case "uninstall":
         return invoke<ExtensionState>("extension_uninstall", { id: action.id });
+      case "uninstallHarness":
+        if (!sha256(action.expectedDigest))
+          throw new Error("Extension preview is no longer valid.");
+        return invoke<ExtensionState>(
+          "extension_uninstall_harness_descriptor",
+          {
+            id: action.id,
+            version: action.version,
+            expectedDigest: action.expectedDigest,
+          },
+        );
     }
   });
 }

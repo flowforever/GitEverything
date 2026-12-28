@@ -26,3 +26,12 @@ contribution arrays, and the source `local-directory`. That digest is emitted
 by the Rust host, not generated or trusted by the SDK. Preview compatibility
 uses the source Cargo engine version (0.14.0 in this checkout), independently
 of the preview installer bundle version.
+
+The schema also accepts dedicated manifest schemaVersion 2 inert Harness
+descriptors. A descriptor has exactly one `contributes.agentAdapters` entry,
+no permissions or other contributions, and runtime `declarative`.
+`SCHEMA_VERSION` remains the ordinary v1 default;
+`HARNESS_DESCRIPTOR_SCHEMA_VERSION` identifies the separate metadata-only
+format. See the SDK README and the committed example. The declared profile
+digest, provider version and capability labels do not prove availability,
+authentication, pairing or execution authorization.

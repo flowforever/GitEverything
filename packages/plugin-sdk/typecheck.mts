@@ -1,5 +1,5 @@
 import { validateManifestText } from "./index.mjs";
-import type { DeclarativeManifest, ExtensionList } from "./index.mjs";
+import type { DeclarativeManifest, HarnessDescriptorManifest, ExtensionList } from "./index.mjs";
 const manifest = {
   schemaVersion: 1,
   id: "example.review",
@@ -33,3 +33,16 @@ void unsupported;
 // @ts-expect-error the native preview summary always has a verified digest and normalized contribution arrays
 const invalidSummary: ExtensionList["plugins"][number] = { id: "example.review", displayName: "Review", publisher: "example", version: "1.0.0", runtimeKind: "declarative", enabled: false, builtIn: false, source: "local-directory", permissions: [], contributes: {} };
 void invalidSummary;
+
+const descriptor = {
+  ...manifest, schemaVersion:2, permissions:[], activationEvents:[],
+  contributes:{agentAdapters:[{id:"adapter",provider:"pi",providerVersion:"1.2.3",protocolVersion:1,transport:"local-companion",declaredProfileSha256:"a".repeat(64),capabilities:["subscribeEvents","sendMessage","cancelRun"]}]},
+} satisfies HarnessDescriptorManifest;
+const checkedDescriptor=validateManifestText(JSON.stringify(descriptor),{appVersion:"0.15.111"});
+if(checkedDescriptor.ok&&checkedDescriptor.manifest.schemaVersion===2) {
+  const id=checkedDescriptor.manifest.contributes.agentAdapters[0].id;
+  void id;
+}
+// @ts-expect-error a descriptor is not an executable command registration
+const executableDescriptor:HarnessDescriptorManifest={...descriptor,contributes:{agentAdapters:[{...descriptor.contributes.agentAdapters[0],binPath:"/bin/sh"}]}};
+void executableDescriptor;

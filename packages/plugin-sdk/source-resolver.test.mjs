@@ -180,3 +180,22 @@ test("duplicate metadata keys and arbitrary redirect allowlists fail closed",asy
   const noFetch=createCredentialFreeTransport(async()=>{throw new Error("must not fetch");});
   await assert.rejects(()=>noFetch({url:"https://api.github.com/x",accept:"application/json",maxBytes:100,redirectHosts:["evil.test"]}),/disallowed-source-redirect-host/);
 });
+
+test("real source resolver accepts exact inert v2 descriptor across GitHub/npm, never enables it",async()=>{
+  const bytes=readFileSync(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url));
+  const routes=githubRoutes(),base="https://api.github.com/repos/example/demo",blob=gitBlob(bytes);
+  routes[base+"/git/trees/"+root].tree=[{path:"manifest.json",mode:"100644",type:"blob",sha:blob,size:bytes.length}];
+  routes[base+"/git/blobs/"+blob]={sha:blob,size:bytes.length,encoding:"base64",content:bytes.toString("base64")};
+  const gh=await acquirePluginPreview("https://github.com/example/demo",{appVersion,transport:fixture(routes).transport});
+  const entries=npmEntries();entries[1].data=bytes;
+  const np=await acquirePluginPreview("npm:@example/review",{appVersion,transport:fixture(npmRoutes(tar(entries))).transport});
+  for(const result of [gh,np]){
+    assert.equal(result.manifest.schemaVersion,2);
+    assert.equal(result.enableEligible,false);
+    assert.equal(result.sourceLock.signatureState,"unverified");
+    assert.equal(result.sourceLock.packageDigest,"c70282ed8dfedca4559551830b3f6109454ea9e91c4f49cfd9c6f5297a1387ff");
+    assert.deepEqual(result.files["manifest.json"],bytes);
+    assert.throws(()=>verifyPreviewConsent(result,{approved:false,expectedLockDigest:result.lockDigest,expectedPackageDigest:result.sourceLock.packageDigest}));
+    assert.deepEqual(verifyPreviewConsent(result,{approved:true,expectedLockDigest:result.lockDigest,expectedPackageDigest:result.sourceLock.packageDigest}).files["manifest.json"],bytes);
+  }
+});

@@ -47,7 +47,7 @@ async function main(args) {
   if(verb==="validate" && first && flags.length===2 && flags[0]==="--app-version"){
     const result=await validateDirectory(resolve(first),flags[1]);
     if(!result.ok){console.error(JSON.stringify(result));return 1;}
-    console.log(JSON.stringify({ok:true,id:result.manifest.id,version:result.manifest.version,enableEligible:result.enableEligible,scope:"declarative-preview-validation-only"}));
+    console.log(JSON.stringify({ok:true,id:result.manifest.id,version:result.manifest.version,enableEligible:result.enableEligible,scope:result.manifest.schemaVersion===2?"harness-descriptor-validation-only":"declarative-preview-validation-only"}));
     return 0;
   }
   if(verb==="init" && first && flags.length===4 && flags[0]==="--template" && flags[2]==="--directory"){

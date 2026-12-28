@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { CAPABILITIES, MANIFEST_LIMIT_BYTES, versionSatisfies } from "../plugin-api/index.mjs";
 import { validateManifestText } from "../plugin-sdk/index.mjs";
+import { HARNESS_CAPABILITIES } from "../plugin-sdk/harness-reference.mjs";
+import schema from "../plugin-api/manifest.schema.json" with { type:"json" };
 import { makeTemplate } from "./templates.mjs";
 const cli=fileURLToPath(new URL("./cli.mjs",import.meta.url));
 const appVersion="0.15.111";
@@ -100,4 +102,33 @@ test("documentation files inert and no live status claim in dashboard",()=>fixtu
   assert.equal(run("validate",root,"--app-version",appVersion).status,0);
   await mkdir(join(root,"assets"));
   assert.notEqual(run("validate",root,"--app-version",appVersion).status,0);
+}));
+
+test("versioned inert Harness descriptor validates through actual CLI without enable eligibility",()=>fixture(async root=>{
+  const manifest=JSON.parse(await readFile(new URL("../../examples/plugins/harness-descriptor/manifest.json",import.meta.url),"utf8"));
+  assert.deepEqual(schema.$defs.harnessDescriptor.properties.capabilities.items.enum,[...HARNESS_CAPABILITIES]);
+  for(const provider of ["opencode","pi","python"]){
+    const m=structuredClone(manifest);m.contributes.agentAdapters[0].provider=provider;
+    const valid=check(m);assert.equal(valid.ok,true);assert.equal(valid.enableEligible,false);
+    await writeFile(join(root,"manifest.json"),JSON.stringify(m));
+    const out=run("validate",root,"--app-version",appVersion);assert.equal(out.status,0,out.stderr);
+    assert.deepEqual(JSON.parse(out.stdout),{ok:true,id:m.id,version:m.version,enableEligible:false,scope:"harness-descriptor-validation-only"});
+  }
+  for(const mutate of [
+    m=>m.schemaVersion=1,m=>m.contributes.agentAdapters=null,m=>m.contributes.agentAdapters=[],
+    m=>m.contributes.agentAdapters.push(m.contributes.agentAdapters[0]),
+    m=>m.contributes.views=makeTemplate("example.test","repo-dashboard").contributes.views,
+    m=>m.permissions=[{capability:"ai.run",scope:"activeRepo"}],
+    m=>m.contributes.agentAdapters[0].provider="codex",
+    m=>m.contributes.agentAdapters[0].providerVersion="latest",
+    m=>m.contributes.agentAdapters[0].providerVersion="1.2.4294967296",
+    m=>m.contributes.agentAdapters[0].protocolVersion=2,
+    m=>m.contributes.agentAdapters[0].transport="https",
+    m=>m.contributes.agentAdapters[0].declaredProfileSha256="A".repeat(64),
+    m=>m.contributes.agentAdapters[0].capabilities=["sendMessage","sendMessage"],
+    m=>m.contributes.agentAdapters[0].capabilities=["process.launch"],
+    m=>m.contributes.agentAdapters[0].endpoint="http://localhost:1234",
+    m=>m.contributes.agentAdapters[0].binPath="/bin/sh",
+    m=>m.contributes.agentAdapters[0].grant="approved",
+  ]){const bad=structuredClone(manifest);mutate(bad);assert.equal(check(bad).ok,false,JSON.stringify(bad));}
 }));

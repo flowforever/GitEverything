@@ -1,6 +1,7 @@
 import {
   type ExtensionState,
   type ExtensionSummary,
+  extensionKind,
   validExtensionSource,
 } from "./api";
 
@@ -27,13 +28,34 @@ export function installPreviewDisposition(
     !validExtensionSource(preview)
   )
     return { kind: "unavailable" };
-  const matches = state.plugins.filter((plugin) => plugin?.id === preview.id);
+  const kind = extensionKind(preview);
+  if (
+    !kind ||
+    state.harnessDescriptorRegistryAvailable === false ||
+    (kind === "harness-descriptor" &&
+      (state.harnessDescriptorRegistryAvailable !== true ||
+        !Array.isArray(state.harnessDescriptors)))
+  )
+    return { kind: "unavailable" };
+  const descriptors = state.harnessDescriptors ?? [];
+  if (
+    !Array.isArray(descriptors) ||
+    descriptors.some(
+      (d) =>
+        extensionKind(d) !== "harness-descriptor" || !validExtensionSource(d),
+    )
+  )
+    return { kind: "unavailable" };
+  const matches = [...state.plugins, ...descriptors].filter(
+    (plugin) => plugin?.id === preview.id,
+  );
   if (matches.length === 0) return { kind: "installable" };
   if (matches.length !== 1) return { kind: "unavailable" };
   const installed = matches[0];
   const sameSnapshot =
     installed.builtIn === false &&
     installed.runtimeKind === "declarative" &&
+    extensionKind(installed) === kind &&
     validExtensionSource(installed) &&
     installed.version === preview.version &&
     installed.publisher === preview.publisher &&
