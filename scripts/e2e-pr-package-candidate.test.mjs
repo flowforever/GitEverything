@@ -3,7 +3,7 @@ import { readFileSync,mkdtempSync,mkdirSync,symlinkSync,rmSync,realpathSync } fr
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { candidateContext,candidateConfig,pairManifest,packageSourceMode,canonicalRunnerChild } from "./e2e-pr-package-candidate.mjs";
+import { candidateContext,candidateConfig,pairManifest,packageSourceMode,canonicalRunnerChild,reuseSelected } from "./e2e-pr-package-candidate.mjs";
 const a="a".repeat(40),b="b".repeat(40),c="c".repeat(40),d="d".repeat(40);
 const repo={id:1460836179,full_name:"flowforever/GitEverything"};
 const env={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:repo.full_name,GITHUB_REPOSITORY_ID:String(repo.id),GITHUB_EVENT_NAME:"pull_request",GITHUB_REF:"refs/pull/355/merge",GITHUB_SHA:a,GITHUB_JOB:"packaged-linux",GITHUB_RUN_ID:"123",GITHUB_RUN_ATTEMPT:"1"};
@@ -106,4 +106,11 @@ test("ordinary three platform package gates keep frozen guard, exact candidate b
  assertPackageGates(lf.replace(/\n/g,"\r\n"));
  assert.throws(()=>assertPackageGates(lf.replace("  packaged-windows:\n","  wrong-windows:\n")));
  assert.throws(()=>assertPackageGates(lf.replace("node scripts/e2e-source-identity.mjs","echo unverified")));
+});
+
+test("only the exact #361 same-product base selects sealed package reuse; no fresh fallback",()=>{
+ const ctx={...context(),prNumber:361,baseSha:"def4cfaa2b3bb49619be2dfc78d7d120d5e56a08"};
+ for(const slot of ["linux","windows","macos"])assert.equal(reuseSelected({...ctx,job:`packaged-${slot}`}),true);
+ assert.throws(()=>reuseSelected({...ctx,baseSha:a}));assert.throws(()=>reuseSelected({...ctx,job:"packaged-other"}));
+ assert.equal(reuseSelected({...ctx,prNumber:362}),false);
 });

@@ -84,7 +84,26 @@ export function v3Expected(id,platform,root=ROOT){
  const sources=e.scenarios.map(s=>m.rawScenarios[s]);const a=sources.reduce((x,y)=>x.runId>y.runId?x:y);
  return {id,platform,conclusion:"passed",scope:"historical-native-instrumented-functional",baselineSha:BASELINE.sha,baselineTree:BASELINE.tree,policy:m.policy,runId:a.runId,runAttempt:1,testedSourceSha:a.sourceSha,testedTree:a.sourceTree,proofFile:GIT_WT_V3_FILE,proofSha256:GIT_WT_V3_SHA,sourceRuns:sources};
 }
+// Exactly two separately replayed historical native cases. These remain
+// frozen instrumented functional evidence, never canonical/physical/signed.
+export const NATIVE_TWO_CELLS=[["GE-DIF-013","windows"],["GE-APP-001","macos"]];
+const NATIVE_TWO_RECORDS=[{"id":"GE-DIF-013","platform":"windows","conclusion":"passed","scope":"historical-native-instrumented-functional","baselineSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","baselineTree":"bdaa0a50a89c8b4f76e02c0655bef056438c1043","policy":"native-frozen-dif013-windows-v1","runId":52215777067,"runAttempt":1,"testedSourceSha":"f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a","testedTree":"8431d3e801c27ca3b58012f08c8cfb894942245a","proofFile":"test/e2e/catalog/historical-native-dif013-windows-proof.json","proofSha256":"58c31aab86228cd2fbe1009a42aeb6dfc768e88acd7eb855d30fc64c9aab8eed","sourceRuns":[{"runId":52211253490,"runAttempt":1,"jobId":161455644131,"artifactId":18016746992,"size":638368,"sha256":"60ecc3dfdae09b31576d35ec31bd61f0ccc13fca00459bea3140e1c1ba1cad50","sourceSha":"c614323d261317e2f4344d258c17932a2a4d0ac1","sourceTree":"3cdbfe95565ee1e01809f513ed273abea93d9009"},{"runId":52215777067,"runAttempt":1,"jobId":161470097488,"artifactId":18017548190,"size":466928,"sha256":"42b37e8781318219373d403ef0d9d8b708a952f4b72aaee69fb2f26405a289d8","sourceSha":"f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a","sourceTree":"8431d3e801c27ca3b58012f08c8cfb894942245a"}]},{"id":"GE-APP-001","platform":"macos","conclusion":"passed","scope":"historical-native-instrumented-functional","baselineSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","baselineTree":"bdaa0a50a89c8b4f76e02c0655bef056438c1043","policy":"native-frozen-macos-app001-historical-v1","runId":52215777067,"runAttempt":1,"testedSourceSha":"f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a","testedTree":"8431d3e801c27ca3b58012f08c8cfb894942245a","proofFile":"test/e2e/catalog/historical-native-app-macos-proof.json","proofSha256":"80a871188dfba6f4780fe967cbf4fd7ef08946a77630fb29f7f49b7145a048a3","sourceRuns":[{"runId":52215777067,"runAttempt":1,"jobId":161470097622,"artifactId":18018761588,"size":756389,"sha256":"1610622401f6a1fe8afc900709278bd508e78a6cbc5af23de4cc3872a2aa3a1b","sourceSha":"f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a","sourceTree":"8431d3e801c27ca3b58012f08c8cfb894942245a"}]}];
+export function expectedNativeTwo(id,platform,root=ROOT){
+ const row=NATIVE_TWO_RECORDS.find(x=>x.id===id&&x.platform===platform);assert.ok(row,"unreviewed Windows Diff or Mac lifecycle cell");
+ const b=readFileSync(path.join(root,row.proofFile));assert.equal(createHash("sha256").update(b).digest("hex"),row.proofSha256,"historical native two-proof manifest changed");
+ const m=JSON.parse(b);assert.equal(m.schemaVersion,1);assert.equal(m.repository,"flowforever/GitEverything");assert.equal(m.repositoryId,1460836179);assert.deepEqual(m.baseline,BASELINE);assert.equal(m.policy,row.policy);assert.equal(m.canonicalNativeDenominator,96);assert.equal(m.caseAdmitted,false);assert.equal(m.canonicalAdmissionChanged,false);
+ const keys=id==="GE-DIF-013"?["edge","coast"]:["macos/desktop-app-restart"];
+ assert.deepEqual(m.eligible,[{caseId:id,layer:"native",platform,scenarios:keys}]);
+ assert.deepEqual(Object.keys(m.rawScenarios),keys);assert.deepEqual(Object.keys(m.verifiedRaw),keys);
+ for(const [i,k] of keys.entries()){
+  const source=row.sourceRuns[i],raw=m.rawScenarios[k],verified=m.verifiedRaw[k];
+  for(const [field,value] of Object.entries(source))assert.equal(raw[field],value);
+  assert.equal(verified.artifactId,source.artifactId);assert.equal(verified.archiveSha256,source.sha256);assert.equal(verified.rawVerified,true);
+ }
+ return structuredClone(row);
+}
 export function expectedRecord(kind,id,platform,root=ROOT){
+ if(kind==="native"&&NATIVE_TWO_CELLS.some(([c,p])=>c===id&&p===platform))return expectedNativeTwo(id,platform,root);
  if(kind==="native"&&v3Cell(id,platform))return v3Expected(id,platform,root);
  if(kind==="native"&&isSupplementalCell(id,platform))return supplementalExpected(id,platform,root);
  if(kind==="native"&&NATIVE_AI_RECORDS[id]){assert.equal(platform,"linux");nativeAiProof(id,root);return structuredClone(NATIVE_AI_RECORDS[id]);}
@@ -99,11 +118,11 @@ export function expectedRecord(kind,id,platform,root=ROOT){
 export function verifyHistoricalNative(ledger,cases,root=ROOT){
  assert.equal(ledger.schemaVersion,1);assert.equal(ledger.scope,"historical-native-instrumented-functional");
  assert.deepEqual(ledger.baseline,BASELINE);assert.equal(ledger.canonicalNativeDenominator,96);assert.equal(ledger.canonicalBaselineGateChanged,false);
- if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
+ if(cases){const native=cases.filter(c=>c.scope==="existing-product").flatMap(c=>c.required_matrix.filter(x=>x.level==="native").map(x=>[c.id,x.platform]));assert.equal(native.length,96);for(const [id,platform] of [...NATIVE_IDS.map(id=>[id,"linux"]),...DESKTOP_CELLS,...GIT_WT_V3_CELLS,...NATIVE_TWO_CELLS,...SUPPLEMENTAL_CELLS.map(c=>[c.caseId,c.platform]),...Object.keys(NATIVE_AI_RECORDS).map(id=>[id,"linux"])])assert.ok(native.some(x=>x[0]===id&&x[1]===platform));}
  proof("native",root);proof("desktop",root);assert.ok(Array.isArray(ledger.verifiedResults));const seen=new Set();
  verifySupplemental(ledger.verifiedResults.filter(r=>isSupplementalCell(r.id,r.platform)),cases,root);
  for(const r of ledger.verifiedResults){assert.deepEqual(r,expectedRecord("native",r.id,r.platform,root));const key=JSON.stringify([r.id,r.platform]);assert.ok(!seen.has(key),"duplicate historical native result");seen.add(key);}
- return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
+ return {scope:ledger.scope,canonicalNativeDenominator:96,canonicalBaselineGateChanged:false,reviewedCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length,verifiedHistorical:seen.size,remainingCandidateSlots:13+SUPPLEMENTAL_CELLS.length+Object.keys(NATIVE_AI_RECORDS).length+GIT_WT_V3_CELLS.length+NATIVE_TWO_CELLS.length-seen.size,canonicalCoverageSeparate:true,admittedCells:[...seen].sort().map(x=>{const [id,platform]=JSON.parse(x);return {id,platform,layer:"native"};})};
 }
 // The only reviewed mixed policy combines the preserved Windows installed
 // record and independently verified Linux portable runtime. Neither proves Mac.

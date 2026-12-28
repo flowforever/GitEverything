@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "repository": "flowforever/GitEverything",
+  "repositoryId": 1460836179,
+  "baseline": {
+    "sha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+    "tree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043"
+  },
+  "policy": "native-frozen-dif013-windows-v1",
+  "canonicalNativeDenominator": 96,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "physicalCredit": false,
+  "signedCredit": false,
+  "eligible": [
+    {
+      "caseId": "GE-DIF-013",
+      "layer": "native",
+      "platform": "windows",
+      "scenarios": [
+        "edge",
+        "coast"
+      ]
+    }
+  ],
+  "rawScenarios": {
+    "edge": {
+      "runId": 52211253490,
+      "scopeJobId": 161455468358,
+      "jobId": 161455644131,
+      "artifactId": 18016746992,
+      "size": 638368,
+      "sha256": "60ecc3dfdae09b31576d35ec31bd61f0ccc13fca00459bea3140e1c1ba1cad50",
+      "sourceSha": "c614323d261317e2f4344d258c17932a2a4d0ac1",
+      "sourceTree": "3cdbfe95565ee1e01809f513ed273abea93d9009",
+      "runAttempt": 1,
+      "pid": 2548,
+      "windowID": "655798",
+      "wholeConclusion": "failure"
+    },
+    "coast": {
+      "runId": 52215777067,
+      "scopeJobId": 161469924418,
+      "jobId": 161470097488,
+      "artifactId": 18017548190,
+      "size": 466928,
+      "sha256": "42b37e8781318219373d403ef0d9d8b708a952f4b72aaee69fb2f26405a289d8",
+      "sourceSha": "f1ef5774f2d43d6d1b31275ca69d4dc2fd82293a",
+      "sourceTree": "8431d3e801c27ca3b58012f08c8cfb894942245a",
+      "runAttempt": 1,
+      "pid": 9092,
+      "windowID": "131432",
+      "wholeConclusion": "success"
+    }
+  },
+  "rawProducer": {
+    "artifact": {
+      "artifactId": 17978790862,
+      "metadataSize": 30897227,
+      "name": "nonadmission-frozen-desktop-build-windows-52113413746-attempt-1",
+      "sha256": "1871653bbc9e05e03fc8a0ece8bb063d632bbb9f9b5e71e0e58d70b79fcca7c0"
+    },
+    "binarySha256": "cf056fa4bb7f0815376585847ff4e2e02315fc60af6494b797da86d5739dcfb0",
+    "job": {
+      "conclusion": "success",
+      "durationSeconds": 793,
+      "end": "2026-12-27T13:23:45Z",
+      "jobId": 161141641911,
+      "name": "NON-ADMISSION frozen desktop producer (windows)",
+      "start": "2026-12-27T13:10:32Z"
+    },
+    "manifestSha256": "3d3ec8165feb5b5262e88021cb7a57db834a63724ddf5ba5c18d74e1de50f1af",
+    "producer": {
+      "attempt": 1,
+      "run": 52113413746,
+      "source": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "tree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+    },
+    "sourceIdentity": {
+      "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+      "checkedBase": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+      "nonTestChanges": [],
+      "productEquivalent": true,
+      "releaseVerified": false,
+      "sourceRelation": "exact-product-test-only-delta",
+      "sourceSha": "edf4e6300d27e44cb114235b9b1c8c244c596a01",
+      "sourceTree": "6241a5b773eac06eed6c8af057de7a0e91a7e32b"
+    }
+  },
+  "verifiedRaw": {
+    "edge": {
+      "artifactId": 18016746992,
+      "archiveSha256": "60ecc3dfdae09b31576d35ec31bd61f0ccc13fca00459bea3140e1c1ba1cad50",
+      "rawVerified": true,
+      "phases": [
+        {
+          "phase": "calibration",
+          "packets": 1,
+          "maxGapMs": 0,
+          "durationMs": 0,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 551,
+          "sampleMaxGapMs": 13.3,
+          "deltas": [
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "in-file-approach-1",
+          "packets": 29,
+          "maxGapMs": 52.7,
+          "durationMs": 1319.2,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 503.7,
+          "sampleMaxGapMs": 18.5,
+          "deltas": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "short-release",
+          "packets": 2,
+          "maxGapMs": 51.9,
+          "durationMs": 51.9,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 519.5,
+          "sampleMaxGapMs": 54.7,
+          "deltas": [
+            100,
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "next",
+          "packets": 6,
+          "maxGapMs": 79.2,
+          "durationMs": 333.1,
+          "paths": [
+            "a-edge.txt",
+            "b-edge.txt"
+          ],
+          "quietAfterLastMs": 514.5,
+          "sampleMaxGapMs": 102.7,
+          "deltas": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "armObserved": true,
+          "transition": true
+        },
+        {
+          "phase": "reverse",
+          "packets": 7,
+          "maxGapMs": 75.3,
+          "durationMs": 386.9,
+          "paths": [
+            "b-edge.txt"
+          ],
+          "quietAfterLastMs": 515.8,
+          "sampleMaxGapMs": 46.4,
+          "deltas": [
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            100
+          ],
+          "armObserved": true,
+          "transition": false
+        },
+        {
+          "phase": "top-restore",
+          "packets": 4,
+          "maxGapMs": 55.3,
+          "durationMs": 148.2,
+          "paths": [
+            "b-edge.txt"
+          ],
+          "quietAfterLastMs": 517.1,
+          "sampleMaxGapMs": 31.8,
+          "deltas": [
+            -100,
+            -100,
+            -100,
+            -100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "previous",
+          "packets": 6,
+          "maxGapMs": 66.8,
+          "durationMs": 316.4,
+          "paths": [
+            "b-edge.txt",
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 512.4,
+          "sampleMaxGapMs": 173.8,
+          "deltas": [
+            -100,
+            -100,
+            -100,
+            -100,
+            -100,
+            -100
+          ],
+          "armObserved": true,
+          "transition": true
+        }
+      ],
+      "packets": 55,
+      "gitUnchanged": true,
+      "physicalTrackpadVerified": false
+    },
+    "coast": {
+      "artifactId": 18017548190,
+      "archiveSha256": "42b37e8781318219373d403ef0d9d8b708a952f4b72aaee69fb2f26405a289d8",
+      "rawVerified": true,
+      "phases": [
+        {
+          "phase": "calibration",
+          "packets": 1,
+          "maxGapMs": 0,
+          "durationMs": 0,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 570,
+          "sampleMaxGapMs": 14.1,
+          "deltas": [
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "in-file-approach-1",
+          "packets": 29,
+          "maxGapMs": 64.9,
+          "durationMs": 1332.3,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 515.1,
+          "sampleMaxGapMs": 17.3,
+          "deltas": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "boundary-coast",
+          "packets": 7,
+          "maxGapMs": 61.7,
+          "durationMs": 283.8,
+          "paths": [
+            "a-edge.txt"
+          ],
+          "quietAfterLastMs": 527.2,
+          "sampleMaxGapMs": 51.4,
+          "deltas": [
+            400,
+            300,
+            200,
+            100,
+            100,
+            100,
+            100
+          ],
+          "armObserved": false,
+          "transition": false
+        },
+        {
+          "phase": "next",
+          "packets": 6,
+          "maxGapMs": 72.7,
+          "durationMs": 317.7,
+          "paths": [
+            "a-edge.txt",
+            "b-edge.txt"
+          ],
+          "quietAfterLastMs": 519.4,
+          "sampleMaxGapMs": 115.4,
+          "deltas": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ],
+          "armObserved": true,
+          "transition": true
+        }
+      ],
+      "packets": 43,
+      "gitUnchanged": true,
+      "physicalTrackpadVerified": false
+    }
+  }
+}

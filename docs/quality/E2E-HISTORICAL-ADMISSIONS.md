@@ -64,3 +64,25 @@ inputs. New live Mac and frozen batch evidence audits remain mandatory before
 any native build exemption. Prior verified ledger/candidate bytes must match
 the exact parent before avoiding redundant transfers. No normal/mixed/manual/
 scheduled job exemption is expanded.
+
+
+## Exact Windows native Diff edge and macOS lifecycle evidence
+
+A separate manual proof-only workflow, run
+[52220899440](https://github.com/flowforever/GitEverything/actions/runs/52220899440),
+independently authenticated both original frozen producer binaries, actual
+consumer artifacts, exact historical source trees and semantic raw evidence.
+The proof receipts passed with no runtime/build or canonical admission.
+
+The two proposed historical records are limited to
+**GE-DIF-013 Native/Windows** (actual run 52211253490 plus the independent
+declining-amplitude run 52215777067) and **GE-APP-001 Native/macOS** (actual
+run 52215777067). Their proof manifests remain immutable and
+`caseAdmitted:false`; the separate historical ledger is append-only. The
+ordinary PR must independently replay both fixed proofs again before merge.
+With this reviewed ledger addition, historical Native becomes **27/96**;
+canonical stays **15/288** and signed core stays **12/27**. This verifies
+historical frozen instrumented behavior, not post-refactor compatibility,
+signed production package behavior, Linux/macOS file-edge gesture or a
+physical Mac trackpad. The temporary manual proof-only workflow replacement
+is not a mergeable source change and must never reach master.

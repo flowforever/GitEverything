@@ -196,9 +196,13 @@ async function seal(slot,dir) {
 // Explicit one-time route for the reviewed #355 repair. A missing pin is
 // always fresh; an invalid selected pin fails closed, never rebuilds silently.
 const REUSE_PINS="test/e2e/packaged/pr-candidate-reuse.json";
-function reuseSelected(ctx) {
-  if(ctx.prNumber!==355)return false;
+export function reuseSelected(ctx) {
+  if(ctx.prNumber!==355&&ctx.prNumber!==361)return false;
   const pins=json(REUSE_PINS),slot=ctx.job.replace(/^packaged-/,"");
+  if(ctx.prNumber===361){
+    assert.equal(ctx.baseSha,"def4cfaa2b3bb49619be2dfc78d7d120d5e56a08","wrong exact #361 product base");
+    assert.ok(Object.hasOwn(pins.entries,slot),"missing exact #361 sealed producer pin");
+  }
   return Object.hasOwn(pins.entries,slot);
 }
 async function reuse(slot,dir) {
@@ -218,6 +222,16 @@ async function reuse(slot,dir) {
   for(const k of ["sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt"])assert.equal(now[k],ctx[k]);
   assert.match(now.inputFingerprint,D);assert.equal(now.inputFingerprint,now.priorInputFingerprint);
   assert.deepEqual(prior.candidateAsset,proof.priorCandidateAsset);
+  if(ctx.prNumber===361){
+    const c=proof.priorConsumer;
+    assert.ok(c&&c.historicalOnly===true);
+    assert.equal(c.source.sourceSha,"f3d10d67807fa7d07dd10f0da013e18a3325f18f");
+    assert.equal(c.source.sourceTree,"fc68d5de619eb22fc9c4d6d5bc1860c8e9fd1d0c");
+    assert.equal(c.source.headSha,"2b19ab9c39c0178d31bec7b39fabbc51fdd5656e");
+    assert.equal(c.source.runId,"52223607786");
+    assert.equal(c.source.job,ctx.job);
+    assert.deepEqual(c.originalProducer,proof.artifact);assert.deepEqual(c.candidateAsset,prior.candidateAsset);
+  }else assert.equal(proof.priorConsumer,undefined);
   const configFile=path.join(stage,"config.json"),pubFile=path.join(stage,"candidate.key.pub"),pubkey=key(pubFile),stableKey=pinned(stableKeyPath).trim();
   assert.deepEqual(json(configFile),candidateConfig(slot,pubkey,stableKey));
   assert.equal(hash(configFile).sha256,prior.signing.candidateConfigSha256);assert.equal(hash(pubFile).sha256,prior.signing.candidatePublicKeySha256);

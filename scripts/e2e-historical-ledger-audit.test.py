@@ -1,3 +1,4 @@
+import json
 """Local anti-false-pass guards only, no historical CI admission claim."""
 import copy,importlib.util,pathlib,unittest
 spec=importlib.util.spec_from_file_location('ledger',pathlib.Path(__file__).with_name('e2e-historical-ledger-audit.py'))
@@ -140,4 +141,24 @@ class Guards(unittest.TestCase):
         self.assertFalse(p.verify_signed_mac(p.ROOT,current,current,{'README.md'},good))
         with self.assertRaises(ValueError):p.verify_signed_mac(p.ROOT,old,current,set(),lambda *_:{**a,'caseAdmitted':True})
         with self.assertRaises(ValueError):p.verify_signed_mac(p.ROOT,current,old,set(),good)
-if __name__=='__main__':unittest.main()
+
+
+class TwoNative(unittest.TestCase):
+    def test_two_exact_rows_append_and_mandatory_regeneration(self):
+        current=json.loads((p.ROOT/p.NATIVE_LEDGER).read_text());before=copy.deepcopy(current);before['verifiedResults']=before['verifiedResults'][:-2]
+        p.require_two_append(before,current)
+        old=p.records('native',before);new=p.records('native',current)
+        self.assertEqual(len(old),25);self.assertEqual(len(new),27);self.assertEqual(set(new)-set(old),set(p.NATIVE_TWO))
+        for key,module in p.NATIVE_TWO.items():
+            self.assertTrue(p.two_native_need(key,p.ROOT,old,new,set()))
+            self.assertTrue(p.verify_two_native(key,p.ROOT,lambda root:module.proof(root)))
+            for mut in (lambda x:x.update(caseAdmitted=True),lambda x:x.update(canonicalAdmissionChanged=True),lambda x:x.update(verifiedRaw={})):
+                def bad(root):
+                    x=copy.deepcopy(module.proof(root));mut(x);return x
+                with self.assertRaises(ValueError):p.verify_two_native(key,p.ROOT,bad)
+            self.assertFalse(p.two_native_need(key,p.ROOT,new,new,set()))
+        for mut in (lambda x:x['verifiedResults'].pop(),lambda x:x['verifiedResults'].reverse(),lambda x:x['verifiedResults'][0].update(runId=1),lambda x:x.update(canonicalNativeDenominator=95)):
+            x=copy.deepcopy(current);mut(x)
+            with self.assertRaises(ValueError):p.require_two_append(before,x)
+
+if __name__=="__main__":unittest.main()

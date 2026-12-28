@@ -205,6 +205,35 @@ class Reuse(unittest.TestCase):
         for bad in (previous,current.replace(b"number == 355",b"number == 356"),current.replace(b"ubuntu-24.04",b"ubuntu-26.04"),current+m.NATIVE_GATE_REPIN):
             with self.assertRaises(ValueError):m.verified_native_recipe(previous,bad,m.sha(previous))
         with self.assertRaises(ValueError):m.verified_native_recipe(previous,current,"f"*64)
+    def test_pr361_only_exact_reviewed_proof_and_guard_paths(self):
+        source="e"*40;paths=set(m.PR361_PROOF_PINS)|m.PR361_REUSE_PATHS
+        self.assertEqual(len(m.PR361_PROOF_PINS),15)
+        with patch.object(m,"text",side_effect=lambda *a:m.PR361_PROOF_PINS[a[-1]]+"\t"+a[-1]):
+            m.verify_361_source_roster(source,paths)
+            for wrong in (paths|{"src/App.tsx"},paths|{"pnpm-lock.yaml"},paths-{next(iter(m.PR361_PROOF_PINS))}):
+                with self.assertRaisesRegex(ValueError,"roster"):m.verify_361_source_roster(source,wrong)
+        with patch.object(m,"text",return_value="100644 blob "+"f"*40):
+            with self.assertRaisesRegex(ValueError,"blob changed"):m.verify_361_source_roster(source,paths)
+    def test_pr361_exact_native_failure_stop_and_old_recipe(self):
+        old=b"    needs: [proof_scope]\n"+m.NATIVE_GATE_ORIGINAL+b"\n    runs-on: ubuntu-24.04\n"
+        new=old.replace(m.NATIVE_GATE_ORIGINAL,m.NATIVE_GATE_REPIN_361)
+        m.verified_native_recipe(old,new,m.sha(old),m.PR361)
+        self.assertIn(m.PR361_BASE.encode(),m.NATIVE_GATE_REPIN_361)
+        self.assertIn(m.PR361_BRANCH.encode(),m.NATIVE_GATE_REPIN_361)
+        self.assertEqual(m.NATIVE_GATE_REPIN_361.count(b"needs.proof_scope.result != 'success'"),1)
+        for wrong in (new.replace(b"number == 361",b"number == 362"),new.replace(m.PR361_BASE.encode(),b"f"*40),new.replace(b"ubuntu-24.04",b"ubuntu-26.04")):
+            with self.assertRaises(ValueError):m.verified_native_recipe(old,wrong,m.sha(old),m.PR361)
+        with self.assertRaises(ValueError):m.verified_native_recipe(old,new,m.sha(old),m.PR)
+    def test_prior_pr361_run_wrong_tree_workflow_or_result_refused(self):
+        run=dict(id=m.PR361_PRIOR_RUN,run_attempt=1,head_sha=m.PR361_PRIOR_HEAD,head_branch=m.BRANCH,event="pull_request",path=m.WORKFLOW,repository={"id":m.api.REPO_ID},head_repository={"id":m.api.REPO_ID},status="completed",conclusion="success")
+        commit=dict(sha=m.PR361_PRIOR_SOURCE,tree={"sha":m.PR361_BASE_TREE},parents=[{"sha":m.NEXT359_MERGED_BASE},{"sha":m.PR361_PRIOR_HEAD}])
+        def get(k):return json.dumps(run if k==f"actions/runs/{m.PR361_PRIOR_RUN}" else commit).encode()
+        with patch.object(m.api,"listed",return_value=[]):
+            self.assertEqual(m.prior_361_run(get)[0]["source"],m.PR361_PRIOR_SOURCE)
+            for obj,key,val in [(run,"conclusion","failure"),(run,"head_sha","a"*40),(commit,"tree",{"sha":"b"*40}),(commit,"parents",commit["parents"][::-1])]:
+                old=obj[key];obj[key]=val
+                with self.assertRaises(ValueError):m.prior_361_run(get)
+                obj[key]=old
     def test_exact_api_producer_failure_refused(self):
         files,_=self.fixture();raw,info=self.archive("linux",files);name=info["name"]
         run=dict(id=m.RUN,run_attempt=m.ATTEMPT,head_sha=m.HEAD,head_branch=m.BRANCH,event="pull_request",path=m.WORKFLOW,repository={"id":m.api.REPO_ID},head_repository={"id":m.api.REPO_ID},status="completed")
