@@ -345,50 +345,59 @@ jobs:
     env:
       GE_COEXIST_SOURCE: ${{ inputs.coexist_expected_source }}
       GE_COEXIST_TREE: ${{ inputs.coexist_expected_tree }}
-      GE_COEXIST_ROOT: ${{ runner.temp }}/ge-v4-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Exact sealed scope and local negative guards
+      - name: Resolve exact sealed scope and local negative guards
+        id: root
         shell: bash
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
           test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          root="$(cd "$RUNNER_TEMP" && pwd -P)/ge-v4-arm-coexistence-$GITHUB_RUN_ID-attempt-$GITHUB_RUN_ATTEMPT"
+          [[ "$root" != *$'\n'* && "$root" != *$'\r'* ]]
+          test ! -e "$root"
+          test ! -L "$root"
           python3 -B .github/scripts/refactor-preview-v4-arm-test.py
+          printf 'path=%s\n' "$root" >> "$GITHUB_OUTPUT"
       - name: Authenticate exact stable V3 and V4 package artifacts (no launches)
         env:
           GH_TOKEN: ${{ github.token }}
+          GE_COEXIST_ROOT: ${{ steps.root.outputs.path }}
         shell: bash
         run: |
           set -euo pipefail
-          root="$(cd "$RUNNER_TEMP" && pwd -P)/$(basename "$GE_COEXIST_ROOT")"
-          python3 -B .github/scripts/refactor-preview-v4-arm-inputs.py "$root"
+          test -n "$GE_COEXIST_ROOT"
+          python3 -B .github/scripts/refactor-preview-v4-arm-inputs.py "$GE_COEXIST_ROOT"
       - name: Actual ARM normal launch and independent native coexistence
+        env:
+          GE_COEXIST_ROOT: ${{ steps.root.outputs.path }}
         shell: bash
         run: |
           set -euo pipefail
-          root="$(cd "$RUNNER_TEMP" && pwd -P)/$(basename "$GE_COEXIST_ROOT")"
-          python3 -B .github/scripts/refactor-preview-v4-arm-consumer.py "$root"
+          test -n "$GE_COEXIST_ROOT"
+          python3 -B .github/scripts/refactor-preview-v4-arm-consumer.py "$GE_COEXIST_ROOT"
       - name: Upload native ARM coexistence evidence
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: V4-native-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
-            ${{ env.GE_COEXIST_ROOT }}/sealed-inputs.json
-            ${{ env.GE_COEXIST_ROOT }}/evidence/
+            ${{ steps.root.outputs.path }}/sealed-inputs.json
+            ${{ steps.root.outputs.path }}/evidence/
           if-no-files-found: error
           retention-days: 14
       - name: Preserve failed partial native observations (not admission)
-        if: failure()
+        if: failure() && steps.root.outputs.path != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: UNVERIFIED-V4-native-arm-coexistence-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: |
-            ${{ env.GE_COEXIST_ROOT }}/sealed-inputs.json
-            ${{ env.GE_COEXIST_ROOT }}/evidence/
+            ${{ steps.root.outputs.path }}/sealed-inputs.json
+            ${{ steps.root.outputs.path }}/evidence/
           if-no-files-found: warn
           retention-days: 7
