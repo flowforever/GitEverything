@@ -139,6 +139,13 @@ function validateFiles(files,appVersion) {
   require(valid.ok,"invalid-or-incompatible-manifest");
   return {manifest:valid.manifest,digest:packageDigest(files),enableEligible:valid.enableEligible};
 }
+// Pure publisher-side metadata inspection. Neither a registry write nor host
+// approval: the exact same validated byte digest used by source previews.
+export function inspectLocalHarnessPackage(files,{appVersion}={}) {
+  const checked=validateFiles(files,appVersion);
+  require(checked.manifest.schemaVersion===2&&!checked.enableEligible,"not-inert-harness-descriptor");
+  return {manifest:checked.manifest,packageDigest:checked.digest,enableEligible:false,authority:false};
+}
 async function acquireGithubDirectory(src,transport,appVersion){
   const resolved=await resolveCommit(src,transport), commit=resolved.commit;
   let treeSha=resolved.tree, tree;

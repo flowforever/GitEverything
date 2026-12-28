@@ -16,6 +16,10 @@
     "./harness-reference": {
       "types": "./harness-reference.d.mts",
       "default": "./harness-reference.mjs"
+    },
+    "./harness-trust": {
+      "types": "./harness-trust.d.mts",
+      "default": "./harness-trust.mjs"
     }
   }
 }

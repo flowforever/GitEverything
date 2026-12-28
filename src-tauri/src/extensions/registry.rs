@@ -346,6 +346,12 @@ pub(super) struct DescriptorObservation{
     stamps:Option<(RegistryStamp,RegistryStamp)>,
 }
 impl DescriptorObservation{
+    pub(super) fn package(&self)->&super::broker::PackageIdentity{&self.package}
+    pub(super) fn projection_sha(&self)->[u8;32]{self.projection_sha}
+    pub(super) fn declared_profile_sha(&self)->&str{&self.declared_profile_sha}
+    pub(super) fn adapter(&self)->&manifest::AgentAdapterDescriptor{&self.adapter}
+    pub(super) fn app_release(&self)->&str{&self.app_release}
+    pub(super) fn requested(&self)->&[String]{&self.requested}
     /// Missing either epoch is explicitly not revalidatable across prompts.
     /// No read creates epoch/consent or enables a descriptor.
     pub(super) fn revalidates(&self,fresh:&Self)->bool{
@@ -573,6 +579,24 @@ impl Store {
             app_release:self.app_version.clone(),requested:q.requested.to_vec(),stamps});
         drop(descriptor_epoch);drop(legacy_epoch);drop(descriptor_guard);drop(legacy_guard);
         result
+    }
+    /// Test-only initialization of both epoch sidecars for a disposable
+    /// installed descriptor. No production caller can create this receipt
+    /// or bypass the explicit native admission/consent boundary.
+    #[cfg(test)]
+    pub(super) fn initialize_fixture_descriptor_epochs(&self)->Result<()>{
+        if self.namespace!=Namespace::Declarative||!self.directory(false)?{return Err(epoch_error());}
+        let ordinary=crate::store_lock::lock_store(&self.path());
+        if !ordinary.acquired(){return Err(epoch_error());}
+        let descriptor=self.descriptor_store();
+        if !descriptor.directory(false)?{return Err(epoch_error());}
+        let separate=crate::store_lock::lock_store(&descriptor.path());
+        if !separate.acquired(){return Err(epoch_error());}
+        self.read()?.require_dev()?;
+        if descriptor.read()?.packages.is_empty(){return Err(epoch_error());}
+        drop(PassiveEpoch::create(&self.epoch_path())?);
+        drop(PassiveEpoch::create(&descriptor.epoch_path())?);
+        Ok(())
     }
     fn persist(&self,registry:&Registry)->Result<()> {
         registry.validate(self.namespace)?;

@@ -3,6 +3,8 @@
 //! locked v2 metadata resolver exists; signed package-binding authority is
 //! deliberately unavailable in this build.
 use super::{BoundProfile,ExactScope,LaunchReadiness,Provider};
+// Distinct V2 consent: V1 curated profile/approval is not reused as authority.
+pub(in crate::extensions::broker) mod external_slot;
 use crate::extensions::registry::{DescriptorQuery,Store};
 use std::{sync::{Arc,Mutex},time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
 use tauri::WebviewWindow;
@@ -12,7 +14,7 @@ use uuid::Uuid;
 const PROMPT_TTL:Duration=Duration::from_secs(120);
 const CAPABILITIES:[&str;3]=["subscribe_events","send_message","cancel_run"];
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-enum Error{RegistryUnavailable,ProfileBindingUnavailable,Denied,WrongScope,Expired,Closed,Conflict,IdentityChanged,Internal}
+pub(super) enum Error{RegistryUnavailable,ProfileBindingUnavailable,Denied,WrongScope,Expired,Closed,Conflict,IdentityChanged,Internal}
 type Result<T>=std::result::Result<T,Error>;
 
 /// Complete immutable host identity, never decoded from a renderer/plugin.
@@ -79,8 +81,24 @@ pub(in crate::extensions) fn require_current_descriptor_authority(store:&Store,q
         _=>Err("authority-unavailable"),
     }
 }
+/// External V2 native preparation resolves real retained selection and
+/// installed descriptor, then the separately trusted two-artifact verifier.
+/// Even authenticated metadata cannot issue consent or open a prompt until
+/// the native current account/target/window and user-started authenticated
+/// companion transport are independently admitted. This returns only denial;
+/// no caller-supplied flag, root, endpoint or secret can make it a grant.
+pub(super) fn require_external_consent_authority(lease:&mut LaunchReadiness,store:&Store,query:&DescriptorQuery<'_>,
+    scope:&ExactScope,now:Instant,artifacts:&super::external_trust::Artifacts<'_>)
+    ->std::result::Result<(),&'static str>{
+    match lease.authenticate_external_artifacts(store,query,scope,now,artifacts){
+        Err(super::external_trust::Error::RegistryUnavailable)=>Err("registry-unavailable"),
+        Err(super::external_trust::Error::CatalogUnavailable)=>Err("catalog-unavailable"),
+        Err(_)=>Err("profile-binding-invalid"),
+        Ok(_metadata)=>Err("native-context-peer-authority-unavailable"),
+    }
+}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-struct PromptId{slot:Uuid,sequence:u64,nonce:Uuid}
+pub(super) struct PromptId{slot:Uuid,sequence:u64,nonce:Uuid}
 struct Prepared{
     id:PromptId,binding:Binding,lease:LaunchReadiness,profile:BoundProfile,
     deadline:Instant,approved:bool,

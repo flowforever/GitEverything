@@ -155,6 +155,11 @@ fn io_error(error:std::io::Error)->Error{
 }
 
 #[cfg(test)]
+pub(super) fn verified_external_companion_fixture(
+    consent:super::super::harness_selection::native_approval::external_slot::ExternalConsent,mode:u8){
+    tests::verified_external_companion_fixture(consent,mode);
+}
+#[cfg(test)]
 mod tests{
     use super::*;
     use ring::rand::{SecureRandom,SystemRandom};
@@ -239,6 +244,49 @@ mod tests{
         if wire.receive::<Request>()?!= (Request::Shutdown{binding:bind.clone()}){return Err(Error::WrongPhase);}
         wire.send(&Response::Closed{binding:bind})?;
         Ok(())
+    }
+    pub(super) fn verified_external_companion_fixture(
+        consent:super::super::super::harness_selection::native_approval::external_slot::ExternalConsent,mode:u8){
+        use super::super::super::native_run::Provider;
+        // One affine consent, one real OS socket pair. Keep consent/retained
+        // file alive through the complete exchange. The test starts the
+        // private synthetic companion itself; no external binary is launched.
+        let i=consent.fixture_identity().unwrap();
+        let provider=match i.provider{Provider::OpenCode=>ProviderFamily::OpenCode,
+            Provider::Pi=>ProviderFamily::Pi,Provider::Python=>ProviderFamily::Python,_=>panic!("unsupported")};
+        let bind=Binding{provider,adapter_id:i.contribution,connection_id:i.connection,account_id:i.account,
+            repo_id:i.repository,worktree_id:i.worktree,generation:i.generation,session_id:i.session};
+        let secret=nonce();let(host,peer)=pair();
+        let mut host_pin=pin(bind.clone(),secret);host_pin.profile.profile_id=i.profile_id.clone();
+        host_pin.profile.adapter_version=i.version.clone();
+        let mut peer_pin=pin(bind.clone(),secret);peer_pin.profile.profile_id=i.profile_id;
+        peer_pin.profile.adapter_version=i.version;
+        match mode{
+            0=>{
+                let bp=bind.clone();let join=thread::spawn(move||synthetic_peer(authenticate_peer(peer,peer_pin,nonce())?,bp));
+                let mut wire=authenticate_host(host,host_pin,nonce()).unwrap();
+                let mut session=HostSession::new(bind).unwrap();
+                wire.send(&session.attach()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
+                wire.send(&session.begin("run-1","synthetic request").unwrap()).unwrap();
+                session.accept(wire.receive().unwrap()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
+                wire.send(&session.cancel("run-1").unwrap()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
+                session.accept(wire.receive().unwrap()).unwrap();assert_eq!(session.phase,Phase::Terminal(Outcome::Cancelled));
+                wire.send(&session.probe(Unsupported::Usage).unwrap()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
+                wire.send(&session.shutdown().unwrap()).unwrap();session.accept(wire.receive().unwrap()).unwrap();
+                assert_eq!(session.phase,Phase::Closed);assert_eq!(join.join().unwrap(),Ok(()));
+            },
+            1|2|3=>{
+                match mode{1=>peer_pin.profile.profile_id="other-valid-artifact-binding".into(),
+                    2=>peer_pin.key=key(nonce()),_=>peer_pin.binding.generation="foreign-generation".into()}
+                let join=thread::spawn(move||authenticate_peer(peer,peer_pin,nonce()).err());
+                let host_error=authenticate_host(host,host_pin,nonce()).err();
+                let peer_error=join.join().unwrap();
+                if mode==2{assert_eq!(host_error,Some(Error::Denied));assert_eq!(peer_error,Some(Error::Closed));}
+                else{assert_eq!(peer_error,Some(Error::Denied));assert_eq!(host_error,Some(Error::Closed));}
+            },
+            _=>panic!("invalid fixture mode"),
+        }
+        drop(consent);assert!(!external_harness_available());
     }
     #[test]
     fn private_peer_exact_profile_authentication_cancel_terminal_and_close(){

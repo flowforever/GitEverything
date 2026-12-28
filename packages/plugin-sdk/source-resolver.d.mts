@@ -27,3 +27,6 @@ export function verifyPreviewConsent(preview:PackagePreview,options:{approved:bo
 export interface ArchiveEntry {name:string;isDir:boolean;data:Uint8Array}
 export function readTgz(input:Uint8Array):ArchiveEntry[];
 export function readGepluginZip(input:Uint8Array):ArchiveEntry[];
+
+/** Exact descriptor byte digest for offline publisher tooling only, never host authority. */
+export function inspectLocalHarnessPackage(files: Record<string, import("node:buffer").Buffer>, options: {appVersion:string}): {manifest: import("../plugin-api/index.mjs").HarnessDescriptorManifest; packageDigest:string; enableEligible:false; authority:false};

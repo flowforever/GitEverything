@@ -325,3 +325,11 @@ subset. Domain-separated signatures, immutable byte framing, rollback,
 revocation, anti-replay, confidential authenticated transport and late-result
 isolation need their own acceptance tests. This preview never fabricates a
 trusted root, consent or successful pairing.
+
+### Detached Harness trust artifacts (offline tooling only)
+
+See [HARNESS-TRUST.md](./HARNESS-TRUST.md) for the acyclic provider profile V2 /
+package binding V1 format, independent role signatures, publisher-side exact
+digest preparation, strict schema and metadata-only consistency verifier.
+No production root, pairing, native consent grant or external launch is made
+available through this SDK.

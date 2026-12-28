@@ -4,6 +4,12 @@
 use super::opaque_label;
 // Separate closed authenticated peer framing and loopback fixtures.
 mod peer;
+#[cfg(test)]
+pub(super) fn verified_external_companion_fixture(
+    consent:super::harness_selection::native_approval::external_slot::ExternalConsent,mode:u8){
+    peer::verified_external_companion_fixture(consent,mode);
+}
+
 use serde::{de::DeserializeOwned,Deserialize,Serialize};
 use std::{collections::HashSet,io::{Read,Write}};
 
