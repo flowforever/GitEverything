@@ -665,6 +665,46 @@
         "vertical/light",
         "compact/dark"
       ]
+    },
+    {
+      "id": "GE-AG-002",
+      "check": "actual-changes-checkout-duplicate-late-disconnect-recovery-original-session",
+      "suite": "agent-remaining-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AG-003",
+      "check": "actual-existing-session-composer-failure-explicit-retry-no-duplicate-or-new-thread",
+      "suite": "agent-remaining-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "actual-agent-session-accessible-labels-and-keyboard-reply-partial",
+      "suite": "agent-remaining-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-AG-004",
+      "check": "actual-original-session-reported-cost-once-unknown-uninvented",
+      "suite": "agent-remaining-semantic",
+      "variants": [
+        "synthetic-IPC-real-Chromium"
+      ]
+    },
+    {
+      "id": "GE-NAT-008",
+      "check": "actual-confirmation-ax-names-tab-containment-escape-cancel",
+      "suite": "modal",
+      "variants": [
+        "chromium-ax-keyboard-only"
+      ]
     }
   ]
 }

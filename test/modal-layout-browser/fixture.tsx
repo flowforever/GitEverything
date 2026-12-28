@@ -113,14 +113,29 @@ function App() {
       onConfirm={() => setOpen(false)}
     />
   ) : type === "close" ? (
-    <ConfirmDialog
-      open={open}
-      onCancel={() => setOpen(false)}
-      title="Close merge request #123?"
-      body="This closes the merge request on the remote. The branch remains available."
-      confirmLabel="Close merge request"
-      onConfirm={() => setOpen(false)}
-    />
+    <>
+      <Button
+        onClick={() => {
+          document.documentElement.dataset.fixtureBackground = "clicked";
+        }}
+      >
+        Fixture background action
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onCancel={() => {
+          document.documentElement.dataset.fixtureConfirmation = "cancel";
+          setOpen(false);
+        }}
+        title="Close merge request #123?"
+        body="This closes the merge request on the remote. The branch remains available."
+        confirmLabel="Close merge request"
+        onConfirm={() => {
+          document.documentElement.dataset.fixtureConfirmation = "confirm";
+          setOpen(false);
+        }}
+      />
+    </>
   ) : type === "panel" ? (
     <PanelPortalBoundary>
       <Generic mode={type} />

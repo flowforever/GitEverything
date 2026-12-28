@@ -31,6 +31,7 @@ await build({
         stashSemantic: path.resolve("test/apple-repo-browser/stash-semantic.html"),
         worktreeCreateIdentity: path.resolve("test/apple-repo-browser/worktree-create-identity.html"),
         worktreeManagerSemantic: path.resolve("test/apple-repo-browser/worktree-manager-semantic.html"),
+        agentRemainingSemantic: path.resolve("test/apple-repo-browser/agent-remaining-semantic.html"),
       },
     },
   },
