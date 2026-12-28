@@ -136,7 +136,7 @@ jobs:
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
       - name: Authenticate exact already-exercised #355 native regression, no fresh native credit
         id: native_repin
-        if: (github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-ten-additional-layers' && github.event.pull_request.base.sha == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e')
+        if: (github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-ten-additional-layers' && github.event.pull_request.base.sha == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-current-mr-wt-diff-maintenance' && github.event.pull_request.base.sha == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -145,6 +145,7 @@ jobs:
           python3 -B scripts/e2e-post362-evidence-reuse.test.py
           python3 -B scripts/e2e-post363-evidence-reuse.test.py
           python3 -B scripts/e2e-post363-scope.test.py
+          if [ "$GITHUB_HEAD_REF" = "test/e2e-current-mr-wt-diff-maintenance" ]; then python3 -B scripts/e2e-post365-evidence-reuse.test.py; fi
           python3 -B scripts/e2e-pr-package-candidate-reuse.py native-repin
       - name: Require exact no-native-build receipt for historical evidence branch
         if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
@@ -175,6 +176,22 @@ jobs:
           test "$ACTUAL_EVENT" = pull_request
           test "$ACTUAL_HEAD" = 'test/e2e-historical-diagnostics-restart-maintenance'
           test "$ACTUAL_BASE" = 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+          test "$REPIN_OUTCOME" = success
+          test "$REPIN_NO_BUILD" = true
+          test -s "$RUNNER_TEMP/ge-pr-native-repin.json"
+      - name: Require exact no-native-build receipt for current MR/WT/Diff test maintenance branch
+        if: always() && (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          REPIN_OUTCOME: ${{ steps.native_repin.outcome }}
+          REPIN_NO_BUILD: ${{ steps.native_repin.outputs.skip_native_build }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-current-mr-wt-diff-maintenance'
+          test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
           test "$REPIN_OUTCOME" = success
           test "$REPIN_NO_BUILD" = true
           test -s "$RUNNER_TEMP/ge-pr-native-repin.json"
@@ -263,7 +280,7 @@ jobs:
   native-linux:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -273,6 +290,10 @@ jobs:
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
         if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        shell: bash
+        run: exit 1
+      - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
+        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
         shell: bash
         run: exit 1
       - name: Set native artifact directory
@@ -311,7 +332,7 @@ jobs:
   native-windows:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -321,6 +342,10 @@ jobs:
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
         if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        shell: bash
+        run: exit 1
+      - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
+        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
         shell: bash
         run: exit 1
       - name: Set native Windows artifact directory
@@ -358,7 +383,7 @@ jobs:
   native-macos:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
@@ -370,6 +395,10 @@ jobs:
         run: exit 1
       - name: Refuse native compilation for diagnostics restart evidence branch
         if: (github.head_ref == 'test/e2e-historical-diagnostics-restart-maintenance' || github.ref_name == 'test/e2e-historical-diagnostics-restart-maintenance')
+        shell: bash
+        run: exit 1
+      - name: Refuse native compilation for current MR/WT/Diff test maintenance branch
+        if: (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
         shell: bash
         run: exit 1
       - name: Set native macOS artifact directory
@@ -469,29 +498,46 @@ jobs:
           test "$ROUTE_OUTCOME" = success
           test "$PACKAGE_MODE" = candidate
           test "$PACKAGE_REUSE" = true
+      - name: Require reuse-only package route on current MR/WT/Diff test maintenance branch
+        if: always() && (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-current-mr-wt-diff-maintenance'
+          test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: |
           node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
       - name: Install candidate Linux bundling dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
       - uses: ./.github/actions/pin-linuxdeploy
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (linux)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         id: candidate-build
         shell: bash
         run: |
-          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ]; then
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ]; then
             echo 'Historical evidence branch forbids application installer compilation' >&2
             exit 1
           fi
@@ -545,7 +591,7 @@ jobs:
     timeout-minutes: 80
     steps:
       - name: Checkout exact diagnostics restart evidence source with canonical LF
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e'
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-current-mr-wt-diff-maintenance' && github.event.pull_request.base.sha == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951')
         uses: actions/checkout@v7
         env:
           GIT_CONFIG_COUNT: '1'
@@ -555,7 +601,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/checkout@v7
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') }}
+        if: ${{ !((github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-diagnostics-restart-maintenance' && github.event.pull_request.base.sha == 'fbfb7e081b4f180fd20bb7cbbcc634606b1d193e') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-current-mr-wt-diff-maintenance' && github.event.pull_request.base.sha == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951')) }}
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -564,6 +610,14 @@ jobs:
         shell: bash
         run: |
           for file in scripts/e2e-post363-scope.py scripts/e2e-historical-proof-scope.py; do
+            git show "HEAD:$file" > "$RUNNER_TEMP/canonical-e2e-proof.py"
+            cmp -s "$RUNNER_TEMP/canonical-e2e-proof.py" "$file"
+          done
+      - name: Verify exact post365 canonical proof helper bytes after Windows checkout
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-current-mr-wt-diff-maintenance' && github.event.pull_request.base.sha == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+        shell: bash
+        run: |
+          for file in scripts/e2e-post365-scope.py scripts/e2e-historical-proof-scope.py scripts/e2e-post365-evidence-reuse.py; do
             git show "HEAD:$file" > "$RUNNER_TEMP/canonical-e2e-proof.py"
             cmp -s "$RUNNER_TEMP/canonical-e2e-proof.py" "$file"
           done
@@ -632,8 +686,25 @@ jobs:
           test "$ROUTE_OUTCOME" = success
           test "$PACKAGE_MODE" = candidate
           test "$PACKAGE_REUSE" = true
+      - name: Require reuse-only package route on current MR/WT/Diff test maintenance branch
+        if: always() && (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-current-mr-wt-diff-maintenance'
+          test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         shell: pwsh
         run: |
           node scripts/e2e-source-identity.mjs
@@ -641,18 +712,18 @@ jobs:
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (windows)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         id: candidate-build
         shell: bash
         run: |
-          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ]; then
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ]; then
             echo 'Historical evidence branch forbids application installer compilation' >&2
             exit 1
           fi
@@ -756,26 +827,43 @@ jobs:
           test "$ROUTE_OUTCOME" = success
           test "$PACKAGE_MODE" = candidate
           test "$PACKAGE_REUSE" = true
+      - name: Require reuse-only package route on current MR/WT/Diff test maintenance branch
+        if: always() && (github.head_ref == 'test/e2e-current-mr-wt-diff-maintenance' || github.ref_name == 'test/e2e-current-mr-wt-diff-maintenance')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-current-mr-wt-diff-maintenance'
+          test "$ACTUAL_BASE" = 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: |
           node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (macos)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && github.head_ref != 'test/e2e-historical-diagnostics-restart-maintenance' && github.ref_name != 'test/e2e-historical-diagnostics-restart-maintenance' && github.head_ref != 'test/e2e-current-mr-wt-diff-maintenance' && github.ref_name != 'test/e2e-current-mr-wt-diff-maintenance'
         id: candidate-build
         shell: bash
         run: |
-          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ]; then
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-diagnostics-restart-maintenance' ] || [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-current-mr-wt-diff-maintenance' ]; then
             echo 'Historical evidence branch forbids application installer compilation' >&2
             exit 1
           fi

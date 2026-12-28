@@ -407,7 +407,12 @@ def stage(slot):
 if __name__=="__main__":
     require(len(sys.argv)==2,"invalid candidate reuse operation")
     event=json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes()) if os.environ.get("GITHUB_EVENT_NAME")=="pull_request" else {}
-    if event.get("pull_request",{}).get("head",{}).get("ref")=="test/e2e-historical-diagnostics-restart-maintenance":
+    if event.get("pull_request",{}).get("head",{}).get("ref")=="test/e2e-current-mr-wt-diff-maintenance":
+        spec=importlib.util.spec_from_file_location("post365_reuse",HERE/"e2e-post365-evidence-reuse.py");scoped=importlib.util.module_from_spec(spec);spec.loader.exec_module(scoped)
+        if sys.argv[1]=="native-repin":scoped.native_repin()
+        else:
+            require(sys.argv[1] in SLOTS,"invalid candidate reuse slot");scoped.stage(sys.argv[1])
+    elif event.get("pull_request",{}).get("head",{}).get("ref")=="test/e2e-historical-diagnostics-restart-maintenance":
         spec=importlib.util.spec_from_file_location("post363_reuse",HERE/"e2e-post363-evidence-reuse.py");scoped=importlib.util.module_from_spec(spec);spec.loader.exec_module(scoped)
         if sys.argv[1]=="native-repin":scoped.native_repin()
         else:

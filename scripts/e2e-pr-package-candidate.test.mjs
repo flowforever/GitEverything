@@ -3,7 +3,7 @@ import { readFileSync,mkdtempSync,mkdirSync,symlinkSync,rmSync,realpathSync } fr
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { candidateContext,candidateConfig,pairManifest,packageSourceMode,canonicalRunnerChild,reuseSelected } from "./e2e-pr-package-candidate.mjs";
+import { candidateContext,candidateConfig,pairManifest,packageSourceMode,canonicalRunnerChild,reuseSelected,post365Selected,verifyPost365Proof } from "./e2e-pr-package-candidate.mjs";
 const a="a".repeat(40),b="b".repeat(40),c="c".repeat(40),d="d".repeat(40);
 const repo={id:1460836179,full_name:"flowforever/GitEverything"};
 const env={GITHUB_ACTIONS:"true",RUNNER_ENVIRONMENT:"github-hosted",GITHUB_REPOSITORY:repo.full_name,GITHUB_REPOSITORY_ID:String(repo.id),GITHUB_EVENT_NAME:"pull_request",GITHUB_REF:"refs/pull/355/merge",GITHUB_SHA:a,GITHUB_JOB:"packaged-linux",GITHUB_RUN_ID:"123",GITHUB_RUN_ATTEMPT:"1"};
@@ -140,4 +140,36 @@ test("post363 maintenance route requires exact branch/base and same repository P
  assert.throws(()=>reuseSelected({...ctx,baseSha:a},e));assert.throws(()=>reuseSelected({...ctx,prNumber:998},e));assert.throws(()=>reuseSelected({...ctx,job:"packaged-other"},e));
  const other=structuredClone(e);other.pull_request.head.repo.id=123;assert.throws(()=>reuseSelected(ctx,other));
  const old=structuredClone(e);old.pull_request.head.ref="test/other";assert.equal(reuseSelected(ctx,old),false);
+});
+
+
+test("post365 exact same-repository test branch route rejects foreign or stale PR context",()=>{
+ const base="a005f610b14ff1d3afe0f501bdf67b56d5bc3951",branch="test/e2e-current-mr-wt-diff-maintenance",ctx={...context(),prNumber:999,baseSha:base};
+ const e={number:999,pull_request:{base:{sha:base,ref:"master",repo},head:{sha:ctx.headSha,ref:branch,repo}}};
+ assert.equal(post365Selected(ctx,e),true);
+ assert.throws(()=>post365Selected({...ctx,baseSha:a},e));assert.throws(()=>post365Selected({...ctx,prNumber:998},e));
+ for(const [side,key,value] of [["head","sha",a],["head","repo",{id:123,full_name:repo.full_name}],["base","ref","other"]]){
+   const bad=structuredClone(e);bad.pull_request[side][key]=value;assert.throws(()=>post365Selected(ctx,bad));
+ }
+ const old=structuredClone(e);old.pull_request.head.ref="test/other";assert.equal(post365Selected(ctx,old),false);
+});
+test("post365 current proof binds original pair bytes, candidate signing and latest consumer without case credit",()=>{
+ const prior={"schemaVersion":1,"sourceSha":"dd4289fac3b111c38632e111d16d74f0f466e07e","sourceTree":"67909d9214391424c2f5fffd7ec6cc2a0d32262c","baseSha":"f47453c72a499c6abba8c74979ade7cf51e90cc8","headSha":"8b3dd0e84426b51929d914abd39e8bdbdba8d50a","prNumber":365,"job":"packaged-linux","runId":"52312487471","attempt":"1","oldVersion":"0.15.111","oldSourceSha":"12e765ef63790bd41900bcd0164e088ae2a8b520","oldReleaseTag":"fork-v0.15.111","candidateVersion":"0.15.112","channel":"unpublished-disposable-pr-candidate","releaseVerified":false,"stableUpdaterContinuity":false,"caseAdmitted":false,"platform":"linux","oldAsset":{"name":"GitDesktop-Flowforever-linux-x86_64.AppImage","bytes":106289656,"sha256":"cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2","signatureSha256":"cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f"},"candidateAsset":{"name":"GitDesktop-Flowforever-linux-x86_64.AppImage","bytes":106306040,"sha256":"e782dc6be50a31ba26f6eeb4d7afe6c17462fde8b219efd172cc7ec4203093b7","signatureSha256":"1493387a472a238225608343bf0e4962291a7f35b42cccb7d13f8305cc0125e4"},"signing":{"oldStableSignatureVerified":true,"ephemeralCandidateSignatureVerified":true,"candidatePublicKeySha256":"52ef6158fce5263373fd8584686c38b077069e09ab63297ee886ab7dc15e9879","candidateConfigSha256":"9cd5b731be4c438799eb8f09794948df57da7b565b6188dacf9996949e4cbc59"}};
+ const artifact={"artifactId":18057457526,"name":"unpublished-pr-candidate-linux-52312487471-attempt-1","metadataSize":105630909,"sha256":"fde12e3e14c82446a7e248f1b61939898aa93160f2399ad30ea0a122270a0305"};
+ const consumer={"artifactId":18058670829,"name":"e2e-packaged-linux-52312487471-attempt-1","metadataSize":905172,"sha256":"6d370315aac4d3e6f251df7ec350ae510933ae0484758138eac15ade5ac30891"};
+ const ctx={...context(),prNumber:999,baseSha:"a005f610b14ff1d3afe0f501bdf67b56d5bc3951"};
+ const source=Object.fromEntries(["sourceSha","sourceTree","headSha","baseSha","prNumber","job","runId","attempt"].map(k=>[k,prior[k]]));
+ const currentSource={...Object.fromEntries(Object.keys(source).map(k=>[k,ctx[k]])),inputFingerprint:"a".repeat(64),priorInputFingerprint:"a".repeat(64)};
+ const priorHash="dee26dbde0d41e7d8c9acc483afce20637db23976d91abbed071c92d519af008";
+ const proof={schemaVersion:1,policy:"post365-exact-current-test-maintenance-package-reuse",producerRunId:52312487471,producerAttempt:1,producerHeadSha:prior.headSha,producerSourceSha:prior.sourceSha,producerSourceTree:prior.sourceTree,producerJobId:161786301765,artifact,priorPairSha256:priorHash,priorCandidateAsset:prior.candidateAsset,currentSource,priorConsumer:{historicalOnly:true,source,artifact:consumer,checks:3,originalProducer:artifact,candidateAsset:prior.candidateAsset},caseResultsReused:false,releaseVerified:false,stableUpdaterContinuity:false,caseAdmitted:false};
+ verifyPost365Proof(ctx,"linux",proof,prior,priorHash);
+ for(const [key,value] of [["producerRunId",52231993987],["producerJobId",161786301376],["caseResultsReused",true],["releaseVerified",true],["stableUpdaterContinuity",true],["caseAdmitted",true],["priorPairSha256","f".repeat(64)]]){
+   assert.throws(()=>verifyPost365Proof(ctx,"linux",{...proof,[key]:value},prior,priorHash));
+ }
+ for(const [key,value] of [["checks",2],["historicalOnly",false],["artifact",artifact],["source",{...source,attempt:"2"}]]){
+   assert.throws(()=>verifyPost365Proof(ctx,"linux",{...proof,priorConsumer:{...proof.priorConsumer,[key]:value}},prior,priorHash));
+ }
+ assert.throws(()=>verifyPost365Proof(ctx,"linux",proof,{...prior,signing:{...prior.signing,ephemeralCandidateSignatureVerified:false}},priorHash));
+ assert.throws(()=>verifyPost365Proof(ctx,"linux",proof,prior,"f".repeat(64)));
+ assert.throws(()=>verifyPost365Proof(ctx,"windows",proof,prior,priorHash));
 });

@@ -27,6 +27,90 @@ def sha(file):
             h.update(block)
     return h.hexdigest()
 
+POST365_BASE="a005f610b14ff1d3afe0f501bdf67b56d5bc3951"
+POST365_POLICY="post365-exact-current-test-maintenance-package-reuse"
+POST365_SOURCE=dict(sourceSha="dd4289fac3b111c38632e111d16d74f0f466e07e",sourceTree="67909d9214391424c2f5fffd7ec6cc2a0d32262c",baseSha="f47453c72a499c6abba8c74979ade7cf51e90cc8",headSha="8b3dd0e84426b51929d914abd39e8bdbdba8d50a",prNumber=365,runId="52312487471",attempt="1")
+# Exact #365 successful consumer receipts, independently replayed against raw archive bytes.
+POST365_RECEIPTS={'linux': {'producerJobId': 161786301765,
+           'artifact': {'artifactId': 18057457526,
+                        'name': 'unpublished-pr-candidate-linux-52312487471-attempt-1',
+                        'metadataSize': 105630909,
+                        'sha256': 'fde12e3e14c82446a7e248f1b61939898aa93160f2399ad30ea0a122270a0305'},
+           'consumer': {'artifactId': 18058670829,
+                        'name': 'e2e-packaged-linux-52312487471-attempt-1',
+                        'metadataSize': 905172,
+                        'sha256': '6d370315aac4d3e6f251df7ec350ae510933ae0484758138eac15ade5ac30891'},
+           'checks': 3,
+           'priorPairSha256': 'dee26dbde0d41e7d8c9acc483afce20637db23976d91abbed071c92d519af008',
+           'candidateAsset': {'name': 'GitDesktop-Flowforever-linux-x86_64.AppImage',
+                              'bytes': 106306040,
+                              'sha256': 'e782dc6be50a31ba26f6eeb4d7afe6c17462fde8b219efd172cc7ec4203093b7',
+                              'signatureSha256': '1493387a472a238225608343bf0e4962291a7f35b42cccb7d13f8305cc0125e4'},
+           'oldAsset': {'name': 'GitDesktop-Flowforever-linux-x86_64.AppImage',
+                        'bytes': 106289656,
+                        'sha256': 'cd753db0ce7559fb946c6303879393cff7d07d8753cb72d8143d688f8ecc3ef2',
+                        'signatureSha256': 'cf6850fb560314c9fff2af8b94bf66f33938469fb6746c2b171c5f8a7c4b0f0f'},
+           'signing': {'oldStableSignatureVerified': True,
+                       'ephemeralCandidateSignatureVerified': True,
+                       'candidatePublicKeySha256': '52ef6158fce5263373fd8584686c38b077069e09ab63297ee886ab7dc15e9879',
+                       'candidateConfigSha256': '9cd5b731be4c438799eb8f09794948df57da7b565b6188dacf9996949e4cbc59'}},
+ 'windows': {'producerJobId': 161786301376,
+             'artifact': {'artifactId': 18058042962,
+                          'name': 'unpublished-pr-candidate-windows-52312487471-attempt-1',
+                          'metadataSize': 20643267,
+                          'sha256': '39233fc9d0c64e2ae7447074ce9d2a277bd6be3665e76831a1542e70c76cc5a5'},
+             'consumer': {'artifactId': 18057629043,
+                          'name': 'e2e-packaged-windows-52312487471-attempt-1',
+                          'metadataSize': 131433,
+                          'sha256': '777dd4eca97b7e36e3d7d0826756f44c5b58d05c446ff77dfdca4ac509633c5d'},
+             'checks': 5,
+             'priorPairSha256': '6d179b0572bd4174d20d8fb62d31b47233508c913fce88e6c88fc18859db4b42',
+             'candidateAsset': {'name': 'GitDesktop-Flowforever-windows-x86_64.exe',
+                                'bytes': 20653187,
+                                'sha256': 'a095bf7e6e9bfcc2ff794808b706de090201ce15951497ddf20dc4ed549b9ec5',
+                                'signatureSha256': '175e05b85bc0c695353e1756ec93c72594e2aed93d8ffaee8e9cdf11f0d5533f'},
+             'oldAsset': {'name': 'GitDesktop-Flowforever-windows-x86_64.exe',
+                          'bytes': 20805855,
+                          'sha256': 'c2a39084d1592c0a514ec2c2b710b895c1e2caebdc625547d8ee2e2bde3325ea',
+                          'signatureSha256': '9b1d66612625faa2424b065d4bb4cfe8ede7c10f086f4fc18dedf4a4c2608719'},
+             'signing': {'oldStableSignatureVerified': True,
+                         'ephemeralCandidateSignatureVerified': True,
+                         'candidatePublicKeySha256': '502a969aeccd5aa15e63cb6af836b8151c1b42dbfeed30781513d3d45060ee72',
+                         'candidateConfigSha256': '95a50a4dc3a8e58bab64e6445275f68e98ca3996c1e957402181f3e0cc2ed2df'}},
+ 'macos': {'producerJobId': 161786301664,
+           'artifact': {'artifactId': 18063695826,
+                        'name': 'unpublished-pr-candidate-macos-52312487471-attempt-1',
+                        'metadataSize': 54452350,
+                        'sha256': 'ad74acf334a0f4a03f2a461b4d8c6f238ecd7a3afe7bcb10bd175123434a1590'},
+           'consumer': {'artifactId': 18062222652,
+                        'name': 'e2e-packaged-macos-52312487471-attempt-1',
+                        'metadataSize': 345721,
+                        'sha256': 'e074b7ec4194f4c467f6917f1e7f3899845ac57fbf17d180625ee6175deeacfd'},
+           'checks': 3,
+           'priorPairSha256': '4c14669f6f5703ad524eb140bfa88978c1507b87f01b3963b5658e20f15dc728',
+           'candidateAsset': {'name': 'GitDesktop-Flowforever-macos-universal.dmg',
+                              'bytes': 54888635,
+                              'sha256': '6b02f4444de341b05b233f2d213d4944499f7062ffa304e4696b944043eff3ea',
+                              'signatureSha256': '64f2938823945c1f83aa492191b5296f28b95acd29af2f5293b833b9972babf4'},
+           'oldAsset': {'name': 'GitDesktop-Flowforever-macos-universal.dmg',
+                        'bytes': 54890104,
+                        'sha256': '5051a476ff35929b09aca12c2ddecd91b7780d84319fb026abc2ded2fdef0d83',
+                        'signatureSha256': '0f3714a9b6b5871f3930148d3800e79395333f583cdd61c6b400c35e6f6d026c'},
+           'signing': {'oldStableSignatureVerified': True,
+                       'ephemeralCandidateSignatureVerified': True,
+                       'candidatePublicKeySha256': '15a3deebba4c3746b06e6bf28675a830108ad2a0857a6a7511bbe25376165689',
+                       'candidateConfigSha256': '32eeb4c6c972eec60922e9955b94a2b05d900fc01a07e84e8e9688c0a895f48e'}}}
+
+def verify_post365_reuse(d,r,platform):
+    pin=POST365_RECEIPTS[platform]
+    require(d["baseSha"]==POST365_BASE and d["prNumber"]>365 and d["job"]=="packaged-"+platform)
+    require(all(type(r[k]) is int for k in ("producerRunId","producerAttempt","producerJobId")) and r["producerRunId"]==int(POST365_SOURCE["runId"]) and r["producerAttempt"]==1 and r["producerHeadSha"]==POST365_SOURCE["headSha"] and r["producerSourceSha"]==POST365_SOURCE["sourceSha"] and r["producerSourceTree"]==POST365_SOURCE["sourceTree"])
+    require(r["producerJobId"]==pin["producerJobId"] and r["artifact"]==pin["artifact"] and r["priorPairSha256"]==pin["priorPairSha256"])
+    require(d["candidateAsset"]==pin["candidateAsset"] and d["oldAsset"]==pin["oldAsset"] and d["signing"]==pin["signing"] and r["priorCandidateAsset"]==pin["candidateAsset"])
+    c=r["priorConsumer"]
+    require(c["historicalOnly"] is True and type(c["checks"]) is int and type(c["source"]["prNumber"]) is int)
+    require(c==dict(historicalOnly=True,source={**POST365_SOURCE,"job":d["job"]},artifact=pin["consumer"],checks=pin["checks"],originalProducer=pin["artifact"],candidateAsset=pin["candidateAsset"]))
+
 def read_pair(root, platform, env=os.environ, verify_files=True):
     root=pathlib.Path(root)
     require(platform in NAMES and root.is_dir() and not root.is_symlink())
@@ -66,10 +150,12 @@ def read_pair(root, platform, env=os.environ, verify_files=True):
             require(file.stat().st_size==asset["bytes"] and sha(file)==asset["sha256"] and sha(file.with_name(file.name+".sig"))==asset["signatureSha256"])
     require(d["oldAsset"]["sha256"]!=d["candidateAsset"]["sha256"])
     if "reuse" in d:
-        r=d["reuse"];post363=r["policy"]=="post363-exact-evidence-maintenance-package-reuse";post362=r["policy"]=="post362-exact-evidence-only-package-reuse";exact362=d["prNumber"]==362 or post362 or post363
-        require(r["schemaVersion"]==1 and r["policy"]==("post363-exact-evidence-maintenance-package-reuse" if post363 else "post362-exact-evidence-only-package-reuse" if post362 else "pr362-exact-registry-only-package-reuse" if exact362 else "app008-one-time-reviewed-test-only-package-reuse"))
+        r=d["reuse"];post365=r["policy"]==POST365_POLICY;post363=r["policy"]=="post363-exact-evidence-maintenance-package-reuse";post362=r["policy"]=="post362-exact-evidence-only-package-reuse";exact362=d["prNumber"]==362 or post362 or post363
+        require(r["schemaVersion"]==1 and r["policy"]==(POST365_POLICY if post365 else "post363-exact-evidence-maintenance-package-reuse" if post363 else "post362-exact-evidence-only-package-reuse" if post362 else "pr362-exact-registry-only-package-reuse" if exact362 else "app008-one-time-reviewed-test-only-package-reuse"))
         require(all(r[k] is False for k in ("caseResultsReused","releaseVerified","stableUpdaterContinuity","caseAdmitted")))
-        if exact362:
+        if post365:
+            verify_post365_reuse(d,r,platform)
+        elif exact362:
             require(d["baseSha"]==("fbfb7e081b4f180fd20bb7cbbcc634606b1d193e" if post363 else "a3561f64e70c341bf88a2aac978aeb42d7605a43" if post362 else "e40b43774b5e29bbb8bbe375f2233ae5c8b0d407") and r["producerRunId"]==52231993987 and r["producerAttempt"]==1 and r["producerHeadSha"]=="e9a6eae19148210d71484924103cb2207b781aba" and r["producerSourceSha"]=="a4950a69748e15c73456f00a23b914665841f478" and r["producerSourceTree"]=="0ce2cd6ac7eca731eb6bb7ee5d810c0f71fffc7d" and r["producerJobId"]=={"linux":161521733709,"windows":161521733810,"macos":161521733430}[platform])
             if post363:
                 require(d["prNumber"]>363)

@@ -19,7 +19,9 @@ class Scope(unittest.TestCase):
         self.assertEqual(m.text(ROOT,'rev-parse',m.BASE+'^{tree}'),m.TREE)
         self.assertEqual(m.fingerprint(ROOT,m.BASE),m.BASE_FINGERPRINT)
     def test_dispatcher_pin_exact(self):
-        b=(ROOT/m.DISPATCHER).read_bytes();self.assertEqual(m.sha(m.normalized_dispatcher(b)),m.DISPATCHER_NORMALIZED_SHA)
+        # The original exact #364 scope remains immutable; new reviewed dispatcher
+        # additions are separately content-pinned by the post365 scope test.
+        b=m.git(ROOT,'show','a005f610b14ff1d3afe0f501bdf67b56d5bc3951:'+m.DISPATCHER);self.assertEqual(m.sha(m.normalized_dispatcher(b)),m.DISPATCHER_NORMALIZED_SHA)
         self.assertNotEqual(m.sha(m.normalized_dispatcher(b+b'\n# mutation')),m.DISPATCHER_NORMALIZED_SHA)
         source=re.search(rb"(?m)^POST363_SCOPE_HELPER_SHA='([0-9a-f]{64})'$",b)
         self.assertIsNotNone(source);self.assertEqual(source.group(1).decode(),m.sha((ROOT/m.HELPER).read_bytes()))
@@ -31,9 +33,11 @@ class Scope(unittest.TestCase):
     def test_windows_checkout_preserves_exact_pinned_lf_without_changing_ordinary_checkout(self):
         reg=(ROOT/REG).read_text();block=reg.split('  packaged-windows:\n',1)[1].split('  packaged-macos:\n',1)[0]
         condition=f"github.event_name == 'pull_request' && github.event.pull_request.head.ref == '{m.BRANCH}' && github.event.pull_request.base.sha == '{m.BASE}'"
-        self.assertIn("Checkout exact diagnostics restart evidence source with canonical LF\n        if: "+condition+"\n        uses: actions/checkout@v7\n        env:\n          GIT_CONFIG_COUNT: '1'\n          GIT_CONFIG_KEY_0: core.autocrlf\n          GIT_CONFIG_VALUE_0: 'false'",block)
-        self.assertIn("- uses: actions/checkout@v7\n        if: ${{ !("+condition+") }}",block)
+        successor="github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-current-mr-wt-diff-maintenance' && github.event.pull_request.base.sha == 'a005f610b14ff1d3afe0f501bdf67b56d5bc3951'"
+        self.assertIn("Checkout exact diagnostics restart evidence source with canonical LF\n        if: ("+condition+") || ("+successor+")\n        uses: actions/checkout@v7\n        env:\n          GIT_CONFIG_COUNT: '1'\n          GIT_CONFIG_KEY_0: core.autocrlf\n          GIT_CONFIG_VALUE_0: 'false'",block)
+        self.assertIn("- uses: actions/checkout@v7\n        if: ${{ !(("+condition+") || ("+successor+")) }}",block)
         self.assertIn("Verify exact canonical proof helper bytes after Windows checkout\n        if: "+condition,block)
+        self.assertIn("Verify exact post365 canonical proof helper bytes after Windows checkout\n        if: "+successor,block)
         self.assertIn('git show "HEAD:$file" > "$RUNNER_TEMP/canonical-e2e-proof.py"',block)
         self.assertIn('cmp -s "$RUNNER_TEMP/canonical-e2e-proof.py" "$file"',block)
         self.assertEqual(reg.count('GIT_CONFIG_KEY_0: core.autocrlf'),1)
@@ -70,7 +74,7 @@ class Scope(unittest.TestCase):
             shell=shell_body(block,command)
             with tempfile.TemporaryDirectory(prefix='ge-post363-no-app-build-') as td:
                 d=pathlib.Path(td);(d/'scripts').mkdir();(d/'scripts/e2e-pr-package-candidate.sh').write_text('printf SENTINEL > marker\n')
-                for name in (OLD,m.BRANCH):
+                for name in (OLD,m.BRANCH,"test/e2e-current-mr-wt-diff-maintenance"):
                     for h,r in ((name,'999/merge'),('',name)):
                         p=subprocess.run(['bash','-c',shell],cwd=td,env={**os.environ,'GITHUB_HEAD_REF':h,'GITHUB_REF_NAME':r},capture_output=True,text=True)
                         self.assertEqual(p.returncode,1);self.assertIn('forbids application installer compilation',p.stderr);self.assertFalse((d/'marker').exists())
@@ -84,7 +88,7 @@ class Scope(unittest.TestCase):
         shell='\n'.join(x[10:] for x in body.splitlines());shell=re.sub(r'pnpm tauri build .*','printf SENTINEL > marker',shell)
         with tempfile.TemporaryDirectory(prefix='ge-post363-preview-no-app-build-') as td:
             marker=pathlib.Path(td)/'marker'
-            for name in (OLD,m.BRANCH):
+            for name in (OLD,m.BRANCH,"test/e2e-current-mr-wt-diff-maintenance"):
                 for h,r in ((name,'999/merge'),('',name)):
                     p=subprocess.run(['bash','-c',shell],cwd=td,env={**os.environ,'GITHUB_HEAD_REF':h,'GITHUB_REF_NAME':r},capture_output=True,text=True)
                     self.assertEqual(p.returncode,1);self.assertIn('forbids preview installer',p.stderr);self.assertFalse(marker.exists())
