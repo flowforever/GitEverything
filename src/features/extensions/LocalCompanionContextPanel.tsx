@@ -39,11 +39,19 @@ export function parseLocalCompanionStatus(raw: unknown): LocalStatus | null {
 }
 
 type Action = "prepare" | "status" | "revoke";
-const commands: Record<Action, string> = {
-  prepare: "preview_prepare_companion_context",
-  status: "preview_companion_context_status",
-  revoke: "preview_revoke_companion_context",
-};
+// Literal, exhaustive no-input dispatch makes the actual native command
+// allowlist visible to the existing IPC surface guard. No arbitrary command
+// name is accepted; all authority remains in the preview-only native host.
+function invokeAction(action: Action): Promise<unknown> {
+  switch (action) {
+    case "prepare":
+      return invoke<unknown>("preview_prepare_companion_context");
+    case "status":
+      return invoke<unknown>("preview_companion_context_status");
+    case "revoke":
+      return invoke<unknown>("preview_revoke_companion_context");
+  }
+}
 
 export function LocalCompanionContextPanel() {
   const t = useT();
@@ -59,7 +67,7 @@ export function LocalCompanionContextPanel() {
     // prepared result as current. The host remains authoritative.
     setStatus(null);
     try {
-      const result = await invoke<unknown>(commands[action]);
+      const result = await invokeAction(action);
       if (request.current.generation !== generation) return;
       setStatus(parseLocalCompanionStatus(result));
     } catch {

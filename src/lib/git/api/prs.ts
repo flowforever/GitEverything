@@ -1,163 +1,35 @@
+import { hostForgeRepositoryReads } from "@/lib/extensions/forge-repository-read-adapter";
 import { invoke } from "@/lib/tauri/invoke";
 import type {
-  ExpectedGitLabComparison,
   ForgeProvider,
-  ForgeTimelineEvent,
   ForkPrMatch,
   MyTeams,
   PrBaseDivergence,
-  PrCiStatus,
-  PrDetails,
   PrHeadRef,
-  PrInfo,
-  PrListPage,
-  PrMergeability,
-  PrMergeabilityState,
   PrPollInfo,
   RemoteLens,
-  RemoteListFilter,
-  ReviewStatePage,
 } from "../types";
 
-/** Open PRs/MRs whose head is `head` — the ComparePanel duplicate probe. */
-export const forgePrsForBranch = (
-  repoPath: string,
-  head: string,
-  lens: RemoteLens,
-) => invoke<PrInfo[]>("forge_prs_for_branch", { repoPath, head, lens });
-
-export type PrStateFilter = "open" | "closed" | "merged" | "unmerged";
-
-/** The CI rollup for a PR-list page, keyed by number (provider-neutral). `prs` carries
- *  each row's number plus head SHA (the Bitbucket arm needs the SHA). `sampleUrl` is any
- *  PR html url from the same page and is load-bearing for forks: it fixes which repo the
- *  numbers belong to when the list resolves to the parent while origin points at the
- *  fork. */
-export const forgePrListCi = (
-  repoPath: string,
-  prs: { number: number; headSha: string }[],
-  sampleUrl: string,
-) => invoke<PrCiStatus[]>("forge_pr_list_ci", { repoPath, prs, sampleUrl });
-
-/** Mergeability for a PR-list page, keyed by number — the sibling of
- *  {@link forgePrListCi}. Unlike the CI rollup it takes no row list: the backend
- *  re-queries the page from these same filter args, so only the filters cross the
- *  wire. Only rows the provider can answer for appear in the record. */
-export const forgePrListMergeability = (
-  repoPath: string,
-  state: PrStateFilter,
-  limit: number | undefined,
-  lens: RemoteLens,
-  filter: RemoteListFilter | null = null,
-) =>
-  invoke<Record<number, PrMergeabilityState>>("forge_pr_list_mergeability", {
-    repoPath,
-    state,
-    limit,
-    lens,
-    filter,
-  });
-
-/** The viewer's review state for a PR-list page, keyed by number — the review-state
- *  grouping. Like {@link forgePrListMergeability} it takes no row list: the backend
- *  re-queries the page from these same filter args. Numbers the backend couldn't
- *  answer for are absent from `entries` — never defaulted to "not reviewed". */
-export const forgePrReviewState = (
-  repoPath: string,
-  state: PrStateFilter,
-  limit: number | undefined,
-  lens: RemoteLens,
-  filter: RemoteListFilter | null,
-) =>
-  invoke<ReviewStatePage>("forge_pr_review_state", {
-    repoPath,
-    state,
-    limit,
-    lens,
-    filter,
-  });
+// Existing Core API façade: all query/cache/prefetch and user action paths remain.
+export type { PrStateFilter } from "@/lib/extensions/forge-repository-read-adapter";
+export const forgePrsForBranch = hostForgeRepositoryReads.review.branch;
+export const forgePrListCi = hostForgeRepositoryReads.review.listCi;
+export const forgePrListMergeability =
+  hostForgeRepositoryReads.review.listMergeability;
+export const forgePrReviewState = hostForgeRepositoryReads.review.reviewState;
+export const forgePrTimeline = hostForgeRepositoryReads.review.timeline;
+export const forgePrList = hostForgeRepositoryReads.review.list;
+export const forgePrListPage = hostForgeRepositoryReads.review.listPage;
+export const forgePrView = hostForgeRepositoryReads.review.details;
+export const forgePrMergeability = hostForgeRepositoryReads.review.mergeability;
+export const forgePrDiff = hostForgeRepositoryReads.review.diff;
+export const forgePrCommitDiff = hostForgeRepositoryReads.review.commitDiff;
 
 /** The teams the viewer belongs to, for the team-review filter's picker. GitHub-only
  *  (`implemented.listFilterTeam`); a token without the team-read scope answers with
  *  `missingScope` rather than failing. */
 export const forgeMyTeams = (repoPath: string, lens: RemoteLens) =>
   invoke<MyTeams>("forge_my_teams", { repoPath, lens });
-
-/** A PR's activity timeline (force-pushes, label changes, review requests, state
- *  changes, approvals) for the Conversation tab. Provider-neutral — the backend
- *  dispatches per provider (GitHub `gh`, GitLab `glab`, Bitbucket HTTP). */
-export const forgePrTimeline = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-) =>
-  invoke<ForgeTimelineEvent[]>("forge_pr_timeline", { repoPath, number, lens });
-
-// Provider-neutral merge/pull request reads — the backend resolves the repo's provider
-// and dispatches, returning the same neutral `PrInfo`/`PrDetails` shapes. Neutral
-// `forge*` wrappers cover the writes in pr-actions.ts, pr-reviews.ts and
-// pr-write.ts; a few paths stay GitHub-only — comment hide/unhide,
-// update-branch, base-divergence, and PR checkout.
-export const forgePrList = (
-  repoPath: string,
-  state: PrStateFilter,
-  limit: number | undefined,
-  lens: RemoteLens,
-  filter: RemoteListFilter | null = null,
-) =>
-  invoke<PrInfo[]>("forge_pr_list", { repoPath, state, limit, lens, filter });
-
-/** `forgePrList` plus the read's horizon flag (`PrListPage.capped`). */
-export const forgePrListPage = (
-  repoPath: string,
-  state: PrStateFilter,
-  limit: number | undefined,
-  lens: RemoteLens,
-  filter: RemoteListFilter | null = null,
-) =>
-  invoke<PrListPage>("forge_pr_list_page", {
-    repoPath,
-    state,
-    limit,
-    lens,
-    filter,
-  });
-
-export const forgePrView = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-) => invoke<PrDetails>("forge_pr_view", { repoPath, number, lens });
-
-/** A single PR's mergeability against its base. GitHub computes this asynchronously
- *  and this read PRIMES that computation, so a "checking" result means poll again;
- *  non-open PRs (and Bitbucket) answer "unavailable". */
-export const forgePrMergeability = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-) =>
-  invoke<PrMergeability>("forge_pr_mergeability", { repoPath, number, lens });
-
-export const forgePrDiff = (
-  repoPath: string,
-  number: number,
-  lens: RemoteLens,
-  expectedComparison?: ExpectedGitLabComparison,
-) =>
-  invoke<string>("forge_pr_diff", {
-    repoPath,
-    number,
-    lens,
-    ...(expectedComparison ? { expectedComparison } : {}),
-  });
-
-/** The unified diff for a single commit of a PR/MR (per-commit review view). */
-export const forgePrCommitDiff = (
-  repoPath: string,
-  number: number,
-  oid: string,
-) => invoke<string>("forge_pr_commit_diff", { repoPath, number, oid });
 
 /** The forge's own unified diff for a single commit, independent of any PR/MR.
  *  Reuses `forge_pr_commit_diff` with `number: 0` — `number` is part of the neutral

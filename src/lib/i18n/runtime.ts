@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { hostLocaleResources } from "@/lib/extensions/appearance-locale-resources";
 import {
   isLanguagePreference,
   type LanguagePreference,
-  resolveLanguage,
   type UiLanguage,
 } from "./locale";
-import { zhCN } from "./zh-CN";
 
 const MIRROR_KEY = "gd-ui-language";
 const subscribers = new Set<() => void>();
@@ -19,7 +18,7 @@ function systemLanguage(): string {
 
 function apply(next: LanguagePreference) {
   preference = next;
-  const resolved = resolveLanguage(next, systemLanguage());
+  const resolved = hostLocaleResources.resolve(next, systemLanguage());
   document.documentElement.lang = resolved;
   if (language === resolved) return;
   language = resolved;
@@ -61,13 +60,7 @@ function subscribe(callback: () => void): () => void {
 const snapshot = () => language;
 
 export type Translate = (english: string) => string;
-type Dictionary = Partial<Record<string, string>>;
-const source: Readonly<Dictionary> = Object.freeze(
-  Object.assign(Object.create(null), zhCN),
-);
-export function translate(language: UiLanguage, english: string): string {
-  return language === "zh-CN" ? (source[english] ?? english) : english;
-}
+export const translate = hostLocaleResources.translate;
 
 export function useLanguage(): UiLanguage {
   return useSyncExternalStore(subscribe, snapshot, snapshot);

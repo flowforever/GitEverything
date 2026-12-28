@@ -12,19 +12,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { hostThemeResources } from "@/lib/extensions/appearance-theme-resources";
 import { formatBinding } from "@/lib/hotkeys/binding";
 import { useEffectiveBindings } from "@/lib/hotkeys/hotkeys";
 import { useT } from "@/lib/i18n/runtime";
 import { useApplyTheme, useSettings } from "@/lib/settings/queries";
-import {
-  COLOR_LIGHT_THEMES,
-  DARK_THEMES,
-  THEME_LABELS,
-  THEME_ORDER,
-  THEME_SWATCHES,
-  type ThemeSetting,
-  WHITE_WORKSPACE_THEMES,
-} from "@/lib/theme";
+import { DARK_THEMES, type ThemeSetting } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import {
   formatZoom,
@@ -129,9 +122,9 @@ export function AppearanceSection({
           control={
             <div className="w-68 max-w-full">
               <Select
-                items={THEME_ORDER.map((value) => ({
+                items={hostThemeResources.order.map((value) => ({
                   value,
-                  label: t(THEME_LABELS[value]),
+                  label: t(hostThemeResources.labels[value]),
                 }))}
                 value={theme}
                 onValueChange={(value) => selectTheme(value as ThemeSetting)}
@@ -144,16 +137,9 @@ export function AppearanceSection({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="system">
-                    {t(THEME_LABELS.system)}
+                    {t(hostThemeResources.labels.system)}
                   </SelectItem>
-                  {[
-                    { label: "Light themes", themes: COLOR_LIGHT_THEMES },
-                    {
-                      label: "Light themes with white workspace",
-                      themes: WHITE_WORKSPACE_THEMES,
-                    },
-                    { label: "Dark themes", themes: DARK_THEMES },
-                  ].map(({ label, themes }) => (
+                  {hostThemeResources.groups.map(({ label, themes }) => (
                     <SelectGroup key={label} className="border-t">
                       <SelectLabel>{t(label)}</SelectLabel>
                       {themes.map((id) => (
@@ -161,9 +147,11 @@ export function AppearanceSection({
                           <span
                             aria-hidden
                             className="size-3.5 shrink-0 rounded-sm border border-foreground/25"
-                            style={{ background: THEME_SWATCHES[id] }}
+                            style={{
+                              background: hostThemeResources.swatches[id],
+                            }}
                           />
-                          {t(THEME_LABELS[id])}
+                          {t(hostThemeResources.labels[id])}
                         </SelectItem>
                       ))}
                     </SelectGroup>
@@ -184,11 +172,19 @@ export function AppearanceSection({
               {t("Light: {light} · Dark: {dark}")
                 .replace(
                   "{light}",
-                  t(THEME_LABELS[settings.data?.lightTheme ?? "light"]),
+                  t(
+                    hostThemeResources.labels[
+                      settings.data?.lightTheme ?? "light"
+                    ],
+                  ),
                 )
                 .replace(
                   "{dark}",
-                  t(THEME_LABELS[settings.data?.darkTheme ?? "dark"]),
+                  t(
+                    hostThemeResources.labels[
+                      settings.data?.darkTheme ?? "dark"
+                    ],
+                  ),
                 )}
             </p>
           )}

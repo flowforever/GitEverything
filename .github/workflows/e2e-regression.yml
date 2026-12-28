@@ -416,17 +416,17 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - id: source
-        name: "Attest exact desktop launcher and My Work host provider scope"
+        name: "Attest exact appearance, Forge and literal companion IPC scope"
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
-          node scripts/plugin-desktop-mywork-scope.mjs
+          node scripts/plugin-appearance-forge-companion-scope.mjs
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
-          echo "scope=desktop-mywork-frontend" >> "$GITHUB_OUTPUT"
-          echo 'Exact desktop launcher and My Work frontend scope; SDK and native source unchanged, historic proof separate. No fresh SDK/native execution or packaging.' >> "$GITHUB_STEP_SUMMARY"
+          echo "scope=appearance-forge-companion-frontend" >> "$GITHUB_OUTPUT"
+          echo 'Exact appearance, Forge and companion frontend scope; SDK and native source unchanged, historic proof separate. No fresh SDK/native execution or packaging.' >> "$GITHUB_STEP_SUMMARY"
 
   # Host Agent Lifecycle is frontend-only. Historical native roster retained below.
   plugin-platform-forward-frontend:
@@ -2119,7 +2119,7 @@ jobs:
 
   plugin-platform-forward-desktop-mywork-frontend:
     needs: plugin-platform-compile-gate
-    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'desktop-mywork-frontend'
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -2187,13 +2187,85 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  plugin-platform-forward-appearance-forge-companion-frontend:
+    needs: plugin-platform-compile-gate
+    if: needs.plugin-platform-compile-gate.outputs.validation_scope == 'appearance-forge-companion-frontend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+      - name: Verify exact Appearance, Forge and companion literal changes and unchanged SDK/native source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.plugin-platform-compile-gate.outputs.source_sha }}
+          EXPECTED_TREE: ${{ needs.plugin-platform-compile-gate.outputs.source_tree }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$EXPECTED_TREE"
+          proof="$RUNNER_TEMP/plugin-appearance-forge-companion-proof"
+          mkdir -p "$proof"
+          printf '%s\n%s\n' "$EXPECTED_SHA" "$EXPECTED_TREE" > "$proof/source.txt"
+          node scripts/plugin-appearance-forge-companion-scope.mjs > "$proof/source-scope.json"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Exact twelve Appearance, Forge and companion literal component/transport regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-appearance-forge-companion-proof"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/plugin-appearance-forge-companion-scope.test.mjs 2>&1 | tee "$proof/scope-guard.log"
+          grep -Fx 'ℹ tests 5' "$proof/scope-guard.log"
+          grep -Fx 'ℹ pass 5' "$proof/scope-guard.log"
+          grep -Fx 'ℹ fail 0' "$proof/scope-guard.log"
+          NO_COLOR=1 FORCE_COLOR=0 pnpm exec vitest run src/test/appearance-resources.test.tsx src/test/theme-preferences.test.ts src/test/app-language.test.tsx src/test/gitlab-file-icons.test.tsx src/test/appearance-zoom.test.tsx src/test/forge-repository-read-adapter.test.tsx src/test/pr-list-state-tabs.test.tsx src/test/attachment-pr-view.test.tsx src/test/attachment-issue-view.test.tsx src/test/repo-lens-state.test.tsx src/test/local-companion-context-panel.test.tsx src/test/local-companion-context-wire.test.tsx --maxWorkers=1 --reporter=default --reporter=json --outputFile="$proof/component-tests.json" 2>&1 | tee "$proof/component-tests.log"
+          NO_COLOR=1 FORCE_COLOR=0 node --test --test-reporter=spec scripts/settings-heal.test.mjs 2>&1 | tee "$proof/settings-schema.log"
+          node scripts/check-dead-surface.mjs 2>&1 | tee "$proof/dead-surface.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {validateFrontend} from "./scripts/plugin-appearance-forge-companion-scope.mjs"; console.log(JSON.stringify(validateFrontend(JSON.parse(readFileSync(process.argv[1],"utf8")),readFileSync(process.argv[2],"utf8"),readFileSync(process.argv[3],"utf8"))));' "$proof/component-tests.json" "$proof/settings-schema.log" "$proof/dead-surface.log" > "$proof/receipt.json"
+      - name: Application and test TypeScript and existing safety/static guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-appearance-forge-companion-proof"
+          { pnpm exec tsc -p tsconfig.app.json --noEmit --incremental false && echo 'Application TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-app.log"
+          { pnpm exec tsc -p tsconfig.test.json --noEmit --incremental false && echo 'Test TypeScript: PASS'; } 2>&1 | tee "$proof/tsc-test.log"
+          pnpm exec biome check src/features/extensions/LocalCompanionContextPanel.tsx src/features/pulls/ReviewFileIcon.tsx src/features/settings/AppearanceSection.tsx src/features/settings/LanguagePreferenceRow.tsx src/lib/extensions/appearance-icon-resources.ts src/lib/extensions/appearance-locale-resources.ts src/lib/extensions/appearance-theme-resources.ts src/lib/extensions/forge-repository-read-adapter.ts src/lib/git/api/issues.ts src/lib/git/api/prs.ts src/lib/i18n/locale.ts src/lib/i18n/runtime.ts src/lib/theme.ts src/test/appearance-resources.test.tsx src/test/forge-repository-read-adapter.test.tsx src/test/local-companion-context-wire.test.tsx 2>&1 | tee "$proof/biome.log"
+          node scripts/check-rust-invariants.mjs 2>&1 | tee "$proof/rust-static-guard.log"
+          node scripts/check-banned-patterns.mjs 2>&1 | tee "$proof/banned-patterns.log"
+      - name: Recheck tracked source and retain exact scoped evidence
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/plugin-appearance-forge-companion-proof"
+          node scripts/plugin-appearance-forge-companion-scope.mjs > "$proof/source-scope-after.json"
+          cmp "$proof/source-scope.json" "$proof/source-scope-after.json"
+          (cd "$proof" && sha256sum *.log *.json source.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: plugin-appearance-forge-companion-frontend-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin-appearance-forge-companion-proof/
+          if-no-files-found: error
+          retention-days: 14
+
   plugin-platform-forward-result:
-    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend]
+    needs: [plugin-platform-compile-gate, plugin-platform-forward-frontend, plugin-platform-forward-native, plugin-platform-forward-worker-activation, plugin-platform-forward-curated-frontend, plugin-platform-forward-curated-native, plugin-platform-forward-curated-profile, plugin-platform-forward-harness-descriptor-frontend, plugin-platform-forward-harness-descriptor-native, plugin-platform-forward-harness-descriptor-fixture, plugin-platform-forward-external-trust-sdk, plugin-platform-forward-external-trust-native, plugin-platform-forward-companion-peer, plugin-platform-forward-native-companion-sealed-build, plugin-platform-forward-native-companion-fixture, plugin-platform-forward-native-companion-python-repair, plugin-platform-forward-companion-context-dossier-frontend, plugin-platform-forward-companion-context-dossier-native, plugin-platform-forward-next-surface-frontend-sdk, plugin-platform-forward-research-jira-frontend, plugin-platform-forward-desktop-mywork-frontend, plugin-platform-forward-appearance-forge-companion-frontend]
     if: always() && github.ref == 'refs/heads/test/plugin-platform-v1.1-compile'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require exact desktop launcher and My Work scope without SDK/native rerun
+      - name: Require exact appearance, Forge and companion scope without SDK/native rerun
         shell: bash
         env:
           GATE: ${{ needs.plugin-platform-compile-gate.result }}
@@ -2217,11 +2289,12 @@ jobs:
           NEXT_SURFACE: ${{ needs.plugin-platform-forward-next-surface-frontend-sdk.result }}
           RESEARCH_JIRA: ${{ needs.plugin-platform-forward-research-jira-frontend.result }}
           DESKTOP_MYWORK: ${{ needs.plugin-platform-forward-desktop-mywork-frontend.result }}
+          APPEARANCE_FORGE_COMPANION: ${{ needs.plugin-platform-forward-appearance-forge-companion-frontend.result }}
           SCOPE: ${{ needs.plugin-platform-compile-gate.outputs.validation_scope }}
         run: |
           set -euo pipefail
           test "$GATE" = success
-          test "$SCOPE" = desktop-mywork-frontend
+          test "$SCOPE" = appearance-forge-companion-frontend
           test "$FRONTEND" = skipped
           test "$NATIVE" = skipped
           test "$ACTIVATION" = skipped
@@ -2241,6 +2314,7 @@ jobs:
           test "$NEW_NATIVE" = skipped
           test "$NEXT_SURFACE" = skipped
           test "$RESEARCH_JIRA" = skipped
-          test "$DESKTOP_MYWORK" = success
-          echo 'Desktop launcher and My Work nine component/transport suites 117. SDK and native source unchanged from previously authenticated #206/#203; Research/Jira run52237241833 historical separate, no fresh SDK/native execution or credit. No real provider/credentials, native launch, browser/native GUI, or package.' >> "$GITHUB_STEP_SUMMARY"
+          test "$DESKTOP_MYWORK" = skipped
+          test "$APPEARANCE_FORGE_COMPANION" = success
+          echo 'Appearance, Forge and companion 12 suites190, settings schema23 and native IPC static738=738. Prior SDK/native and earlier component runs historical only, no fresh SDK/native credit, real provider, GUI/browser, or package.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No installed worker launch, external provider, real sandbox, app/worker bundle or formal E2E admission.' >> "$GITHUB_STEP_SUMMARY"
