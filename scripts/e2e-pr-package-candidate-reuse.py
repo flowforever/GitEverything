@@ -406,7 +406,13 @@ def stage(slot):
     print("Authenticated prior candidate artifact; actual new isolated consumer and signature verification still required.")
 if __name__=="__main__":
     require(len(sys.argv)==2,"invalid candidate reuse operation")
-    if os.environ.get("GITHUB_REF")=="refs/pull/362/merge":
+    event=json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes()) if os.environ.get("GITHUB_EVENT_NAME")=="pull_request" else {}
+    if event.get("pull_request",{}).get("head",{}).get("ref")=="test/e2e-historical-ten-additional-layers":
+        spec=importlib.util.spec_from_file_location("post362_reuse",HERE/"e2e-post362-evidence-reuse.py");scoped=importlib.util.module_from_spec(spec);spec.loader.exec_module(scoped)
+        if sys.argv[1]=="native-repin":scoped.native_repin()
+        else:
+            require(sys.argv[1] in SLOTS,"invalid candidate reuse slot");scoped.stage(sys.argv[1])
+    elif os.environ.get("GITHUB_REF")=="refs/pull/362/merge":
         spec=importlib.util.spec_from_file_location("pr362_reuse",HERE/"e2e-pr362-package-reuse.py");scoped=importlib.util.module_from_spec(spec);spec.loader.exec_module(scoped)
         if sys.argv[1]=="native-repin":scoped.native_repin()
         else:

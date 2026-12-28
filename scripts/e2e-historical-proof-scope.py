@@ -63,6 +63,9 @@ FROZEN_BATCH_BASE='768dd76349ed400cb1b118c763726d58927fe814'
 FROZEN_BATCH_HELPER='scripts/e2e-historical-frozen-batch-proof-scope.py'
 FROZEN_BATCH_HELPER_SHA='7288e2db572ec9d4e84524d740f1174af752192be95459e64772c09be0b7a82f'
 
+POST362_PREVIEW_BASE='a3561f64e70c341bf88a2aac978aeb42d7605a43'
+POST362_PREVIEW_HELPER='scripts/e2e-post362-preview-no-build.py'
+POST362_PREVIEW_HELPER_SHA='54f10727a1d77a4d864ee7433a20c97c20956de89e0453ffa11f3133bc9b9b3e'
 SEMANTIC_BASE='3895a259b68868ea022f16444bbf29db9c7981f0'
 SEMANTIC_HELPER='scripts/e2e-semantic-batch-scope.py'
 SEMANTIC_HELPER_SHA='ba30b3ad4f3c47ae692e38fa93904eb5badee63b8a37c211a388e9af7205026a'
@@ -120,6 +123,15 @@ def classify_preview(root,env):
         tied=subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',base,head],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
         if not tied:return False
         changed=paths(root,base,head)
+    if base==POST362_PREVIEW_BASE:
+        # Exact one-time post-#362 evidence-only proof. Any missing/changed
+        # reviewed helper fails closed for this exact before-source; ordinary
+        # mixed/product changes are never classified as no-build.
+        file=root/POST362_PREVIEW_HELPER
+        req(file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest()==POST362_PREVIEW_HELPER_SHA,'wrong exact post362 preview proof helper')
+        spec=importlib.util.spec_from_file_location('post362_preview',file)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        return module.classify(root,env,base,head,changed,same,tied)
     if base==SEMANTIC_BASE and event_name=='push':return semantic_scope(root,env,preview=True)
     if base not in (BOOTSTRAP_BASE,SUPPLEMENTAL_BASE,NEXT_SUPPLEMENTAL_BASE,GIT_DIFF_BASE,FROZEN_BATCH_BASE):return False
     tree=git(root,'rev-parse',base+'^{tree}').decode().strip()

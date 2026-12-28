@@ -1,0 +1,117 @@
+{
+  "additionalActualContract": [
+    {
+      "fullName": "distinguishes an edit in progress, Git evidence, and overlapping sessions",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "distinguishes an edit in progress, Git evidence, and overlapping sessions"
+    },
+    {
+      "fullName": "shows a shell-observed Git change without claiming confirmed authorship",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "shows a shell-observed Git change without claiming confirmed authorship"
+    },
+    {
+      "fullName": "follows only a fresh unambiguous event verified by a subsequent Git read",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "follows only a fresh unambiguous event verified by a subsequent Git read"
+    },
+    {
+      "fullName": "counts distinct editing files only on their checkout and keeps compact tabs dot-only",
+      "path": "src/test/agent-progress-work-tabs.test.tsx",
+      "title": "counts distinct editing files only on their checkout and keeps compact tabs dot-only"
+    }
+  ],
+  "attempt": 1,
+  "attemptConclusion": "cancelled",
+  "backendArtifact": [
+    17968745350,
+    161064704249,
+    88738,
+    "8aa1637d54f1d5f510738dfbf3b8776bdf62a24cf5b25a1409f475d7b7d73b50"
+  ],
+  "backendAttempt": 1,
+  "backendRun": 52089505285,
+  "backendSource": "d0ae9725ba0f52e87448aaf6f60fdad9a0ff572a",
+  "backendTestSource": "src-tauri/src/agent_progress.rs",
+  "backendTestSourceSha": "765adb93a3b33519e8a86b67f36d0f51f87fc48c68f22af7615ae378f9181ce6",
+  "backendTests": [
+    "agent_progress::tests::receives_only_metadata_for_real_enabled_worktrees",
+    "agent_progress::tests::tray_groups_distinct_files_by_exact_worktree_and_sorts_newest_first"
+  ],
+  "backendTree": "090214a979472d9041f135bff4e88ebe3e944c11",
+  "baselineSha": "12e765ef63790bd41900bcd0164e088ae2a8b520",
+  "baselineTree": "bdaa0a50a89c8b4f76e02c0655bef056438c1043",
+  "candidateKeys": [
+    "GE-AG-002/contract/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "contractArtifact": [
+    18018955838,
+    161467794329,
+    270926,
+    "0e0f57d1dbe86577a4eb107f6ac33b3054cd8ad163928bfcf0835fc8f50075ab"
+  ],
+  "latestVerifiedAttempt": 2,
+  "latestVerifiedConclusion": "success",
+  "namedContract": [
+    {
+      "fullName": "sorts worktrees newest first using either observation, keeping the paths distinct",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "sorts worktrees newest first using either observation, keeping the paths distinct"
+    },
+    {
+      "fullName": "uses the same checkout update time for display and order",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "uses the same checkout update time for display and order"
+    },
+    {
+      "fullName": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "shows each confirmed file in a batch, waits before switching, and stops on manual scroll"
+    },
+    {
+      "fullName": "GE-AG-002 keeps late checkout reads isolated and resynchronizes the exact visible checkout after disconnect",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "GE-AG-002 keeps late checkout reads isolated and resynchronizes the exact visible checkout after disconnect"
+    },
+    {
+      "fullName": "GE-AG-002 deduplicates repeated file events inside one exact checkout and never turns multi-actor claims into Follow Latest",
+      "path": "src/test/agent-file-progress.test.tsx",
+      "title": "GE-AG-002 deduplicates repeated file events inside one exact checkout and never turns multi-actor claims into Follow Latest"
+    }
+  ],
+  "nativeCredit": false,
+  "physicalCredit": false,
+  "policy": "historical-agent002-contract-v1",
+  "priorFrozenProofSha": "3e41a489810ef3d34266eb5eb699127bc7bf84c037caf39bdd725a10663b5623",
+  "rendererCredit": false,
+  "reviewedNonGenericPathPins": {
+    ".github/workflows/push-preview.yml": {
+      "12e765ef63790bd41900bcd0164e088ae2a8b520": "6933248d812880f49ad7fa8ebbbd5f51ab69709c706783dcb1ff84656d806436",
+      "d59db376d1ec5a54693bcd3202a8587c26940a19": "901631c2e1ef594cdd0faf937f00ba5d74961ed750d2d3f0850955d874e4e580"
+    },
+    "scripts/publish-hold-routes.test.mjs": {
+      "12e765ef63790bd41900bcd0164e088ae2a8b520": "8c4e03b677343208d2e3df3886963de99164320541edda65f820b2bcdb156f95",
+      "d59db376d1ec5a54693bcd3202a8587c26940a19": "5d3db164368e173bd50edc222c3289f215c9fb5ef53fb5613fb5a7650678047e"
+    }
+  },
+  "run": 52215109820,
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "snapshot": "e40b43774b5e29bbb8bbe375f2233ae5c8b0d407",
+  "snapshotTree": "2608ae9cc85de8f64040c8b5d78b34bb1a64d9fd",
+  "sourceParents": [
+    "3895a259b68868ea022f16444bbf29db9c7981f0",
+    "8275bf15cba684b06d90c75fe639e61614cedd33"
+  ],
+  "sourcePins": {
+    "src/test/agent-file-progress.test.tsx": "35eea704b6750bb078a568e3770c2b5dd10ab9815d7ee543ad10a267d1c16fa5",
+    "src/test/agent-progress-work-tabs.test.tsx": "f56aaa55c483932ec52161747e7958b1c1f7d01aee3a8df3d6f93c9bd0ed1c2d",
+    "test/e2e/catalog/assertions.json": "a4885c1dbd7baabc7844504a94a8d4c7d811ad129affc15ff1a1e08ae18b1f08",
+    "test/e2e/catalog/cases.json": "3a007b677a48437b3aebf81e239c6a95de874d23f979e41d54a9591256795128"
+  },
+  "sourceSha": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+  "sourceTree": "323c828da5bbdb85afc7d4a601d6889964ad2bee"
+}

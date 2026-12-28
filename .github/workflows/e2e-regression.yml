@@ -97,6 +97,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       skip_native_build: ${{ (steps.scope.outputs.skip_native_build == 'true' || steps.semantic_scope.outputs.skip_native_build == 'true' || steps.native_repin.outputs.skip_native_build == 'true') && 'true' || 'false' }}
     steps:
@@ -135,13 +136,30 @@ jobs:
         run: python3 -B scripts/e2e-historical-frozen-batch-proof-scope.py audit-candidates
       - name: Authenticate exact already-exercised #355 native regression, no fresh native credit
         id: native_repin
-        if: (github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')
+        if: (github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'test/e2e-historical-ten-additional-layers' && github.event.pull_request.base.sha == 'a3561f64e70c341bf88a2aac978aeb42d7605a43')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 -B scripts/e2e-pr-package-candidate-reuse.test.py
           python3 -B scripts/e2e-pr362-package-reuse.test.py
+          python3 -B scripts/e2e-post362-evidence-reuse.test.py
           python3 -B scripts/e2e-pr-package-candidate-reuse.py native-repin
+      - name: Require exact no-native-build receipt for historical evidence branch
+        if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          REPIN_OUTCOME: ${{ steps.native_repin.outcome }}
+          REPIN_NO_BUILD: ${{ steps.native_repin.outputs.skip_native_build }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-historical-ten-additional-layers'
+          test "$ACTUAL_BASE" = 'a3561f64e70c341bf88a2aac978aeb42d7605a43'
+          test "$REPIN_OUTCOME" = success
+          test "$REPIN_NO_BUILD" = true
+          test -s "$RUNNER_TEMP/ge-pr-native-repin.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.native_repin.outputs.skip_native_build == 'true'
         with:
@@ -227,10 +245,14 @@ jobs:
   native-linux:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Refuse native compilation for historical evidence branch
+        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        run: exit 1
       - name: Set native artifact directory
         run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-e2e-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
@@ -267,10 +289,14 @@ jobs:
   native-windows:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
+      - name: Refuse native compilation for historical evidence branch
+        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        run: exit 1
       - name: Set native Windows artifact directory
         shell: pwsh
         run: '"GE_E2E_OUTPUT_DIR=$env:RUNNER_TEMP/ge-native-windows-evidence" >> $env:GITHUB_ENV'
@@ -306,12 +332,16 @@ jobs:
   native-macos:
     needs: [proof_scope]
     # Ordinary failed scope still runs native; exact #355 re-pin failure blocks the run without redundant builds.
-    if: ${{ always() && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && (!(( github.event_name == 'pull_request' && github.event.pull_request.number == 355 && github.event.pull_request.head.ref == 'fix/app008-command-palette-focus-return' && github.event.pull_request.base.sha == '84d6c16ebbbcd5b8db42c2984d3f0426ce257152') || (github.event_name == 'pull_request' && github.event.pull_request.number == 361 && github.event.pull_request.head.ref == 'test/e2e-historical-native-two-ledger' && github.event.pull_request.base.sha == 'def4cfaa2b3bb49619be2dfc78d7d120d5e56a08') || (github.event_name == 'pull_request' && github.event.pull_request.number == 362 && github.event.pull_request.head.ref == 'fix/e2e-review-navigation-tray-activity' && github.event.pull_request.base.sha == 'e40b43774b5e29bbb8bbe375f2233ae5c8b0d407')) || needs.proof_scope.result == 'success') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_native_build != 'true') }}
     # Hosted ARM64 allocation cancelled twice before any step; use the
     # existing release Intel runner. This does not cover ARM64 runtime.
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
+      - name: Refuse native compilation for historical evidence branch
+        if: (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        run: exit 1
       - name: Set native macOS artifact directory
         run: echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-mac-evidence" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
@@ -349,6 +379,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
@@ -374,28 +405,50 @@ jobs:
       - name: Classify exact source without relabeling the frozen release
         id: package-source
         run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Require reuse-only package route on historical evidence branch
+        if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-historical-ten-additional-layers'
+          test "$ACTUAL_BASE" = 'a3561f64e70c341bf88a2aac978aeb42d7605a43'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: |
           node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs linux > "$GE_E2E_OUTPUT_DIR/download.json"
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
       - name: Install candidate Linux bundling dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev file
       - uses: ./.github/actions/pin-linuxdeploy
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (linux)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         id: candidate-build
         shell: bash
-        run: bash scripts/e2e-pr-package-candidate.sh linux
+        run: |
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ]; then
+            echo 'Historical evidence branch forbids application installer compilation' >&2
+            exit 1
+          fi
+          bash scripts/e2e-pr-package-candidate.sh linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.candidate-build.outcome == 'success'
         with:
@@ -440,6 +493,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     runs-on: windows-2025
     timeout-minutes: 80
     steps:
@@ -478,8 +532,25 @@ jobs:
         id: package-source
         shell: bash
         run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Require reuse-only package route on historical evidence branch
+        if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-historical-ten-additional-layers'
+          test "$ACTUAL_BASE" = 'a3561f64e70c341bf88a2aac978aeb42d7605a43'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         shell: pwsh
         run: |
           node scripts/e2e-source-identity.mjs
@@ -487,17 +558,22 @@ jobs:
           node scripts/e2e-packaged-download.mjs windows > "$env:GE_E2E_OUTPUT_DIR/download.json"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (windows)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         id: candidate-build
         shell: bash
-        run: bash scripts/e2e-pr-package-candidate.sh windows
+        run: |
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ]; then
+            echo 'Historical evidence branch forbids application installer compilation' >&2
+            exit 1
+          fi
+          bash scripts/e2e-pr-package-candidate.sh windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.candidate-build.outcome == 'success'
         with:
@@ -537,6 +613,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@v7
@@ -562,25 +639,47 @@ jobs:
       - name: Classify exact source without relabeling the frozen release
         id: package-source
         run: node scripts/e2e-pr-package-candidate.mjs route > "$GE_E2E_OUTPUT_DIR/source-identity.json"
+      - name: Require reuse-only package route on historical evidence branch
+        if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ROUTE_OUTCOME: ${{ steps.package-source.outcome }}
+          PACKAGE_MODE: ${{ steps.package-source.outputs.mode }}
+          PACKAGE_REUSE: ${{ steps.package-source.outputs.reuse }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-historical-ten-additional-layers'
+          test "$ACTUAL_BASE" = 'a3561f64e70c341bf88a2aac978aeb42d7605a43'
+          test "$ROUTE_OUTCOME" = success
+          test "$PACKAGE_MODE" = candidate
+          test "$PACKAGE_REUSE" = true
       - name: Verify frozen stable pair
-        if: steps.package-source.outputs.mode == 'frozen'
+        if: steps.package-source.outputs.mode == 'frozen' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: |
           node scripts/e2e-source-identity.mjs
           node scripts/e2e-packaged-download.mjs macos > "$GE_E2E_OUTPUT_DIR/download.json"
       - uses: pnpm/action-setup@v6.1.1
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
       - uses: dtolnay/rust-toolchain@stable
         if: steps.package-source.outputs.mode == 'candidate'
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Install locked candidate dependencies
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         run: pnpm install --frozen-lockfile
       - name: Build and verify one disposable candidate installer (macos)
-        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true'
+        if: steps.package-source.outputs.mode == 'candidate' && steps.package-source.outputs.reuse != 'true' && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers'
         id: candidate-build
         shell: bash
-        run: bash scripts/e2e-pr-package-candidate.sh macos
+        run: |
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ]; then
+            echo 'Historical evidence branch forbids application installer compilation' >&2
+            exit 1
+          fi
+          bash scripts/e2e-pr-package-candidate.sh macos
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.candidate-build.outcome == 'success'
         with:

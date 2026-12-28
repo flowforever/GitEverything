@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "a3561f64e70c341bf88a2aac978aeb42d7605a43",
+  "tree": "09f3b9acbc0baef3ed18b2f5372e6be21d558124",
+  "branch": "test/e2e-historical-ten-additional-layers",
+  "latestRun": 52241484497,
+  "latestHead": "b128e0c18b5e99b34fa8a4d46c9d229a7c37424e",
+  "latestSource": "2d53053ba0bdbe854672c90ebbab764c08e2a156",
+  "entries": {
+    "linux": {
+      "artifactId": 18025915144,
+      "name": "unpublished-pr-candidate-linux-52231993987-attempt-1",
+      "metadataSize": 105634334,
+      "sha256": "ee36bcbc138c6f6fea9de739553b8e3df4750e6a410f82c6c8f1f110c8be6773"
+    },
+    "windows": {
+      "artifactId": 18024587775,
+      "name": "unpublished-pr-candidate-windows-52231993987-attempt-1",
+      "metadataSize": 20606604,
+      "sha256": "3bacbdc0f726ffecb3d28f5cdd73e24df610b14a804332be9e45bf4f434ad433"
+    },
+    "macos": {
+      "artifactId": 18027358248,
+      "name": "unpublished-pr-candidate-macos-52231993987-attempt-1",
+      "metadataSize": 54449612,
+      "sha256": "33f2610e860896de979b2faa471fca1bca9fc009252818709226540f89284f38"
+    }
+  },
+  "consumers": {
+    "linux": {
+      "artifactId": 18027313510,
+      "name": "e2e-packaged-linux-52241484497-attempt-1",
+      "metadataSize": 908601,
+      "sha256": "b55ed5eeb4d677248f30f747d7d7ba7f996e21ce833790a6daeb7579b5443df2",
+      "members": 44,
+      "checks": 3
+    },
+    "windows": {
+      "artifactId": 18029125142,
+      "name": "e2e-packaged-windows-52241484497-attempt-1",
+      "metadataSize": 134895,
+      "sha256": "d2f6e77214f797a87c42438f9c04eb554f415ceae307706553430e976f6fb0b2",
+      "members": 21,
+      "checks": 5
+    },
+    "macos": {
+      "artifactId": 18027578242,
+      "name": "e2e-packaged-macos-52241484497-attempt-1",
+      "metadataSize": 349152,
+      "sha256": "60fd86a5b7f465c6f92555480b54534fefc2df4a9dcd3d515bb5c5ab149f9e13",
+      "members": 32,
+      "checks": 3
+    }
+  },
+  "native": {
+    "artifactId": 18026869208,
+    "name": "e2e-pr-native-repin-52241484497-attempt-1",
+    "metadataSize": 1219,
+    "sha256": "ca27aeba2168353156d1aa8e85d5ca3f3eebe4ee0333f40f3d33c8bb40e65e88",
+    "members": 1
+  }
+}

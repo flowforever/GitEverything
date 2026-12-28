@@ -1,0 +1,25 @@
+{
+  "attempt": 1,
+  "attemptConclusion": "cancelled",
+  "backendAttempt": 1,
+  "backendRun": 52089505285,
+  "candidateCount": 1,
+  "candidateKeys": [
+    "GE-AG-002/contract/linux"
+  ],
+  "candidateOnly": true,
+  "canonicalAdmissionChanged": false,
+  "caseAdmitted": false,
+  "latestVerifiedAttempt": 2,
+  "latestVerifiedConclusion": "success",
+  "nativeCredit": false,
+  "physicalCredit": false,
+  "policy": "historical-agent002-contract-v1",
+  "proofSha256": "2002d72381c23db805b092b7869cb53e6abaf806bdd4ebf78dd651b00ffe944a",
+  "rendererCredit": false,
+  "run": 52215109820,
+  "schemaVersion": 1,
+  "signedCredit": false,
+  "sourceSha": "d59db376d1ec5a54693bcd3202a8587c26940a19",
+  "sourceTree": "323c828da5bbdb85afc7d4a601d6889964ad2bee"
+}

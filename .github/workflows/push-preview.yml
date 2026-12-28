@@ -73,10 +73,25 @@ jobs:
         env:
           GE_E2E_PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 -B scripts/e2e-historical-proof-scope.py classify-preview
+      - name: Require exact preview no-build proof on historical evidence branch
+        if: always() && (github.head_ref == 'test/e2e-historical-ten-additional-layers' || github.ref_name == 'test/e2e-historical-ten-additional-layers')
+        shell: bash
+        env:
+          ACTUAL_EVENT: ${{ github.event_name }}
+          ACTUAL_HEAD: ${{ github.head_ref }}
+          ACTUAL_BASE: ${{ github.event.pull_request.base.sha }}
+          SCOPE_OUTCOME: ${{ steps.scope.outcome }}
+          NO_BUILD: ${{ steps.scope.outputs.skip_preview_bundle }}
+        run: |
+          test "$ACTUAL_EVENT" = pull_request
+          test "$ACTUAL_HEAD" = 'test/e2e-historical-ten-additional-layers'
+          test "$ACTUAL_BASE" = 'a3561f64e70c341bf88a2aac978aeb42d7605a43'
+          test "$SCOPE_OUTCOME" = success
+          test "$NO_BUILD" = true
   bundle:
     needs: [proof_scope]
     # A failed/missing scope never suppresses the original eligible bundle.
-    if: ${{ always() && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
+    if: ${{ always() && github.head_ref != 'test/e2e-historical-ten-additional-layers' && github.ref_name != 'test/e2e-historical-ten-additional-layers' && (!(github.event_name == 'push' && github.event.before == 'a3561f64e70c341bf88a2aac978aeb42d7605a43') || needs.proof_scope.result == 'success') && github.repository_id == '1460836179' && (github.repository == 'flowforever/GitDesktop' || github.repository == 'flowforever/GitEverything') && (needs.proof_scope.result != 'success' || needs.proof_scope.outputs.skip_preview_bundle != 'true') }}
     name: Preview installer (${{ matrix.platform }})
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 55
@@ -138,7 +153,12 @@ jobs:
         id: preview
         run: node .github/scripts/preview-config.mjs
       - name: Build preview installer
-        run: pnpm tauri build --bundles ${{ matrix.bundle }} ${{ matrix.args }} --config "$RUNNER_TEMP/gitdesktop-preview.json"
+        run: |
+          if [ "${GITHUB_HEAD_REF:-}" = 'test/e2e-historical-ten-additional-layers' ] || [ "${GITHUB_REF_NAME:-}" = 'test/e2e-historical-ten-additional-layers' ]; then
+            echo 'Historical evidence branch forbids preview installer compilation' >&2
+            exit 1
+          fi
+          pnpm tauri build --bundles ${{ matrix.bundle }} ${{ matrix.args }} --config "$RUNNER_TEMP/gitdesktop-preview.json"
         shell: bash
       - name: Guard the AppImage bundle and its startup environment
         if: runner.os == 'Linux'
