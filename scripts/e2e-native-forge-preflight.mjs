@@ -170,7 +170,7 @@ export function runBoundedCli(binary,args,{cwd,env,timeout=15000,maxBytes=2*1024
 
 export async function prepareNativeForgePreflight({pins,env=process.env,observeRequest,comparison,writeComparison=false,aiReviewOnly=false,issueCreateOnly=false}={}){
  assert.equal(process.platform,'linux');assert.equal(env.GITHUB_ACTIONS,'true');assert.equal(env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(env.RUNNER_OS,'Linux');assert.equal(env.GITHUB_REPOSITORY,'flowforever/GitEverything');
- assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(['forge','forge-gui','forge-gui-watch','forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review'].includes(env.GE_NATIVE_SCENARIO));
+ assert.equal(env.GE_NATIVE_NETWORK_ISOLATED,'1');assert.ok(['forge','forge-gui','forge-gui-watch','forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review','forge-gui-review-default-account'].includes(env.GE_NATIVE_SCENARIO));
  const root=realpathSync(env.GE_NATIVE_DIR),rootStat=lstatSync(root);
  assert.equal(root,env.GE_NATIVE_DIR);assert.equal(path.dirname(root),realpathSync(env.RUNNER_TEMP));assert.match(path.basename(root),/^ge-native-/);
  assert.ok(rootStat.uid===process.getuid()&&rootStat.isDirectory()&&(rootStat.mode&0o077)===0);
@@ -196,7 +196,7 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
  try{
   writeFileSync(caPath,cert.ca,{mode:0o600,flag:'wx'});caCreated=true;
   if(comparison){
-   assert.ok(['forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review'].includes(env.GE_NATIVE_SCENARIO));
+   assert.ok(['forge-gui-mr','forge-gui-clipboard','forge-gui-security-clipboard','forge-gui-edge','forge-gui-mr-chat','forge-gui-mr-detach','forge-gui-queues','forge-gui-issues','forge-gui-mr-local','forge-gui-mr-local-missing','forge-gui-mr-local-ambiguous','forge-gui-mr-ai-review','forge-gui-review-default-account'].includes(env.GE_NATIVE_SCENARIO));
    assert.ok(comparison.repo.startsWith(root+'/')&&comparison.linked.startsWith(root+'/'));
    assert.ok(!issueCreateOnly||env.GE_NATIVE_SCENARIO==='forge-gui-issues');
    f=await startSignedForgeFixture({git:comparison,port:443,tls:cert.tls,standardPortIsolation:true,allowSyntheticWrites:writeComparison,allowAiReviewNote:aiReviewOnly,allowIssueCreate:issueCreateOnly,observeRequest});
@@ -228,7 +228,8 @@ export async function prepareNativeForgePreflight({pins,env=process.env,observeR
   // No network endpoint, app IPC or real credentials can call these.
   const clipboardControls=clipboardControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
   const accountBracketControls=accountBracketControlsFor(env.GE_NATIVE_SCENARIO,env.GE_NATIVE_CLIPBOARD_BRACKET_ONLY,comparison,f);
-  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,accountBracketControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
+  const reviewDefaultControls=reviewDefaultControlsFor(env.GE_NATIVE_SCENARIO,comparison,f);
+  return {childEnvironment,checks,journal:()=>f.journal(),clipboardControls,accountBracketControls,reviewDefaultControls,close:async()=>{await f.close();cert.close();unlinkSync(caPath);}};
  }catch(e){if(f)await f.close();cert.close();if(caCreated)unlinkSync(caPath);throw e;}
 }
 
@@ -250,4 +251,10 @@ export function accountBracketControlsFor(scenario,flag,comparison,f){
  assert.equal(scenario,'forge-gui-clipboard');assert.equal(flag,'1');assert.ok(comparison);
  assert.ok(f&&typeof f.holdAccountBracket==='function'&&typeof f.setViewer==='function');
  return Object.freeze({hold:()=>f.holdAccountBracket(),setViewer(viewer){assert.ok(['fixture-user','fixture-next'].includes(viewer));f.setViewer(viewer);}});
+}
+
+export function reviewDefaultControlsFor(scenario,comparison,f){
+ if(scenario!=="forge-gui-review-default-account")return undefined;
+ assert.ok(comparison&&comparison.localMode==="ambiguous"&&typeof f.setViewer==="function");
+ return Object.freeze({setViewer(viewer){assert.ok(["fixture-user","fixture-next"].includes(viewer));f.setViewer(viewer);}});
 }

@@ -31,7 +31,8 @@ class Test(unittest.TestCase):
  def test_actual_desktop_consumer_no_compile_and_all_cases_separate(self):
   w=Path('.github/workflows/e2e-regression.yml').read_text();self.assertIn('first-build-guard windows',w);self.assertIn('first-build-guard macos',w)
   for p,c in m.SCENARIOS.items():
-   self.assertIn('scenario: ['+', '.join(c)+']',w);self.assertIn('nonadmission-frozen-desktop-build-'+p,w);self.assertIn('desktop-build-'+p+".result == 'skipped'",w)
+   expected=(*c,'desktop-app-restart') if p=='macos' else c
+   self.assertIn('scenario: ['+', '.join(expected)+']',w);self.assertIn('nonadmission-frozen-desktop-build-'+p,w);self.assertIn('desktop-build-'+p+".result == 'skipped'",w)
   for name in ('scripts/e2e-native-windows-frozen.ps1','scripts/e2e-native-macos-frozen.sh'):
    t=Path(name).read_text();self.assertNotIn('tauri build',t);self.assertNotIn('pnpm build',t);self.assertIn('e2e-native-frozen-desktop.py stage',t)
 if __name__=='__main__':unittest.main()

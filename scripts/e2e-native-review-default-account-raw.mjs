@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {sourceIdentity} from "./e2e-source-identity.mjs";
+import {verifyAccountDefaultReceipt} from "./e2e-native-review-default-account.mjs";
+const env=process.env,out=path.resolve(process.argv[2]);
+assert.equal(env.GITHUB_ACTIONS,"true");assert.equal(env.RUNNER_ENVIRONMENT,"github-hosted");assert.equal(env.RUNNER_OS,"Linux");
+assert.equal(env.GITHUB_REF,"refs/heads/test/e2e-native-functional-frozen");assert.equal(env.GITHUB_EVENT_NAME,"workflow_dispatch");
+assert.equal(env.GE_NATIVE_SCENARIO,"forge-gui-review-default-account");assert.equal(fs.realpathSync(out),path.join(fs.realpathSync(env.RUNNER_TEMP),"ge-native-frozen-forge-gui-review-default-account-evidence"));
+const read=n=>{const p=path.join(out,n),st=fs.lstatSync(p);assert.ok(st.isFile()&&!st.isSymbolicLink()&&st.size>0&&st.size<8_000_000);return fs.readFileSync(p)};
+const j=n=>JSON.parse(read(n));
+const r=j("forge-gui-evidence.json"),i=sourceIdentity(),p=j("frozen-build-frozen-provenance.json");
+assert.equal(r.scenario,env.GE_NATIVE_SCENARIO);assert.equal(r.journey,"review-default-account");assert.equal(r.sourceSha,i.sourceSha);assert.equal(r.sourceTree,i.sourceTree);assert.deepEqual(r.sourceIdentity,i);assert.equal(String(r.githubRunId),env.GITHUB_RUN_ID);assert.ok(i.productEquivalent);
+assert.equal(r.outcome,"subchecks-passed");assert.equal(r.caseAdmitted,false);assert.equal(r.realAccountUsed,false);assert.equal(r.remoteWrites,false);assert.equal(r.localGitUnchanged,true);
+assert.deepEqual(r.beforeGit,r.afterGit);assert.deepEqual(r.checks,[{name:"actual MR default clone consumption across exact synthetic account identities",result:"passed"}]);
+verifyAccountDefaultReceipt(r.reviewDefault,r.comparisonBefore,r.comparisonAfter,r.appRequests,r.cliProcessTraces,r.fixture);
+assert.equal(p.currentTest.source,i.sourceSha);assert.equal(p.currentTest.tree,i.sourceTree);assert.equal(p.currentTest.scenario,r.scenario);assert.equal(String(p.currentTest.run),env.GITHUB_RUN_ID);assert.equal(String(p.currentTest.attempt),env.GITHUB_RUN_ATTEMPT);assert.equal(p.historicalBuild.binarySha256,r.applicationSha256);assert.equal(p.caseResultsReused,false);assert.equal(p.signedReleaseClaim,false);
+const n=j("network-isolation.json"),proc=j("shadow-process-summary.json"),clean=j("shadow-cleanup.json");
+assert.equal(n.result,"passed");assert.equal(n.childExitCode,0);assert.equal(n.loopbackOnly,true);assert.deepEqual(n.networkBefore,n.networkAfter);assert.equal(n.scenario,r.scenario);assert.equal(proc.allExited,true);assert.equal(proc.binaryUnchanged,true);assert.equal(proc.sha256,r.applicationSha256);assert.ok(proc.launches.length===1);assert.equal(clean.removedExactFixture,true);assert.equal(clean.childExitCode,0);
+for(const account of ["fixture-user","fixture-next"])for(const step of ["menu","landing"]){const b=read("review-default-"+account+"-"+step+".png");assert.equal(b.subarray(0,8).toString("hex"),"89504e470d0a1a0a");assert.ok(b.readUInt32BE(16)>=320&&b.readUInt32BE(20)>=240)}
+fs.writeFileSync(path.join(out,"review-default-account-raw-receipt.json"),JSON.stringify({schemaVersion:1,caseAdmitted:false,scenario:r.scenario,sourceSha:i.sourceSha,sourceTree:i.sourceTree,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,actualRawValidated:true},null,2)+"\n",{flag:"wx"});

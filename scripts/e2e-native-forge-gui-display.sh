@@ -6,7 +6,7 @@ test "${GE_NATIVE_NETWORK_ISOLATED:-}" = 1
 test -x "$GE_NATIVE_DIR/launch" && test -x "$GE_NATIVE_BIN"
 journey="${1:-authored}"
 case "${GE_NATIVE_SCENARIO:-}:$journey" in
-  forge-gui:authored|forge-gui-watch:watch|forge-gui-mr:mr|forge-gui-clipboard:clipboard|forge-gui-security-clipboard:security-clipboard|forge-gui-edge:edge|forge-gui-mr-chat:mr-chat|forge-gui-mr-detach:mr-detach|forge-gui-queues:queues|forge-gui-issues:issues|forge-gui-mr-local:mr-local|forge-gui-mr-local-missing:mr-local-missing|forge-gui-mr-local-ambiguous:mr-local-ambiguous|forge-gui-mr-ai-review:mr-ai-review ) ;;
+  forge-gui:authored|forge-gui-watch:watch|forge-gui-mr:mr|forge-gui-clipboard:clipboard|forge-gui-security-clipboard:security-clipboard|forge-gui-edge:edge|forge-gui-mr-chat:mr-chat|forge-gui-mr-detach:mr-detach|forge-gui-queues:queues|forge-gui-issues:issues|forge-gui-mr-local:mr-local|forge-gui-mr-local-missing:mr-local-missing|forge-gui-mr-local-ambiguous:mr-local-ambiguous|forge-gui-mr-ai-review:mr-ai-review|forge-gui-review-default-account:review-default-account ) ;;
   *) exit 1;;
 esac
 if test "${GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY+x}" = x; then

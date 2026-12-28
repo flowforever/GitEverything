@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: daily = exact independent Linux, Windows, macOS Repo edge journeys; no builds
+        description: daily = two desktop edge preflight repairs, new Mac native restart, new Linux REP007 account route; no builds
         type: choice
         required: true
         default: daily
@@ -35,7 +35,7 @@ jobs:
           node-version-file: .node-version
       - name: Refuse wrong branch, profile, current product source
         run: python3 -B -c "import runpy; runpy.run_path('scripts/e2e-native-frozen-reuse.py')['current_context']()"
-      - name: Validate exact three-lane owned edge scope and isolation before consumer
+      - name: Validate exact four-lane frozen scope and clean preflight before consumers
         run: |
           python3 -B scripts/e2e-native-frozen-reuse.test.py
           python3 -B scripts/e2e-native-network-namespace.test.py
@@ -58,9 +58,10 @@ jobs:
       fail-fast: false
       max-parallel: 41
       matrix:
-        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, app-settings-damage, app-optional-missing, app-optional-empty, app-optional-mixed, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard, repo-edge-native]
+        scenario: [core, preferences, profile-restart, clone, diff, agent, diagnostics, global-worktrees, stash-refusal, cross-repo-create, sync-failure, branch-gap, stash-pop-gap, picker-refusal, agent-hook-candidate, forge-gui, forge-gui-watch, app-window-handoff, app-lifecycle, app-legacy-profile, app-keyboard-focus, app-settings-damage, app-optional-missing, app-optional-empty, app-optional-mixed, repo-auto-scan, repo-library, history-metadata, repo-identity, repo-layout-restart, security-preview, worktree-follow, repo-external-actions, forge-gui-mr, forge-gui-clipboard, forge-gui-edge, forge-gui-mr-chat, forge-gui-mr-detach, forge-gui-queues, forge-gui-issues, forge-gui-mr-local, forge-gui-mr-local-missing, forge-gui-mr-local-ambiguous, forge-gui-mr-ai-review, tools-task, diagnostics-export, forge-gui-security-clipboard, repo-edge-native, forge-gui-review-default-account]
         # Exact reviewed new scenario only; no prior successful or profile lane.
         exclude:
+          - scenario: repo-edge-native
           - scenario: core
           - scenario: preferences
           - scenario: profile-restart
@@ -150,7 +151,7 @@ jobs:
         run: |
           python3 -B scripts/e2e-native-forge-provision.test.py
           python3 -B scripts/e2e-native-mr-chat-fixture.test.py
-          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-security-clipboard.test.mjs scripts/e2e-native-forge-account-bracket.test.mjs
+          GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,mr-detach,queues-journey,issues-journey,local-journey}.test.mjs scripts/e2e-native-mr-edge.test.mjs scripts/e2e-native-mr-chat-journey.test.mjs scripts/e2e-signed-forge-fixture.test.mjs scripts/e2e-native-forge-security-clipboard.test.mjs scripts/e2e-native-forge-account-bracket.test.mjs scripts/e2e-native-review-default-account.test.mjs
           mkdir "$RUNNER_TEMP/ge-forge-cli-archives"
           archive="$RUNNER_TEMP/ge-forge-cli-archives"
           curl --proto '=https' --max-time 120 --max-filesize 30000000 -fsSL 'https://github.com/cli/cli/releases/download/v2.94.0/gh_2.94.0_linux_amd64.deb' -o "$archive/gh_2.94.0_linux_amd64.deb"
@@ -160,12 +161,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/e2e-native-frozen-reuse.py fetch "$GE_NATIVE_SHADOW_BUILD_DIR"
-      - name: Actual isolated native X11 owned Repo Diff edge journey (non-admission)
+      - name: Actual isolated native Forge Review default account journey (non-admission)
         run: |
-          test "$GE_NATIVE_SCENARIO" = repo-edge-native
+          test "$GE_NATIVE_SCENARIO" = forge-gui-review-default-account
           python3 -B scripts/e2e-native-owned-edge-scope.py source
           bash scripts/e2e-native-linux-frozen.sh
-          node scripts/e2e-native-owned-edge-raw.mjs linux "$GE_E2E_OUTPUT_DIR"
+          node scripts/e2e-native-review-default-account-raw.mjs "$GE_E2E_OUTPUT_DIR"
       - name: Verify unadmitted Hook actual raw observations
         if: matrix.scenario == 'agent-hook-candidate'
         run: node scripts/e2e-native-agent-progress-candidate.mjs
@@ -257,6 +258,7 @@ jobs:
           - scenario: desktop-repo-file-manager
           - scenario: desktop-app-profile-batch
     env:
+      PYTHONDONTWRITEBYTECODE: "1"
       GE_WIN_NATIVE_BUILD_ONCE: "true"
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
     steps:
@@ -290,11 +292,11 @@ jobs:
       - name: Local desktop fixture guards (UT only, no native admission)
         shell: pwsh
         run: |
-          python scripts/e2e-native-frozen-desktop.test.py
+          python -B scripts/e2e-native-frozen-desktop.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Desktop artifact guard tests failed' }
-          python scripts/e2e-native-owned-edge-scope.test.py
+          python -B scripts/e2e-native-owned-edge-scope.test.py
           if ($LASTEXITCODE -ne 0) {throw 'Owned edge scope guard failed'}
-          python scripts/e2e-native-owned-edge-scope.py source
+          python -B scripts/e2e-native-owned-edge-scope.py source
           if ($LASTEXITCODE -ne 0) {throw 'Owned edge scope refused'}
           node --test scripts/e2e-native-owned-edge-journey.test.mjs
           if ($LASTEXITCODE -ne 0) {throw 'Owned edge packet guard failed'}
@@ -335,7 +337,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/e2e-native-frozen-desktop.py fetch windows (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-input-windows')
+          python -B scripts/e2e-native-frozen-desktop.py fetch windows (Join-Path $env:RUNNER_TEMP 'ge-frozen-desktop-input-windows')
           if ($LASTEXITCODE -ne 0) {throw 'Historical artifact authentication failed'}
       - name: Actual immutable native WebDriver application in fresh private profile
         shell: pwsh
@@ -412,7 +414,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager, desktop-app-profile-batch, desktop-repo-edge-native]
+        scenario: [core, desktop-branch-history, desktop-stash-complete, desktop-worktree-cross-repo, desktop-global-worktrees, desktop-diagnostics, desktop-sync-failure, desktop-worktree-follow, desktop-repo-menu, desktop-diagnostics-export, desktop-security-preview, desktop-repo-external, desktop-repo-file-manager, desktop-app-profile-batch, desktop-repo-edge-native, desktop-app-restart]
         # Exact reviewed new scenario only; no prior successful or profile lane.
         exclude:
           - scenario: core
@@ -430,6 +432,7 @@ jobs:
           - scenario: desktop-repo-file-manager
           - scenario: desktop-app-profile-batch
     env:
+      PYTHONDONTWRITEBYTECODE: "1"
       GE_MAC_RUNTIME_REUSE_PILOT: "true"
       GE_NATIVE_MAC_SORT_PASSIVE_ONLY: ${{ matrix.scenario == 'desktop-global-worktrees' && '1' || '' }}
       GE_FROZEN_DESKTOP_SCENARIO: ${{ matrix.scenario }}
@@ -449,17 +452,24 @@ jobs:
       - name: Set current scenario and fresh evidence directory
         shell: bash
         run: |
-          test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-repo-edge-native
-          mkdir "$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence"
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in
+            desktop-repo-edge-native) mkdir "$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" ;;
+            desktop-app-restart) test ! -e "$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" ;;
+            *) exit 1 ;;
+          esac
           echo "GE_E2E_OUTPUT_DIR=$RUNNER_TEMP/ge-native-frozen-macos-${{ matrix.scenario }}-evidence" >> "$GITHUB_ENV"
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = core; then echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=" >> "$GITHUB_ENV"; else echo "GE_NATIVE_DESKTOP_GIT_SCENARIO=$GE_FROZEN_DESKTOP_SCENARIO" >> "$GITHUB_ENV"; fi
       - name: Local desktop fixture guards (UT only, no native admission)
         shell: bash
         run: |
-          python scripts/e2e-native-frozen-desktop.test.py
-          python scripts/e2e-native-owned-edge-scope.test.py
-          python scripts/e2e-native-owned-edge-scope.py source
+          python -B scripts/e2e-native-frozen-desktop.test.py
+          python -B scripts/e2e-native-owned-edge-scope.test.py
+          python -B scripts/e2e-native-owned-edge-scope.py source
           node --test scripts/e2e-native-owned-edge-journey.test.mjs
+          if test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-app-restart; then
+            node --test scripts/e2e-native-macos-app-restart.test.mjs
+            python3 -B scripts/e2e-native-macos-app-restart-raw.test.py
+          fi
           if test "$GE_FROZEN_DESKTOP_SCENARIO" = desktop-diagnostics-export; then export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=required; else export GE_E2E_DESKTOP_DIAGNOSTIC_GUARD=not-applicable; fi
           node --test scripts/e2e-native-desktop-frozen-proof.test.mjs scripts/e2e-native-app-preferences-winmac.test.mjs scripts/e2e-native-diagnostics-privacy.test.mjs scripts/e2e-native-desktop-git-fixtures.test.mjs scripts/e2e-native-desktop-cross-worktree.test.mjs scripts/e2e-native-desktop-global-worktrees.test.mjs scripts/e2e-native-sync-failure.test.mjs scripts/e2e-native-desktop-follow.test.mjs scripts/e2e-native-follow-hook-config.test.mjs scripts/e2e-native-follow-shell-receipt.test.mjs scripts/e2e-native-follow-inventory.test.mjs scripts/e2e-native-desktop-file-manager.test.mjs scripts/e2e-native-macos-context-target.test.mjs scripts/e2e-native-macos-sort-passive.test.mjs scripts/e2e-native-desktop-repo-menu.test.mjs scripts/e2e-native-desktop-security-preview.test.mjs scripts/e2e-native-diagnostics-export.test.mjs scripts/e2e-native-diagnostic-save-windows.test.mjs
       - name: Dispatcher private child fixture guard (UT only)
@@ -471,12 +481,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos"
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in
+            desktop-repo-edge-native) python3 -B scripts/e2e-native-frozen-desktop.py fetch macos "$RUNNER_TEMP/ge-frozen-desktop-input-macos" ;;
+            desktop-app-restart) python3 -B scripts/e2e-native-macos-app-restart-frozen.py fetch "$RUNNER_TEMP/ge-frozen-desktop-input-macos" ;;
+            *) exit 1 ;;
+          esac
       - name: Actual immutable native WebDriver application in fresh private profile
         shell: bash
         run: |
-          bash scripts/e2e-native-macos-frozen.sh
-          node scripts/e2e-native-owned-edge-raw.mjs macos "$GE_E2E_OUTPUT_DIR"
+          case "$GE_FROZEN_DESKTOP_SCENARIO" in
+            desktop-repo-edge-native)
+              bash scripts/e2e-native-macos-frozen.sh
+              node scripts/e2e-native-owned-edge-raw.mjs macos "$GE_E2E_OUTPUT_DIR" ;;
+            desktop-app-restart)
+              bash scripts/e2e-native-macos-app-restart.sh
+              python3 -B scripts/e2e-native-macos-app-restart-raw.py "$RUNNER_TEMP/ge-native-frozen-macos-desktop-app-restart-evidence" ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

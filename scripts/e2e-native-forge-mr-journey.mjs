@@ -16,7 +16,7 @@ export const MR_MARKERS=[
  'LGTM is comment only, explicit approve and withdrawal separate',
  'Close cancellation writes nothing; confirmed close and reopen exact MR'
 ];
-export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=false}={}){
+export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=false,reviewDefault=false}={}){
  assert.equal(realpathSync(root),root);
  assert.ok(lstatSync(root).uid===process.getuid()&&(lstatSync(root).mode&0o077)===0);
  assert.ok(comparison.repo.startsWith(root+path.sep)&&comparison.linked.startsWith(root+path.sep));
@@ -28,6 +28,10 @@ export function seedComparisonRepo(root,comparison,{clipboard=false,teamLabels=f
    assert.equal(realpathSync(repo),repo);
    return {path:repo,name:'FixtureCheckout'+(i?i:''),lastOpenedAt:'2026-12-25T00:00:00Z',owner:'team',host:GL,repoName:'project',provider:'gitlab',reviewOrigin:JSON.stringify([GL,'team/project'])};
  });
+ if(reviewDefault){
+  assert.equal(comparison.localMode,"ambiguous");assert.equal(knownRepos.length,2);
+  knownRepos[1].reviewDefaultFor=knownRepos[1].reviewOrigin;
+ }
  const dir=path.join(root,'data','io.github.flowforever.giteverything.e2e');
  assert.equal(realpathSync(path.dirname(dir)),path.dirname(dir));
  mkdirSync(dir,{mode:0o700});

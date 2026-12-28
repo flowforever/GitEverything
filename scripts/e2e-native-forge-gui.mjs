@@ -24,6 +24,7 @@ import {runNativeMrDetach} from './e2e-native-forge-mr-detach.mjs';
 import {runNativeQueuesJourney} from './e2e-native-forge-queues-journey.mjs';
 import {runNativeIssuesJourney} from './e2e-native-forge-issues-journey.mjs';
 import {runNativeLocalMrJourney} from './e2e-native-forge-local-journey.mjs';
+import {runNativeReviewDefaultAccount} from './e2e-native-review-default-account.mjs';
 import {prepareNativeMrAiReviewFixture,runNativeMrAiReviewJourney} from './e2e-native-mr-ai-review-journey.mjs';
 const ASSET=257;
 // Each script is the exact WebDriver execute/sync wire payload. Pass selector
@@ -110,7 +111,7 @@ function actualKey(...args){
  assert.equal(r.status,0,'native keyboard input failed');
 }
 async function main(){
- const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey));
+ const journey=process.argv[2]??'authored';assert.ok(['authored','watch','mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey));
  assert.equal(process.env.GE_NATIVE_SCENARIO,journey==='authored'?'forge-gui':'forge-gui-'+journey);assert.equal(process.platform,'linux');
  const issueDiagnosticOnly=process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY==='1';
  assert.ok(process.env.GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY===undefined||journey==='issues'&&issueDiagnosticOnly,
@@ -132,8 +133,8 @@ async function main(){
  const beforeGit=localSnapshot();assert.equal(beforeGit.remotes,'');
  const appSha256=createHash('sha256').update(readFileSync(app)).digest('hex');
  const traces=[];let guiPhase=false;
- const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge',localMode:journey==='mr-local-missing'?'missing':journey==='mr-local-ambiguous'?'ambiguous':'unique'}):null;
- if(comparison)seedComparisonRepo(root,comparison,{clipboard:['clipboard','security-clipboard'].includes(journey),teamLabels:journey==='queues'});
+ const comparison=['mr','clipboard','security-clipboard','edge','mr-chat','mr-detach','queues','issues','mr-local','mr-local-missing','mr-local-ambiguous','mr-ai-review','review-default-account'].includes(journey)?createSignedForgeGitFixture(root,{includeEdge:journey==='edge',localMode:journey==='mr-local-missing'?'missing':(journey==='mr-local-ambiguous'||journey==='review-default-account')?'ambiguous':'unique'}):null;
+ if(comparison)seedComparisonRepo(root,comparison,{clipboard:['clipboard','security-clipboard'].includes(journey),teamLabels:journey==='queues',reviewDefault:journey==='review-default-account'});
  const chatFixture=journey==='mr-chat'?prepareNativeMrChatFixture(root,comparison):null;
  const reviewFixture=journey==='mr-ai-review'?prepareNativeMrAiReviewFixture(root,comparison):null;
  const fixture=await prepareNativeForgePreflight({pins,comparison,aiReviewOnly:journey==='mr-ai-review',writeComparison:journey==='mr',issueCreateOnly:journey==='issues'&&!issueDiagnosticOnly,observeRequest:row=>{
@@ -209,6 +210,38 @@ async function main(){
     await click('css selector','[data-work-tab="home"]');
   }
   await until(()=>dom(FORGE_GUI_DOM.present, [[FORGE_GUI_DOM.provider, FORGE_GUI_DOM.filter]]),'both configured native My Work sources');
+  if(journey==="review-default-account"){
+    const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75',value);};
+    const verifyAccountUI=async()=>{
+      // Only after the original proposal has actually retired with MR !12
+      // still selected: verify the new account through the authored queue.
+      await click('css selector','[data-work-tab="home"]');
+      await until(()=>dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.filter,FORGE_GUI_DOM.provider]]),'actual My Work after account transition');
+      await click('css selector','button[aria-label="Refresh"]');
+      if(!await dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.personalScope]])){
+        await click('css selector',FORGE_GUI_DOM.horizontalLayout);
+        await until(()=>dom(FORGE_GUI_DOM.present,[[FORGE_GUI_DOM.verticalLayout,FORGE_GUI_DOM.personalScope]]),'actual vertical authored scope');
+      }
+      let scopeState=await until(async()=>{const state=await dom(FORGE_GUI_DOM.authoredTarget,[FORGE_GUI_DOM.personalScope]);return validAuthoredTarget(state,false)||validAuthoredTarget(state,true)?state:false;},'visible exact authored scope');
+      if(!validAuthoredTarget(scopeState,true))await click('xpath',FORGE_GUI_DOM.authoredXPath);
+      await until(async()=>validAuthoredTarget(await dom(FORGE_GUI_DOM.authoredTarget,[FORGE_GUI_DOM.personalScope]),true),'real My MRs scope selected');
+      await click('css selector',FORGE_GUI_DOM.filter);
+      actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers','--delay','75','Synthetic change 5');
+      await until(()=>dom(FORGE_GUI_DOM.value,[FORGE_GUI_DOM.filter,'Synthetic change 5']),'exact authored filter');
+      const url='https://'+GL+'/team/project/-/merge_requests/5';
+      const observed=await until(async()=>{
+        const r=await dom(CLIPBOARD_DOM.authored,[url]);
+        return exactNextAuthoredAccount(r)?r:false;
+      },'actual exact authored MR row shows new GitLab account');
+      return {url:observed.url,account:'fixture-next'};
+    };
+    const result=await runNativeReviewDefaultAccount({root,comparison,dom,click,typeText,until,screenshot,guard:exactForeground,journal:()=>fixture.journal().slice(start),controls:fixture.reviewDefaultControls,verifyAccountUI,verifyCliTraces:()=>traces.filter(r=>r.processes.length>0)});
+    report.scope="Actual native exact MR Review default clone consumption across synthetic account identities; partial REP007 anchor";
+    report.checks=result.checks;report.reviewDefault=result.result;report.comparisonBefore=result.before;report.comparisonAfter=result.after;report.fixture=result.fixture;
+    report.appRequests=fixture.journal().slice(start);report.cliProcessTraces=traces.filter(r=>r.processes.length>0);
+    report.beforeGit=beforeGit;report.afterGit=localSnapshot();assert.deepEqual(report.beforeGit,report.afterGit);
+    report.localGitUnchanged=true;report.remoteWrites=false;report.outcome='subchecks-passed';return;
+  }
   if(journey.startsWith('mr-local')){
     const compareBefore=comparison.snapshot();
     const typeText=async value=>{actualKey('key','--clearmodifiers','ctrl+a');actualKey('type','--clearmodifiers',value);};

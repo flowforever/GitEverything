@@ -24,15 +24,15 @@ class Guards(unittest.TestCase):
         self.assertIn('GE_NATIVE_FROZEN_POLICY: "1"',w)
         row=next(line for line in w.splitlines() if line.strip().startswith('scenario: ['))
         self.assertEqual(set(row.split('[',1)[1].rstrip(']').split(', ')),set(m.SCENARIOS))
-        # Exact new owned edge lane; no prior success or legacy profile rerun.
+        # Linux edge previously passed #180; only novel Forge default clone/account route is selected.
         linux=w.split('  native-functional:\n',1)[1].split('  desktop-build-windows:\n',1)[0]
         self.assertEqual(next(x.strip() for x in linux.splitlines() if x.strip().startswith('if:')),"if: ${{ needs.scope.result == 'success' }}")
         self.assertIn('    needs: [scope]',linux)
         declared=row.split('[',1)[1].rstrip(']').split(', ')
         excluded=[line.strip().removeprefix('- scenario: ') for line in linux.splitlines() if line.strip().startswith('- scenario: ')]
-        self.assertEqual(len(declared),48);self.assertEqual(len(set(declared)),48)
-        self.assertEqual(len(excluded),47);self.assertEqual(len(set(excluded)),47)
-        self.assertEqual(set(excluded),set(declared)-{'repo-edge-native'})
+        self.assertEqual(len(declared),49);self.assertEqual(len(set(declared)),49)
+        self.assertEqual(len(excluded),48);self.assertEqual(len(set(excluded)),48)
+        self.assertEqual(set(excluded),set(declared)-{'forge-gui-review-default-account'})
         self.assertIn('GE_E2E_EXPECT_DEPS=1 node --test scripts/e2e-native-forge-{fixture,tls,preflight,gui,watch-journey,mr-journey,clipboard-journey,',linux)
         self.assertIn('e2e-native-forge-provision.py',linux)
         self.assertIn('e2e-native-frozen-reuse.py fetch',linux)
@@ -47,7 +47,7 @@ class Guards(unittest.TestCase):
             matrix=job.split('      matrix:\n',1)[1].split('    env:',1)[0]
             d=next(x.strip() for x in matrix.splitlines() if x.strip().startswith('scenario: [')).split('[',1)[1].rstrip(']').split(', ')
             e=[x.strip().removeprefix('- scenario: ') for x in matrix.splitlines() if x.strip().startswith('- scenario: ')]
-            wanted={'desktop-repo-edge-native'}
+            wanted={'desktop-repo-edge-native','desktop-app-restart'} if platform=='macos' else {'desktop-repo-edge-native'}
             self.assertTrue(first_if.startswith('if: ${{ always()'))
             if platform=='macos':
                 self.assertIn('scripts/e2e-native-macos-context-target.test.mjs',job)
@@ -56,7 +56,7 @@ class Guards(unittest.TestCase):
             else:self.assertNotIn('GE_NATIVE_MAC_SORT_PASSIVE_ONLY',job.split('  desktop-build-macos:\n',1)[0])
             if platform=='windows':
                 self.assertIn("node --test --test-name-pattern='^(?!Windows actual compiler and disposable native child receipt).*' scripts/e2e-native-desktop-external-dispatch.test.mjs scripts/e2e-native-windows-fresh-repo.test.mjs",job)
-                self.assertIn('python scripts/e2e-native-frozen-desktop.py fetch windows',job)
+                self.assertIn('python -B scripts/e2e-native-frozen-desktop.py fetch windows',job)
                 self.assertIn("$env:GE_FROZEN_DESKTOP_SCENARIO -cne 'desktop-repo-edge-native'",job)
                 self.assertIn("preflight-source-identity.json",job)
                 self.assertIn("$identity.sourceTree -cne (git rev-parse 'HEAD^{tree}')",job)
@@ -85,11 +85,11 @@ class Guards(unittest.TestCase):
         for forbidden in ('needs:','strategy:','matrix:','GH_TOKEN','frozen-desktop.py','frozen-reuse.py','pnpm','cargo','download-artifact','native-windows-frozen','native-macos-frozen','native-linux-frozen'):
             self.assertNotIn(forbidden,receipt)
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",w)
-        invocation=linux.split('      - name: Actual isolated native X11 owned Repo Diff edge journey (non-admission)\n',1)[1].split('      - name:',1)[0]
+        invocation=linux.split('      - name: Actual isolated native Forge Review default account journey (non-admission)\n',1)[1].split('      - name:',1)[0]
         self.assertNotIn("GE_NATIVE_ISSUE_NEW_DIAGNOSTIC_ONLY",invocation)
         self.assertIn('bash scripts/e2e-native-linux-frozen.sh',invocation)
-        self.assertIn('test "$GE_NATIVE_SCENARIO" = repo-edge-native',invocation)
-        self.assertIn('e2e-native-owned-edge-raw.mjs linux',invocation)
+        self.assertIn('test "$GE_NATIVE_SCENARIO" = forge-gui-review-default-account',invocation)
+        self.assertIn('e2e-native-review-default-account-raw.mjs',invocation)
         self.assertNotIn('GE_NATIVE_CLIPBOARD_BRACKET_ONLY',w)
         self.assertIn("scripts/e2e-native-forge-account-bracket.test.mjs",linux)
         self.assertIn("scripts/e2e-native-mr-edge.test.mjs",linux)

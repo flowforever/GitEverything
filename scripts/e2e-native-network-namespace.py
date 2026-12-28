@@ -29,7 +29,7 @@ SCENARIO = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 CHILD_COMMAND = ["/bin/bash","scripts/e2e-native-linux-display.sh"]
 FORGE_COMMAND = ["/bin/bash","scripts/e2e-native-forge-preflight-run.sh"]
 FORGE_GUI_COMMAND = ["/bin/bash","scripts/e2e-native-forge-gui-display.sh"]
-FORGE_GUI_MODES={"forge-gui":"authored",**{"forge-gui-"+m:m for m in ("watch","mr","clipboard","security-clipboard","edge","mr-chat","mr-detach","queues","issues","mr-local","mr-local-missing","mr-local-ambiguous","mr-ai-review")}}
+FORGE_GUI_MODES={"forge-gui":"authored",**{"forge-gui-"+m:m for m in ("watch","mr","clipboard","security-clipboard","edge","mr-chat","mr-detach","queues","issues","mr-local","mr-local-missing","mr-local-ambiguous","mr-ai-review","review-default-account")}}
 FORGE_HOSTS = b"127.0.0.1 localhost gitlab.e2e.test github.e2e.test\n::1 localhost\n"
 FORGE_PORT_PATH = pathlib.Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 FORGE_CHECKOUT_FILES = (
@@ -224,6 +224,13 @@ def child_env(env,fixture,uid,name,extra_paths):
     }
     if env["GE_NATIVE_SCENARIO"]!="forge":
         output["GE_NATIVE_BIN"]=env["GE_NATIVE_BIN"]
+    # This one lane additionally verifies exact outer dispatch identity. Only
+    # fixed, already validated non-secret literals cross the scrub boundary.
+    if env["GE_NATIVE_SCENARIO"]=="forge-gui-review-default-account":
+        require(env.get("GITHUB_REF")=="refs/heads/test/e2e-native-functional-frozen" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch","invalid Review default account dispatch")
+        output["GITHUB_REF"]="refs/heads/test/e2e-native-functional-frozen"
+        output["GITHUB_EVENT_NAME"]="workflow_dispatch"
+
     # Only this exact test-only diagnostic flag crosses the scrub boundary.
     # The ordinary targeted lane has no flag; explicit diagnostic remains
     # read-only and is accepted only for the exact Issues scenario.

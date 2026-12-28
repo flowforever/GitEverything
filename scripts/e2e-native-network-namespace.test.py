@@ -186,6 +186,19 @@ class FixtureGuards(unittest.TestCase):
         for name in ("e2e-native-linux-frozen.sh","e2e-native-forge-gui-display.sh","e2e-native-forge-gui.mjs"):
             self.assertIn(key,(HERE/name).read_text())
 
+    def test_review_default_account_dispatch_scope_crosses_only_exact_scrub_boundary(self):
+        env={**self.env,"GE_NATIVE_SCENARIO":"forge-gui-review-default-account","GITHUB_REF":"refs/heads/test/e2e-native-functional-frozen","GITHUB_EVENT_NAME":"workflow_dispatch"}
+        cleaned=m.child_env(env,self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        self.assertEqual(cleaned["GITHUB_REF"],env["GITHUB_REF"])
+        self.assertEqual(cleaned["GITHUB_EVENT_NAME"],env["GITHUB_EVENT_NAME"])
+        self.assertEqual(cleaned,m.child_env(cleaned,self.fixture,self.uid,"fixture-user",m.BASE_PATH))
+        for key,value in (("GITHUB_REF","refs/heads/master"),("GITHUB_EVENT_NAME","pull_request"),("GITHUB_REF",None),("GITHUB_EVENT_NAME",None)):
+            invalid={**env,key:value}
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):
+                m.child_env(invalid,self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        ordinary=m.child_env({**env,"GE_NATIVE_SCENARIO":"forge-gui-mr"},self.fixture,self.uid,"fixture-user",m.BASE_PATH)
+        self.assertNotIn("GITHUB_REF",ordinary);self.assertNotIn("GITHUB_EVENT_NAME",ordinary)
+
     def test_no_arbitrary_path_and_no_non_hosted_run(self):
         with self.assertRaises(ValueError):m.path_entries([str(self.fixture)],None,self.fixture)
         result=subprocess.run([sys.executable,"-B",str(HERE/"e2e-native-network-namespace.py"),
