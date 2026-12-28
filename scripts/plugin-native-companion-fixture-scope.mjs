@@ -4,12 +4,12 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {assertUniqueKeys} from "../packages/plugin-sdk/index.mjs";
-export const PARENT="22424ea46dda8e8185d71492f3dd670957a40fc2";
-export const PARENT_TREE="907a246b58ab060e227c1bf22033003e8f725da1";
+export const PARENT="0b52edfcb69fb5dcd39ad529f99c7610b715b983";
+export const PARENT_TREE="c35dd1ed33c77d6b54dabf42b554e82e831e92aa";
 export const MODE="native-companion-fixture-linux";
 export const SOURCE_BLOBS={
-  "scripts/e2e-native-companion-fixture-driver.py": "1f536366e78585013fcf83b020aa1e4e32370937",
-  "scripts/e2e-native-companion-fixture-driver.test.py": "c8050f8b8c21ac9a7eaadebaf272c5d5f11a162f",
+  "scripts/e2e-native-companion-fixture-driver.py": "3d42d79b6eb61fbbdc6b14191507652b04a8ca96",
+  "scripts/e2e-native-companion-fixture-driver.test.py": "659ae459ce1184f8503b0543d01808feef565dbf",
 };
 export const DELETED=[];
 export const UNCHANGED={
@@ -90,7 +90,7 @@ export function validateScope(o,e){
   for(const p of DELETED)requireExact(o.entries[p],"","old sibling config must be deleted");
   for(const p of CI_PATHS)if(!/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")||o.entries[p].split("\t").length!==2||o.entries[p].split("\t")[1]!==p)throw new Error("Native companion fixture scope: CI file mode");
   for(const [p,v] of Object.entries(UNCHANGED))requireExact(o.unchanged[p],v,"unchanged "+p);
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52218140044,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:9,sealedArchiveGuardTests:0,fixtureBinaryBuilds:0,retainedPeerArtifact:18017027079,reusedSealArtifact:18017977951,reusedSealRun:52216610683,compiledContextPreflight:0,compiledEndpointPreflight:0,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52219120197,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:10,sealedArchiveGuardTests:0,fixtureBinaryBuilds:0,retainedPeerArtifact:18017027079,reusedSealArtifact:18017977951,reusedSealRun:52216610683,compiledContextPreflight:0,compiledEndpointPreflight:0,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();

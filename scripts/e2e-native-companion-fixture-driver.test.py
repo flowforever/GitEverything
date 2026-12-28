@@ -202,6 +202,39 @@ class NativeModalDiscoveryTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             m.verify_modal_geometry(node, FakeAtspi, "123", {})
 
+    def test_gtk_warning_actual_observed_frame_extents_exact(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        node = FakeNode(name=m.GTK_ALERT_NAME, role="alert")
+        # Actual #195 raw AX and X11 client rectangles. The property is
+        # a synthetic unit-test input, not a claim it was captured in #195.
+        rect = SimpleNamespace(x=465, y=287, width=669, height=626)
+        node.get_component_iface = lambda: SimpleNamespace(get_extents=lambda coord: rect)
+        client = "  Absolute upper-left X:  466\n  Absolute upper-left Y:  307\n  Width: 667\n  Height: 605"
+        extent = "_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 20, 1"
+        report = {}
+        with patch.object(m, "command", side_effect=[client, extent]) as command:
+            m.verify_modal_geometry(node, FakeAtspi, "2097189", report)
+            self.assertEqual([call.args[0] for call in command.call_args_list],
+                [["xwininfo", "-id", "2097189"], ["xprop", "-id", "2097189", "_NET_FRAME_EXTENTS"]])
+        self.assertEqual(report["geometry"]["matched"], "frame")
+        self.assertEqual(report["geometry"]["frameExtents"], [1, 1, 20, 1])
+        self.assertEqual(report["geometry"]["x11Frame"], [465, 287, 669, 626])
+        for altered in ("_NET_FRAME_EXTENTS: not found.",
+                        "_NET_FRAME_EXTENTS(STRING) = 1, 1, 20, 1",
+                        "_NET_FRAME_EXTENTS(CARDINAL) = -1, 1, 20, 1",
+                        "_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 20",
+                        "_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 20, 1, 0",
+                        "_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 65536, 1",
+                        "_NET_FRAME_EXTENTS(CARDINAL) = 1, 1, 19, 2",
+                        extent + "\n" + extent,
+                        extent + " foreign"):
+            with patch.object(m, "command", side_effect=[client, altered]), self.assertRaises(AssertionError):
+                m.verify_modal_geometry(node, FakeAtspi, "2097189", {})
+        rect.x = 466
+        with patch.object(m, "command", side_effect=[client, extent]), self.assertRaises(AssertionError):
+            m.verify_modal_geometry(node, FakeAtspi, "2097189", {})
+
     def test_owned_x11_modal_exact_title_pid_focus_and_ambiguity(self):
         from unittest.mock import patch
         def commands(matches="123", pid="42", title=m.DIALOG_TITLE, focus="123"):

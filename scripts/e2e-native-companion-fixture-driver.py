@@ -196,7 +196,8 @@ def find_top_level_dialog(pid, Atspi, report):
 def verify_modal_geometry(target, Atspi, xid, report):
     # X11 client bounds, not decoration/frame-relative coordinates.
     # A target with no Component interface is explicitly recorded as such;
-    # never invent bounds. If advertised, exact screen/client bounds must agree.
+    # never invent bounds. If advertised, exact screen/client or actual
+    # EWMH-decorated frame bounds must agree.
     component = target.get_component_iface()
     if component is None:
         report["geometry"] = {"componentSupported": False}
@@ -212,7 +213,30 @@ def verify_modal_geometry(target, Atspi, xid, report):
         assert len(matches) == 1, "ambiguous X11 client geometry"
         bounds.append(int(matches[0]))
     report["geometry"] = {"componentSupported": True, "axScreen": ax, "x11Client": bounds}
-    assert ax == bounds, "native AX screen and owned X11 client geometry differ"
+    if ax == bounds:
+        report["geometry"]["matched"] = "client"
+        return
+    # EWMH 5.17: the window manager publishes left/right/top/bottom
+    # frame widths as CARDINAL[4]/32 on the *client* window. GTK may
+    # expose the full decorated frame rather than the X11 client rect.
+    # https://specifications.freedesktop.org/wm/1.5/ar01s05.html
+    # Derive only from the actual same-XID property; no tolerance or
+    # theme-specific guessed offsets.
+    frame_raw = command(["xprop", "-id", xid, "_NET_FRAME_EXTENTS"])
+    frame = re.fullmatch(r"_NET_FRAME_EXTENTS\(CARDINAL\) = "
+                         r"([0-9]{1,5}), ([0-9]{1,5}), ([0-9]{1,5}), ([0-9]{1,5})", frame_raw)
+    assert frame is not None, "native X11 frame extents missing or malformed"
+    extents = [int(v) for v in frame.groups()]
+    assert all(0 <= v <= 65535 for v in extents), "native X11 frame extents out of bounds"
+    left, right, top, bottom = extents
+    x, y, width, height = bounds
+    assert 0 < width <= 65535 and 0 < height <= 65535, "invalid X11 client dimensions"
+    framed = [x - left, y - top, width + left + right, height + top + bottom]
+    report["geometry"].update({"frameExtents": extents, "x11Frame": framed})
+    assert all(-(2**31) <= v < 2**31 for v in framed[:2]) and \
+        all(0 < v <= 65535 for v in framed[2:]), "native X11 frame dimensions out of bounds"
+    assert ax == framed, "native AX screen differs from exact owned X11 client and frame geometry"
+    report["geometry"]["matched"] = "frame"
 
 
 def consent_identity(text, peer_sha):
