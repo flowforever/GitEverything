@@ -78,22 +78,23 @@ import { copyText } from "@/lib/clipboard";
 import { suppressContextMenu } from "@/lib/context-menu";
 import { recordDiagnostic } from "@/lib/diagnostics";
 import { composedErrorPresentation, presentError } from "@/lib/error-summary";
+import {
+  hasAnswered,
+  type MyWorkLeg,
+  useMyWorkReadContribution,
+} from "@/lib/extensions/mywork-read-adapter";
 import { rateLimitSummary } from "@/lib/forge-backoff";
 import { forgePrHeadRef, validateRepo } from "@/lib/git/api";
 import { normPath } from "@/lib/git/path";
 import {
-  GITHUB_WORK_KEY,
   useGitHubWorkAccounts,
   useGitHubWorkItems,
 } from "@/lib/git/queries/github-work";
 import {
   useCompleteWorkTodo,
-  useGitLabWorkAccounts,
   useGitLabWorkCategoryCounts,
   useGitLabWorkHosts,
-  useGitLabWorkItems,
   useGitLabWorkMrStatuses,
-  useGitLabWorkTodos,
 } from "@/lib/git/queries/gitlab-work";
 import {
   type ForgeProvider,
@@ -140,11 +141,9 @@ import {
   groupMyWorkByRepository,
   MY_WORK_LISTBOX_ID,
   matchLocalRepos,
-  mergeMyWorkPages,
   myWorkOptionId,
 } from "./mywork-utils";
 import { TeamLabelsDialog } from "./TeamLabelsDialog";
-import { useWorkRepoPages } from "./use-work-repo-pages";
 import { WatchMrDialog } from "./WatchMrDialog";
 import type { WorkQueueFlyoutHost } from "./WorkDocumentBar";
 import { WorkItemAuthor, WorkItemLabels } from "./WorkItemMetadata";
@@ -159,7 +158,6 @@ import { changeWatch, sameWatch } from "./watch-mr-actions";
 import {
   NO_CUSTOM_WORK_FILTERS,
   type WorkListPresentation,
-  workListPresentation,
   workQueueItems,
 } from "./work-categories";
 import {
@@ -252,22 +250,8 @@ function asForgeProvider(value: string | undefined): ForgeProvider | null {
     : null;
 }
 
-/** One provider's slice of the inbox: whether it is configured at all, and the
- *  query carrying its rows. */
-type MyWorkLeg = {
-  provider: ForgeProvider;
-  enabled: boolean;
-  query: ReturnType<typeof useGitLabWorkItems>;
-};
-
 /** Which provider a failure came from, or null for the sources probe itself. */
 type LegError = { provider: ForgeProvider | null; error: unknown };
-
-/** A leg has ANSWERED for its current key. Placeholder rows belong to the
- *  previous one — a recents change re-keys the Bitbucket leg — so they stay on
- *  screen without being an answer this screen may count or speak for. */
-const hasAnswered = (leg: MyWorkLeg) =>
-  leg.query.isSuccess && !leg.query.isPlaceholderData;
 
 /** A leg has settled, either way. `isPending` can't stand in for this: a leg
  *  the sources probe left disabled stays pending forever. */
@@ -630,7 +614,6 @@ export function MyWorkScreen({
   const [providerFilter, setProviderFilter] = useState<
     "all" | "github" | "gitlab"
   >("all");
-  const [refreshGeneration, setRefreshGeneration] = useState(0);
   const authorRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLButtonElement>(null);
   useHotkeyAction(
@@ -674,142 +657,55 @@ export function MyWorkScreen({
   const saveWatch = useSaveSettingsPatch();
   const addRecent = useAddRecentRepo();
   const recents = settings.data?.recentRepos ?? NO_RECENTS;
-  // One leg per forge, each gated on the sources probe: a provider with no
-  // sign-in behind it is never asked, so it can neither fail nor delay the rows
-  // the others already have. Bitbucket has no account-wide search, so its leg
-  // takes EVERY recent path: `bitbucket_my_work` gates each on its own origin,
-  // which costs a `git remote get-url` per recent on essentially every fetch
-  // (that cache's TTL is far shorter than the gap between opens). Filtering on
-  // the stored `provider` here would instead hide Bitbucket work forever for
-  // anyone who never opens the repo list that backfills it.
-  const hosts = useGitLabWorkHosts(active);
-  const sources = {
-    ...hosts,
-    data: hosts.data ? { gitlab: hosts.data.length > 0 } : undefined,
-  };
-  const gitlabOn = sources.data?.gitlab === true;
-  // An opted-out provider never probes accounts or contributes cached results.
-  const includeGitHub = settings.data?.myWorkIncludeGitHub === true;
-  const githubAccounts = useGitHubWorkAccounts(active && includeGitHub);
-  const githubOn = includeGitHub && (githubAccounts.data?.length ?? 0) > 0;
+  const {
+    sources,
+    gitlabOn,
+    githubOn,
+    includeGitHub,
+    githubAccounts,
+    teamLabels,
+    customFilters,
+    selectedFilter,
+    section,
+    watchedUrls,
+    showGitHub,
+    effectiveProvider,
+    listPresentation,
+    counts,
+    todos,
+    enabledLegs,
+    answeredLegs,
+    page,
+    pages,
+    items,
+    loadRepository,
+    refresh,
+  } = useMyWorkReadContribution({
+    active,
+    settings: settings.data,
+    category,
+    personalScope,
+    mrStatus,
+    providerFilter,
+    filter,
+    author,
+    label,
+  });
+  const queueItems = workQueueItems(customFilters);
   useEffect(() => {
     if (!includeGitHub && providerFilter !== "all") setProviderFilter("all");
   }, [includeGitHub, providerFilter]);
-  const accounts = useGitLabWorkAccounts(active && gitlabOn);
-  const teamLabels = settings.data?.myWorkTeamLabels ?? NO_LABELS;
-  const customFilters =
-    settings.data?.myWorkCustomFilters ?? NO_CUSTOM_WORK_FILTERS;
-  const queueItems = workQueueItems(customFilters);
-  const selectedFilter = customFilters.find((filter) => filter.id === category);
-  const section =
-    selectedFilter || category.startsWith("custom:")
-      ? "team"
-      : (category as WorkCategory);
-  const queueLabels = selectedFilter?.labels ?? teamLabels;
   useEffect(() => {
     if (settings.data && category.startsWith("custom:") && !selectedFilter)
       setCategory("team");
   }, [settings.data, category, selectedFilter, setCategory]);
-  const watchedUrls = settings.data?.myWorkWatchedMergeRequests ?? NO_LABELS;
-  const categoryCounts = useGitLabWorkCategoryCounts(
-    teamLabels,
-    mrStatus,
-    watchedUrls,
-    customFilters,
-  );
-  const showGitHub = includeGitHub && section === "mine";
-  const effectiveProvider = showGitHub && githubOn ? providerFilter : "all";
-  const listPresentation = workListPresentation(category, {
-    github: showGitHub && githubOn && effectiveProvider !== "gitlab",
-    gitlab: gitlabOn && effectiveProvider !== "github",
-  });
-  const github = useGitHubWorkItems(
-    githubAccounts.data ?? [],
-    personalScope,
-    mrStatus,
-    active && githubOn && section === "mine" && effectiveProvider !== "gitlab",
-  );
-  const githubMine = useGitHubWorkItems(
-    githubAccounts.data ?? [],
-    "mine",
-    mrStatus,
-    active && githubOn,
-  );
-  const ghCount = githubOn ? (githubMine.data?.items.length ?? null) : null;
-  const glCount = gitlabOn ? categoryCounts.mine : null;
-  const counts: Record<WorkQueueId, number | string | null> = {
-    ...categoryCounts,
-    mine: githubOn
-      ? glCount === null && ghCount === null
-        ? null
-        : `${Number.parseInt(String(glCount ?? 0), 10) + (ghCount ?? 0)}${(gitlabOn && glCount === null) || ghCount === null || githubMine.data?.truncated || String(glCount).endsWith("+") ? "+" : ""}`
-      : glCount,
-  };
-  const gitlab = useGitLabWorkItems(
-    section === "todos" ? "mine" : section === "mine" ? personalScope : section,
-    queueLabels,
-    active &&
-      gitlabOn &&
-      category !== "todos" &&
-      effectiveProvider !== "github",
-    mrStatus,
-    watchedUrls,
-  );
-  const todos = useGitLabWorkTodos(active && gitlabOn && category === "todos");
   const completeTodo = useCompleteWorkTodo();
-  const legs: MyWorkLeg[] = [
-    {
-      provider: "gitlab",
-      enabled:
-        gitlabOn &&
-        effectiveProvider !== "github" &&
-        category !== "todos" &&
-        (section !== "team" || queueLabels.length > 0),
-      query: gitlab,
-    },
-    {
-      provider: "github",
-      enabled: githubOn && section === "mine" && effectiveProvider !== "gitlab",
-      query: github,
-    },
-  ];
-  const enabledLegs = legs.filter((l) => l.enabled);
-  // The legs that actually ANSWERED. Only these may describe what an empty inbox
-  // covers: a forge that failed has no reach to claim, and saying otherwise makes
-  // a page that is hiding items look complete.
-  const answeredLegs = enabledLegs.filter(hasAnswered);
-  // Only configured legs contribute rows: a provider the probe has since turned
-  // off keeps its cached page, and serving rows nothing can refresh would also
-  // leave the combobox pointing at a listbox no branch mounts.
-  const page = mergeMyWorkPages(enabledLegs.map((l) => l.query.data));
   const queryClient = useQueryClient();
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Which open generation lit the pending row, so an older open finishing late
   // can't darken an affordance a newer one owns.
   const pendingGenRef = useRef(0);
 
-  const sectionScope =
-    section === "todos" ? "mine" : section === "mine" ? personalScope : section;
-  const pages = useWorkRepoPages(
-    JSON.stringify([
-      sectionScope,
-      queueLabels,
-      watchedUrls,
-      mrStatus,
-      effectiveProvider,
-      includeGitHub,
-      accounts.data,
-      githubAccounts.data,
-      filter,
-      author,
-      label,
-      refreshGeneration,
-    ]),
-  );
-  const items = mergeMyWorkPages([
-    page,
-    { items: pages.items, truncated: false },
-  ]).items;
   const groups = groupMyWorkByRepository(
     filterMyWork(items, "all", filter, { author, label }),
   ).map((group) => ({
@@ -826,34 +722,6 @@ export function MyWorkScreen({
     pending: pages.groups[group.key]?.pending ?? false,
     failed: pages.groups[group.key]?.failed ?? false,
   }));
-  function loadRepository(group: MyWorkRepository) {
-    if (section === "watched") return;
-    const repo = group.repo;
-    const account = (
-      repo.provider === "github" ? githubAccounts.data : accounts.data
-    )?.find((a) => a.host.toLowerCase() === repo.host.toLowerCase());
-    void pages.load(group.key, {
-      provider: repo.provider,
-      host: repo.host,
-      repoFullName: repo.repoFullName,
-      login: account?.login ?? null,
-      section: sectionScope,
-      status: mrStatus,
-      labels: section === "team" ? [...queueLabels] : [],
-      watchedUrls: sectionScope === "mine" ? [...watchedUrls] : [],
-      query: filter,
-      author,
-      label,
-      knownUrls: items
-        .filter(
-          (item) =>
-            item.provider === repo.provider &&
-            item.host.toLowerCase() === repo.host.toLowerCase() &&
-            item.repoFullName === repo.repoFullName,
-        )
-        .map((item) => item.url),
-    });
-  }
   const visible = groups.flatMap((group) =>
     group.collapsed ? [] : group.items,
   );
@@ -957,17 +825,6 @@ export function MyWorkScreen({
     (includeGitHub && githubAccounts.isFetching) ||
     enabledLegs.some((l) => l.query.isFetching) ||
     (category === "todos" && todos.isFetching);
-  // Refetches the sources probe too: a sign-in that landed while the inbox was
-  // open only shows up as a newly configured leg.
-  function refresh() {
-    setRefreshGeneration((current) => current + 1);
-    void sources.refetch();
-    if (includeGitHub)
-      void queryClient.invalidateQueries({ queryKey: GITHUB_WORK_KEY });
-    if (gitlabOn) void accounts.refetch();
-    void queryClient.invalidateQueries({ queryKey: ["gitlab-work"] });
-  }
-
   useHotkeyAction("work-refresh", refresh, active && !refreshing);
   useHotkeyAction("refresh-current-page", refresh, active && !refreshing);
   const refreshShortcut = Object.hasOwn(
@@ -1708,7 +1565,7 @@ export function MyWorkScreen({
           <WorkTodosList
             query={todos}
             connected={gitlabOn}
-            sourcesPending={hosts.isPending}
+            sourcesPending={sources.isPending}
             filter={filter}
             completing={completeTodo.isPending}
             completionNotice={
