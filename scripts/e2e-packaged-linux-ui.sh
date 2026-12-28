@@ -17,16 +17,19 @@ export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 GCM_INTERACTIVE=never
 export GD_SETTINGS_DIR="$XDG_DATA_HOME/io.github.flowforever.gitdesktop" GE_UI_PROFILE="$XDG_DATA_HOME/io.github.flowforever.gitdesktop"
 export GE_UI_REPO="$root/${GE_UI_REPO_NAME:-FixtureRepo}"
 case "${GE_UI_REPO_NAME:-FixtureRepo}" in *[!a-zA-Z0-9_-]*) exit 1;; esac
-mkdir -m 700 -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$GE_UI_PROFILE" "$GE_UI_REPO"
+mkdir -m 700 -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" "$GE_UI_PROFILE"
 mkdir -m 700 "$root/tmp"
 export TMPDIR="$root/tmp"
 touch "$GIT_CONFIG_GLOBAL"
+if test "$GE_UI_CASE" != core-open-restart; then
+mkdir -m 700 "$GE_UI_REPO"
 git -C "$GE_UI_REPO" init -b main
 git -C "$GE_UI_REPO" config user.name 'GitEverything Test'
 git -C "$GE_UI_REPO" config user.email test@example.invalid
 git -C "$GE_UI_REPO" config commit.gpgsign false
 git -C "$GE_UI_REPO" config core.autocrlf false
 git -C "$GE_UI_REPO" commit --allow-empty -m 'fixture baseline'
+fi
 
 # Except the explicit fresh-profile case, register only the synthetic
 # checkout in fixture settings. This does not prove native folder picking.
@@ -34,10 +37,10 @@ python3 - <<'PY'
 import json,os,pathlib
 root=pathlib.Path(os.environ["GE_UI_ROOT"])
 repo=pathlib.Path(os.environ["GE_UI_REPO"])
-assert repo.parent==root and repo.is_dir()
+assert repo.parent==root and (repo.is_dir() if os.environ["GE_UI_CASE"]!="core-open-restart" else not repo.exists())
 profile=pathlib.Path(os.environ["GE_UI_PROFILE"])
 settings={"analyticsEnabled":False,"recordReplay":False,"seenAnalyticsNotice":True,"autoCheckUpdates":False,"autoFetch":False,"closeToTray":False,"theme":"light","uiLanguage":"en","recentRepos":[{"path":str(repo),"name":repo.name,"lastOpenedAt":"2026-12-25T00:00:00Z"}]}
-if os.environ["GE_UI_CASE"] in ("fresh-app","portable-delivery"):settings["recentRepos"]=[]
+if os.environ["GE_UI_CASE"] in ("fresh-app","portable-delivery","core-open-restart"):settings["recentRepos"]=[]
 p=profile/"settings.json"
 assert not p.exists()
 p.write_text(json.dumps({"settings":settings}),encoding="utf-8")
@@ -66,6 +69,15 @@ chmod u+x "$root/release/app.AppImage"
 (cd "$root/release" && ./app.AppImage --appimage-extract > /evidence/extract-ui.log 2>&1)
 test -x "$root/release/squashfs-root/AppRun"
 # No host profile, real account, app rebuild, or external network.
+if test "$GE_UI_CASE" = core-open-restart; then
+  test "${GE_UI_AX_SCENARIO:-}" = core-open-restart
+  dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+    set -euo pipefail
+    openbox --sm-disable >/evidence/window-manager.log 2>&1 & wm=$!
+    trap "kill \"$wm\" 2>/dev/null || true" EXIT
+    python3 /case.py
+  '
+else
 dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
 set -euo pipefail
 openbox --sm-disable >/evidence/window-manager.log 2>&1 & wm=$!
@@ -164,6 +176,7 @@ if test "$GE_UI_CASE" = portable-delivery; then
 fi
 test -s /evidence/external-checks.jsonl
 '
+fi
 python3 - <<'PY'
 import json,os,pathlib
 rows=[json.loads(l) for l in pathlib.Path("/evidence/external-checks.jsonl").read_text().splitlines()]
