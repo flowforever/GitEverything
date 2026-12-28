@@ -1725,7 +1725,7 @@ jobs:
           host_sha=$(node -p "require('$proof/build-identities.json').hostSha256")
           peer_sha=$(node -p "require('$proof/build-identities.json').peerSha256")
           PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 scripts/e2e-native-companion-fixture-driver.test.py 2>&1 | tee "$proof/driver-guard.log"
-          grep -E '^Ran 10 tests in [0-9.]+s$' "$proof/driver-guard.log"
+          grep -E '^Ran 11 tests in [0-9.]+s$' "$proof/driver-guard.log"
           grep -Fx 'OK' "$proof/driver-guard.log"
           set +e
           /bin/bash scripts/e2e-native-companion-fixture-run-linux.sh "$host" "$peer" "$host_sha" "$peer_sha" "$runtime" 2>&1 | tee "$proof/fixture-run.log"

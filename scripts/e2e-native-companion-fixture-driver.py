@@ -251,6 +251,21 @@ def consent_identity(text, peer_sha):
     }
 
 
+def visible_interface_text(node, Atspi):
+    iface = node.get_text_iface()
+    if iface is None:
+        return None
+    # Atspi.Accessible is a GI object implementing multiple interfaces.
+    # Its get_text() is not the Text range call: dispatch explicitly to
+    # Text, not the ambiguous method on the returned Accessible proxy.
+    # https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Text.get_text.html
+    length = Atspi.Text.get_character_count(iface)
+    assert type(length) is int and 0 <= length <= 8192, "invalid native text length"
+    text = Atspi.Text.get_text(iface, 0, length)
+    assert type(text) is str and len(text) == length, "incomplete native text range"
+    return text
+
+
 def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
     report = {"stage": "owned-x11", "button": button_name}
     try:
@@ -277,11 +292,9 @@ def dialog(pid, button_name, peer_sha, Atspi, diagnostics):
             visible.append(name)
             if len(report["visibleTargetNodes"]) < 80:
                 report["visibleTargetNodes"].append({"role": str(role)[:100], "name": name[:160]})
-            text = n.get_text_iface()
+            text = visible_interface_text(n, Atspi)
             if text is not None:
-                length = text.get_character_count()
-                assert 0 <= length <= 8192
-                visible.append(text.get_text(0, length))
+                visible.append(text)
             if role == Atspi.Role.PUSH_BUTTON and name == button_name:
                 buttons.append(n)
         text = "\n".join(visible)

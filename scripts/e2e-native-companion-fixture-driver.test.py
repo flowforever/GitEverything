@@ -235,6 +235,40 @@ class NativeModalDiscoveryTests(unittest.TestCase):
         with patch.object(m, "command", side_effect=[client, extent]), self.assertRaises(AssertionError):
             m.verify_modal_geometry(node, FakeAtspi, "2097189", {})
 
+    def test_gi_text_explicit_interface_dispatch_and_bounds(self):
+        from types import SimpleNamespace
+        class AccessibleProxy:
+            # Reproduce the actual GI shadowing shape: instance get_text
+            # takes no range parameters even though the Text interface exists.
+            def __init__(self, body, length=None):
+                self.body = body
+                self.length = len(body) if length is None else length
+            def get_text(self):
+                raise AssertionError("wrong Accessible.get_text method")
+            def get_character_count(self):
+                raise AssertionError("wrong Accessible instance method")
+            def get_text_iface(self):
+                return self
+        class Text:
+            @staticmethod
+            def get_character_count(proxy):
+                return proxy.length
+            @staticmethod
+            def get_text(proxy, start, end):
+                if start != 0 or end != proxy.length:
+                    raise AssertionError("wrong exact range")
+                return proxy.body
+        atspi = SimpleNamespace(Text=Text)
+        body = "Connect local companion • 合成"
+        self.assertEqual(m.visible_interface_text(AccessibleProxy(body), atspi), body)
+        self.assertEqual(m.visible_interface_text(AccessibleProxy(""), atspi), "")
+        self.assertIsNone(m.visible_interface_text(SimpleNamespace(get_text_iface=lambda: None), atspi))
+        for length in (-1, 8193, True, len(body)-1, len(body)+1):
+            with self.assertRaises(AssertionError):
+                m.visible_interface_text(AccessibleProxy(body, length), atspi)
+        with self.assertRaises(AssertionError):
+            m.visible_interface_text(AccessibleProxy(b"not a Unicode string"), atspi)
+
     def test_owned_x11_modal_exact_title_pid_focus_and_ambiguity(self):
         from unittest.mock import patch
         def commands(matches="123", pid="42", title=m.DIALOG_TITLE, focus="123"):
