@@ -37,22 +37,94 @@ class Guard(unittest.TestCase):
             if i:row.update({"reopenedFromPersistedGrid":True,"noArgumentLaunch":True,"gridId":ids["grid"]})
             write(root/("restart-"+phase+".json"),row)
         write(root/"restart-duplicate.json",{"primaryPid":100,"duplicatePid":102,"exitCode":0,"observations":1,"sameProfile":True,"onlyPrimaryWindow":True,"primaryIdentityUnchanged":True,"duplicateAbsent":True,"selectedAfterDuplicate":ids["tab"]})
+        if windows:self.roster_fixture(root)
         write(root/"restart-cleanup.json",{"fixtureRemoved":True,"profileRemoved":True,"bundleOrInstallRemoved":True,"signedAssetUnchanged":True,"gitUnchanged":True,"noFixtureAppRunning":True,"forcedCleanup":False})
+    def roster_fixture(self,root):
+        desktop={"left":0,"top":0,"right":1024,"bottom":768}
+        screen={"left":21,"top":16,"right":998,"bottom":712}
+        blank={"left":0,"top":0,"right":0,"bottom":0}
+        outside={"left":1200,"top":100,"right":1550,"bottom":400}
+        def win(pid,hwnd,classification,**kw):
+            r={"hwnd":hwnd,"pid":pid,"stableOwner":True,"visibleStyle":True,"minimized":False,"fullKnown":True,"frameKnown":True,"clientKnown":True,"cloakKnown":True,"cloak":0,"ownerHwnd":0,"windowClass":"synthetic_fixture_class","full":screen.copy(),"frame":screen.copy(),"client":screen.copy(),"classification":classification}
+            r.update(kw);return r
+        def group(stage,pid,hwnd):
+            if hwnd:
+                rows=[win(pid,hwnd,"onscreen"),win(pid,hwnd+1000,"dwm-cloaked",cloak=1),win(pid,hwnd+2000,"empty-window",full=blank.copy(),client=blank.copy(),frameKnown=False),win(pid,hwnd+3000,"off-desktop",full=outside.copy(),frame=outside.copy()),win(pid,hwnd+4000,"minimized",minimized=True)]
+            else:rows=[win(pid,7777,"hidden-style",visibleStyle=False)]
+            return {"stage":stage,"pid":pid,"expectedHwnd":hwnd,"desktop":desktop.copy(),"windows":rows,"possibleOnscreen":[hwnd] if hwnd else []}
+        rows=[group("pre-duplicate",100,900),group("duplicate-poll-primary",100,900),group("duplicate-poll-child",102,0),group("post-duplicate",100,900),group("first-normal-close",100,900),group("restored-normal-close",101,901)]
+        self.write_rosters(root,rows);return rows
+    def write_rosters(self,root,rows):
+        (root/"restart-window-rosters.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows),encoding="utf8")
+    def test_native_window_classification_conclusive_only(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=P(t);rows=self.roster_fixture(root);desktop=rows[0]["desktop"];row=rows[0]["windows"][0]
+            for actual in rows[0]["windows"]+rows[2]["windows"]:
+                self.assertEqual(p.win_classify(actual,desktop),actual["classification"])
+            for label,edits,expected in (
+              ("unknown cloak",{"cloakKnown":False},"unknown"),
+              ("invalid cloak",{"cloak":8},"unknown"),
+              ("unstable hidden",{"visibleStyle":False,"stableOwner":False},"unknown"),
+              ("unstable cloak",{"cloak":1,"stableOwner":False},"unknown"),
+              ("not a title/class exception",{"windowClass":"TauriAuxiliary","ownerHwnd":1},"onscreen"),
+              ("tiny real onscreen",{"full":{"left":10,"top":10,"right":11,"bottom":11},"frame":{"left":10,"top":10,"right":11,"bottom":11}},"onscreen"),
+              ("conflicting frame",{"frame":{"left":1200,"top":10,"right":1201,"bottom":11}},"unknown"),
+              ("missing frame",{"frameKnown":False},"unknown"),
+              ("outside full but unknown frame",{"full":{"left":1200,"top":10,"right":1201,"bottom":11},"frameKnown":False},"unknown"),
+              ("inverted empty rect",{"full":{"left":1,"top":1,"right":0,"bottom":0},"client":{"left":0,"top":0,"right":0,"bottom":0},"frameKnown":False},"unknown"),
+              ("empty contradiction",{"full":{"left":0,"top":0,"right":0,"bottom":0},"client":{"left":0,"top":0,"right":0,"bottom":0}},"unknown"),
+              ("negative desktop monitor",{"full":{"left":-999,"top":10,"right":-500,"bottom":500},"frame":{"left":-999,"top":10,"right":-500,"bottom":500}},"off-desktop"),
+            ):
+                with self.subTest(label=label):self.assertEqual(p.win_classify({**row,**edits},desktop),expected)
+    def test_native_window_roster_fail_closed(self):
+        for failure in ("missing","foreign","wrong-stage","wrong-pid","new-visible","unknown","false-classification","duplicate-hwnd","child-visible","hidden-primary","missing-poll","invalid-desktop","wrong-hwnd"):
+            with self.subTest(failure=failure),tempfile.TemporaryDirectory() as t:
+                root=P(t);self.fixture(root,"windows");rows=self.roster_fixture(root)
+                if failure=="missing":(root/"restart-window-rosters.jsonl").unlink()
+                else:
+                    if failure=="foreign":rows[0]["windows"][1]["pid"]=1234
+                    elif failure=="wrong-stage":rows[0]["stage"]="post-duplicate"
+                    elif failure=="wrong-pid":rows[0]["pid"]=202
+                    elif failure=="new-visible":rows[0]["windows"][1].update({"cloak":0,"classification":"onscreen"});rows[0]["possibleOnscreen"].append(rows[0]["windows"][1]["hwnd"])
+                    elif failure=="unknown":rows[0]["windows"][1].update({"cloak":0,"frameKnown":False,"classification":"unknown"});rows[0]["possibleOnscreen"].append(rows[0]["windows"][1]["hwnd"])
+                    elif failure=="false-classification":rows[0]["windows"][1]["cloak"]=0
+                    elif failure=="duplicate-hwnd":rows[0]["windows"].append(rows[0]["windows"][0].copy())
+                    elif failure=="child-visible":rows[2]["windows"][0].update({"visibleStyle":True,"classification":"onscreen"});rows[2]["possibleOnscreen"]=[7777]
+                    elif failure=="hidden-primary":rows[0]["windows"][0].update({"visibleStyle":False,"classification":"hidden-style"});rows[0]["possibleOnscreen"]=[]
+                    elif failure=="missing-poll":rows.pop(1)
+                    elif failure=="invalid-desktop":rows[0]["desktop"]["right"]=-1
+                    else:rows[4]["expectedHwnd"]=901
+                    self.write_rosters(root,rows)
+                with self.assertRaises((ValueError,OSError)):p.verify(root)
     def test_ids_exact_windows_mac(self):
         self.assertEqual(p.ids("C:\\Fixture Repo","windows"),{"grid":"repo-grid-C%3A%5CFixture%20Repo","tab":"work-tab-%5B%22repository%22%2C%22c%3A%2Ffixture%20repo%22%5D"})
         self.assertEqual(p.ids("/tmp/Fixé!","macos")["tab"],"work-tab-%5B%22repository%22%2C%22%2Ftmp%2FFix%C3%A9!%22%5D")
         for platform,path in (("windows","C:relative"),("macos","relative"),("linux","/tmp/repo")):
             with self.subTest(platform=platform,path=path),self.assertRaises(ValueError):p.ids(path,platform)
-    def test_actual_two_platform_branch_recipe(self):
+    def test_native_source_read_only_geometry_and_receipt(self):
+        text=(P(__file__).resolve().parents[1]/"scripts/e2e-packaged-windows-ui.ps1").read_text()
+        self.assertIn("private const int DWMWA_CLOAKED=14;",text)
+        self.assertEqual(text.count("DwmGetWindowInteger(h,DWMWA_CLOAKED,"),2)
+        self.assertIn("SameRect(r.Full,full2)",text)
+        self.assertIn("SameRect(r.Frame,frame2)",text)
+        self.assertNotIn("DwmSetWindowAttribute",text)
+        self.assertNotIn("VisibleOwned",text)
+        self.assertNotIn("GetWindowText",text)
+        self.assertIn("return 'unknown'",text)
+        self.assertIn("restart-window-rosters.jsonl",text)
+        self.assertLess(text.index("Restart-OnlyPrimary $r 'pre-duplicate'"),text.index("$second=Start-Process -FilePath $binary"))
+        self.assertIn("Restart-WindowRoster 'duplicate-poll-child' $second.Id",text)
+        self.assertIn("Restart-OnlyPrimary $r 'post-duplicate'",text)
+    def test_actual_windows_correction_and_distinct_mac_diagnostic_recipe(self):
         text=(P(__file__).resolve().parents[1]/".github/workflows/e2e-regression.yml").read_text()
         self.assertEqual(text.count("- {platform:"),2)
-        self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0'}",text)
-        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1'}",text)
+        self.assertIn("{platform: windows, runner: windows-2025, cryptography: '50.0.0', scenario: core-open-restart}",text)
+        self.assertIn("{platform: macos, runner: macos-26-intel, cryptography: '48.0.1', scenario: core-open-restart-diagnostic}",text)
         self.assertIn("max-parallel: 2",text)
         self.assertEqual(text.count("scripts/e2e-packaged-pilot-artifacts.py download-prior"),1)
-        self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart"),2)
-        self.assertIn("scripts/e2e-packaged-windows-ui.ps1",text)
-        self.assertIn("scripts/e2e-packaged-macos-open-restart.py",text)
+        self.assertEqual(text.count("GE_SIGNED_NATIVE_UI: core-open-restart\n"),1)
+        self.assertIn("if: matrix.platform == 'windows' && runner.os == 'Windows'\n        shell: pwsh\n        env:\n          GE_SIGNED_NATIVE_UI: core-open-restart\n        run: scripts/e2e-packaged-windows-ui.ps1",text)
+        self.assertNotIn("scripts/e2e-packaged-macos-open-restart.py",text)
         for denied in ("\n  pull_request:","\n  schedule:","baseline-readiness:","scripts/e2e-packaged-download.mjs","pnpm","cargo build","tauri build","docker build","producer-linux:", "producer-windows:", "producer-macos:"):
             self.assertNotIn(denied,text)
         self.assertIn("contents: read",text)
@@ -63,6 +135,7 @@ class Guard(unittest.TestCase):
             with self.subTest(platform=platform),tempfile.TemporaryDirectory() as t:
                 root=P(t);self.fixture(root,platform);row=p.verify(root)
                 self.assertEqual(row["platform"],platform);self.assertFalse(row["caseAdmitted"]);self.assertFalse(row["automaticTabRestoreClaim"])
+                if platform=="windows":self.assertEqual(row["windowsNativeRoster"]["rows"],6)
     def mutate(self,root,file,field,value):
         path=root/file;d=json.loads(path.read_text())
         target=d

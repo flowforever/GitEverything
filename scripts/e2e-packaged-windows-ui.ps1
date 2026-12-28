@@ -53,10 +53,49 @@ public static class OwnedSignedWindow {
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   private delegate bool EnumProc(IntPtr h,IntPtr value);
   [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb,IntPtr val);
-  public static long[] VisibleOwned(uint pid) {
-    var result=new System.Collections.Generic.List<long>();
-    bool ok=EnumWindows((h,v)=>{if(Owner(h)==pid && IsWindowVisible(h))result.Add(h.ToInt64());return true;},IntPtr.Zero);
-    if(!ok)throw new InvalidOperationException("native window roster unavailable");
+  [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h,out Rect r);
+  [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr h,uint relation);
+  [DllImport("dwmapi.dll",EntryPoint="DwmGetWindowAttribute")] private static extern int DwmGetWindowInteger(IntPtr h,int attr,out int value,int size);
+  // Read-only documented DWM enum: DWMWA_CLOAKED=14, distinct from set-only
+  // DWMWA_CLOAK=13. https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
+  private const int DWMWA_CLOAKED=14;
+  [DllImport("user32.dll",EntryPoint="GetClassNameW",CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int max);
+  public sealed class NativeWindowRecord {
+    public long Hwnd, OwnerHwnd;
+    public uint Pid;
+    public bool StableOwner, VisibleStyle, Minimized, FullKnown, FrameKnown, ClientKnown, CloakKnown;
+    public Rect Full, Frame, Client;
+    public int Cloak;
+    public string WindowClass;
+  }
+  // IsWindowVisible reports WS_VISIBLE, not actual visible screen pixels.
+  // Capture *all* top-level HWNDs of only the already verified owned PID.
+  // No foreign window titles/content, input, or mutation.
+  private static bool SameRect(Rect a,Rect b){return a.Left==b.Left && a.Top==b.Top && a.Right==b.Right && a.Bottom==b.Bottom;}
+  public static NativeWindowRecord[] OwnedRoster(uint pid) {
+    var result=new System.Collections.Generic.List<NativeWindowRecord>();
+    bool ok=EnumWindows((h,v)=>{
+      if(Owner(h)!=pid)return true;
+      var r=new NativeWindowRecord();
+      r.Hwnd=h.ToInt64();r.Pid=pid;r.VisibleStyle=IsWindowVisible(h);r.Minimized=IsIconic(h);
+      r.OwnerHwnd=GetWindow(h,4).ToInt64(); // GW_OWNER, diagnostic only
+      r.FullKnown=GetWindowRect(h,out r.Full);
+      r.FrameKnown=VisibleFrame(h,out r.Frame);
+      r.ClientKnown=GetClientRect(h,out r.Client);
+      r.CloakKnown=DwmGetWindowInteger(h,DWMWA_CLOAKED,out r.Cloak,4)==0; // DWMWA_CLOAKED
+      var name=new System.Text.StringBuilder(256);
+      r.WindowClass=GetClassName(h,name,name.Capacity)>0 ? name.ToString() : "";
+      Rect full2,frame2,client2;int cloak2;
+      bool sameFull=GetWindowRect(h,out full2)==r.FullKnown && (!r.FullKnown || SameRect(r.Full,full2));
+      bool sameFrame=VisibleFrame(h,out frame2)==r.FrameKnown && (!r.FrameKnown || SameRect(r.Frame,frame2));
+      bool sameClient=GetClientRect(h,out client2)==r.ClientKnown && (!r.ClientKnown || SameRect(r.Client,client2));
+      bool sameCloak=(DwmGetWindowInteger(h,DWMWA_CLOAKED,out cloak2,4)==0)==r.CloakKnown && (!r.CloakKnown || cloak2==r.Cloak);
+      r.StableOwner=IsWindow(h) && Owner(h)==pid && r.VisibleStyle==IsWindowVisible(h) && r.Minimized==IsIconic(h) && sameFull && sameFrame && sameClient && sameCloak;
+      result.Add(r);
+      return result.Count<=128;
+    },IntPtr.Zero);
+    if(!ok || result.Count>128)throw new InvalidOperationException("owned native window roster unavailable or excessive");
     return result.ToArray();
   }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
@@ -389,29 +428,77 @@ function Restart-Launch([string]$phase){
   if ($assetHash -cne $proof.asset.digest.Substring(7)) {throw 'Signed release installer changed'}
   return @{platform='windows';pid=$app.Id;window=$app.MainWindowHandle.ToInt64();start=$app.StartTime.ToUniversalTime().ToString('o');exe=$app.Path;exeSha256=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant();version='0.15.111';profile=$profile;webviewDescendantIds=$owners;sourceAssetSha256=$assetHash;packageUnchanged=$true}
 }
-function Restart-OnlyPrimary($r){
+# The signed #242 run proved the selected main checkout but failed BEFORE
+# duplicate launch because IsWindowVisible also covers non-composited/empty
+# helper windows. Do not assume their actual geometry: each sample first emits
+# the complete owned native roster, and excludes only conclusively absent
+# screen pixels. Unknown, unstable or extra onscreen windows still fail.
+function Restart-RectPositive($rect) {
+  return $rect.right -gt $rect.left -and $rect.bottom -gt $rect.top
+}
+function Restart-Intersects($rect,$desktop) {
+  return (Restart-RectPositive $rect) -and $rect.left -lt $desktop.right -and $rect.right -gt $desktop.left -and $rect.top -lt $desktop.bottom -and $rect.bottom -gt $desktop.top
+}
+function Restart-WindowClassification($row,$desktop) {
+  if (!$row.stableOwner) {return 'unknown'}
+  if (!$row.visibleStyle) {return 'hidden-style'}
+  if ($row.minimized) {return 'minimized'}
+  if ($row.cloakKnown -and ($row.cloak -lt 0 -or $row.cloak -gt 7)) {return 'unknown'}
+  if ($row.cloakKnown -and $row.cloak -ne 0) {return 'dwm-cloaked'}
+  # A native GetWindowRect with no area plus independently empty GetClientRect
+  # is conclusive only if there is no contradictory positive DWM visible frame.
+  if ($row.fullKnown -and $row.clientKnown -and !(Restart-RectPositive $row.full) -and !(Restart-RectPositive $row.client) -and (!$row.frameKnown -or !(Restart-RectPositive $row.frame))) {
+    # Reject invalid/inverted coordinates rather than interpreting them as zero.
+    if ($row.full.right -lt $row.full.left -or $row.full.bottom -lt $row.full.top -or $row.client.right -lt $row.client.left -or $row.client.bottom -lt $row.client.top -or ($row.frameKnown -and ($row.frame.right -lt $row.frame.left -or $row.frame.bottom -lt $row.frame.top))) {return 'unknown'}
+    return 'empty-window'
+  }
+  if (!$row.fullKnown -or !$row.frameKnown -or !$row.cloakKnown -or !(Restart-RectPositive $row.full) -or !(Restart-RectPositive $row.frame)) {return 'unknown'}
+  $fullOn=Restart-Intersects $row.full $desktop
+  $frameOn=Restart-Intersects $row.frame $desktop
+  if (!$fullOn -and !$frameOn) {return 'off-desktop'}
+  if ($fullOn -and $frameOn) {return 'onscreen'}
+  return 'unknown'
+}
+function Restart-WindowRoster([string]$stage,[uint32]$owner,[long]$expectedWindow=0) {
+  if ([Array]::IndexOf(@('pre-duplicate','duplicate-poll-primary','duplicate-poll-child','post-duplicate','first-normal-close','restored-normal-close'),$stage) -lt 0) {throw 'Unknown restart window observation'}
+  $desktop=Frame-Record (ActualDesktop)
+  if (!(Restart-RectPositive $desktop)) {throw 'Actual desktop geometry unavailable'}
+  $rows=@()
+  foreach ($w in [OwnedSignedWindow]::OwnedRoster($owner)) {
+    $row=@{hwnd=$w.Hwnd;pid=$w.Pid;stableOwner=$w.StableOwner;visibleStyle=$w.VisibleStyle;minimized=$w.Minimized;fullKnown=$w.FullKnown;frameKnown=$w.FrameKnown;clientKnown=$w.ClientKnown;cloakKnown=$w.CloakKnown;cloak=$w.Cloak;ownerHwnd=$w.OwnerHwnd;windowClass=$w.WindowClass;full=(Frame-Record $w.Full);frame=(Frame-Record $w.Frame);client=(Frame-Record $w.Client)}
+    $row.classification=Restart-WindowClassification $row $desktop
+    $rows+=,$row
+  }
+  $possible=@($rows|Where-Object {$_.classification -in @('onscreen','unknown')})
+  $receipt=@{stage=$stage;pid=$owner;expectedHwnd=$expectedWindow;desktop=$desktop;windows=$rows;possibleOnscreen=@($possible|ForEach-Object {[long]$_.hwnd})}
+  $receipt|ConvertTo-Json -Depth 8 -Compress|Add-Content -LiteralPath (Join-Path $out 'restart-window-rosters.jsonl') -Encoding utf8NoBOM
+  return $receipt
+}
+function Restart-OnlyPrimary($r,[string]$stage){
   $app.Refresh()
   if ($app.HasExited -or $app.Id -ne $r.pid -or $app.Path -ine $r.exe -or $app.MainWindowHandle.ToInt64() -ne $r.window -or $app.StartTime.ToUniversalTime().ToString('o') -cne $r.start) {throw 'Primary app identity changed'}
-  $windows=@([OwnedSignedWindow]::VisibleOwned($app.Id))
-  if ($windows.Count -ne 1 -or $windows[0] -ne $r.window) {throw 'Additional visible primary window'}
+  $roster=Restart-WindowRoster $stage $app.Id $r.window
+  $primary=@($roster.windows|Where-Object {$_.hwnd -eq $r.window -and $_.pid -eq $r.pid -and $_.classification -ceq 'onscreen'})
+  if ($roster.possibleOnscreen.Count -ne 1 -or $roster.possibleOnscreen[0] -ne $r.window -or $primary.Count -ne 1) {throw 'Additional or unknown possible onscreen primary window (exact HWND roster retained)'}
 }
 function Restart-Duplicate($r,[string]$tabId){
-  Restart-OnlyPrimary $r
+  Restart-OnlyPrimary $r 'pre-duplicate'
   $second=Start-Process -FilePath $binary -PassThru
   $observations=0
   try {
     $deadline=(Get-Date).AddSeconds(25)
     do {
-      Restart-OnlyPrimary $r
+      Restart-OnlyPrimary $r 'duplicate-poll-primary'
       $second.Refresh()
-      if (@([OwnedSignedWindow]::VisibleOwned($second.Id)).Count -ne 0) {throw 'Duplicate created a visible window'}
+      $childRoster=Restart-WindowRoster 'duplicate-poll-child' $second.Id
+      if ($childRoster.possibleOnscreen.Count -ne 0) {throw 'Duplicate created an onscreen or ambiguous window (exact HWND roster retained)'}
       if (@(Get-Process -Name gitdesktop-flowforever | Where-Object {$_.Id -notin @($r.pid,$second.Id)}).Count) {throw 'Unexpected additional app process'}
       $observations++
       if ($second.HasExited) {break}
       Start-Sleep -Milliseconds 50
     } while ((Get-Date)-lt$deadline)
     if (!$second.HasExited -or $second.ExitCode -ne 0 -or (Get-Process -Id $second.Id -ErrorAction SilentlyContinue)) {throw 'Duplicate did not retire normally'}
-    Restart-OnlyPrimary $r
+    Restart-OnlyPrimary $r 'post-duplicate'
     if (@(Get-Process -Name gitdesktop-flowforever).Count -ne 1) {throw 'Duplicate retained an actual app instance'}
     $null=Verify-Window
     $same=Restart-Exact $tabId @('ControlType.TabItem') $true
@@ -424,9 +511,10 @@ function Restart-Duplicate($r,[string]$tabId){
     }
   }
 }
-function Restart-NormalClose($r){
+function Restart-NormalClose($r,[string]$phase){
   $null=Verify-Window
-  Restart-OnlyPrimary $r
+  if ($phase -cne 'first' -and $phase -cne 'restored') {throw 'Invalid normal close phase'}
+  Restart-OnlyPrimary $r ($phase+'-normal-close')
   if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000) -or $app.ExitCode -ne 0) {throw 'Exact actual app did not quit normally'}
   $h=[IntPtr]$r.window
   if ((Get-Process -Id $r.pid -ErrorAction SilentlyContinue) -or [OwnedSignedWindow]::IsWindow($h) -or (Get-Process -Name gitdesktop-flowforever -ErrorAction SilentlyContinue)) {throw 'Old app/window still present'}
@@ -450,7 +538,7 @@ function Run-RestartScenario {
   Restart-Duplicate $first $ids.tab
   $null=Restart-Registration $true
   if ((Restart-GitKey (Restart-Git)) -cne (Restart-GitKey $before)) {throw 'First launch or duplicate changed Git'}
-  $ex=Restart-NormalClose $first
+  $ex=Restart-NormalClose $first 'first'
   $reg=Restart-Registration $true
   if ((Restart-GitKey (Restart-Git)) -cne (Restart-GitKey $before)) {throw 'First normal exit changed Git'}
   Restart-Emit 'restart-first.json' @{phase='first';repo=$repo;registered=$reg;runtime=$first;selected=$selected;exit=$ex;git=$before;exactOneRegistration=$true}
@@ -461,7 +549,7 @@ function Run-RestartScenario {
   $null=Find-VisibleExact 'Open repository' @('ControlType.Button')
   Restart-Grid $ids.grid
   $selected=Restart-Selected 'restored' $ids.tab
-  $ex=Restart-NormalClose $restored
+  $ex=Restart-NormalClose $restored 'restored'
   $reg=Restart-Registration $true;$after=Restart-Git
   if ((Restart-GitKey $after) -cne (Restart-GitKey $before)) {throw 'Restored checkout Git changed'}
   Restart-Emit 'restart-restored.json' @{phase='restored';repo=$repo;registered=$reg;runtime=$restored;selected=$selected;exit=$ex;git=$after;exactOneRegistration=$true;gridId=$ids.grid;reopenedFromPersistedGrid=$true;noArgumentLaunch=$true}

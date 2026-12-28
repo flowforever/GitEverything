@@ -90,6 +90,63 @@ def snapshot(repo,platform):
     require(tracked==committed,"tracked worktree differs from exact committed bytes")
     g={"root":git("rev-parse","--show-toplevel"),"common":git("rev-parse","--path-format=absolute","--git-common-dir"),"head":git("rev-parse","HEAD"),"tree":git("rev-parse","HEAD^{tree}"),"branch":git("branch","--show-current"),"status":git("status","--porcelain=v1","--untracked-files=all"),"remotes":git("remote"),"history":git("rev-list","--count","HEAD"),"refs":git("for-each-ref","--format=%(refname) %(objectname)"),"index":git("ls-files","--stage"),"trackedSha256":hashlib.sha256(tracked).hexdigest()}
     valid_git(g,str(p),platform);return g
+def win_rect(row):
+    require(isinstance(row,dict) and set(row)=={"left","top","right","bottom"} and all(type(v) is int and -2**31<=v<2**31 for v in row.values()),"malformed native physical rectangle")
+    return row
+def win_positive(rect):
+    return rect["right"]>rect["left"] and rect["bottom"]>rect["top"]
+def win_inverted(rect):
+    return rect["right"]<rect["left"] or rect["bottom"]<rect["top"]
+def win_intersects(rect,desktop):
+    return win_positive(rect) and rect["left"]<desktop["right"] and rect["right"]>desktop["left"] and rect["top"]<desktop["bottom"] and rect["bottom"]>desktop["top"]
+def win_classify(row,desktop):
+    """Independent fail-closed replay of Windows-visible-pixel classification.
+
+    No title, class, toolkit, arbitrary size threshold, ownership style, or
+    mere extra HWND exception. Only objective native absence of screen pixels.
+    Unknown or changing geometry and possible onscreen windows count as such.
+    """
+    require(set(row)=={"hwnd","pid","stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown","cloak","ownerHwnd","windowClass","full","frame","client","classification"},"wrong native raw roster schema")
+    require(positive(row["hwnd"]) and positive(row["pid"]) and type(row["ownerHwnd"]) is int and row["ownerHwnd"]>=0 and isinstance(row["windowClass"],str) and len(row["windowClass"])<=255 and type(row["cloak"]) is int,"invalid actual HWND metadata")
+    require(all(type(row[k]) is bool for k in ("stableOwner","visibleStyle","minimized","fullKnown","frameKnown","clientKnown","cloakKnown")),"wrong native observation flag")
+    f,v,c=(win_rect(row[k]) for k in ("full","frame","client"));win_rect(desktop);require(win_positive(desktop),"invalid actual desktop geometry")
+    if not row["stableOwner"]:return "unknown"
+    if not row["visibleStyle"]:return "hidden-style"
+    if row["minimized"]:return "minimized"
+    if row["cloakKnown"] and not 0<=row["cloak"]<=7:return "unknown"
+    if row["cloakKnown"] and row["cloak"]!=0:return "dwm-cloaked"
+    if row["fullKnown"] and row["clientKnown"] and not win_positive(f) and not win_positive(c) and (not row["frameKnown"] or not win_positive(v)):
+        return "unknown" if win_inverted(f) or win_inverted(c) or (row["frameKnown"] and win_inverted(v)) else "empty-window"
+    if not all(row[k] for k in ("fullKnown","frameKnown","cloakKnown")) or not win_positive(f) or not win_positive(v):return "unknown"
+    full,frame=win_intersects(f,desktop),win_intersects(v,desktop)
+    if not full and not frame:return "off-desktop"
+    if full and frame:return "onscreen"
+    return "unknown"
+def verify_windows_rosters(root,first,restored,dup):
+    path=root/"restart-window-rosters.jsonl"
+    require(path.resolve(strict=True)==path and path.is_file() and not path.is_symlink() and path.stat().st_nlink==1 and 0<path.stat().st_size<4_000_000,"missing/aliased/oversized actual owned HWND roster")
+    def unique(pairs):
+        out={}
+        for k,v in pairs:require(k not in out,"duplicate roster key");out[k]=v
+        return out
+    rows=[json.loads(line,object_pairs_hook=unique) for line in path.read_text(encoding="utf-8-sig").splitlines()]
+    count=dup["observations"];require(positive(count) and count<=1000 and len(rows)==2*count+4,"actual duplicate poll roster incomplete")
+    a,b=first["runtime"],restored["runtime"]
+    expected=[("pre-duplicate",a["pid"],a["window"])]+[v for _ in range(count) for v in (("duplicate-poll-primary",a["pid"],a["window"]),("duplicate-poll-child",dup["duplicatePid"],0))]+[("post-duplicate",a["pid"],a["window"]),("first-normal-close",a["pid"],a["window"]),("restored-normal-close",b["pid"],b["window"])]
+    for row,want in zip(rows,expected):
+        require(set(row)=={"stage","pid","expectedHwnd","desktop","windows","possibleOnscreen"} and (row["stage"],row["pid"],row["expectedHwnd"])==want,"wrong actual roster stage/PID/window")
+        desktop=win_rect(row["desktop"]);require(win_positive(desktop),"invalid desktop")
+        windows=row["windows"];require(isinstance(windows,list) and len(windows)<=128 and len(set(w["hwnd"] for w in windows))==len(windows),"duplicate or excessive HWNDs")
+        possible=[]
+        for w in windows:
+            require(w["pid"]==want[1],"foreign HWND in owned native roster")
+            verdict=win_classify(w,desktop)
+            require(w["classification"]==verdict,"native roster classification replay mismatch")
+            if verdict in ("onscreen","unknown"):possible.append(w["hwnd"])
+        require(row["possibleOnscreen"]==possible and possible==([want[2]] if want[2] else []),"actual additional or unknown possible screen window")
+        if want[2]:
+            require(sum(w["hwnd"]==want[2] and w["classification"]=="onscreen" for w in windows)==1,"primary not proven actual onscreen")
+    return {"rows":len(rows),"sha256":digest(path),"classification":"no additional or ambiguous possible onscreen top-level windows"}
 def verify(root):
     root=P(root).resolve(strict=True)
     context=read(root/"native-ui-package-proof.json")
@@ -131,9 +188,10 @@ def verify(root):
     dup=read(root/"restart-duplicate.json")
     require(dup["primaryPid"]==a["pid"] and positive(dup["duplicatePid"]) and dup["duplicatePid"] not in (a["pid"],b["pid"]) and type(dup["exitCode"]) is int and dup["exitCode"]==0 and positive(dup["observations"]) and dup["selectedAfterDuplicate"]==expected["tab"] and all(dup[k] is True for k in ("sameProfile","onlyPrimaryWindow","primaryIdentityUnchanged","duplicateAbsent")),"duplicate instance proof missing")
     require(restored["reopenedFromPersistedGrid"] is True and restored["noArgumentLaunch"] is True and restored["gridId"]==ids(restored["registered"],platform)["grid"],"must reopen from persisted repository without native ingress replay")
+    roster=verify_windows_rosters(root,first,restored,dup) if platform=="windows" else None
     end=read(root/"restart-cleanup.json")
     require(all(end[k] is True for k in ("fixtureRemoved","profileRemoved","bundleOrInstallRemoved","signedAssetUnchanged","gitUnchanged","noFixtureAppRunning")) and end["forcedCleanup"] is False,"exact successful cleanup not proved")
-    return {"schemaVersion":1,"scope":"actual signed Win/macOS app core open/restart non-admission","platform":platform,"version":VERSION,"sourceSha":context["context"]["source"],"sourceTree":context["sourceTree"],"producer":context["producer"],"asset":context["asset"],"repo":repo,"profile":profile,"runtime":[a,b],"git":first["git"],"duplicate":dup,"screenshots":shots,"normalBothExits":True,"caseAdmitted":False,"baselineAdmission":False,"physicalClaim":False,"automaticTabRestoreClaim":False}
+    return {"schemaVersion":1,"scope":"actual signed Win/macOS app core open/restart non-admission","platform":platform,"version":VERSION,"sourceSha":context["context"]["source"],"sourceTree":context["sourceTree"],"producer":context["producer"],"asset":context["asset"],"repo":repo,"profile":profile,"runtime":[a,b],"git":first["git"],"duplicate":dup,"screenshots":shots,"normalBothExits":True,"caseAdmitted":False,"baselineAdmission":False,"physicalClaim":False,"automaticTabRestoreClaim":False,**({"windowsNativeRoster":roster} if roster is not None else {})}
 if __name__=="__main__":
     if sys.argv[1]=="snapshot":print(json.dumps(snapshot(sys.argv[3],sys.argv[2]),sort_keys=True))
     elif sys.argv[1]=="ids":print(json.dumps(ids(sys.argv[3],sys.argv[2])))

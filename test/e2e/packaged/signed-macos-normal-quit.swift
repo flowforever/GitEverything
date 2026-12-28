@@ -24,7 +24,7 @@ func canonical(_ path: String) -> String {
 }
 let env = ProcessInfo.processInfo.environment
 need(env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted" &&
-     env["RUNNER_OS"] == "macOS" && ["macos-portable-delivery","core-open-restart"].contains(env["GE_SIGNED_NATIVE_UI"] ?? ""),
+     env["RUNNER_OS"] == "macOS" && ["macos-portable-delivery","core-open-restart","core-open-restart-diagnostic"].contains(env["GE_SIGNED_NATIVE_UI"] ?? ""),
      "controlled signed delivery consumer only")
 guard let temp = env["RUNNER_TEMP"], let root = env["GE_MAC_DELIVERY_ROOT"],
       let pidText = env["GE_MAC_DELIVERY_PID"], let pid = Int32(pidText), pid > 1 else {
@@ -127,6 +127,104 @@ if operation == "window" && args.count == 2 {
 }
 guard args.count == 3, let expected = UInt32(args[2]), expected > 0 else {
     need(false, "exact observed window required"); exit(1)
+}
+// Diagnostic-only operation: no action on any AX element. Existing
+// trust is observed, never requested. Scope is exactly one owned window.
+if env["GE_SIGNED_NATIVE_UI"] == "core-open-restart-diagnostic" {
+    need(["startup-activate", "startup-ax", "quit", "retired"].contains(operation), "diagnostic operation not permitted")
+    if operation == "startup-activate" || operation == "startup-ax" {
+        let app = appIdentity()
+        need(ownedWindow().0 == expected, "original owned window changed")
+        if operation == "startup-activate" && NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+            need(app.activate(options: []), "exact fixture activation refused")
+            for _ in 0..<30 {
+                if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { break }
+                usleep(100000)
+            }
+        }
+        let (id, rect) = ownedWindow()
+        need(id == expected && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, "owned foreground window changed")
+        guard let launch = app.launchDate else {need(false,"exact launch identity unavailable");exit(1)}
+        func boxArray(_ box:CGRect)->[CGFloat]{[box.minX,box.minY,box.maxX,box.maxY]}
+        var receipt:[String:Any] = ["pid":pid,"window":id,"binary":binary,"bundle":bundle,"bundleId":bundleId,
+            "width":rect.width,"height":rect.height,"rect":boxArray(rect),"launch":String(launch.timeIntervalSince1970),
+            "foregroundVerified":true,"accessibilityExistingGrant":AXIsProcessTrusted(),
+            "eventExistingGrant":CGPreflightPostEventAccess(),"permissionsChanged":false,"diagnosticOnly":true]
+        if operation == "startup-activate" || !AXIsProcessTrusted() {
+            receipt["scanPerformed"]=false;emit(receipt);exit(0)
+        }
+        let ax=AXUIElementCreateApplication(pid)
+        // The runner is disposable, but never collect editable values or
+        // arbitrary third-party content; only fixed labels or bounded owned
+        // control names from this empty synthetic profile.
+        let fixed:Set<String>=["Repositories","My works","My Work","Open repository","Clone","Create","Local repositories","All worktrees","Git not found","Settings","Repository actions","GitEverything"]
+        let rawWindows=attr(ax,kAXWindowsAttribute as String) as? [AXUIElement]
+        receipt["axWindowCount"]=rawWindows?.count ?? -1
+        receipt["scanPerformed"]=true
+        guard let aw=rawWindows,aw.count==1 else {receipt["scanComplete"]=false;emit(receipt);exit(0)}
+        var queue=aw.map{($0,0)}, visited=[AXUIElement](), at=0, foreign=0, unknown=0, clipped=0, childrenErrors=0
+        var rows=[[String:Any]](), tally=[String:Int](), fixedMatches=[[String:Any]]()
+        while at<queue.count && at<5000 {
+            let (node,depth)=queue[at];at+=1
+            if visited.contains(where:{CFEqual($0,node)}){continue}
+            visited.append(node)
+            var owner:pid_t=0
+            guard AXUIElementGetPid(node,&owner) == .success && owner==pid else {foreign+=1;continue}
+            let role=attr(node,kAXRoleAttribute as String) as? String ?? ""
+            if role.isEmpty {unknown+=1}
+            tally[role,default:0]+=1
+            let box=bounds(node)
+            let inWindow=box.map{rect.contains($0)} ?? false
+            let title=attr(node,kAXTitleAttribute as String) as? String
+            let desc=attr(node,kAXDescriptionAttribute as String) as? String
+            let placeholder=attr(node,kAXPlaceholderValueAttribute as String) as? String
+            // Never read AXValue of text fields or other editable controls.
+            let value=role=="AXStaticText" || role=="AXHeading" || role=="AXRadioButton" ? attr(node,kAXValueAttribute as String) as? String : nil
+            let names=[title,desc,placeholder,value].compactMap{$0}
+            let matched=names.filter {fixed.contains($0)}
+            let isControl=["AXWindow","AXWebArea","AXTabGroup","AXTab","AXTabButton","AXRadioButton","AXButton","AXHeading","AXStaticText","AXGroup","AXDialog"].contains(role)
+            var row:[String:Any]=["ownerPid":owner,"depth":depth,"role":role,"inWindow":inWindow,
+                "names":Array(Set(matched)).sorted()]
+            // Capture actual accessible control names (not editable or
+            // arbitrary static text values), including an unexpected renamed
+            // tab, while excluding host paths, URLs and account-like text.
+            let namedControl=["AXWindow","AXWebArea","AXTabGroup","AXTab","AXTabButton","AXRadioButton","AXButton","AXHeading","AXDialog"].contains(role)
+            if namedControl {
+                func safeName(_ raw:String?) -> String? {
+                    guard let raw=raw,!raw.isEmpty,raw.count<=100,
+                        raw.rangeOfCharacter(from:CharacterSet.controlCharacters)==nil,
+                        raw.rangeOfCharacter(from:CharacterSet(charactersIn:"/@\\:"))==nil else{return nil}
+                    return raw
+                }
+                if let name=safeName(title){row["title"]=name}
+                if let name=safeName(desc){row["description"]=name}
+            }
+            if let box=box {row["bounds"]=boxArray(box)}
+            if let sub=attr(node,kAXSubroleAttribute as String) as? String {row["subrole"]=sub}
+            if let id=attr(node,"AXDOMIdentifier") as? String,["work-tab-repositories","work-tab-mywork"].contains(id){row["domId"]=id}
+            for key in ["AXEnabled","AXSelected","AXFocused","AXHidden"] {
+                if let v=attr(node,key) as? Bool {row[key]=v}
+            }
+            if role=="AXRadioButton",let v=attr(node,kAXValueAttribute as String) as? NSNumber {row["radioValue"]=v.intValue}
+            if !matched.isEmpty {if fixedMatches.count<256 {fixedMatches.append(row)} else {clipped+=1}}
+            if depth<=3 || (isControl && inWindow) {
+                if rows.count<256 {rows.append(row)} else {clipped+=1}
+            }
+            var childrenRaw:CFTypeRef?
+            let childStatus=AXUIElementCopyAttributeValue(node,kAXChildrenAttribute as CFString,&childrenRaw)
+            if childStatus == .success,let children=childrenRaw as? [AXUIElement] {
+                queue.append(contentsOf:children.map{($0,depth+1)})
+            } else if childStatus != .noValue && childStatus != .attributeUnsupported {
+                childrenErrors+=1
+            }
+        }
+        let post=ownedWindow()
+        need(post.0==expected && post.1==rect && NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,"exact owned window changed during AX scan")
+        receipt["visited"]=visited.count;receipt["foreignSkipped"]=foreign;receipt["unknownRole"]=unknown
+        receipt["childrenErrors"]=childrenErrors;receipt["rowsClipped"]=clipped;receipt["roleTally"]=tally;receipt["nodes"]=rows;receipt["fixedMatches"]=fixedMatches
+        receipt["scanComplete"]=at==queue.count && at<5000 && foreign==0 && unknown==0 && clipped==0 && childrenErrors==0
+        emit(receipt);exit(0)
+    }
 }
 if operation == "ready" {
     let app = appIdentity()
