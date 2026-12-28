@@ -65,12 +65,34 @@ assert status["NoNewPrivs"].strip()=="1"
 assert all(int(status[k].strip(),16)==0 for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
 links=json.loads(subprocess.check_output(["ip","-j","link","show"]))
 assert len(links)==1 and links[0]["ifname"]=="lo" and "LOOPBACK" in links[0]["flags"] and "UP" in links[0]["flags"]
-assert os.listdir("/sys/class/net")==["lo"]
+# sysfs may be mounted in the inherited mount namespace. proc/self/net
+# reports the calling process's current network namespace, independently
+# of that sysfs mount (proc_pid_net(5); kernel interface statistics docs).
+def proc_net_interfaces(text):
+    rows=text.splitlines()
+    assert len(rows)>=3 and [x.strip() for x in rows[0].split("|")]==["Inter-","Receive","Transmit"]
+    headers=[x.split() for x in rows[1].split("|")]
+    assert headers==[["face"],["bytes","packets","errs","drop","fifo","frame","compressed","multicast"],
+        ["bytes","packets","errs","drop","fifo","colls","carrier","compressed"]]
+    names=[]
+    for row in rows[2:]:
+        name,sep,counters=row.rpartition(":")
+        name=name.strip()
+        values=counters.split()
+        assert sep==":" and name and name not in names and len(values)==16
+        assert all(v.isascii() and v.isdecimal() for v in values)
+        names.append(name)
+    return names
+with open("/proc/self/net/dev",encoding="ascii",errors="strict") as proc:
+    raw=proc.read(65537)
+assert len(raw)<=65536
+proc_interfaces=proc_net_interfaces(raw)
+assert proc_interfaces==[link["ifname"] for link in links]==["lo"], "process-current proc/net and netlink interface inventories differ"
 v4=json.loads(subprocess.check_output(["ip","-4","-j","route","show","table","main"]))
 v6=json.loads(subprocess.check_output(["ip","-6","-j","route","show","table","main"]))
 assert not v4 and not v6
 e={"parentNetns":parent,"privateNetns":private,"uid":int(uid),"gid":int(gid),"supplementaryGroups":[],
-   "interfaces":["lo"],"loopbackUp":True,"ipv4MainRoutes":v4,"ipv6MainRoutes":v6,"noNewPrivileges":True,
+   "interfaces":["lo"],"procNetInterfaces":proc_interfaces,"loopbackUp":True,"ipv4MainRoutes":v4,"ipv6MainRoutes":v6,"noNewPrivileges":True,
    "capabilitySetsZero":True,"scope":"synthetic-fixture-only"}
 with open(out,"x",encoding="utf8") as f:json.dump(e,f,indent=2);f.write("\n")
 PY

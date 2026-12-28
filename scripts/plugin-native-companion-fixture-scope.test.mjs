@@ -5,20 +5,20 @@ import {createHash} from "node:crypto";
 import {PARENT,PARENT_TREE,MODE,SOURCE_BLOBS,UNCHANGED,CI_PATHS,UNIT_ROSTER,PYTHON_EXIT_ROSTER,validateScope,validateUnits,validatePythonExit,validateRuntimeData} from "./plugin-native-companion-fixture-scope.mjs";
 const env={GITHUB_REPOSITORY:"flowforever/GitEverything",GITHUB_REPOSITORY_ID:"1460836179",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REF:"refs/heads/test/plugin-platform-v1.1-compile",PROFILE:"refactor-baseline",GITHUB_SHA:"a".repeat(40)};
 const f=()=>({head:env.GITHUB_SHA,tree:"b".repeat(40),parent:PARENT,parentTree:PARENT_TREE,dirty:"",paths:[...Object.keys(SOURCE_BLOBS),...CI_PATHS],entries:{...Object.fromEntries(Object.entries(SOURCE_BLOBS).map(([p,v])=>[p,"100644 blob "+v+"\t"+p])),...Object.fromEntries(CI_PATHS.map(p=>[p,"100644 blob "+"c".repeat(40)+"\t"+p]))},unchanged:{...UNCHANGED}});
-test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,9);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,1);assert.equal(r.driverGuardTests,4);assert.equal(r.sdkTests,0);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
+test("exact isolated Linux fixture scope, no prior native peer or production authority claim",()=>{const r=validateScope(f(),env);assert.equal(r.scope,MODE);assert.equal(r.nativeFixtureUnits,0);assert.equal(r.actualNativeModalCases,2);assert.equal(r.linuxPythonExitTests,0);assert.equal(r.driverGuardTests,0);assert.equal(r.sdkTests,0);assert.equal(r.sealedArchiveGuardTests,4);assert.equal(r.fixtureBinaryBuilds,2);assert.equal(r.productionPeerAuthorityAvailable,false);assert.equal(r.externalExecutionAuthorized,false);assert.equal(r.priorProofReusedAsCurrent,false);});
 test("foreign owner/ref/event/profile/SHA and direct parent/tree dirty denied",()=>{for(const k of Object.keys(env))assert.throws(()=>validateScope(f(),{...env,[k]:"bad"}));for(const k of ["head","tree","parent","parentTree","dirty"])assert.throws(()=>validateScope({...f(),[k]:"bad"},env));});
 test("missing duplicate extra paths and source mode or byte swaps denied",()=>{for(const paths of [f().paths.slice(1),[...f().paths,f().paths[0]],[...f().paths,"src-tauri/src/agent.rs"]])assert.throws(()=>validateScope({...f(),paths},env));for(const p of f().paths){const x=f();x.entries[p]=x.entries[p].replace("100644","120000");assert.throws(()=>validateScope(x,env));}for(const [p,v] of Object.entries(SOURCE_BLOBS)){const x=f();x.entries[p]=x.entries[p].replace(v,"d".repeat(40));assert.throws(()=>validateScope(x,env));}});
 test("unchanged prior user UI, platform peers, SDK, lock and exact legacy signer paths",()=>{for(const p of Object.keys(UNCHANGED)){const x=f();x.unchanged[p]="d".repeat(40);assert.throws(()=>validateScope(x,env));}});
-test("nine new feature unit names only; exact success rejects omissions/duplicates/ignored",()=>{assert.equal(UNIT_ROSTER.length,9);assert.equal(new Set(UNIT_ROSTER).size,9);assert.equal(UNIT_ROSTER.filter(n=>n.includes("developer_enrollment_")).length,3);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_host_context_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_companion_fixture_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("fixture_bridge_")).length,2);
+test("historical unit evidence validator remains strict, not rerun",()=>{assert.equal(UNIT_ROSTER.length,9);assert.equal(new Set(UNIT_ROSTER).size,9);assert.equal(UNIT_ROSTER.filter(n=>n.includes("developer_enrollment_")).length,3);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_host_context_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("native_companion_fixture_")).length,2);assert.equal(UNIT_ROSTER.filter(n=>n.includes("fixture_bridge_")).length,2);
  const raw=["running 9 tests",...UNIT_ROSTER.map(n=>"test "+n+" ... ok"),"test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 4900 filtered out; finished in 0.1s"].join("\n");assert.equal(validateUnits(raw).passed,9);
  for(const bad of [raw.replace(UNIT_ROSTER[0],"foreign"),raw.replace(" ... ok"," ... ignored"),raw.replace(" ... ok"," ... FAILED"),raw+"\ntest "+UNIT_ROSTER[0]+" ... ok",raw.replace("9 passed","8 passed")])assert.throws(()=>validateUnits(bad));});
-test("only failed Python terminal PIDFD test; no repeat live ENOENT or old six/kernel markers",()=>{
+test("historical terminal PIDFD evidence validator remains strict, not rerun",()=>{
  const raw=[...PYTHON_EXIT_ROSTER.map(n=>n+" (__main__.LinuxCompanionKernel."+n+") ... ok"),"Ran 1 test in 0.2s","OK"].join("\n");assert.equal(validatePythonExit(raw).passed,1);
  for(const bad of [raw.replace(PYTHON_EXIT_ROSTER[0],"foreign"),raw.replace(" ... ok"," ... ERROR"),raw.replace("Ran 1 test","Ran 2 tests"),raw+"\nFAILED (errors=1)"])assert.throws(()=>validatePythonExit(bad));});
 const flags=["authenticated","subscribed","started","receivedDelta","cancelAcknowledged","cancelledTerminal","unsupportedUsage","closed","syntheticFixtureOnly"];
 function runtime(){
  const build={peerSha256:"a".repeat(64),hostSha256:"b".repeat(64),peerBytes:100,hostBytes:200,privateCopies:true,pinnedPeerSha256:"a".repeat(64)};
- const net={parentNetns:"net:[1]",privateNetns:"net:[2]",uid:1000,gid:1000,supplementaryGroups:[],interfaces:["lo"],loopbackUp:true,ipv4MainRoutes:[],ipv6MainRoutes:[],noNewPrivileges:true,capabilitySetsZero:true,scope:"synthetic-fixture-only"};
+ const net={parentNetns:"net:[1]",privateNetns:"net:[2]",uid:1000,gid:1000,supplementaryGroups:[],interfaces:["lo"],procNetInterfaces:["lo"],loopbackUp:true,ipv4MainRoutes:[],ipv6MainRoutes:[],noNewPrivileges:true,capabilitySetsZero:true,scope:"synthetic-fixture-only"};
  const lanes={},receipt={scope:"synthetic-fixture-only",lanes:[]};
  for(const [i,name] of ["cancel","allow"].entries()){
   const allow=i===1,screenshot=Buffer.from([137,80,78,71,13,10,26,10,i]);
@@ -32,7 +32,7 @@ function runtime(){
 }
 test("native modal validator rejects forged peer, absent EOF/receipt, cancel grant, screenshot hash and privilege mismatch",()=>{
  assert.equal(validateRuntimeData(runtime()).actualNativeModalCases,2);
- for(const mutate of [x=>x.lanes.allow.peerOut="",x=>x.lanes.allow.hostOut=x.lanes.allow.hostOut.replace("GE_NATIVE_COMPANION_FIXTURE_RECEIPT","other"),x=>x.lanes.cancel.peerOut="foreign",x=>x.receipt.lanes[1].protocolReceipt.productionAuthority=true,x=>x.receipt.lanes[1].hostExit=1,x=>x.lanes.allow.screenshot=Buffer.from("other"),x=>x.netAfter.capabilitySetsZero=false,x=>x.netBefore.interfaces=["lo","eth0"],x=>x.runnerLog="",x=>x.build.pinnedPeerSha256="f".repeat(64),x=>x.receipt.lanes[0].protocolReceipt=x.receipt.lanes[1].protocolReceipt]){
+ for(const mutate of [x=>x.lanes.allow.peerOut="",x=>x.lanes.allow.hostOut=x.lanes.allow.hostOut.replace("GE_NATIVE_COMPANION_FIXTURE_RECEIPT","other"),x=>x.lanes.cancel.peerOut="foreign",x=>x.receipt.lanes[1].protocolReceipt.productionAuthority=true,x=>x.receipt.lanes[1].hostExit=1,x=>x.lanes.allow.screenshot=Buffer.from("other"),x=>x.netAfter.capabilitySetsZero=false,x=>x.netBefore.interfaces=["lo","eth0"],x=>x.netBefore.procNetInterfaces=["lo","eth0"],x=>delete x.netAfter.procNetInterfaces,x=>x.runnerLog="",x=>x.build.pinnedPeerSha256="f".repeat(64),x=>x.receipt.lanes[0].protocolReceipt=x.receipt.lanes[1].protocolReceipt]){
   const x=runtime();mutate(x);assert.throws(()=>validateRuntimeData(x));
  }
 });
@@ -41,14 +41,20 @@ test("historical workflow immutable blob parity and CRLF checkout independence, 
  assert.notEqual(now.replaceAll("\n","\r\n"),now);assert.equal(execFileSync("git",["-c","core.autocrlf=true","show","HEAD:"+path],{encoding:"utf8"}),now);
  const blocks=s=>Object.fromEntries([...s.matchAll(/^  ([a-z][a-z0-9-]+):\n([\s\S]*?)(?=^  [a-z][a-z0-9-]+:\n|$(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
  const a=blocks(old),b=blocks(now);
- for(const [k,v] of Object.entries(a)){if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-python-repair"].includes(k))continue;assert.equal(b[k],v,k);}
- const current=b["plugin-platform-forward-native-companion-fixture"];
- assert.equal((current.match(/cargo \+1\.98\.0 build --locked/g)||[]).length,2);
- assert.ok(current.includes("--bin ge-native-companion-fixture-peer"));assert.ok(current.includes("--bin ge-native-companion-fixture"));
- assert.ok(current.includes("GE_FIXTURE_PEER_SHA256"));assert.ok(current.includes("fixture-run-linux.sh"));assert.ok(current.includes("validateRuntime"));
- assert.doesNotMatch(current,/tauri build|tauri bundle|git push/);
- assert.ok(b["plugin-platform-forward-native-companion-python-repair"].includes("LinuxCompanionKernel.test_process_exit_revokes_held_pidfd"));
- assert.ok(!b["plugin-platform-forward-native-companion-python-repair"].includes("test_live_pidfd_missing_exe_is_identity_denial_not_exit"));
+ for(const [k,v] of Object.entries(a)){
+  if(["plugin-platform-compile-gate","plugin-platform-forward-result","plugin-platform-forward-native-companion-fixture"].includes(k))continue;
+  if(k==="plugin-platform-forward-native-companion-python-repair")assert.equal(b[k],"    if: ${{ false }}\n"+v);
+  else assert.equal(b[k],v,k);
+ }
+ const build=b["plugin-platform-forward-native-companion-sealed-build"],consumer=b["plugin-platform-forward-native-companion-fixture"];
+ assert.equal((build.match(/cargo \+1\.98\.0 build --locked/g)||[]).length,2);
+ assert.ok(build.includes("--bin ge-native-companion-fixture-peer"));assert.ok(build.includes("--bin ge-native-companion-fixture"));assert.ok(build.includes("GE_FIXTURE_PEER_SHA256"));
+ assert.ok(build.includes("plugin-native-companion-sealed.py seal"));assert.ok(build.includes("plugin-native-companion-sealed.test.py"));assert.ok(build.includes("artifact-digest"));
+ assert.doesNotMatch(build,/cargo \+1\.98\.0 test|tauri build|tauri bundle|git push/);
+ assert.ok(consumer.includes("plugin-native-companion-sealed.py consume"));assert.ok(consumer.includes("artifact_digest"));assert.ok(consumer.includes("manifest_digest"));
+ assert.ok(consumer.includes("fixture-run-linux.sh"));assert.ok(consumer.includes("validateRuntime"));
+ assert.doesNotMatch(consumer,/cargo |rustup |driver.test.py|tauri build|tauri bundle|git push/);
+ assert.ok(b["plugin-platform-forward-result"].includes('test "$SEALED_BUILD" = success'));
  assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_NATIVE" = success'));
- assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = success'));
+ assert.ok(b["plugin-platform-forward-result"].includes('test "$FIXTURE_PYTHON" = skipped'));
 });

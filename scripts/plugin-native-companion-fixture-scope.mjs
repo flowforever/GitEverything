@@ -4,17 +4,20 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {assertUniqueKeys} from "../packages/plugin-sdk/index.mjs";
-export const PARENT="16fb08768a3cf361f4fb076c38e22eefd388a12f";
-export const PARENT_TREE="d2396044e193d52be1fc104c90d11e3180b72e93";
+export const PARENT="056d92222cbb1447a6fc2474c8466d9dda6dfa8c";
+export const PARENT_TREE="a66a4a78d9f7d7a5c3fdc7d035af03b1e89bfb3c";
 export const MODE="native-companion-fixture-linux";
 export const SOURCE_BLOBS={
-  "scripts/plugin-linux-companion-identity.test.py": "ee538b65a9599a45e38a4637949a808e05409ab0",
-  "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "376a3ba4155055034dfd161eb29ab869ea723b25",
+  "scripts/e2e-native-companion-fixture-run-linux.sh": "6b63aff012a29260ecef27bfc6ac86c4e23d289a",
+  "scripts/plugin-native-companion-sealed.py": "f7b4a26c381c94d79f5898a2448ff526e858d47e",
+  "scripts/plugin-native-companion-sealed.test.py": "6626c86b8f4d3d6c6059a224aed4f284c2905b4a",
 };
 export const UNCHANGED={
+  "scripts/plugin-linux-companion-identity.test.py": "ee538b65a9599a45e38a4637949a808e05409ab0",
+  "src-tauri/src/extensions/broker/harness_selection/host_context.rs": "376a3ba4155055034dfd161eb29ab869ea723b25",
+  "src-tauri": "68a81be99aa5024d55f9fee63f56d4e9d6b05800",
   "scripts/e2e-native-companion-fixture-driver.py": "28656d27fe796294016b78689063884a56f48f27",
   "scripts/e2e-native-companion-fixture-driver.test.py": "b77ea7be10731274da785fa6eff0518508a7f095",
-  "scripts/e2e-native-companion-fixture-run-linux.sh": "ea15b0ba2b1a48b37e237da94dbc3db50eafccae",
   "src-tauri/Cargo.toml": "7de104ddd7931bacb7498cfa389fe3c99333a016",
   "src-tauri/build.rs": "bd3821cd615a7247385e6ccea5f47a5597027915",
   "src-tauri/native-companion-fixture-assets/index.html": "58807c702e701e9a2a4894d164348d1226007701",
@@ -85,7 +88,7 @@ export function validateScope(o,e){
   for(const [p,v] of Object.entries(SOURCE_BLOBS))requireExact(o.entries[p],"100644 blob "+v+"\t"+p,"reviewed source blob/mode");
   for(const p of CI_PATHS)if(!/^100644 blob [a-f0-9]{40}$/.test(o.entries[p]?.split("\t")[0]??"")||o.entries[p].split("\t").length!==2||o.entries[p].split("\t")[1]!==p)throw new Error("Native companion fixture scope: CI file mode");
   for(const [p,v] of Object.entries(UNCHANGED))requireExact(o.unchanged[p],v,"unchanged "+p);
-  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52208853432,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:9,actualNativeModalCases:2,linuxPythonExitTests:1,driverGuardTests:4,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
+  return {scope:MODE,sourceSha:o.head,sourceTree:o.tree,priorRun:52211008698,priorSource:PARENT,priorTree:PARENT_TREE,changedPaths:paths,sourceBlobs:SOURCE_BLOBS,nativeFixtureUnits:0,actualNativeModalCases:2,linuxPythonExitTests:0,driverGuardTests:0,sealedArchiveGuardTests:4,fixtureBinaryBuilds:2,sdkTests:0,frontendTests:0,productionPeerAuthorityAvailable:false,syntheticFixtureOnly:true,priorProofReusedAsCurrent:false,packageByteHashUnchanged:true,productionBuildRequested:false,descriptorPairingAvailable:false,nativeConsentActivationAvailable:false,externalExecutionAuthorized:false};
 }
 export function readScope(e=process.env,cwd=process.cwd()){
   const g=(...a)=>execFileSync("git",a,{cwd,encoding:"utf8"}).trim();
@@ -122,8 +125,8 @@ const PREFIX="GE_NATIVE_COMPANION_FIXTURE_RECEIPT ";
 const PLAN="GE_NATIVE_COMPANION_FIXTURE_PLAN ";
 function exactlyOne(lines,marker){return lines.filter(x=>x===marker).length===1;}
 function validNetwork(n){
-  return exactKeys(n,["parentNetns","privateNetns","uid","gid","supplementaryGroups","interfaces","loopbackUp","ipv4MainRoutes","ipv6MainRoutes","noNewPrivileges","capabilitySetsZero","scope"])&&
-    /^net:\[\d+\]$/.test(n.parentNetns)&&/^net:\[\d+\]$/.test(n.privateNetns)&&n.parentNetns!==n.privateNetns&&Number.isSafeInteger(n.uid)&&n.uid>0&&Number.isSafeInteger(n.gid)&&n.gid>=0&&JSON.stringify(n.supplementaryGroups)==="[]"&&JSON.stringify(n.interfaces)==='["lo"]'&&n.loopbackUp===true&&JSON.stringify(n.ipv4MainRoutes)==="[]"&&JSON.stringify(n.ipv6MainRoutes)==="[]"&&n.noNewPrivileges===true&&n.capabilitySetsZero===true&&n.scope==="synthetic-fixture-only";
+  return exactKeys(n,["parentNetns","privateNetns","uid","gid","supplementaryGroups","interfaces","procNetInterfaces","loopbackUp","ipv4MainRoutes","ipv6MainRoutes","noNewPrivileges","capabilitySetsZero","scope"])&&
+    /^net:\[\d+\]$/.test(n.parentNetns)&&/^net:\[\d+\]$/.test(n.privateNetns)&&n.parentNetns!==n.privateNetns&&Number.isSafeInteger(n.uid)&&n.uid>0&&Number.isSafeInteger(n.gid)&&n.gid>=0&&JSON.stringify(n.supplementaryGroups)==="[]"&&JSON.stringify(n.interfaces)==='["lo"]'&&JSON.stringify(n.procNetInterfaces)===JSON.stringify(n.interfaces)&&n.loopbackUp===true&&JSON.stringify(n.ipv4MainRoutes)==="[]"&&JSON.stringify(n.ipv6MainRoutes)==="[]"&&n.noNewPrivileges===true&&n.capabilitySetsZero===true&&n.scope==="synthetic-fixture-only";
 }
 export function validateRuntimeData({receipt,build,netBefore,netAfter,lanes,runnerLog}){
   requireValue(exactKeys(build,["peerSha256","hostSha256","peerBytes","hostBytes","privateCopies","pinnedPeerSha256"])&&hex.test(build.peerSha256)&&hex.test(build.hostSha256)&&build.peerSha256!==build.hostSha256&&build.pinnedPeerSha256===build.peerSha256&&build.privateCopies===true&&[build.peerBytes,build.hostBytes].every(n=>Number.isSafeInteger(n)&&n>0&&n<=256*1024*1024),"exact build identities");
