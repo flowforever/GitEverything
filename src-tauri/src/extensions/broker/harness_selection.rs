@@ -4,6 +4,7 @@
 use super::{PackageIdentity, VerifiedContext};
 use super::git_identity::{ExactDirectory, CheckoutDirectories};
 use super::native_run::Provider;
+mod signed_profile;
 use ring::digest;
 use std::{fs::{self,File},io::{Read,Seek,SeekFrom},path::{Path,PathBuf,Component},time::{Duration,Instant,SystemTime}};
 use uuid::Uuid;
@@ -194,12 +195,26 @@ impl LaunchReadiness{
         // interpreter/dependencies, or OS confinement. No environment override.
         Ok(ExternalReadiness::VersionProfileUnverified)
     }
+    /// Host-owned profile authentication remains closed until the exact
+    /// release catalog is configured. Never accept a caller-supplied key.
+    fn authenticate_profile(&mut self,scope:&ExactScope,now:Instant,raw:&[u8],sig:&[u8])
+        ->std::result::Result<signed_profile::VerifiedProfile,signed_profile::ProfileError>{
+        self.check(scope,now).map_err(signed_profile::ProfileError::Selection)?;
+        let catalog=signed_profile::TrustedCatalog::current()?;
+        self.verify_profile_with_catalog(scope,now,&catalog,raw,sig,SystemTime::now())
+    }
+    fn verify_profile_with_catalog(&mut self,scope:&ExactScope,now:Instant,
+        catalog:&signed_profile::TrustedCatalog,raw:&[u8],sig:&[u8],wall:SystemTime)
+        ->std::result::Result<signed_profile::VerifiedProfile,signed_profile::ProfileError>{
+        self.check(scope,now).map_err(signed_profile::ProfileError::Selection)?;
+        catalog.verify(&self.selected.scope,self.selected.sha,raw,sig,wall)
+    }
     fn revoke(&mut self){self.revoked=true;}
 }
 #[cfg(test)]
 mod tests{
     use super::*;
-    fn fixture(provider:Provider)->(tempfile::TempDir,PickerSelection){
+    pub(super) fn fixture(provider:Provider)->(tempfile::TempDir,PickerSelection){
         let temp=tempfile::tempdir().unwrap();let root=fs::canonicalize(temp.path()).unwrap();
         let checkout=root.join("checkout");let common=root.join("common");let bin=root.join("bin");
         for dir in [&checkout,&common,&bin]{fs::create_dir(dir).unwrap();}
@@ -208,11 +223,11 @@ mod tests{
         let context=VerifiedContext::verified("repo".into(),Some("worktree".into()),None,"a".repeat(40),"b".repeat(40),1).unwrap();
         (temp,PickerSelection{scope:ExactScope{provider,package,context},path,checkout,common})
     }
-    fn write_fixture(path:&Path,b:&[u8]){
+    pub(super) fn write_fixture(path:&Path,b:&[u8]){
         fs::write(path,b).unwrap();
         #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;fs::set_permissions(path,fs::Permissions::from_mode(0o700)).unwrap();}
     }
-    fn consent(selected:&SelectedExecutable,now:Instant)->Consent{
+    pub(super) fn consent(selected:&SelectedExecutable,now:Instant)->Consent{
         Consent{id:selected.id,scope:selected.scope.clone(),sha:selected.sha,explicit:true,expires:now+Duration::from_secs(30)}
     }
     #[test]
